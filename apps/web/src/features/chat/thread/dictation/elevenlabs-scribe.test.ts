@@ -161,6 +161,19 @@ describe("scribe session end", () => {
         expect(callbacks.onError).not.toHaveBeenCalled();
     });
 
+    it("ends at once on cancel, without asking for the final commit or reporting anything", async () => {
+        const callbacks = createCallbacks();
+        const { session, socket } = await start(callbacks);
+
+        socket.emit("message", { data: JSON.stringify({ message_type: "partial_transcript", text: "hello" }) });
+        session.cancel();
+
+        expect(socket.readyState).toBe(FakeSocket.CLOSED);
+        expect(callbacks.onCommitted).not.toHaveBeenCalled();
+        expect(callbacks.onEnd).not.toHaveBeenCalled();
+        expect(callbacks.onError).not.toHaveBeenCalled();
+    });
+
     it("reports nothing when the server closes while stop() waits for the final commit", async () => {
         const callbacks = createCallbacks();
         const { session, socket } = await start(callbacks);

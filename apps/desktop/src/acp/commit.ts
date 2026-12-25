@@ -61,8 +61,44 @@ export const PAIRING_CHANGED = "the pairing changed before the commit started, s
 /** Branches never committed to from here, besides the one the repository itself names as its default. */
 const DEFAULT_BRANCH_NAMES = new Set(["dev", "develop", "development", "main", "master", "production", "release", "trunk"]);
 
-/** Hosts a push may go to: the same short list a clone may name, over https, without credentials, port or query. */
-const REMOTE_HOSTS = new Set(["bitbucket.org", "codeberg.org", "github.com", "gitlab.com"]);
+const AZURE_HOST = "dev.azure.com";
+/** The one host whose repositories may lie in groups inside groups. */
+const GITLAB_HOST = "gitlab.com";
+
+/**
+ * Hosts a push may go to: the same short list a clone may name, over https, without credentials, port or query. The rules are those of
+ * `acp_clone.rs`; `device-core/tests/common/repo-addresses.json` is read by the tests of both.
+ */
+const REMOTE_HOSTS = new Set([AZURE_HOST, "bitbucket.org", "codeberg.org", "github.com", GITLAB_HOST]);
+/** The longest address, in bytes, as it is given and as it is pushed to and signed. */
+const ADDRESS_MAX_BYTES = 300;
+/** The most parts of a path on GitLab: the group, up to four subgroups, the repository. */
+const GITLAB_PARTS_MAX = 6;
+
+/**
+ * Names GitLab gives no project, and `-`, which ends a project's path. In a longer path one of them says that the address is of a page
+ * (`group/repo/-/tree/main`, `group/repo/tree/main`), not of a repository.
+ */
+const GITLAB_RESERVED = new Set([
+    "-",
+    "badges",
+    "blame",
+    "blob",
+    "builds",
+    "commits",
+    "create",
+    "create_dir",
+    "edit",
+    "files",
+    "find_file",
+    "new",
+    "preview",
+    "raw",
+    "refs",
+    "tree",
+    "update",
+    "wikis",
+]);
 const SEGMENT = /^[\w.-]{1,100}$/u;
 const ORIGIN_HEADS_PREFIX = "refs/remotes/origin/";
 const HEADS_PREFIX = "refs/heads/";
@@ -122,7 +158,7 @@ export interface CommitRequest {
 
 export interface CommitResult {
     branch: string;
-    /** `https://<host>/<owner>/<name>.git`, the address that was pushed to. */
+    /** The address that was pushed to, as `pushAddress` gives it. */
     remote: string;
     sha: string;
 }
@@ -231,7 +267,7 @@ export const isolatedGitEnvironment = (base: NodeJS.ProcessEnv, platform: NodeJS
  * The certificate and redirect settings again for the owner's address and for the repository's own: git prefers the most specific
  * setting that matches, so one of the person's for this repository would otherwise outrank the generic ones.
  */
-const urlScopedFlags = (remote: string): string[] =>
+export const urlScopedFlags = (remote: string): string[] =>
     [path.posix.dirname(remote.replace(TRAILING_DOT_GIT, "")), remote].flatMap((prefix) => ["-c", `http.${prefix}.sslVerify=true`, "-c", `http.${prefix}.followRedirects=false`]);
 
 /** The real git, run with `execFile` (no shell): the arguments are fixed flags and values this file checked. */
@@ -298,35 +334,62 @@ export const runGitCommand: Git = async (args, { bytes = false, cwd, env, input,
         }
     });
 
+const isSegment = (text: string): boolean => SEGMENT.test(text) && !text.startsWith(".");
+
+/** `<owner>/<name>`, and on GitLab `<group>/<subgroups>/<name>`, with an optional `.git`: as it is pushed to. */
+const ownerAndName = (host: string, repoPath: string): string | undefined => {
+    const plain = repoPath.replace(TRAILING_DOT_GIT, "");
+    const parts = plain.split("/");
+    const isNested = host === GITLAB_HOST && parts.length > 2 && parts.length <= GITLAB_PARTS_MAX && parts.every((part) => !GITLAB_RESERVED.has(part));
+
+    return (isNested || parts.length === 2) && parts.every((part) => isSegment(part)) ? `https://${host}/${plain}.git` : undefined;
+};
+
+/** A project's or repository's name on Azure DevOps. It may hold spaces, which the address has as `%20`; any other escape is refused. */
+const isAzureName = (text: string): boolean => {
+    const name = text.replaceAll("%20", " ");
+
+    return text !== "_apis" && text !== "_git" && !text.includes(" ") && name.trim() === name && isSegment(name.replaceAll(" ", "_"));
+};
+
+/**
+ * `<organization>/<project>/_git/<name>`. The clone address Azure DevOps offers has the organization as a user name too, which is no
+ * credential: it is dropped, and any other user name is refused.
+ */
+const azureRepo = (user: string | undefined, repoPath: string): string | undefined => {
+    const [organization = "", project = "", marker, name = "", ...rest] = repoPath.split("/");
+
+    const isOwnUser = user === undefined || (isSegment(user) && user.toLowerCase() === organization.toLowerCase());
+
+    return isOwnUser && marker === "_git" && rest.length === 0 && isSegment(organization) && isAzureName(project) && isAzureName(name)
+        ? `https://${AZURE_HOST}/${repoPath}`
+        : undefined;
+};
+
 /**
  * The https address a push goes to, or `undefined` when it is not one this app will push to: the host is on the short list, the
- * address has no credential, port, query or fragment, and names exactly an owner and a repository.
+ * address has no credential, port, query or fragment, and names exactly one repository there.
  */
 export const pushAddress = (raw: string): string | undefined => {
     const address = raw.trim();
 
-    if (address.length > 300 || [...address].some((character) => (character.codePointAt(0) ?? 0) < 32)) {
+    if (Buffer.byteLength(address) > ADDRESS_MAX_BYTES || [...address].some((character) => (character.codePointAt(0) ?? 0) < 32) || !address.startsWith("https://")) {
         return undefined;
     }
 
-    const rest = address.startsWith("https://") ? address.slice("https://".length) : undefined;
-    const [host, ...segments] = rest?.split("/") ?? [];
+    const [authority = "", ...segments] = address.slice("https://".length).split("/");
+    const user = authority.endsWith(`@${AZURE_HOST}`) ? authority.slice(0, -AZURE_HOST.length - 1) : undefined;
+    const host = user === undefined ? authority : AZURE_HOST;
 
-    if (host === undefined || !REMOTE_HOSTS.has(host)) {
+    if (!REMOTE_HOSTS.has(host)) {
         return undefined;
     }
 
-    const parts = segments.at(-1) === "" ? segments.slice(0, -1) : segments;
+    const repoPath = (segments.at(-1) === "" ? segments.slice(0, -1) : segments).join("/");
+    const remote = host === AZURE_HOST ? azureRepo(user, repoPath) : ownerAndName(host, repoPath);
 
-    if (parts.length !== 2) {
-        return undefined;
-    }
-
-    const [owner, repo] = parts as [string, string];
-    // The name's own length is limited, not the name with its `.git`.
-    const name = repo.endsWith(".git") ? repo.slice(0, -".git".length) : repo;
-
-    return [owner, name].every((part) => SEGMENT.test(part) && !part.startsWith(".")) ? `https://${host}/${owner}/${name}.git` : undefined;
+    // The form pushed to is longer than the address when that had no `.git`, and it is the one the computer signs back.
+    return remote !== undefined && Buffer.byteLength(remote) <= ADDRESS_MAX_BYTES ? remote : undefined;
 };
 
 /** `untilDeadline`: a step that runs hooks or sends data gets all the time left, since cutting it off can leave a lock or a half push. */
@@ -526,6 +589,13 @@ const requireBranch = async (run: Run): Promise<string> => {
     return branch;
 };
 
+/** Git takes an address that is also a remote's name as that remote, with its own address and its own mapping of where a push is recorded: none may be named so. */
+export const isRemoteName = async (run: Run, address: string): Promise<boolean> => {
+    const names = await run(["remote"]);
+
+    return names.code !== 0 || names.stdout.split("\n").some((name) => name === address || name === address.replace(TRAILING_DOT_GIT, ""));
+};
+
 /** Where the push goes: the address of `origin`'s push URL, checked, and whether the remote's fetch URL is that same address. */
 const requireRemote = async (run: Run): Promise<{ remote: string; tracked: boolean }> => {
     const origin = await run(["remote", "get-url", "--push", "origin"]);
@@ -540,10 +610,7 @@ const requireRemote = async (run: Run): Promise<{ remote: string; tracked: boole
         throw new Error(REMOTE_REFUSED);
     }
 
-    // Git takes an address that is also a remote's name as that remote, with its own mapping of where the push is recorded: none is named so.
-    const names = await run(["remote"]);
-
-    if (names.code !== 0 || names.stdout.split("\n").some((name) => name === remote || name === remote.replace(TRAILING_DOT_GIT, ""))) {
+    if (await isRemoteName(run, remote)) {
         throw new Error(REMOTE_REFUSED);
     }
 

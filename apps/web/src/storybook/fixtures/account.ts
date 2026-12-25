@@ -24,7 +24,13 @@ export const usageFixtures = (): LunoraFixture[] => {
         };
     });
     const heatmapDays = Array.from({ length: 120 }, (_, index) => {
-        return { costMicrodollars: ((index * 53) % 7) * 90_000, date: day(index), replies: (index * 37) % 9, tokens: ((index * 53) % 7) * 12_000 };
+        return {
+            costMicrodollars: ((index * 53) % 7) * 90_000,
+            date: day(index),
+            reasoningTokens: ((index * 53) % 7) * 3000,
+            replies: (index * 37) % 9,
+            tokens: ((index * 53) % 7) * 12_000,
+        };
     }).filter((entry) => entry.replies > 0);
 
     return [
@@ -73,18 +79,26 @@ export const usageFixtures = (): LunoraFixture[] => {
         ]),
         lunora(api.usage.backfill.getUsageBackfillStatus, "done"),
         lunora(api.usage.activity.getActivityHeatmap, { days: heatmapDays } as never),
+        lunora(api.auth.billing.getMemberCredits, {
+            creditOverride: null,
+            effectiveCredits: 5000,
+            orgDefault: 5000,
+            resetAt: ago(-6 * DAY),
+            usedCredits: 4300,
+            userId: "user_story",
+        }),
         lunora(api.usage.activity.getSkillBreakdown, {
             skills: [
-                { costMicrodollars: 2_900_000, replies: 190, skillKey: "default", tokens: 1_700_000 },
+                { costMicrodollars: 2_900_000, reasoningTokens: 412_000, replies: 190, skillKey: "default", tokens: 1_700_000 },
                 { costMicrodollars: 640_000, replies: 31, skillKey: "daily-brief", tokens: 380_000 },
-                { costMicrodollars: 310_000, replies: 22, skillKey: "skill_research", skillName: "Deep research", tokens: 290_000 },
+                { costMicrodollars: 310_000, reasoningTokens: 96_000, replies: 22, skillKey: "skill_research", skillName: "Deep research", tokens: 290_000 },
             ],
             truncated: false,
         } as never),
         lunora(api.usage.activity.getProjectBreakdown, {
             noProject: { costMicrodollars: 1_250_000, replies: 88, tokens: 700_000 },
             projects: [
-                { costMicrodollars: 2_140_000, projectKey: "project_site", replies: 121, title: "Marketing site", tokens: 1_100_000 },
+                { costMicrodollars: 2_140_000, projectKey: "project_site", reasoningTokens: 240_000, replies: 121, title: "Marketing site", tokens: 1_100_000 },
                 { costMicrodollars: 880_000, projectKey: "project_cli", replies: 54, title: "CLI rewrite", tokens: 480_000 },
             ],
             total: { costMicrodollars: 4_270_000, replies: 263, tokens: 2_280_000 },
@@ -153,8 +167,23 @@ export const deviceFixtures = (): LunoraFixture[] => [
     ] as never),
 ];
 
-/** Connectors tab: a catalogue with one connected, one expired and one not yet connected. */
+/** Connectors tab: a catalogue with one connected, one expired and one not yet connected, and two Git servers, one with an ended token. */
 export const connectorFixtures = (): LunoraFixture[] => [
+    lunora(api.source_control.host_connections.listHostConnections, {
+        connections: [
+            {
+                basePath: "/acme",
+                expiresAt: ago(3 * DAY),
+                id: "server_1",
+                kind: "azure",
+                login: "ada@acme.test",
+                origin: "https://dev.azure.com",
+                updatedAt: ago(200 * DAY),
+            },
+            { basePath: "", expiresAt: null, id: "server_2", kind: "gitlab", login: "ada", origin: "https://gitlab.com", updatedAt: ago(20 * DAY) },
+        ],
+        limit: 10,
+    }),
     lunora(api.connectors.user_connectors.listConnectorCatalog, [
         {
             category: "developer",

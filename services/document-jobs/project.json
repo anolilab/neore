@@ -1,0 +1,14 @@
+{
+    "name": "document-jobs",
+    "$schema": "../../node_modules/@visulima/vis/schemas/project.schema.json",
+    "sourceRoot": "services/document-jobs/src",
+    "projectType": "service",
+    "tags": ["chat", "document-jobs", "type:service"],
+    "implicitDependencies": [],
+    "targets": {
+        "test": {
+            "//": "`src/dockerfile.test.ts` compares the two Dockerfiles of services/document-parser (a service may not depend on another, so they are inputs, not a dependency).",
+            "inputs": ["default", "{workspaceRoot}/services/document-parser/Dockerfile", "{workspaceRoot}/services/document-parser/Dockerfile.ocr"]
+        }
+    }
+}

@@ -38,7 +38,7 @@ const OTHER = "user-other";
 const SENT_AT = Date.UTC(2026, 2, 4, 23, 30);
 const NOW = Date.UTC(2026, 3, 1);
 
-type Hit = { sentAt: number; snippet: string; title: string };
+type Hit = { linked?: string; sentAt: number; snippet: string; title: string };
 type Result = { hits: Hit[]; preparing?: true; truncated?: true; unavailable?: string };
 
 const insertPrompt = (
@@ -703,10 +703,218 @@ describe("searchPastChats", () => {
     });
 });
 
+describe("searchPastChats with a pull request or issue reference", () => {
+    const linkPullRequest = (context: any, threadId: string, createdAt = 1) =>
+        context.db.insert("pullRequestThreads", {
+            createdAt,
+            kind: "opened",
+            number: 12,
+            repository: "octo/hello",
+            threadId,
+            title: "Stored title",
+            url: "https://github.com/octo/hello/pull/12",
+            userId: OWNER,
+        });
+    const linkIssue = (context: any, threadId: string) =>
+        context.db.insert("threadIssueLinks", {
+            createdAt: 1,
+            createdBy: "owner",
+            hostOrigin: "https://linear.app",
+            key: "eng-12",
+            threadId,
+            tracker: "linear",
+            url: "https://linear.app/acme/issue/ENG-12",
+            userId: OWNER,
+        });
+
+    it("lists the linked chats first, then the chats whose words match, and no linked one for a query that is more than a reference", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const current = await harness.run(async (context: any) => {
+                await withMemory(context);
+
+                const here = await insertThread(context, { title: "Today" });
+                const retries = await insertThread(context, { title: "Retries" });
+                const login = await insertThread(context, { title: "Login" });
+                const mention = await insertThread(context, { title: "Mention" });
+                // The app opens a pull request's chat, and the person goes on in it.
+                const review = await insertThread(context, { tags: ["chat", "develop"], title: "Work on octo/hello#12" });
+
+                await insertPrompt(context, { text: "make the upload retry", threadId: retries });
+                await insertPrompt(context, { text: "the login loops", threadId: login });
+                await insertPrompt(context, { createdAt: SENT_AT + 1, text: "is 12 the one like ENG-12 in octo/hello?", threadId: mention });
+                await insertPrompt(context, { text: "Work on this pull request: https://github.com/octo/hello/pull/12", threadId: review });
+                await insertPrompt(context, { createdAt: SENT_AT + 2, order: 1, text: "split the parser out", threadId: review });
+                await linkPullRequest(context, retries, 1);
+                await linkPullRequest(context, review, 2);
+                await linkIssue(context, login);
+
+                return here;
+            });
+            const pulls = [
+                { linked: "pull request octo/hello#12", sentAt: SENT_AT + 2, snippet: "split the parser out", title: "Work on octo/hello#12" },
+                { linked: "pull request octo/hello#12", sentAt: SENT_AT, snippet: "make the upload retry", title: "Retries" },
+            ];
+            const mention = { sentAt: SENT_AT + 1, snippet: "is 12 the one like ENG-12 in octo/hello?", title: "Mention" };
+            const issue = { linked: "issue ENG-12", sentAt: SENT_AT, snippet: "the login loops", title: "Login" };
+            const find = async (query: string, limit?: number) => await searchIn(harness, { ...(limit && { limit }), query, threadId: current });
+
+            expect(await find("#12")).toStrictEqual({ hits: [...pulls, mention] });
+            expect(await find("pr 12", 1)).toStrictEqual({ hits: pulls.slice(0, 1) });
+            expect(await find("octo/hello#12")).toStrictEqual({ hits: [...pulls, mention] });
+            expect(await find("https://github.com/octo/hello/pull/12/files")).toStrictEqual({ hits: pulls });
+            expect(await find("eng-12")).toStrictEqual({ hits: [issue, mention] });
+            expect(await find("https://linear.app/acme/issue/ENG-12")).toStrictEqual({ hits: [issue] });
+            expect(await find("hello 12")).toStrictEqual({ hits: [mention] });
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("shows a linked chat once when its own words name the reference too", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const current = await harness.run(async (context: any) => {
+                await withMemory(context);
+
+                const here = await insertThread(context, { title: "Today" });
+                const login = await insertThread(context, { title: "Login" });
+
+                await insertPrompt(context, { text: "fix ENG-12", threadId: login });
+                await insertPrompt(context, { text: "fix ENG-12", threadId: await insertUntaggedThread(context, "Branch", login) });
+                await linkIssue(context, login);
+
+                return here;
+            });
+
+            expect(await searchIn(harness, { query: "ENG-12", threadId: current })).toStrictEqual({
+                hits: [{ linked: "issue ENG-12", sentAt: SENT_AT, snippet: "fix ENG-12", title: "Login" }],
+            });
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("lists a linked chat in one place, and a branch of a pull request's chat only by a link of its own", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const current = await harness.run(async (context: any) => {
+                await withMemory(context);
+
+                const here = await insertThread(context, { title: "Today" });
+                const retries = await insertThread(context, { title: "Retries" });
+                const review = await insertThread(context, { tags: ["chat", "develop"], title: "Work on octo/hello#12" });
+                const linkedBranch = await insertUntaggedThread(context, "Linked branch", review);
+                const branch = await insertUntaggedThread(context, "Branch", review);
+
+                await insertPrompt(context, { text: "make the upload retry", threadId: retries });
+                await insertPrompt(context, { createdAt: SENT_AT + 1, order: 1, text: "is 12 merged?", threadId: retries });
+
+                for (const threadId of [linkedBranch, branch]) {
+                    await insertPrompt(context, { text: "Work on this pull request: https://github.com/octo/hello/pull/12", threadId });
+                    await insertPrompt(context, { createdAt: SENT_AT + 2, order: 1, text: "try 12 without the cache", threadId });
+                }
+
+                await linkPullRequest(context, retries, 1);
+                await linkPullRequest(context, review, 2);
+                await linkPullRequest(context, linkedBranch, 3);
+
+                return here;
+            });
+            const { hits } = await searchIn(harness, { query: "#12", threadId: current });
+
+            expect(hits.map(({ snippet, title }) => [title, snippet])).toStrictEqual([
+                ["Linked branch", "try 12 without the cache"],
+                ["Work on octo/hello#12", ""],
+                ["Retries", "make the upload retry"],
+            ]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("keeps every rule of the search for a linked chat, which takes no place from one it may list", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const { current, lent } = await harness.run(async (context: any) => {
+                await withMemory(context);
+
+                const here = await insertThread(context, { title: "Today" });
+                const shared = await insertThread(context, { title: "Lent" });
+                const listed = await insertThread(context, { title: "Listed" });
+
+                await insertPrompt(context, { text: "words of another reader", threadId: listed, userId: OTHER });
+                await insertPrompt(context, {
+                    content: [appWrittenTextPart("words the app wrote")],
+                    order: 1,
+                    text: "words the app wrote",
+                    threadId: listed,
+                });
+                await insertPrompt(context, { order: 2, text: "my own words", threadId: listed });
+                await linkPullRequest(context, listed, 1);
+
+                const hidden = [
+                    here,
+                    await insertThread(context, { lockedAt: 1, title: "Locked" }),
+                    await insertThread(context, { title: "Theirs", userId: OTHER }),
+                    await insertUntaggedThread(context, "Import", undefined, { createdBy: "import:chatgpt" }),
+                    await insertThread(context, { tags: ["sub-agent"], title: "Sub-agent" }),
+                    await insertThread(context, { externalThreadId: "slack:C1:1", title: "Messenger" }),
+                    await insertThread(context, { botId: "bot-1", title: "Another bot's" }),
+                    // As many as a search lists for one reference.
+                    ...(await Promise.all(
+                        Array.from({ length: 10 }, async (_, index) => await insertThread(context, { tags: ["task"], title: `Task ${String(index)}` })),
+                    )),
+                ];
+
+                for (const field of [{ deleted: true }, { deletingAt: 1 }, { isTemporary: true }]) {
+                    hidden.push(
+                        await context.db.insert("threads", { model: "gpt-4o", status: "active", tags: ["chat"], title: "Gone", userId: OWNER, ...field }),
+                    );
+                }
+
+                for (const [index, threadId] of hidden.entries()) {
+                    await linkPullRequest(context, threadId, 2 + index);
+                }
+
+                await context.db.insert("threadAccess", {
+                    grantedAt: 1,
+                    grantedBy: OWNER,
+                    ownerId: OWNER,
+                    permission: "read",
+                    threadId: shared,
+                    userId: OTHER,
+                });
+
+                return { current: here, lent: shared };
+            });
+
+            expect(await searchIn(harness, { query: "#12", threadId: current })).toStrictEqual({
+                hits: [{ linked: "pull request octo/hello#12", sentAt: SENT_AT, snippet: "my own words", title: "Listed" }],
+            });
+            expect(await searchIn(harness, { query: "#12", threadId: lent })).toStrictEqual({ hits: [], unavailable: "not_private" });
+
+            await harness.run(async (context: any) => {
+                const settings = await context.db.query("userSettings").first();
+
+                await context.db.patch("userSettings", settings._id, { memoryEnabled: false });
+            });
+
+            expect(await searchIn(harness, { query: "#12", threadId: current })).toStrictEqual({ hits: [], unavailable: "memory_off" });
+        } finally {
+            harness.close();
+        }
+    });
+});
+
 describe("searchPastChats while the typed-words index is still being built", () => {
     const key = "agent_messages:typedTextSearch";
 
-    const searchFailingWith = async (error: Error) => {
+    const searchFailingWith = async (error: Error, query = "Lisbon") => {
         const harness = lunoraTest(schema as never);
         const textSearch = registry.get(key);
 
@@ -720,11 +928,21 @@ describe("searchPastChats while the typed-words index is still being built", () 
         try {
             const current = await harness.run(async (context: any) => {
                 await withMemory(context);
+                await context.db.insert("threadIssueLinks", {
+                    createdAt: 1,
+                    createdBy: "owner",
+                    hostOrigin: "https://linear.app",
+                    key: "eng-12",
+                    threadId: await insertThread(context, { title: "Login" }),
+                    tracker: "linear",
+                    url: "https://linear.app/acme/issue/ENG-12",
+                    userId: OWNER,
+                });
 
                 return insertThread(context, { title: "Today" });
             });
 
-            return await searchIn(harness, { query: "Lisbon", threadId: current });
+            return await searchIn(harness, { query, threadId: current });
         } finally {
             registry.set(key, textSearch);
             harness.close();
@@ -734,6 +952,15 @@ describe("searchPastChats while the typed-words index is still being built", () 
     it("answers preparing, with no hits", async () => {
         expect(await searchFailingWith(new LunoraError("SEARCH_INDEX_BUILDING", "search index is still backfilling"))).toStrictEqual({
             hits: [],
+            preparing: true,
+        });
+    });
+
+    it("still lists the chats linked to a reference, one with no words of its person's too", async () => {
+        const building = new LunoraError("SEARCH_INDEX_BUILDING", "search index is still backfilling");
+
+        expect(await searchFailingWith(building, "ENG-12")).toMatchObject({
+            hits: [{ linked: "issue ENG-12", snippet: "", title: "Login" }],
             preparing: true,
         });
     });

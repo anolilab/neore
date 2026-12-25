@@ -34,6 +34,13 @@ import {
     Tray,
 } from "electron";
 
+import { enterRelay, stayAtRelay } from "./acp/preview/direct/routes.js";
+import { connectDirect } from "./acp/preview/direct/secure-link.js";
+import { createDirectSetting } from "./acp/preview/direct/setting.js";
+import { readSharedPage, SharedWindows } from "./acp/preview/direct/shared-windows.js";
+import { openViewer } from "./acp/preview/direct/viewer.js";
+import { openPreviewWindow } from "./acp/preview/window.js";
+import { AgentQuotas, createAgentQuotasHandler, QUOTA_FILE } from "./acp/quota.js";
 import type { MenuCommand } from "./app-menu.js";
 import { buildAppMenuTemplate } from "./app-menu.js";
 import {
@@ -68,11 +75,13 @@ import { createQuitGuard, quitOnSignals } from "./quit-guard.js";
 import { recoveryPageUrl, shouldRecoverFromLoadFailure, shouldRecoverFromRendererGone } from "./recovery.js";
 import type { PendingSignIn, SignInHandoff } from "./sign-in.js";
 import { beginSignIn, completeSignIn, isFlowState, parseSignInCallback } from "./sign-in.js";
-import { backendOrigin, clampText, MAX_COMPOSE_CHARS, newChatUrl, parseDeepLink, SCHEME, siteOrigin } from "./site.js";
+import type { SimulatorPanel } from "./simulator/index.js";
+import { createSimulatorPanel } from "./simulator/index.js";
+import { backendOrigin, clampText, MAX_COMPOSE_CHARS, newChatUrl, parseDeepLink, previewDomain, SCHEME, siteOrigin } from "./site.js";
 import type { TerminalController } from "./terminal/index.js";
 import { registerTerminalIpc } from "./terminal/index.js";
 import { pageWindowUrl, threadWindowUrl } from "./thread-window.js";
-import { classifyUrl, isDraftTarget, isLocalPage, isTrustedUrl } from "./trust.js";
+import { classifyUrl, isDraftTarget, isLocalPage, isPreviewFrame, isTrustedUrl } from "./trust.js";
 import {
     clearPendingUpdate,
     createUpdateStart,
@@ -105,9 +114,13 @@ interface ShellState {
     /** The in-app path a clicked notification named, held for `takePendingNavigate`. */
     pendingNavigate?: string;
     pendingSignIn?: SignInHandoff;
+    /** What each coding agent said is used of its plan; set with the device core. */
+    quotas?: AgentQuotas;
     /** What a quit would stop in the device module; set once the device core loaded. */
     runningWork?: () => string[];
     signInFlow?: PendingSignIn;
+    /** The simulator window, set in `start`; no tool runs until it is opened or an allowed agent asks. */
+    simulators?: SimulatorPanel;
     terminals?: TerminalController;
     tray?: Tray;
 }
@@ -179,9 +192,13 @@ const shellProbe: {
     agentBrowser?: Browser["agent"];
     device: boolean;
     dictation?: DictationProbe;
+    /** Shows a recording of the browser panel. Only in an unpackaged build. */
+    openRecording?: (id: unknown) => Promise<void>;
     openTerminal: (folder: string) => Promise<void>;
     /** Whether the Quick Composer window exists: it is created on its first use. */
     quickComposer: boolean;
+    /** The simulator window and what the core asks it. Only in an unpackaged build. */
+    simulators?: SimulatorPanel;
     terminalPids: () => number[];
     /** What the shortcut and the tray item do; the e2e suite cannot press a global shortcut. */
     toggleQuickComposer: () => void;
@@ -260,8 +277,9 @@ const canHideOnClose = (): boolean => process.platform === "darwin" || state.tra
 const openInBrowser = async (url: string): Promise<void> => {
     try {
         await shell.openExternal(url);
-    } catch (error) {
-        log(`could not open the browser: ${String(error)}`);
+    } catch {
+        // The system's own words can hold the address, which can hold a sign-in.
+        log("could not open the browser");
     }
 };
 
@@ -341,8 +359,18 @@ const guardNavigation = (event: { preventDefault: () => void }, url: string): bo
 const siteCapabilities = (isMain: boolean): string[] => {
     const capabilities = ["notifications", "compose", "sign-in", "thread-windows", "page-windows", "menu-commands"];
 
+    if (previewDomain() !== undefined) {
+        // A shared preview may load in a frame of the site (`isPreviewFrame`).
+        capabilities.push("preview-frames", "preview-window");
+    }
+
     if (supportsFileCopy(process.platform)) {
         capabilities.push("copy-file");
+    }
+
+    // Any site window: Usage settings opens in each.
+    if (state.deviceReady && state.quotas !== undefined) {
+        capabilities.push("agent-quotas");
     }
 
     if (VIBRANCY) {
@@ -356,7 +384,8 @@ const siteCapabilities = (isMain: boolean): string[] => {
     if (isMain && state.deviceReady && existsSync(path.join(__dirname, "device-window", "device.html"))) {
         // `mcp-import` and `host-files`: the page's own questions to this computer ride the same registration (`device/mcp-import.ts`,
         // `host-files/index.ts`); each is checked again against the sender in the main process.
-        capabilities.push("device", "mcp-import", "host-files", "inference-servers");
+        // `host-files-save`: the core answers `save` with a whole file; a page of a newer build asks for nothing an older app lacks.
+        capabilities.push("device", "mcp-import", "host-files", "host-files-save", "inference-servers");
     }
 
     // Any site window may ask (owner decision 3), so this is not main-window only; it needs the core, whose consents the shell reads.
@@ -654,6 +683,18 @@ const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void):
         }
     });
     contents.on("will-redirect", (event, url) => {
+        // The way into a shared preview is a redirect (`services/preview-relay`): it stays in its frame.
+        if (!event.isMainFrame && isPreviewFrame(url, previewDomain())) {
+            return;
+        }
+
+        // From there on the page is not ours: what it redirects to opens nothing, or it could open windows without a click.
+        if (!event.isMainFrame && isPreviewFrame(event.frame?.url ?? "", previewDomain())) {
+            event.preventDefault();
+
+            return;
+        }
+
         if (guardNavigation(event, url) && event.isMainFrame) {
             menuDelivery.navigationCancelled(win);
         }
@@ -1388,6 +1429,8 @@ const registerCopyFile = (): void => {
 const registerIpc = (): void => {
     registerCopyFile();
 
+    ipcMain.handle(CHANNEL.agentQuotas, createAgentQuotasHandler({ isTrusted, list: () => state.quotas?.list(new Set(state.folders?.servers?.hosts().map((host) => host.deviceId))) ?? [] }));
+
     ipcMain.handle(CHANNEL.notify, (event, payload: unknown) => {
         if (!isTrusted(event)) {
             throw new Error("notify: untrusted sender");
@@ -1406,6 +1449,37 @@ const registerIpc = (): void => {
             setBadgeCount: (count) => app.setBadgeCount(count),
         }),
     );
+
+    const directPreviews = createDirectSetting(path.join(app.getPath("userData"), "preview.json"));
+    const sharedPages = new SharedWindows({
+        log,
+        openViewer: async ({ direct, host, share, ticket }, events) =>
+            await openViewer(
+                { direct, host, share },
+                {
+                    ...events,
+                    connect: connectDirect,
+                    enter: async () => await enterRelay({ host, site: origin.origin, ticket }),
+                    isDirectOn: directPreviews.get,
+                    log,
+                    stay: stayAtRelay,
+                },
+            ),
+        openWindow: openPreviewWindow,
+    });
+
+    directPreviews.onChange(() => sharedPages.directChanged());
+
+    // The page brings what the backend gave it for the share; all of it is checked (`readSharedPage`), and no window of the site is what opens.
+    ipcMain.handle(CHANNEL.openSharedPreview, async (event, request: unknown): Promise<boolean> => {
+        if (!isTrusted(event)) {
+            throw new Error("open-shared-preview: untrusted sender");
+        }
+
+        const page = readSharedPage(request, previewDomain());
+
+        return page !== undefined && await sharedPages.open(page);
+    });
 
     ipcMain.handle(CHANNEL.openThreadWindow, (event, threadId: unknown): void => {
         if (!isTrusted(event)) {
@@ -1581,11 +1655,15 @@ const registerIpc = (): void => {
     });
 
     // The terminal has no site-facing channel at all: it is opened from the device window or the tray menu.
-    state.terminals = registerTerminalIpc();
+    state.terminals = registerTerminalIpc({ openPage: openWebLink });
     shellProbe.terminalPids = () => state.terminals?.pids() ?? [];
     shellProbe.openTerminal = (folder) => state.terminals?.open(folder) ?? Promise.reject(new Error("no terminal"));
+    const quotas = new AgentQuotas({ file: path.join(app.getPath("userData"), QUOTA_FILE), log: (message) => console.error(message) });
+
+    state.quotas = quotas;
     state.deviceReady = registerDeviceIpc({
         browser: state.browser,
+        directPreviews,
         isTrusted: isMainWindow,
         onFolders: (folders) => {
             state.folders = folders;
@@ -1599,6 +1677,8 @@ const registerIpc = (): void => {
                 openSignInLink(url);
             }
         },
+        quotas,
+        simulators: state.simulators,
         terminal: state.terminals,
     });
 };
@@ -1753,8 +1833,16 @@ const start = (): void => {
         openExternally: openWebLinkExternally,
     });
 
+    state.simulators = createSimulatorPanel({
+        agentsAllowed: () => state.folders?.simulatorTools?.() === true,
+        log,
+        sharedFolders: () => state.folders?.shared?.() ?? [],
+    });
+
     if (!app.isPackaged) {
         shellProbe.agentBrowser = state.browser.agent;
+        shellProbe.openRecording = state.browser.recordings.open;
+        shellProbe.simulators = state.simulators;
     }
 
     registerIpc();

@@ -24,7 +24,10 @@ vi.mock("./tool-builder", () => {
             };
         },
         listBuiltInTools: () => [
+            { available: true, category: "interaction", name: "arrangeChats" },
             { available: true, category: "interaction", name: "createAgent" },
+            { available: true, category: "interaction", name: "listChats" },
+            { available: true, category: "interaction", name: "updateProject" },
             { available: true, category: "interaction", name: "scheduleFollowUp" },
             { available: true, category: "codingAgent", name: "delegateToSubAgent" },
         ],
@@ -54,7 +57,8 @@ const TOOL = "scheduleFollowUp";
 
 /** What `chat_follow_ups:followUpOffered` answers; `"fail"` throws. */
 let offered: boolean | "fail";
-let agentOffered: boolean;
+let chatToolOffered: boolean;
+let sidebarOffered: boolean;
 let reads: unknown[];
 let overrides: Record<string, string>;
 
@@ -77,6 +81,9 @@ const ctx = () =>
 
                     return offered;
                 }
+                case "chat_sidebar_agent:sidebarToolsOffered": {
+                    return sidebarOffered;
+                }
                 case "chat_tool_permissions:getLowRiskApprovalContext": {
                     return false;
                 }
@@ -86,8 +93,9 @@ const ctx = () =>
                 case "chat_tool_permissions:getToolPermissionsQuery": {
                     return overrides;
                 }
+                case "projects_agent_update:projectUpdateOffered":
                 case "skills_agent_creation:agentCreationOffered": {
-                    return agentOffered;
+                    return chatToolOffered;
                 }
                 case "source_control_pr_agent:linkedPullRequestsOfThread": {
                     return { complete: true, links: [] };
@@ -112,7 +120,8 @@ const offeredTo = async (options: Partial<Parameters<typeof buildAgentTools>[1]>
 
 beforeEach(() => {
     offered = true;
-    agentOffered = false;
+    chatToolOffered = false;
+    sidebarOffered = false;
     reads = [];
     overrides = {};
 });
@@ -195,27 +204,42 @@ describe("the follow-up tool is absent from every run nobody is at, even when th
     });
 });
 
-describe("the createAgent tool", () => {
-    it("is offered and asks in the owner's chat, and only there", async () => {
-        agentOffered = true;
+describe("the sidebar tools", () => {
+    it("are offered on a positive read only: the list runs, the arrangement asks", async () => {
+        expect(await offeredTo({ skillTools: { additionalTools: ["listChats", "arrangeChats"] }, threadId: "thread-1" })).not.toContain("listChats");
+
+        sidebarOffered = true;
 
         const { requiresApproval, tools } = await build({ threadId: "thread-1" });
 
-        expect(Object.keys(tools)).toContain("createAgent");
-        expect(requiresApproval).toContain("createAgent");
+        expect(Object.keys(tools)).toEqual(expect.arrayContaining(["arrangeChats", "listChats"]));
+        expect(requiresApproval).toContain("arrangeChats");
+        expect(requiresApproval).not.toContain("listChats");
+        expect(await offeredTo({ headless: true, threadId: "thread-1" })).not.toContain("listChats");
+    });
+});
+
+describe.each(["createAgent", "updateProject"])("the %s tool", (name) => {
+    it("is offered and asks in the owner's chat, and only there", async () => {
+        chatToolOffered = true;
+
+        const { requiresApproval, tools } = await build({ threadId: "thread-1" });
+
+        expect(Object.keys(tools)).toContain(name);
+        expect(requiresApproval).toContain(name);
 
         for (const options of [
-            { headless: true, headlessApproved: ["createAgent"], headlessCanAsk: true, threadId: "thread-1" },
+            { headless: true, headlessApproved: [name], headlessCanAsk: true, threadId: "thread-1" },
             { permissionModeThreadId: "group-thread" },
             { origin: "outside_agent" as const, threadId: "thread-1" },
         ]) {
-            expect(await offeredTo(options)).not.toContain("createAgent");
+            expect(await offeredTo(options)).not.toContain(name);
         }
     });
 
     it("is never added by a skill or a snapshot when the read says no", async () => {
-        expect(await offeredTo({ skillTools: { additionalTools: ["createAgent"] }, threadId: "thread-1" })).not.toContain("createAgent");
-        expect(await offeredTo({ snapshot: { mcpServerNames: [], toolNames: ["createAgent"] }, threadId: "thread-1" })).not.toContain("createAgent");
+        expect(await offeredTo({ skillTools: { additionalTools: [name] }, threadId: "thread-1" })).not.toContain(name);
+        expect(await offeredTo({ snapshot: { mcpServerNames: [], toolNames: [name] }, threadId: "thread-1" })).not.toContain(name);
     });
 });
 

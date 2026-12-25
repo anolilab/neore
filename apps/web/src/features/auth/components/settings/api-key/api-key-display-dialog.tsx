@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import cn from "@neore/ui/utils/cn";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import type { ComponentProps } from "react";
@@ -58,9 +59,15 @@ const APIKeyDisplayDialog = ({ apiKey, classNames, onOpenChange, ...properties }
                         {copied ? t`Copied to clipboard` : ""}
                     </span>
 
-                    <Button className={cn(classNames?.button, classNames?.primaryButton)} onClick={() => onOpenChange?.(false)} type="button" variant="default">
+                    <DialogAction
+                        className={cn(classNames?.button, classNames?.primaryButton)}
+                        onClick={() => onOpenChange?.(false)}
+                        shortcut="mod-enter"
+                        type="button"
+                        variant="default"
+                    >
                         {t`Done`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

@@ -83,6 +83,7 @@ export {
     type ModelFilterRules,
 } from "./model-filters";
 export {
+    cachesWholeRequest,
     CHARACTERS_PER_TOKEN,
     estimateInputCostMicrodollars,
     estimateTokensFromCharacters,

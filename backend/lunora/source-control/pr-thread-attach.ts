@@ -8,8 +8,9 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
+import type { MutationCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { authAction, authQuery, rateLimit } from "../lib/crpc";
 import { isThreadLocked } from "../lib/thread-lock";
@@ -17,7 +18,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import type { HostTokenOutcome } from "./host-token";
 import { openHost } from "./open-host";
 import { rereadRelinkedLink } from "./pr-state";
-import { linksFor, MAX_THREADS_PER_PULL_REQUEST, partitionLinks, pullRequestUrl, requireAddress, toOutput, vPullRequestThread } from "./pr-threads";
+import { linksFor, MAX_THREADS_PER_PULL_REQUEST, partitionLinks, pullRequestUrlOf, requireAddress, toOutput, vPullRequestThread } from "./pr-threads";
 import { readFromHost } from "./read-host";
 
 /** Pull requests one call may attach. Each one is a host read, so the list is short by design. */
@@ -57,6 +58,56 @@ const vVerifiedLink = v.object({
     repository: v.string().max(MAX_LENGTH.key),
 });
 
+type LinkStatus = "already_linked" | "attached" | "pull_request_full" | "thread_full";
+
+/** Links one pull request to one of the user's live threads, within the bounds of both. */
+const linkToThread = async (
+    ctx: MutationCtx,
+    userId: string,
+    thread: Doc<"threads">,
+    link: { baseBranch?: string; headBranch?: string; number: number; repository: string },
+): Promise<LinkStatus> => {
+    const address = requireAddress(link.repository, link.number);
+    const { live } = await partitionLinks(ctx, await linksFor(ctx, userId, address.repository, address.number));
+    const own = live.find((row) => row.threadId === thread._id);
+
+    if (own !== undefined) {
+        await rereadRelinkedLink(ctx, own);
+
+        return "already_linked";
+    }
+
+    if (live.length >= MAX_THREADS_PER_PULL_REQUEST) {
+        return "pull_request_full";
+    }
+
+    const onThread = await ctx.db
+        .query("pullRequestThreads")
+        .withIndex("by_user_and_threadId", (q) => q.eq("userId", userId).eq("threadId", thread._id))
+        .take(MAX_LINKS_PER_THREAD);
+
+    if (onThread.length >= MAX_LINKS_PER_THREAD) {
+        return "thread_full";
+    }
+
+    await ctx.db.insert("pullRequestThreads", {
+        ...(link.baseBranch !== undefined && { baseBranch: link.baseBranch }),
+        createdAt: ctx.now,
+        ...(link.headBranch !== undefined && { headBranch: link.headBranch }),
+        kind: "linked",
+        number: address.number,
+        repository: address.repository,
+        threadId: thread._id,
+        // The thread's title, as every other kind of link stores it: the header and the Work-on list read this field.
+        // A locked chat's title is its content: the row keeps the address instead, and a read shows the live title.
+        title: isThreadLocked(thread) ? `${address.repository}#${String(address.number)}` : (thread.title ?? `${address.repository}#${String(address.number)}`),
+        url: await pullRequestUrlOf(ctx, userId, address),
+        userId,
+    });
+
+    return "attached";
+};
+
 /** The host read said yes for these; the mutation decides which of them become rows. */
 export const recordAttachedPullRequests = internalMutation
     .input({ links: v.array(vVerifiedLink), threadId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
@@ -72,60 +123,42 @@ export const recordAttachedPullRequests = internalMutation
             throw new LunoraError("FORBIDDEN", "That thread belongs to someone else");
         }
 
-        const results: { number: number; repository: string; status: "already_linked" | "attached" | "pull_request_full" | "thread_full" }[] = [];
+        const results: { number: number; repository: string; status: LinkStatus }[] = [];
 
         // Sequential on purpose: a pull request named twice in one call sees the row its first copy wrote.
         for (const link of args.links) {
-            const address = requireAddress(link.repository, link.number);
-            const { live } = await partitionLinks(ctx, await linksFor(ctx, args.userId, address.repository, address.number));
-
-            const own = live.find((row) => row.threadId === thread._id);
-
-            if (own !== undefined) {
-                await rereadRelinkedLink(ctx, own);
-                results.push({ number: address.number, repository: address.repository, status: "already_linked" });
-
-                continue;
-            }
-
-            if (live.length >= MAX_THREADS_PER_PULL_REQUEST) {
-                results.push({ number: address.number, repository: address.repository, status: "pull_request_full" });
-
-                continue;
-            }
-
-            const onThread = await ctx.db
-                .query("pullRequestThreads")
-                .withIndex("by_user_and_threadId", (q) => q.eq("userId", args.userId).eq("threadId", thread._id))
-                .take(MAX_LINKS_PER_THREAD);
-
-            if (onThread.length >= MAX_LINKS_PER_THREAD) {
-                results.push({ number: address.number, repository: address.repository, status: "thread_full" });
-
-                continue;
-            }
-
-            await ctx.db.insert("pullRequestThreads", {
-                baseBranch: link.baseBranch,
-                createdAt: ctx.now,
-                headBranch: link.headBranch,
-                kind: "linked",
-                number: address.number,
-                repository: address.repository,
-                threadId: thread._id,
-                // The thread's title, as every other kind of link stores it: the header and the Work-on list read this field.
-                // A locked chat's title is its content: the row keeps the address instead, and a read shows the live title.
-                title: isThreadLocked(thread)
-                    ? `${address.repository}#${String(address.number)}`
-                    : (thread.title ?? `${address.repository}#${String(address.number)}`),
-                url: pullRequestUrl(address.repository, address.number),
-                userId: args.userId,
-            });
-
-            results.push({ number: address.number, repository: address.repository, status: "attached" });
+            results.push({ ...requireAddress(link.repository, link.number), status: await linkToThread(ctx, args.userId, thread, link) });
         }
 
         return results;
+    });
+
+/**
+ * Links a revert to every chat of the caller that is linked to the pull request it takes back, within the bounds a link by hand has: the
+ * people who worked on the change see there that it is being undone.
+ */
+export const linkRevert = internalMutation
+    .input({
+        revert: v.object({ number: v.number(), repository: v.string().max(MAX_LENGTH.key) }),
+        reverted: v.object({ number: v.number(), repository: v.string().max(MAX_LENGTH.key) }),
+        userId: v.string().max(MAX_LENGTH.id),
+    })
+    .output(v.object({ linked: v.number() }))
+    .mutation(async ({ args, ctx }) => {
+        const address = requireAddress(args.reverted.repository, args.reverted.number);
+        const { live, threads } = await partitionLinks(ctx, await linksFor(ctx, args.userId, address.repository, address.number));
+        const threadIds = new Set(live.map((row) => row.threadId));
+        let linked = 0;
+
+        for (const threadId of threadIds) {
+            const thread = threads.get(threadId);
+
+            if (thread != null && (await linkToThread(ctx, args.userId, thread, args.revert)) === "attached") {
+                linked += 1;
+            }
+        }
+
+        return { linked };
     });
 
 /** The thread exists and is the caller's, checked before any host read so a refused request costs nothing. */
@@ -166,23 +199,24 @@ export const attachPullRequests = authAction
 
         // Every address is checked before the first host call, so a malformed one costs no reads.
         const addresses = args.pullRequests.map((pr) => requireAddress(pr.repository, pr.number));
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
-        // A token renewed during one read is the one the next read starts from, so a batch refreshes it once.
-        const remember = (outcome: HostTokenOutcome): HostTokenOutcome =>
-            "problem" in outcome
-                ? outcome
-                : {
-                      accessToken: outcome.accessToken,
-                      renew: async () => {
-                          token = remember(await outcome.renew());
+        // A token by the host it is for. One renewed during a read is the one the next read there starts from, so a batch refreshes it once.
+        const tokens = new Map<string, HostTokenOutcome>();
+        const remember = (host: string, outcome: HostTokenOutcome): HostTokenOutcome => {
+            const kept: HostTokenOutcome =
+                "problem" in outcome ? outcome : { accessToken: outcome.accessToken, renew: async () => remember(host, await outcome.renew()) };
 
-                          return token;
-                      },
-                  };
-        let token = remember(await readToken());
+            tokens.set(host, kept);
+
+            return kept;
+        };
         const reads = [];
 
         for (const address of addresses) {
+            const { driver, readToken } = await openHost(ctx, ctx.user.userId, address.repository);
+            // By kind too: an address can name one host's origin and still belong to another host's driver.
+            const host = `${driver.kind} ${driver.webOrigin}`;
+            const token = tokens.get(host) ?? remember(host, await readToken());
+
             reads.push({ address, outcome: await readFromHost(driver, token, (request) => driver.getPullRequest(request, address)) });
         }
 

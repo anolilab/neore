@@ -37,8 +37,10 @@ import { clearPromptQueues, clearTabQueues } from "@/features/chat/core/stores/p
 import { clearClones } from "@/features/chat/host/host-clone-memory";
 import { clearComposerDrafts, clearDraftsForSessionSwitch } from "@/features/chat/split/composer-drafts";
 import { useDraftTaskStore } from "@/features/chat/thread/draft-task-store";
+import PendingAnswerSenderHost from "@/features/chat/thread-list/components/pending-answer-sender-host";
 import ConnectionProvider from "@/features/connection/components/connection-provider";
 import OfflineBanner from "@/features/connection/components/offline-banner";
+import RequestNounSync from "@/features/develop/components/request-noun-sync";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import type { SettingsTab } from "@/features/settings/lib/settings-navigation";
 import { isSettingsTab } from "@/features/settings/lib/settings-navigation";
@@ -57,6 +59,7 @@ import rootBeforeLoad from "@/lib/root-before-load";
 import { jsonLd, seo } from "@/lib/seo";
 import { bearerReferrerMeta } from "@/lib/snapshot-link";
 import { PostHogBearerPageGuard, PostHogConsentSync } from "@/providers/analytics-provider";
+import MeasurementConsentRecord from "@/providers/measurement-consent-record";
 import type { AppContext } from "@/router";
 import appCss from "@/styles.css?url";
 
@@ -89,6 +92,7 @@ const NativeBridge = lazyShellChunk(async () => await import("@/lib/native/nativ
  * the window is back online, so the screen is there for the next outage.
  */
 const OfflineScreen = lazyShellChunk(async () => await import("@/features/connection/components/offline-screen"));
+const TravelZonePrompt = lazy(() => import("@/features/time-zone/components/travel-zone-prompt"));
 const ChangelogCard = lazy(() => import("@/features/changelog/components/changelog-card"));
 const ChangelogPanel = lazy(() => import("@/features/changelog/components/changelog-panel"));
 
@@ -521,9 +525,14 @@ const RootComponent = () => {
                                             <ThemeProvider attribute="class" defaultTheme="system" enableSystem nonce={context.nonce}>
                                                 <ConsentProvider options={{ consentCategories: CONSENT_CATEGORIES, mode: CONSENT_MODE, nonce: context.nonce }}>
                                                     <PostHogConsentSync />
+                                                    <MeasurementConsentRecord />
                                                     <PostHogBearerPageGuard />
                                                     <Suspense fallback={null}>
                                                         <ImpersonationBannerGate />
+                                                    </Suspense>
+                                                    {/* Sends the answers given from the chat sidebar once their few seconds are over, on any page. */}
+                                                    <Suspense fallback={null}>
+                                                        <PendingAnswerSenderHost />
                                                     </Suspense>
                                                     <ConnectionProvider>
                                                         {isNative && (
@@ -544,6 +553,9 @@ const RootComponent = () => {
                                                     <Suspense fallback={null}>
                                                         <SwUpdatePrompt />
                                                     </Suspense>
+                                                    <Suspense fallback={null}>
+                                                        <TravelZonePrompt />
+                                                    </Suspense>
                                                     <Toaster />
                                                     {isNative && (
                                                         <Suspense fallback={null}>
@@ -551,6 +563,7 @@ const RootComponent = () => {
                                                         </Suspense>
                                                     )}
                                                     <AppearanceSync />
+                                                    <RequestNounSync />
                                                     <Suspense fallback={null}>
                                                         <ChangelogCard />
                                                     </Suspense>

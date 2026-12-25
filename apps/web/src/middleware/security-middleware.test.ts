@@ -67,6 +67,27 @@ const referrerPolicy = async (url: string): Promise<string | null> => {
     return (result as { response: Response }).response.headers.get("Referrer-Policy");
 };
 
+describe("shared previews in the content policy", () => {
+    it("lets the hosts of the preview domain be framed and posted to, and nothing where the build has none", () => {
+        const without = buildCSPDirectives("n", false);
+
+        mockEnv.VITE_PREVIEW_DOMAIN = "previews.example";
+
+        const withDomain = buildCSPDirectives("n", false);
+
+        delete mockEnv.VITE_PREVIEW_DOMAIN;
+
+        const added = (name: string) => directive(withDomain, name).filter((source) => !directive(without, name).includes(source));
+
+        expect(directive(without, "form-action")).toEqual(["'self'"]);
+        expect(added("form-action")).toEqual(["https://*.previews.example/__neore/enter"]);
+        // A page in the frame could send itself to the app and catch a click there.
+        expect(directive(withDomain, "frame-ancestors")).toEqual(["'none'"]);
+        expect(added("frame-src")).toEqual(["https://*.previews.example"]);
+        expect(withDomain.split("https://*.previews.example")).toHaveLength(3);
+    });
+});
+
 describe("securityMiddleware", () => {
     it("sets the security headers on a ctx-shaped result and keeps the context", async () => {
         const { nonce, result } = await invoke("https://app.example/chat");
@@ -76,7 +97,7 @@ describe("securityMiddleware", () => {
         expect(nonce).toBeTypeOf("string");
         expect(context.security.nonce).toBe(nonce);
         expect(directive(csp, "script-src")).toContain(`'nonce-${nonce}'`);
-        expect(response.headers.get("X-Frame-Options")).toBe("SAMEORIGIN");
+        expect(response.headers.get("X-Frame-Options")).toBe("DENY");
         expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
         expect(response.headers.get("Referrer-Policy")).toBe(DEFAULT_REFERRER_POLICY);
         expect(response.headers.get("Content-Type")).toBe("text/html");

@@ -11,6 +11,7 @@ import type { AINodeData } from "../../types";
 import NODE_CONFIGS from "../../types";
 import MentionPromptField from "../mention-prompt-field";
 import BaseNode from "./base-node";
+import PoolSelect from "./pool-select";
 
 const AINodeComponent = (props: NodeProps<Node<AINodeData>>) => {
     const { data, id } = props;
@@ -46,6 +47,12 @@ const AINodeComponent = (props: NodeProps<Node<AINodeData>>) => {
                     onChange={handleSystemPromptChange}
                     placeholder={t`Instructions for the AI...`}
                     value={data.systemPrompt ?? ""}
+                />
+                <PoolSelect
+                    onChange={(pool) => {
+                        updateNode(id, { pool });
+                    }}
+                    pool={data.pool}
                 />
             </div>
         </BaseNode>

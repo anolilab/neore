@@ -87,6 +87,7 @@ const view: SettingsView = {
     roots: ["/Users/ada/secret-project"],
     sandboxUnavailable: "no sandbox for /Users/ada/secret-project",
     shellNetwork: "off",
+    simulatorTools: false,
     sudoPrompts: false,
     sudoUnavailable: null,
 };

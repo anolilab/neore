@@ -14,6 +14,11 @@ export interface IssueReader {
     listFilterOptions: (request: HostRequest, repo: string) => Promise<IssueFilterOptions>;
     /** One page of the matching issues, the most recently updated first. */
     listIssues: (request: HostRequest, filter: IssueFilter, after: string | null) => Promise<IssuePage>;
+    /**
+     * The newest comments, oldest first, in one request: where a long conversation stands now. Optional: without it a caller that wants
+     * them pages from the start, and says so when it does not reach the end.
+     */
+    listNewestComments?: (request: HostRequest, ref: IssueRef) => Promise<IssueComment[]>;
     /** The repositories the person can reach that have issues, the most recently pushed first; one page. */
     listRepositories: (request: HostRequest) => Promise<string[]>;
 }

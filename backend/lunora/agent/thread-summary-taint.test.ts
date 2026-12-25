@@ -4,9 +4,10 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { TAINT_VERSION } from "../devices/lib/taint-version";
 import { threadSummaryTaint } from "./thread-summary-taint";
 
-type Row = { taintedBy?: unknown };
+type Row = { taintedBy?: unknown; taintVersion?: number };
 
 /** The two reads `threadSummaryTaint` makes: the thread's summaries, then its relationship row (none here). */
 const contextWith = (rows: Row[]) =>
@@ -24,12 +25,10 @@ const contextWith = (rows: Row[]) =>
 
 describe("threadSummaryTaint", () => {
     it("unions what every summary recorded, and is empty for clean ones", async () => {
-        expect(await threadSummaryTaint(contextWith([{ taintedBy: ["files"] }, { taintedBy: ["web", "knowledge"] }]), "t" as never)).toStrictEqual([
-            "web",
-            "knowledge",
-            "files",
-        ]);
-        expect(await threadSummaryTaint(contextWith([{ taintedBy: [] }]), "t" as never)).toStrictEqual([]);
+        expect(
+            await threadSummaryTaint(contextWith([{ taintedBy: ["files"], taintVersion: TAINT_VERSION }, { taintedBy: ["web", "knowledge"] }]), "t" as never),
+        ).toStrictEqual(["web", "knowledge", "files"]);
+        expect(await threadSummaryTaint(contextWith([{ taintedBy: [], taintVersion: TAINT_VERSION }]), "t" as never)).toStrictEqual([]);
         expect(await threadSummaryTaint(contextWith([]), "t" as never)).toStrictEqual([]);
     });
 

@@ -23,7 +23,7 @@ Run the AI on a recurring cron schedule — for example, daily at 8 AM or every 
 
 **Configuration:**
 - **Cron expression** — standard 5-field cron format (minute, hour, day-of-month, month, day-of-week)
-- **Timezone** — the timezone the schedule runs in (e.g. `America/New_York`)
+- **Timezone** — the timezone the schedule runs in (e.g. `America/New_York`), or your own: the schedule then moves when your time zone changes in Settings, and keeps its time of day. A run whose time has already passed in the new zone happens once, right away.
 
 **Examples:**
 
@@ -148,6 +148,17 @@ A few details:
 :::note
 Triggers start disabled. You must explicitly enable them after creation.
 :::
+
+### Starting a workflow
+
+Under **Starts**, choose one of your [workflows](/docs/workflows) instead of an agent,
+and fill in its inputs. For a webhook, an input may hold `{{payload.field}}`, a field of
+the JSON body; for an event, `{{payload}}` is the text that says what happened. A value
+that is missing or of the wrong kind refuses the run, and the trigger's history says
+which one. The trigger counts as one unattended run, and the workflow's agent steps
+count on their own. A trigger that starts a workflow has no bot, no "check first" and no
+quiet mode, and one that watches your mail cannot start a workflow. Three workflow runs
+that fail one after the other pause the trigger, as three failed agent runs do.
 
 ## How Execution Works
 

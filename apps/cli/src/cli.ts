@@ -27,6 +27,11 @@ import {
     threadsShow,
     threadStart,
     whoami,
+    workflowsCancel,
+    workflowsList,
+    workflowsRun,
+    workflowsShow,
+    workflowsStatus,
 } from "./commands";
 import usage from "./usage";
 
@@ -52,7 +57,8 @@ Chat
   chat [prompt]                       Send a prompt and stream the reply;
                                       no prompt opens an interactive session
       -m, --model ID   -t, --thread ID   --no-stream   --reasoning
-  code [prompt] [--agent-path FILE]   Work on the files of this folder with Neore's own coding
+  code [prompt] [--plain] [--agent-path FILE]
+                                      Work on the files of this folder with Neore's own coding
                                       agent (neore-host, found on the PATH). Its file tools stay
                                       inside this folder; its shell commands run in the
                                       operating-system sandbox, which limits what they can change,
@@ -62,6 +68,10 @@ Chat
                                       denied unless you answer y at the prompt (nothing is asked,
                                       and all is denied, when input or output is piped).
                                       Ctrl-C cancels the turn, again stops the agent.
+                                      With no prompt, a terminal opens the full-screen view
+                                      (/help there lists its keys). --plain: the view of plain
+                                      lines instead, for a screen reader or a terminal the
+                                      full screen does not suit
   models                              List models
 
 Threads
@@ -86,9 +96,25 @@ Skills
 
 Tasks
   tasks ls
-  tasks create --title T --instructions I [--criteria C] [--cron EXPR] [--skill ID] [-m MODEL]
+  tasks create --title T --instructions I [--criteria C] [--cron EXPR [--timezone ZONE|follow]]
+               [--skill ID] [-m MODEL]
+               [--tools A,B] [--files ID,..] [--collections ID,..] [--rule-files ID,..]
+               [--skills ID,..]       Limit what its runs may use; "" allows none. --files,
+                                      --collections and --rule-files (the project's) are one
+                                      limit: naming one leaves out the rest, team notes too.
   tasks run <task-id>
   tasks status <task-id>
+
+Workflows
+  workflows ls
+  workflows show <workflow-id>
+  workflows run <workflow-id> [name=value ...] [-i JSON] [--wait]
+                                      Inputs as name=value, or all of them as a JSON object.
+                                      --wait: block (up to 10 minutes) and print the result.
+                                      Exit 0 completed, 1 failed or stopped, 2 usage or other
+                                      error, or not finished yet; 3-6 as below.
+  workflows status <run-id>
+  workflows cancel <run-id>
 
 Knowledge base
   kb upload <file> [--type MIME]
@@ -120,7 +146,7 @@ Exit codes: 0 ok, 1 error, 2 usage, 3 auth/scope, 4 not found, 5 rate/daily limi
 type Handler = (context: Context, command: ParsedCommand) => Promise<boolean | number | void>;
 
 /** Commands whose generic errors exit 2 instead of 1, so 1 can mean only "the run failed". */
-const RUN_FAILED_EXIT: ReadonlySet<string> = new Set(["thread send", "thread start"]);
+const RUN_FAILED_EXIT: ReadonlySet<string> = new Set(["thread send", "thread start", "workflows run"]);
 
 const HANDLERS: Record<string, Handler> = {
     chat,
@@ -147,6 +173,11 @@ const HANDLERS: Record<string, Handler> = {
     "thread start": threadStart,
     usage,
     whoami,
+    "workflows cancel": workflowsCancel,
+    "workflows ls": workflowsList,
+    "workflows run": workflowsRun,
+    "workflows show": workflowsShow,
+    "workflows status": workflowsStatus,
 };
 
 /** Run one invocation; returns the process exit code. Never throws. */

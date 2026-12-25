@@ -342,6 +342,51 @@ describe("chat end to end against a fake API", () => {
         expect(seen).toEqual(["POST /api/v1/chat Bearer nk_1", "POST /api/v1/chat/stream Bearer nk_1"]);
     });
 
+    it("creates a task with the zone of its schedule, or one that follows the person", async () => {
+        await writeConfig({ apiKey: "nk_1", apiUrl: "https://api.test" }, join(directory, "config.json"));
+
+        const bodies: unknown[] = [];
+        const context = contextWith((async (_url: string, init: RequestInit) => {
+            bodies.push(JSON.parse(String(init.body)));
+
+            return Response.json({ id: "t1" }, { status: 201 });
+        }) as unknown as typeof fetch);
+        const create = ["tasks", "create", "--title", "News", "--instructions", "Read it"];
+
+        expect(await run([...create, "--cron", "0 9 * * *", "--timezone", "Europe/Berlin"], context)).toBe(EXIT.ok);
+        expect(await run([...create, "--cron", "0 9 * * *", "--timezone", "follow"], context)).toBe(EXIT.ok);
+        expect(bodies).toEqual([
+            { cronExpression: "0 9 * * *", instructions: "Read it", timezone: "Europe/Berlin", title: "News" },
+            { cronExpression: "0 9 * * *", instructions: "Read it", timezoneMode: "follow", title: "News" },
+        ]);
+
+        expect(await run([...create, "--timezone", "Europe/Berlin"], context)).toBe(EXIT.usage);
+        expect(await run([...create, "--cron", "0 9 * * *", "--timezone", ""], context)).toBe(EXIT.usage);
+        expect(await run(["tasks", "ls", "--timezone", "follow"], context)).toBe(EXIT.usage);
+    });
+
+    it("creates a task limited to the tools, files and skills it names, where an empty list allows none", async () => {
+        await writeConfig({ apiKey: "nk_1", apiUrl: "https://api.test" }, join(directory, "config.json"));
+
+        const bodies: { scope?: unknown }[] = [];
+        const context = contextWith((async (_url: string, init: RequestInit) => {
+            bodies.push(JSON.parse(String(init.body)) as { scope?: unknown });
+
+            return Response.json({ id: "t1" }, { status: 201 });
+        }) as unknown as typeof fetch);
+        const create = ["tasks", "create", "--title", "News", "--instructions", "Read it"];
+
+        expect(await run([...create, "--tools", "webSearch, connector=gmail:*", "--files", "f1", "--skills", ""], context)).toBe(EXIT.ok);
+        expect(await run([...create, "--rule-files", "tone,prices"], context)).toBe(EXIT.ok);
+        expect(await run(create, context)).toBe(EXIT.ok);
+        expect(bodies.map((body) => body.scope)).toEqual([
+            { files: { collectionIds: [], fileIds: ["f1"], ruleFileIds: [] }, skillIds: [], tools: ["webSearch", "connector=gmail:*"] },
+            { files: { collectionIds: [], fileIds: [], ruleFileIds: ["tone", "prices"] } },
+            undefined,
+        ]);
+        expect(await run(["tasks", "ls", "--rule-files", "tone"], context)).toBe(EXIT.usage);
+    });
+
     describe("thread start and send", () => {
         const completed = (status: string, text = "Hello"): Response => Response.json({ messageId: "m1", reasoning: "", status, text, threadId: "th1" });
 
@@ -598,6 +643,58 @@ describe("chat end to end against a fake API", () => {
             "POST /api/v1/knowledge/files Bearer nk_1 null",
         ]);
         expect(context.io.stdout.text()).toContain("kf1");
+    });
+
+    describe("workflows run", () => {
+        /** A server whose run goes through `runs`, one look each. */
+        const serving = async (runs: Record<string, unknown>[]) => {
+            await writeConfig({ apiKey: "nk_1", apiUrl: "https://api.test" }, join(directory, "config.json"));
+
+            const bodies: unknown[] = [];
+            let look = 0;
+            const context = contextWith((async (url: string, init: RequestInit) => {
+                if (init.method === "POST") {
+                    bodies.push([new URL(url).pathname, JSON.parse(String(init.body))]);
+
+                    return Response.json({ id: "run1" }, { status: 202 });
+                }
+
+                const found = runs[Math.min(look, runs.length - 1)];
+
+                look += 1;
+
+                return Response.json({ error: null, id: "run1", result: null, steps: [], waitingForAnswer: false, ...found });
+            }) as unknown as typeof fetch);
+
+            return { bodies, context };
+        };
+
+        it("sends name=value words over the JSON object, and does not wait on its own", async () => {
+            const { bodies, context } = await serving([]);
+
+            expect(await run(["workflows", "run", "w1", "topic=a=b", "count=2", "-i", '{"count":1,"deep":true}'], context)).toBe(EXIT.ok);
+            expect(bodies).toEqual([["/api/v1/workflows/w1/runs", { inputs: { count: "2", deep: true, topic: "a=b" } }]]);
+            expect(context.io.stdout.text()).toContain("neore workflows status run1");
+        });
+
+        it.each([
+            ["completed", { result: { out: 3 }, status: "completed" }, 0],
+            ["failed", { error: "No model", status: "failed" }, 1],
+            ["waiting for an answer", { status: "running", waitingForAnswer: true }, 2],
+        ])("with --wait follows the run until it is %s", async (_case, last, exit) => {
+            const { context } = await serving([{ status: "pending" }, { status: "running" }, last]);
+
+            expect(await run(["workflows", "run", "w1", "--wait", "--json"], context)).toBe(exit);
+            expect(JSON.parse(context.io.stdout.text())).toMatchObject(last);
+            expect(context.io.stderr.text()).toContain("run run1");
+        });
+
+        it("refuses a word that is no input before it starts anything", async () => {
+            const { bodies, context } = await serving([]);
+
+            expect(await run(["workflows", "run", "w1", "topic"], context)).toBe(EXIT.usage);
+            expect(bodies).toEqual([]);
+        });
     });
 
     it("exits 3 with a hint when the key lacks a scope", async () => {
@@ -895,8 +992,10 @@ describe("policy show", () => {
             models: { allowed: ["gpt-5"] },
             permissionCap: "ask",
             providers: { allowed: ["openrouter", "cloudflare"] },
+            retention: { archivedDays: 90 },
             schemaVersion: 1,
             settings: { memoryEnabled: { locked: true, value: false } },
+            telemetry: "off",
         },
         revision: 3,
         role: "owner",
@@ -930,7 +1029,9 @@ describe("policy show", () => {
         expect(out).toContain("Acme Research (org_acme) - owner, can edit; revision 3");
         expect(out).toContain("models:        gpt-5");
         expect(out).toContain("providers:     openrouter, cloudflare");
+        expect(out).toContain("retention:     archived chats are deleted after 90 days");
         expect(out).toContain("setting memoryEnabled: locked off");
+        expect(out).toContain("telemetry:     off for every member");
         expect(out).toContain('"bge-m3"');
     });
 

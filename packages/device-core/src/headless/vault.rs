@@ -19,6 +19,8 @@ const PROBE_ACCOUNT: &str = "probe";
 const FILE_NAME: &str = "host.json";
 const LOCK_NAME: &str = "vault.lock";
 
+pub const NOT_PAIRED: &str = "this machine is not paired; run `neore-host pair` first";
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Storage {
@@ -362,6 +364,20 @@ impl<'a> Vault<'a> {
         self.record_locked()
     }
 
+    /// Runs `work` with the record while nothing can change the pairing; an error when this machine is not paired.
+    pub(super) fn while_paired<T>(
+        &self,
+        work: impl FnOnce(&Record) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let lock = Lock::acquire_existing(&self.dir)?;
+        let record = match lock {
+            Some(_) => self.record_locked()?,
+            None => None,
+        };
+
+        work(&record.ok_or(NOT_PAIRED)?)
+    }
+
     fn record_locked(&self) -> Result<Option<Record>, String> {
         let path = self.file();
 
@@ -412,7 +428,15 @@ impl<'a> Vault<'a> {
 /// interleave. An operating-system lock on a file in the vault folder: it goes with the process, so a crash
 /// leaves nothing stale. A lock that is held is refused rather than waited for.
 struct Lock {
-    _file: fs::File,
+    file: fs::File,
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        // Closing the file alone would leave the lock with a child that another thread is starting right now: it holds a
+        // copy of every open file until its program begins.
+        let _ = self.file.unlock();
+    }
 }
 
 impl Lock {
@@ -441,7 +465,7 @@ impl Lock {
                 .to_owned()
         })?;
 
-        Ok(Lock { _file: file })
+        Ok(Lock { file })
     }
 
     /// `None` when there is no folder, so nothing is paired and nothing needs holding.
@@ -515,7 +539,7 @@ fn refuse_untrusted_dir(_dir: &Path) -> Result<(), String> {
 /// same handle, so the path cannot be swapped between the check and the read. Returns the text and the file's mode.
 /// `Ok(None)` when there is no record.
 #[cfg(unix)]
-fn read_trusted(path: &Path) -> Result<Option<(Zeroizing<String>, u32)>, String> {
+pub(super) fn read_trusted(path: &Path) -> Result<Option<(Zeroizing<String>, u32)>, String> {
     read_trusted_with(path, || {})
 }
 
@@ -567,7 +591,7 @@ fn read_trusted_with(
 }
 
 #[cfg(not(unix))]
-fn read_trusted(path: &Path) -> Result<Option<(Zeroizing<String>, u32)>, String> {
+pub(super) fn read_trusted(path: &Path) -> Result<Option<(Zeroizing<String>, u32)>, String> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(Some((Zeroizing::new(text), 0))),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -632,13 +656,13 @@ fn write_private(dir: &Path, path: &Path, record: &Record) -> Result<(), String>
     replace_file(path, &bytes)
 }
 
-fn temporary_of(path: &Path) -> PathBuf {
+pub(super) fn temporary_of(path: &Path) -> PathBuf {
     path.with_extension("json.tmp")
 }
 
 /// A temporary file beside `path`, written and synced, then renamed over it: an interrupted write leaves the old
 /// record whole (and no half-written one), on every platform.
-fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(super) fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
     replace_file_with(path, |file| {
         file.write_all(bytes).and_then(|()| file.sync_all())
     })

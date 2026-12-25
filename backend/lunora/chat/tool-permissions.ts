@@ -36,6 +36,7 @@ import { resolveThreadReadAccess } from "../agent/thread-read-access";
 import type { RunToolSelection } from "../bots/run-tool-selection";
 import { readRunToolSelection } from "../bots/run-tool-selection";
 import { readRunProjectId } from "../projects/run-project";
+import { readRunOffEntries } from "./lib/run-off-entries";
 import type { ThreadPermissionMode } from "./lib/thread-permission-mode";
 import { internalMutation, internalQuery } from "../_generated/server";
 import type { AuthMutationCtx } from "../lib/crpc";
@@ -338,7 +339,7 @@ export const modeInheritedFrom = async (ctx: QueryCtx, thread: Doc<"threads">, u
  * (`maxThreadMode`). A run reads this, never `modeOfThread`; a path that only COPIES a mode (a switch, a branch) keeps the raw one, so
  * lifting the ceiling restores what was stored. The ceiling is the thread OWNER's (`userId` can be a collaborator, or empty on a
  * continuation), in the thread's space or, for a thread with none, the one the run started in (`startedIn`). A host thread has no mode
- * and no ceiling. One read of the policy, so the caller gets both without a second.
+ * but a run on it is held at the ceiling like any other. One read of the policy, so the caller gets both without a second.
  */
 export const effectiveThreadMode = async (
     ctx: QueryCtx,
@@ -347,12 +348,12 @@ export const effectiveThreadMode = async (
     startedIn?: string | null,
 ): Promise<{ ceiling: MaxThreadMode | null; mode: ThreadPermissionMode | null }> => {
     const mode = await modeOfThread(ctx, thread, userId);
-
-    if (thread?.runner === "host") {
-        return { ceiling: null, mode };
-    }
-
     const ceiling = maxThreadModeOf(await readRunPolicy(ctx, thread?.userId ?? userId, policyOrganizationOf(thread, startedIn))) ?? null;
+
+    // A host thread has no mode to hold, but a run on it still meets the ceiling (the tools it builds, a coding agent's tool among them).
+    if (thread?.runner === "host") {
+        return { ceiling, mode };
+    }
 
     return { ceiling, mode: clampThreadMode(mode, ceiling ?? undefined) };
 };
@@ -371,7 +372,7 @@ export const effectiveModeOfThread = async (
 
 /**
  * The permission mode a run on this thread builds its tools under (`lib/thread-permission-mode.ts`), or `null` for the
- * default, and the organization's ceiling that held it (`null`: none). A host thread has neither. In a thread someone else owns only
+ * default, and the organization's ceiling that held it (`null`: none). A host thread has no mode, but the ceiling applies. In a thread someone else owns only
  * the modes that ask MORE apply: `full` is the owner's to give, so a collaborator's turn is not run under it.
  */
 export const getThreadPermissionMode = internalQuery
@@ -382,10 +383,14 @@ export const getThreadPermissionMode = internalQuery
             mode: v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"), v.null()),
         }),
     )
-    .query(
-        async ({ args: { organizationId, threadId, userId }, ctx }) =>
-            await effectiveThreadMode(ctx, await ctx.db.get("threads", threadId), userId, organizationId),
-    );
+    .query(async ({ args: { organizationId, threadId, userId }, ctx }) => {
+        const thread = await ctx.db.get("threads", threadId);
+        const read = await effectiveThreadMode(ctx, thread, userId, organizationId);
+
+        // A run on a host thread builds its tools under the ceiling too: with no mode of its own it is held at the ceiling, as a chat with no
+        // stored mode is. The composer and the app proxy read `effectiveModeOfThread`, which keeps a host thread's mode empty.
+        return thread?.runner === "host" ? { ceiling: read.ceiling, mode: clampThreadMode(read.mode, read.ceiling ?? undefined) } : read;
+    });
 
 /**
  * The mode of the thread an app call runs under, and the connection levels of the teammate it belongs to. The levels are read
@@ -398,6 +403,8 @@ export const threadModeForApp = async (
 ): Promise<{
     allowed: boolean;
     connectorAccess: { connectorSlug: string; level: "none" | "read_only" | "read_write" }[];
+    /** The servers the owner turned off for the chat (and for its lead chat, when it is a sub-agent's), as `threads.disabledConnectors` stores them. A chat that cannot be read throws. */
+    disabledServers: string[];
     mode: ThreadPermissionMode | null;
     organizationId: string | null;
     /** The project the chat belongs to (a sub-agent child's lead's), whose choice of servers narrows an app's calls. Read on the thread's shard; a chat that cannot be read throws. */
@@ -408,14 +415,14 @@ export const threadModeForApp = async (
 
     // An organization read never runs or approves a tool: those use the owner's connectors and devices.
     if ((access?.kind !== "full" && access?.kind !== "locked") || (access.kind === "full" && access.via === "organization")) {
-        return { allowed: false, connectorAccess: [], mode: null, organizationId: null, projectId: null, toolSelection: null };
+        return { allowed: false, connectorAccess: [], disabledServers: [], mode: null, organizationId: null, projectId: null, toolSelection: null };
     }
 
     // A thread with no owner on record is not reachable through an app call: the same refusal as a thread that is not there.
     const owner = access.thread.userId;
 
     if (owner === undefined) {
-        return { allowed: false, connectorAccess: [], mode: null, organizationId: null, projectId: null, toolSelection: null };
+        return { allowed: false, connectorAccess: [], disabledServers: [], mode: null, organizationId: null, projectId: null, toolSelection: null };
     }
 
     const connectorAccess = await threadConnectorAccess(ctx, { threadId: access.thread._id, userId: owner });
@@ -425,6 +432,8 @@ export const threadModeForApp = async (
     return {
         allowed: true,
         connectorAccess,
+        // Read here on the thread's own shard, where the owner's list lives, so a collaborator's app call is held to it too.
+        disabledServers: await readRunOffEntries(ctx, access.thread._id),
         mode: await effectiveModeOfThread(ctx, access.thread, userId),
         organizationId: access.thread.organizationId ?? access.thread.capOrganizationId ?? null,
         projectId: await readRunProjectId(ctx, access.thread._id),
@@ -445,6 +454,7 @@ export const getThreadPermissionModeForApp = internalQuery
         v.object({
             allowed: v.boolean(),
             connectorAccess: v.array(v.object({ connectorSlug: v.string(), level: vAccessLevel })),
+            disabledServers: v.array(v.string()),
             mode: v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"), v.null()),
             organizationId: v.union(v.string(), v.null()),
             projectId: v.union(v.string(), v.null()),

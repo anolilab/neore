@@ -23,6 +23,7 @@ import { filterTextOf } from "./filters";
 import { eventInputMessage } from "./event-sources";
 import { chainSourceKey } from "../sub-agents/logic";
 import type { PrecheckCursor } from "./validators";
+import { startTriggeredWorkflow, workflowRefusal } from "./workflow-target";
 import { eventCheckContextFor } from "./events";
 import type { PrecheckDecision, PrecheckPart } from "./precheck";
 import { isPrechecked, precheckPortsFor, precheckRun, reviewPrecheckInput, settleWithRetry } from "./precheck";
@@ -462,6 +463,40 @@ export const executeTrigger = internalAction
                     return;
                 }
 
+                if (trigger.workflow) {
+                    try {
+                        const workflowExecutionId = await startTriggeredWorkflow(ctx, { ...trigger, workflow: trigger.workflow }, payload);
+
+                        started = true;
+                        await ctx.runMutation(internal.triggers.functions.updateExecution, { executionId, status: "completed", workflowExecutionId });
+                        await ctx.runMutation(internal.triggers.functions.updateTriggerStats, { lastTriggeredAt: windowStart, triggerId });
+                    } catch (error) {
+                        const refused = started ? undefined : workflowRefusal(error);
+
+                        if (refused === undefined) {
+                            throw error;
+                        }
+
+                        // Anything but a full queue is the owner's to fix, in the workflow or in the trigger's inputs: a redelivery would be refused the same way.
+                        const note = refused.isPassing ? await giveBack() : undefined;
+                        const reason = [refused.reason, note].filter(Boolean).join(" ");
+
+                        await ctx.runMutation(internal.triggers.functions.updateExecution, {
+                            error: reason,
+                            executionId,
+                            status: "failed",
+                            userFixable: !refused.isPassing,
+                        });
+                        await ctx.runMutation(internal.triggers.functions.updateTriggerStats, {
+                            error: reason.slice(0, 500),
+                            lastTriggeredAt: windowStart,
+                            triggerId,
+                        });
+                    }
+
+                    return;
+                }
+
                 // 3. Build the input message
                 let inputMessage = "";
 
@@ -525,6 +560,7 @@ export const executeTrigger = internalAction
                 const { text: responseText, threadId } = await runHeadlessAgent(ctx, {
                     botId: bot ? trigger.botId : undefined,
                     chainSource: chainSourceKey("trigger", triggerId),
+                    feature: "trigger",
                     // Memories are read into the run, never written from it. A webhook or event run's prompt is an outside payload,
                     // and a schedule run's is a saved instruction (or a manual test input), none of it the owner's words in a chat.
                     learn: false,

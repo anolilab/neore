@@ -228,6 +228,14 @@ export const addToolKindToPermissionChunks = defineMigration({
     up: () => undefined,
 });
 
+/** The same additive change for the plan an agent proposes when it leaves plan mode: an optional `plan`, nothing rewritten. */
+export const addPlanToPermissionChunks = defineMigration({
+    id: "add-plan-permission-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
 /**
  * The stored event union gained a worktree: an optional `worktree` branch on `session_open` and the turn-less `worktree_failed` report. A row
  * written before them has neither, so nothing is rewritten and the migration only records the added shape in the baseline.
@@ -582,12 +590,16 @@ export const backfillMemoryRetiredAt = defineMigration({
     },
 });
 
+/** The shape of a stored id (`public-api/routes.ts#ID_PATTERN`): anything else is no chat, and is never handed to a read. */
+const STORED_ID = /^[\w-]{1,64}$/u;
+
 /**
  * `memories.organizationId` names the organization a memory was learned in; a memory that carries one is used only inside it
  * (`memory/organization-scope.ts`). A row saved before the column has none, so it reads as the person's own and is used everywhere.
- * This places such a row by the chat it was learned in (`threadId`, else the chat of its quote): the chat's organization, or the one
- * a cap placed it in. A row with no chat, a chat that is gone, or a chat in no organization is left as the person's own, as is a
- * chat that was started in an organization and never filed in it, since nothing stored that.
+ * This places such a row by the chat it was learned in (`threadId`, else the chat of its quote; an id that is not an id is skipped):
+ * the chat's organization, or the one a cap placed it in. A row with no chat, a chat that is gone (purged, or on another owner's
+ * shard, which this shard cannot read), or a chat in no organization is left as the person's own, as is a chat that was started in
+ * an organization and never filed in it, since nothing stored that.
  *
  * Idempotent: a row that names its organization, or whose chat names none, is skipped; an unplaced row's chat is read again on a later
  * run. A batch is one read of the rows and one chat read per row that names a chat. There is no `down`: a rollback cannot tell a
@@ -604,9 +616,12 @@ export const backfillMemoryOrganization = defineMigration({
             return undefined;
         }
 
-        const threadId = (document.threadId as string | undefined) ?? (document.evidence as { threadId?: string } | undefined)?.threadId;
+        // The first id that can be one: a malformed id in a row names no chat, and must not fail the shard's whole run.
+        const threadId = [document.threadId, (document.evidence as { threadId?: unknown } | undefined)?.threadId].find(
+            (id): id is string => typeof id === "string" && STORED_ID.test(id),
+        );
 
-        if (typeof threadId !== "string") {
+        if (threadId === undefined) {
             return undefined;
         }
 
@@ -789,6 +804,17 @@ export const widenMoveReasons = defineMigration({
 });
 
 /**
+ * The notification types gained `input_needed`: a background command on the reader's computer waits for them. Only the union
+ * widened, so every stored row still fits. A no-op, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const widenInputNeededNotifications = defineMigration({
+    id: "widen-input-needed-notifications",
+    table: "notifications",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
  * A stored `question_request` event gained an optional `waitLeftMs`, how long the question still waited when the computer posted it. One stored before
  * it has none and counts as the whole wait (`acp/lib/question-live.ts`): nothing is rewritten, so the migration only records the added optional key in
  * the baseline.
@@ -796,6 +822,63 @@ export const widenMoveReasons = defineMigration({
 export const addWaitLeftToQuestionChunks = defineMigration({
     id: "add-wait-left-persistent-chunks",
     table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * A pull request watch gained two wake reasons (a comment written or edited, a rebase needed) and the optional keys that remember
+ * them (`source-control/pr-watch-logic.ts`). Only unions widened and optional keys were added, so every stored row still fits. A
+ * no-op, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const addPullRequestWatchNotes = defineMigration({
+    id: "add-pull-request-watch-notes",
+    table: "pullRequestThreads",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * The stored config gained an optional `chainTaskRunId` (`chat/lib/tool-run-config.ts`): the task round a paused sub-agent belongs to. A
+ * row without it names no round, as before the key existed. A no-op, so `lunora prepare` records the added optional key in the baseline.
+ */
+export const addApprovalChainTaskRunId = defineMigration({
+    id: "add-approval-chain-task-run-id",
+    table: "toolApprovalRuns",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * The stored config gained an optional `measured` (`chat/lib/tool-run-config.ts`): what a paused run tells product analytics once it
+ * ends. A row without it is named by what started it (`chat/lib/measured-run.ts`). A no-op, so `lunora prepare` records the added
+ * optional key in the baseline.
+ */
+export const addApprovalMeasured = defineMigration({
+    id: "add-approval-measured",
+    table: "toolApprovalRuns",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * A shared preview gained an optional `places`: where the owner's other computers reach it directly (`acp/lib/preview.ts`). A share that has none is seen through
+ * the relay, as before. A no-op, so `lunora prepare` records the added optional key in the baseline.
+ */
+export const addPreviewPlaces = defineMigration({
+    id: "add-preview-places-acp-sessions",
+    table: "acpSessions",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * A computer's stored tools (`devices.manifest`) gained the kind `simulator`, the simulator window of the desktop app. Only the union
+ * widened, so every stored tool still fits. A no-op, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const addSimulatorToolKind = defineMigration({
+    id: "add-simulator-tool-kind",
+    table: "devices",
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });

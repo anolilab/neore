@@ -5,6 +5,7 @@ import type { Id } from "@neore/backend/dataModel";
 import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
 import { MessageAction } from "@neore/ui/components/ai-elements/message";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
@@ -136,9 +137,9 @@ const SaveEvalCaseBody = ({ message, onClose }: { message: UIMessage; onClose: (
                         <Button onClick={onClose} type="button" variant="outline">
                             {t`Cancel`}
                         </Button>
-                        <Button aria-busy={createCase.isPending} disabled={createCase.isPending || !chosen} type="submit">
+                        <DialogAction aria-busy={createCase.isPending} disabled={createCase.isPending || !chosen} type="submit">
                             {t`Save case`}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </form>
             )}

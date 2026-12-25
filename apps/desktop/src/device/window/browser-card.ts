@@ -1,4 +1,5 @@
 /** The browser panel's switch, its profiles, and copying a login into one. What is shown is what the main process says is set. */
+import type { RecordingInfo } from "../../browser/recording/store";
 import { $, element, ipcMessage } from "./dom";
 
 const fill = (select: HTMLSelectElement, options: ReadonlyArray<{ id: string; label: string }>): void => {
@@ -13,6 +14,70 @@ const fill = (select: HTMLSelectElement, options: ReadonlyArray<{ id: string; la
     }
 };
 
+/** The recordings, with what plays and deletes each. */
+const initRecordings = (): (() => Promise<void>) => {
+    const record = $("browser-record") as HTMLInputElement;
+    const status = $("browser-recordings-status");
+    const list = $("browser-recordings");
+
+    const attempt = async (action: () => Promise<void>): Promise<void> => {
+        status.textContent = "";
+
+        try {
+            await action();
+        } catch (error) {
+            status.textContent = ipcMessage(error);
+        }
+    };
+
+    const button = (text: string, label: string, onClick: () => Promise<void>): HTMLElement => {
+        const control = element("button", text);
+
+        control.type = "button";
+        control.setAttribute("aria-label", label);
+        control.addEventListener("click", () => attempt(onClick));
+
+        return control;
+    };
+
+    const row = ({ agent, at, id, moments }: RecordingInfo): HTMLElement => {
+        const when = new Date(at).toLocaleString();
+        const item = element("li");
+
+        item.append(
+            element("span", `${agent}, ${when}, ${moments === 1 ? "1 picture" : `${String(moments)} pictures`}`),
+            button("Watch", `Watch the recording of ${agent}, ${when}`, () => neoreDevice.browserRecordingsOpen(id)),
+            button("Delete", `Delete the recording of ${agent}, ${when}`, async () => {
+                await neoreDevice.browserRecordingsDelete(id);
+                status.textContent = "The recording was deleted.";
+                // The button that had the focus is gone with its row.
+                record.focus();
+            }),
+        );
+
+        return item;
+    };
+
+    const show = async (): Promise<void> => {
+        const { enabled, recordings } = await neoreDevice.browserRecordings();
+
+        record.checked = enabled;
+        list.replaceChildren(...recordings.map((recording) => row(recording)));
+    };
+
+    record.addEventListener("change", () =>
+        attempt(async () => {
+            await neoreDevice.browserRecordingsSet(record.checked);
+            await show();
+        }),
+    );
+    neoreDevice.onBrowserRecordings(() => {
+        attempt(show);
+    });
+
+    return show;
+};
+
 export const initBrowser = (): void => {
     const enabled = $("browser-enabled") as HTMLInputElement;
     const source = $("browser-import-source") as HTMLSelectElement;
@@ -21,6 +86,7 @@ export const initBrowser = (): void => {
     const submit = $("browser-import-submit") as HTMLButtonElement;
     const status = $("browser-import-status");
     const stored = { value: false };
+    const showRecordings = initRecordings();
 
     const showProfiles = async (): Promise<void> => {
         const [profiles, sources] = await Promise.all([neoreDevice.browserProfiles(), neoreDevice.browserImportSources()]);
@@ -63,6 +129,7 @@ export const initBrowser = (): void => {
 
             if (stored.value) {
                 await showProfiles();
+                await showRecordings();
             }
         } catch (error) {
             $("browser-error").textContent = ipcMessage(error);

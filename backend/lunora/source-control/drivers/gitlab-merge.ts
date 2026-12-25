@@ -9,9 +9,10 @@ import type { HostDriver } from "../driver";
 import type { HostRequest } from "../origin-fetch";
 import { HostApiError } from "../origin-fetch";
 import { discard, parse, readJson } from "../response";
-import type { MergedPullRequest, MergeMethod, MergeState, PullRequestRef } from "../types";
+import type { BranchDeletion, MergedPullRequest, MergeMethod, MergeState, PullRequestRef } from "../types";
 import type { GitlabHost, MergeRequest } from "./gitlab-host";
 import { asMissingRight, byId, headOf, projectPathOf, readWritten, refused, SHA, unconfirmed } from "./gitlab-host";
+import { BRANCH_STAYS_REASON, commitMessageOf } from "./shared";
 
 /** `detailed_merge_status`, as ours. Every other status is a rule that is not met yet, so it reads as blocked. */
 const MERGE_STATES: Record<string, MergeState> = {
@@ -28,7 +29,13 @@ const MERGE_STATES: Record<string, MergeState> = {
 
 export const mergeStateOf = (status: string | undefined): MergeState => (status === undefined ? "unknown" : (MERGE_STATES[status] ?? "blocked"));
 
-const mergeSettingsSchema = z.object({ merge_method: z.string().optional(), squash_option: z.string().optional() });
+const mergeSettingsSchema = z.object({
+    default_branch: z.string().nullable().optional(),
+    merge_method: z.string().optional(),
+    squash_option: z.string().optional(),
+});
+
+const branchSchema = z.object({ can_push: z.boolean().optional(), protected: z.boolean() });
 
 type MergeSettings = z.infer<typeof mergeSettingsSchema>;
 
@@ -105,8 +112,47 @@ export const gitlabMerge = (host: GitlabHost): GitlabMerge => {
         return { canMerge: found.userPermissions.canMerge, enabled: found.autoMergeEnabled, strategies: found.availableAutoMergeStrategies ?? [] };
     };
 
+    /** Whether the source branch may go with the merge. GitLab itself keeps a protected or default one, without a word. */
+    const branchDeletionOf = async (
+        request: HostRequest,
+        ref: PullRequestRef,
+        mergeRequest: MergeRequest,
+        { default_branch: defaultBranch }: MergeSettings,
+    ): Promise<BranchDeletion> => {
+        const { source_branch: branch } = mergeRequest;
+
+        if (mergeRequest.source_project_id !== mergeRequest.target_project_id || defaultBranch == null || branch === defaultBranch) {
+            return "none";
+        }
+
+        try {
+            const found = parse(
+                branchSchema,
+                await readJson(await request(`${host.projectPath(ref.repository)}/repository/branches/${encodeURIComponent(branch)}`)),
+            );
+
+            if (found.protected || found.can_push === false) {
+                return "none";
+            }
+        } catch (error) {
+            // Gone already, or not shown to this account.
+            if (error instanceof HostApiError && !error.rateLimited && [403, 404].includes(error.status)) {
+                return "none";
+            }
+
+            throw error;
+        }
+
+        return mergeRequest.force_remove_source_branch === true ? "chosen" : "offered";
+    };
+
     /** The merge request, once its head is the one the person saw and its project merges the way they chose. */
-    const requireMergeable = async (request: HostRequest, ref: PullRequestRef, headSha: string, method: MergeMethod): Promise<MergeRequest> => {
+    const requireMergeable = async (
+        request: HostRequest,
+        ref: PullRequestRef,
+        headSha: string,
+        method: MergeMethod,
+    ): Promise<{ mergeRequest: MergeRequest; settings: MergeSettings }> => {
         const [mergeRequest, settings] = await Promise.all([host.readMergeRequest(request, ref), readSettings(request, ref)]);
 
         // GitLab would merge anyway, and not in the way that was asked for.
@@ -118,11 +164,12 @@ export const gitlabMerge = (host: GitlabHost): GitlabMerge => {
             throw refused("The merge request has new commits. Look at them before you merge.", 409);
         }
 
-        return mergeRequest;
+        return { mergeRequest, settings };
     };
 
-    const setSquash = async (request: HostRequest, path: string, squash: boolean): Promise<void> => {
-        await discard(await host.write(request, path, { json: { squash }, method: "PUT" }));
+    /** Changes what the merge request itself is set to: the merge call can turn these on, and passes over `false`. */
+    const setOwn = async (request: HostRequest, path: string, own: { remove_source_branch?: boolean; squash?: boolean }): Promise<void> => {
+        await discard(await host.write(request, path, { json: own, method: "PUT" }));
     };
 
     /**
@@ -150,37 +197,50 @@ export const gitlabMerge = (host: GitlabHost): GitlabMerge => {
     return {
         getMergeStatus: async (request, ref) => {
             const [mergeRequest, settings] = await Promise.all([host.readMergeRequest(request, ref), readSettings(request, ref)]);
-            const autoMerge = await readAutoMerge(request, mergeRequest);
+            const [autoMerge, branchDeletion] = await Promise.all([
+                readAutoMerge(request, mergeRequest),
+                branchDeletionOf(request, ref, mergeRequest, settings),
+            ]);
             const state = mergeStateOf(mergeRequest.detailed_merge_status);
 
             return {
                 // GitLab offers one only while there is something to wait for.
                 autoMergeAllowed: autoMerge.canMerge && (autoMerge.enabled || autoMerge.strategies.length > 0),
                 autoMergeEnabled: autoMerge.enabled,
+                branchDeletion,
                 methods: methodsOf(settings, mergeRequest),
                 stack: null,
                 // GitLab's status is about the change, not about who asks: without the right to merge it is blocked for them.
                 state: state === "clean" && !autoMerge.canMerge ? "blocked" : state,
             };
         },
-        mergePullRequest: async (request, ref, { headSha, method }, beforeWrite) => {
+        mergePullRequest: async (request, ref, { commit, deleteSourceBranch, headSha, method }, beforeWrite) => {
             if (!SHA.test(headSha)) {
                 throw new HostApiError("Not a commit id", 404);
             }
 
             const path = host.mergeRequestPath(ref);
-            const mergeRequest = await requireMergeable(request, ref, headSha, method);
+            const { mergeRequest, settings } = await requireMergeable(request, ref, headSha, method);
 
-            // The merge call can turn squashing on but passes over `squash: false`, so the merge request's own setting goes off first.
+            if (deleteSourceBranch === true && (await branchDeletionOf(request, ref, mergeRequest, settings)) === "none") {
+                throw refused(BRANCH_STAYS_REASON);
+            }
+
+            // The merge call can turn squashing and the branch's deletion on but passes over `false`, so what the merge request itself is
+            // set to goes off first.
             const stopsSquash = method !== "squash" && mergeRequest.squash === true;
+            const keepsBranch = deleteSourceBranch === false && mergeRequest.force_remove_source_branch === true;
+            const own = (on: boolean) => {
+                return { ...(stopsSquash && { squash: on }), ...(keepsBranch && { remove_source_branch: on }) };
+            };
 
             await beforeWrite?.();
 
-            if (stopsSquash) {
-                await setSquash(request, path, false).catch((error: unknown) => {
+            if (stopsSquash || keepsBranch) {
+                await setOwn(request, path, own(false)).catch((error: unknown) => {
                     // The caller takes any lost answer from here on for a merge that may have happened.
                     throw error instanceof HostApiError && (error.unconfirmed || error.status === 0 || error.status >= 500)
-                        ? refused("GitLab did not turn squashing off for this merge request, so nothing was merged. Try again.")
+                        ? refused("GitLab did not change this merge request's own merge settings, so nothing was merged. Try again.")
                         : error;
                 });
             }
@@ -189,7 +249,16 @@ export const gitlabMerge = (host: GitlabHost): GitlabMerge => {
 
             try {
                 response = await asMissingRight(
-                    async () => await host.write(request, `${path}/merge`, { json: { sha: headSha, squash: method === "squash" }, method: "PUT" }),
+                    async () =>
+                        await host.write(request, `${path}/merge`, {
+                            json: {
+                                sha: headSha,
+                                squash: method === "squash",
+                                ...(deleteSourceBranch === true && { should_remove_source_branch: true }),
+                                ...(method === "squash" && commit !== undefined && { squash_commit_message: commitMessageOf(commit) }),
+                            },
+                            method: "PUT",
+                        }),
                 );
             } catch (error) {
                 // What GitLab answers for a merge it will not make is also what one that already happened answers.
@@ -203,8 +272,8 @@ export const gitlabMerge = (host: GitlabHost): GitlabMerge => {
                 }
 
                 // Not merged, so its setting goes back to what it was. A merge that may be under way keeps the one it was asked for with.
-                if (stopsSquash && error instanceof HostApiError && !error.unconfirmed && error.status < 500) {
-                    await setSquash(request, path, true).catch(() => undefined);
+                if ((stopsSquash || keepsBranch) && error instanceof HostApiError && !error.unconfirmed && error.status < 500) {
+                    await setOwn(request, path, own(true)).catch(() => undefined);
                 }
 
                 throw error;
@@ -256,7 +325,7 @@ export const gitlabMerge = (host: GitlabHost): GitlabMerge => {
                 throw new HostApiError("Not a commit id", 404);
             }
 
-            const mergeRequest = await requireMergeable(request, ref, headSha, method);
+            const { mergeRequest } = await requireMergeable(request, ref, headSha, method);
             const { strategies } = await readAutoMerge(request, mergeRequest);
             // The one GitLab prefers comes first.
             const [strategy] = strategies;

@@ -36,6 +36,8 @@ import { useId, useRef, useState } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
+import { RequestCard } from "@/features/chat/requests/request-card";
+import { RequestButton } from "@/features/chat/requests/request-control";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 type SecretUse = { header: string; kind: "mcp_header"; server: string } | { kind: "provider_key"; provider: string };
@@ -342,13 +344,7 @@ const RequestSecretPrompt: FC<{ part: ToolPart }> = ({ part }) => {
     }
 
     return (
-        <div
-            aria-labelledby={headingId}
-            className="surface-flat focus-visible:ring-ring mb-4 rounded-xl p-3 outline-none focus-visible:ring-2"
-            ref={groupRef}
-            role="group"
-            tabIndex={-1}
-        >
+        <RequestCard isAnswered={submitted !== null} isOpen={isOwner && part.state === "approval-requested" && !closed} labelledBy={headingId} ref={groupRef}>
             <div className="flex items-start gap-2">
                 <KeyRound aria-hidden="true" className="text-primary-text mt-0.5 size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
@@ -484,10 +480,10 @@ const RequestSecretPrompt: FC<{ part: ToolPart }> = ({ part }) => {
                         </p>
                     )}
                     <div className="flex flex-wrap gap-2">
-                        <Button disabled={!valid || !destinationReady} size="sm" type="submit">
+                        <RequestButton answer="primary" disabled={!valid || !destinationReady} size="sm" type="submit">
                             <KeyRound aria-hidden="true" />
                             {t`Save`}
-                        </Button>
+                        </RequestButton>
                         <Button onClick={() => send("decline")} size="sm" type="button" variant="ghost">
                             <X aria-hidden="true" />
                             {t`Decline`}
@@ -495,7 +491,7 @@ const RequestSecretPrompt: FC<{ part: ToolPart }> = ({ part }) => {
                     </div>
                 </form>
             )}
-        </div>
+        </RequestCard>
     );
 };
 

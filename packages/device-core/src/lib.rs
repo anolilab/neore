@@ -20,6 +20,8 @@ pub mod acp_checkpoint;
 pub mod acp_clone;
 pub mod acp_commit;
 #[cfg(feature = "keychain")]
+pub mod acp_handoff;
+#[cfg(feature = "keychain")]
 pub mod acp_install;
 #[cfg(feature = "keychain")]
 pub mod acp_install_npm;
@@ -81,12 +83,15 @@ pub mod media;
 pub mod net;
 pub mod origin;
 pub mod outbox;
+pub mod panel_call;
 pub mod powershell;
 pub mod protect;
 pub mod reads;
 pub mod sandbox;
+pub(crate) mod seccomp;
 pub mod secret_names;
 pub mod shell;
+pub mod simulator_call;
 #[cfg(feature = "keychain")]
 pub mod ssh;
 #[cfg(feature = "keychain")]

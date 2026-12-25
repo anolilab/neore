@@ -4,6 +4,7 @@ import { Field } from "@base-ui/react/field";
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import cn from "@neore/ui/utils/cn";
@@ -115,9 +116,9 @@ const SessionFreshnessDialog = ({ classNames, onOpenChange, onVerified, ...prope
 
                         <Captcha action="/sign-in/email" ref={captchaRef} />
 
-                        <Button className={cn(classNames?.button, classNames?.primaryButton)} disabled={!password.trim() || isPending} type="submit">
+                        <DialogAction className={cn(classNames?.button, classNames?.primaryButton)} disabled={!password.trim() || isPending} type="submit">
                             {isPending ? t`Verifying...` : t`Verify`}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </form>
             </DialogContent>

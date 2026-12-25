@@ -11,6 +11,7 @@ import canvasAITool from "./canvas-ai";
 import codeExecutionTool from "./code-execution";
 import codeSearchTool from "./code-search";
 import companySearchTool from "./company-search";
+import { updateProjectTool } from "../../projects/agent-update";
 import { createAgentTool } from "../../skills/agent-creation";
 import createDesignTool from "./create-design";
 import createDocumentTool from "./create-document";
@@ -26,20 +27,25 @@ import fileOperationsTool from "./file-operations";
 import flightTrackerTool from "./flight-tracker";
 import githubSearchTool from "./github-search";
 import {
+    changeLabelsAndReviewersTool,
     editPullRequestTool,
     mergePullRequestTool,
     readFailingChecksTool,
     readPullRequestTool,
     replyToReviewCommentTool,
     rerunFailedChecksTool,
+    resolveReviewThreadTool,
     unwatchPullRequestTool,
     watchPullRequestTool,
 } from "./pull-request";
 import imageEditingTool from "./image-editing";
 import imageGenerationTool from "./image-generation";
 import imageSearchTool from "./image-search";
+import { keepChatAfterMergeTool } from "./keep-chat-after-merge";
 import knowledgeSearchTool from "./knowledge-search";
+import { arrangeChatsTool, listChatsTool } from "./arrange-chats";
 import { linkIssueTool } from "./link-issue";
+import { waitForPersonTool } from "./wait-for-person";
 import { findPlaceTool, nearbyPlacesSearchTool } from "./map-tools";
 import movieTvSearchTool from "./movie-tv-search";
 import messageWorkerTool from "./message-worker";
@@ -78,10 +84,12 @@ import wolframAlphaTool from "./wolfram-alpha";
 import xSearchTool from "./x-search";
 import youtubeSearchTool from "./youtube-search";
 
+export { updateProjectTool } from "../../projects/agent-update";
 export { createAgentTool } from "../../skills/agent-creation";
 export type { AcademicResult } from "./academic-search";
 // Re-export all tools
 export { default as academicSearchTool } from "./academic-search";
+export { arrangeChatsTool, listChatsTool } from "./arrange-chats";
 export type { AskUserInput, AskUserOutput } from "./ask-user";
 export { default as askUserTool } from "./ask-user";
 export type { BrowserResult } from "./browser";
@@ -114,6 +122,7 @@ export { default as githubSearchTool } from "./github-search";
 export { default as imageEditingTool } from "./image-editing";
 export { default as imageGenerationTool } from "./image-generation";
 export { default as imageSearchTool } from "./image-search";
+export { keepChatAfterMergeTool } from "./keep-chat-after-merge";
 export { default as knowledgeSearchTool } from "./knowledge-search";
 export { linkIssueTool } from "./link-issue";
 export type { GeocodingResult, NearbyPlace } from "./map-tools";
@@ -125,12 +134,14 @@ export { default as movieTvSearchTool } from "./movie-tv-search";
 export { default as musicGenerationTool } from "./music-generation";
 export { default as peopleSearchTool } from "./people-search";
 export {
+    changeLabelsAndReviewersTool,
     editPullRequestTool,
     mergePullRequestTool,
     readFailingChecksTool,
     readPullRequestTool,
     replyToReviewCommentTool,
     rerunFailedChecksTool,
+    resolveReviewThreadTool,
     unwatchPullRequestTool,
     watchPullRequestTool,
 } from "./pull-request";
@@ -181,6 +192,7 @@ export {
 export { default as videoGenerationTool } from "./video-generation";
 export { default as videoSearchTool } from "./video-search";
 export { default as visionAnalysisTool } from "./vision-analysis";
+export { waitForPersonTool } from "./wait-for-person";
 export { default as weatherTool } from "./weather";
 export { default as webSearchTool } from "./web-search";
 export { default as wolframAlphaTool } from "./wolfram-alpha";
@@ -194,13 +206,17 @@ export { default as youtubeSearchTool } from "./youtube-search";
  */
 export enum ToolName {
     AcademicSearch = "academicSearch",
+    // Moving the person's own chats in their sidebar
+    ArrangeChats = "arrangeChats",
+
     // Asking the user mid-run
     AskUser = "askUser",
-
     // Browser Tools
     Browser = "browser",
     // Design Tools
     CanvasAI = "canvasAI",
+    // Pull requests linked to the thread
+    ChangeLabelsAndReviewers = "changeLabelsAndReviewers",
     // Code Execution Tools
     CodeExecution = "codeExecution",
     CodeSearch = "codeSearch",
@@ -209,16 +225,16 @@ export enum ToolName {
     CoinDataByContract = "coinDataByContract",
     CoinOhlc = "coinOhlc",
     CompanySearch = "companySearch",
+
     // Proposing a reusable agent (a skill)
     CreateAgent = "createAgent",
 
     CreateDesign = "createDesign",
-
     // Document/Artifact Tools
     CreateDocument = "createDocument",
+
     // Presentation Tools
     CreatePresentation = "createPresentation",
-
     CurrencyConverter = "currencyConverter",
     DateTime = "dateTime",
     DeepfakeDetection = "deepfakeDetection",
@@ -228,7 +244,6 @@ export enum ToolName {
     DelegateToCodingAgent = "delegateToCodingAgent",
     // Sub-agent Delegation
     DelegateToSubAgent = "delegateToSubAgent",
-    // Pull requests linked to the thread
     EditPullRequest = "editPullRequest",
     FileOperations = "fileOperations",
     // Location Tools
@@ -247,12 +262,14 @@ export enum ToolName {
     // Image/Video Search Tools
     ImageSearch = "imageSearch",
 
+    // Keeping the chat open when its pull request merges
+    KeepChatAfterMerge = "keepChatAfterMerge",
     // Knowledge Base Tools
     KnowledgeSearch = "knowledgeSearch",
     // Linking the chat to the issue it works on
     LinkIssue = "linkIssue",
+    ListChats = "listChats",
     ListCurrencies = "listCurrencies",
-
     ListLanguages = "listLanguages",
 
     // Pull requests linked to the thread
@@ -260,21 +277,21 @@ export enum ToolName {
 
     // Sub-agent workers
     MessageWorker = "messageWorker",
+
     // Entertainment Tools
     MovieTvSearch = "movieTvSearch",
-
     MusicGeneration = "musicGeneration",
-    NearbyPlacesSearch = "nearbyPlacesSearch",
 
+    NearbyPlacesSearch = "nearbyPlacesSearch",
     // People & Company Search Tools
     PeopleSearch = "peopleSearch",
+
     ReadFailingChecks = "readFailingChecks",
     ReadPullRequest = "readPullRequest",
-
     RedditSearch = "redditSearch",
+
     // Saving a fact the user asked to be remembered, and deleting one they asked to be forgotten
     Remember = "remember",
-
     // Generative UI Tools
     RenderUI = "renderUI",
 
@@ -284,9 +301,11 @@ export enum ToolName {
     RequestSecret = "requestSecret",
 
     RerunFailedChecks = "rerunFailedChecks",
+    ResolveReviewThread = "resolveReviewThread",
 
     // Content Tools
     Retrieve = "retrieve",
+
     SaveSecretAsProviderKey = "saveSecretAsProviderKey",
     // Memory Tools
     ScheduleFollowUp = "scheduleFollowUp",
@@ -295,7 +314,6 @@ export enum ToolName {
     // Handing the person a secret made in the sandbox
     SendSecret = "sendSecret",
     SetMcpServerSecret = "setMcpServerSecret",
-
     // Sandbox Tools
     ShellExecution = "shellExecution",
 
@@ -303,27 +321,33 @@ export enum ToolName {
     SignInWithSavedLogin = "signInWithSavedLogin",
 
     SpotifySearch = "spotifySearch",
+
     StockChart = "stockChart",
     // Task Management Tools
     TaskList = "taskList",
-
     // Language Tools
     TextTranslate = "textTranslate",
 
     TrendingMovies = "trendingMovies",
+
     TrendingTv = "trendingTv",
-
     UnwatchPullRequest = "unwatchPullRequest",
+
     UpdateDesign = "updateDesign",
-
     UpdateDocument = "updateDocument",
-    UpdateSlide = "updateSlide",
 
+    // Changing the chat's project
+    UpdateProject = "updateProject",
+
+    UpdateSlide = "updateSlide",
     VideoGeneration = "videoGeneration",
 
     VideoSearch = "videoSearch",
+
     // Vision / Analysis Tools
     VisionAnalysis = "visionAnalysis",
+    // A background command on the person's computer waits for them
+    WaitForPerson = "waitForPerson",
 
     // Information Tools
     WatchPullRequest = "watchPullRequest",
@@ -369,9 +393,11 @@ export const getToolAvailabilitySummary = (): {
 export const getAllTools = () => {
     return {
         [ToolName.AcademicSearch]: academicSearchTool,
+        [ToolName.ArrangeChats]: arrangeChatsTool,
         [ToolName.AskUser]: askUserTool,
         [ToolName.Browser]: browserTool,
         [ToolName.CanvasAI]: canvasAITool,
+        [ToolName.ChangeLabelsAndReviewers]: changeLabelsAndReviewersTool,
         [ToolName.CodeExecution]: codeExecutionTool,
         [ToolName.CodeSearch]: codeSearchTool,
         [ToolName.CoinData]: coinDataTool,
@@ -397,8 +423,10 @@ export const getAllTools = () => {
         [ToolName.ImageEditing]: imageEditingTool,
         [ToolName.ImageGeneration]: imageGenerationTool,
         [ToolName.ImageSearch]: imageSearchTool,
+        [ToolName.KeepChatAfterMerge]: keepChatAfterMergeTool,
         [ToolName.KnowledgeSearch]: knowledgeSearchTool,
         [ToolName.LinkIssue]: linkIssueTool,
+        [ToolName.ListChats]: listChatsTool,
         [ToolName.ListCurrencies]: listCurrenciesTool,
         [ToolName.ListLanguages]: listLanguagesTool,
         [ToolName.MergePullRequest]: mergePullRequestTool,
@@ -415,6 +443,7 @@ export const getAllTools = () => {
         [ToolName.ReplyToReviewComment]: replyToReviewCommentTool,
         [ToolName.RequestSecret]: requestSecretTool,
         [ToolName.RerunFailedChecks]: rerunFailedChecksTool,
+        [ToolName.ResolveReviewThread]: resolveReviewThreadTool,
         [ToolName.Retrieve]: retrieveTool,
         [ToolName.SaveSecretAsProviderKey]: saveSecretAsProviderKeyTool,
         [ToolName.ScheduleFollowUp]: scheduleFollowUpTool,
@@ -433,10 +462,12 @@ export const getAllTools = () => {
         [ToolName.UnwatchPullRequest]: unwatchPullRequestTool,
         [ToolName.UpdateDesign]: updateDesignTool,
         [ToolName.UpdateDocument]: updateDocumentTool,
+        [ToolName.UpdateProject]: updateProjectTool,
         [ToolName.UpdateSlide]: updateSlideTool,
         [ToolName.VideoGeneration]: videoGenerationTool,
         [ToolName.VideoSearch]: videoSearchTool,
         [ToolName.VisionAnalysis]: visionAnalysisTool,
+        [ToolName.WaitForPerson]: waitForPersonTool,
         [ToolName.WatchPullRequest]: watchPullRequestTool,
         [ToolName.Weather]: weatherTool,
         [ToolName.WebSearch]: webSearchTool,

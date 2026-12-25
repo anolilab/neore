@@ -157,6 +157,25 @@ The rules are summarized in `backend/lunora/chat/AGENTS.md`, which agents load a
   `apps/web/src/features/chat/compaction/`) — replaces a thread's older turns in the model's input only; stored
   messages are never touched. It is a `threadContextSummaries` row with `kind: "compact"`. Auto-compact runs in
   `runStreamingAgent` before the reply builds its context.
+- **Compaction while the cache is warm** (`backend/lunora/tasks/warm-compaction*.ts`) — a recurring task with
+  `continue_thread` sends its whole thread again at the next run, long after the provider's prompt cache expired. Right
+  after a run (its verdict passed or no repair follows) the older turns are summarised instead, and stored as a normal
+  `kind: "compact"` row.
+  - A cache only matches the same model and an unchanged start of the request. So the call is the run's last recorded
+    request (`chat/lib/last-model-request.ts`) with one user message more, on the run's own model: same system prompt, tools,
+    tool choice, reasoning and output limit. Its tools have no `execute` at that level, and an answer that calls one is dropped.
+  - Only models `cachesWholeRequest` names (`packages/ai/src/models/prompt-cache.ts`): Anthropic's on the gateway's OpenRouter
+    route, the only one that marks the end of the conversation. The provider's own usage must also say that at least 80% of the
+    last request was read from or written to the cache, and a run that fell back to a backup model records nothing.
+  - `warmCompactionPays` holds the rest of the rule: the next run is more than `PROMPT_CACHE_LIFETIME_MS` away, the context
+    is at least `PROMPT_CACHE_COLD_START_TOKENS`, and the tokens the cut removes, at the cache-write price, are worth more
+    than reading the context at the cache price and writing the summary. When the run reasoned between its steps, its own
+    steps count at full price: some models drop that reasoning once a new user message follows.
+  - Wanted only by a person with summaries of long chats on, or past their auto-compact threshold. Claimed and charged to
+    the chat allowance in one mutation (`claimWarmCompaction`).
+  - A row the summaries setting asked for carries `bySetting`: it is read only while the setting holds and erased with the
+    idle summaries (`isStanding`, `eraseUserThreadSummaries`). A compaction that extends one inherits it, and one the owner
+    asked for is kept beside the row that extends it.
 - **Time-boxed tool allows** ("Allow for 1 hour" / "for today" on the approval card) — a key -> expiry record in
   `aiUserPreferences.toolPermissionGrants`, NOT an `auto` override, and deliberately absent from `auth/fields.ts` so no
   client input can set one. `resolveToolPermission` lifts only an `ask` to `auto`, before the API-key clamp; `off` wins,
@@ -298,7 +317,7 @@ The rule is in `backend/lunora/chat/AGENTS.md`; this is the reasoning.
   not judge intent: an explicit prompt with no listed word passes, and the output NSFW classifier (`agent/nsfw-check.ts`, images only,
   after the fact) is the backstop for stills. It is the same filter text chats get, no more.
 - Known limit: a prompt a model writes for the image or video tool (`chat/tools/image-generation.ts`, `video-generation.ts`,
-  `canvas-ai.ts`) and a prompt typed into a workflow node (`workflow/executor.ts`, `workflow/http.ts`, `workflow/media-args.ts`) call the
+  `canvas-ai.ts`) and a prompt typed into a workflow node (`workflow/executor.ts`, `workflow/media-args.ts`) call the
   jobs directly and are not checked. The user's own message that led to a tool call was checked on the model call (user-role text), but
   the model's tool arguments are assistant text, which the filter does not read. Closing it means calling `askGatewayAboutPrompt` from
   those callers, with the same fail-closed rule, as its own change.
@@ -401,3 +420,47 @@ still waiting is in the data export of both (`gdpr/steps.ts#collectHeldMessages`
 sender's read by the same route with their own terms put back. A build from before the held states keeps `held` on an
 entry it strips, so roll back no further than the first build that knows them. That build does not latch: while a latched
 reply waits on an approval, or its messages may be regenerated, roll back no further than the first build that does.
+
+## Deleting old archived chats
+
+Off unless the person, for their own chats, or an organization's owner, for that organization's chats, chose 30, 90 or 365 days.
+
+**The window** (`retentionWindowOf`). Each side is `days`, `off` or `unreadable`. The shorter of two windows wins. `unreadable` on either side
+stops both, the person's own window included: a policy that cannot be read may say "never", and nobody would know. A person who left the
+organization is under its policy no longer. A window carries `since`, the time it was last changed.
+
+**Due** (`isRetentionDue`). Archived and untouched for the whole window, counted from the latest of the archive time, a message, a reply and a
+rename or move (`quietSince`). Any activity therefore starts the window again.
+
+**The notice** (`noticeState`). One `archivedChatRetention` row a chat says it was announced, and when. It is `ready` after 7 days, and `void`
+when the chat was touched since, when the window changed after it (`noticeAt < since`, also to a shorter one or by an organization), when the
+chat is no longer due, or after 21 days, because the inbox drops its rows after 30 and the person may never have seen it. A void notice is
+thrown away and the chat needs a new one, with a new week. Turning the setting off therefore stops what was already announced, at once.
+
+**What keeps a chat** (`rowKeepsThread`, `keptHere`, `keptByOthers`; every line is a row of `KEEPERS` in the fixture). Beyond the pinned,
+waiting, running, shared, task and pull request cases, it also keeps a chat in a pinned project (auto-archive leaves those alone too), the
+chat of a messenger conversation, a chat anyone can open by its public link or a snapshot link that still works, a chat with an open guest
+link or a guest's note, and a sub-agent's own chat while its parent is there.
+
+**A guest's sign-up** (`lib/account-merge.ts`) moves neither the guest's window (the account keeps its own `userSettings` row) nor a notice the
+guest got (an `announced` row is dropped): the account's own choice and a notice of its own come first. A chat the guest kept stays kept.
+
+**Row-level security hides invites and grants from a chat's own owner**, so a guarded read of them answers "not shared". These reads, and the
+policy of an organization the person is not in at the moment, go through `systemDb`; only the decision leaves the file.
+
+**An organization owner sees a number**, never a title or which member: `previewOrganizationArchivedRetention` asks each member's shard and adds
+up. It counts fixed groups of 20 members or more, named by a page number and never by a member's id, because an owner who could choose where a
+group starts could count one member alone. It says when somebody could not be counted.
+
+**The sweep** (`archive-retention-sweep.ts`) runs in the shard's housekeeping and has two steps that never meet in one transaction. Once a day it
+announces: one notice with a number, and in the same transaction one `announced` row a chat (200 at most), so a notice that was not written
+leaves nothing to delete. It first asks whether the person or one of their organizations has a window at all, so everybody else's archive is
+never read. And once an hour it hands chats whose week is over to a job each, 20 at most, the ones tried longest ago first.
+
+**The deleting mutation** (`deleteAnnouncedChat`) trusts nothing the sweep saw. It reads the `.global()` rows first (shares, project, policy,
+membership), then this shard's (setting, chat, notice, everything in `keptHere`), and starts the delete in that same transaction through
+`beginThreadDelete`, the first page of the delete every other path uses. A pin, a message or the setting switched off in between wins. A reason
+to keep the chat removes its row, so it needs a new notice and a new week. An error takes everything back.
+
+A shard with no activity for 30 days gets no housekeeping (`HOUSEKEEPING_HORIZON_MS`), so the chats of a person who stays away are not deleted
+until they are back; by then the notice is void and a new one comes first.

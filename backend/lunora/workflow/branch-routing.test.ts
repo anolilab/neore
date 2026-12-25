@@ -2,8 +2,9 @@
 import { describe, expect, it } from "vitest";
 
 import { executionContextOf } from "./test-execution-context";
-import type { BranchPredicate, WorkflowEdge, WorkflowNode } from "./core";
-import { createBranchRouter, evaluatePredicate, executeBranchNode, getExecutionOrder } from "./core";
+import type { WorkflowEdge, WorkflowNode } from "./core";
+import { createBranchRouter, executeBranchNode, getExecutionOrder } from "./core";
+import { type BranchPredicate, convertCondition, evaluatePredicate, UNSUPPORTED_CONDITION_MESSAGE } from "./predicates";
 
 const node = (id: string, type = "text", data: Record<string, unknown> = {}): WorkflowNode => {
     return { data, id, position: { x: 0, y: 0 }, type };
@@ -59,10 +60,14 @@ describe("the execution order", () => {
         expect(new Set(getExecutionOrder(nodes, edges))).toStrictEqual(new Set(nodes.map((n) => n.id)));
     });
 
-    it("fails a branch node whose condition throws", () => {
+    it("fails a branch node whose condition is more than a simple comparison, and never runs its text", () => {
         const context = executionContextOf({ nodeOutputs: { start: "hello" } });
 
-        expect(executeBranchNode(branchNode({ condition: "input.nope.deeper" }), context)).toMatchObject({ success: false });
+        for (const condition of ["input.nope.deeper", "globalThis.workflowRan = true", "input.length > 2 || true"]) {
+            expect(executeBranchNode(branchNode({ condition }), context)).toStrictEqual({ error: UNSUPPORTED_CONDITION_MESSAGE, success: false });
+        }
+
+        expect(globalThis).not.toHaveProperty("workflowRan");
     });
 });
 
@@ -75,7 +80,7 @@ describe("which branch a branch node takes", () => {
     });
 
     it("takes the first branch whose own condition holds, and a branch with no rule when none before it does", () => {
-        const branches = [{ condition: "false", id: "a" }, { condition: "true", id: "b" }, { id: "else" }];
+        const branches = [{ condition: "input === 'bye'", id: "a" }, { condition: "input.includes('ell')", id: "b" }, { id: "else" }];
 
         expect(executeBranchNode(branchNode({ branches }), context)).toMatchObject({ branchId: "b" });
         expect(executeBranchNode(branchNode({ branches: [branches[0], branches[2]] }), context)).toMatchObject({ branchId: "else" });
@@ -86,8 +91,8 @@ describe("which branch a branch node takes", () => {
             executeBranchNode(
                 branchNode({
                     branches: [
-                        { condition: "false", id: "a" },
-                        { condition: "false", id: "b" },
+                        { condition: "input === 1", id: "a" },
+                        { condition: "input === 2", id: "b" },
                     ],
                 }),
                 context,
@@ -176,8 +181,14 @@ describe(evaluatePredicate, () => {
         expect(check({ left: "fetch.meta.name", op: "exists" })).toBe(true);
     });
 
+    it("orders a numeric text against a number, and reads a text's length", () => {
+        expect(evaluatePredicate({ left: "answer", op: "gt", right: 5 }, { answer: " 10 " })).toBe(true);
+        expect(check({ left: "text.length", op: "eq", right: 11 })).toBe(true);
+    });
+
     it("does not order or search values of different types", () => {
         expect(check({ left: "fetch.meta.count", op: "gt", right: "2" })).toBe(false);
+        expect(check({ left: "text", op: "gt", right: 2 })).toBe(false);
         expect(check({ left: "fetch.meta.count", op: "contains", right: 3 })).toBe(false);
         expect(check({ left: "text", op: "contains", right: 1 })).toBe(false);
     });
@@ -196,6 +207,34 @@ describe(evaluatePredicate, () => {
         expect(check({ left: "fetch.constructor", op: "exists" })).toBe(false);
         expect(check({ left: "constructor", op: "exists" })).toBe(false);
         expect(check({ left: "fetch.meta.__proto__", op: "exists" })).toBe(false);
+    });
+});
+
+describe(convertCondition, () => {
+    it.each([
+        ["input.length > 0", { left: "input.length", op: "gt", right: 0 }],
+        [" input === 'yes'; ", { left: "input", op: "eq", right: "yes" }],
+        ['input == "yes"', { left: "input", op: "eq", right: "yes" }],
+        ["input !== true", { left: "input", op: "ne", right: true }],
+        ["input.items[0].done === true", { left: "input.items.0.done", op: "eq", right: true }],
+        ['nodeOutputs["node-1"].score < -1.5', { left: "node-1.score", op: "lt", right: -1.5 }],
+        ["nodeOutputs.fetch.tags.includes('x')", { left: "fetch.tags", op: "contains", right: "x" }],
+    ])("converts %s", (condition, predicate) => {
+        expect(convertCondition(condition)).toStrictEqual(predicate);
+    });
+
+    it.each([
+        "input",
+        "input == 3",
+        "input.status !== 'error'",
+        "input >= 3",
+        "input.length > 0 && true",
+        "variables.x === 'a'",
+        "fetch('https://x.example')",
+        "input === input",
+        "",
+    ])("leaves %s to the person", (condition) => {
+        expect(convertCondition(condition)).toBeUndefined();
     });
 });
 

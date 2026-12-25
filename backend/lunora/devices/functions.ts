@@ -20,7 +20,8 @@ import { clearPlansOfDevice } from "../acp/lib/checkpoint-rows";
 import { COMMIT_LOCKED_REASON, COMMIT_OUTDATED_REASON } from "../acp/lib/commit-input";
 import { projectOfContextStamp } from "../acp/lib/context-stamp";
 import { hasOpenCommit } from "../acp/lib/open-commit";
-import { moveOutputToKeep, MOVE_BUSY_WORD, MOVE_GONE_WORD, MOVE_OUTDATED_WORD, reasonOfMoveWord } from "../acp/lib/move-result";
+import { carryCallOf } from "../acp/lib/carry-calls";
+import { MOVE_BUSY_WORD, MOVE_GONE_WORD, MOVE_OUTDATED_WORD } from "../acp/lib/move-result";
 import { activeMove } from "../acp/lib/move-marker";
 import { sessionOfThread } from "../acp/lib/sessions";
 import { restoreOutputToKeep } from "../acp/lib/restore-end";
@@ -32,7 +33,7 @@ import { isThreadLocked } from "../lib/thread-lock";
 import { endHostSessionsOfDevice } from "../acp/lib/revoke";
 import { internal } from "../_generated/internal";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
-import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { authMutation, authQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
 import { deleteShardRoute, setShardRoute, shardRouteOwner } from "../lib/shard-routes";
@@ -42,18 +43,21 @@ import {
     DEVICE_SIGNATURE_WINDOW_MS,
     isSettingsTool,
     MAX_APP_VERSION_INPUT_LENGTH,
+    DEVICE_PICTURE_KEPT_MS,
     MAX_DEVICE_OUTPUT_BYTES,
     MAX_DEVICE_SCOPE_PROJECTS,
+    MAX_DEVICE_SERVERS,
     MAX_DEVICES_PER_USER,
     MAX_MANIFEST_BYTES,
 } from "./lib/constants";
 import { isAppVersion } from "./lib/app-version";
-import { recordJobResult, stopJobOfCall } from "./lib/jobs";
+import { recordJobResult, serversToKeep, stopJobOfCall } from "./lib/jobs";
 import { scheduleClearDeviceProjects, scheduleRemovedDeviceAlert } from "./internal";
 import { noteShardActivity } from "../lib/shard-housekeeping";
 import { readLoadWarnings } from "./lib/load";
 import { announceNewDevice, assertRoomForDevice, insertDevice } from "./lib/register";
-import { parseAcpOffers, parseFilesFolders, parseManifestTools } from "./lib/manifest";
+import { isSimulatorTool } from "./lib/simulator-output";
+import { parseAcpOffers, parseFilesFolders, parseFolderFacts, parseManifestTools } from "./lib/manifest";
 import { filterOwnProjectIds, isDeviceInScope, ownProjectTitles, resolveThreadProject } from "./lib/scope";
 import {
     canTakeCommit,
@@ -64,6 +68,8 @@ import {
     isAcpAuthTool,
     isAcpTool,
     isCheckpointCapable,
+    folderFactsOf,
+    isHandoffCapable,
     isMoveCapable,
     isContextCapable,
     isDeviceOnline,
@@ -77,7 +83,7 @@ import { vDeviceCallView, vDevicePlatform, vDeviceView, vDeviceCallStatusView } 
 const vDeviceName = v.string().check((value) => value.trim().length > 0 && value.length <= 80, { message: "Name must be 1-80 characters" });
 
 /** Results carry at most the output cap plus JSON overhead; the backend re-caps anyway. */
-const MAX_RESULT_PAYLOAD_CHARS = MAX_DEVICE_OUTPUT_BYTES * 2 + 8192;
+export const MAX_RESULT_PAYLOAD_CHARS = MAX_DEVICE_OUTPUT_BYTES * 2 + 8192;
 
 // A payload the page relays is bounded before any crypto runs; its signature is a hex HMAC.
 const vManifestPayload = v.string().check((value) => value.length > 0 && value.length <= MAX_MANIFEST_BYTES, { message: "Payload too large" });
@@ -227,7 +233,14 @@ export const listDevices = authQuery
                 platform: device.platform,
                 toolNames: (device.manifest ?? []).map((tool) => tool.name),
                 updateRequired: isDeviceOutdated(device),
-                ...(device.acpOffers !== undefined && device.acpOffers.length > 0 && { acpOffers: device.acpOffers }),
+                ...(device.acpOffers !== undefined &&
+                    device.acpOffers.length > 0 && {
+                        acpOffers: device.acpOffers.map((offer) => {
+                            const { repoKey } = folderFactsOf(device, offer.folderId);
+
+                            return { ...offer, ...(repoKey !== undefined && { repoKey }) };
+                        }),
+                    }),
                 ...(device.appVersion !== undefined && { appVersion: device.appVersion }),
                 ...(device.contextPush !== undefined && { contextPush: device.contextPush }),
                 ...(device.lastSeenAt !== undefined && { lastSeenAt: device.lastSeenAt }),
@@ -269,9 +282,11 @@ export const renameDevice = authMutation
 /**
  * Where a device's tools are offered: any of the owner's chats, or only threads of the listed projects. Applies to
  * the next turn (the tool set is built per run and re-checked when a call is created). An owner's setting for any
- * of their devices, a server included, like a rename.
+ * of their devices, a server included, like a rename. Never an admin's acting as them: at a machine paired by code nobody is
+ * asked before a call runs, so this is where the owner says which chats may use it.
  */
 export const setDeviceProjectScope = authMutation
+    .use(refuseImpersonated("A device's projects cannot be changed while impersonating"))
     .use(rateLimit("devices/manage"))
     .input({
         deviceId: v.id("devices"),
@@ -461,6 +476,89 @@ const parseAcpContext = (value: unknown): boolean | undefined => (typeof value =
 /** The computer's switch for sign-ins from other devices (`acpSignIn`): a non-boolean (or an absent key) is dropped, never read as on. */
 const parseAcpSignIn = (value: unknown): boolean | undefined => (typeof value === "boolean" ? value : undefined);
 
+/** A document a device signed, as it is relayed: the exact string and its signature. */
+interface SignedDocument {
+    payload: string;
+    signature: string;
+}
+
+/**
+ * Checks and stores a tool list `device` signed, whoever relayed it: the page (`updateDeviceManifest`) or, for a machine paired by code, the
+ * machine itself (`service.ts`). The caller has established that the device is its to act for.
+ */
+export const storeSignedManifest = async (
+    ctx: MutationCtx,
+    device: Doc<"devices">,
+    args: SignedDocument & { appVersion?: string },
+): Promise<{ toolCount: number }> => {
+    const secret = await deviceSecret(device);
+
+    if (!(await verifyDevicePayload(secret, "manifest", args.payload, args.signature))) {
+        throw new LunoraError("FORBIDDEN", "Manifest signature is invalid");
+    }
+
+    const { now } = ctx;
+    const manifest = parseSignedPayload(args.payload, "manifest", device._id as string);
+    const issuedAt = manifest?.issuedAt;
+
+    const retransmit = typeof issuedAt === "number" && device.manifestIssuedAt !== undefined && issuedAt <= device.manifestIssuedAt;
+
+    // A stale stamp is the clock only when it is not an old retransmit of a manifest already taken (or the stamp is ahead).
+    if (
+        manifest &&
+        typeof issuedAt === "number" &&
+        Number.isFinite(issuedAt) &&
+        !isFreshTimestamp(issuedAt, now, DEVICE_SIGNATURE_WINDOW_MS) &&
+        (issuedAt > now || !retransmit)
+    ) {
+        throw new LunoraError("BAD_REQUEST", clockSkewMessage(issuedAt, now), { data: clockSkewData(issuedAt, now) });
+    }
+
+    if (!manifest || !isFreshTimestamp(issuedAt, now, DEVICE_SIGNATURE_WINDOW_MS) || retransmit) {
+        throw new LunoraError("BAD_REQUEST", "Manifest is stale or malformed");
+    }
+
+    const tools = parseManifestTools(manifest.tools);
+    const offers = parseAcpOffers(manifest.acpOffers);
+
+    if (!tools || !offers) {
+        throw new LunoraError("BAD_REQUEST", "Manifest tools are invalid");
+    }
+
+    // Signed with the rest: a computer that predates the field reports none, which is not "outdated".
+    const protocol = parseProtocol(manifest.protocol);
+    const contextPush = parseAcpContext(manifest.acpContext);
+    const remoteSignIn = parseAcpSignIn(manifest.acpSignIn);
+    const filesFolders = parseFilesFolders(manifest.filesFolders);
+    const { folderRepoKeys, worktreeFolders } = parseFolderFacts(manifest.acpOffers, offers);
+    // Not covered by the signature: display-only, so a value that is not shaped like a version is ignored, never an error.
+    const appVersion = args.appVersion !== undefined && isAppVersion(args.appVersion) ? args.appVersion : undefined;
+
+    // `undefined` removes the field: a later build that stops reporting the protocol is judged as unreported, not by the old number.
+    // The app version is left out of the patch when none was reported, so the stored one stays.
+    await patchRow(ctx.db, "devices", device, {
+        acpOffers: offers,
+        // `undefined` clears it, as for the guidance switch: a manifest that stops reporting it is not still "on".
+        acpRemoteSignIn: remoteSignIn,
+        // Like the protocol, `undefined` clears it: a manifest that stops reporting the switch is not still "on".
+        contextPush,
+        // `undefined` clears it, as for the protocol: a build that stops reporting the folders has none on.
+        filesFolders,
+        // The same: a manifest that names none has none, and a folder that lost its remote must not keep the old one's.
+        folderRepoKeys: folderRepoKeys.length > 0 ? folderRepoKeys : undefined,
+        hostProtocol: protocol,
+        lastSeenAt: now,
+        manifest: tools,
+        manifestIssuedAt: issuedAt,
+        worktreeFolders: worktreeFolders.length > 0 ? worktreeFolders : undefined,
+        ...(appVersion !== undefined && { appVersion }),
+    });
+
+    ctx.log.event("devices.update_device_manifest", { toolCount: tools.length });
+
+    return { toolCount: tools.length };
+};
+
 /**
  * Stores the device's tool list. The manifest is SIGNED by the device's Rust
  * core, must be fresh and newer than the stored one (no rollback to an older
@@ -479,68 +577,8 @@ export const updateDeviceManifest = authMutation
     .output(v.object({ toolCount: v.number() }))
     .mutation(async ({ args, ctx }) => {
         const device = await requireOwnDevice(ctx, args.deviceId, ctx.user.userId, args.viaDeviceId);
-        const secret = await deviceSecret(device);
 
-        if (!(await verifyDevicePayload(secret, "manifest", args.payload, args.signature))) {
-            throw new LunoraError("FORBIDDEN", "Manifest signature is invalid");
-        }
-
-        const { now } = ctx;
-        const manifest = parseSignedPayload(args.payload, "manifest", device._id as string);
-        const issuedAt = manifest?.issuedAt;
-
-        const retransmit = typeof issuedAt === "number" && device.manifestIssuedAt !== undefined && issuedAt <= device.manifestIssuedAt;
-
-        // A stale stamp is the clock only when it is not an old retransmit of a manifest already taken (or the stamp is ahead).
-        if (
-            manifest &&
-            typeof issuedAt === "number" &&
-            Number.isFinite(issuedAt) &&
-            !isFreshTimestamp(issuedAt, now, DEVICE_SIGNATURE_WINDOW_MS) &&
-            (issuedAt > now || !retransmit)
-        ) {
-            throw new LunoraError("BAD_REQUEST", clockSkewMessage(issuedAt, now), { data: clockSkewData(issuedAt, now) });
-        }
-
-        if (!manifest || !isFreshTimestamp(issuedAt, now, DEVICE_SIGNATURE_WINDOW_MS) || retransmit) {
-            throw new LunoraError("BAD_REQUEST", "Manifest is stale or malformed");
-        }
-
-        const tools = parseManifestTools(manifest.tools);
-        const offers = parseAcpOffers(manifest.acpOffers);
-
-        if (!tools || !offers) {
-            throw new LunoraError("BAD_REQUEST", "Manifest tools are invalid");
-        }
-
-        // Signed with the rest: a computer that predates the field reports none, which is not "outdated".
-        const protocol = parseProtocol(manifest.protocol);
-        const contextPush = parseAcpContext(manifest.acpContext);
-        const remoteSignIn = parseAcpSignIn(manifest.acpSignIn);
-        const filesFolders = parseFilesFolders(manifest.filesFolders);
-        // Not covered by the signature: display-only, so a value that is not shaped like a version is ignored, never an error.
-        const appVersion = args.appVersion !== undefined && isAppVersion(args.appVersion) ? args.appVersion : undefined;
-
-        // `undefined` removes the field: a later build that stops reporting the protocol is judged as unreported, not by the old number.
-        // The app version is left out of the patch when none was reported, so the stored one stays.
-        await patchRow(ctx.db, "devices", device, {
-            acpOffers: offers,
-            // `undefined` clears it, as for the guidance switch: a manifest that stops reporting it is not still "on".
-            acpRemoteSignIn: remoteSignIn,
-            // Like the protocol, `undefined` clears it: a manifest that stops reporting the switch is not still "on".
-            contextPush,
-            // `undefined` clears it, as for the protocol: a build that stops reporting the folders has none on.
-            filesFolders,
-            hostProtocol: protocol,
-            lastSeenAt: now,
-            manifest: tools,
-            manifestIssuedAt: issuedAt,
-            ...(appVersion !== undefined && { appVersion }),
-        });
-
-        ctx.log.event("devices.update_device_manifest", { toolCount: tools.length });
-
-        return { toolCount: tools.length };
+        return await storeSignedManifest(ctx, device, args);
     });
 
 /**
@@ -733,6 +771,15 @@ const restoreRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, dev
     return (await liveHostStream(ctx, call.threadId)) || (await hasOpenCommit(ctx, call.deviceId, call.threadId, ctx.now)) ? RESTORE_BUSY_REASON : undefined;
 };
 
+/** The mode a move's or a handoff's signed input asks for. */
+const modeOfCarry = (input: string): unknown => {
+    try {
+        return (JSON.parse(input) as { mode?: unknown }).mode;
+    } catch {
+        return undefined;
+    }
+};
+
 /**
  * Why a queued move is not handed out as it stands now, or `undefined`: the computer reports a protocol that no longer answers it, the chat was locked or
  * removed since, a turn started on it (a prompt typed on the computer is not held by the send guard, but a turn does hold off a plan or an apply), or an apply
@@ -740,11 +787,11 @@ const restoreRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, dev
  * again at its first hand-out; one whose lease lapsed while it ran is claimed again and not judged, since it may be half done and its result is wanted.
  */
 const moveRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<string | undefined> => {
-    if (call.toolName !== "acp_move" || call.threadId === undefined) {
+    if ((call.toolName !== "acp_move" && call.toolName !== "acp_handoff") || call.threadId === undefined) {
         return undefined;
     }
 
-    if (!isMoveCapable(device)) {
+    if (!(call.toolName === "acp_move" ? isMoveCapable(device) : isHandoffCapable(device))) {
         return MOVE_OUTDATED_WORD;
     }
 
@@ -754,12 +801,15 @@ const moveRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, device
         return MOVE_GONE_WORD;
     }
 
-    if (await liveHostStream(ctx, call.threadId)) {
+    // A delete reads and writes no file of the chat's folder, so it waits for no turn.
+    const mode = modeOfCarry(call.input);
+
+    if (mode !== "delete" && (await liveHostStream(ctx, call.threadId))) {
         return MOVE_BUSY_WORD;
     }
 
-    // An apply is the marker's own: without it (the session ended, or the marker was settled or replaced) nothing may make a worktree.
-    if (call.input.includes('"apply"')) {
+    // An apply (a handoff's capture) is the marker's own: without it (the session ended, or the marker was settled or replaced) nothing may make a worktree or push.
+    if (mode === "apply" || mode === "capture") {
         const session = await sessionOfThread(ctx, call.threadId);
 
         if (activeMove(session, ctx.now)?.callId !== (call._id as string)) {
@@ -773,7 +823,7 @@ const moveRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, device
 /** Ends a call the computer is not given: failed with `notice`, its payload cleared, its turn told (`onAcpCallEnded`). */
 const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: string, now: number): Promise<void> => {
     // A move's reason is kept as a closed code, however the backend worded it.
-    const error = call.toolName === "acp_move" ? reasonOfMoveWord(notice) : notice;
+    const error = carryCallOf(call.toolName)?.reasonOf(notice) ?? notice;
 
     await ctx.db.patch("deviceCalls", call._id, {
         completedAt: now,
@@ -931,6 +981,112 @@ export const getClaimedDeviceCall = authQuery
     });
 
 /**
+ * Checks and records a result `device` signed for one of its calls, whoever relayed it (as for {@link storeSignedManifest}): see
+ * {@link completeDeviceCall} for the rules.
+ */
+export const recordSignedResult = async (
+    ctx: MutationCtx,
+    device: Doc<"devices">,
+    args: SignedDocument & { callId: Id<"deviceCalls">; claimId?: string },
+): Promise<{ accepted: boolean }> => {
+    const { userId } = device;
+    const secret = await deviceSecret(device);
+
+    if (!(await verifyDevicePayload(secret, "result", args.payload, args.signature))) {
+        throw new LunoraError("FORBIDDEN", "Result signature is invalid");
+    }
+
+    const result = parseSignedPayload(args.payload, "result", device._id as string);
+
+    if (result?.callId !== args.callId || typeof result.status !== "string" || !RESULT_STATUSES.has(result.status)) {
+        throw new LunoraError("BAD_REQUEST", "Result is malformed");
+    }
+
+    const call = await ctx.db.deviceCalls.findFirst({ where: { _id: args.callId, deviceId: device._id, userId } });
+
+    // A clone, a commit and a restore answer when their work ends, long after the 30 s lease: the window that claimed it may still give its result while the call
+    // waits in the queue, until another window claims it (which names a new `claimId`).
+    const lapsedLongCall =
+        call !== null && isLongRunningAcpCall(call.toolName) && call.status === "pending" && call.claimedAt !== undefined && ctx.now < call.deadline;
+
+    if (!call || (call.status !== "claimed" && !lapsedLongCall) || (call.claimId !== undefined && args.claimId !== call.claimId)) {
+        return { accepted: false };
+    }
+
+    const { now } = ctx;
+    const output = typeof result.output === "string" ? capUtf8(result.output, MAX_DEVICE_OUTPUT_BYTES) : undefined;
+    const signedError = typeof result.error === "string" ? result.error.slice(0, 1000) : undefined;
+    const decision = typeof result.decision === "string" && DECISIONS.has(result.decision) ? result.decision : undefined;
+    const exitCode = typeof result.exitCode === "number" && Number.isSafeInteger(result.exitCode) ? result.exitCode : undefined;
+
+    let status = result.status as "completed" | "denied" | "failed";
+    const isRestore = call.toolName === "acp_restore";
+    // A move or a handoff: a plan's answer lists the person's paths.
+    const carry = carryCallOf(call.toolName);
+    // A sign-in call's answer may hold the link a person opens: it is read once by `onAcpCallEnded` and never kept as the call's output.
+    const isAuth = isAcpAuthTool(call.toolName);
+    // A restore's reason is kept as one of the fixed phrases, never as the computer worded it: the call is listed and exported, and free text there could
+    // name a path. The audit list and the export show it as it is stored.
+    // A move's reason is kept as a closed code too (the audit list and the export show it as stored): the computer's word, mapped to the reason list.
+    const refusalReason = signedError === undefined ? undefined : signedError.replace(REFUSAL_PREFIX, "");
+    let error = isRestore && refusalReason !== undefined ? phraseOfRefusal(refusalReason) : signedError;
+
+    if (carry && refusalReason !== undefined) {
+        error = carry.reasonOf(refusalReason);
+    }
+
+    // A restore's answer is never kept as the computer sent it: only its closed document stays (a dry run's list until it is acknowledged or ten minutes
+    // pass, an apply's phrase and counts), and none for a thread deleted since the call was claimed (`acp/lib/restore-end.ts`).
+    const restoreThread = isRestore && call.threadId !== undefined ? await ctx.db.threads.findFirst({ where: { _id: call.threadId, userId } }) : null;
+    const carryThread = carry && call.threadId !== undefined ? await ctx.db.threads.findFirst({ where: { _id: call.threadId, userId } }) : null;
+    const carryLive = carryThread !== null && carryThread.deleted !== true && carryThread.deletingAt === undefined;
+    const keptCarryOutput = carry?.outputToKeep(call.input, status, output?.text, carryLive);
+
+    // A completed move or handoff whose answer is not the closed shape for what it asked is no answer: told as the reason it is (a redelivered plan signs a bare
+    // `accepted`, "ask again"), and the call ends failed, so nothing reads it as a move that happened.
+    if (status === "completed" && carryLive && keptCarryOutput === "") {
+        status = "failed";
+        error = output?.text.trim() === "accepted" ? "interrupted" : "failed";
+    }
+
+    const keptRestoreOutput = isRestore
+        ? restoreOutputToKeep(
+              call.input,
+              status,
+              output?.text,
+              restoreThread !== null && restoreThread.deleted !== true && restoreThread.deletingAt === undefined,
+          )
+        : undefined;
+
+    await ctx.db.patch("deviceCalls", call._id, {
+        completedAt: now,
+        status,
+        ...(!isRestore && !carry && !isAuth && output && { output: output.text, truncated: output.truncated || result.truncated === true }),
+        ...(keptRestoreOutput !== undefined && { output: keptRestoreOutput }),
+        ...(keptCarryOutput !== undefined && { output: keptCarryOutput }),
+        ...(error !== undefined && { error }),
+        ...(decision !== undefined && { decision }),
+        ...(exitCode !== undefined && { exitCode }),
+        ...(isAcpTool(call.toolName) && ACP_CLEARED),
+    });
+    await recordJobResult(ctx, call, { job: result.job, status, ...(signedError !== undefined && { error: signedError }) }, now);
+    await onAcpCallEnded(
+        ctx,
+        call,
+        { status, ...(error !== undefined && { error }), ...((isRestore || carry !== undefined || isAuth) && output && { output: output.text }) },
+        now,
+    );
+
+    if (output !== undefined && isSimulatorTool(call.toolName)) {
+        await ctx.scheduler.runAfter(DEVICE_PICTURE_KEPT_MS, internal.devices.internal.dropDeviceCallPicture, { callId: call._id });
+    }
+
+    ctx.log.event("devices.complete_device_call", { accepted: true, status: result.status });
+
+    return { accepted: true };
+};
+
+/**
  * Records a device's SIGNED result. A terminal call is never rewritten, so a
  * replayed result for a finished call is ignored (`accepted: false`).
  *
@@ -950,98 +1106,60 @@ export const completeDeviceCall = authMutation
     })
     .output(v.object({ accepted: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
-        const { userId } = ctx.user;
-        const device = await requireOwnDevice(ctx, args.deviceId, userId, args.viaDeviceId);
-        const secret = await deviceSecret(device);
+        const device = await requireOwnDevice(ctx, args.deviceId, ctx.user.userId, args.viaDeviceId);
 
-        if (!(await verifyDevicePayload(secret, "result", args.payload, args.signature))) {
-            throw new LunoraError("FORBIDDEN", "Result signature is invalid");
-        }
-
-        const result = parseSignedPayload(args.payload, "result", device._id as string);
-
-        if (result?.callId !== args.callId || typeof result.status !== "string" || !RESULT_STATUSES.has(result.status)) {
-            throw new LunoraError("BAD_REQUEST", "Result is malformed");
-        }
-
-        const call = await ctx.db.deviceCalls.findFirst({ where: { _id: args.callId, deviceId: device._id, userId } });
-
-        // A clone, a commit and a restore answer when their work ends, long after the 30 s lease: the window that claimed it may still give its result while the call
-        // waits in the queue, until another window claims it (which names a new `claimId`).
-        const lapsedLongCall =
-            call !== null && isLongRunningAcpCall(call.toolName) && call.status === "pending" && call.claimedAt !== undefined && ctx.now < call.deadline;
-
-        if (!call || (call.status !== "claimed" && !lapsedLongCall) || (call.claimId !== undefined && args.claimId !== call.claimId)) {
-            return { accepted: false };
-        }
-
-        const { now } = ctx;
-        const output = typeof result.output === "string" ? capUtf8(result.output, MAX_DEVICE_OUTPUT_BYTES) : undefined;
-        const signedError = typeof result.error === "string" ? result.error.slice(0, 1000) : undefined;
-        const decision = typeof result.decision === "string" && DECISIONS.has(result.decision) ? result.decision : undefined;
-        const exitCode = typeof result.exitCode === "number" && Number.isSafeInteger(result.exitCode) ? result.exitCode : undefined;
-
-        let status = result.status as "completed" | "denied" | "failed";
-        const isRestore = call.toolName === "acp_restore";
-        const isMove = call.toolName === "acp_move";
-        // A sign-in call's answer may hold the link a person opens: it is read once by `onAcpCallEnded` and never kept as the call's output.
-        const isAuth = isAcpAuthTool(call.toolName);
-        // A restore's reason is kept as one of the fixed phrases, never as the computer worded it: the call is listed and exported, and free text there could
-        // name a path. The audit list and the export show it as it is stored.
-        // A move's reason is kept as a closed code too (the audit list and the export show it as stored): the computer's word, mapped to the reason list.
-        const refusalReason = signedError === undefined ? undefined : signedError.replace(REFUSAL_PREFIX, "");
-        let error = isRestore && refusalReason !== undefined ? phraseOfRefusal(refusalReason) : signedError;
-
-        if (isMove && refusalReason !== undefined) {
-            error = reasonOfMoveWord(refusalReason);
-        }
-
-        // A restore's answer is never kept as the computer sent it: only its closed document stays (a dry run's list until it is acknowledged or ten minutes
-        // pass, an apply's phrase and counts), and none for a thread deleted since the call was claimed (`acp/lib/restore-end.ts`).
-        const restoreThread = isRestore && call.threadId !== undefined ? await ctx.db.threads.findFirst({ where: { _id: call.threadId, userId } }) : null;
-        const moveThread = isMove && call.threadId !== undefined ? await ctx.db.threads.findFirst({ where: { _id: call.threadId, userId } }) : null;
-        const moveLive = moveThread !== null && moveThread.deleted !== true && moveThread.deletingAt === undefined;
-        const keptMoveOutput = isMove ? moveOutputToKeep(call.input, status, output?.text, moveLive) : undefined;
-
-        // A completed move whose answer is not the closed shape for what it asked is no answer: told as the reason it is (a redelivered plan signs a bare
-        // `accepted`, "ask again"), and the call ends failed, so nothing reads it as a move that happened.
-        if (isMove && status === "completed" && moveLive && keptMoveOutput === "") {
-            status = "failed";
-            error = output?.text.trim() === "accepted" ? "interrupted" : "failed";
-        }
-
-        const keptRestoreOutput = isRestore
-            ? restoreOutputToKeep(
-                  call.input,
-                  status,
-                  output?.text,
-                  restoreThread !== null && restoreThread.deleted !== true && restoreThread.deletingAt === undefined,
-              )
-            : undefined;
-
-        await ctx.db.patch("deviceCalls", call._id, {
-            completedAt: now,
-            status,
-            ...(!isRestore && !isMove && !isAuth && output && { output: output.text, truncated: output.truncated || result.truncated === true }),
-            ...(keptRestoreOutput !== undefined && { output: keptRestoreOutput }),
-            ...(keptMoveOutput !== undefined && { output: keptMoveOutput }),
-            ...(error !== undefined && { error }),
-            ...(decision !== undefined && { decision }),
-            ...(exitCode !== undefined && { exitCode }),
-            ...(isAcpTool(call.toolName) && ACP_CLEARED),
-        });
-        await recordJobResult(ctx, call, { job: result.job, status, ...(signedError !== undefined && { error: signedError }) }, now);
-        await onAcpCallEnded(
-            ctx,
-            call,
-            { status, ...(error !== undefined && { error }), ...((isRestore || isMove || isAuth) && output && { output: output.text }) },
-            now,
-        );
-
-        ctx.log.event("devices.complete_device_call", { accepted: true, status: result.status });
-
-        return { accepted: true };
+        return await recordSignedResult(ctx, device, args);
     });
+
+/** Checks and records a progress report `device` signed, whoever relayed it: see {@link reportDeviceCallProgress} for the rules. */
+export const recordSignedProgress = async (
+    ctx: MutationCtx,
+    device: Doc<"devices">,
+    args: SignedDocument & { callId: Id<"deviceCalls"> },
+): Promise<{ accepted: boolean }> => {
+    const { userId } = device;
+    const secret = await deviceSecret(device);
+
+    if (!(await verifyDevicePayload(secret, "progress", args.payload, args.signature))) {
+        throw new LunoraError("FORBIDDEN", "Progress signature is invalid");
+    }
+
+    const { now } = ctx;
+    const report = parseSignedPayload(args.payload, "progress", device._id as string);
+    const phase = report?.phase;
+
+    const wellFormed = report?.callId === args.callId && typeof phase === "string" && PHASES.has(phase);
+    const call = await ctx.db.deviceCalls.findFirst({ where: { _id: args.callId, deviceId: device._id, userId } });
+    const next = phase as "prompting" | "running";
+    const current = wellFormed && call?.status === "claimed" && isForwardPhase(call.phase, next);
+    const issuedAt = report?.issuedAt;
+
+    // A stamp outside the window is the clock only when it is ahead, or when this report is about a call that is current:
+    // a late but correctly stamped report for a finished call is just old.
+    if (
+        wellFormed &&
+        typeof issuedAt === "number" &&
+        Number.isFinite(issuedAt) &&
+        !isFreshTimestamp(issuedAt, now, DEVICE_SIGNATURE_WINDOW_MS) &&
+        (issuedAt > now || current)
+    ) {
+        throw new LunoraError("BAD_REQUEST", clockSkewMessage(issuedAt, now), { data: clockSkewData(issuedAt, now) });
+    }
+
+    if (!wellFormed || !isFreshTimestamp(issuedAt, now, DEVICE_SIGNATURE_WINDOW_MS)) {
+        throw new LunoraError("BAD_REQUEST", "Progress report is malformed");
+    }
+
+    if (!current) {
+        return { accepted: false };
+    }
+
+    await ctx.db.patch("deviceCalls", call._id, { phase: next, phaseAt: now });
+
+    ctx.log.event("devices.report_device_call_progress", { phase: next });
+
+    return { accepted: true };
+};
 
 /**
  * Records where a claimed call is on the device — the approval window is
@@ -1055,50 +1173,19 @@ export const reportDeviceCallProgress = authMutation
     .input({ callId: v.id("deviceCalls"), deviceId: v.id("devices"), payload: vProgressPayload, signature: vSignature, viaDeviceId: vViaDeviceId })
     .output(v.object({ accepted: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
-        const { userId } = ctx.user;
-        const device = await requireOwnDevice(ctx, args.deviceId, userId, args.viaDeviceId);
-        const secret = await deviceSecret(device);
+        const device = await requireOwnDevice(ctx, args.deviceId, ctx.user.userId, args.viaDeviceId);
 
-        if (!(await verifyDevicePayload(secret, "progress", args.payload, args.signature))) {
-            throw new LunoraError("FORBIDDEN", "Progress signature is invalid");
-        }
-
-        const { now } = ctx;
-        const report = parseSignedPayload(args.payload, "progress", device._id as string);
-        const phase = report?.phase;
-
-        const wellFormed = report?.callId === args.callId && typeof phase === "string" && PHASES.has(phase);
-        const call = await ctx.db.deviceCalls.findFirst({ where: { _id: args.callId, deviceId: device._id, userId } });
-        const next = phase as "prompting" | "running";
-        const current = wellFormed && call?.status === "claimed" && isForwardPhase(call.phase, next);
-        const issuedAt = report?.issuedAt;
-
-        // A stamp outside the window is the clock only when it is ahead, or when this report is about a call that is current:
-        // a late but correctly stamped report for a finished call is just old.
-        if (
-            wellFormed &&
-            typeof issuedAt === "number" &&
-            Number.isFinite(issuedAt) &&
-            !isFreshTimestamp(issuedAt, now, DEVICE_SIGNATURE_WINDOW_MS) &&
-            (issuedAt > now || current)
-        ) {
-            throw new LunoraError("BAD_REQUEST", clockSkewMessage(issuedAt, now), { data: clockSkewData(issuedAt, now) });
-        }
-
-        if (!wellFormed || !isFreshTimestamp(issuedAt, now, DEVICE_SIGNATURE_WINDOW_MS)) {
-            throw new LunoraError("BAD_REQUEST", "Progress report is malformed");
-        }
-
-        if (!current) {
-            return { accepted: false };
-        }
-
-        await ctx.db.patch("deviceCalls", call._id, { phase: next, phaseAt: now });
-
-        ctx.log.event("devices.report_device_call_progress", { phase: next });
-
-        return { accepted: true };
+        return await recordSignedProgress(ctx, device, args);
     });
+
+/** Fails a call its device was handed and will not run: `reason` is the device's own word, so it is said to be. */
+export const failRefusedCall = async (ctx: MutationCtx, call: Doc<"deviceCalls">, reason: string): Promise<void> => {
+    // A move's reason is kept as a closed code (the audit list and the export show it as stored), never as the relay worded it.
+    const error = carryCallOf(call.toolName)?.reasonOf(reason) ?? `The device refused the request: ${reason}`;
+
+    await ctx.db.patch("deviceCalls", call._id, { completedAt: ctx.now, error, status: "failed", ...(isAcpTool(call.toolName) && ACP_CLEARED) });
+    await onAcpCallEnded(ctx, call, { error, status: "failed" }, ctx.now);
+};
 
 /**
  * The shell refused a claimed call's envelope before running anything (not
@@ -1123,11 +1210,7 @@ export const releaseDeviceCall = authMutation
         const released = call?.status === "claimed" && device !== null && device.viaDeviceId === args.viaDeviceId;
 
         if (released) {
-            // A move's reason is kept as a closed code (the audit list and the export show it as stored), never as the relay worded it.
-            const error = call.toolName === "acp_move" ? reasonOfMoveWord(args.reason) : `The device refused the request: ${args.reason}`;
-
-            await ctx.db.patch("deviceCalls", call._id, { completedAt: ctx.now, error, status: "failed", ...(isAcpTool(call.toolName) && ACP_CLEARED) });
-            await onAcpCallEnded(ctx, call, { error, status: "failed" }, ctx.now);
+            await failRefusedCall(ctx, call, args.reason);
         }
 
         ctx.log.event("devices.release_device_call", { released });
@@ -1157,7 +1240,9 @@ export const listDeviceCalls = authQuery
         return page.map((call) => {
             // A restore's output is a list of the person's relative paths until it is acknowledged: no audit list previews it, whoever asks.
             const output =
-                (impersonatedBy && isSettingsTool(call.toolName)) || call.toolName === "acp_restore" || call.toolName === "acp_move" ? undefined : call.output;
+                (impersonatedBy && isSettingsTool(call.toolName)) || call.toolName === "acp_restore" || carryCallOf(call.toolName) !== undefined
+                    ? undefined
+                    : call.output;
 
             return {
                 _id: call._id as string,
@@ -1207,22 +1292,42 @@ export const getDeviceCallByToolCall = authQuery
         };
     });
 
+/** Which of the servers this computer runs in the background may go on between answers (`serversToKeep`). Asked with a beat while it runs any. */
+export const checkDeviceServers = authMutation
+    .use(rateLimit("devices/relay"))
+    .input({
+        deviceId: v.id("devices"),
+        servers: v
+            .array(v.object({ id: v.string().max(64), threadId: v.id("threads") }))
+            .check((servers) => servers.length <= MAX_DEVICE_SERVERS, { message: "Too many servers" }),
+    })
+    .output(v.object({ kept: v.array(v.string()) }))
+    .mutation(async ({ args, ctx }) => {
+        const device = await ctx.db.devices.findFirst({ where: { _id: args.deviceId, userId: ctx.user.userId } });
+        const kept = device ? await serversToKeep(ctx, device, args.servers, ctx.now) : [];
+
+        ctx.log.event("devices.check_device_servers", { asked: args.servers.length, kept: kept.length });
+
+        return { kept };
+    });
+
 /** The person's stop of a background command, from the chat row of the call that left it running. */
 export const stopDeviceJob = authMutation
     .use(rateLimit("devices/manage"))
     .input({ toolCallId: v.string().max(MAX_LENGTH.short) })
-    .output(v.object({ requested: v.boolean() }))
+    // `noted`: the computer cannot be told now, and the command ends soon after it is back.
+    .output(v.object({ noted: v.optional(v.boolean()), requested: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
         const call = await ctx.db.deviceCalls.findFirst({ where: { toolCallId: args.toolCallId, userId: ctx.user.userId } });
         const device = call ? await ctx.db.devices.findFirst({ where: { _id: call.deviceId, userId: ctx.user.userId } }) : null;
 
-        if (!call || !device || !isDeviceOnline(device, ctx.now)) {
+        if (!call || !device) {
             return { requested: false };
         }
 
-        const requested = await stopJobOfCall(ctx, call, ctx.now);
+        const outcome = await stopJobOfCall(ctx, call, ctx.now, isDeviceOnline(device, ctx.now));
 
-        ctx.log.event("devices.stop_device_job", { requested });
+        ctx.log.event("devices.stop_device_job", { requested: outcome === "asked" });
 
-        return { requested };
+        return { requested: outcome === "asked", ...(outcome === "noted" && { noted: true }) };
     });

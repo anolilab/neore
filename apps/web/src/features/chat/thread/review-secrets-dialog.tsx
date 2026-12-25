@@ -15,6 +15,7 @@ import { SECRET_HEADER_VALUE_MAX } from "@neore/backend/request-secret-limits";
 import type { SecretDestination } from "@neore/backend/secret-destination";
 import { destinationKey, emptyDestination, fitsDestination, isSavableSecret, MCP_DESTINATION, savesSecret } from "@neore/backend/secret-destination";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import type { FormEvent } from "react";
 import { useId, useState } from "react";
@@ -209,9 +210,9 @@ const ReviewSecretsDialog = ({ isCurrent, isSending, missing, onCancel, onDone, 
                         <Button disabled={isSaving} onClick={onCancel} type="button" variant="ghost">
                             {t`Cancel`}
                         </Button>
-                        <Button disabled={!canSubmit} type="submit">
+                        <DialogAction disabled={!canSubmit} type="submit">
                             {isSending ? t`Continue and send` : t`Continue`}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </form>
             </DialogContent>

@@ -90,19 +90,21 @@ export const toolPermissionKey = (source: ToolSource, toolName: string, owner?: 
 /**
  * Built-ins that default to `ask`. `canvasAI` and the paid generation tools (imageGeneration, imageEditing, videoGeneration,
  * musicGeneration) ask too: a default `auto` would run a paid call with no approval for anyone who has not set an override. `delegateToCodingAgent` spends the user's
- * own provider key on a long sandbox run and can push to their GitHub;
+ * own provider key on a long sandbox run and can push to their repository;
  * `delegateToSubAgent` and `messageWorker` start a background run charged to their task quota —
  * so the user sees the task before anything starts. `watchPullRequest` starts runs that wake the thread later, each one charged as a task
- * run (against `chat/dailyText` and `tasks/dailyRuns`), and `unwatchPullRequest` stops them (text from a pull request must not be able to silence the person's own watch). `replyToReviewComment`, `rerunFailedChecks` and `editPullRequest` act on a pull request
+ * run (against `chat/dailyText` and `tasks/dailyRuns`), and `unwatchPullRequest` stops them (text from a pull request must not be able to silence the person's own watch). `replyToReviewComment`, `rerunFailedChecks`, `resolveReviewThread`, `editPullRequest` and `changeLabelsAndReviewers` act on a pull request
  * as the user (`mergePullRequest` asks every time: it needs a person; so does `signInWithSavedLogin`, which types a saved
- * password for them). Headless callers lose them
+ * password for them). `arrangeChats` moves the person's own chats out of their list, so they see which first. Headless callers lose them
  * (`ask` degrades to `off`), which is intended — except a sub-agent's own
  * delegation, which inherits the consent its parent call was given
  * (`sub-agents/execute.ts`).
  */
 export const BUILTIN_TOOLS_ASK_BY_DEFAULT: ReadonlySet<string> = new Set([
+    "arrangeChats",
     "askUser",
     "canvasAI",
+    "changeLabelsAndReviewers",
     "createAgent",
     "delegateToCodingAgent",
     "delegateToSubAgent",
@@ -115,9 +117,11 @@ export const BUILTIN_TOOLS_ASK_BY_DEFAULT: ReadonlySet<string> = new Set([
     "replyToReviewComment",
     "requestSecret",
     "rerunFailedChecks",
+    "resolveReviewThread",
     "scheduleFollowUp",
     "signInWithSavedLogin",
     "unwatchPullRequest",
+    "updateProject",
     "videoGeneration",
     "watchPullRequest",
 ]);
@@ -139,20 +143,26 @@ export const SELF_APPROVING_AGENT_BUILTINS: ReadonlySet<string> = new Set(["dele
  * - imageGeneration, imageEditing, videoGeneration, musicGeneration: paid per generation on a metered provider (FAL),
  *   each one counted against the user's daily bucket.
  * - canvasAI: its generate and style operations call the same image generation and editing actions, so it is paid too.
- * - delegateToCodingAgent: spends the user's own provider key on a sandbox run that can push to their GitHub.
+ * - delegateToCodingAgent: spends the user's own provider key on a sandbox run that can push to their repository.
  * - delegateToSubAgent, messageWorker: start a run charged to the task quota, or send more work to a worker.
  * - replyToReviewComment: posts a comment on a pull request as the person.
- * - rerunFailedChecks: re-runs checks on a pull request with the person's GitHub access.
+ * - rerunFailedChecks: re-runs checks on a pull request with the person's own access.
+ * - resolveReviewThread: marks a thread on a pull request as settled as the person, which can be all a merge waited for.
+ * - changeLabelsAndReviewers: changes a pull request's labels and asks people for a review as the person.
  * - editPullRequest: rewrites a pull request's title or description as the person.
  * - mergePullRequest: merges a pull request as the person.
  * - signInWithSavedLogin: types a saved password for the person into a site.
+ * - arrangeChats: takes the person's chats out of their list; the person approves the exact chats every time.
  * - createAgent: stores instructions that reach later system prompts; the person approves the exact text every time.
  * - scheduleFollowUp: creates an automation that runs later with nobody present; the person approves its exact schedule and prompt every time.
+ * - updateProject: changes the project's name, description or instructions, which every later chat of it reads; the person approves the exact text every time.
  *
  * `tool-permissions.grants.test.ts` checks that every name here is a real built-in.
  */
 export const ALWAYS_ALLOW_REFUSED_BUILTINS: ReadonlySet<string> = new Set([
+    "arrangeChats",
     "canvasAI",
+    "changeLabelsAndReviewers",
     "createAgent",
     "delegateToCodingAgent",
     "delegateToSubAgent",
@@ -164,9 +174,11 @@ export const ALWAYS_ALLOW_REFUSED_BUILTINS: ReadonlySet<string> = new Set([
     "musicGeneration",
     "replyToReviewComment",
     "rerunFailedChecks",
+    "resolveReviewThread",
     "scheduleFollowUp",
     "signInWithSavedLogin",
     "unwatchPullRequest",
+    "updateProject",
     "videoGeneration",
     "watchPullRequest",
 ]);

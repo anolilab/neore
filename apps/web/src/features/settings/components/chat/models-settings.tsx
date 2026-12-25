@@ -585,6 +585,7 @@ const ModelsSettings: FC = () => {
             <ConfirmDialog
                 confirmLabel={t`Reset`}
                 description={t`Every model returns to its default on or off setting.`}
+                destructive
                 onConfirm={() => {
                     setConfirmResetOpen(false);
                     void resetToDefaults();

@@ -11,6 +11,10 @@
   once, inside its section. The header's state shows only after a live read, never from the saved copy. Every collection write is one `onlineOnly: true` call;
   "Archive all" asks first. The members ride the FIRST read of the list only, and that read clears `collection_id` of every saved chat it does not list.
   The words are per-language tables (`text.ts`, `pickByLocale`); a count follows a colon, never a plural phrase.
+- **Settled** (`src/chat/settled.ts`) — a read-only group at the end of the list, folded by default, by the web's own rule
+  (`isSettledThread` in client-runtime). It needs the person's setting and `getResumableThreadIds`, read beside the first page; a
+  failed or partial read settles nothing. A row carries what the rule reads in `settle`, set on live rows only and never saved, so
+  the saved copy never settles a chat.
 - **Chat search** (`src/chat/search/`, `app/search.tsx`) — titles, summaries and linked pull requests or issues through
   `searchThreads`, one read per typing pause, an answer shown only for the exact query on screen. Offline changes what is said, not
   whether it asks: a request that gets through is what ends the offline state. The last ten searches live in the offline cache
@@ -71,6 +75,9 @@
   and Decline, never an "always"; decline only when it was cut, came after outside content, is of a resumed session, or is an `execute` call that names no
   command. One answer per request: the buttons stay off until the request leaves the list, or 75 s pass with the computer not having taken it. A lost
   connection under an answer is told as unconfirmed, never as not sent. No `channel` is sent (that is the alert's), and typed text never answers a request.
+- **Travel** (`src/time-zone/`) — the chat list offers to switch the account to the phone's time zone, by the rules shared
+  with the web app (`travelAction` in client-runtime). It never switches unasked unless `userSettings.autoUpdateTimezone` is on
+  and THIS phone moved. What was asked is kept in the secure store for one account and goes with a sign-out.
 - **Voice input paths** (`src/voice/`, [reference](../../docs/agents/mobile.md#voice-input)) — the cloud by default, or the phone's own recognizer. There is NO
   fallback between them: a press that cannot be served shows a message and records nothing. The recognizer is one per app (`createRecognizerLock`).
 - **Push registration** (`src/notifications/`; read [the reference](../../docs/agents/mobile.md) before a change) — the Expo push token is registered on

@@ -44,6 +44,12 @@ export const DELETED_AGENT_GRACE_MS = 60_000;
  */
 export const START_GRACE_MS = 2 * 60_000;
 
+/**
+ * The same for a start that first fetches the work of another computer: the computer gives that up to three minutes (`FETCH_TIMEOUT_MS` in
+ * `apps/desktop/src/acp/handoff/receive.ts`, which a test here reads), and then makes the worktree and starts the agent like any other.
+ */
+export const HANDOFF_START_GRACE_MS = 4 * 60_000 + START_GRACE_MS;
+
 /** Written on every terminal path of a coding-agent call, beside its status: the prompt does not outlive the call. */
 export const ACP_CLEARED = { envelope: "", input: "" } as const;
 

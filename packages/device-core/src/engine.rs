@@ -7,7 +7,7 @@
 //! envelope verification, the approval rules, root confinement, sandboxing,
 //! output caps and the audit log — happens in this crate.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs as stdfs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -33,16 +33,18 @@ use crate::install::{Bundle, Root};
 use crate::jobs::Jobs;
 use crate::mcp::{self, McpManager, McpServerConfig};
 use crate::mcp_import;
+use crate::panel_call::Surface;
 use crate::sandbox::{self, NetworkTier};
+use crate::simulator_call;
 use crate::ssh::{HostLink, RunningAgents, SshPaths, Target};
 use crate::store::{self, Host, Pairing, Settings};
 
-mod browser;
 mod folder_files;
 mod host_agents;
 mod hosts;
 mod load_report;
 mod mcp_commands;
+mod panel;
 mod reconnect;
 mod shell_jobs;
 mod sudo_prompts;
@@ -78,8 +80,10 @@ pub enum Event {
     /// A question left the queue (answered from the web, cancelled, expired): the device window should read it again.
     AcpQuestionsChanged,
     /// A question for the browser panel: `{ id, phase, … }` with phase `describe`, `run` or `cancel`. Answered with
-    /// [`DeviceState::browser_answer`].
+    /// [`DeviceState::panel_answer`].
     Browser { request: Value },
+    /// The same for the simulators of this computer.
+    Simulator { request: Value },
     /// Output of a coding agent on a server: `data` is base64 (unpadded) of its stdout or stderr bytes, in order.
     HostAgent {
         data: String,
@@ -119,13 +123,15 @@ struct PlannedImport {
 }
 
 pub struct DeviceState {
-    /// What the browser panel was asked and has not answered (`engine/browser.rs`).
-    browser: browser::BrowserLink,
+    /// What the desktop's panels were asked and have not answered (`engine/panel.rs`).
+    panels: panel::PanelLink,
     /// The `shell_run` commands left running in the background.
     jobs: Jobs,
     pub(crate) acp_permissions: AcpPermissions,
     /// Form questions from coding agents, kept apart from the permission requests.
     pub(crate) acp_questions: crate::acp_question::AcpQuestions,
+    /// The keyed hash of each approved folder's remote, by folder id ([`Self::acp_set_repo_keys`]). Memory only, emptied by a pairing and an unpair.
+    pub(crate) acp_repo_keys: Mutex<BTreeMap<String, String>>,
     /// The coding-agent sessions open in this app now, bound to what the core read from their signed start.
     pub(crate) acp_sessions: crate::acp_sessions::OpenSessions,
     audit_path: PathBuf,
@@ -169,6 +175,14 @@ pub struct DeviceState {
 type Connector =
     Box<dyn Fn(&Target) -> Result<Arc<dyn HostLink>, reconnect::ConnectError> + Send + Sync>;
 
+/// The forwards on one connection: they are gone with it, and a new one starts with none.
+struct Forwards {
+    link: std::sync::Weak<dyn HostLink>,
+    /// The port here by the port there.
+    ports: HashMap<u16, u16>,
+    target: Target,
+}
+
 /// What the engine keeps for the servers it reaches over SSH.
 struct SshState {
     /// The remote path of `neore-host`; shell text, never taken from a page.
@@ -191,6 +205,8 @@ struct SshState {
     /// Counts explicit disconnects, so a connect that was waiting (on a passphrase, say) can tell the user ended
     /// connections meanwhile and not install its link over that.
     disconnects: Mutex<HashMap<String, u64>>,
+    /// The ports of servers that a terminal brought to this computer, by the server's device id.
+    forwards: Mutex<HashMap<String, Forwards>>,
     paths: SshPaths,
     /// The connection a server was probed over, waiting for its pairing: at most one.
     probe: Mutex<Option<(Target, Arc<dyn HostLink>)>>,
@@ -232,9 +248,10 @@ impl DeviceState {
         );
 
         DeviceState {
-            browser: browser::BrowserLink::default(),
+            panels: panel::PanelLink::default(),
             acp_permissions: AcpPermissions::default(),
             acp_questions: crate::acp_question::AcpQuestions::default(),
+            acp_repo_keys: Mutex::new(BTreeMap::new()),
             acp_sessions: crate::acp_sessions::OpenSessions::default(),
             audit_path: data_dir.join("device-audit.jsonl"),
             files_limiter: folder_files::FilesLimiter::default(),
@@ -269,6 +286,7 @@ impl DeviceState {
                 launches: Mutex::default(),
                 connections: Mutex::default(),
                 disconnects: Mutex::default(),
+                forwards: Mutex::default(),
                 paths: SshPaths::under(data_dir, sandbox::home().as_deref()),
                 probe: Mutex::default(),
                 root: Root::Home,
@@ -387,6 +405,16 @@ impl DeviceState {
         self.jobs.revoke();
     }
 
+    /// The commands started as servers that still run, each with its chat.
+    pub fn shell_servers(&self) -> Vec<(String, String)> {
+        self.jobs.servers()
+    }
+
+    /// The backend's word, brought by the app's page, that these servers' chats are still there.
+    pub fn keep_shell_servers(&self, ids: &[String]) {
+        self.jobs.keep_servers(ids);
+    }
+
     /// Background commands still running, for the question the app asks before it quits.
     pub fn running_jobs(&self) -> usize {
         self.jobs.running()
@@ -498,11 +526,12 @@ impl DeviceState {
             },
             |()| {
                 self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
+                self.acp_repo_keys.lock().unwrap().clear();
                 self.acp_sessions.clear();
                 self.jobs.revoke();
             },
         )?;
-        self.browser_stop_unless_allowed();
+        self.stop_panels_unless_allowed();
         self.drop_stale_connections();
         self.end_sudo_prompts();
         // The window shows the switch off, and the site sends its manifest again.
@@ -699,6 +728,7 @@ impl DeviceState {
             allow_shell_network: settings.shell_network_tier() == NetworkTier::On,
             audit_path: self.audit_path.to_string_lossy().into_owned(),
             browser_tools: settings.browser_tools,
+            simulator_tools: settings.simulator_tools,
             dependencies_unavailable: sandbox::dependencies_support().err(),
             hosts,
             mcp_import: settings.mcp_import,
@@ -816,6 +846,7 @@ impl DeviceState {
                 || update.acp_remote_sign_in == Some(true)
                 || update.sudo_prompts == Some(true)
                 || update.browser_tools == Some(true)
+                || update.simulator_tools == Some(true)
                 || update
                     .host
                     .as_ref()
@@ -838,6 +869,8 @@ impl DeviceState {
                     "asking for your password"
                 } else if update.browser_tools == Some(true) {
                     "the agents' browser"
+                } else if update.simulator_tools == Some(true) {
+                    "the simulators"
                 } else {
                     "guidance"
                 };
@@ -904,6 +937,10 @@ impl DeviceState {
                 settings.browser_tools = allowed;
             }
 
+            if let Some(allowed) = update.simulator_tools {
+                settings.simulator_tools = allowed;
+            }
+
             if let Some(features) = &update.folder_features {
                 acp_worktree::apply_features(settings, features)?;
             }
@@ -944,6 +981,7 @@ impl DeviceState {
             |changed| {
                 if unpair {
                     self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
+                    self.acp_repo_keys.lock().unwrap().clear();
                     self.acp_sessions.clear();
                 }
 
@@ -951,7 +989,7 @@ impl DeviceState {
             },
         )?;
         self.mcp.forget(&wipe);
-        self.browser_stop_unless_allowed();
+        self.stop_panels_unless_allowed();
         self.drop_stale_connections();
 
         if !self.settings().sudo_prompts {
@@ -1042,9 +1080,9 @@ impl DeviceState {
         let outcome = match planned {
             Err(error) => Outcome::failed("denied", error),
             Ok(action) => {
-                // A browser call is worded by the panel, from the page it is about. What it cannot say is not asked.
-                let browser = match &action {
-                    Action::Browser(request) => match self.describe_browser(request, &call) {
+                // A panel call is worded by the panel, from the page or screen it is about. What it cannot say is not asked.
+                let panel = match &action {
+                    Action::Panel(request) => match self.describe_panel(request, &call) {
                         Ok(described) => Some(described),
                         Err(error) => {
                             return Ok(self.signed_result(
@@ -1058,7 +1096,7 @@ impl DeviceState {
                     _ => None,
                 };
 
-                detail = browser.as_ref().map_or_else(
+                detail = panel.as_ref().map_or_else(
                     || shell_jobs::detail(&action, &call),
                     |described| described.detail.clone(),
                 );
@@ -1173,12 +1211,12 @@ impl DeviceState {
                     _ => {
                         self.emit_progress(&pairing.secret, &pairing.device_id, &call.call_id, "running");
 
-                        if let Some(described) = &browser {
+                        if let Some(described) = &panel {
                             return Ok(self.signed_result(
                                 (&pairing.secret, &pairing.device_id, None),
                                 &call,
                                 &detail,
-                                self.run_browser(described, deadline, decision),
+                                self.run_panel(described, deadline, decision),
                             ));
                         }
 
@@ -1209,10 +1247,6 @@ impl DeviceState {
         outcome: Outcome,
     ) -> Signed {
         let (secret, device_id, host) = who;
-        let output = outcome
-            .output
-            .as_deref()
-            .map(|text| cap_utf8(text, MAX_OUTPUT_BYTES));
         let mut audit = json!({
             "at": now_ms(), "callId": call.call_id, "decision": outcome.decision, "detail": cap_utf8(detail, 1000).0,
             "status": outcome.status, "taintedBy": call.tainted_by, "thread": call.thread_title, "tool": call.tool,
@@ -1224,29 +1258,7 @@ impl DeviceState {
 
         self.audit(audit);
 
-        let mut result = json!({
-            "v": 1, "kind": "result", "callId": call.call_id, "deviceId": device_id,
-            "status": outcome.status, "decision": outcome.decision,
-            "truncated": outcome.truncated || output.as_ref().is_some_and(|(_, truncated)| *truncated),
-        });
-
-        if let Some((text, _)) = output {
-            result["output"] = json!(text);
-        }
-
-        if let Some(error) = outcome.error.filter(|error| !error.is_empty()) {
-            result["error"] = json!(cap_utf8(&error, 1000).0);
-        }
-
-        if let Some(code) = outcome.exit_code {
-            result["exitCode"] = json!(code);
-        }
-
-        if let Some((id, running)) = outcome.job {
-            result["job"] = json!({ "id": id, "running": running });
-        }
-
-        envelope::sign_value(secret, Domain::Result, &result)
+        sign_result(secret, device_id, &call.call_id, outcome)
     }
 
     /// Signs one batch of coding-agent turn output for the backend's ingest route. Only a payload that names
@@ -1341,6 +1353,61 @@ impl DeviceState {
         ))
     }
 
+    /// Signs one post about a shared dev server (hex HMAC under the `preview` domain): that it begins, goes on or ends. Only a payload that names
+    /// itself for THIS device and holds nothing but the ids of the session and the share, for a beginning the port, and for a beat the private
+    /// addresses the person's other computers reach it at, is signed: no path, no public address, and no general signing oracle.
+    pub fn sign_preview(&self, payload: &str) -> Result<String, String> {
+        let pairing = usable_pairing(&self.settings())?;
+        let refused = || "the request is not about a preview of this computer".to_string();
+        let parsed: Value = serde_json::from_str(payload).map_err(|_| refused())?;
+        let fields = parsed.as_object().ok_or_else(refused)?;
+        let text = |key: &str| fields.get(key).and_then(Value::as_str).unwrap_or_default();
+        let op = text("op");
+        let port = fields.get("port").and_then(Value::as_u64);
+        let has = |key: &str| fields.contains_key(key);
+        let is_id =
+            |id: &str| id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+
+        let valid = fields.get("v") == Some(&json!(1))
+            && text("kind") == "preview"
+            && text("deviceId") == pairing.device_id
+            && fields.get("issuedAt").is_some_and(Value::is_u64)
+            && !text("sessionId").is_empty()
+            && is_id(text("previewId"))
+            && match op {
+                "share" => port.is_some_and(|port| (1024..=65_535).contains(&port)),
+                "connect" => is_id(text("connectId")),
+                "beat" | "stop" => true,
+                _ => false,
+            }
+            && has("port") == (op == "share")
+            && has("connectId") == (op == "connect")
+            && match fields.get("places") {
+                None => true,
+                Some(places) => matches!(op, "beat" | "connect") && are_places(places),
+            }
+            && fields.keys().all(|key| {
+                matches!(
+                    key.as_str(),
+                    "v" | "kind"
+                        | "deviceId"
+                        | "issuedAt"
+                        | "sessionId"
+                        | "previewId"
+                        | "op"
+                        | "port"
+                        | "connectId"
+                        | "places"
+                )
+            });
+
+        if !valid {
+            return Err(refused());
+        }
+
+        Ok(envelope::sign(&pairing.secret, Domain::Preview, payload))
+    }
+
     /// A manifest time later than every one issued before, so the backend never sees one go backwards.
     fn next_manifest_time(&self) -> u64 {
         let mut last = self.last_manifest_at.lock().unwrap();
@@ -1366,9 +1433,19 @@ impl DeviceState {
         self.manifest_for(None)
     }
 
-    /// The signed tool list of this computer (`None`) or of one of its servers. A server's is signed with that
-    /// server's own secret, so the backend sees it as a device of its own.
+    /// [`Self::manifest_taken_by`] a backend that knows every kind of tool.
     pub fn manifest_for(&self, device_id: Option<&str>) -> Result<Signed, String> {
+        self.manifest_taken_by(device_id, true)
+    }
+
+    /// The signed tool list of this computer (`None`) or of one of its servers. A server's is signed with that
+    /// server's own secret, so the backend sees it as a device of its own. A backend refuses a list with a kind it does not
+    /// know, and the computer then has no tools at all: `takes_simulators` says whether this one knows the simulators'.
+    pub fn manifest_taken_by(
+        &self,
+        device_id: Option<&str>,
+        takes_simulators: bool,
+    ) -> Result<Signed, String> {
         let settings = self.settings();
 
         if let Some(device_id) = device_id.filter(|id| {
@@ -1394,6 +1471,10 @@ impl DeviceState {
 
         if settings.browser_tools {
             tools.extend(browser_call::tools());
+        }
+
+        if settings.simulator_tools && takes_simulators {
+            tools.extend(simulator_call::tools(&shareable_roots(&settings.roots)));
         }
 
         let mut mcp_tools = HashMap::new();
@@ -1596,6 +1677,7 @@ fn drop_rules_of_changed_servers(
 pub fn can_always_allow(tool: &str) -> bool {
     !matches!(tool, "shell_run" | "fs_write")
         && !tool.starts_with("browser_")
+        && !tool.starts_with("simulator_")
         && !is_settings_tool(tool)
 }
 
@@ -1617,7 +1699,7 @@ pub fn decide(tool: &str, tainted: bool, read_only: bool, allow_rules: &[String]
 }
 
 /// The built-in tools over `roots`, worded for where they run (`place`: this computer, or a server by name).
-fn builtin_tools(roots: &[PathBuf], place: &str) -> Vec<Value> {
+pub(crate) fn builtin_tools(roots: &[PathBuf], place: &str) -> Vec<Value> {
     if roots.is_empty() {
         return Vec::new();
     }
@@ -1679,13 +1761,22 @@ fn plan(
 
     if let Some(planned) = browser_call::plan(tool, input) {
         return if settings.browser_tools {
-            planned.map(Action::Browser)
+            planned.map(Action::Panel)
         } else {
-            Err(browser::SWITCHED_OFF.into())
+            Err(Surface::Browser.switched_off().into())
         };
     }
 
     let roots = shareable_roots(&settings.roots);
+
+    if let Some(planned) = simulator_call::plan(tool, input, &roots) {
+        return if settings.simulator_tools {
+            planned.map(Action::Panel)
+        } else {
+            Err(Surface::Simulator.switched_off().into())
+        };
+    }
+
     let shell = ShellSettings {
         allow_unsandboxed: settings.allow_unsandboxed_shell,
         network: settings.shell_network_tier(),
@@ -1733,6 +1824,43 @@ fn plan(
     })
 }
 
+/// The signed result of one call: what `completeDeviceCall` (`backend/lunora/devices/functions.ts`) reads, capped.
+pub(crate) fn sign_result(
+    secret: &str,
+    device_id: &str,
+    call_id: &str,
+    outcome: Outcome,
+) -> Signed {
+    let output = outcome
+        .output
+        .as_deref()
+        .map(|text| cap_utf8(text, MAX_OUTPUT_BYTES));
+    let mut result = json!({
+        "v": 1, "kind": "result", "callId": call_id, "deviceId": device_id,
+        "status": outcome.status, "decision": outcome.decision,
+        "truncated": outcome.truncated || output.as_ref().is_some_and(|(_, truncated)| *truncated),
+    });
+
+    if let Some((text, _)) = output {
+        result["output"] = json!(text);
+    }
+
+    if let Some(error) = outcome.error.filter(|error| !error.is_empty()) {
+        result["error"] = json!(cap_utf8(&error, 1000).0);
+    }
+
+    if let Some(code) = outcome.exit_code {
+        result["exitCode"] = json!(code);
+    }
+
+    if let Some((id, running)) = outcome.job {
+        result["job"] = json!({ "id": id, "running": running });
+    }
+
+    envelope::sign_value(secret, Domain::Result, &result)
+}
+
+#[derive(Clone)]
 pub(crate) struct Outcome {
     pub(crate) decision: &'static str,
     /// The background command the call left running or reported on: its id, and whether it still runs.
@@ -1774,7 +1902,7 @@ impl Outcome {
         }
     }
 
-    fn of(decision: &'static str, done: actions::Outcome) -> Self {
+    pub(crate) fn of(decision: &'static str, done: actions::Outcome) -> Self {
         Outcome {
             decision,
             job: None,
@@ -2006,6 +2134,8 @@ pub struct SettingsView {
     pub audit_path: String,
     /// The person lets agents use the browser panel, each action after a prompt.
     pub browser_tools: bool,
+    /// The same for the simulators and emulators of this computer.
+    pub simulator_tools: bool,
     /// `None` when the "common dependencies only" tier can be enforced here, else why not.
     pub dependencies_unavailable: Option<String>,
     pub hosts: Vec<hosts::HostView>,
@@ -2084,6 +2214,8 @@ pub struct SettingsUpdate {
     pub allow_shell_network: Option<bool>,
     /// Lets agents use the browser panel. Only the local window sends a settings update.
     pub browser_tools: Option<bool>,
+    /// Lets agents use the simulators of this computer. Only the local window sends a settings update.
+    pub simulator_tools: Option<bool>,
     /// The `pairing_epoch` the window read before it asked the person: an update that switches guidance on is refused when it is
     /// not the current one. Absent, nothing is checked (switching off never is).
     pub expect_pairing_epoch: Option<u64>,
@@ -2103,6 +2235,36 @@ pub struct SettingsUpdate {
     pub unpair: bool,
 }
 
+/// Whether a value is a short list of private addresses with ports, and nothing else: where the person's other computers reach this one.
+fn are_places(value: &Value) -> bool {
+    let is_private = |address: &str| match address.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(v4)) => {
+            let [a, b, ..] = v4.octets();
+
+            v4.is_private() || (a == 100 && (64..128).contains(&b))
+        }
+        Ok(std::net::IpAddr::V6(v6)) => v6.segments()[0] & 0xfe00 == 0xfc00,
+        Err(_) => false,
+    };
+    let is_place = |place: &Value| {
+        place.as_object().is_some_and(|place| {
+            place.len() == 2
+                && place
+                    .get("address")
+                    .and_then(Value::as_str)
+                    .is_some_and(is_private)
+                && place
+                    .get("port")
+                    .and_then(Value::as_u64)
+                    .is_some_and(|port| (1024..=65_535).contains(&port))
+        })
+    };
+
+    value
+        .as_array()
+        .is_some_and(|places| places.len() <= 8 && places.iter().all(is_place))
+}
+
 /// What the person agreed to for one account's app is not agreed to for the next: guidance for this computer and each of its
 /// servers, the review of other tools' MCP config files, and `sudo` asking for the password.
 fn revoke_account_consents(settings: &mut Settings) {
@@ -2111,6 +2273,7 @@ fn revoke_account_consents(settings: &mut Settings) {
     settings.mcp_import = false;
     settings.sudo_prompts = false;
     settings.browser_tools = false;
+    settings.simulator_tools = false;
     // The folders' switches are that account's consent too. The worktrees stay listed.
     settings.folder_features.clear();
 
@@ -2395,6 +2558,111 @@ mod tests {
             .sign_turn(r#"{"kind":"turn","deviceId":"dev1"}"#)
             .is_err());
         assert!(state.sign_turn("not json").is_err());
+    }
+
+    #[test]
+    fn signs_a_preview_post_of_this_computer_and_nothing_else() {
+        let (state, _dir, _events) = paired_state("preview-sign");
+        let post = json!({
+            "v": 1, "kind": "preview", "deviceId": "dev1", "issuedAt": 1, "op": "share", "sessionId": "s1",
+            "previewId": "0123456789abcdef0123456789abcdef", "port": 5173
+        });
+        let with = |key: &str, value: Value| {
+            let mut changed = post.clone();
+
+            if value.is_null() {
+                changed.as_object_mut().unwrap().remove(key);
+            } else {
+                changed[key] = value;
+            }
+
+            changed.to_string()
+        };
+
+        assert_eq!(
+            state.sign_preview(&post.to_string()).unwrap(),
+            envelope::sign(&turn_secret(), Domain::Preview, &post.to_string())
+        );
+
+        let mut beat = post.clone();
+
+        beat["op"] = json!("beat");
+        assert!(state.sign_preview(&beat.to_string()).is_err());
+        beat.as_object_mut().unwrap().remove("port");
+        assert!(state.sign_preview(&beat.to_string()).is_ok());
+
+        // Another connection, by an id of its own that is good once.
+        beat["op"] = json!("connect");
+        assert!(state.sign_preview(&beat.to_string()).is_err());
+        beat["connectId"] = json!("fedcba9876543210fedcba9876543210");
+        assert!(state.sign_preview(&beat.to_string()).is_ok());
+        beat["op"] = json!("beat");
+        assert!(state.sign_preview(&beat.to_string()).is_err());
+        beat.as_object_mut().unwrap().remove("connectId");
+
+        // Where the person's other computers reach this one: private addresses, and nothing else.
+        let mut at = |places: Value| {
+            beat["places"] = places;
+            state.sign_preview(&beat.to_string()).is_ok()
+        };
+        let place = |address: &str| json!([{ "address": address, "port": 40_000 }]);
+
+        assert!(at(json!([])));
+
+        for private in [
+            "192.168.1.4",
+            "10.0.0.1",
+            "172.31.0.1",
+            "100.64.0.1",
+            "fd7a:115c::1",
+        ] {
+            assert!(at(place(private)), "{private}");
+        }
+
+        for public in [
+            "8.8.8.8",
+            "127.0.0.1",
+            "169.254.1.1",
+            "172.32.0.1",
+            "100.128.0.1",
+            "2a02::1",
+            "fe80::1",
+            "host.example",
+            "10.0.0.1/x",
+        ] {
+            assert!(!at(place(public)), "{public}");
+        }
+
+        assert!(!at(json!([{ "address": "10.0.0.1", "port": 22 }])));
+        assert!(!at(
+            json!([{ "address": "10.0.0.1", "port": 40_000, "x": 1 }])
+        ));
+        assert!(!at(json!("10.0.0.1")));
+        assert!(!at(Value::Array(vec![
+            json!({ "address": "10.0.0.1", "port": 40_000 });
+            9
+        ])));
+
+        let mut share = post.clone();
+
+        share["places"] = place("10.0.0.1");
+        assert!(state.sign_preview(&share.to_string()).is_err());
+
+        for refused in [
+            with("kind", json!("turn")),
+            with("deviceId", json!("dev2")),
+            with("issuedAt", json!("1")),
+            with("op", json!("open")),
+            with("sessionId", json!("")),
+            with("previewId", json!("../x")),
+            with("port", json!(80)),
+            with("port", json!(70_000)),
+            with("port", Value::Null),
+            with("url", json!("http://127.0.0.1:5173/")),
+            "not json".to_owned(),
+        ] {
+            assert!(state.sign_preview(&refused).is_err(), "{refused}");
+        }
     }
 
     #[test]

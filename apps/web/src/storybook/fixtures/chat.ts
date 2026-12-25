@@ -194,7 +194,7 @@ export const chatFixtures = (options: ChatFixtureOptions = {}): LunoraFixture[] 
         ),
         lunora(api.projects.functions.listProjects, () => pageOf([]) as ReturnOf<typeof api.projects.functions.listProjects>),
         // Asked while a listed chat waits: nothing known of it, so a row says what it did before.
-        lunora(api.chat.composite.getWaitingDetails, options.waiting ?? { chats: [], complete: true }),
+        lunora(api.chat.composite.getWaitingDetails, options.waiting ?? { chats: [], commandWaits: 0, complete: true }),
         lunora(api.chat.functions.getThread, () => ownedBy(current)),
         lunora(api.chat.composite.getThreadWithData, () => {
             return {

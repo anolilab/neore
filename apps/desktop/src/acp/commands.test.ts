@@ -1393,9 +1393,9 @@ describe("telling a coding-agent command from a device tool", () => {
     });
 });
 
-describe("a move", () => {
-    const MOVE: AcpCommand = { agentKey: "claude", folderId: "f1", folderLabel: "neore", folderPath: "/work", kind: "move", mode: "plan", sessionId: "s1" };
-    const move = (callId: string, command: AcpCommand = MOVE): string => JSON.stringify({ callId, command, refusal: null, tool: "acp_move" });
+describe.each(["move", "handoff"] as const)("a %s", (kind) => {
+    const MOVE = { agentKey: "claude", folderId: "f1", folderLabel: "neore", folderPath: "/work", kind, mode: "plan", repoKey: "0a".repeat(16), sessionId: "s1" } as unknown as AcpCommand;
+    const move = (callId: string, command: AcpCommand = MOVE): string => JSON.stringify({ callId, command, refusal: null, tool: `acp_${kind}` });
     const listOf = (signed: { payload: string }): string | undefined => (JSON.parse(signed.payload) as { list?: string }).list;
     const PLAN = JSON.stringify({ phrase: "planned", rows: [{ change: "new", fate: "copied", path: "secret-name/plan.txt" }], token: "a".repeat(64) });
     const READY = JSON.stringify({ branch: "neore/0a1b2c3d", phrase: "ready", totals: {} });

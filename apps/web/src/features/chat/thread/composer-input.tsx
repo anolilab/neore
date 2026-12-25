@@ -16,7 +16,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { followUpControl } from "@neore/ai/capabilities";
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
-import { settleSecretToken, stripHiddenText } from "@neore/ai/utils";
+import { secretSpans, settleSecretToken, stripHiddenText } from "@neore/ai/utils";
 import { api } from "@neore/backend/api";
 import { normalizeTeammateSteer } from "@neore/backend/chat/held-steer";
 import type { Id } from "@neore/backend/dataModel";
@@ -35,6 +35,7 @@ import {
     Suspense,
     useCallback,
     useEffect,
+    useEffectEvent,
     useImperativeHandle,
     useLayoutEffect,
     useMemo,
@@ -53,6 +54,7 @@ import { clearsDraftAfterReset, isClearCommand } from "@/features/chat/context-r
 import useClearContext from "@/features/chat/context-reset/use-clear-context";
 import {
     ATTACHMENT_ACCEPT,
+    attachmentAcceptHere,
     attachmentSizeLimit,
     attachmentTextChars,
     AttachmentTooLargeError,
@@ -84,6 +86,7 @@ import ForkCommandSource from "@/features/chat/fork/fork-command-source";
 import { clearsDraftAfterFork, isForkAttempt, isForkCommand } from "@/features/chat/fork/fork-logic";
 import ComposerPromptImprovementButton from "@/features/chat/prompt-improvement/components/composer-prompt-improvement-button";
 import type { UserOptimizerStyle } from "@/features/chat/prompt-improvement/lib/optimizer-client";
+import RequestTray from "@/features/chat/requests/request-tray";
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
 import { COMPOSER_ONLY, focusComposerWhenMounted } from "@/features/chat/split/focus-composer";
 import { paneFocusEpoch, restoreLiveComposerFor } from "@/features/chat/split/pane-state";
@@ -102,6 +105,7 @@ import LocalModelGoneNotice from "@/features/local-models/components/local-model
 import { trackEvent } from "@/lib/analytics";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
+import { hasNativeHeic, isHeicFile } from "@/lib/upload/heic-convert";
 import { originalImageMegabytes } from "@/lib/upload/original-image-limits";
 
 import { AttachmentExtractionNotice, useExtractionNoticeId } from "./attachment-extraction-notice";
@@ -123,10 +127,12 @@ import ComposerPromptSearch from "./composer-prompt-search";
 import { ComposerSecretNotice } from "./composer-secret-notice";
 import { composerSubmitIntent } from "./composer-submit-intent";
 import { isEditable, TextAttachmentEditorDialog } from "./composer-text-attachment-editor";
+import { forgetPrompts, pastesOwnPrompt, promptChipDraft } from "./composer-tiptap/extensions/prompt-chip";
 import { quoteRestoreDraft } from "./composer-tiptap/extensions/quote-chip";
 import useComposerAutocomplete from "./composer-tiptap/use-composer-autocomplete";
 import ConnectorSignInNotice from "./connector-sign-in-notice";
 import { canCaptureRealtime } from "./dictation/web-speech";
+import FlaggedPromptNote from "./flagged-prompt-note";
 import interruptAndSend from "./interrupt-and-send";
 import { readChatMessages } from "./read-chat-messages";
 import ReplyCompleteAnnouncement from "./reply-complete-announcement";
@@ -340,8 +346,10 @@ const AttachmentPreviewInner: FC<{
     // Named, so the translators see `{attachmentName}` rather than `{0}`.
     const attachmentName = attachment.name;
 
+    // A HEIC photo waiting to be converted cannot be drawn by a browser without HEIC: the file placeholder stands in until its JPEG does.
+    const canShow = isImage && hasBytes && (!isHeicFile(attachment.file) || hasNativeHeic());
     // Only create a blob URL when file reference changes, not on every render.
-    const imageUrl = useMemo(() => (isImage && hasBytes ? URL.createObjectURL(attachment.file) : undefined), [isImage, hasBytes, attachment.file]);
+    const imageUrl = useMemo(() => (canShow ? URL.createObjectURL(attachment.file) : undefined), [canShow, attachment.file]);
     const canDrawOn = Boolean(onEdit) && isImage && !isUploading && attachment.file.size > 0;
 
     useEffect(
@@ -1571,6 +1579,13 @@ const ComposerInput = ({
                 return;
             }
 
+            const plainOnly = editorHandle?.isPlainPaste(e) ?? false;
+
+            // A prompt chip copied from this composer: the editor puts it back, however long its prompt is.
+            if (editor && !plainOnly && pastesOwnPrompt(editor, e.clipboardData.getData("text/html"))) {
+                return;
+            }
+
             const live = editor && !editor.isDestroyed ? editor.state : undefined;
             const textBeforePaste = live ? live.doc.textBetween(0, live.selection.from, "\n") : useChatUIStore.getState().composerText;
             // A value can be a secret only because of the label it is pasted after.
@@ -1579,7 +1594,7 @@ const ComposerInput = ({
                 planSecretPaste(e.clipboardData, holdsSecret) ??
                 planPaste(e.clipboardData, {
                     inFence: inOpenFence(textBeforePaste),
-                    plainOnly: editorHandle?.isPlainPaste(e) ?? false,
+                    plainOnly,
                     selectedText: live ? live.doc.textBetween(live.selection.from, live.selection.to, "\n") : "",
                 });
 
@@ -2493,7 +2508,12 @@ const ComposerInput = ({
 
     // Handle add attachment button
     const handleAddAttachment = useCallback(() => {
-        fileInputRef.current?.click();
+        if (!fileInputRef.current) {
+            return;
+        }
+
+        fileInputRef.current.accept = attachmentAcceptHere();
+        fileInputRef.current.click();
     }, []);
 
     // Screen capture: offered only where `getDisplayMedia` exists. The server
@@ -2615,6 +2635,8 @@ const ComposerInput = ({
         [getComposerText, promptHistory, restoreFile, setText],
     );
 
+    const getTextEditor = useCallback(() => inputAreaRef.current?.getEditor()?.getEditor() ?? null, []);
+
     // A prompt another part of the thread's UI wrote for this thread (`composer-prefill.ts`): added after what is typed,
     // never sent. The same prompt twice is not added twice. A comparison parent's shared composer takes one too: its send
     // fans out through `onSubmitOverride`, but the text belongs to this thread. The thread's parked draft comes back first,
@@ -2623,7 +2645,7 @@ const ComposerInput = ({
     // marked as a clicked suggestion, unless it already has a mark.
     useComposerPrefill(
         prefillThreadOf(threadId, compact, threadLoad),
-        (prefill) => {
+        (prefill, label) => {
             if (threadId) {
                 restoreLiveComposerFor(threadId);
             }
@@ -2641,7 +2663,14 @@ const ComposerInput = ({
                 }
 
                 prefillsDuringSend.current?.push(clean);
-                setText(textAfterRestore(current, { append: true, files: [], text: clean }));
+                // A named prompt goes in as a chip. Before the editor exists it is kept in the draft as text, so it is not lost.
+                const editor = label === undefined ? null : getTextEditor();
+
+                setText(
+                    label === undefined || editor === null
+                        ? textAfterRestore(current, { append: true, files: [], text: clean })
+                        : promptChipDraft(editor, { label, text: clean }, current),
+                );
 
                 if (composerDraftFrom() === undefined) {
                     markComposerDraft("suggestion");
@@ -2652,6 +2681,19 @@ const ComposerInput = ({
         },
         { awaitStoredDraft: true },
     );
+
+    // A prompt copied under one account pastes as plain text under the next: its name is not the next one's to see.
+    const forgetCopiedPrompts = useEffectEvent(() => {
+        const editor = getTextEditor();
+
+        if (editor !== null) {
+            forgetPrompts(editor);
+        }
+    });
+
+    useEffect(() => {
+        forgetCopiedPrompts();
+    }, [sessionUserId]);
 
     // Handle "Upload new file" from @ popup — open file dialog
     const handleSelectFileUpload = useCallback(() => {
@@ -2901,6 +2943,7 @@ const ComposerInput = ({
             {(isThreadComposer || !threadId) && <ForkCommandSource onChange={onForkChange} threadId={threadId} />}
             {isThreadComposer && promptSearchOpen && <ComposerPromptSearch onClose={closePromptSearch} onPick={pickSentPrompt} />}
             {isThreadComposer && <TeammateSteerPanel />}
+            {isThreadComposer && threadId && <RequestTray key={threadId} threadId={threadId} />}
             {isThreadComposer && <ComposerPromptQueue />}
             {isThreadComposer && <AutoReadReplies />}
             {isThreadComposer && <CompletionSound />}
@@ -2917,7 +2960,22 @@ const ComposerInput = ({
                     )
                 }
                 autoFocus={compact ? false : autoFocus}
-                bannedWordError={bannedContent?.message ?? null}
+                bannedWordError={
+                    bannedContent && (
+                        <span className="inline-flex flex-wrap items-center gap-2">
+                            {bannedContent.message}
+                            <FlaggedPromptNote
+                                draft={text}
+                                getEditor={getTextEditor}
+                                isFlagged={(prompt) => {
+                                    const lower = prompt.toLowerCase();
+
+                                    return bannedContent.words.some((word) => lower.includes(word.toLowerCase()));
+                                }}
+                            />
+                        </span>
+                    )
+                }
                 bannedWordMatches={bannedWordMatches}
                 beforeInput={
                     <>
@@ -3028,7 +3086,9 @@ const ComposerInput = ({
                             onRemove={removeSecret}
                             onSave={canAttachSecret ? openSecretReview : undefined}
                             onSendAnyway={handleSendSecretAnyway}
-                        />
+                        >
+                            <FlaggedPromptNote draft={text} getEditor={getTextEditor} isFlagged={(prompt) => secretSpans(prompt).length > 0} />
+                        </ComposerSecretNotice>
                     ) : undefined
                 }
                 tooLongForFile={!draftFitsFile}

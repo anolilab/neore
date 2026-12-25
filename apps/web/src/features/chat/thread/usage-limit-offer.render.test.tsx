@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const harness = vi.hoisted(() => {
     return {
+        carries: false,
         offer: null as unknown,
         owner: "me",
         hostSends: [] as unknown[],
@@ -38,6 +39,12 @@ vi.mock("@neore/client-runtime", async (importOriginal) => {
 vi.mock("@neore/backend/api", () => {
     return { api: { chat: { agent_switch: { switchThreadAgent: "switch" } } } };
 });
+vi.mock("@/lib/analytics/posthog-client", () => {
+    return { useFeatureFlagEnabled: () => harness.carries };
+});
+vi.mock("@/features/chat/handoff/handoff-dialog", () => {
+    return { default: ({ initialTarget }: { initialTarget: { deviceId: string } }) => <div>{`files for ${initialTarget.deviceId}`}</div> };
+});
 vi.mock("@/lib/lunora/crpc", () => {
     const query = (key: string, value: () => unknown) => {
         return {
@@ -53,7 +60,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                 acp: {
                     functions: {
                         getHostSession: query("session", () => {
-                            return { status: harness.sessionStatus };
+                            return { deviceId: "d1", folderId: "f1", status: harness.sessionStatus };
                         }),
                     },
                     usage_limit_offer: { getUsageLimitOffer: query("offer", () => harness.offer) },
@@ -64,11 +71,17 @@ vi.mock("@/lib/lunora/crpc", () => {
                             {
                                 _id: "d1",
                                 acpOffers: [
-                                    { agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "neore" },
+                                    { agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "neore", repoKey: "r1" },
                                     { agentKey: "codex", agentLabel: "Codex", folderId: "f1", folderLabel: "neore" },
                                 ],
                                 lastSeenAt: Date.now(),
                                 name: "Laptop",
+                            },
+                            {
+                                _id: "d2",
+                                acpOffers: [{ agentKey: "claude", agentLabel: "Claude Code", folderId: "f9", folderLabel: "neore", repoKey: "r1" }],
+                                lastSeenAt: Date.now(),
+                                name: "Desk",
                             },
                         ]),
                     },
@@ -135,6 +148,8 @@ vi.mock("@/components/model-picker/model-picker", () => {
 const { default: UsageLimitOffer } = await import("./usage-limit-offer");
 const { usePromptQueueStore } = await import("@/features/chat/core/stores/prompt-queue-store");
 
+const DESK = /Claude Code in neore on Desk/u;
+
 const show = () =>
     render(
         <QueryClientProvider client={new QueryClient()}>
@@ -153,7 +168,7 @@ class NoResizeObserver {
 beforeEach(() => {
     // The menu positions itself with a `ResizeObserver` it constructs.
     vi.stubGlobal("ResizeObserver", NoResizeObserver);
-    Object.assign(harness, { offer: null, owner: "me", hostSends: [], sessionStatus: "idle", runner: "host", sent: [], switched: [] });
+    Object.assign(harness, { carries: false, offer: null, owner: "me", hostSends: [], sessionStatus: "idle", runner: "host", sent: [], switched: [] });
 });
 
 describe("the offer after a usage limit", () => {
@@ -170,6 +185,25 @@ describe("the offer after a usage limit", () => {
         expect(harness.switched).toEqual([
             { clientId: expect.any(String), target: { agentKey: "codex", folderId: "f1", hostId: "d1", kind: "host" }, threadId: "t1" },
         ]);
+    });
+
+    it("asks about the files first for another computer with the same repository, and only behind the flag", async () => {
+        harness.offer = { agentKey: "claude", agentLabel: "Claude Code", deviceId: "d1", folderId: "f1", kind: "switch" };
+
+        const { unmount } = show();
+
+        await userEvent.click(await screen.findByRole("button", { name: "Switch agent" }));
+        await userEvent.click(await screen.findByRole("menuitem", { name: DESK }));
+        expect(harness.switched).toHaveLength(1);
+        unmount();
+
+        harness.carries = true;
+        show();
+        await userEvent.click(await screen.findByRole("button", { name: "Switch agent" }));
+        await screen.findByText("Same repository");
+        await userEvent.click(await screen.findByRole("menuitem", { name: DESK }));
+        expect(await screen.findByText("files for d2")).toBeTruthy();
+        expect(harness.switched).toHaveLength(1);
     });
 
     it("sends a coding agent that one prompt alone, and leaves a paused queue as it is", async () => {

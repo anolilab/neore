@@ -15,6 +15,8 @@ import type { QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { vCapabilityReport } from "../lib/capability-report";
 import type { AgentState } from "./lib/agent-state";
+import { allHandoffsOf } from "./lib/handoff-work";
+import { livePreview, queuePreviewClose } from "./lib/preview";
 import {
     vAcpOptionResult,
     vAcpSessionStatus,
@@ -22,10 +24,13 @@ import {
     vAgentUsage,
     vCheckpointStateRecord,
     vGatewayTokenState,
+    vHandoffReason,
+    vHandoffState,
     vHostEvent,
     vLastRestore,
     vMoveReason,
     vWorktreeState,
+    vPreviewPlace,
 } from "./validators";
 
 const BATCH = 200;
@@ -112,6 +117,19 @@ const vExportSession = v.object({
     checkpoints: v.optional(v.array(vExportCheckpoint)),
     createdAt: v.number(),
     folderLabel: v.string(),
+    // The chat's work carried to another computer: the branch it was saved on, how much of it, and how it ended. The hashes and call ids are not exported.
+    handoffs: v.optional(
+        v.array(
+            v.object({
+                branch: v.string(),
+                commitsAhead: v.optional(v.number()),
+                createdAt: v.number(),
+                fileCount: v.optional(v.number()),
+                reason: v.optional(vHandoffReason),
+                state: vHandoffState,
+            }),
+        ),
+    ),
     importedTurns: v.optional(v.number()),
     importState: v.optional(v.union(v.literal("importing"), v.literal("done"))),
     lastEventAt: v.optional(v.number()),
@@ -130,6 +148,9 @@ const vExportSession = v.object({
     openFailed: v.optional(v.boolean()),
     // The last option change the person made on this session, and how it ended (`acp/lib/calls.ts`).
     optionResult: v.optional(vAcpOptionResult),
+    // A dev server shared with the person's other devices right now: its port, when it began and when it ends. The random names of the share are left out:
+    // they are what a ticket is made for.
+    preview: v.optional(v.object({ openedAt: v.number(), places: v.optional(v.array(vPreviewPlace)), port: v.number(), until: v.optional(v.number()) })),
     reopenInFolder: v.optional(v.boolean()),
     status: vAcpSessionStatus,
     threadId: v.string(),
@@ -227,6 +248,8 @@ export const collectAcpSessionsForExport = internalQuery
                 after === undefined || afterAt === undefined ? fetched.page : fetched.page.filter((row) => isAfterKey(row, afterAt, after))
             ).toSorted(compareSessionKeys);
 
+            const now = Date.now();
+
             // Labels and times only: no device id, no path ever reaches the backend.
             const checkpointsOf = new Map<string, Infer<typeof vExportCheckpoint>[]>();
 
@@ -253,6 +276,26 @@ export const collectAcpSessionsForExport = internalQuery
                 );
             }
 
+            const handoffsOf = new Map<string, NonNullable<Infer<typeof vExportSession>["handoffs"]>>();
+            const works = await allHandoffsOf(
+                ctx,
+                pending.map((session) => session.threadId),
+            );
+
+            for (const { branch, commitsAhead, createdAt, fileCount, reason, sessionId, state } of works) {
+                const ofSession = handoffsOf.get(sessionId as string) ?? [];
+
+                ofSession.push({
+                    branch,
+                    createdAt,
+                    state,
+                    ...(commitsAhead !== undefined && { commitsAhead }),
+                    ...(fileCount !== undefined && { fileCount }),
+                    ...(reason !== undefined && { reason }),
+                });
+                handoffsOf.set(sessionId as string, ofSession);
+            }
+
             const rows = pending.map(
                 ({
                     _id,
@@ -271,6 +314,8 @@ export const collectAcpSessionsForExport = internalQuery
                     nativeSessionId,
                     openFailed,
                     optionResult,
+                    preview,
+                    previewUntil,
                     reopenInFolder,
                     status,
                     threadId,
@@ -280,6 +325,7 @@ export const collectAcpSessionsForExport = internalQuery
                     worktreeState,
                 }) => {
                     const checkpoints = checkpointsOf.get(_id as string);
+                    const handoffs = handoffsOf.get(_id as string) ?? [];
 
                     return {
                         agentKey,
@@ -295,6 +341,7 @@ export const collectAcpSessionsForExport = internalQuery
                         ...(capabilities !== undefined && { capabilities: withoutModelList(capabilities) }),
                         ...(importedTurns !== undefined && { importedTurns }),
                         ...(importState !== undefined && { importState }),
+                        ...(handoffs.length > 0 && { handoffs }),
                         ...(lastEventAt !== undefined && { lastEventAt }),
                         ...(move !== undefined && {
                             move: {
@@ -307,6 +354,15 @@ export const collectAcpSessionsForExport = internalQuery
                         ...(nativeSessionId !== undefined && { nativeSessionId }),
                         ...(openFailed !== undefined && { openFailed }),
                         ...(optionResult !== undefined && { optionResult }),
+                        ...(preview !== undefined &&
+                            livePreview({ preview, previewUntil, status }, now) !== undefined && {
+                                preview: {
+                                    openedAt: preview.openedAt,
+                                    port: preview.port,
+                                    ...(preview.places !== undefined && { places: preview.places }),
+                                    ...(previewUntil !== undefined && { until: previewUntil }),
+                                },
+                            }),
                         ...(reopenInFolder !== undefined && { reopenInFolder }),
                         ...(worktreeBranch !== undefined && { worktreeBranch }),
                         ...(worktreeId !== undefined && { worktreeId }),
@@ -519,11 +575,17 @@ export const deleteUserAcpSessions = internalMutation
         const { page: checkpoints } = await ctx.db.acpCheckpoints.findMany({ limit: BATCH, where: { userId } });
         const { page: tokens } = await ctx.db.acpGatewayTokens.findMany({ limit: BATCH, where: { userId } });
 
+        const { page: handoffs } = await ctx.db.acpHandoffWork.findMany({ limit: BATCH, where: { userId } });
+
+        // Whoever looks at a shared dev server now is cut off at the relay as well, not only once the computer hears of it.
+        await Promise.all(page.map(async (row) => await queuePreviewClose(row.preview?.share, row.userId)));
         await Promise.all(page.map(async (row) => await ctx.db.delete("acpSessions", row._id)));
+        // The rows name a branch and counts. The branch itself is on the person's own remote, which this app reaches only through their computer.
+        await Promise.all(handoffs.map(async (row) => await ctx.db.delete("acpHandoffWork", row._id)));
         // The ledger holds hashes, never a token; the gateway's rows for them were erased by the step before this one.
         await Promise.all(tokens.map(async (row) => await ctx.db.delete("acpGatewayTokens", row._id)));
         // The rows hold no path (`schema.ts`); any list of paths a dry run left is on its call, which the devices module erases with the account.
         await Promise.all(checkpoints.map(async (row) => await ctx.db.delete("acpCheckpoints", row._id)));
 
-        return { hasMore: page.length >= BATCH || checkpoints.length >= BATCH || tokens.length >= BATCH };
+        return { hasMore: [page, checkpoints, tokens, handoffs].some((rows) => rows.length >= BATCH) };
     });

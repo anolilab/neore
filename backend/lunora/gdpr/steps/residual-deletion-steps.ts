@@ -51,12 +51,16 @@ import {
     eraseStreamingMessagesForUser,
     eraseGrantRevisionsForUser,
     eraseThreadSummariesForUser,
-    eraseWorkflowExecutionsForProject,
-    eraseWorkflowExecutionsForUser,
 } from "../../agent/gdpr";
 import { eraseSubAgentRunsForUser } from "../../sub-agents/gdpr";
 import { eraseSystemPromptPresetsForUser } from "../../system-prompts/gdpr";
-import { eraseWorkflowVersionsAndPresenceForProject, eraseWorkflowVersionsAndPresenceForUser } from "../../workflow/gdpr";
+import {
+    eraseWorkflowExecutionsForProject,
+    eraseWorkflowExecutionsForUser,
+    eraseWorkflowPoolsForUser,
+    eraseWorkflowVersionsAndPresenceForProject,
+    eraseWorkflowVersionsAndPresenceForUser,
+} from "../../workflow/gdpr";
 import { eraseSkillRatingRows } from "../../skills/gdpr";
 import { patchRow } from "../../lib/patch";
 import { purgeObject } from "../../usage/gdpr";
@@ -402,7 +406,7 @@ export const deleteUserIntegrations = internalMutation
  * people's presence rows, which point at a project that is about to vanish.
  * Runs BEFORE `deleteUserProjects`, which removes the project rows and then their rule files.
  * Executions, project knowledge and repositories are erased by their owners
- * (`agent/gdpr.ts`, `knowledge/gdpr.ts`, `projects/gdpr.ts`).
+ * (`workflow/gdpr.ts`, `knowledge/gdpr.ts`, `projects/gdpr.ts`).
  */
 export const deleteUserWorkflowData = internalMutation
     .input({ userId: v.string() })
@@ -415,6 +419,10 @@ export const deleteUserWorkflowData = internalMutation
         const userVersions = await eraseWorkflowVersionsAndPresenceForUser(context, userId);
 
         hasMore ||= userVersions.hasMore;
+
+        const pools = await eraseWorkflowPoolsForUser(context, userId);
+
+        hasMore ||= pools.hasMore;
 
         // Repository rows by owner: also one whose project is already gone (a project delete that failed part way). Not
         // the rule files: `deleteUserProjects` erases them once the projects are gone, so a deletion stopped between the

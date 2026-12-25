@@ -4,6 +4,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Badge } from "@ui/components/badge";
 import { Button } from "@ui/components/button";
+import { DialogAction } from "@ui/components/dialog-action";
 import { Input } from "@ui/components/input";
 import { Label } from "@ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@ui/components/responsive-dialog";
@@ -93,7 +94,8 @@ const PublishDialogComponent = ({
 
     const handleTagKeyDown = useCallback(
         (e: React.KeyboardEvent) => {
-            if (e.key !== "Enter") {
+            // With a modifier the key publishes (`DialogAction`).
+            if (e.key !== "Enter" || e.metaKey || e.ctrlKey) {
                 return;
             }
 
@@ -250,19 +252,19 @@ const PublishDialogComponent = ({
                 <DialogFooter className="flex gap-2">
                     {isPublished ? (
                         <>
-                            <Button disabled={isPending} onClick={handleUnpublish} size="sm" variant="destructive">
+                            <DialogAction disabled={isPending} onClick={handleUnpublish} shortcut="none" size="sm" variant="destructive">
                                 <Lock className="mr-1.5 size-4" />
                                 <Trans>Unpublish</Trans>
-                            </Button>
-                            <Button disabled={isPending} onClick={handleUpdateMeta} size="sm">
+                            </DialogAction>
+                            <DialogAction disabled={isPending} onClick={handleUpdateMeta} shortcut="mod-enter" size="sm">
                                 <Trans>Save Changes</Trans>
-                            </Button>
+                            </DialogAction>
                         </>
                     ) : (
-                        <Button disabled={isPending} onClick={handlePublish}>
+                        <DialogAction disabled={isPending} onClick={handlePublish} shortcut="mod-enter">
                             <Globe className="mr-1.5 size-4" />
                             {isPending ? <Trans>Publishing...</Trans> : <Trans>Publish to Gallery</Trans>}
-                        </Button>
+                        </DialogAction>
                     )}
                 </DialogFooter>
             </DialogContent>

@@ -28,6 +28,9 @@ const api: DeviceWindowApi = {
     acpPortStop: (sessionId, target) => ipcRenderer.invoke(LOCAL_CHANNEL.acpPortStop, sessionId, target.pid, target.startedAt, target.name),
     acpPreviewClose: (sessionId) => ipcRenderer.invoke(LOCAL_CHANNEL.acpPreviewClose, sessionId),
     acpPreviewOpen: (sessionId, request) => ipcRenderer.invoke(LOCAL_CHANNEL.acpPreviewOpen, sessionId, request.pid, request.startedAt, request.name, request.port),
+    acpPreviewShare: (sessionId) => ipcRenderer.invoke(LOCAL_CHANNEL.acpPreviewShare, sessionId),
+    acpPreviewShareOffered: () => ipcRenderer.invoke(LOCAL_CHANNEL.acpPreviewShareOffered),
+    acpPreviewUnshare: (sessionId) => ipcRenderer.invoke(LOCAL_CHANNEL.acpPreviewUnshare, sessionId),
     acpProbe: (agentKey) => ipcRenderer.invoke(LOCAL_CHANNEL.acpProbe, agentKey),
     acpProcesses: (sessionId) => ipcRenderer.invoke(LOCAL_CHANNEL.acpProcesses, sessionId),
     acpProcessStop: (sessionId, id) => ipcRenderer.invoke(LOCAL_CHANNEL.acpProcessStop, sessionId, id),
@@ -61,6 +64,10 @@ const api: DeviceWindowApi = {
     browserImport: (request) => ipcRenderer.invoke(LOCAL_CHANNEL.browserImport, request),
     browserImportSources: () => ipcRenderer.invoke(LOCAL_CHANNEL.browserImportSources),
     browserProfiles: () => ipcRenderer.invoke(LOCAL_CHANNEL.browserProfiles),
+    browserRecordings: () => ipcRenderer.invoke(LOCAL_CHANNEL.browserRecordings),
+    browserRecordingsDelete: (id) => ipcRenderer.invoke(LOCAL_CHANNEL.browserRecordingsDelete, id),
+    browserRecordingsOpen: (id) => ipcRenderer.invoke(LOCAL_CHANNEL.browserRecordingsOpen, id),
+    browserRecordingsSet: (enabled) => ipcRenderer.invoke(LOCAL_CHANNEL.browserRecordingsSet, enabled),
     browserSet: (enabled) => ipcRenderer.invoke(LOCAL_CHANNEL.browserSet, enabled),
     checkpointsDelete: (folderId: string) => ipcRenderer.invoke(LOCAL_CHANNEL.checkpointsDelete, folderId),
     checkpointsInterrupted: () => ipcRenderer.invoke(LOCAL_CHANNEL.checkpointsInterrupted),
@@ -97,6 +104,13 @@ const api: DeviceWindowApi = {
 
         return () => ipcRenderer.removeListener(LOCAL_EVENT.acp, listener);
     },
+    onBrowserRecordings: (handler) => {
+        const listener = () => handler();
+
+        ipcRenderer.on(LOCAL_EVENT.browserRecordings, listener);
+
+        return () => ipcRenderer.removeListener(LOCAL_EVENT.browserRecordings, listener);
+    },
     onChanged: (handler) => {
         const listener = () => handler();
 
@@ -126,9 +140,12 @@ const api: DeviceWindowApi = {
         return () => ipcRenderer.removeListener(LOCAL_EVENT.prompt, listener);
     },
     openHostTerminal: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.openHostTerminal, deviceId),
+    openSimulators: () => ipcRenderer.invoke(LOCAL_CHANNEL.simulatorsOpen),
     openTerminal: (folder) => ipcRenderer.invoke(LOCAL_CHANNEL.openTerminal, folder),
     overlayPeers: () => ipcRenderer.invoke(LOCAL_CHANNEL.overlayPeers),
     pickFolder: () => ipcRenderer.invoke(LOCAL_CHANNEL.pickFolder),
+    previewDirectGet: () => ipcRenderer.invoke(LOCAL_CHANNEL.previewDirectGet),
+    previewDirectSet: (isOn) => ipcRenderer.invoke(LOCAL_CHANNEL.previewDirectSet, isOn),
     promptAnswer: (id, answer) => ipcRenderer.invoke(LOCAL_CHANNEL.promptAnswer, id, answer),
     promptCurrent: () => ipcRenderer.invoke(LOCAL_CHANNEL.promptCurrent),
     promptSecret: (id, secret, keep) => ipcRenderer.invoke(LOCAL_CHANNEL.promptSecret, id, secret, keep),

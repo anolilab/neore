@@ -99,6 +99,7 @@ const Page = () => {
             baseBranch="main"
             baseSha={header.data.baseSha}
             capabilities={capabilities}
+            headBranch="fix/thing"
             headSha={head}
             hostLabel="GitHub"
             requestNoun="pull request"

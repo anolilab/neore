@@ -8,6 +8,7 @@
  */
 import type { CodingAgentId } from "./commands";
 import { CODING_AGENTS } from "./commands";
+import { repoLabel } from "./repo-label";
 
 const SUMMARY_MAX = 4000;
 const STAT_MAX = 2000;
@@ -19,11 +20,6 @@ const quote = (text: string): string =>
         .join("\n");
 
 const cap = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
-
-const GITHUB_PREFIX = /^https:\/\/(?:www\.)?github\.com\//u;
-const DOT_GIT_SUFFIX = /\.git$/u;
-
-const repoLabel = (repoUrl: string): string => repoUrl.replace(GITHUB_PREFIX, "").replace(DOT_GIT_SUFFIX, "");
 
 export interface RunResultInput {
     agent: CodingAgentId;

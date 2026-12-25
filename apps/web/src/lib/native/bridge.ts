@@ -21,6 +21,8 @@ export interface NativeDroppedFile {
 
 /** What the Electron preload exposes (`apps/desktop/src/preload.ts`). */
 export interface NativeBridge {
+    /** What each coding agent last said is used of its plan (`agent-quotas.ts`). Only with the `agent-quotas` capability. */
+    agentQuotas?: () => Promise<unknown>;
     capabilities: ReadonlyArray<string>;
     /** Puts a file of the app on the clipboard as a file (`copy-file.ts`). Only with the `copy-file` capability. */
     copyFile?: (request: { name: string; url: string }) => Promise<unknown>;
@@ -48,6 +50,8 @@ export interface NativeBridge {
     /** Opens a host thread's folder, by ids only. Only with the `open-folder` capability. */
     openFolder?: (request: { deviceId: string; folderId: string; target: string }) => Promise<unknown>;
     openPageWindow: (pageId: string) => Promise<void>;
+    /** Opens a page that another computer of the person's shares, in a window of its own. Only with the `preview-window` capability. */
+    openSharedPreview?: (request: NativeSharedPreview) => Promise<unknown>;
     openThreadWindow: (threadId: string) => Promise<void>;
     /** The dock / launcher badge: the number of chats waiting for the person. Optional: older shells lack it. */
     setBadge?: (count: number) => Promise<void>;
@@ -59,6 +63,15 @@ export interface NativeBridge {
     takePendingSignIn: () => Promise<NativeSignIn | undefined>;
 }
 
+/** A shared preview as the backend named it (`acp.preview.openPreviewView`). The shell checks every field again. */
+export interface NativeSharedPreview {
+    action: string;
+    /** Where the other computer is reached without the relay. */
+    direct?: { key: string; places: { address: string; port: number }[] };
+    port: number;
+    ticket: string;
+}
+
 /** The device relay the shell exposes when it advertises `device` (`apps/desktop/src/preload.ts`). Relay only. */
 export interface NativeDeviceRelay {
     execute: (call: { envelope: string; signature: string }) => Promise<NativeSigned>;
@@ -66,13 +79,18 @@ export interface NativeDeviceRelay {
     hostDisconnect: (deviceId: string) => Promise<void>;
     hostPair: (pairing: { deviceId: string; secret: string; spec: NativeHostSpec }) => Promise<boolean>;
     hostProbe: (spec: NativeHostSpec) => Promise<NativeHostProbe>;
+    /** The backend's word that these servers' chats are still there. Absent in an older shell. */
+    keepShellServers?: (ids: ReadonlyArray<string>) => Promise<void>;
     /** This computer's signed load warnings, for the next heartbeat; absent in an older shell. */
     loadReport?: () => Promise<NativeSigned>;
-    manifest: (deviceId?: string) => Promise<NativeSigned & { appVersion?: string }>;
+    /** `newerKinds`: the kinds of tools this deployment takes beyond the first ones. An older shell ignores it. */
+    manifest: (deviceId?: string, newerKinds?: string[]) => Promise<NativeSigned & { appVersion?: string }>;
     onChanged: (handler: () => void) => UnlistenFunction;
     onProgress: (handler: (report: NativeDeviceProgress) => void) => UnlistenFunction;
     openSettings: () => Promise<void>;
     pair: (pairing: { accountLabel: string; deviceId: string; secret: string }) => Promise<boolean>;
+    /** The commands started as servers that still run in the background. Absent in an older shell. */
+    shellServers?: () => Promise<{ id: string; threadId: string }[]>;
     status: () => Promise<NativeDeviceStatus | null>;
     /** Stops the shell commands left running in the background. Absent in a shell that runs none. */
     stopShellJobs?: () => Promise<void>;
@@ -101,7 +119,7 @@ export interface NativeFilesTicket {
 export interface NativeHostFilesRequest {
     after?: string;
     limit?: number;
-    op: "list" | "read" | "search";
+    op: "list" | "read" | "save" | "search";
     query?: string;
     rel?: string;
     ticket: NativeFilesTicket;
@@ -156,6 +174,21 @@ export const getAddProjectBridge = (): AddProjectMachinesBridge | undefined => {
  * so the boot script and render code can branch on it; always `false` outside the shell.
  */
 export const hasNativeCapability = (capability: string): boolean => getNative()?.capabilities.includes(capability) === true;
+
+/** Whether the shell opened a shared preview in a window of its own. */
+export const openNativeSharedPreview = async (request: NativeSharedPreview): Promise<boolean> => {
+    const native = getNative();
+
+    if (!hasNativeCapability("preview-window") || typeof native?.openSharedPreview !== "function") {
+        return false;
+    }
+
+    try {
+        return (await native.openSharedPreview(request)) === true;
+    } catch {
+        return false;
+    }
+};
 
 /** The commands the shell's application menu sends to the page. */
 export type NativeMenuCommand = "new-chat" | "settings";

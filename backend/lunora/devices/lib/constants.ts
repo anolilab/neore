@@ -32,6 +32,8 @@ export const MAX_OPEN_ACP_COMMITS_PER_DEVICE = 1;
 export const MAX_OPEN_ACP_RESTORES_PER_DEVICE = 1;
 /** `acp_move` makes a worktree and copies files, which can run past the claim lease: its own budget, one at a time per computer. */
 export const MAX_OPEN_ACP_MOVES_PER_DEVICE = 1;
+/** `acp_handoff` reads a whole folder and pushes a branch: its own budget, one at a time per computer. */
+export const MAX_OPEN_ACP_HANDOFFS_PER_DEVICE = 1;
 
 /**
  * The sign-in calls another device sends (`devices/auth.ts`) are counted apart as well, so a sign-in that waits for the person never holds one of
@@ -56,11 +58,15 @@ export const ACP_TOOLS: ReadonlyArray<string> = [
     "acp_commit",
     "acp_restore",
     "acp_move",
+    "acp_handoff",
 ];
 
 /** The tools a computer that runs background commands advertises (`jobs.ts`). The stop's presence is that capability. */
 export const SHELL_JOB_STOP_TOOL = "shell_job_stop";
 export const SHELL_JOB_OUTPUT_TOOL = "shell_job_output";
+
+/** The most commands a computer runs in the background at once (`MAX_RUNNING` in `jobs.rs`). */
+export const MAX_DEVICE_SERVERS = 4;
 
 /** What the computer answers for a job it does not have (`NO_SUCH_JOB` in `jobs.rs`, pinned by `constants.test.ts`). */
 export const NO_SUCH_JOB_ERROR = "there is no such background command in this chat (it may have been stopped or have expired)";
@@ -112,6 +118,9 @@ export const MAX_DEVICES_PER_USER = 10;
 
 /** Tool output kept and handed to the model. */
 export const MAX_DEVICE_OUTPUT_BYTES = 64 * 1024;
+
+/** How long a picture of a simulator's screen stays in its call when no run comes for it: a run polls every few seconds. */
+export const DEVICE_PICTURE_KEPT_MS = 10 * 60_000;
 
 /** A call's JSON input. */
 export const MAX_DEVICE_INPUT_BYTES = 32 * 1024;
@@ -201,6 +210,14 @@ export const MIN_AUTH_PROTOCOL = 11;
  * read as a failed look: one below this, or one that reports none, is told to update instead. `constants.test.ts` pins it at or below the Rust constant.
  */
 export const MIN_COMPUTER_SKILLS_PROTOCOL = 12;
+
+/**
+ * The first protocol whose desktop answers `acp_handoff`, reports what stands for a folder's repository, and takes a start's `worktree.handoff`. An older
+ * build never signs a result for the call, and would refuse the start: a manifest below this, or one that reports none, is NOT capable, whether it is
+ * the computer the work is on or the one it goes to. `constants.test.ts` pins it at or below the Rust constant and above the
+ * sign-in protocol.
+ */
+export const MIN_HANDOFF_PROTOCOL = 13;
 
 /** A sign-in attempt's row is ended by the reaper this long after it started: the desktop's own deadline (10 minutes) and a margin for the last wait. */
 export const AGENT_SIGN_IN_DEADLINE_MS = 11 * 60_000;

@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
@@ -295,9 +296,9 @@ const CleanupExecutePanel = () => {
                         <Button onClick={() => setShowConfirm(false)} variant="outline">
                             {t`Cancel`}
                         </Button>
-                        <Button disabled={executeCleanup.isPending} onClick={handleExecute} variant="destructive">
+                        <DialogAction disabled={executeCleanup.isPending} onClick={handleExecute} variant="destructive">
                             {executeCleanup.isPending ? t`Deleting...` : t`Delete ${preview?.eligibleCount ?? 0} users`}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

@@ -10,6 +10,7 @@ export const TERMINAL_CHANNEL = {
     allowProgramCopy: "neore:terminal:allow-program-copy",
     copy: "neore:terminal:copy",
     input: "neore:terminal:input",
+    openPage: "neore:terminal:open-page",
     paste: "neore:terminal:paste",
     programCopy: "neore:terminal:program-copy",
     resize: "neore:terminal:resize",

@@ -62,6 +62,8 @@ import { internal } from "../_generated/internal";
 import { type ActionCtx, internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { policyOrganizationOf, readRunSetting } from "../auth/lib/run-settings";
 import { computeTaint, type DeviceTaintSource, mergeTaint } from "../devices/lib/taint";
+import { TAINT_VERSION } from "../devices/lib/taint-version";
+import { summaryRowTaint } from "./thread-summary-taint";
 import { askUserShowedFiles, messagesCarryAttachedText } from "../chat/lib/attached-text";
 import { vDeviceTaintSource } from "../devices/validators";
 import { claimedAtOf, claimFence, releaseClaim } from "../lib/claim-once";
@@ -156,6 +158,10 @@ const eraseSummaryRow = async (ctx: Pick<MutationCtx, "db">, row: Doc<"threadCon
     await ctx.db.delete("threadContextSummaries", row._id);
     await releaseClaim(ctx, THREAD_CUT_CLAIM_SCOPE, claimKey(row.threadId, row.coveredUpToMessageId));
 };
+
+/** Whether a stored summary may be read: a compaction its owner asked for always, any other only while they are opted in. */
+export const isStanding = (row: Pick<Doc<"threadContextSummaries">, "bySetting" | "kind">, optedIn: boolean): boolean =>
+    optedIn || (row.kind === "compact" && row.bySetting !== true);
 
 /** The thread, when it has an owner to bill and attribute the summary to. */
 export const ownedBy = (thread: Thread | null): OwnedThread | null => (thread?.userId ? (thread as OwnedThread) : null);
@@ -420,8 +426,11 @@ export const prepareThreadSummary = internalMutation
             ...(base && previousSummary !== undefined && { previousSummary, previousSummaryId: base.summary._id }),
             // Whatever untrusted content the folded rows held, and the previous notes already carried.
             taintedBy: mergeTaint(
-                mergeTaint(foldedTaint(slice.slice(0, consumed).map((row) => row.message as { content?: unknown; role?: unknown })), base?.summary.taintedBy),
-                older?.summary.taintedBy,
+                mergeTaint(
+                    foldedTaint(slice.slice(0, consumed).map((row) => row.message as { content?: unknown; role?: unknown })),
+                    base && (await summaryRowTaint(ctx, base.summary)),
+                ),
+                older && (await summaryRowTaint(ctx, older.summary)),
             ),
             transcript: text,
             userId: thread.userId,
@@ -475,6 +484,8 @@ const compactionOnIdlePath = async (
  */
 export const finishThreadSummary = internalMutation
     .input({
+        /** With `kind: "compact"`: the idle-summary opt-in asked for it, so it must still hold, and the row goes with it. */
+        bySetting: v.optional(v.literal(true)),
         coveredCount: v.number(),
         coveredUpToMessageId: v.id("messages"),
         /** The run's cut claim (`claimCut`): released by fence, so a newer claim on the same cut is left alone. */
@@ -518,8 +529,8 @@ export const finishThreadSummary = internalMutation
             return false;
         };
 
-        // A compaction was asked for by the owner, so it does not depend on the idle-summary opt-in.
-        if (!thread || (args.kind === "compact" ? hardBlockerOf(thread) : await blockerOf(ctx, thread, args.organizationId)) !== null) {
+        // A compaction the owner asked for does not depend on the idle-summary opt-in.
+        if (!thread || (args.kind === "compact" && !args.bySetting ? hardBlockerOf(thread) : await blockerOf(ctx, thread, args.organizationId)) !== null) {
             return await refuse();
         }
 
@@ -542,25 +553,31 @@ export const finishThreadSummary = internalMutation
 
         // An idle run prepared before a compaction landed on its path: stored now, it could outrank the compaction and
         // bring the turns it replaced back. The same rule as preparing one, checked again in the writing mutation.
-        const baseCount = existing.find((row) => row._id === args.previousSummaryId)?.coveredCount ?? 0;
+        const previous = existing.find((row) => row._id === args.previousSummaryId);
+        const baseCount = previous?.coveredCount ?? 0;
+        // A compaction that extends one the setting made holds its text, which the opt-out promises to erase.
+        const bySetting = args.bySetting === true || (args.kind === "compact" && previous?.bySetting === true);
 
         if (args.kind !== "compact" && (await compactionOnIdlePath(ctx, thread, args.coveredUpToMessageId, existing, baseCount))) {
             return await refuse();
         }
 
         await ctx.db.insert("threadContextSummaries", {
+            ...(bySetting && { bySetting: true as const }),
             coveredCount: args.coveredCount,
             coveredUpToMessageId: args.coveredUpToMessageId,
             createdAt: ctx.now,
             ...(args.kind && { kind: args.kind }),
             summary: args.summary,
             taintedBy: args.taintedBy,
+            taintVersion: TAINT_VERSION,
             threadId: args.threadId,
             userId: thread.userId,
         });
 
         // The row it extends is replaced, unless it is a compaction an idle summary rolls on from: that row is the
-        // owner's and stays. Of the other branches' rows the newest few stay.
+        // owner's and stays, and so does one the owner asked for when the setting made the row that extends it: after an
+        // opt-out it stands again. Of the other branches' rows the newest few stay.
         const others = existing.filter((row) => row._id !== args.previousSummaryId).toSorted((a, b) => b.createdAt - a.createdAt);
         // A compaction starts from the idle summary above its cover when it skipped the turns that summary holds: those
         // notes stand beside it, so they stay even when newer summaries of other branches would evict them.
@@ -576,7 +593,9 @@ export const finishThreadSummary = internalMutation
         }
 
         const stale = [
-            ...existing.filter((row) => row._id === args.previousSummaryId && (row.kind !== "compact" || args.kind === "compact")),
+            ...existing.filter(
+                (row) => row._id === args.previousSummaryId && (row.kind !== "compact" || (args.kind === "compact" && (!bySetting || row.bySetting === true))),
+            ),
             ...others.slice(SUMMARIES_KEPT_PER_THREAD - 1).filter((row) => !dependedOn.has(row._id)),
         ];
 
@@ -721,7 +740,7 @@ export const readSummaryForContext = async (
     // own is judged by that one (it stays authoritative), any other goes without them. Compaction summaries are not idle notes.
     const withoutIdleNotes = args.sessionOrganizationUnknown === true && policyOrganizationOf(thread, null) === null;
     const optedIn = !withoutIdleNotes && (await summariesOptedIn(ctx, thread, args.organizationId));
-    const usable = summaries.filter((row) => row.kind === "compact" || optedIn);
+    const usable = summaries.filter((row) => isStanding(row, optedIn));
 
     if (usable.length === 0) {
         return null;
@@ -865,8 +884,8 @@ export const eraseUserThreadSummaries = internalMutation
         const batch = args.batch ?? ERASE_BATCH;
         const { page: rows } = await ctx.db.threadContextSummaries.findMany({
             limit: batch,
-            // Compactions stay: the owner asked for them, and they do not depend on this setting.
-            where: { createdAt: { lte: args.before }, kind: { isNull: true }, userId: args.userId },
+            // A compaction the owner asked for stays: it does not depend on this setting.
+            where: { createdAt: { lte: args.before }, OR: [{ kind: { isNull: true } }, { bySetting: true }], userId: args.userId },
         });
 
         for (const row of rows) {

@@ -20,10 +20,14 @@ const OUTSIDER = "user-outsider";
 const ORG = "org-1";
 const OTHER_ORG = "org-2";
 
-const { sessionFrom, sessions, staleRead } = vi.hoisted(() => {
+const { lockGoneAtDelete, restricted, sessionFrom, sessions, staleRead } = vi.hoisted(() => {
     const sessionByUser = new Map<string, { id: string; role: string } | null>();
 
     return {
+        // Set by a test: the next creation lock this mutation deletes was already deleted by another writer's takeover.
+        lockGoneAtDelete: { on: false },
+        // Whether the session is one that is not the person's own (impersonated, a grant).
+        restricted: { current: false },
         sessionFrom: async (context: { auth: { userId?: string | null } }) => {
             const { userId } = context.auth;
 
@@ -47,6 +51,10 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
     };
 });
 
+vi.mock("../chat/lib/new-chat-mode", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../chat/lib/new-chat-mode")>()), callerRestrictsFull: async () => restricted.current };
+});
+
 // The harness runs each mutation in its own transaction, one after another, so it cannot interleave two writers the way
 // two shards do. A writer that read a row which another writer then changed is simulated instead: the guard receives the
 // mutation's live `ctx.db`, and where a test set `staleRead`, that mutation's policy read answers with the older row
@@ -57,7 +65,26 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
         rateLimitGuard: async (context: any) => {
             const { absent, current: stale } = staleRead;
 
-            if ((!stale && !absent) || context.rateLimitKey !== "organization/policy") {
+            const isPolicyWrite = context.rateLimitKey !== "organization/policy";
+
+            if (lockGoneAtDelete.on && !isPolicyWrite) {
+                lockGoneAtDelete.on = false;
+
+                const realDelete = context.db.delete.bind(context.db);
+
+                // The row goes between this writer's read and its delete, and the delete of a missing row throws on the live database.
+                context.db.delete = async (table: string, id: string) => {
+                    if (table === "organizationPolicyCreations") {
+                        await realDelete(table, id);
+
+                        throw new Error("Document not found");
+                    }
+
+                    return await realDelete(table, id);
+                };
+            }
+
+            if ((!stale && !absent) || isPolicyWrite) {
                 return;
             }
 
@@ -68,7 +95,7 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
     };
 });
 
-const { getOrganizationPolicy, listMemberOrganizationPoliciesQuery, setOrganizationPolicy } = await import("./organization-policy");
+const { getOrganizationPolicy, getTelemetryPolicy, listMemberOrganizationPoliciesQuery, setOrganizationPolicy } = await import("./organization-policy");
 const { deleteOrganizationPolicy, queueOrganizationPolicyErase, sweepOrphanedOrganizationPolicies, sweepOrphanedPolicyPage } =
     await import("./organization-policy-erase");
 
@@ -78,20 +105,27 @@ const as = (userId: string) => harness.withIdentity({ userId } as never);
 
 const seed = async <T>(run: (db: any) => Promise<T>): Promise<T> => (await harness.run(async (ctx: any) => await run(ctx.db))) as T;
 
-const rowsOf = async (organizationId: string): Promise<{ _id: string; document: string; revision: number }[]> =>
+const rowsOf = async (organizationId: string): Promise<{ _id: string; document: string; retentionChangedAt?: number; revision: number }[]> =>
     await seed(async (db) => {
         const { page } = await db.organizationPolicies.findMany({ where: { organizationId } });
 
         return page;
     });
 
-const write = async (userId: string, policy: unknown) =>
-    await as(userId).mutation(setOrganizationPolicy as never, { document: typeof policy === "string" ? policy : JSON.stringify(policy) } as never);
+const write = async (userId: string, policy: unknown, extra: { retentionConfirmed?: boolean } = {}) =>
+    await as(userId).mutation(setOrganizationPolicy as never, { document: typeof policy === "string" ? policy : JSON.stringify(policy), ...extra } as never);
 
 const read = async (userId: string) => await as(userId).query(getOrganizationPolicy as never, {} as never);
 
 const eraseOf = async (organizationId: string): Promise<unknown> =>
     await harness.run(async (context: any) => await context.runMutation(deleteOrganizationPolicy, { organizationId }));
+
+const locksOf = async (organizationId: string): Promise<{ _id: string; createdAt: number }[]> =>
+    await seed(async (db) => {
+        const { page } = await db.organizationPolicyCreations.findMany({ where: { organizationId } });
+
+        return page;
+    });
 
 const forbidden = { code: "FORBIDDEN" };
 
@@ -102,6 +136,8 @@ beforeEach(() => {
     sessions.clear();
     staleRead.current = undefined;
     staleRead.absent = false;
+    lockGoneAtDelete.on = false;
+    restricted.current = false;
     sessions.set(OWNER, { id: ORG, role: "owner" });
     sessions.set(ADMIN, { id: ORG, role: "admin" });
     sessions.set(MEMBER, { id: ORG, role: "member" });
@@ -111,6 +147,56 @@ beforeEach(() => {
 
 afterEach(() => {
     harness.close();
+});
+
+describe("getTelemetryPolicy", () => {
+    const join = async (userId: string, organizationId: string): Promise<void> => {
+        await seed(async (db) => await db.insert("member", { createdAt: 0, organizationId, role: "member", userId }));
+    };
+
+    const telemetry = async (userId: string, args: { anyOrganization?: boolean } = {}) => await as(userId).query(getTelemetryPolicy as never, args as never);
+
+    it("is off for a member while the active organization's policy says so, and on again once it does not", async () => {
+        await join(MEMBER, ORG);
+
+        expect(await telemetry(MEMBER)).toEqual({ off: false, organizationId: ORG });
+
+        await write(OWNER, { ...POLICY, telemetry: "off" });
+
+        expect(await telemetry(MEMBER)).toEqual({ off: true, organizationId: ORG });
+
+        await write(OWNER, POLICY);
+
+        expect(await telemetry(MEMBER)).toEqual({ off: false, organizationId: ORG });
+    });
+
+    it("is off when the stored document cannot be read", async () => {
+        await join(MEMBER, ORG);
+        await seed(
+            async (db) =>
+                await db.insert("organizationPolicies", {
+                    document: '{"schemaVersion":1,"telemetry":"later"}',
+                    organizationId: ORG,
+                    revision: 1,
+                    schemaVersion: 1,
+                    updatedAt: 0,
+                }),
+        );
+
+        expect(await telemetry(MEMBER)).toEqual({ off: true, organizationId: ORG });
+    });
+
+    it("asks every organization of a caller who has no active one to report from", async () => {
+        await join(MEMBER, ORG);
+        await join(MEMBER, OTHER_ORG);
+        await write(OWNER, { ...POLICY, telemetry: "off" });
+        sessions.set(MEMBER, null);
+
+        expect(await telemetry(MEMBER)).toEqual({ off: false, organizationId: null });
+        expect(await telemetry(MEMBER, { anyOrganization: true })).toEqual({ off: true, organizationId: null });
+        // Not a member of the organization that turned it off.
+        expect(await telemetry(OUTSIDER, { anyOrganization: true })).toEqual({ off: false, organizationId: OTHER_ORG });
+    });
 });
 
 describe("providers in the stored policy", () => {
@@ -312,6 +398,83 @@ describe("setOrganizationPolicy", () => {
     });
 });
 
+describe("retention in the stored policy", () => {
+    const withRetention = (archivedDays: number) => {
+        return { ...POLICY, retention: { archivedDays } };
+    };
+
+    beforeEach(() => {
+        vi.useFakeTimers({ now: 1000, toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    const confirmed = { retentionConfirmed: true };
+
+    const changedAt = async () => {
+        const [row] = await rowsOf(ORG);
+
+        return row?.retentionChangedAt;
+    };
+
+    it("moves the time of the change only when the window changes, so notices sent before a change are void", async () => {
+        await write(OWNER, withRetention(90), confirmed);
+        expect(await changedAt()).toBe(1000);
+        expect(await read(MEMBER)).toMatchObject({ policy: withRetention(90) });
+
+        vi.setSystemTime(2000);
+        await write(OWNER, { ...withRetention(90), permissionCap: "off" });
+        expect(await changedAt()).toBe(1000);
+
+        await write(OWNER, withRetention(30), confirmed);
+        expect(await changedAt()).toBe(2000);
+
+        vi.setSystemTime(3000);
+        await write(OWNER, POLICY);
+        expect(await changedAt()).toBe(3000);
+    });
+
+    it("counts a save over a document that no longer parses as a change", async () => {
+        await write(OWNER, withRetention(90), confirmed);
+
+        const [row] = await rowsOf(ORG);
+
+        await seed(async (db) => await db.patch("organizationPolicies", row!._id, { document: "{" }));
+        vi.setSystemTime(2000);
+        await write(OWNER, withRetention(90), confirmed);
+
+        expect(await changedAt()).toBe(2000);
+    });
+
+    it("is turned on or changed only by a save that says the owner confirmed it, and carried over or taken back by any", async () => {
+        await expect(write(OWNER, withRetention(90))).rejects.toMatchObject({ code: "BAD_REQUEST" });
+        await write(OWNER, withRetention(90), confirmed);
+        await expect(write(OWNER, withRetention(30))).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+        expect(await read(MEMBER)).toMatchObject({ policy: withRetention(90), revision: 1 });
+
+        await expect(write(OWNER, { ...withRetention(90), permissionCap: "off" })).resolves.toEqual({ revision: 2 });
+        await expect(write(OWNER, POLICY)).resolves.toEqual({ revision: 3 });
+    });
+
+    it("is turned on or changed only from the owner's own session, and taken back from any", async () => {
+        restricted.current = true;
+        await expect(write(OWNER, withRetention(90), confirmed)).rejects.toMatchObject(forbidden);
+        expect(await rowsOf(ORG)).toHaveLength(0);
+
+        restricted.current = false;
+        await write(OWNER, withRetention(90), confirmed);
+        restricted.current = true;
+        await expect(write(OWNER, withRetention(30), confirmed)).rejects.toMatchObject(forbidden);
+
+        // The rest of the policy can still be saved, and the deletion turned off.
+        await expect(write(OWNER, { ...withRetention(90), permissionCap: "off" })).resolves.toEqual({ revision: 2 });
+        await expect(write(OWNER, POLICY)).resolves.toEqual({ revision: 3 });
+    });
+});
+
 describe("getOrganizationPolicy", () => {
     it.each([OWNER, ADMIN, MEMBER])("lets %s of the organization read the policy and its revision, named for the organization it is of", async (userId) => {
         await write(OWNER, POLICY);
@@ -374,13 +537,6 @@ describe("two first saves from different shards", () => {
         expect(staleRead.absent).toBe(false);
     });
 
-    const locksOf = async (organizationId: string): Promise<{ _id: string; createdAt: number }[]> =>
-        await seed(async (db) => {
-            const { page } = await db.organizationPolicyCreations.findMany({ where: { organizationId } });
-
-            return page;
-        });
-
     it("keeps the one admission to create: a second lock for the organization is refused by the database", async () => {
         await write(OWNER, POLICY);
 
@@ -410,6 +566,16 @@ describe("two first saves from different shards", () => {
         await expect(write(OWNER, POLICY)).resolves.toEqual({ revision: 1 });
         expect(await rowsOf(ORG)).toHaveLength(1);
         expect(await locksOf(ORG)).toHaveLength(1);
+    });
+
+    it("answers CONFLICT, not an internal error, when the stale admission it takes over was already deleted by another takeover", async () => {
+        await seed(async (db) => {
+            await db.insert("organizationPolicyCreations", { createdAt: Date.now() - 10 * 60_000, organizationId: ORG });
+        });
+        lockGoneAtDelete.on = true;
+
+        await expect(write(OWNER, POLICY)).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await rowsOf(ORG)).toHaveLength(0);
     });
 
     it("removes the admission with the policy when the organization is erased", async () => {
@@ -682,6 +848,30 @@ describe("the reconciliation sweep for policies of deleted organizations", () =>
         expect(await rowsOf(existing)).toHaveLength(1);
         expect(await rowsOf("deleted-org")).toHaveLength(0);
         expect(await policyDeleteAudits()).toHaveLength(1);
+    });
+
+    it("removes the creation lock of a deleted organization that has no policy row, and keeps one whose organization exists", async () => {
+        const existing = await insertOrganization("kept-org");
+
+        await seed(async (db) => {
+            const old = Date.now() - 10 * 60_000;
+
+            await db.insert("organizationPolicyCreations", { createdAt: old, organizationId: existing });
+            await db.insert("organizationPolicyCreations", { createdAt: old, organizationId: "deleted-org" });
+            // A fresh lock of an organization this read cannot see is a first save in flight: it stays.
+            await db.insert("organizationPolicyCreations", { createdAt: Date.now(), organizationId: "in-flight-org" });
+        });
+
+        await sweep();
+
+        // The policy pass hands over to the lock pass.
+        expect(harness.scheduler.list().map((job: { args: unknown }) => job.args)).toContainEqual({ locks: true });
+        // The lock pass is its own scheduled step after the policy pass.
+        await harness.run(async (context: any) => await context.runMutation(sweepOrphanedOrganizationPolicies, { locks: true }));
+
+        expect(await locksOf(existing)).toHaveLength(1);
+        expect(await locksOf("deleted-org")).toHaveLength(0);
+        expect(await locksOf("in-flight-org")).toHaveLength(1);
     });
 
     it("deletes nothing and writes no audit row on a second run", async () => {

@@ -16,6 +16,9 @@ import { RUN_STALE_MS, RUN_WATCH_MS } from "../chat/lib/interrupted-run";
  */
 export const SUB_AGENT_MAX_DEPTH = 2;
 
+/** Every status a run can have, for a read that walks `by_parentThreadId_and_status`. */
+export const SUB_AGENT_RUN_STATUSES = ["queued", "running", "awaiting", "succeeded", "failed", "cancelled"] as const;
+
 /** Whether a run at `depth` may still delegate — below the cap. */
 export const canNest = (depth: number): boolean => depth < SUB_AGENT_MAX_DEPTH;
 

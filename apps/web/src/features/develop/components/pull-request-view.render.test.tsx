@@ -91,8 +91,17 @@ vi.mock("./guide-tab", () => {
     return { default: () => null };
 });
 
-vi.mock("./merge-panel", () => {
-    return { default: ({ stale }: { stale?: boolean }) => <p>{stale ? "Merge disabled" : "Merge enabled"}</p> };
+vi.mock("./readiness-card", () => {
+    return {
+        default: ({ onOpenTab, stale }: { onOpenTab: (tab: "checks") => (() => void) | undefined; stale?: boolean }) => (
+            <>
+                <p>{stale ? "Merge disabled" : "Merge enabled"}</p>
+                <button onClick={onOpenTab("checks")} type="button">
+                    Open checks
+                </button>
+            </>
+        ),
+    };
 });
 
 vi.mock("./pull-request-actions-panel", () => {
@@ -173,14 +182,14 @@ const renderView = () =>
         />,
     );
 
-const renderAgain = (view: ReturnType<typeof renderView>) =>
+const renderAgain = (view: ReturnType<typeof renderView>, tab?: "checks") =>
     view.rerender(
         <PullRequestView
             host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
             number={7}
             onTabChange={() => {}}
             repository="octo/hello"
-            tab={undefined}
+            tab={tab}
         />,
     );
 
@@ -820,5 +829,31 @@ describe("PullRequestView: a host that names no base commit", () => {
 
         expect(screen.getByText("Merge enabled")).toBeTruthy();
         expect(screen.getByText("Review enabled")).toBeTruthy();
+    });
+});
+
+describe("PullRequestView: a readiness row that leads to a tab", () => {
+    it("moves the keyboard and the page to the panel of the tab, with its ring showing", () => {
+        capability.on = true;
+        stubResizeObserver();
+        Element.prototype.scrollIntoView = vi.fn();
+
+        const focus = vi.spyOn(HTMLElement.prototype, "focus");
+
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false, isFetching: false };
+
+        const view = renderView();
+
+        fireEvent.click(screen.getByRole("button", { name: "Open checks" }));
+        // The page answers with the tab: only then is its panel there to go to.
+        renderAgain(view, "checks");
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        const focused = document.activeElement as HTMLElement;
+
+        expect(focused).toBe(screen.getByRole("tabpanel", { name: "Checks" }));
+        expect(focus).toHaveBeenLastCalledWith({ focusVisible: true, preventScroll: true });
+        focus.mockRestore();
+        expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
     });
 });

@@ -621,7 +621,11 @@ export const extractJsonObject = (reply: string, stats?: { scanned: number }): u
 const PATH_SEPARATOR = /[/\\]/u;
 
 export const folderMatchesRepo = (folderLabel: string, repo: string): boolean => {
-    const name = repo.slice(repo.lastIndexOf("/") + 1).toLowerCase();
+    // Azure DevOps' names hold spaces, which an address has encoded and a folder has not.
+    const name = repo
+        .slice(repo.lastIndexOf("/") + 1)
+        .replaceAll("%20", " ")
+        .toLowerCase();
     const label = folderLabel.trim().toLowerCase();
     const last = label.split(PATH_SEPARATOR).findLast((segment) => segment !== "") ?? "";
 

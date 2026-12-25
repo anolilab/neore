@@ -3,9 +3,11 @@
  * backend refuses says why, and a stop button names its repository.
  */
 
+import type { DevelopHost } from "@neore/backend/source-control/develop-hosts";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { HostInfo } from "./host-info";
 import WatchedRepositories from "./watched-repositories";
 
 const { calls, state } = vi.hoisted(() => {
@@ -70,6 +72,24 @@ vi.mock("../lib/use-watched", async () => {
 
 const WEBHOOK_URL = /api\.example\/source-control\/webhook\/w1/u;
 
+/** The connector's host, which offers webhooks or not. */
+const hostsWith = (webhooks: boolean): DevelopHost<HostInfo>[] => {
+    const capability = webhooks ? ({ degradation: "none", supported: true } as const) : ({ reason: "not_offered", supported: false } as const);
+
+    return [
+        {
+            address: null,
+            connected: true,
+            host: {
+                capabilities: { groups: { freshness: { webhooks: capability } } },
+                label: "Host",
+                limits: { commits: 1, files: 1, reviewers: 1 },
+                requestNoun: "pull request",
+            },
+        },
+    ];
+};
+
 const watched = (overrides: Record<string, unknown> = {}) => {
     return {
         checkedAt: 1_800_000_000_000,
@@ -96,7 +116,7 @@ describe("WatchedRepositories", () => {
     it("opens a request from the cached list", () => {
         const onSelect = vi.fn();
 
-        render(<WatchedRepositories onSelect={onSelect} webhooks />);
+        render(<WatchedRepositories address={null} hosts={hostsWith(true)} onSelect={onSelect} />);
         fireEvent.click(screen.getByText("Fix it"));
 
         expect(onSelect).toHaveBeenCalledWith("octo/hello", 7);
@@ -105,14 +125,14 @@ describe("WatchedRepositories", () => {
     it("says so when the list cannot be loaded, instead of showing nothing", () => {
         state.current = { data: undefined, isError: true, isPending: false };
 
-        render(<WatchedRepositories onSelect={vi.fn()} webhooks />);
+        render(<WatchedRepositories address={null} hosts={hostsWith(true)} onSelect={vi.fn()} />);
 
         expect(screen.getByRole("alert").textContent).toBe("Your watched repositories could not be loaded.");
         expect(screen.queryByText("You are not watching any repository.")).toBeNull();
     });
 
     it("watches the typed repository and stops one by name", () => {
-        render(<WatchedRepositories onSelect={vi.fn()} webhooks />);
+        render(<WatchedRepositories address={null} hosts={hostsWith(true)} onSelect={vi.fn()} />);
         fireEvent.change(screen.getByLabelText("Repository to watch"), { target: { value: "octo/new" } });
         fireEvent.click(screen.getByText("Watch"));
         fireEvent.click(screen.getByLabelText("Stop watching octo/hello"));
@@ -124,7 +144,7 @@ describe("WatchedRepositories", () => {
     it("says why a repository was refused", () => {
         state.results.watch = { status: "limit" };
 
-        render(<WatchedRepositories onSelect={vi.fn()} webhooks />);
+        render(<WatchedRepositories address={null} hosts={hostsWith(true)} onSelect={vi.fn()} />);
         fireEvent.change(screen.getByLabelText("Repository to watch"), { target: { value: "octo/new" } });
         fireEvent.click(screen.getByText("Watch"));
 
@@ -134,7 +154,7 @@ describe("WatchedRepositories", () => {
     it("ties the refusal to the field, so a screen reader hears it there", () => {
         state.results.watch = { status: "invalid" };
 
-        render(<WatchedRepositories onSelect={vi.fn()} webhooks />);
+        render(<WatchedRepositories address={null} hosts={hostsWith(true)} onSelect={vi.fn()} />);
 
         const field = screen.getByLabelText("Repository to watch");
 
@@ -151,7 +171,7 @@ describe("WatchedRepositories", () => {
     it("shows the secret in the row that issued it, once it arrives", () => {
         state.results.enableWebhook = { id: "w1", secret: "s3cret", status: "ok" };
 
-        render(<WatchedRepositories onSelect={vi.fn()} webhooks />);
+        render(<WatchedRepositories address={null} hosts={hostsWith(true)} onSelect={vi.fn()} />);
 
         expect(screen.queryByText("s3cret")).toBeNull();
 
@@ -164,14 +184,14 @@ describe("WatchedRepositories", () => {
     it("never shows a secret for a row that only has a webhook, and offers to remove it", () => {
         state.current = { data: { limit: 20, watched: [watched({ webhook: { enabled: true, seenAt: 0 } })] }, isPending: false };
 
-        render(<WatchedRepositories onSelect={vi.fn()} webhooks />);
+        render(<WatchedRepositories address={null} hosts={hostsWith(true)} onSelect={vi.fn()} />);
 
         expect(screen.queryByText("s3cret")).toBeNull();
         expect(screen.getByText("Remove the webhook")).toBeTruthy();
     });
 
     it("offers no webhook where the host declares none", () => {
-        render(<WatchedRepositories onSelect={vi.fn()} webhooks={false} />);
+        render(<WatchedRepositories address={null} hosts={hostsWith(false)} onSelect={vi.fn()} />);
 
         expect(screen.queryByText("Set up a webhook")).toBeNull();
     });
@@ -179,7 +199,7 @@ describe("WatchedRepositories", () => {
     it("tells the person what is wrong with a repository it could not read", () => {
         state.current = { data: { limit: 20, watched: [watched({ lastStatus: "needs_reconnect" })] }, isPending: false };
 
-        render(<WatchedRepositories onSelect={vi.fn()} webhooks />);
+        render(<WatchedRepositories address={null} hosts={hostsWith(true)} onSelect={vi.fn()} />);
 
         expect(screen.getByText("Sign in to the host again to keep this fresh.")).toBeTruthy();
     });

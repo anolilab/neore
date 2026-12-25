@@ -18,7 +18,7 @@
  * markup, it stays as the tool wrote it while the row's share for small media
  * lasts, and is dropped (and counted) past it.
  *
- * The browser and code tools' media moves to a field of its own (`screenshotUrl`,
+ * The browser, simulator and code tools' media moves to a field of its own (`screenshotUrl`,
  * a result's `url`) that only this module writes, so the transcript loads an image
  * from a URL only when the server put one there, never from a string a tool chose.
  */
@@ -36,6 +36,8 @@ export type StoreToolMedia = (base64: string, mediaType: string) => Promise<{ fi
 /** The tool names whose own output shapes are known here. MCP tools are always named `mcp_<server>__<tool>`. */
 export const BROWSER_TOOL = "browser";
 export const CODE_TOOL = "codeExecution";
+/** The simulator tools of a paired computer (`chat/lib/device-tools.ts` names them); their screenshot has the browser tool's fields. */
+const SIMULATOR_TOOL = /^device_[a-z\d]{1,6}__simulator_/u;
 
 /**
  * When storing fails, blobs stay inline as before while the base64 kept in one step's row stays within this many
@@ -180,7 +182,7 @@ export const offloadToolOutputMedia = async (
         return { kind: "dropped" };
     };
 
-    const move = async (value: unknown, mediaType: string): Promise<Moved> => {
+    const move = async (value: unknown, mediaType: string, budget: number = budgetBytes): Promise<Moved> => {
         if (typeof value !== "string") {
             return { kind: "kept" };
         }
@@ -194,7 +196,7 @@ export const offloadToolOutputMedia = async (
 
         const size = decodedSize(base64);
 
-        if (size <= budgetBytes && value.length <= inline.smallChars) {
+        if (size <= budget && value.length <= inline.smallChars) {
             inline.smallChars -= value.length;
 
             return { kind: "kept" };
@@ -265,11 +267,18 @@ export const offloadToolOutputMedia = async (
 
     const format = output["screenshotFormat"];
 
-    if (toolName === BROWSER_TOOL) {
+    const isSimulator = SIMULATOR_TOOL.test(toolName);
+
+    if (toolName === BROWSER_TOOL || isSimulator) {
         next = without(next, "screenshotUrl");
 
         if (typeof format === "string" && RASTER_FORMAT.test(format)) {
-            const moved = await move(output["screenshot"], rasterMediaType(format));
+            const moved = await move(
+                output["screenshot"],
+                rasterMediaType(format),
+                // A simulator's is small enough to stay, and one comes with every step: kept in the rows they would fill a long chat.
+                isSimulator ? 0 : budgetBytes,
+            );
 
             if (moved.kind !== "kept") {
                 const rest = without(next, "screenshot");

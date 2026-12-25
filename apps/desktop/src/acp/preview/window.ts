@@ -18,10 +18,23 @@ import { allowsNavigation, allowsRequest } from "./request-filter";
 /** An error code that is a navigation the page started elsewhere (ERR_ABORTED), not a failed load. */
 const ABORTED = -3;
 
-export const previewTitle = (host: string): string => `Preview: ${host} (a server the agent started)`;
+export const previewTitle = (host: string, isShared = false): string => `${isShared ? "Shared: " : ""}Preview: ${host} (a server the agent started)`;
+
+export interface PreviewWindowOptions {
+    /** Goes into every request to the page's own origin, out of the page's sight: the word of a page from another computer (`direct/door.ts`). */
+    header?: { name: string; value: string };
+    title?: string;
+}
 
 /** The session may reach its own origin and nothing else, and is given no permission, download or device. */
-const lockDown = (ses: Session, origin: string): void => {
+const lockDown = (ses: Session, origin: string, header: PreviewWindowOptions["header"]): void => {
+    if (header !== undefined) {
+        ses.webRequest.onBeforeSendHeaders((details, callback) => {
+            // Only what the filter below lets through comes here.
+            callback({ requestHeaders: { ...details.requestHeaders, [header.name]: header.value } });
+        });
+    }
+
     ses.webRequest.onBeforeRequest((details, callback) => {
         callback({ cancel: !allowsRequest(origin, details.url, details.resourceType) });
     });
@@ -33,13 +46,13 @@ const lockDown = (ses: Session, origin: string): void => {
     ses.on("will-download", (event) => event.preventDefault());
 };
 
-export const openPreviewWindow = (target: OpenablePreview): PreviewWindowHandle => {
+export const openPreviewWindow = (target: Pick<OpenablePreview, "host" | "origin" | "url">, options: PreviewWindowOptions = {}): PreviewWindowHandle & { setTitle: (title: string) => void } => {
     // No `persist:` prefix: the session lives in memory. A fresh random name per window, so nothing is ever reused.
     const partition = `neore-preview-${randomBytes(12).toString("hex")}`;
     const ses = electronSession.fromPartition(partition);
-    const title = previewTitle(target.host);
+    const { header, title = previewTitle(target.host) } = options;
 
-    lockDown(ses, target.origin);
+    lockDown(ses, target.origin, header);
 
     const win = new BrowserWindow({
         height: 800,
@@ -142,6 +155,16 @@ export const openPreviewWindow = (target: OpenablePreview): PreviewWindowHandle 
         },
         onClosed: (listener) => {
             closed.push(listener);
+        },
+        setShared: (isShared) => {
+            if (!win.isDestroyed()) {
+                win.setTitle(previewTitle(target.host, isShared));
+            }
+        },
+        setTitle: (next) => {
+            if (!win.isDestroyed()) {
+                win.setTitle(next);
+            }
         },
     };
 };

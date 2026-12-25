@@ -1,0 +1,2 @@
+# The accuracy corpus is compared byte for byte with what its generator makes: no line-ending conversion.
+services/document-parser/test/corpus/** -text

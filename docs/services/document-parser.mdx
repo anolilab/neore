@@ -32,6 +32,13 @@ A file inside another file is not read: not a spreadsheet embedded in a
 presentation, a PDF attachment, or a Word document in a ZIP archive. An archive
 gives its list of files and the text of its plain-text entries.
 
+## Large documents (not live yet)
+
+The Worker holds a document in 128 MB, so in practice it reads files of about 8 MB and 600 pages. Reading documents of up to 2 GB
+and 20,000 pages, with progress, cancel and partial results, is being added on Cloudflare Containers: one container per document, read
+in slices of pages, with Tesseract OCR for scans. The parts that exist so far are not connected to the app, so none of this changes what
+you can attach today. This page describes the Worker; it will describe the container once chat and knowledge use it.
+
 ## XML limits
 
 The XML parts of a document (Word styles, OpenDocument, EPUB, OPML, PowerPoint, Office
@@ -147,6 +154,7 @@ when there are none. `message` is fixed wording per `source`, not the parser's o
 | --- | --- |
 | `400` | Empty request body, or an unknown `format` |
 | `413` | File exceeds 25 MB (`maxBytes` carries the limit) |
+| `413` with `reason: "text_too_large"` | A plain text file exceeds 32 MB once it is converted to UTF-8 (`maxBytes` carries the limit) |
 | `415` | Unsupported format |
 | `422` | Could not parse this document (corrupt, or a presentation over the limits on charts, diagrams and notes) |
 | `422` with `reason: "no_text"` | The document reads but holds no text. `scanned: true` when it is a PDF with pages, which is probably a scan |

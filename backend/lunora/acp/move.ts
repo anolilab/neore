@@ -13,17 +13,18 @@
  *
  * The worktree's id is eight hex digits of the thread's id AND the request's id, so a second try never meets the first one's folder.
  */
-import { LunoraError, v } from "lunorash/server";
+import { taintOfSession } from "./lib/session-taint";
+import { v } from "lunorash/server";
 import type { Infer } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { internalMutation } from "../_generated/server";
 import type { MutationCtx } from "../_generated/server";
+import { loadEligibleThread } from "../devices/internal";
 import { createAcpCall } from "../devices/lib/acp-call";
 import { isDeviceInScope, resolveThreadProject } from "../devices/lib/scope";
 import { isDeviceOnline, isMoveCapable } from "../devices/lib/state";
-import { loadEligibleThread } from "../devices/internal";
 import { claimedAtOf, claimOnce } from "../lib/claim-once";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { logger } from "../lib/logger";
@@ -45,8 +46,9 @@ import { parseMoveOutput } from "./lib/move-result";
 import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { hasOpenThreadCall } from "./lib/open-calls";
 import { ownHostThread } from "./lib/host-thread";
+import { judgeCarry, reasonOfCallError } from "./lib/carry-judge";
 import { sessionOfThread } from "./lib/sessions";
-import { HOST_START_OUT_OF_SCOPE, isWebSessionId, offerOf, webSessionId } from "./lib/start";
+import { isWebSessionId, offerOf, webSessionId } from "./lib/start";
 import { hasUndecidedFork } from "./lib/undecided-fork";
 import { liveHostStream } from "./lib/waiting-requests";
 import { vMoveReason } from "./validators";
@@ -90,147 +92,11 @@ const vReadPlan = v.object({
     unnamed: v.number(),
 });
 
-interface Caller {
-    activeOrganization?: { id: string } | null;
-    impersonatedBy?: string | null;
-    userId: string;
-}
-
-type Judged = { device: Device; organizationId: string | undefined; reason?: undefined; session: Session; thread: Doc<"threads"> } | { reason: MoveReason };
-
 /** The worktree's id for this thread and request: eight hex digits, made here and never taken from a client. */
 export const moveWorktreeIdOf = async (threadId: Id<"threads">, requestId: string): Promise<string> => {
     const digest = await sha256Hex(`${threadId}:${requestId}`);
 
     return digest.slice(0, 8);
-};
-
-/**
- * Everything a plan or an apply depends on, read in the one mutation that queues the call (a reason, or the rows). The cheap refusals come first. A
- * computer limited to some projects that this chat is outside of is refused with the same error a restore throws.
- */
-const judgeMove = async (ctx: MutationCtx, caller: Caller, threadId: Id<"threads">): Promise<Judged> => {
-    const { userId } = caller;
-    const { now } = ctx;
-
-    // The owner's own computer is theirs to ask for, not support's.
-    if (caller.impersonatedBy) {
-        throw new LunoraError("FORBIDDEN", "A chat cannot be moved while impersonating");
-    }
-
-    const thread = await ownHostThread(ctx, threadId, userId);
-
-    if (!thread || thread.deletingAt !== undefined) {
-        return { reason: "not_found" };
-    }
-
-    if (isThreadLocked(thread)) {
-        return { reason: "locked" };
-    }
-
-    if (thread.status === "archived") {
-        return { reason: "archived" };
-    }
-
-    if (thread.isTemporary === true) {
-        return { reason: "temporary" };
-    }
-
-    // A worker's chat takes its messages from its lead, and a shared, public or group chat is not one a computer takes (the switch's rules).
-    if ((await isWorkerThread(ctx, threadId)) || !(await loadEligibleThread(ctx, threadId, userId))) {
-        return { reason: "unsupported" };
-    }
-
-    const session = await sessionOfThread(ctx, threadId);
-
-    // An `offline` session (a chat restored from the trash) is not one the computer holds open.
-    if (!session || session.status === "ended" || session.status === "starting" || session.status === "offline") {
-        return { reason: "session_not_open" };
-    }
-
-    if (session.worktreeId !== undefined) {
-        return { reason: "already_in_worktree" };
-    }
-
-    if (activeMove(session, now) !== undefined) {
-        return { reason: "moving" };
-    }
-
-    // A chat started in the computer's own window: the computer does not find its session again by an id the backend signs.
-    if (!isWebSessionId(session.hostSessionId)) {
-        return { reason: "unsupported" };
-    }
-
-    // From the primary: the pairing decides whether the computer is still the caller's and is the desktop app itself.
-    const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: session.deviceId, userId } });
-
-    if (!device?.encryptedSecret || device.revokedAt !== undefined || device.viaDeviceId !== undefined || device.transport !== undefined) {
-        return { reason: "unsupported" };
-    }
-
-    if (!isMoveCapable(device)) {
-        return { reason: "outdated" };
-    }
-
-    if (device.platform === "windows") {
-        return { reason: "unsupported_platform" };
-    }
-
-    if (!isDeviceOnline(device, now)) {
-        return { reason: "offline" };
-    }
-
-    if (offerOf(device, session.agentKey, session.folderId) === undefined) {
-        return { reason: "unsupported" };
-    }
-
-    // A computer limited to some projects is not asked to write in a chat outside them, the rule a send, a switch and a restore follow.
-    if (!isDeviceInScope(device, await resolveThreadProject(ctx, thread, userId, [device], { primary: true }))) {
-        throw new LunoraError("BAD_REQUEST", "That computer is not allowed in this project. Change which projects it may be used in, in its settings.", {
-            data: { code: HOST_START_OUT_OF_SCOPE },
-        });
-    }
-
-    // The agent starts a session on the computer, so the organization that caps the chat must allow that, as for a switch.
-    const organizationId = hostOrganizationOf(thread, caller.activeOrganization?.id);
-
-    if ((await hostOrganizationRefusalCode(ctx, organizationId, userId)) !== null) {
-        return { reason: "organization" };
-    }
-
-    if (session.status === "busy" || (await liveHostStream(ctx, threadId))) {
-        return { reason: "turn_running" };
-    }
-
-    if (await hasOpenThreadCall(ctx, session.deviceId, threadId, ["acp_move"], now)) {
-        return { reason: "moving" };
-    }
-
-    if (await hasOpenThreadCall(ctx, session.deviceId, threadId, ["acp_clone", "acp_commit", "acp_restore"], now)) {
-        return { reason: "work_running" };
-    }
-
-    if ((await hasUndecidedFork(ctx, threadId)) || (await hasForkReservation(ctx, threadId))) {
-        return { reason: "fork_running" };
-    }
-
-    return { device, organizationId, session, thread };
-};
-
-/** What a call the backend could not queue is told as. */
-const reasonOfCallError = (error: "busy" | "context_unsupported" | "ineligible" | "input_too_large" | "offline" | "outdated"): MoveReason => {
-    switch (error) {
-        case "context_unsupported":
-        case "input_too_large": {
-            return "failed";
-        }
-        case "ineligible": {
-            return "unsupported";
-        }
-        default: {
-            return error;
-        }
-    }
 };
 
 /**
@@ -243,7 +109,7 @@ export const planHostMove = authMutation
     .input({ threadId: v.id("threads") })
     .output(v.union(v.object({ callId: v.string() }), v.object({ reason: vMoveReason })))
     .mutation(async ({ args, ctx }) => {
-        const judged = await judgeMove(ctx, ctx.user, args.threadId);
+        const judged = await judgeCarry(ctx, ctx.user, args.threadId, "acp_move");
 
         if (judged.reason !== undefined) {
             ctx.log.event("acp.plan_host_move", { reason: judged.reason, sent: false });
@@ -274,7 +140,7 @@ export const planHostMove = authMutation
 
         // The latest dry run is the one whose list this session can still hold: an earlier one is blanked now, and a failed move's note is read.
         await dropMovePlan(ctx, session);
-        await patchRow(ctx.db, "acpSessions", session, { move: undefined, movePlanCallId: call.callId as Id<"deviceCalls"> });
+        await patchRow(ctx.db, "acpSessions", session, { move: undefined, moveKind: undefined, movePlanCallId: call.callId as Id<"deviceCalls"> });
 
         ctx.log.event("acp.plan_host_move", { sent: true });
 
@@ -388,7 +254,7 @@ export const applyHostMove = authMutation
             return { started: true as const };
         }
 
-        const judged = await judgeMove(ctx, ctx.user, args.threadId);
+        const judged = await judgeCarry(ctx, ctx.user, args.threadId, "acp_move");
 
         if (judged.reason !== undefined) {
             ctx.log.event("acp.apply_host_move", { reason: judged.reason, sent: false });
@@ -429,6 +295,7 @@ export const applyHostMove = authMutation
                 until: now + MOVE_COPY_BOUND_MS,
                 worktreeId,
             },
+            moveKind: undefined,
             movePlanCallId: undefined,
         });
         await claimOnce(ctx, MOVE_CLAIM_SCOPE, key, MOVE_CLAIM_TTL_MS, userId);
@@ -478,6 +345,11 @@ const judgeSwitch = async (ctx: MutationCtx, session: Session, organizationId: s
     // The chat was locked while it waited: its conversation goes to no new session.
     if (isThreadLocked(thread)) {
         return { fail: "locked" };
+    }
+
+    // Made public, shared or a group chat while it waited: nobody else's text goes to a computer, the rule every start is held to.
+    if (!(await loadEligibleThread(ctx, session.threadId, userId))) {
+        return { fail: "unsupported" };
     }
 
     const newest = await sessionOfThread(ctx, session.threadId);
@@ -647,7 +519,7 @@ export const runMoveSwitch = internalMutation
 
 /** The marker's part of `getHostSession`: the move under way or the one that ended without a switch. Reads nothing beyond the row. */
 interface MoveView {
-    move?: { branch?: string; reason?: MoveReason; state: "copying" | "failed" | "switching" };
+    move?: { branch?: string; kind?: "handoff"; reason?: MoveReason; state: "copying" | "failed" | "switching" };
 }
 
 export const moveViewOf = (row: Session, now: number): MoveView => {
@@ -655,6 +527,11 @@ export const moveViewOf = (row: Session, now: number): MoveView => {
 
     if (marker === undefined) {
         return {};
+    }
+
+    // A chat that is going to another computer is held the same way; how that ended is told by its own row (`acp/handoff.ts#getHandoffWork`).
+    if (row.moveKind === "handoff") {
+        return activeMove(row, now) === undefined ? {} : { move: { kind: "handoff", state: marker.state === "copying" ? "copying" : "switching" } };
     }
 
     // A marker past its bound reads as timed out, whether or not the scheduled write has run.
@@ -667,7 +544,7 @@ export const moveViewOf = (row: Session, now: number): MoveView => {
         : { move: { state: marker.state === "copying" ? "copying" : "switching" } };
 };
 
-/** `true` when the action may be tried now, else the closed reason it is shown disabled with (the order `judgeMove` judges in). */
+/** `true` when the action may be tried now, else the closed reason it is shown disabled with (the order `judgeCarry` judges in). */
 const canMoveReasonOf = (row: Session, device: Device, thread: Doc<"threads">, now: number): true | MoveReason => {
     if (activeMove(row, now) !== undefined) {
         return "moving";
@@ -733,7 +610,7 @@ export const getMoveOption = authQuery
         }
 
         const canMove = canMoveReasonOf(row, device, thread, ctx.now);
-        const remoteAllowEnds = canMove === true && (row.taintedBy ?? []).length === 0 && (await carriesConversation(ctx, thread));
+        const remoteAllowEnds = canMove === true && taintOfSession(row).length === 0 && (await carriesConversation(ctx, thread));
 
         ctx.log.event("acp.get_move_option", { canMove: canMove === true ? "yes" : canMove, remoteAllowEnds });
 

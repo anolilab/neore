@@ -52,15 +52,17 @@ import { composerEditorAttributes } from "./editor-attributes";
 import EmojiShortcodePopup from "./emoji-shortcode-popup";
 import type { BannedWordMatch } from "./extensions/banned-word-decoration";
 import BannedWordDecoration from "./extensions/banned-word-decoration";
+import { refreshChipLabels } from "./extensions/block-chip";
 import type { EmojiShortcodeMatch } from "./extensions/emoji-shortcode";
 import EmojiShortcode from "./extensions/emoji-shortcode";
 import type { FileMentionMatch } from "./extensions/file-mention";
 import FileMention from "./extensions/file-mention";
 import GhostCompletion, { getGhostCompletion } from "./extensions/ghost-completion";
+import PromptChip from "./extensions/prompt-chip";
 import PromptHistoryKeys from "./extensions/prompt-history-keys";
 import PromptSearchKey from "./extensions/prompt-search-key";
 import PullRequestChip from "./extensions/pull-request-chip";
-import QuoteChip, { refreshQuoteChipLabels } from "./extensions/quote-chip";
+import QuoteChip from "./extensions/quote-chip";
 import SecretChip, { refreshSecretChipLabels } from "./extensions/secret-chip";
 import type { SlashCommandMatch } from "./extensions/slash-command";
 import SlashCommand from "./extensions/slash-command";
@@ -471,6 +473,11 @@ const ComposerTiptapEditor = ({
                     return { goToReply: t`Go to reply` };
                 },
             }),
+            PromptChip.configure({
+                labels: () => {
+                    return { editAsText: t`Edit as text`, editAsTextOf: (label) => t`Edit as text: ${label}`, remove: (label) => t`Remove ${label}` };
+                },
+            }),
             PullRequestChip,
             // eslint-disable-next-line react-hooks/refs -- tiptap calls these options from editor events, never during render
             SecretChip.configure({
@@ -630,7 +637,7 @@ const ComposerTiptapEditor = ({
         }
     }, [isVimEnabled, editor]);
 
-    // A locale switch changes the labels of the quote and secret chips already drawn; the editor itself is not recreated for it. The
+    // A locale switch changes the labels of the quote, prompt and secret chips already drawn; the editor itself is not recreated for it. The
     // switch re-renders the composer, so the chips are repainted after each render. That is one small query, and a repaint
     // only writes a label that changed.
     useEffect(() => {
@@ -638,7 +645,7 @@ const ComposerTiptapEditor = ({
             return;
         }
 
-        refreshQuoteChipLabels(editor.view.dom);
+        refreshChipLabels(editor.view.dom);
         refreshSecretChipLabels(editor.view.dom);
     });
 

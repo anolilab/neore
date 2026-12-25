@@ -4,6 +4,7 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { ImageGallery, ImageGalleryEmpty, ImageGalleryGrid } from "@neore/ui/components/image-gallery";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
@@ -257,9 +258,9 @@ const ReferencePickerDialog: FC<ReferencePickerDialogProps> = ({ initialSelectio
                     <Button onClick={() => onOpenChange(false)} type="button" variant="ghost">
                         {t`Cancel`}
                     </Button>
-                    <Button disabled={selection.length === 0} onClick={handleConfirm} type="button">
+                    <DialogAction disabled={selection.length === 0} onClick={handleConfirm} type="button">
                         {selection.length === 0 ? t`Use selected` : t`Use ${plural(selection.length, { one: "# reference", other: "# references" })}`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

@@ -6,7 +6,7 @@ import { lunoraTest } from "@lunora/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { APPROVED_IN_THE_CHAT } from "../chat/lib/approved-in-the-chat";
-import { withholdAgentProposals, withholdPrivateToolResults } from "../chat/lib/private-tool-results";
+import { withholdOwnerOnlyParts, withholdPrivateToolResults } from "../chat/lib/private-tool-results";
 import { applyToolPermissions, isAlwaysAllowRefused, resolveToolPermission, toolPermissionKey } from "../chat/lib/tool-permissions";
 import { ToolName } from "../chat/tools";
 import schema from "../schema";
@@ -394,7 +394,7 @@ describe("a proposed agent's text", () => {
         const call = { input: proposal(threadId), toolCallId: "c", toolName: NAME, type: "tool-call" };
 
         const [row] = await harness.run(
-            async (ctx: any) => await withholdAgentProposals(ctx, readerId, [{ message: { content: [call], role: "assistant" }, threadId }]),
+            async (ctx: any) => await withholdOwnerOnlyParts(ctx, readerId, [{ message: { content: [call], role: "assistant" }, threadId }]),
         );
 
         return (row!.message.content[0] as { input: { instructions: string } }).input.instructions;

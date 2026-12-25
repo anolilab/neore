@@ -164,7 +164,8 @@ describe("the mode a run reads", () => {
         await setPolicy({ maxThreadMode: "supervised" });
 
         expect(await runRead(await makeThread({ permissionMode: "full" }))).toStrictEqual({ ceiling: "supervised", mode: "supervised" });
-        expect(await runRead(await makeThread({ runner: "host" }))).toStrictEqual({ ceiling: null, mode: null });
+        // A run on a host thread has no stored mode, but it is held at the ceiling like a chat with none.
+        expect(await runRead(await makeThread({ runner: "host" }))).toStrictEqual({ ceiling: "supervised", mode: "supervised" });
     });
 
     it("reports no ceiling where there is none", async () => {
@@ -209,10 +210,16 @@ describe("the mode a run reads", () => {
         expect(await runMode(await makeThread({ permissionMode: "full" }))).toBe("full");
     });
 
-    it("gives a host thread no mode, ceiling or not", async () => {
+    it("holds a run on a host thread at the ceiling, and gives it no mode where there is none", async () => {
+        const threadId = await makeThread({ runner: "host" });
+
+        expect(await runMode(threadId)).toBeNull();
+
         await setPolicy({ maxThreadMode: "supervised" });
 
-        expect(await runMode(await makeThread({ runner: "host" }))).toBeNull();
+        expect(await runMode(threadId)).toBe("supervised");
+        // What the composer and the app proxy read keeps a host thread's mode empty.
+        expect(await as(OWNER).query(getEffectivePermissionMode as never, { threadId } as never)).toBeNull();
     });
 
     it("is the mode the composer shows and the MCP app proxy reads", async () => {

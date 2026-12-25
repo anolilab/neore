@@ -80,6 +80,24 @@ export const backendOrigin = (raw: string | undefined = process.env.NEORE_BACKEN
 export const gatewayOrigin = (raw: string | undefined = process.env.NEORE_GATEWAY_URL ?? DEFAULT_GATEWAY_URL): string | undefined =>
     raw === undefined || raw === "" ? undefined : secureOrigin("NEORE_GATEWAY_URL", raw).origin;
 
+const DOMAIN = /^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z]{2,}$/u;
+
+/**
+ * The domain of the relay that shows a dev server on the person's other devices (`NEORE_PREVIEW_DOMAIN`), the only one this computer ever connects a share
+ * to: an answer of the backend names a share, never a host. `undefined` in a build without it, and sharing is not offered then.
+ */
+export const previewDomain = (raw: string | undefined = process.env.NEORE_PREVIEW_DOMAIN): string | undefined => {
+    if (raw === undefined || raw === "") {
+        return undefined;
+    }
+
+    if (!DOMAIN.test(raw)) {
+        throw new Error("NEORE_PREVIEW_DOMAIN must be a domain, such as example.net");
+    }
+
+    return raw;
+};
+
 /** The URL pattern a remote capability would match: every path on the origin. */
 export const remotePattern = (origin: URL): string => `${origin.origin}/*`;
 

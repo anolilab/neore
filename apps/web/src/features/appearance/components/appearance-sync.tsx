@@ -16,13 +16,16 @@ import { DEFAULT_ACCENT, isAccentId } from "../lib/accent-presets";
 import { applyChatTextSize } from "../lib/chat-text-size";
 import { CODE_HIGHLIGHT_THEMES, isCodeHighlightThemeId, isMermaidThemeId } from "../lib/code-themes";
 import {
+    DARK_STYLE_ATTRIBUTE,
     DEFAULT_CONTRAST,
+    DEFAULT_DARK_STYLE,
     DEFAULT_DENSITY,
     DEFAULT_MAIN_FONT,
     DENSITY_ATTRIBUTE,
     effectiveContrast,
     FONT_ATTRIBUTE,
     isContrastId,
+    isDarkStyleId,
     isDensityId,
     isMainFontId,
     PREFERS_MORE_CONTRAST_QUERY,
@@ -38,6 +41,9 @@ import {
     SYSTEM_ACCENT,
     withoutSyncedChoices,
 } from "../lib/native-appearance";
+
+/** `theme-color` as the root route sets it (`routes/__root.tsx`). */
+const SHELL_COLOR = "#0e0f11";
 
 /** Paints the OS accent tokens and caches them for the next boot; `null` (the OS has none) falls back to the default preset. */
 const paintSystemAccent = (tokens: SystemAccentTokens | null): void => {
@@ -79,8 +85,8 @@ const followSystemAccentChunk = (): (() => void) => {
 /**
  * Applies the Appearance settings app-wide; renders nothing.
  *
- * - The accent, density and font go on `<html>` as `data-accent`,
- *   `data-density` and `data-font` (the boot script already did so before first
+ * - The accent, dark style, density and font go on `<html>` as `data-accent`,
+ *   `data-dark-style`, `data-density` and `data-font` (the boot script already did so before first
  *   paint; this keeps them in step with later changes).
  * - In the desktop shell, an untouched accent and font become the OS accent
  *   (followed live) and the system face (`native-appearance.ts`).
@@ -99,9 +105,8 @@ const followSystemAccentChunk = (): (() => void) => {
 const AppearanceSync = () => {
     "use no memo";
 
-    const { accentColor, capLongCodeBlocks, codeHighlightTheme, codeLineNumbers, contrast, density, explicit, mainFont, mermaidTheme } = useUIStateStore(
-        (state) => state.appearance,
-    );
+    const { accentColor, capLongCodeBlocks, codeHighlightTheme, codeLineNumbers, contrast, darkStyle, density, explicit, mainFont, mermaidTheme } =
+        useUIStateStore((state) => state.appearance);
     const accentExplicit = isExplicit(explicit?.accentColor);
     const fontExplicit = isExplicit(explicit?.mainFont);
     const setAppearance = useUIStateStore((state) => state.setAppearance);
@@ -137,6 +142,12 @@ const AppearanceSync = () => {
 
         return () => systemPreference.removeEventListener("change", apply);
     }, [contrast]);
+
+    useEffect(() => {
+        applyRootAttribute(DARK_STYLE_ATTRIBUTE, isDarkStyleId(darkStyle) ? darkStyle : DEFAULT_DARK_STYLE, DEFAULT_DARK_STYLE);
+        // The colour of the browser's own bar around an installed app or on a phone: the root route's, or black.
+        document.querySelector('meta[name="theme-color"]')?.setAttribute("content", darkStyle === "black" ? "#000000" : SHELL_COLOR);
+    }, [darkStyle]);
 
     useEffect(() => {
         applyRootAttribute(DENSITY_ATTRIBUTE, isDensityId(density) ? density : DEFAULT_DENSITY, DEFAULT_DENSITY);

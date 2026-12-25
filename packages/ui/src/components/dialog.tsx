@@ -4,7 +4,9 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@ui/components/button";
 import { ScrollArea } from "@ui/components/scroll-area";
+import { useComposedRefs } from "@ui/lib/compose-refs";
 import cn from "@ui/utils/cn";
+import dialogInitialFocus from "@ui/utils/dialog-initial-focus";
 import { XIcon } from "lucide-react";
 import * as React from "react";
 
@@ -62,8 +64,10 @@ export interface DialogPopupProps extends DialogPrimitive.Popup.Props {
     showCloseButton?: boolean;
 }
 
-const DialogPopup = ({ bottomStickOnMobile = true, children, className, showCloseButton = true, ...props }: DialogPopupProps) => {
+const DialogPopup = ({ bottomStickOnMobile = true, children, className, initialFocus, ref, showCloseButton = true, ...props }: DialogPopupProps) => {
     const { t } = useLingui();
+    const popupRef = React.useRef<HTMLDivElement>(null);
+    const composedRef = useComposedRefs(popupRef, ref);
 
     return (
         <DialogPortal>
@@ -77,6 +81,8 @@ const DialogPopup = ({ bottomStickOnMobile = true, children, className, showClos
                         className,
                     )}
                     data-slot="dialog-popup"
+                    initialFocus={initialFocus ?? ((openType) => dialogInitialFocus(popupRef.current, openType))}
+                    ref={composedRef}
                     {...props}
                 >
                     {children}

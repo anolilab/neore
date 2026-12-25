@@ -105,19 +105,12 @@ export const RunInProgress: Story = {
         msw: {
             handlers: {
                 gateway: gatewayModelsHandler(),
-                lunora: lunoraHandlers(
-                    ...userFixtures(),
-                    ...shellFixtures(),
-                    ...chatFixtures(),
-                    ...workflowEditorFixtures({ executions: RUNNING_EXECUTIONS }),
-                    lunoraPending(api.workflow.executor.executeWorkflow),
-                ),
+                lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures(), ...workflowEditorFixtures({ executions: RUNNING_EXECUTIONS })),
             },
         },
     },
     play: async ({ canvas }) => {
-        await userEvent.click(await canvas.findByRole("button", { name: "Show run history" }, PAGE_WAIT));
-        await userEvent.click(await canvas.findByRole("button", { name: "Run" }, PAGE_WAIT));
+        // The run was started before the page was opened, and is picked up from there.
         await expect(await canvas.findByRole("button", { name: "Stop" }, PAGE_WAIT)).toBeVisible();
     },
 };

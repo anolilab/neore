@@ -79,6 +79,8 @@ catalogs:
     better-auth: 1.7.31
     jose: 6.3.1
   build:
+    # The base class of a container-backed Durable Object (`services/document-jobs`). Exact, as Alchemy 2.0.0-beta.81 is.
+    "@cloudflare/containers": 0.3.7
     # Moves WITH wrangler: each vite-plugin release peer-requires the wrangler
     # of its day (1.62.3 wants ^4.145.0) and `vite dev` refuses to start on a
     # mismatch. Wrangler >= 4.129.1 logs "Error inside ProxyWorker" (miniflare's
@@ -157,6 +159,8 @@ catalogs:
   cli:
     "@visulima/vis": 6.8.0
     commitizen: ^6.1.0
+    # Terminal cell width of East Asian text for `neore code` (no dependencies of its own).
+    get-east-asian-width: 1.7.0
     jiti: 2.7.0
     plop: 4.0.5
   codemirror:
@@ -266,6 +270,7 @@ catalogs:
     eslint-plugin-no-secrets: 2.3.3
     eslint-plugin-regexp: 3.3.3
     eslint-plugin-sonarjs: 4.2.2
+    oxc-parser: 0.157.0
     oxfmt: 0.84.0
     oxlint: 1.99.0
     oxlint-tsgolint: 7.1.2000
@@ -279,6 +284,7 @@ catalogs:
     "@lunora/client": 1.0.0-alpha.348
     "@lunora/cli": 1.0.0-alpha.568
     "@lunora/d1": 1.0.0-alpha.253
+    "@lunora/errors": 1.0.0-alpha.120
     "@lunora/mail": 1.0.0-alpha.148
     "@lunora/notify": 1.0.0-alpha.128
     "@lunora/payment": 1.0.0-alpha.292
@@ -468,6 +474,7 @@ catalogs:
     "@types/papaparse": 5.5.3
     "@types/react": 19.3.4
     "@types/react-dom": 19.3.0
+    "@types/ws": 8.18.2
   ui:
     "@base-ui/react": 1.10.0
     "@radix-ui/react-use-controllable-state": 1.3.4
@@ -503,6 +510,7 @@ catalogs:
     jsonrepair: 3.15.0
     jspdf: 4.2.1
     jszip: ^3.10.2
+    libheif-js: 1.23.7
     media-chrome: 4.19.5
     mediabunny: 1.66.8
     my-ua-parser: ^2.0.4
@@ -516,6 +524,7 @@ catalogs:
     sort-package-json: 4.2.1
     tokenlens: ^1.3.1
     zod: 4.6.7
+    ws: 8.23.4
 cleanupUnusedCatalogs: true
 
 minimumReleaseAge: 1440

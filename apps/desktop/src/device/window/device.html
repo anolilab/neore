@@ -149,6 +149,23 @@
                 <p id="sudo-unavailable" class="muted" hidden></p>
                 <p id="sudo-error" class="error" hidden></p>
 
+                <h2 id="simulators-heading">Simulators and emulators</h2>
+                <p id="simulators-help" class="muted">
+                    See the iOS simulators and Android emulators of this computer in a window, use them there, and start and stop them. Needs Xcode or the Android SDK.
+                </p>
+                <button type="button" id="open-simulators" aria-describedby="simulators-help">Open simulators…</button>
+                <p id="simulators-error" class="error" role="alert"></p>
+                <p id="simulator-agents-help" class="muted">
+                    Off by default. When on, an agent in a chat of yours can look at a running simulator or emulator, tap and type in it, start an app, and install a build from a folder you shared.
+                    Every action is shown to you first, in words, and runs only if you allow it. An app in an iOS simulator runs as a program on this Mac. What the agent sees goes to the model of
+                    that chat. For Android, a helper of the SDK (the adb server) runs while Neore does: a command you let use the network could reach a phone that is plugged in through it.
+                </p>
+                <label class="check touch">
+                    <input type="checkbox" id="simulator-agents" aria-describedby="simulator-agents-help" disabled />
+                    Let agents use the simulators, asking me each time
+                </label>
+                <p id="simulator-agents-error" class="error" hidden></p>
+
                 <h2 id="browser-heading">Browser panel</h2>
                 <p id="browser-help" class="muted">
                     Off by default. When on, web links you click open in a browser beside your chats, and View → Browser Panel shows or hides it. It keeps its own cookies on this
@@ -169,6 +186,18 @@
                         Let agents use the browser panel, asking me each time
                     </label>
                     <p id="browser-agents-error" class="error" hidden></p>
+                    <h3 id="browser-recordings-heading">Recordings</h3>
+                    <p id="browser-recordings-help" class="muted">
+                        Off by default. When on, the page is kept as a picture after each thing an agent does, so you can watch it later. Password fields are painted over, fields for codes and cards where the
+                        site marks them as such, and every field once you have worked in the page yourself. Everything else on the page is kept as it is shown: messages, account details, and what you
+                        typed if a later page shows it again. Recordings stay on this computer: the newest 50, for up to 30 days, and none once it is removed from your account.
+                    </p>
+                    <label class="check touch">
+                        <input type="checkbox" id="browser-record" aria-describedby="browser-recordings-help" />
+                        Record what agents do in the browser panel
+                    </label>
+                    <p id="browser-recordings-status" class="muted" role="status" aria-live="polite"></p>
+                    <ul id="browser-recordings" aria-labelledby="browser-recordings-heading"></ul>
                     <h3 id="browser-profiles-heading">Browser profiles</h3>
                     <p class="muted">Each keeps its own logins. Yours is used by the tabs you open; each agent has one of its own and cannot use yours.</p>
                     <ul id="browser-profiles" aria-labelledby="browser-profiles-heading"></ul>
@@ -249,6 +278,20 @@
                     Let my other devices sign in coding agents on this computer
                 </label>
                 <p id="sign-in-remote-error" class="error" hidden></p>
+
+                <div id="preview-direct-section" hidden>
+                    <h2 id="preview-direct-heading">Shared previews</h2>
+                    <p id="preview-direct-help" class="muted">
+                        When you share a server with your other devices, another computer of yours that is on the same network, or on the same Tailscale or NetBird network, can open the page
+                        straight from this one. While you share, this computer then listens on its private addresses, and answers only a computer that has the key of that share. Everything else goes
+                        through Neore's relay, and so does all of it when this is off.
+                    </p>
+                    <label class="check touch">
+                        <input type="checkbox" id="preview-direct" aria-describedby="preview-direct-help" />
+                        Connect directly to my other computers when they are reachable
+                    </label>
+                    <p id="preview-direct-error" class="error" role="alert"></p>
+                </div>
 
                 <h2 id="hosts-heading">Servers over SSH</h2>
                 <p class="muted">

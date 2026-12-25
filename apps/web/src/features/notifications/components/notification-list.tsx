@@ -5,12 +5,14 @@ import cn from "@neore/ui/utils/cn";
 import { Link } from "@tanstack/react-router";
 import {
     AlertCircle,
+    ArchiveX,
     Bell,
     Bot,
     CheckCircle2,
     FileDown,
     FlaskConical,
     GitPullRequest,
+    Hand,
     HelpCircle,
     Hourglass,
     Import,
@@ -28,7 +30,7 @@ import type { ComponentType, FC, ReactNode } from "react";
 
 import { linkOptions } from "../lib/link-target";
 import type { NotificationType } from "../lib/notification-labels";
-import useNotificationHeadline from "../lib/notification-labels";
+import useNotificationHeadline, { useNotificationSubject } from "../lib/notification-labels";
 import { formatRelativeTime } from "../lib/relative-time";
 
 export interface NotificationItem {
@@ -43,7 +45,9 @@ export interface NotificationItem {
 }
 
 const TYPE_ICONS: Record<NotificationType, ComponentType<{ className?: string }>> = {
+    archived_chats: ArchiveX,
     ask_user: HelpCircle,
+    input_needed: Hand,
     chat_import: Import,
     coding_agent: Bot,
     connector_sign_in: Plug,
@@ -82,6 +86,7 @@ interface NotificationListProps {
 const NotificationList: FC<NotificationListProps> = ({ emptyLabel, items, onOpen }) => {
     const { i18n, t } = useLingui();
     const headline = useNotificationHeadline();
+    const subject = useNotificationSubject();
 
     if (items.length === 0) {
         return (
@@ -114,7 +119,7 @@ const NotificationList: FC<NotificationListProps> = ({ emptyLabel, items, onOpen
                         </span>
                         <span className="min-w-0 flex-1">
                             <span className={cn("block text-sm", item.read ? "text-muted-foreground" : "text-foreground font-medium")}>{headline(item)}</span>
-                            <span className="text-muted-foreground block truncate text-xs">{item.title}</span>
+                            <span className="text-muted-foreground block truncate text-xs">{subject(item)}</span>
                             {item.body && <span className="text-muted-foreground mt-0.5 line-clamp-3 block text-xs whitespace-pre-line">{item.body}</span>}
                             <span className="text-muted-foreground mt-0.5 block text-[11px]">
                                 <time dateTime={new Date(item.createdAt).toISOString()}>{time}</time>

@@ -59,7 +59,11 @@ describe("the thread mode ceiling holds every run and every self-approving codin
         // A chat whose agent never opened is reopened by a send, which asks first.
         expect(textOf("acp/send.ts")).toContain("hostOrganizationRefusalCode(");
         expect(textOf("sub-agents/functions.ts")).toContain("hostOrganizationRefusal(");
-        expect(textOf("source-control/guide-host.ts")).toContain("hostOrganizationRefusal(");
+        // Both starts from Develop, a guide and the work on an issue, ask in the one check they share.
+        expect(textOf("source-control/host-turn.ts")).toContain("hostOrganizationRefusal(");
+        expect(filesCalling("startHostTurn(")).toStrictEqual(["source-control/guide-host.ts", "source-control/issue-work.ts"]);
+        expect(textOf("source-control/guide-host.ts")).toContain("checkHostTarget(");
+        expect(textOf("source-control/issue-work.ts")).toContain("checkHostTarget(");
     });
 
     it("refuses under a supervised ceiling in the one place that decides it", () => {

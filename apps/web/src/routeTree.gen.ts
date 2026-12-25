@@ -59,12 +59,15 @@ import { Route as chatChatThreadIdRouteImport } from './routes/(chat)/chat/$thre
 import { Route as chatWorkflowIndexRouteImport } from './routes/(chat)/workflow/index'
 import { Route as chatWorkflowWorkflowIdRouteImport } from './routes/(chat)/workflow/$workflowId'
 import { Route as chatWorkflowGalleryRouteImport } from './routes/(chat)/workflow/gallery'
+import { Route as publicChatgptAlternativeIndexRouteImport } from './routes/(public)/chatgpt-alternative/index'
 import { Route as publicCodingAgentsIndexRouteImport } from './routes/(public)/coding-agents/index'
+import { Route as publicCompareIndexRouteImport } from './routes/(public)/compare/index'
 import { Route as publicGatewayIndexRouteImport } from './routes/(public)/gateway/index'
 import { Route as publicInviteInviteTokenRouteImport } from './routes/(public)/invite/$inviteToken'
 import { Route as publicModelsIndexRouteImport } from './routes/(public)/models/index'
 import { Route as publicModelsModelSlugRouteImport } from './routes/(public)/models/$modelSlug'
 import { Route as publicPTokenRouteImport } from './routes/(public)/p/$token'
+import { Route as publicPricingIndexRouteImport } from './routes/(public)/pricing/index'
 import { Route as publicSnapshotTokenRouteImport } from './routes/(public)/snapshot/$token'
 import { Route as publicThreadTokenRouteImport } from './routes/(public)/thread/$token'
 import { Route as publicTutorialsIndexRouteImport } from './routes/(public)/tutorials/index'
@@ -84,6 +87,7 @@ import { Route as chatWorkflowSharedTokenRouteImport } from './routes/(chat)/wor
 import { Route as ShortcutPagesInviteTokenRouteImport } from './routes/_shortcut/pages/invite.$token'
 import { Route as AuthAcceptInvitationInvitationIdIndexRouteImport } from './routes/auth/accept-invitation/$invitationId/index'
 import { Route as DashboardSettingsConnectorsCallbackRouteImport } from './routes/dashboard/settings/connectors/callback'
+import { Route as chatWorkflowWorkflowIdRunsRunIdRouteImport } from './routes/(chat)/workflow/$workflowId_.runs.$runId'
 
 const chatRouteRoute = chatRouteRouteImport.update({
   id: '/(chat)',
@@ -333,9 +337,20 @@ const chatWorkflowGalleryRoute = chatWorkflowGalleryRouteImport.update({
   path: '/gallery',
   getParentRoute: () => chatWorkflowRouteRoute,
 } as any)
+const publicChatgptAlternativeIndexRoute =
+  publicChatgptAlternativeIndexRouteImport.update({
+    id: '/(public)/chatgpt-alternative/',
+    path: '/chatgpt-alternative/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const publicCodingAgentsIndexRoute = publicCodingAgentsIndexRouteImport.update({
   id: '/(public)/coding-agents/',
   path: '/coding-agents/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const publicCompareIndexRoute = publicCompareIndexRouteImport.update({
+  id: '/(public)/compare/',
+  path: '/compare/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const publicGatewayIndexRoute = publicGatewayIndexRouteImport.update({
@@ -361,6 +376,11 @@ const publicModelsModelSlugRoute = publicModelsModelSlugRouteImport.update({
 const publicPTokenRoute = publicPTokenRouteImport.update({
   id: '/(public)/p/$token',
   path: '/p/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const publicPricingIndexRoute = publicPricingIndexRouteImport.update({
+  id: '/(public)/pricing/',
+  path: '/pricing/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const publicSnapshotTokenRoute = publicSnapshotTokenRouteImport.update({
@@ -462,6 +482,12 @@ const DashboardSettingsConnectorsCallbackRoute =
     path: '/settings/connectors/callback',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
+const chatWorkflowWorkflowIdRunsRunIdRoute =
+  chatWorkflowWorkflowIdRunsRunIdRouteImport.update({
+    id: '/$workflowId_/runs/$runId',
+    path: '/$workflowId/runs/$runId',
+    getParentRoute: () => chatWorkflowRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof publicIndexRoute
@@ -523,9 +549,12 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/$': typeof DashboardSettingsSplatRoute
   '/chat/': typeof chatChatIndexRoute
   '/workflow/': typeof chatWorkflowIndexRoute
+  '/chatgpt-alternative/': typeof publicChatgptAlternativeIndexRoute
   '/coding-agents/': typeof publicCodingAgentsIndexRoute
+  '/compare/': typeof publicCompareIndexRoute
   '/gateway/': typeof publicGatewayIndexRoute
   '/models/': typeof publicModelsIndexRoute
+  '/pricing/': typeof publicPricingIndexRoute
   '/tutorials/': typeof publicTutorialsIndexRoute
   '/use-cases/': typeof publicUseCasesIndexRoute
   '/code/': typeof ShortcutCodeIndexRoute
@@ -537,6 +566,7 @@ export interface FileRoutesByFullPath {
   '/pages/invite/$token': typeof ShortcutPagesInviteTokenRoute
   '/dashboard/settings/connectors/callback': typeof DashboardSettingsConnectorsCallbackRoute
   '/auth/accept-invitation/$invitationId/': typeof AuthAcceptInvitationInvitationIdIndexRoute
+  '/workflow/$workflowId/runs/$runId': typeof chatWorkflowWorkflowIdRunsRunIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof publicIndexRoute
@@ -592,9 +622,12 @@ export interface FileRoutesByTo {
   '/dashboard/settings/$': typeof DashboardSettingsSplatRoute
   '/chat': typeof chatChatIndexRoute
   '/workflow': typeof chatWorkflowIndexRoute
+  '/chatgpt-alternative': typeof publicChatgptAlternativeIndexRoute
   '/coding-agents': typeof publicCodingAgentsIndexRoute
+  '/compare': typeof publicCompareIndexRoute
   '/gateway': typeof publicGatewayIndexRoute
   '/models': typeof publicModelsIndexRoute
+  '/pricing': typeof publicPricingIndexRoute
   '/tutorials': typeof publicTutorialsIndexRoute
   '/use-cases': typeof publicUseCasesIndexRoute
   '/code': typeof ShortcutCodeIndexRoute
@@ -606,6 +639,7 @@ export interface FileRoutesByTo {
   '/pages/invite/$token': typeof ShortcutPagesInviteTokenRoute
   '/dashboard/settings/connectors/callback': typeof DashboardSettingsConnectorsCallbackRoute
   '/auth/accept-invitation/$invitationId': typeof AuthAcceptInvitationInvitationIdIndexRoute
+  '/workflow/$workflowId/runs/$runId': typeof chatWorkflowWorkflowIdRunsRunIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -670,9 +704,12 @@ export interface FileRoutesById {
   '/dashboard/settings/$': typeof DashboardSettingsSplatRoute
   '/(chat)/chat/': typeof chatChatIndexRoute
   '/(chat)/workflow/': typeof chatWorkflowIndexRoute
+  '/(public)/chatgpt-alternative/': typeof publicChatgptAlternativeIndexRoute
   '/(public)/coding-agents/': typeof publicCodingAgentsIndexRoute
+  '/(public)/compare/': typeof publicCompareIndexRoute
   '/(public)/gateway/': typeof publicGatewayIndexRoute
   '/(public)/models/': typeof publicModelsIndexRoute
+  '/(public)/pricing/': typeof publicPricingIndexRoute
   '/(public)/tutorials/': typeof publicTutorialsIndexRoute
   '/(public)/use-cases/': typeof publicUseCasesIndexRoute
   '/_shortcut/code/': typeof ShortcutCodeIndexRoute
@@ -684,6 +721,7 @@ export interface FileRoutesById {
   '/_shortcut/pages/invite/$token': typeof ShortcutPagesInviteTokenRoute
   '/dashboard/settings/connectors/callback': typeof DashboardSettingsConnectorsCallbackRoute
   '/auth/accept-invitation/$invitationId/': typeof AuthAcceptInvitationInvitationIdIndexRoute
+  '/(chat)/workflow/$workflowId_/runs/$runId': typeof chatWorkflowWorkflowIdRunsRunIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -747,9 +785,12 @@ export interface FileRouteTypes {
     | '/dashboard/settings/$'
     | '/chat/'
     | '/workflow/'
+    | '/chatgpt-alternative/'
     | '/coding-agents/'
+    | '/compare/'
     | '/gateway/'
     | '/models/'
+    | '/pricing/'
     | '/tutorials/'
     | '/use-cases/'
     | '/code/'
@@ -761,6 +802,7 @@ export interface FileRouteTypes {
     | '/pages/invite/$token'
     | '/dashboard/settings/connectors/callback'
     | '/auth/accept-invitation/$invitationId/'
+    | '/workflow/$workflowId/runs/$runId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -816,9 +858,12 @@ export interface FileRouteTypes {
     | '/dashboard/settings/$'
     | '/chat'
     | '/workflow'
+    | '/chatgpt-alternative'
     | '/coding-agents'
+    | '/compare'
     | '/gateway'
     | '/models'
+    | '/pricing'
     | '/tutorials'
     | '/use-cases'
     | '/code'
@@ -830,6 +875,7 @@ export interface FileRouteTypes {
     | '/pages/invite/$token'
     | '/dashboard/settings/connectors/callback'
     | '/auth/accept-invitation/$invitationId'
+    | '/workflow/$workflowId/runs/$runId'
   id:
     | '__root__'
     | '/(chat)'
@@ -893,9 +939,12 @@ export interface FileRouteTypes {
     | '/dashboard/settings/$'
     | '/(chat)/chat/'
     | '/(chat)/workflow/'
+    | '/(public)/chatgpt-alternative/'
     | '/(public)/coding-agents/'
+    | '/(public)/compare/'
     | '/(public)/gateway/'
     | '/(public)/models/'
+    | '/(public)/pricing/'
     | '/(public)/tutorials/'
     | '/(public)/use-cases/'
     | '/_shortcut/code/'
@@ -907,6 +956,7 @@ export interface FileRouteTypes {
     | '/_shortcut/pages/invite/$token'
     | '/dashboard/settings/connectors/callback'
     | '/auth/accept-invitation/$invitationId/'
+    | '/(chat)/workflow/$workflowId_/runs/$runId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -934,9 +984,12 @@ export interface RootRouteChildren {
   publicThreadTokenRoute: typeof publicThreadTokenRoute
   publicUseCasesUseCaseSlugRoute: typeof publicUseCasesUseCaseSlugRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  publicChatgptAlternativeIndexRoute: typeof publicChatgptAlternativeIndexRoute
   publicCodingAgentsIndexRoute: typeof publicCodingAgentsIndexRoute
+  publicCompareIndexRoute: typeof publicCompareIndexRoute
   publicGatewayIndexRoute: typeof publicGatewayIndexRoute
   publicModelsIndexRoute: typeof publicModelsIndexRoute
+  publicPricingIndexRoute: typeof publicPricingIndexRoute
   publicTutorialsIndexRoute: typeof publicTutorialsIndexRoute
   publicUseCasesIndexRoute: typeof publicUseCasesIndexRoute
 }
@@ -1293,11 +1346,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof chatWorkflowGalleryRouteImport
       parentRoute: typeof chatWorkflowRouteRoute
     }
+    '/(public)/chatgpt-alternative/': {
+      id: '/(public)/chatgpt-alternative/'
+      path: '/chatgpt-alternative'
+      fullPath: '/chatgpt-alternative/'
+      preLoaderRoute: typeof publicChatgptAlternativeIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/(public)/coding-agents/': {
       id: '/(public)/coding-agents/'
       path: '/coding-agents'
       fullPath: '/coding-agents/'
       preLoaderRoute: typeof publicCodingAgentsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(public)/compare/': {
+      id: '/(public)/compare/'
+      path: '/compare'
+      fullPath: '/compare/'
+      preLoaderRoute: typeof publicCompareIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(public)/gateway/': {
@@ -1333,6 +1400,13 @@ declare module '@tanstack/react-router' {
       path: '/p/$token'
       fullPath: '/p/$token'
       preLoaderRoute: typeof publicPTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(public)/pricing/': {
+      id: '/(public)/pricing/'
+      path: '/pricing'
+      fullPath: '/pricing/'
+      preLoaderRoute: typeof publicPricingIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(public)/snapshot/$token': {
@@ -1468,6 +1542,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsConnectorsCallbackRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/(chat)/workflow/$workflowId_/runs/$runId': {
+      id: '/(chat)/workflow/$workflowId_/runs/$runId'
+      path: '/$workflowId/runs/$runId'
+      fullPath: '/workflow/$workflowId/runs/$runId'
+      preLoaderRoute: typeof chatWorkflowWorkflowIdRunsRunIdRouteImport
+      parentRoute: typeof chatWorkflowRouteRoute
+    }
   }
 }
 
@@ -1476,6 +1557,7 @@ interface chatWorkflowRouteRouteChildren {
   chatWorkflowGalleryRoute: typeof chatWorkflowGalleryRoute
   chatWorkflowIndexRoute: typeof chatWorkflowIndexRoute
   chatWorkflowSharedTokenRoute: typeof chatWorkflowSharedTokenRoute
+  chatWorkflowWorkflowIdRunsRunIdRoute: typeof chatWorkflowWorkflowIdRunsRunIdRoute
 }
 
 const chatWorkflowRouteRouteChildren: chatWorkflowRouteRouteChildren = {
@@ -1483,6 +1565,7 @@ const chatWorkflowRouteRouteChildren: chatWorkflowRouteRouteChildren = {
   chatWorkflowGalleryRoute: chatWorkflowGalleryRoute,
   chatWorkflowIndexRoute: chatWorkflowIndexRoute,
   chatWorkflowSharedTokenRoute: chatWorkflowSharedTokenRoute,
+  chatWorkflowWorkflowIdRunsRunIdRoute: chatWorkflowWorkflowIdRunsRunIdRoute,
 }
 
 const chatWorkflowRouteRouteWithChildren =
@@ -1679,9 +1762,12 @@ const rootRouteChildren: RootRouteChildren = {
   publicThreadTokenRoute: publicThreadTokenRoute,
   publicUseCasesUseCaseSlugRoute: publicUseCasesUseCaseSlugRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  publicChatgptAlternativeIndexRoute: publicChatgptAlternativeIndexRoute,
   publicCodingAgentsIndexRoute: publicCodingAgentsIndexRoute,
+  publicCompareIndexRoute: publicCompareIndexRoute,
   publicGatewayIndexRoute: publicGatewayIndexRoute,
   publicModelsIndexRoute: publicModelsIndexRoute,
+  publicPricingIndexRoute: publicPricingIndexRoute,
   publicTutorialsIndexRoute: publicTutorialsIndexRoute,
   publicUseCasesIndexRoute: publicUseCasesIndexRoute,
 }

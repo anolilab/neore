@@ -59,6 +59,7 @@ import type { McpToolLabels } from "./mcp-tool-labels";
 import { labelMcpToolCalls } from "./mcp-tool-labels";
 import { closeMCPClients } from "./mcp-tools";
 import { mcpToolDrift, mcpToolDriftReason, mcpToolOriginDrift } from "./mcp-tool-fingerprint";
+import { measuredSoFar, reportContinuationEnd } from "./measured-run";
 import { scheduleRepliesUsage } from "./pause-usage";
 import {
     asRefusedWrite,
@@ -89,6 +90,7 @@ import { shouldNoteBriefActivity } from "../../notifications/daily-brief-logic";
 import { buildKnowledgeCitations, type KnowledgeSource } from "../../knowledge/citations";
 import { EXTRACTION_USER_MESSAGE_CHARS } from "../../memory/gate";
 import type { ReplySkill } from "../../usage/activity-logic";
+import type { RunEnding } from "../../usage/run-analytics-logic";
 import { chainMayAskQuestions, type DispatchOrigin, stopWhenRequested } from "../../sub-agents/logic";
 import { localDayOf, resolveTimeZone } from "../../memory/reflection-logic";
 import { MAX_AUTO_INJECT, type ScopePair, scopesOf } from "../../memory/retrieve-ranking";
@@ -312,8 +314,8 @@ export const setResearchDepth = (ctx: object, researchDepth: ResearchDepth): voi
 };
 
 /** The agent forwards the action ctx to tools as their `ToolCtx`, which declares `chainSource`; the action ctx has no such field. */
-export const setChainSource = (ctx: object, chainSource: string | undefined): void => {
-    (ctx as { chainSource?: string }).chainSource = chainSource;
+export const setChainSource = (ctx: object, chainSource: string | undefined, chainTaskRunId?: string): void => {
+    Object.assign(ctx, { chainSource, chainTaskRunId });
 };
 
 /** The agent forwards the action ctx to tools as their `ToolCtx`, which declares `dispatchOrigin`; the action ctx has no such field. */
@@ -420,6 +422,9 @@ export const setRunOrganizationId = (ctx: object, organizationId: string | null 
 export const setRunSessionOrganizationUnknown = (ctx: object, unknown: boolean | undefined): void => {
     (ctx as { sessionOrganizationUnknown?: boolean }).sessionOrganizationUnknown = unknown === true;
 };
+
+/** Whether the run's session organization could not be confirmed (`setRunSessionOrganizationUnknown`): what a fact it learns must not be filed under. */
+const runSessionOrganizationUnknown = (ctx: object): boolean => (ctx as { sessionOrganizationUnknown?: boolean }).sessionOrganizationUnknown === true;
 
 /**
  * A reply ended for good — drop the ciphertext of that reply's saved secret references (`requestSecret`). Best
@@ -537,32 +542,48 @@ const retrieveMemories = async (
         // collaborator's turn on the owner's shard never gets here: memory is read
         // only in a chat that is the caller's alone (`memoryAllowedInChat`).
         //
+        // The run's own organization always goes to the search: its gate judges that space's policy (an organization that
+        // lists no embedding model reads by keyword) and the person's membership itself, on the primary, so a read that
+        // failed here must never make the search believe the run is personal.
+        //
         // The same question twice in a minute (a regenerate, a retry) is answered
         // from a 60 s cache. A memory deleted in that minute can still reach one
-        // reply, which is the cost of skipping the embedding call.
-        const memories = servesUser(userId)
-            ? await new ActionCache<
-                  { botId?: string; localDay?: string; organizationId?: string; searchText: string; timeZone: string | null; userId: string },
-                  RetrievedMemory[]
-              >(undefined, {
-                  action: internal.memory.retrieve.retrieveRelevantMemories,
-                  name: "memory/retrieve",
-                  ttl: retrievalCacheTtl(timeZone),
-              }).fetch(ctx, {
-                  botId,
-                  localDay: timeZone === undefined ? undefined : localDayOf(Date.now(), timeZone),
-                  // Part of the cache key: a space whose policy turns memory off must not be served what another space cached.
-                  ...(organizationId && { organizationId }),
-                  searchText: searchText.trim().toLowerCase(),
-                  // Read with the preferences: `null` is "none stored", so retrieval does not read it again.
-                  timeZone: timeZone ?? null,
-                  userId,
-              })
-            : await callOnShard(
-                  internal.memory.retrieve.retrieveRelevantMemories,
-                  { botId, ...(organizationId && { organizationId }), searchText, timeZone: timeZone ?? null, userId },
-                  { shardKey: userId },
-              );
+        // reply, which is the cost of skipping the embedding call. A run in an organization reads and writes that cache
+        // only once the person is confirmed a member NOW (`getMemoryOrganization`, failing closed): a member who was removed,
+        // or whose membership could not be read, is answered by the search itself and never from what an entry holds from
+        // when they belonged.
+        let memories: RetrievedMemory[];
+
+        if (servesUser(userId)) {
+            const member = organizationId
+                ? await ctx.runQuery(internal.memory.functions.getMemoryOrganization, { organizationId, userId }).catch(() => null)
+                : null;
+            const retrieval = {
+                botId,
+                localDay: timeZone === undefined ? undefined : localDayOf(Date.now(), timeZone),
+                // Part of the cache key: a space whose policy turns memory off must not be served what another space cached.
+                ...(organizationId && { organizationId }),
+                searchText: searchText.trim().toLowerCase(),
+                // Read with the preferences: `null` is "none stored", so retrieval does not read it again.
+                timeZone: timeZone ?? null,
+                userId,
+            };
+
+            memories =
+                organizationId && member === null
+                    ? await ctx.runAction(internal.memory.retrieve.retrieveRelevantMemories, retrieval)
+                    : await new ActionCache<typeof retrieval, RetrievedMemory[]>(undefined, {
+                          action: internal.memory.retrieve.retrieveRelevantMemories,
+                          name: "memory/retrieve",
+                          ttl: retrievalCacheTtl(timeZone),
+                      }).fetch(ctx, retrieval);
+        } else {
+            memories = await callOnShard(
+                internal.memory.retrieve.retrieveRelevantMemories,
+                { botId, ...(organizationId && { organizationId }), searchText, timeZone: timeZone ?? null, userId },
+                { shardKey: userId },
+            );
+        }
 
         return {
             memories,
@@ -1433,6 +1454,7 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
             messageAt: args.promptAt ?? args.timingStart ?? Date.now(),
             ...(args.organizationId && { organizationId: args.organizationId }),
             ...(args.policyUserId && { policyUserId: args.policyUserId }),
+            ...(runSessionOrganizationUnknown(ctx) && { sessionOrganizationUnknown: true }),
             ...(args.promptAt !== undefined && { promptAt: args.promptAt }),
             ...(args.promptMessageId && { promptMessageId: args.promptMessageId }),
             // Extraction reads only the start of the prompt, so a quote comes from there; the cap keeps a long prompt from doubling the job's payload.
@@ -2055,7 +2077,8 @@ export const resumeApprovedRun = async (
     const { answer, answerFileIds, answers, approvalId, approved, config, denyReason, streamId, threadId, userId } = args;
     const runOrganizationId = config.organizationId ?? config.group?.organizationId ?? null;
     // The rules this continuation runs under, the organization's model list included: its space is the thread's, else the run's.
-    const modelFilterRules = await loadModelFilterRules(ctx, userId, await threadPolicySpace(ctx, threadId, runOrganizationId));
+    const policySpace = await threadPolicySpace(ctx, threadId, runOrganizationId);
+    const modelFilterRules = await loadModelFilterRules(ctx, userId, policySpace);
     const { customProvider, leanTools } = await resolveRunModel(ctx, config.model, userId, modelFilterRules);
     // A sub-agent child is not interactive: no person is in its chat, so it resumes with the refusals its paused run had
     // (its workers and device calls) and keeps its `ask` tools, which the approval being answered needs.
@@ -2112,9 +2135,11 @@ export const resumeApprovedRun = async (
             autoMediaEnrichment: config.autoMediaEnrichment,
             botLookup,
             // The paused child's chain: a task's project narrows its servers as before the pause.
-            ...(subAgentChild && config.chainSource !== undefined && { chainSource: config.chainSource }),
+            ...(subAgentChild && config.chainSource !== undefined && { chainSource: config.chainSource, chainTaskRunId: config.chainTaskRunId }),
             // A person just answered in the chat; a sub-agent child is still rebuilt headless below.
             deviceThreadId: threadId,
+            // An admin's answer to the approval marks the continuation too (`tool-approval-claim.ts`).
+            impersonated: config.impersonated,
             ...(resumeInstructions && { instructions: resumeInstructions }),
             ...(resumeProcedures && { procedures: resumeProcedures }),
             ...(subAgentChild && {
@@ -2153,6 +2178,9 @@ export const resumeApprovedRun = async (
 
     // Set once the continuation has a result: a run that fails after it still leaves the record of its auto-approved calls.
     let started: { savedMessages?: SavedToolCallStamp["savedMessages"] } | undefined;
+    const reportEnd = (outcome: RunEnding): void => {
+        reportContinuationEnd(ctx, { config, organizationId: policySpace.organizationId, outcome, rows: started?.savedMessages ?? [], userId });
+    };
 
     // A tool that only delivers the answer just given: the model is not offered it, as the run's permissions do not offer it.
     let answeredOnly: string | undefined;
@@ -2282,7 +2310,7 @@ export const resumeApprovedRun = async (
         // The snapshot keeps what started the run: a person answering an approval does not make it the lead's.
         setDispatchOrigin(ctx, config.dispatchOrigin ?? "lead");
         // And the chain it belongs to, so what it delegates next still counts toward its task's or trigger's limit.
-        setChainSource(ctx, config.chainSource);
+        setChainSource(ctx, config.chainSource, config.chainTaskRunId);
 
         if (subAgentChild) {
             setHeadlessRun(ctx);
@@ -2456,6 +2484,7 @@ export const resumeApprovedRun = async (
 
             // The steps that finished before the stop are a reply like any other on the usage page; nothing is mined for memory.
             await recordRun(false);
+            reportEnd("stopped");
 
             return { lastMessageId: undefined, paused: false, stopped: true };
         };
@@ -2505,6 +2534,7 @@ export const resumeApprovedRun = async (
                 // A further pause leaves the next continuation only what this one did not use.
                 snapshot: {
                     ...config,
+                    measured: measuredSoFar(config, result.savedMessages ?? []),
                     ...(stepsLeft !== undefined && { stepsLeft }),
                     ...(latch.teammate && { teammateSteered: true }),
                     mcpToolFingerprints: toolResult.mcpToolFingerprints,
@@ -2534,6 +2564,10 @@ export const resumeApprovedRun = async (
             streamLogger.error(`[AgentRun] Could not record the continuation of ${threadId}:`, recordError);
         }
 
+        if (!paused) {
+            reportEnd("completed");
+        }
+
         return {
             awaitingInput,
             lastMessageId: messageIds.at(-1),
@@ -2553,6 +2587,9 @@ export const resumeApprovedRun = async (
                 userId,
             });
         }
+
+        // Nothing above throws once the run is reported as finished or stopped.
+        reportEnd("failed");
 
         throw error;
     } finally {

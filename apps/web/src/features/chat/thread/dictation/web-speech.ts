@@ -29,6 +29,8 @@ export interface SpeechRecognitionErrorEventLike {
 }
 
 export interface SpeechRecognitionLike {
+    /** Ends without returning what was heard since the last result. */
+    abort: () => void;
     addEventListener: (type: "error", listener: (event: SpeechRecognitionErrorEventLike) => void) => void;
     continuous: boolean;
     interimResults: boolean;

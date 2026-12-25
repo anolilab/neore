@@ -7,7 +7,9 @@
 //!
 //! What ends a job: a stop from the chat or the person, [`LIFETIME`], nobody reading it for [`IDLE`] (the run ended,
 //! the app's page is gone or the computer was removed on the web), narrower shell settings or another pairing, and
-//! the app quitting. A crash or a kill of the app ends it too (`shell::LIFELINE_WATCHDOG`; on Windows the job
+//! the app quitting. A command asked to start in the background is a server: it may live for [`SERVER_LIFETIME`] and
+//! needs no reads while the app's page confirms, with the backend's word, that its chat is still there
+//! ([`Jobs::keep_servers`]). A crash or a kill of the app ends it too (`shell::LIFELINE_WATCHDOG`; on Windows the job
 //! object). A command still inside its own timeout is not a job yet: a stop or narrower settings leave it
 //! running to that timeout, where it is stopped instead of kept. Only quitting ends it early.
 
@@ -26,7 +28,9 @@ pub const MAX_RUNNING: usize = 4;
 const MAX_ENDED: usize = 8;
 /// The longest a job lives, from its start.
 pub const LIFETIME: Duration = Duration::from_secs(30 * 60);
-/// A background job nobody read for this long is stopped.
+/// The longest a command lives that was asked to start in the background, such as a dev server.
+pub const SERVER_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
+/// A background job nobody read, and nobody confirmed, for this long is stopped.
 pub const IDLE: Duration = Duration::from_secs(10 * 60);
 /// Output kept per job (its tail).
 const CAP: usize = 1024 * 1024;
@@ -41,7 +45,7 @@ pub type Stopped = Arc<OnceLock<&'static str>>;
 
 const QUIT: &str = "the app is quitting";
 const RUN_STOPPED: &str = "the run was stopped";
-const TOO_MANY: &str = "too many commands already run in the background";
+const TOO_MANY: &str = "too many commands already run in the background on this computer, of this chat or of others: one has to be stopped first";
 
 struct Job {
     /// Counted against [`MAX_RUNNING`]: asked to start in the background, or kept past its timeout.
@@ -53,7 +57,12 @@ struct Job {
     stopped: Stopped,
     /// The next byte of the output a read returns.
     cursor: u64,
+    /// When the backend's word came last that this server's chat is still there.
+    kept_at: Option<Instant>,
     read_at: Instant,
+    /// Asked to start in the background: it may be kept.
+    server: bool,
+    started_at: Instant,
     terminal: Arc<Terminal>,
     thread: String,
 }
@@ -135,7 +144,11 @@ impl Jobs {
             start.cwd,
             &spec,
             CAP,
-            LIFETIME,
+            if start.background {
+                SERVER_LIFETIME
+            } else {
+                LIFETIME
+            },
         )?);
         let mut inner = self.inner.lock().unwrap();
 
@@ -162,7 +175,10 @@ impl Jobs {
                 issued_at: start.issued_at,
                 stopped: Arc::clone(&stopped),
                 cursor: 0,
+                kept_at: None,
                 read_at: Instant::now(),
+                server: start.background,
+                started_at: Instant::now(),
                 terminal: Arc::clone(&terminal),
                 thread: start.thread.to_owned(),
             },
@@ -314,17 +330,45 @@ impl Jobs {
         end(&ended);
     }
 
-    /// Stops background jobs nobody read for [`IDLE`].
+    /// Stops background jobs nobody read for [`IDLE`], and those older than [`LIFETIME`], but for a server that was kept
+    /// lately.
     pub fn reap(&self) {
-        self.reap_after(IDLE);
+        self.reap_after(IDLE, LIFETIME);
     }
 
-    fn reap_after(&self, idle: Duration) {
+    fn reap_after(&self, idle: Duration, lifetime: Duration) {
         let inner = self.inner.lock().unwrap();
 
         for job in inner.jobs.values() {
-            if job.background && job.read_at.elapsed() >= idle {
+            let is_kept = job.kept_at.is_some_and(|at| at.elapsed() < idle);
+            let is_over = job.read_at.elapsed() >= idle || job.started_at.elapsed() >= lifetime;
+
+            if job.background && !is_kept && is_over {
                 job.terminal.kill();
+            }
+        }
+    }
+
+    /// The servers still running, each with its chat.
+    pub fn servers(&self) -> Vec<(String, String)> {
+        self.inner
+            .lock()
+            .unwrap()
+            .jobs
+            .iter()
+            .filter(|(_, job)| job.server && job.background && !job.terminal.exited())
+            .map(|(id, job)| (id.clone(), job.thread.clone()))
+            .collect()
+    }
+
+    /// The backend said that these servers' chats are still there: they need no read for another [`IDLE`]. Nothing here
+    /// makes one live past [`SERVER_LIFETIME`].
+    pub fn keep_servers(&self, ids: &[String]) {
+        let mut inner = self.inner.lock().unwrap();
+
+        for id in ids {
+            if let Some(job) = inner.jobs.get_mut(id).filter(|job| job.server) {
+                job.kept_at = Some(Instant::now());
             }
         }
     }
@@ -405,6 +449,57 @@ mod tests {
 
     fn read(jobs: &Jobs, id: &str, wait: u64) -> Read {
         jobs.read("a", id, Duration::from_secs(wait), 1024).unwrap()
+    }
+
+    #[test]
+    fn a_server_lives_unread_while_its_chat_is_confirmed_and_no_other_command_does() {
+        let dir = TestDir::new("jobs-server");
+        let jobs = Jobs::default();
+        let run = |background: bool| {
+            let (id, ..) = jobs
+                .start(&Start {
+                    background,
+                    command: "sleep 30",
+                    cwd: dir.path(),
+                    epoch: jobs.epoch(),
+                    issued_at: 10,
+                    sandbox: None,
+                    thread: "a",
+                })
+                .unwrap();
+
+            jobs.keep(&id, 0).unwrap();
+
+            id
+        };
+        let (server, confirmed, slow) = (run(true), run(true), run(false));
+        let idle = Duration::from_millis(400);
+        let mut found = jobs.servers();
+        let mut expected = vec![
+            (server.clone(), "a".to_owned()),
+            (confirmed.clone(), "a".to_owned()),
+        ];
+
+        found.sort();
+        expected.sort();
+        assert_eq!(found, expected);
+
+        std::thread::sleep(idle);
+        // A command that only outlasted its timeout is none, whoever asks; nor is one that does not exist.
+        jobs.keep_servers(&[confirmed.clone(), slow.clone(), "job-0-0".to_owned()]);
+        jobs.reap_after(idle, LIFETIME);
+
+        assert!(!read(&jobs, &server, 5).running);
+        assert!(!read(&jobs, &slow, 5).running);
+        assert!(read(&jobs, &confirmed, 0).running);
+        assert_eq!(jobs.servers(), [(confirmed.clone(), "a".to_owned())]);
+
+        // Read all the time, but not kept any more: it gets as old as any other command.
+        std::thread::sleep(idle);
+        assert!(read(&jobs, &confirmed, 0).running);
+        jobs.reap_after(idle, idle);
+        assert!(!read(&jobs, &confirmed, 5).running);
+        jobs.close();
     }
 
     #[test]
@@ -501,7 +596,7 @@ mod tests {
         assert_eq!(jobs.keep(&ids[MAX_RUNNING], 0), Err(Some(TOO_MANY)));
         assert_eq!(jobs.running(), MAX_RUNNING);
 
-        jobs.reap_after(Duration::ZERO);
+        jobs.reap_after(Duration::ZERO, LIFETIME);
 
         assert!(!read(&jobs, &ids[0], 30).running);
         jobs.close();

@@ -115,7 +115,21 @@ pub struct StartWorktree {
     /// The branch this thread already has, so a folder removed since is made again from it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
+    /// The work of another computer a NEW worktree starts from: the desktop fetches `refs/heads/neore/handoff/<id>` from the repository's own remote
+    /// first. Never set together with `branch` or `base_branch`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub handoff: Option<StartHandoff>,
     pub id: String,
+}
+
+/// A handoff branch by its id, with the two keyed hashes the desktop checks before a worktree is made: that this folder's remote is the one the work
+/// was pushed to, and that the branch still holds the commit that was pushed (`acp_handoff.rs`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartHandoff {
+    pub id: String,
+    pub repo_key: String,
+    pub seal: String,
 }
 
 /// The approval that covers a session, and the worktree it runs in when it has one.
@@ -351,7 +365,7 @@ pub(crate) fn start_worktree(
 
     if request
         .keys()
-        .any(|key| !matches!(key.as_str(), "id" | "branch" | "baseBranch"))
+        .any(|key| !matches!(key.as_str(), "id" | "branch" | "baseBranch" | "handoff"))
     {
         return Err(START_INVALID.into());
     }
@@ -370,6 +384,12 @@ pub(crate) fn start_worktree(
     let base_branch = match request.get("baseBranch") {
         None | Some(Value::Null) => None,
         Some(Value::String(base)) if valid_branch(base) && branch.is_none() => Some(base.clone()),
+        Some(_) => return Err(START_INVALID.into()),
+    };
+
+    let handoff = match request.get("handoff") {
+        None | Some(Value::Null) => None,
+        Some(value) if branch.is_none() && base_branch.is_none() => Some(start_handoff(value)?),
         Some(_) => return Err(START_INVALID.into()),
     };
 
@@ -392,8 +412,30 @@ pub(crate) fn start_worktree(
     Ok(Some(StartWorktree {
         base_branch,
         branch,
+        handoff,
         id: id.to_owned(),
     }))
+}
+
+fn start_handoff(value: &Value) -> Result<StartHandoff, String> {
+    let text = |key: &str, ok: fn(&str) -> bool| {
+        value
+            .get(key)
+            .and_then(Value::as_str)
+            .filter(|text| ok(text))
+            .map(str::to_owned)
+            .ok_or_else(|| START_INVALID.to_owned())
+    };
+
+    if value.as_object().is_none_or(|object| object.len() != 3) {
+        return Err(START_INVALID.into());
+    }
+
+    Ok(StartHandoff {
+        id: text("id", valid_id)?,
+        repo_key: text("repoKey", crate::acp_handoff::keyed_hash_ok)?,
+        seal: text("seal", crate::acp_handoff::keyed_hash_ok)?,
+    })
 }
 
 /// Drops what the approvals no longer back: switches and worktrees of a folder no agent is approved for. Called by every

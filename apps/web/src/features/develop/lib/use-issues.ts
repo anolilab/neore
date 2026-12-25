@@ -1,5 +1,6 @@
 import { api } from "@neore/backend/api";
 import type { IssueFilter, IssueRef } from "@neore/backend/source-control/issue-types";
+import { serverHostOf } from "@neore/backend/source-control/repo-address";
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -35,7 +36,10 @@ export const isPassing = (status: ReadFailureStatus): boolean => status === "hos
  * Until when the host takes no more requests. A read asked for in that time is refused here: typing into the search box while
  * limited must not keep spending on, or prolonging, the limit. Kept with the account's reads, so it goes when its connection does.
  */
-const limitKey = (userId: string) => [DEVELOP_QUERY_ROOT, userId, "issue-limit"];
+const limitKey = (userId: string, server: string) => [DEVELOP_QUERY_ROOT, userId, "issue-limit", server];
+
+/** What a limit counts for: one host's says nothing about another's. */
+const limitedServerOf = (address: string): string => serverHostOf(address) ?? "";
 
 const REPO_READS: ReadonlySet<unknown> = new Set(["issue", "issue-comments", "issues"]);
 
@@ -66,8 +70,10 @@ export const readIssuesAs = async <T extends { readAs: string; status: string }>
     queryClient: QueryClient,
     userId: string,
     read: () => Promise<T>,
+    /** The host asked ({@link limitedServerOf}); empty for the connector's. */
+    server = "",
 ): Promise<Extract<T, { status: "ok" }>> => {
-    const until = queryClient.getQueryData<number>(limitKey(userId));
+    const until = queryClient.getQueryData<number>(limitKey(userId, server));
 
     if (until !== undefined && until > Date.now()) {
         throw new IssueReadError("rate_limited", until);
@@ -88,8 +94,8 @@ export const readIssuesAs = async <T extends { readAs: string; status: string }>
             const pausedUntil = retryAt ?? Date.now() + MINUTE_MS;
 
             // Nothing on the page reads this entry, so it would be collected long before a pause of an hour is over.
-            queryClient.setQueryDefaults(limitKey(userId), { gcTime: Math.max(0, pausedUntil - Date.now()) });
-            queryClient.setQueryData(limitKey(userId), pausedUntil);
+            queryClient.setQueryDefaults(limitKey(userId, server), { gcTime: Math.max(0, pausedUntil - Date.now()) });
+            queryClient.setQueryData(limitKey(userId, server), pausedUntil);
         }
 
         throw new IssueReadError(answer.status as ReadFailureStatus, retryAt);
@@ -119,6 +125,7 @@ export const useIssueList = (filter: IssueFilter | undefined) => {
                 queryClient,
                 userId as string,
                 async () => await listIssues({ ...(filter as IssueFilter), ...(after !== null && { after }) }),
+                limitedServerOf((filter as IssueFilter).repository),
             );
         } catch (error) {
             if (!isPassing(issueFailure(error).status)) {
@@ -171,7 +178,7 @@ export const useIssue = (address: IssueRef) => {
 
     const read = async () => {
         try {
-            return await readIssuesAs(queryClient, userId as string, async () => await getIssue(address));
+            return await readIssuesAs(queryClient, userId as string, async () => await getIssue(address), limitedServerOf(address.repository));
         } catch (error) {
             const { status } = issueFailure(error);
 
@@ -209,7 +216,8 @@ export const useMoreIssueComments = (address: IssueRef, after: string | null) =>
     const queryClient = useQueryClient();
     const userId = useReader();
 
-    const read = async (cursor: string) => await readIssuesAs(queryClient, userId as string, async () => await getComments({ ...address, after: cursor }));
+    const read = async (cursor: string) =>
+        await readIssuesAs(queryClient, userId as string, async () => await getComments({ ...address, after: cursor }), limitedServerOf(address.repository));
 
     type Page = Awaited<ReturnType<typeof read>>;
 
@@ -231,7 +239,8 @@ export const useIssueFilterOptions = (repo: string | undefined, wanted: boolean)
     const queryClient = useQueryClient();
     const userId = useReader();
 
-    const read = async () => await readIssuesAs(queryClient, userId as string, async () => await getOptions({ repository: repo as string }));
+    const read = async () =>
+        await readIssuesAs(queryClient, userId as string, async () => await getOptions({ repository: repo as string }), limitedServerOf(repo as string));
 
     return useQuery({
         ...READ,
@@ -242,18 +251,20 @@ export const useIssueFilterOptions = (repo: string | undefined, wanted: boolean)
     });
 };
 
-export const useIssueRepositories = (wanted: boolean) => {
+/** `host`: the server whose repositories are offered, `null` for the connector's host. */
+export const useIssueRepositories = (wanted: boolean, host: string | null = null) => {
     const listRepositories = useAction(api.source_control.issue_functions.listIssueRepositories);
     const queryClient = useQueryClient();
     const userId = useReader();
 
-    const read = async () => await readIssuesAs(queryClient, userId as string, async () => await listRepositories({}));
+    const read = async () =>
+        await readIssuesAs(queryClient, userId as string, async () => await listRepositories(host === null ? {} : { host }), limitedServerOf(host ?? ""));
 
     return useQuery({
         ...READ,
         enabled: wanted && userId !== undefined,
         queryFn: read,
-        queryKey: [DEVELOP_QUERY_ROOT, userId, "issue-repositories"],
+        queryKey: [DEVELOP_QUERY_ROOT, userId, "issue-repositories", host],
         staleTime: 10 * MINUTE_MS,
     });
 };

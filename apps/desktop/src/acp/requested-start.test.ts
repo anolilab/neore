@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { HANDOFF_OPEN_WAIT_MS } from "./early-sends";
 import type { StartCommand } from "./requested-start";
 import { runRequestedStart } from "./requested-start";
 import { AgentSignedOutError } from "./signed-out";
@@ -19,7 +20,7 @@ const WORKTREE_COMMAND: StartCommand = { ...COMMAND, worktree: { id: "0a1b2c3d" 
 
 const dependenciesFor = (folderOf: (command: StartCommand) => Promise<string>) => {
     const startSession = vi.fn(async (_agent: string, _label: string, _folder: string, _remote: object) => "local-1");
-    const early = { failed: vi.fn(), opened: vi.fn() };
+    const early = { expect: vi.fn(), failed: vi.fn(), opened: vi.fn() };
     const finished = vi.fn(async () => {});
     const worktreeFailed = vi.fn();
     const agentSignedOut = vi.fn();
@@ -64,6 +65,16 @@ describe("a start the backend asked for", () => {
         expect(startSession).toHaveBeenCalledTimes(1);
         expect(startSession.mock.calls[0]?.[2]).toBe("/code/repo.neore-worktrees/0a1b2c3d");
         expect(startSession.mock.calls.flat()).not.toContain("/code/repo");
+    });
+
+    it("has the messages wait longer for a start that first fetches the work of another computer, and for no other", async () => {
+        const { deps, early } = dependenciesFor(async () => "/code/repo.neore-worktrees/0a1b2c3d");
+        const handoff = { id: "11223344", repoKey: "0a".repeat(16), seal: "0b".repeat(16) };
+
+        await runRequestedStart(WORKTREE_COMMAND, deps);
+        expect(early.expect).not.toHaveBeenCalled();
+        await runRequestedStart({ ...WORKTREE_COMMAND, worktree: { handoff, id: "0a1b2c3d" } }, deps);
+        expect(early.expect).toHaveBeenCalledWith("s1", HANDOFF_OPEN_WAIT_MS);
     });
 
     it("starts no agent anywhere when the worktree could not be made, tells the backend with the phrase, and fails the held messages with it", async () => {

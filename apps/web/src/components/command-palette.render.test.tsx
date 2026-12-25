@@ -6,6 +6,7 @@
 
 import { MutationObserver, QueryClient, QueryClientProvider, skipToken } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,6 +16,8 @@ import GlobalCommandPalette from "./command-palette";
 const harness = vi.hoisted(() => {
     return {
         confirmBeforeDelete: true,
+        copyChatLink: vi.fn(),
+        copyMarkdown: vi.fn(),
         // Set by the delete-confirmation tests; `undefined` keeps the thread manager's delete unavailable, as before them.
         /** The chat the palette acts on; `undefined` shows no current-thread actions. */
         currentThreadId: undefined as string | undefined,
@@ -211,6 +214,18 @@ vi.mock("@/features/chat/core/hooks/use-all-threads-data", () => {
 
 vi.mock("@/features/chat/core/hooks/use-current-model", () => {
     return { default: () => "model" };
+});
+
+vi.mock("@/features/chat/copy-chat/use-copy-chat-link", () => {
+    return { default: () => harness.copyChatLink };
+});
+
+vi.mock("@/features/chat/copy-chat/use-copy-chat-markdown", () => {
+    return {
+        default: () => {
+            return { copyMarkdown: harness.copyMarkdown, isCopying: false };
+        },
+    };
 });
 
 vi.mock("@/features/chat/core/hooks/use-thread-manager", () => {
@@ -515,6 +530,23 @@ describe("command palette thread delete confirmation", () => {
         fireEvent.click(await screen.findByRole("option", { name: "Delete thread" }));
 
         expect(harness.deleteBranch).toHaveBeenCalledWith("thread-1");
+    });
+
+    it("copies the open thread's link and its text from the thread actions, and closes", async () => {
+        harness.currentThreadId = "thread-1";
+        renderPalette();
+
+        await openPalette();
+        await userEvent.click(await screen.findByRole("option", { name: "Copy chat link" }));
+
+        expect(harness.copyChatLink).toHaveBeenCalledWith("thread-1");
+        expect(useCommandDialogStore.getState().isOpen).toBe(false);
+
+        await openPalette();
+        await userEvent.click(await screen.findByRole("option", { name: "Copy as Markdown" }));
+
+        expect(harness.copyMarkdown).toHaveBeenCalledWith("thread-1");
+        expect(useCommandDialogStore.getState().isOpen).toBe(false);
     });
 
     it("returns to the palette when the delete prompt is cancelled, so keyboard focus is not lost", async () => {

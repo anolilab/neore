@@ -17,6 +17,7 @@ import { BACKFILL_REFETCH_MS, useRefetchAfterBackfill, useStaleAfterBackfill } f
 import { keepAcrossDayTurn, useUsageToday } from "../../hooks/use-usage-today";
 import { formatUsd, periodStart } from "../../lib/usage-activity";
 import { organizationSinceOf, sumOrganizationUsage } from "../../lib/usage-organization";
+import { UsageTokens } from "./usage-tokens";
 
 /** The row key of what no project accounts for; never a project id. */
 const NO_PROJECT_KEY = "__no_project__";
@@ -37,13 +38,13 @@ interface ProjectRow {
     costMicrodollars: number;
     key: string;
     label: string;
+    /** The thinking part of `tokens`; the organization view does not carry it. */
+    reasoningTokens?: number;
     replies: number;
     tokens: number;
 }
 
 const REMOVED_PROJECTS_KEY = "removed-projects";
-
-const formatTokens = (count: number, locale: string): string => new Intl.NumberFormat(locale, { maximumFractionDigits: 1, notation: "compact" }).format(count);
 
 /**
  * Replies, tokens and spend per project over the page's selected window: the caller's own, with what no project accounts for (the
@@ -228,7 +229,9 @@ const UsageProjectBreakdown: FC<UsageProjectBreakdownProps> = ({ backfilling, da
                                             {row.label}
                                         </TableHead>
                                         <TableCell className="text-right tabular-nums">{row.replies.toLocaleString(locale)}</TableCell>
-                                        <TableCell className="text-right tabular-nums">{formatTokens(row.tokens, locale)}</TableCell>
+                                        <TableCell className="text-right tabular-nums">
+                                            <UsageTokens reasoningTokens={row.reasoningTokens} tokens={row.tokens} />
+                                        </TableCell>
                                         <TableCell className="text-right tabular-nums">{formatUsd(row.costMicrodollars, locale)}</TableCell>
                                         <TableCell>
                                             <div

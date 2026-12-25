@@ -51,16 +51,14 @@ ingestion.
   (an expanded byte costs about 40 bytes of tree). A part over a budget is refused, not
   truncated. The cases are in `src/xml_attacks.rs`; they need optimised code
   (`cargo test --profile attack-test`, which `test:rust` runs). The shared namespace budget
-  is thread-local, which is right on the single-threaded Worker; a multi-threaded native
-  server must pass `namespace_copies` per request (a `spawn_blocking` parse would fall back
-  to 4 M per document, and a task resumed on another thread would draw on another
-  request's pool), or use a process-wide counter with one job per instance. An xberg or roxmltree bump must re-apply `PATCHES.md`.
+  is thread-local, which is right on the single-threaded Worker; the native server counts it for
+  the whole process instead (see "Native server"). An xberg or roxmltree bump must re-apply `PATCHES.md`.
 - Two more costs were outside roxmltree, and are bounded at their own sink the same way.
   xberg copies a JATS or DocBook formula's start tag with a scan per attribute (65,000
   attributes: 5.5 s; about 2 million fit in 25 MB; 700 tags of 4,096 fit in 25 MB: 11 to 18 s),
   so the vendored quick-xml (`vendor/quick-xml/`) ends an attribute iterator after 4,096
   attributes on one start tag, and after a per-request cost budget for wide tags (the attribute at position i of a tag costs
-  i, the first 64 are free, 100 million in all: about 12 tags of 4,096 attributes), and counts each cut in a thread-local that only goes up. `extract_document` compares
+  i, the first 64 are free, 100 million in all: about 12 tags of 4,096 attributes), and counts each cut in a counter that only goes up (per thread on the Worker, per process in the native server). `extract_document` compares
   it with its value when the request started, and refuses the document (422) if it changed after
   the readers ran, so a cut tag is never used as complete content. A reader that loops over one tag's
   attributes twice (xberg's generic XML reader) is charged once. A deck with one good slide and
@@ -83,22 +81,28 @@ ingestion.
 - Nothing inside a document is extracted (`max_archive_depth: 0`): no embedded
   file, no PDF attachment, and of an archive only its file list and text
   entries. The response never held what xberg found in them.
-- A failure carries a status a caller can branch on, never xberg's own wording
-  (that stays in the Worker log): `400` for an empty body or an unknown `format`,
-  `413` over the size cap (`maxBytes`), `415` for a format it cannot read, `422` for a
+- A failure carries a status a caller can branch on, never xberg's own wording: that can
+  quote the document, so the Worker does not log it either, only the kind of error (a
+  panic is still logged as it is, by the `worker` crate's own hook). `400` for an empty body
+  or an unknown `format`, `413` over the size cap (`maxBytes`), `415` for a format it cannot read, `422` for a
   document that is corrupt or refused, `422` with `reason: "no_text"` when the
   document reads but holds no text (a PDF with pages adds `scanned: true`),
   `422` with `reason: "too_many_pages"` (and `maxPages: 600`) for a document of more than 600
   pages, and `500` only for what was not expected. xberg's `processing_warnings` come back
   as `warnings: [{ source, message }]`, absent when empty. `message` is fixed wording
-  per source, never xberg's text (that goes to the log).
+  per source, never xberg's text; the log gets the same two.
 - Plain text is decoded before xberg sees it (`shape::decode_text`), for `text/plain`
   and for a `text/*` type xberg has no reader for (read as plain text): by
   byte-order mark (UTF-8, UTF-16LE, UTF-16BE), else Windows-1252 when the bytes are
   mostly not UTF-8 (invalid bytes over 2 %, or no valid multi-byte sequence). A
   mostly-UTF-8 body with a stray byte is left to xberg's lossy decode, which keeps
   the text and adds a warning. HTML, XML and CSV keep their bytes: xberg reads their
-  own charset (`<meta charset>`, `encoding=`, Shift_JIS/GB18030/Big5 probes).
+  own charset (`<meta charset>`, `encoding=`, Shift_JIS/GB18030/Big5 probes). Decoded text
+  past `MAX_TEXT_BYTES` (32 MB, also xberg's `max_content_size`) is a `413` with
+  `reason: "text_too_large"`: Windows-1252 can triple in UTF-8, which the cap on the body
+  does not bound. The native server applies its own `max_content_size` instead. HTML, XML,
+  CSV and Markdown are decoded inside xberg, which this cap
+  does not reach.
 - Limits, as they stand:
     - File size: 25 MB for a chat attachment; 5 MB for a knowledge document. Markdown output only up to
       5 MiB (`MARKDOWN_EXTRACTION_MAX_BYTES`); a larger file is read as plain text.
@@ -126,6 +130,195 @@ ingestion.
 - Output shaping (`src/shape.rs`) is unit-tested on the host: DOCX heading
   attributes are stripped, `null` metadata dropped, and an unsupported `text/*`
   type is retried as `text/plain`.
+
+## Native server
+
+The same extraction, in a container, for documents the Worker cannot hold: no 25 MB or 600-page
+cap, 20,000 pages and 2 GiB instead. Plan 041 (documents on Cloudflare Containers) is the design;
+this is its step 2. The front Worker, the Durable Object and the Alchemy resource are step 3 (`services/document-jobs`), deployed and
+**not wired to the backend yet**. The wasm Worker above is unchanged and stays the default build.
+
+Cargo features: `worker-rt` (default: the Worker's entry points), `native` (the axum server; xberg's
+`excel` and `tokio-runtime` instead of `excel-wasm`) and `ocr` (adds Tesseract; implies `native`). The
+native build is always `--no-default-features --features native`: the default features carry
+`worker-rt` and `excel-wasm`, which have no place in it. The library is a `cdylib` only (an `rlib`
+grows the wasm), so `src/bin/server.rs` compiles `lib.rs` as a module, and `src/native/` is the server.
+
+### Build and run
+
+```bash
+cd services/document-parser
+cargo build --locked --profile native --no-default-features --features native --bin server
+docker build -t neore-document-parser .                          # about 180 MB
+docker build --build-arg OCR=1 -t neore-document-parser:ocr .    # adds Tesseract (eng, deu), about 360 MB
+docker run --rm -p 18080:8080 neore-document-parser
+```
+
+The image has two stages (`rust:1-bookworm`, then `debian:bookworm-slim` with `qpdf`), runs as a
+non-root user and has a `HEALTHCHECK` (`server --healthcheck`). It needs no internet and holds no
+credentials. The server stops on SIGTERM. Without Docker, run the server on a port of your own:
+`PORT=18080 cargo run --profile native --no-default-features --features native --bin server`
+(it needs `qpdf` on `PATH`).
+
+### API
+
+| Request                                                                                            | Answer                                                                                                                                                                                                         |
+| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                                                                                      | `{ status: "ok", activeJobs, ocr }`                                                                                                                                                                            |
+| `PUT /jobs/{id}/parts/{n}`                                                                         | One part of the file, the body streamed to `/tmp/jobs/<id>/parts/<n>` and never held in memory. At most 64 MiB (413 above). Parts are numbered from 0; a part sent again replaces the first. `{ part, bytes }` |
+| `POST /jobs/{id}/extract?format=plain\|markdown&mime=<type>&ocr=0\|1&parts=<count>[&fromPage=<n>]` | Joins the parts `0..parts` (`parts` is required), then streams NDJSON events. `fromPage` goes on from a page (see below)                                                                                       |
+| `DELETE /jobs/{id}`                                                                                | 204. Cancels the job, kills its child process and deletes its files                                                                                                                                            |
+
+`id` is `[A-Za-z0-9_-]{1,64}` and a part number is up to six digits; anything else is a 400, so no
+path leaves the jobs directory. A job's files are deleted when it ends, however it ends.
+`extract` answers 200 once it starts, and every later failure is an `error` event; before that: 400
+(bad id, `format`, `ocr`, a missing `parts` or one over the most parts a job has; `ocr=1` on an image
+built without OCR) and 404 (no parts).
+
+**One job per instance, with a bounded disk.** The instance is one job's (plan 041, decision 1a), and the
+server enforces it:
+
+- A `PUT` for a new id while another job's files exist is a 409. The instance is free again when that
+  job ends, is deleted, or expires.
+- A job's parts may not total more than 2 GiB (`DOC_PARSER_MAX_JOB_BYTES`): a `PUT` over it is a 413,
+  counted while the body streams (a replaced part is counted once it has replaced the first, so both
+  are on disk until then), and its bytes are given back. A job has at most 33 parts (2 GiB over 64 MiB,
+  and one); a higher number is a 400.
+- A job that was uploaded to and not extracted within 15 minutes (`DOC_PARSER_UPLOAD_TTL_SECS`) is
+  deleted. At start the server deletes everything under `/tmp/jobs`.
+- Once `extract` has started, a `PUT` or a second `extract` is a 409; an `extract` while a part is still
+  arriving is a 409 too.
+- The server holds one event line at a time for a client, and at most 600 MiB of one child's output
+  (`DOC_PARSER_MAX_CHILD_OUTPUT_BYTES`; over it the job ends with `422 output_too_large`).
+
+**There is no authentication.** Anyone who can reach the port can upload, read and delete jobs. Keep
+it reachable only from the one Durable Object that drives it: the container has no public route, and
+the front Worker is the only caller (step 3). Never publish its port.
+
+Events, one JSON object per line:
+
+```text
+{"type":"meta","pages":6,"slices":3,"mimeType":"application/pdf","ocr":false}
+{"type":"slice","from":1,"to":2,"pages":[{"pageNumber":1,"content":"…"}],"content":"","tables":[…],"warnings":[…],"mimeType":"…","metadata":{…}}
+{"type":"done","pages":6,"readPages":6}
+{"type":"error","status":422,"reason":"too_many_pages","error":"Too many pages","details":"…","maxPages":20000}
+```
+
+`{"type":"ping"}` also arrives every 5 seconds (`DOC_PARSER_PING_SECS`) while a job runs: a slice can be silent for two
+minutes, and a write that fails is how the server learns the client has gone. A reader ignores it.
+
+- `meta.pages` is the PDF's page count, `null` for any other type. `slices` is how many `slice` events follow.
+- A `slice` is what `POST /extract` returns for those pages (same fields and shaping), plus `from` and `to`:
+  the document's pages it covers. **Page numbers are the document's**, continuous across slices,
+  also on `tables[].pageNumber`. A paged document in Markdown carries `pages`; in plain mode, and for
+  every other type, the text is in `content` and there is no `pages`. `metadata` is that slice's (its page numbers and boundaries count from 1 within the slice), and
+  `warnings` is absent when there are none. A
+  document that is not a PDF is one slice, `from` 1 and `to` its last page or slide (1 if it has none).
+  A table that runs across a slice boundary arrives as one table per slice, and what xberg
+  decides by comparing a page with the rest of its read (which line is a heading, which text repeats
+  on every page as a running header or footer) is decided within the slice.
+- `error` has the Worker's failure kinds and statuses: `415 unsupported_format`, `422 unreadable`
+  (corrupt or refused), `422 too_many_pages` (`maxPages`), `422 no_text` (`scanned: true` for a PDF
+  with pages), and `500 extraction_failed`. The native ones: `422 timeout`, `422 job_timeout`,
+  `422 memory_limit`, `422 cpu_limit`, `500 slice_crashed` (the child died), `400 missing_part`, and
+  `422 too_many_ocr_pages`, and `422 output_too_large`. Running out of memory is `memory_limit` when the allocator or the read
+  reports it, but a child that runs out of address space can also die another way (a thread that
+  cannot start), and that is `slice_crashed`. After an `error` the stream ends; slices already sent stand.
+- `no_text` only closes a job in which **every** slice was empty. A blank or scanned stretch among
+  text is an empty `slice` event, and the job is `done`.
+
+### Slicing
+
+A PDF over the slice size is cut with `qpdf --empty --pages in a-b -- slice.pdf` (which drops the
+objects a slice does not use: memory stays flat, 97 MiB for 4,397 pages), each slice is read on its
+own, its file is deleted once read, and a `slice` event is sent. The slice size is 200 pages, and 25
+when OCR is on (`DOC_PARSER_SLICE_PAGES`, `DOC_PARSER_OCR_SLICE_PAGES`). A PDF qpdf cannot count
+(corrupt, encrypted) is read whole, so xberg gives the failure and the status, as for any document.
+Slicing costs about 1.6 times the wall time of a whole read and buys flat memory, progress, cancel and
+a checkpoint per slice.
+
+### Resuming from a page
+
+`fromPage=<n>` (1 or more; 0 is a 400) makes a PDF job read only from page `n`: slices wholly before it are not cut or read, and the one
+that holds it starts there. Page numbers stay the document's, `meta.slices` counts the slices that remain, and `done.readPages` the pages
+read. A caller whose container was killed sends the parts again and asks for `fromPage = last stored slice's to + 1`
+([`services/document-jobs`](../document-jobs/README.md)). A job resumed this way never answers `no_text`: the pages before were the caller's.
+A document with no page count (not a PDF, or one qpdf cannot count) ignores it and is read whole.
+
+### OCR
+
+"OCR on" is the request's `ocr=1` on an image built with the `ocr` feature, and nothing else. With it
+Tesseract (English and German) reads pages that have no text, slices are 25 pages, and the job may have
+at most 2,000 pages in all (`too_many_ocr_pages`, 422, from the page count before any slice is cut).
+Without it xberg's OCR is off (`disable_ocr`) in an `ocr` build, so a scan answers `no_text` as on the
+Worker and a slice never takes minutes (a scanned page costs about 2.4 s at half a vCPU).
+
+### Limits
+
+|                    | Worker         | Native                                                                                               |
+| ------------------ | -------------- | ---------------------------------------------------------------------------------------------------- |
+| Pages              | 600            | 20,000 (`DOC_PARSER_MAX_PAGES`), from the page count; OCR 2,000 per job (`DOC_PARSER_MAX_OCR_PAGES`) |
+| `max_archive_size` | 48 MiB         | 2 GiB                                                                                                |
+| `max_content_size` | 32 MiB         | 512 MiB per slice                                                                                    |
+| Wall time          | 60 s CPU       | 120 s per slice (xberg `extraction_timeout_secs`, and the child is killed 30 s after), 2 h per job   |
+| Memory             | 128 MB isolate | `RLIMIT_AS` 3 GiB per child and per qpdf (`DOC_PARSER_MEMORY_LIMIT_BYTES`), for a 4 GiB instance     |
+| CPU                |                | `RLIMIT_CPU` 600 s per child (`DOC_PARSER_CPU_LIMIT_SECS`)                                           |
+
+What stays as it was: the compression ratio, `max_files_in_archive`, XML depth and entity length, the
+patched roxmltree, quick-xml and html5ever caps, the deck frame and reread caps, the DOCX diagram caps
+and `max_archive_depth: 0`. The deck reread budget (`MAX_REREAD_BYTES` in `src/slides.rs`) is its own
+48 MiB: raising `max_archive_size` does not raise it.
+
+### Isolation and cancel
+
+Each slice is read in a child process of the same binary (`server --extract-slice`), under
+`RLIMIT_AS` and `RLIMIT_CPU`, and qpdf runs under the same two, `RLIMIT_FSIZE` (no file past a job's
+2 GiB) and a wall time of 300 s a call (`DOC_PARSER_QPDF_TIMEOUT_SECS`). Both start with an empty
+environment but `PATH`, `TESSDATA_PREFIX` and `OMP_THREAD_LIMIT`, and the child gets its arguments as
+one JSON line on stdin, not on a command line other processes can read. qpdf copies a slice's streams
+as they are (`--stream-data=preserve`): the same slice, a quarter of the time. A crash or an exhausted limit gives an
+`error` event for that job and does not touch the server. The child cancels itself (xberg's
+`CancellationToken`) when its stdin closes, so one whose server died stops by itself. A client that
+disconnects, or `DELETE /jobs/{id}`, cancels the job: the child is killed, qpdf too, and the files go.
+The deployment model is one job per instance (the isolation between two people's files is the
+instance, not the user), and `/tmp/jobs` is the instance's own disk.
+
+**XML budgets.** The patched roxmltree's shared namespace pool and the patched quick-xml's attribute
+cost pool and truncation count are thread-local by default. xberg on tokio moves a parse to threads
+of its own, so the thread that starts a request is not the one that parses it, and the per-thread
+count would never be seen. The child therefore calls `roxmltree::use_process_wide_namespace_budget`
+and `quick_xml::events::attributes::use_process_wide_attribute_counters` at start: the counters are
+the process's, which is the job's, because a child reads one slice. The 4 M namespace pool is per
+slice, not per job. The two functions are one-way and off by default: the Worker is unchanged. The
+`xml_attacks` tests run on the native build with the same switch (`cargo test --no-default-features
+--features native --profile attack-test xml_attacks -- --test-threads=1`).
+
+### Test
+
+```bash
+cargo test --locked                                            # the Worker's build, as before
+cargo test --locked --no-default-features --features native   # the same unit tests on tokio, plus tests/native_server.rs (also `pnpm test:native`)
+cargo clippy --locked --all-targets -- -D warnings             # and with --no-default-features --features native
+```
+
+`tests/native_server.rs` runs the real binary on a loopback port. Its slicing tests need `qpdf` (they
+fail, not skip, when `CI` is set). The tests of a child that crashes or hangs use mime types that
+only a debug build knows. CI runs them in the `rust-native` job of `test.yml`, builds the image and
+sends a PDF through it. The OCR image is built and measured by hand, not in CI. `test:native` is not
+part of `test:rust` because the `rust-worker` job has no qpdf, and the slicing tests fail, not skip, when `CI`
+is set and qpdf is missing.
+
+### Local development
+
+`lunora dev` has no container support for services, so the parser Worker cannot run the container
+there. The front Worker ([`services/document-jobs`](../document-jobs/README.md)) forwards to a native server
+you start yourself (`PORT=18080 cargo run …`, or `docker run -p 18080:8080 …`) when `DOC_PARSER_DEV_URL` is set. Or call the
+server directly with `curl`:
+
+```bash
+curl -X PUT --data-binary @test/fixtures/two-pages.pdf localhost:18080/jobs/demo/parts/0
+curl -X POST 'localhost:18080/jobs/demo/extract?format=markdown&mime=application/pdf'
+```
 
 ## Prerequisites
 
@@ -173,6 +366,53 @@ pnpm dev:document-parser       # from the root; or: pnpm --filter document-parse
 
 That serves `http://localhost:8792` with the inspector on 9231. Check `ss -lntp`
 first; 8788 belongs to the backend.
+
+## Accuracy corpus
+
+`test/corpus/` is a small frozen set of documents (about 20 KB), each with the text the parser is expected
+to give. `src/accuracy.rs` runs `extract_document` over every file with the Worker's config, in plain and
+Markdown, and fails when a `mustContain` phrase is missing, a `mustNotContain` one is present, the page or
+table count moves, or the Markdown or the plain text is not exactly `<name>.expected.md` or
+`<name>.expected.txt` (after whitespace is normalised; xberg is pinned, so a looser bar lets a changed word or
+price pass). It prints a per-case table, with a Levenshtein ratio for information only. It runs in
+`test:rust`, so CI runs it.
+
+- The inputs are generated by `python3 scripts/make-corpus.py` (standard library only, deterministic).
+  Nothing private or downloaded is committed.
+- `<name>.expected.json` holds the decisions of a person; `<name>.expected.md` and `.expected.txt` hold the
+  parser's output (Markdown and plain) when that was last reviewed.
+- A `knownDefects` entry in the JSON (`present`, `absent` or `tables`, and `fixedBy`) records a defect of today's
+  output on purpose. The run asserts it is still there, and fails the day it is fixed: move it to `mustNotContain`
+  or `mustContain` and re-record.
+- `scripts/make-corpus.py` also runs in the `rust-worker` CI job into a temp directory and is compared with the
+  committed inputs, so an input cannot drift from its generator.
+- After a deliberate change of output, run `UPDATE_CORPUS=1 cargo test accuracy` and **review the diff before
+  committing it**: the run rewrites the expected files and so accepts whatever the parser gives. It rewrites the
+  files even when other checks fail.
+
+Edge-case ledger (what each case guards; every case is a row of the one test,
+`accuracy::accuracy_corpus_matches_its_expectations`):
+
+| Case                     | Guards                                                                                                                                                                                         |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pdf-two-columns`        | the left column is read before the right one, not line by line across the gutter                                                                                                               |
+| `pdf-running-headers`    | a page-numbered running header is not in the Markdown, and the page count stays 3; known defect: plain text keeps the header                                                                   |
+| `pdf-table-across-pages` | a table that continues on page 2 is kept, with its header row repeated; known defect: today it is two tables                                                                                   |
+| `docx-footnote-comment`  | headings, the footnote text and the comment text are kept. Known defects: the hidden run is still in the output, and comments come out as `[^cmtN]` notes (#1717 moves them under `Comments:`) |
+| `xlsx-two-sheets`        | each sheet is its own heading and table                                                                                                                                                        |
+| `pptx-notes`             | one page per slide. Known defect: speaker notes are dropped by `lib.rs`, which keeps only `page.content` (plan 042 slice C)                                                                    |
+| `csv-utf8`, `csv-utf16`  | UTF-8 and UTF-16 (with a BOM) text give the same table                                                                                                                                         |
+| `csv-cp1252-german`      | German umlauts and ß from cp1252 are not mojibake. The short case below keeps the misreading on record                                                                                         |
+| `csv-cp1252-short`       | three lines of cp1252 are misread as GBK (`M黮ler`); known defect, fixed by #1717                                                                                                              |
+| `csv-shift-jis`          | Japanese text from Shift_JIS                                                                                                                                                                   |
+| `epub-two-chapters`      | the spine order and a heading per chapter                                                                                                                                                      |
+| `html-table`             | a table keeps its rows, and script text is dropped                                                                                                                                             |
+| `pdf-scanned`            | an image-only page is `no_text` with `scanned: true` on the Worker build (no OCR)                                                                                                              |
+
+Known gaps found on 2026-12-25, written here as expected failures and **not** tested:
+
+- A cp850 text whose word starts with `Ö` is read as another charset.
+- Mac Roman text is not recognised.
 
 ## Test and lint
 
