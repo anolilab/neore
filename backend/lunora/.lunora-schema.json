@@ -26030,6 +26030,28 @@
           "optional": false,
           "unique": false
         },
+        "toolPhase": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"running\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"writing\""
+            }
+          ]
+        },
         "toolProgress": {
           "kind": "object",
           "nullable": false,
@@ -42303,6 +42325,12 @@
         },
         "accentColor": {
           "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "askBeforeOtherModel": {
+          "kind": "boolean",
           "nullable": false,
           "optional": true,
           "unique": false

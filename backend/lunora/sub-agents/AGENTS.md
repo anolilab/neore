@@ -91,3 +91,6 @@
   modes, never the instructions) is added only when the run has the delegate tool (`chat/execute.ts`);
   `loadRunContext` reads it only when asked (`roleCatalog: true`). It leaves out a role `roleModelRefusal` refuses for
   the running user, since `createRun` would refuse it.
+- **Another model asks first** (`delegation-model.ts`, `needsApproval` of the delegate tool): a delegation whose role or skill runs on
+  another model than the reply asks in every mode, a timed allow included, unless `userSettings.askBeforeOtherModel` is `false` (never from
+  an impersonated session or a grant). The model is the one `execute.ts` picks; change both together. A headless run is not asked.

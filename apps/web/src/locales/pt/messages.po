@@ -988,6 +988,14 @@ msgid "{agentLabel} on {repo}"
 msgstr "{agentLabel} em {repo}"
 
 #: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed in on {computerName}. Your next message starts it."
+msgstr "{agentName} já está conectado em {computerName}. A sua próxima mensagem o inicia."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed out on {computerName}."
+msgstr "{agentName} está desconectado em {computerName}."
+
+#: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
 msgstr "{agentName} está desconectado em {computerName}. Abre o Neore nesse computador e inicia sessão em Dispositivos."
 
@@ -2902,6 +2910,10 @@ msgstr "Um time de software"
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "Um chat sem estado não pode ser compartilhado com a sua organização."
 
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "A sub-agent that would run on a different model than the reply that starts it waits for your approval, also when you let the assistant start sub-agents on its own."
+msgstr "Um subagente que seria executado em um modelo diferente do da resposta que o inicia aguarda sua aprovação, mesmo quando você permite que o assistente inicie subagentes por conta própria."
+
 #: src/features/chat/move/move-copy.ts
 msgid "A submodule"
 msgstr "Um submódulo"
@@ -4465,6 +4477,10 @@ msgid "Allow \"{tool}\" from {server}?"
 msgstr "Permitir \"{tool}\" de {server}?"
 
 #: src/features/chat/thread/tool-approval.tsx
+msgid "Allow \"{tool}\" to run on {modelName}?"
+msgstr "Permitir que “{tool}” seja executado em {modelName}?"
+
+#: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Allow \"{tool}\"?"
 msgstr "Permitir \"{tool}\"?"
@@ -4828,6 +4844,10 @@ msgstr "Outro chat desta pasta está trabalhando. Tente novamente quando ele ter
 #: src/features/chat/move/move-copy.ts
 msgid "Another chat in this folder was working."
 msgstr "Outro chat desta pasta estava trabalhando."
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "another model"
+msgstr "outro modelo"
 
 #: src/features/chat/move/move-copy.ts
 msgid "Another move was already under way."
@@ -5556,6 +5576,14 @@ msgstr "Pergunte qualquer coisa a todos os modelos..."
 #: src/features/home/components/home-page.tsx
 msgid "Ask anything to start a new chat…"
 msgstr "Pergunte qualquer coisa para iniciar um novo chat…"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Ask before using another model"
+msgstr "Perguntar antes de usar outro modelo"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "ask first"
+msgstr "perguntar primeiro"
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "Ask me again"
@@ -10976,6 +11004,10 @@ msgstr "Não foi possível salvar a página"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Could not save the role"
 msgstr "Não foi possível salvar a função"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Could not save the setting"
+msgstr "Não foi possível salvar a configuração"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Could not save the summary, so nothing was submitted. Try again."
@@ -33259,6 +33291,10 @@ msgstr "Execute seu fluxo de trabalho para ver o histórico de execuções aqui.
 msgid "Running"
 msgstr "Em execução"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running {toolName}"
+msgstr "Executando {toolName}"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Running code..."
 msgstr "Executando código..."
@@ -33273,6 +33309,10 @@ msgstr "Executando em {device}…"
 #: src/features/workflow/components/nodes/base-node.tsx
 msgid "Running..."
 msgstr "Executando..."
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running…"
+msgstr "Em execução…"
 
 #. placeholder {0}: String(runs.length)
 #: src/features/evals/components/dataset-panel.tsx
@@ -46335,6 +46375,10 @@ msgstr "Escreva ou digite '/' para comandos…"
 msgid "Writing"
 msgstr "Escrita"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing a call to {toolName}"
+msgstr "Escrevendo uma chamada para {toolName}"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing or changing code, configuration or scripts."
 msgstr "Escrever ou alterar código, configuração ou scripts."
@@ -46342,6 +46386,14 @@ msgstr "Escrever ou alterar código, configuração ou scripts."
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing tests and checking that a change works."
 msgstr "Escrever testes e verificar se uma alteração funciona."
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call…"
+msgstr "Escrevendo a chamada…"
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call… {written} characters"
+msgstr "Escrevendo a chamada… {written} caracteres"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Writing the guide…"
