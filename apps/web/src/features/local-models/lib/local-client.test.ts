@@ -43,9 +43,32 @@ describe(streamLocalChat, () => {
         const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
 
         expect(url).toBe(`${BASE}/chat/completions`);
-        expect(JSON.parse(init.body as string)).toStrictEqual({ messages: [{ content: "hi", role: "user" }], model: "llama3.2:3b", stream: true });
+        expect(JSON.parse(init.body as string)).toStrictEqual({
+            messages: [{ content: "hi", role: "user" }],
+            model: "llama3.2:3b",
+            stream: true,
+            stream_options: { include_usage: true },
+        });
         expect(deltas).toStrictEqual(["Hel", "lo"]);
         expect(result.content).toBe("Hello");
+    });
+
+    it("asks once more without stream_options when the server names it as unknown, and for no other refusal", async () => {
+        expect.assertions(4);
+
+        const refuseThenAnswer = (error: string) =>
+            vi.fn(async (_url: string, init: RequestInit) =>
+                (init.body as string).includes("stream_options") ? Response.json({ error }, { status: 400 }) : streamed(sse("ok")),
+            );
+        const run = async (fetchImpl: unknown) =>
+            await streamLocalChat({ baseUrl: BASE, fetchImpl: fetchImpl as never, messages: [], model: "m", onDelta: () => undefined });
+        const named = refuseThenAnswer("unknown field: stream_options");
+        const other = refuseThenAnswer("messages is empty");
+
+        await expect(run(named)).resolves.toMatchObject({ content: "ok" });
+        expect(named).toHaveBeenCalledTimes(2);
+        await expect(run(other)).rejects.toThrow("messages is empty");
+        expect(other).toHaveBeenCalledTimes(1);
     });
 
     it("throws the server's error text for a non-2xx answer", async () => {

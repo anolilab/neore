@@ -4550,6 +4550,8 @@ export const schema = defineSchema({
         // A host run's turn (`persistentStreams.hostTurnId`): the host's `turn_end` finishes the run that sent it,
         // and a turn nobody dispatched (one typed in the desktop window) finishes none.
         hostTurnId: v.optional(v.string()),
+        // An admin acting as the person sent the dispatch, or started the reply that did: a computer is sent no account guidance with it.
+        impersonated: v.optional(v.literal(true)),
         // Set when the loop of a run that was stopped while running is known to be gone (it reported, or the
         // reaper fired): until then it may still write into the worker's thread, so the next message waits.
         loopExitedAt: v.optional(v.number()),
@@ -5503,6 +5505,10 @@ export const schema = defineSchema({
         // The pause the request was asked in: the first request's id, shared by every row of that pause. Absent on rows written before
         // it existed, which the reminder groups by creation time instead.
         pauseId: v.optional(v.string()),
+        // For an `askUser` question only: its first question, cut to 200 characters (`chat/lib/request-preview.ts`), for the sidebar
+        // row (`getWaitingDetails`). Never set for a tool approval, a secret card or a connector sign-in; absent when the text held a
+        // sensitive-term placeholder. Goes with the row.
+        preview: v.optional(v.string().max(200)),
         // When the one reminder push for this pending request went out (`lib/approval-reminder.ts`). Absent until it does.
         reminderSentAt: v.optional(v.number()),
         // The reply the request belongs to: `config.replyKey`, else the stream that answered it (`replyKeyOfStream` resolves the

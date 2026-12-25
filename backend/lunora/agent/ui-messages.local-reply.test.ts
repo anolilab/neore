@@ -27,6 +27,14 @@ describe("toUIMessages: local replies", () => {
         expect(message?.localReply).toBe(true);
     });
 
+    it("shows the counts and times the browser reported, with no cost", () => {
+        const usage = { completionTokens: 20, durationMs: 2000, promptTokens: 12, ttftMs: 250 };
+        const [message] = toUIMessages([failedReply({ neore: { billed: false, runtime: "local-browser", usage } })]);
+
+        expect(message?.usage).toStrictEqual({ ...usage, totalTokens: 32 });
+        expect(message).not.toHaveProperty("cost");
+    });
+
     it("does not flag a gateway reply", () => {
         const [message] = toUIMessages([failedReply({ neore: { billed: true } })]);
 
