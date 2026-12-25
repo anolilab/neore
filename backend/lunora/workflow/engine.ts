@@ -7,6 +7,7 @@
  * - The job (`run-step.ts`) claims its step: `ready` to `running`, once, under a fresh `claimId`. Only that claim may finish the
  *   step, so a redelivered job does nothing and a step's paid call is made at most once per row.
  * - Finishing a step advances the run in the same transaction.
+ * - A step that waits for a person or a time is `waiting` and holds no worker; an answer or the sweep ends it.
  * - {@link sweepRuns} covers what a crash leaves: a `ready` step whose job was lost is sent again, a `running` step whose worker
  *   died is failed (it is never run again: it may have paid), and a run past its lifetime is failed.
  *
@@ -30,10 +31,13 @@ import { noteShardDue } from "../lib/shard-housekeeping";
 import { redactSecrets } from "../lib/secret-redaction";
 import { ownedStorageRefsInUrlFields, signOwnedUrlFieldsForDisplay } from "../lib/stored-url-fields";
 import { MAX_LENGTH } from "../lib/validators";
+import { notifyQuietly } from "../notifications/notify";
 import { chargeRound, loadTaskAccount, refundRoundKeys, roundQuotaKeys, roundWindowEnds } from "../tasks/account";
-import { accumulateUsage, createBranchRouter, createEmptyUsage, getExecutionOrder, getSourceNodes } from "./core";
-import { contextOf, resultOf, type RunGraph, runInlineNode, runsInline, type StepResult, type StepState } from "./graph";
+import { accumulateUsage, createBranchRouter, createEmptyUsage, type ExecutionContext, getExecutionOrder, getLastOutput, getSourceNodes } from "./core";
+import { contextOf, resultOf, type RunGraph, runInlineNode, runsInline, type StepResult, type StepState, WAITING_TYPES } from "./graph";
+import { placeholderValues } from "./placeholder-values";
 import { vRunOrigin, vTokenUsage } from "./validators";
+import { answerOf, type AskStepData, MAX_ANSWER_LENGTH, MAX_CHOICE_LENGTH, questionOf, wakeTimeOf } from "./wait-shape";
 
 type Execution = Doc<"workflowExecutions">;
 type Step = Doc<"nodeExecutions">;
@@ -51,6 +55,8 @@ const MAX_OUTPUT_BYTES = 200 * 1024;
 /** What the output steps may come to together: a run is read, exported and answered to the API with its whole result. */
 const MAX_RESULT_BYTES = 512 * 1024;
 const MAX_STORED_PROMPT = 20_000;
+/** Steps of one person that may wait at the same time, over all their runs. */
+const MAX_WAITING_STEPS = 20;
 const SWEEP_BATCH = 25;
 
 export const STEP_MESSAGES = {
@@ -61,6 +67,8 @@ export const STEP_MESSAGES = {
     outputTooLarge: "The step's result is too large to hand on. Make it return less.",
     resultTooLarge: "The run's results are too large together. Hand on less in its output steps.",
     runTooLong: "The run was still open after 7 days and was ended.",
+    tooManyWaiting: "Too many workflow steps are waiting already. Answer or stop some of them first.",
+    unanswered: "Nobody answered the question in time.",
 } as const;
 
 export const bytesOf = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value) ?? "").byteLength;
@@ -190,6 +198,8 @@ export const advanceRun = async (ctx: MutationCtx, executionId: Id<"workflowExec
                     startedAt: ctx.now,
                     ...(await finishedPatch(ctx, execution, inlineResult(run, await readableBy(ctx, execution, byNode, node), node, execution.inputs))),
                 });
+            } else if (WAITING_TYPES.has(node.type)) {
+                await update(step, await beginWait(ctx, execution, step, node, contextOf(run, byNode, nodeId)));
             } else {
                 await update(step, { dueAt: ctx.now + RESEND_AFTER_MS, status: "ready" });
                 ready.push(step);
@@ -237,6 +247,60 @@ export const advanceRun = async (ctx: MutationCtx, executionId: Id<"workflowExec
     if (ready.length > 0) {
         await noteShardDue(ctx, ctx.now + RESEND_AFTER_MS, execution.userId);
     }
+};
+
+/**
+ * What a step that waits becomes: `waiting` until its time, or finished at once when its time has passed. The run's own lifetime
+ * stands still meanwhile, or a week's question would end the run that asks it.
+ */
+const beginWait = async (
+    ctx: MutationCtx,
+    execution: Execution,
+    step: Step,
+    node: RunGraph["nodes"][number],
+    context: ExecutionContext,
+): Promise<Partial<Step>> => {
+    const asked = node.type === "ask" ? questionOf(node.data, placeholderValues(context, execution.inputs), ctx.now) : undefined;
+    const wake = asked?.ok ? { ok: true as const, value: asked.value.dueAt } : (asked ?? wakeTimeOf(node.data, ctx.now));
+    const failed = (error: string): Partial<Step> => {
+        return { completedAt: ctx.now, error, startedAt: ctx.now, status: "failed" };
+    };
+
+    if (!wake.ok) {
+        return failed(wake.error);
+    }
+
+    if (wake.value <= ctx.now) {
+        return { startedAt: ctx.now, ...(await finishedPatch(ctx, execution, { output: getLastOutput(context), success: true })) };
+    }
+
+    const waiting = await ctx.db
+        .query("nodeExecutions")
+        .withIndex("by_status_and_dueAt", (q) => q.eq("status", "waiting"))
+        .take(MAX_WAITING_STEPS);
+
+    if (waiting.length >= MAX_WAITING_STEPS) {
+        return failed(STEP_MESSAGES.tooManyWaiting);
+    }
+
+    // Read again: another step of this pass may have moved it already.
+    const current = await ctx.db.get("workflowExecutions", execution._id);
+
+    await ctx.db.patch("workflowExecutions", execution._id, { deadlineAt: (current?.deadlineAt ?? ctx.now + RUN_LIFETIME_MS) + wake.value - ctx.now });
+    await noteShardDue(ctx, wake.value, execution.userId);
+
+    if (asked?.ok) {
+        // Neither the question nor the workflow's name: a notice is shown on a lock screen.
+        await notifyQuietly(ctx, {
+            dedupeKey: `workflow-question:${step._id}`,
+            link: `/workflow/${execution.projectId}/runs/${execution._id}`,
+            title: "Workflow",
+            type: "ask_user",
+            userId: execution.userId,
+        });
+    }
+
+    return { dueAt: wake.value, startedAt: ctx.now, status: "waiting", ...(asked?.ok && { question: asked.value.question }) };
 };
 
 const isSettled = (step: Step | undefined): boolean => step?.status === "completed" || step?.status === "skipped";
@@ -503,7 +567,76 @@ export const cancelRun = internalMutation
         return true;
     });
 
-const dueSteps = async (ctx: MutationCtx, status: "ready" | "running"): Promise<Step[]> =>
+/** A person's answer to a waiting question. The first one is the step's result; `answered` says a later one came too late. */
+export const answerStep = internalMutation
+    .input({
+        answer: v.object({ choice: v.optional(v.string().max(MAX_CHOICE_LENGTH)), text: v.optional(v.string().max(MAX_ANSWER_LENGTH)) }),
+        executionId: v.id("workflowExecutions"),
+        nodeId: v.string().max(MAX_LENGTH.id),
+        userId: v.string().max(MAX_LENGTH.id),
+    })
+    .output(
+        v.object({ error: v.optional(v.string()), outcome: v.union(v.literal("answered"), v.literal("closed"), v.literal("invalid"), v.literal("not_found")) }),
+    )
+    .mutation(async ({ args: { answer, executionId, nodeId, userId }, ctx }) => {
+        const execution = await ctx.db.get("workflowExecutions", executionId);
+        const step = execution?.userId === userId ? await readStep(ctx.db, executionId, nodeId) : null;
+
+        if (!execution || !step?.question) {
+            return { outcome: "not_found" as const };
+        }
+
+        if (step.status !== "waiting") {
+            return { outcome: "closed" as const };
+        }
+
+        const checked = answerOf(step.question, answer);
+
+        if (!checked.ok) {
+            return { error: checked.error, outcome: "invalid" as const };
+        }
+
+        await ctx.db.patch("nodeExecutions", step._id, await finishedPatch(ctx, execution, { output: checked.value, success: true }));
+
+        // The time the question did not need goes off the run's lifetime again (`beginWait`).
+        if (execution.deadlineAt !== undefined && step.dueAt !== undefined && step.dueAt > ctx.now) {
+            await ctx.db.patch("workflowExecutions", executionId, { deadlineAt: execution.deadlineAt - (step.dueAt - ctx.now) });
+        }
+
+        await advanceRun(ctx, executionId);
+
+        return { outcome: "answered" as const };
+    });
+
+/** What a waiting step becomes when its time is up: a wait goes on with its input, a question does what the step says. */
+const endWait = async (ctx: MutationCtx, due: Step): Promise<void> => {
+    // Read again: the wait that ended just before this one may have ended their run.
+    const step = await ctx.db.get("nodeExecutions", due._id);
+    const execution = step && (await ctx.db.get("workflowExecutions", step.executionId));
+
+    if (!execution || step.status !== "waiting") {
+        return;
+    }
+
+    const graph = execution.workflowSnapshot as RunGraph;
+    const node = graph.nodes.find((candidate) => candidate.id === step.nodeId);
+    const rows = await stepsOf(ctx.db, step.executionId);
+    const steps = new Map(rows.map((row) => [row.nodeId, row]));
+    const result = ((): StepResult => {
+        if (step.nodeType !== "ask") {
+            return { output: getLastOutput(contextOf({ graph, runId: step.executionId, variables: execution.variables }, steps, step.nodeId)), success: true };
+        }
+
+        return (node?.data as AskStepData | undefined)?.onTimeout === "continue"
+            ? { output: { answered: false }, success: true }
+            : { error: STEP_MESSAGES.unanswered, success: false };
+    })();
+
+    await ctx.db.patch("nodeExecutions", step._id, await finishedPatch(ctx, execution, result));
+    await advanceRun(ctx, step.executionId);
+};
+
+const dueSteps = async (ctx: MutationCtx, status: "ready" | "running" | "waiting"): Promise<Step[]> =>
     await ctx.db
         .query("nodeExecutions")
         .withIndex("by_status_and_dueAt", (q) => q.eq("status", status).gt("dueAt", 0).lte("dueAt", ctx.now))
@@ -511,7 +644,7 @@ const dueSteps = async (ctx: MutationCtx, status: "ready" | "running"): Promise<
 
 const nextDueAt = async (ctx: MutationCtx): Promise<number | undefined> => {
     const dues = await Promise.all(
-        (["ready", "running"] as const).map(
+        (["ready", "running", "waiting"] as const).map(
             async (status) =>
                 await ctx.db
                     .query("nodeExecutions")
@@ -534,6 +667,12 @@ export const sweepRuns = internalMutation
         for (const step of lost) {
             await ctx.db.patch("nodeExecutions", step._id, { completedAt: ctx.now, error: STEP_MESSAGES.lost, status: "failed" });
             await advanceRun(ctx, step.executionId);
+        }
+
+        const waited = await dueSteps(ctx, "waiting");
+
+        for (const step of waited) {
+            await endWait(ctx, step);
         }
 
         const unclaimed = await dueSteps(ctx, "ready");

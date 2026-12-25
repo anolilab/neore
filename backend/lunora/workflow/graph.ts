@@ -15,6 +15,7 @@ import {
 } from "./core";
 import { executeTextNode } from "./mention-targets";
 import { type Checked, checkValue, jsonInAnswer, type ObjectSchema, parseObjectSchema, parseValueSchema } from "./value-schema";
+import { waitSetupProblem } from "./wait-shape";
 
 export type RunGraph = Pick<WorkflowContent, "edges" | "nodes">;
 
@@ -38,6 +39,16 @@ export const inputSchemaOf = (graph: RunGraph): Checked<ObjectSchema> | undefine
 
     return node && parseObjectSchema(node.data.schema ?? { properties: {}, type: "object" });
 };
+
+/** The steps that wait for a person or a time (`wait-shape.ts`): the run holds no worker meanwhile. */
+export const WAITING_TYPES: ReadonlySet<string> = new Set(["ask", "wait"]);
+
+const waitErrors = (graph: RunGraph): string[] =>
+    graph.nodes.flatMap((node) => {
+        const problem = WAITING_TYPES.has(node.type) ? waitSetupProblem(node.type, node.data) : undefined;
+
+        return problem === undefined ? [] : [`"${String(node.data.label ?? node.id)}" cannot run: ${problem}`];
+    });
 
 /** Where a step declares its result's type. An agent step's is checked with its other settings (`agent-step.ts`). */
 const RESULT_TYPE_FIELDS: Readonly<Record<string, string>> = { code: "outputSchema", output: "schema" };
@@ -80,7 +91,7 @@ export const graphErrors = (graph: RunGraph, knownTypes: ReadonlySet<string>): s
     }
 
     return getExecutionOrder(graph.nodes, graph.edges).length === graph.nodes.length
-        ? typeErrors(graph)
+        ? [...typeErrors(graph), ...waitErrors(graph)]
         : ["The workflow has a loop, so it could never finish"];
 };
 

@@ -2,6 +2,7 @@ import { LunoraError, v } from "lunorash/server";
 
 import { ownedStorageRefsInUrlFields, signOwnedUrlFieldsForDisplay } from "../lib/stored-url-fields";
 import { bytesOf, stepsOf } from "./engine";
+import { MAX_ANSWER_LENGTH, MAX_CHOICE_LENGTH } from "./wait-shape";
 import type { RunGraph } from "./graph";
 import { signWorkflowImages } from "./images";
 import { launchRun } from "./launch";
@@ -11,6 +12,7 @@ import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { vWorkflowContent } from "../agent/validators";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
 import { paginatedDocsOf } from "../lib/output-validators";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
@@ -195,6 +197,44 @@ export const startWorkflow = authAction
         context.log.event("workflow.start", { origin: "manual" });
 
         return { executionId };
+    });
+
+/** Answers a run's open question. Its owner alone, and only the first answer counts. */
+export const answerQuestion = authMutation
+    .use(rateLimit("projects/update"))
+    .input({
+        choice: v.optional(v.string().max(MAX_CHOICE_LENGTH)),
+        executionId: v.id("workflowExecutions"),
+        nodeId: v.string().max(MAX_LENGTH.id),
+        text: v.optional(v.string().max(MAX_ANSWER_LENGTH)),
+    })
+    .output(v.null())
+    .mutation(async ({ args: { choice, executionId, nodeId, text }, ctx: context }) => {
+        if (await callerSessionNotOwn(context)) {
+            throwForbidden("Only the workflow's owner can answer its question");
+        }
+
+        const { error, outcome } = await context.runMutation(internal.workflow.engine.answerStep, {
+            answer: { choice, text },
+            executionId: executionId as Id<"workflowExecutions">,
+            nodeId,
+            userId: context.user.userId,
+        });
+
+        switch (outcome) {
+            case "closed": {
+                throw new LunoraError("CONFLICT", "This question has already been answered, or its run has ended.");
+            }
+            case "invalid": {
+                throw new LunoraError("BAD_REQUEST", error ?? "The answer does not fit the question.");
+            }
+            case "not_found": {
+                throw new LunoraError("NOT_FOUND", "Question not found");
+            }
+            default: {
+                return null;
+            }
+        }
     });
 
 /** Stops a run: running steps finish and keep their results, and no other step starts. */

@@ -11,6 +11,7 @@ import { agentStepErrors } from "./agent-step";
 import { STEP_TYPES, workflowModelRefusals } from "./executor";
 import { graphErrors, inputSchemaOf, runGraphOf, type RunGraph } from "./graph";
 import { signWorkflowImages } from "./images";
+import { placeholderErrors } from "./placeholder-values";
 import { type RunAccount, workflowRunErrors } from "./run-setup";
 import { checkValue, textOf } from "./value-schema";
 
@@ -75,7 +76,12 @@ export const launchRun = async (
     const errors =
         shape.length > 0
             ? shape
-            : [...agentStepErrors(graph), ...workflowRunErrors(account, graph), ...(await workflowModelRefusals(ctx, userId, account.orgId, graph.nodes))];
+            : [
+                  ...placeholderErrors(graph),
+                  ...agentStepErrors(graph),
+                  ...workflowRunErrors(account, graph),
+                  ...(await workflowModelRefusals(ctx, userId, account.orgId, graph.nodes)),
+              ];
 
     if (errors.length > 0) {
         throw new LunoraError("BAD_REQUEST", errors.join("; "));

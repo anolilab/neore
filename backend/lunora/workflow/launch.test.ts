@@ -52,6 +52,7 @@ describe(launchRun, () => {
         ["a paused account", withInput, { paused: true }, "paused"],
         ["an empty workflow", { edges: [], nodes: [node("note", "comment")] }, {}, "no steps"],
         ["a step type it does not know", { edges: [], nodes: [node("a", "constructor")] }, {}, "Unknown step type"],
+        ["a wait of more than 30 days", { edges: [], nodes: [node("a", "wait", { mode: "until", until: "2999-01-01T00:00:00Z" })] }, {}, "more than 30 days"],
         [
             "a loop",
             {

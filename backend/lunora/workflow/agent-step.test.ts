@@ -8,6 +8,7 @@ import type { HeadlessRunOptions } from "../chat/lib/headless-run";
 import { agentStepErrors, runAgentStep } from "./agent-step";
 import { MAX_AGENT_STEPS } from "./agent-step-shape";
 import type { WorkflowNode } from "./core";
+import { placeholderErrors } from "./placeholder-values";
 import { executionContextOf } from "./test-execution-context";
 
 const { calls, script } = vi.hoisted(() => {
@@ -159,12 +160,14 @@ describe(agentStepErrors, () => {
     it("passes a step that names a step before it", () => {
         const nodes = [source, agentNode({ outputSchema: SCHEMA, prompt: "{{fetch}} {{input}} {{inputs.topic}}" })];
 
-        expect(agentStepErrors(graph(nodes, [{ id: "e", source: "fetch", target: "agent-1" }]))).toStrictEqual([]);
+        const linked = graph(nodes, [{ id: "e", source: "fetch", target: "agent-1" }]);
+
+        expect([...agentStepErrors(linked), ...placeholderErrors(linked)]).toStrictEqual([]);
+        expect(placeholderErrors(graph(nodes))).toHaveLength(1);
     });
 
     it.each([
         ["no instructions", { prompt: " " }],
-        ["a step that does not come before it", { prompt: "{{fetch}}" }],
         ["a result type outside the subset", { outputSchema: { pattern: "a", type: "string" } }],
         ["a model that is gone", { model: "no-such-model" }],
     ])("refuses %s", (_case, data) => {

@@ -11,6 +11,7 @@ import { createRatelimit } from "../lib/rate-limiter";
 import schema from "../schema";
 import type { WorkflowEdge, WorkflowNode } from "./core";
 import {
+    answerStep,
     cancelRun,
     claimStep,
     finishStep,
@@ -300,6 +301,109 @@ describe("a run that was cut off", () => {
         await runInternal(sweepRuns, {});
 
         await expect(execution(id)).resolves.toMatchObject({ error: STEP_MESSAGES.runTooLong, status: "failed" });
+    });
+});
+
+describe("a step that waits", () => {
+    const ask = (data: Record<string, unknown> = {}) => {
+        return {
+            edges: [edge("draft", "ask"), edge("ask", "out")],
+            nodes: [
+                node("draft", "text", { content: "the draft", mode: "input" }),
+                node("ask", "ask", { choices: ["Yes", "No"], question: "Send {{draft}}?", ...data }),
+                node("out", "output"),
+            ],
+        };
+    };
+    const answer = async (executionId: string, given: Record<string, unknown>, userId = USER): Promise<any> =>
+        await runInternal(answerStep, { answer: given, executionId, nodeId: "ask", userId });
+    const inbox = async (): Promise<any[]> => await harness.run(async (ctx: any) => await ctx.db.query("notifications").collect());
+
+    it("asks its owner once, without the question or the workflow's name in the notice, and takes the first answer", async () => {
+        const { edges, nodes } = ask();
+        const id = await start(nodes, edges);
+
+        await expect(statuses(id)).resolves.toMatchObject({ ask: "waiting", out: "pending" });
+
+        const notices = await inbox();
+
+        expect(notices).toHaveLength(1);
+        expect(notices[0]).toMatchObject({ link: `/workflow/project-1/runs/${id}`, title: "Workflow", type: "ask_user", userId: USER });
+        expect(JSON.stringify(notices)).not.toContain("draft");
+
+        await expect(answer(id, { choice: "Yes" }, "someone-else")).resolves.toMatchObject({ outcome: "not_found" });
+        await expect(answer(id, { choice: "Maybe" })).resolves.toMatchObject({ outcome: "invalid" });
+        await expect(answer(id, { text: "Sure" })).resolves.toMatchObject({ outcome: "invalid" });
+        await expect(answer(id, { choice: "Yes" })).resolves.toMatchObject({ outcome: "answered" });
+        await expect(answer(id, { choice: "No" })).resolves.toMatchObject({ outcome: "closed" });
+
+        await expect(execution(id)).resolves.toMatchObject({ result: { out: { answered: true, choice: "Yes" } }, status: "completed" });
+    });
+
+    it("fails the run when nobody answers in time, or goes on when the step says so", async () => {
+        const strict = await start(ask({ timeoutHours: 1 }).nodes, ask().edges);
+        const lenient = await start(ask({ onTimeout: "continue", timeoutHours: 1 }).nodes, ask().edges);
+
+        vi.setSystemTime(NOW + 60 * 60 * 1000);
+        await runInternal(sweepRuns, {});
+
+        await expect(execution(strict)).resolves.toMatchObject({ error: STEP_MESSAGES.unanswered, status: "failed" });
+        await expect(execution(lenient)).resolves.toMatchObject({ result: { out: { answered: false } }, status: "completed" });
+        await expect(answer(strict, { choice: "Yes" })).resolves.toMatchObject({ outcome: "closed" });
+    });
+
+    it("takes the time an early answer left over off the run's lifetime again", async () => {
+        const id = await start(ask().nodes, ask().edges);
+
+        vi.setSystemTime(NOW + 60_000);
+        await answer(id, { choice: "Yes" });
+
+        await expect(execution(id)).resolves.toMatchObject({ deadlineAt: NOW + 60_000 + RUN_LIFETIME_MS });
+    });
+
+    it("ends each question once when two of one run time out together", async () => {
+        const id = await start([node("a", "ask", { question: "A?", timeoutHours: 1 }), node("b", "ask", { question: "B?", timeoutHours: 1 })], []);
+
+        vi.setSystemTime(NOW + 60 * 60 * 1000);
+        await runInternal(sweepRuns, {});
+
+        // Which of the two comes first is not decided: they are due together.
+        const { a, b } = await statuses(id);
+
+        expect([a, b]).toStrictEqual(expect.arrayContaining(["cancelled", "failed"]));
+        await expect(execution(id)).resolves.toMatchObject({ error: STEP_MESSAGES.unanswered, status: "failed" });
+    });
+
+    it("closes the question when its run is stopped", async () => {
+        const id = await start(ask().nodes, ask().edges);
+
+        await runInternal(cancelRun, { executionId: id, userId: USER });
+
+        await expect(execution(id)).resolves.toMatchObject({ status: "cancelled" });
+        await expect(answer(id, { choice: "Yes" })).resolves.toMatchObject({ outcome: "closed" });
+    });
+
+    it("goes on by the clock with what was wired into it, and the time it waits does not count against the run", async () => {
+        const days = 20 * 24 * 60;
+        const id = await start(
+            [node("draft", "text", { content: "the draft", mode: "input" }), node("wait", "wait", { minutes: days, mode: "duration" }), node("out", "output")],
+            [edge("draft", "wait"), edge("wait", "out")],
+        );
+        const due = NOW + days * 60 * 1000;
+
+        vi.setSystemTime(due - 1);
+        await expect(runInternal(sweepRuns, {})).resolves.toStrictEqual({ nextDueAt: due });
+        await expect(statuses(id)).resolves.toMatchObject({ wait: "waiting" });
+
+        vi.setSystemTime(due);
+        await runInternal(sweepRuns, {});
+        await expect(execution(id)).resolves.toMatchObject({ result: { out: "the draft" }, status: "completed" });
+    });
+
+    it("does not wait for a time that has passed", async () => {
+        const id = await start([node("wait", "wait", { mode: "until", until: "2020-01-01T00:00:00Z" })], []);
+
+        await expect(execution(id)).resolves.toMatchObject({ status: "completed" });
     });
 });
 

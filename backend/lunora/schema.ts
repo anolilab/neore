@@ -2660,7 +2660,8 @@ export const schema = defineSchema({
         .index("by_status", ["status"]),
 
     // One step of a workflow run (`workflow/engine.ts`). `claimId` names the one delivery that may finish a running step;
-    // `dueAt` is when the sweep looks at an open step again: a queued one to send once more, a running one as lost.
+    // `dueAt` is when the sweep looks at an open step again: a queued one to send once more, a running one as lost, a waiting
+    // one to go on.
     nodeExecutions: defineTable({
         // The branch a branch step chose.
         branchId: v.optional(v.string()),
@@ -2677,6 +2678,8 @@ export const schema = defineSchema({
         output: v.optional(v.any()),
         // An agent step's instructions as they were sent, with secrets redacted, and the chat it ran in.
         prompt: v.optional(v.string()),
+        // What an ask step put to its owner, with its placeholders filled.
+        question: v.optional(v.object({ allowText: v.boolean(), choices: v.array(v.string()), text: v.string() })),
         startedAt: v.optional(v.number()),
         status: vNodeStatus,
         threadId: v.optional(v.string()),
