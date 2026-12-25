@@ -156,6 +156,8 @@ export interface ToolState {
 
 export interface TurnState {
     id: string;
+    /** The agent began the turn itself, between two prompts: `user` is empty. */
+    own?: boolean;
     /** For `usage_limit`: when the agent said its account can run again, epoch ms. */
     resetAt?: number;
     /** Set when the agent itself ended the turn (its loop guard, an arm of the eval): the typed reason, apart from the words. */

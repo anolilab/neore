@@ -43,6 +43,8 @@ import { fixedReasonOf, recordCheckpointEvent } from "./lib/checkpoint-rows";
 import { confirmedOf, mergeAgentState, sameReportedFields, settledBy } from "./lib/agent-state";
 import { MAX_EVENTS_PER_POST } from "./lib/constants";
 import { endLiveHostTurns, finishHostTurn } from "./lib/finish";
+import { activeMove } from "./lib/move-marker";
+import { appendOwnTurnRow, followsImpersonatedTurn } from "./lib/own-turn";
 import { isQuestionPauseId, parseQuestionPause, permissionPauseId, QUESTION_PAUSE_ID_MAX, questionPauseId } from "./lib/question-pause";
 import { questionSlotsAfter } from "./lib/question-record";
 import { isHostRunThread } from "./lib/host-thread";
@@ -515,10 +517,30 @@ export const pauseAfter = (pending: string[], event: Event, seq: number): PauseS
     return { closed, pending: after };
 };
 
+/** The prompt of a turn typed on the computer, as the person's message. */
+const savePrompt = async (ctx: MutationCtx, prompt: { text: string; threadId: Id<"threads">; userId: string }): Promise<string | undefined> => {
+    const { messages } = await addMessagesHandler(ctx, {
+        fromUser: true,
+        messages: [{ message: { content: prompt.text, role: "user" }, status: "success" }],
+        threadId: prompt.threadId,
+        userId: prompt.userId,
+    });
+
+    return messages[0]?._id;
+};
+
 const applyTurnPost = async (
     ctx: MutationCtx,
     device: Doc<"devices">,
-    args: { carriesHandoff: boolean; events: Event[]; firstSeq: number | undefined; hostSessionId: string; threadId: string; turnId: string | undefined },
+    args: {
+        carriesHandoff: boolean;
+        events: Event[];
+        firstSeq: number | undefined;
+        hostSessionId: string;
+        ownTurn: boolean;
+        threadId: string;
+        turnId: string | undefined;
+    },
     now: number,
 ): Promise<ApplyResult> => {
     const { events, firstSeq, turnId } = args;
@@ -561,7 +583,7 @@ const applyTurnPost = async (
     if (!stream) {
         const [first] = events;
 
-        // A turn the backend did not queue begins with the user's prompt, as the host's first event.
+        // A turn the backend did not queue begins with the user's prompt, as the host's first event, or with none when the agent began it (`ownTurn`).
         if (first?.kind !== "turn_start" || firstSeq !== 0) {
             return REFUSED;
         }
@@ -571,7 +593,8 @@ const applyTurnPost = async (
         // live stream would hide the new turn from every viewer, so the host waits and asks again. The reaper bounds the wait.
         const live = await ctx.db.persistentStreams.findFirst({ where: { producer: "host", status: { in: ["pending", "streaming"] }, threadId } });
 
-        if (live) {
+        // The same for a turn the agent began itself while the chat is moved: this session is about to end, and no prompt could start one in it.
+        if (live || (args.ownTurn && activeMove(session, now) !== undefined)) {
             return { outcome: "busy" };
         }
 
@@ -579,21 +602,25 @@ const applyTurnPost = async (
         // read BEFORE the prompt is saved, since a saved prompt ends the wait (`pendingHandoffOf`). Only a turn the backend did not queue gets here, so
         // a replay of this post finds the stream and neither saves the prompt again nor marks anything twice.
         const carriesHandoff = args.carriesHandoff && (await pendingHandoffOf(ctx, thread)) !== undefined;
-        const { messages } = await addMessagesHandler(ctx, {
-            fromUser: true,
-            messages: [{ message: { content: first.text, role: "user" }, status: "success" }],
-            threadId,
-            userId: device.userId,
-        });
-        const prompt = messages[0];
+        const openerId = args.ownTurn
+            ? await appendOwnTurnRow(ctx, thread, session)
+            : await savePrompt(ctx, { text: first.text, threadId, userId: device.userId });
 
-        if (!prompt) {
+        if (!openerId) {
             return REFUSED;
         }
 
         const streamId = await createHostStream(
             ctx,
-            { carriesHandoff, hostState: "received", messageId: prompt._id, threadId, turnId, userId: device.userId },
+            {
+                carriesHandoff,
+                hostState: "received",
+                impersonated: args.ownTurn && (await followsImpersonatedTurn(ctx, threadId)),
+                messageId: openerId,
+                threadId,
+                turnId,
+                userId: device.userId,
+            },
             now,
         );
 
@@ -807,6 +834,8 @@ export const applyHostEvents = internalMutation
         deviceId: v.string().max(MAX_LENGTH.id),
         events: v.array(vHostEvent).check((events) => events.length <= MAX_EVENTS_PER_POST, { message: "Too many events" }),
         firstSeq: v.optional(v.number()),
+        // The post starts a turn the agent began itself (`lib/own-turn.ts`): a post-level field for the same reason as `carriesHandoff`.
+        ownTurn: v.optional(v.boolean()),
         sessionId: v.string().max(MAX_LENGTH.id),
         threadId: v.optional(v.string().max(MAX_LENGTH.id)),
         turnId: v.optional(v.string().max(MAX_LENGTH.id)),
@@ -900,6 +929,7 @@ export const applyHostEvents = internalMutation
                 events: args.events,
                 firstSeq: args.firstSeq,
                 hostSessionId: args.sessionId,
+                ownTurn: args.ownTurn === true,
                 threadId: args.threadId,
                 turnId: args.turnId,
             },

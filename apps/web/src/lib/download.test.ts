@@ -193,6 +193,10 @@ describe("chat export", () => {
         });
 
         it("exports a fresh-context task run's divider as the line it stands for, not an empty system entry", async () => {
+            const own = { ...divider, providerMetadata: { neoreOwnTurn: { agentLabel: "Claude Code" } } } as unknown as Doc<"messages">;
+
+            expect(formatAsMarkdown(thread, [own])).toContain("_Claude Code continued on its own_");
+
             const reset = { ...divider, providerMetadata: { neoreContextReset: { reason: "task_run" } } } as unknown as Doc<"messages">;
             const rows = [switched[0], reset, switched[2]] as Doc<"messages">[];
             const textBlob = await exported("txt", rows);
