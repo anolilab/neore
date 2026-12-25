@@ -55,7 +55,8 @@ code, and every rule there holds here. This file says what is different, and why
   rule has two halves: a **coding agent** is refused at save, and `getTaskRunLimits` **withholds** the tools that run commands
   (`WITHHELD_WHEN_CHECKING`: shell, files, `codeExecution`, which shares the shell's sandbox, and the coding-agent tool) from every run of a task that
   checks first. Runs read it by `chainSource`, so sub-agents and resumed children are held to it. A new tool that runs commands joins that list.
-- It holds for the task, not only for a run that was given a change: a kept chat holds the text of earlier ones.
+- It holds for the task, not only for a run that was given a change: a kept chat holds the text of earlier ones. For the same reason it outlives the
+  check: `precheckThreadId` names the kept chat a check's text was written into, and runs that go on in that chat stay without those tools.
 
 ## What it does not do
 

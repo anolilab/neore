@@ -37336,6 +37336,12 @@
             }
           }
         },
+        "precheckThreadId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "precheckUnreadable": {
           "kind": "array",
           "nullable": false,

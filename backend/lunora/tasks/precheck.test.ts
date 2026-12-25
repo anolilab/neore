@@ -172,8 +172,8 @@ const claimNext = async (taskId: string): Promise<any> => {
 
     return await run(claimRound, { cycle, origin: "schedule", round, taskId });
 };
-const finish = async (runId: string, verdict = PASS): Promise<void> => {
-    await run(completeRound, { outcome: { finalAnswer: "answer", kind: "verified", verdict }, runId });
+const finish = async (runId: string, verdict = PASS, threadId?: string): Promise<void> => {
+    await run(completeRound, { outcome: { finalAnswer: "answer", kind: "verified", verdict }, runId, ...(threadId !== undefined && { threadId }) });
 };
 /** The first look has no baseline and runs; its completed run sets one. */
 const withBaseline = async (overrides: Record<string, unknown> = {}): Promise<string> => {
@@ -303,6 +303,29 @@ describe("the cursor", () => {
 
         expect(done.precheckGiven).toBeUndefined();
         expect(done.precheckState.rev).toBe(2);
+    });
+
+    it("marks the kept chat a run writes the change into, from the claim on, until the task goes on elsewhere", async () => {
+        const taskId = await withBaseline();
+
+        await patchTask(taskId, { runDestination: "continue_thread" });
+        world.page = "12 EUR";
+        await slot(taskId);
+
+        const first = await claimNext(taskId);
+        const threadId = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "completed", title: "Prices", userId: USER }));
+
+        await finish(first.runId, PASS, threadId);
+        expect(await readTask(taskId)).toMatchObject({ lastRunThreadId: threadId, precheckThreadId: threadId });
+
+        // Without a change of its own: the chat still quotes the page.
+        await patchTask(taskId, { activeCycle: "by-hand", status: "queued" });
+
+        const later: any = await run(claimRound, { cycle: "by-hand", origin: "manual", round: 0, taskId });
+
+        expect(await fieldOf(taskId, "precheckThreadId")).toBe(threadId);
+        await finish(later.runId, PASS, "another-chat");
+        expect(await fieldOf(taskId, "precheckThreadId")).toBeUndefined();
     });
 
     it.each([

@@ -42,7 +42,7 @@ import { canReadSkill } from "../skills/access";
 import { MAX_LENGTH } from "../lib/validators";
 import { vSkillConfig } from "../skills/validators";
 import { chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount, taskAccessProblem } from "./account";
-import { committedCheck, isLookUnderWay, queueTaskLook, RELEASED_CHECK, skipPatch } from "./check-state";
+import { committedCheck, isLookUnderWay, queueTaskLook, quotingThread, RELEASED_CHECK, skipPatch } from "./check-state";
 import { pauseScopeOf, pauseScopeOfThread } from "../chat/lib/pause-scope";
 import type { TaskRunNoticeReason, TaskSkipReason, TaskStatus } from "./logic";
 import {
@@ -577,6 +577,12 @@ export const claimRound = internalMutation
         }
 
         const projectId = project?._id;
+        // Said before the round writes there: one that is cancelled or dies leaves its text in the chat as well.
+        const quotingChat = quotingThread(task, { lastRunThreadId: task.lastRunThreadId, ranIn: destination.threadId });
+
+        if (quotingChat !== task.precheckThreadId) {
+            await patchById(ctx.db, "tasks", task._id, { precheckThreadId: quotingChat });
+        }
 
         // Only the first round of a cycle says where the run went: a repair round continues the thread round 0
         // ended in (`lastRunThreadId`), so clearing here would erase why round 0 fell back.
@@ -919,6 +925,7 @@ export const completeRound = internalMutation
         }
 
         const lastRunThreadId = args.keepLastThread ? task.lastRunThreadId : (args.threadId ?? task.lastRunThreadId);
+        const keptThread = { lastRunThreadId, precheckThreadId: quotingThread(task, { lastRunThreadId, ranIn: args.threadId }) };
 
         if (outcome.kind === "error") {
             const error = outcome.error.slice(0, 2000);
@@ -926,7 +933,7 @@ export const completeRound = internalMutation
             await ctx.db.patch("taskRuns", run._id, { ...runResult, error, status: "error" });
             await patchById(ctx.db, "tasks", task._id, {
                 ...failedTaskPatch(error, now),
-                lastRunThreadId,
+                ...keptThread,
                 // Removing `nextRunAt` takes the task out of the due-recurrence index; its schedule is kept, so it shows what ran.
                 ...(outcome.stopsRecurrence === true && { nextRunAt: undefined }),
             });
@@ -954,7 +961,7 @@ export const completeRound = internalMutation
         }
 
         if (next === "repair") {
-            await ctx.db.patch("tasks", task._id, withoutUndefined({ lastRunThreadId, updatedAt: now }));
+            await ctx.db.patch("tasks", task._id, withoutUndefined({ ...keptThread, updatedAt: now }));
             await enqueueJob(internal.tasks.execute.runTaskRound, {
                 cycle: run.cycle,
                 origin: "repair",
@@ -967,8 +974,8 @@ export const completeRound = internalMutation
 
         if (next === "needs_review") {
             await patchById(ctx.db, "tasks", task._id, {
+                ...keptThread,
                 activeCycle: undefined,
-                lastRunThreadId,
                 resultSummary: summarise(finalAnswer),
                 status: "needs_review",
                 updatedAt: now,
@@ -982,9 +989,9 @@ export const completeRound = internalMutation
 
         await patchById(ctx.db, "tasks", task._id, {
             ...committedCheck(task, now),
+            ...keptThread,
             activeCycle: undefined,
             lastError: undefined,
-            lastRunThreadId,
             resultSummary: summarise(finalAnswer),
             reviewNote: undefined,
             status: "done",

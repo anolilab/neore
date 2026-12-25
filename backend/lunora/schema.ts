@@ -4832,6 +4832,8 @@ export const schema = defineSchema({
         // When each source was last observed, the cursors, and the sources unreadable several slots in a row, as on `triggers`. Never sent to a client.
         precheckSeen: v.optional(v.array(vPrecheckSeen)),
         precheckState: v.optional(vPrecheckState),
+        // The kept chat that holds what a check brought: a run in it gets no shell, also once the task checks nothing any more (`tasks/scope.ts`).
+        precheckThreadId: v.optional(v.string()),
         precheckUnreadable: v.optional(v.array(vPrecheckUnreadable)),
         // The project a run's new thread is filed in; a run continues a thread only while it is still in this project.
         projectId: v.optional(v.id("projects")),

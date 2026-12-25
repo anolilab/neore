@@ -44,6 +44,7 @@ const withoutCheckState = ({
     precheckLook: _look,
     precheckSeen: _seen,
     precheckState: _state,
+    precheckThreadId: _thread,
     precheckUnreadable: _unreadable,
     ...task
 }: Doc<"tasks">) => task;

@@ -161,12 +161,15 @@ export const getTaskRunLimits = internalQuery
     .input({ taskId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
     .output(v.object({ skillIds: v.optional(v.array(v.string())), tools: v.optional(v.array(v.string())), withheld: v.optional(v.array(v.string())) }))
     .query(async ({ args: { taskId, userId }, ctx }) => {
-        const { precheck, scope } = await requireTaskOf(ctx, taskId, userId);
+        const { lastRunThreadId, precheck, precheckThreadId, runDestination, scope } = await requireTaskOf(ctx, taskId, userId);
+        // A check that was removed leaves its text in the chat the task goes on in.
+        const goesOnInQuotingChat =
+            precheckThreadId !== undefined && precheckThreadId === lastRunThreadId && runDestination !== undefined && runDestination !== "new_thread";
 
         return {
             ...(scope?.skillIds && { skillIds: scope.skillIds }),
             ...(scope?.tools && { tools: scope.tools }),
-            ...(precheck && { withheld: [...WITHHELD_WHEN_CHECKING] }),
+            ...((precheck || goesOnInQuotingChat) && { withheld: [...WITHHELD_WHEN_CHECKING] }),
         };
     });
 

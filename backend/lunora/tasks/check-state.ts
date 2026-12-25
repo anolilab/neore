@@ -49,6 +49,19 @@ export const committedCheck = (
     };
 };
 
+/**
+ * The kept chat that holds text a check brought, after a round that ran in `ranIn`: that chat once it quotes some, and it stays the one for as long as the
+ * task goes on in it.
+ */
+export const quotingThread = (
+    task: Pick<Doc<"tasks">, "precheckGiven" | "precheckThreadId">,
+    { lastRunThreadId, ranIn }: { lastRunThreadId: string | undefined; ranIn: string | undefined },
+): string | undefined => {
+    const isQuoted = ranIn === lastRunThreadId && (task.precheckGiven?.parts.length ?? 0) > 0;
+
+    return isQuoted || task.precheckThreadId === lastRunThreadId ? lastRunThreadId : undefined;
+};
+
 /** Whether a look is still under way. One that never reported (its job died) stops counting after the horizon, and a due slot starts another. */
 export const isLookUnderWay = (task: Pick<CheckColumns, "precheckLook">, now: number): boolean =>
     task.precheckLook !== undefined && now - task.precheckLook.startedAt < PRECHECK_IN_FLIGHT_HORIZON_MS;

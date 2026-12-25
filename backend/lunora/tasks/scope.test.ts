@@ -133,6 +133,21 @@ describe("what a run reads", () => {
         });
     });
 
+    it("stays without them after the check is gone, while the task goes on in the chat that quotes what it brought", async () => {
+        const taskId = await save({});
+        const withheldAs = async (fields: object) => {
+            await harness.run(async (ctx: any) => await ctx.db.patch("tasks", taskId, fields));
+
+            const { withheld } = await read(getTaskRunLimits, taskId);
+
+            return withheld !== undefined;
+        };
+
+        expect(await withheldAs({ lastRunThreadId: "t1", precheckThreadId: "t1", runDestination: "continue_thread" })).toBe(true);
+        expect(await withheldAs({ runDestination: "new_thread" })).toBe(false);
+        expect(await withheldAs({ lastRunThreadId: "t2", runDestination: "continue_thread" })).toBe(false);
+    });
+
     it("tells an empty list, which leaves nothing, from no list", async () => {
         const none = await save({ scope: { files: NO_FILES, tools: [] } });
         const free = await save({});
