@@ -84,7 +84,9 @@ with a warning for each search model or provider the lists leave out (`bge-m3`,
 `bge-reranker-base`, `cloudflare`: search falls back to keywords); exit 1: it is
 refused, with the reason. It is not a prediction of a save: the server also needs an
 owner of the active organization and the current revision, and decides on its own.
-`--json` prints `{ ok, warnings | error }`, where `ok` means the document is valid.
+A setting that is no longer managed (`dailyBriefEnabled`: the daily brief is each
+person's own choice) is accepted and ignored, with a warning; a save drops it.
+`--json` prints `{ ok, warnings, ignored | error }`, where `ok` means the document is valid.
 
 `kb upload` goes over the TUS upload route (`/api/v1/uploads`, which needs a key
 with `knowledge:write`), like every other upload in the stack.
