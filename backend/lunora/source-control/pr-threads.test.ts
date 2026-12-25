@@ -309,6 +309,8 @@ describe("a PR the coding agent opened is recorded", () => {
         await expect(recordPage("https://gitlab.com/octo/hello/pull/7")).rejects.toBeDefined();
         await expect(recordPage(`${GITHUB_WEB_ORIGIN}/octo/hello/pull/oops`)).rejects.toBeDefined();
         await expect(recordPage("not a url at all")).rejects.toBeDefined();
+        // The right shape, on a server the person never connected.
+        await expect(recordPage("https://git.example.com/octo/hello/-/merge_requests/7")).rejects.toThrow("Not a pull request on a connected host");
         expect(await links()).toHaveLength(0);
     });
 });

@@ -30,6 +30,8 @@ import { modelListOf, readRunPolicy } from "../auth/lib/run-settings";
 import { patchById, patchRow } from "../lib/patch";
 import { createRatelimit } from "../lib/rate-limiter";
 import { notifyQuietly } from "../notifications/notify";
+import { serverOf, serversOf } from "../source-control/host-drivers";
+import { serverHostOf } from "../source-control/repo-address";
 import { loadTaskAccount } from "../tasks/account";
 import type { CommitAuthor } from "./commands";
 import {
@@ -98,17 +100,23 @@ const vRunView = v.object({
     summary: v.union(v.string(), v.null()),
 });
 
-const isGithubRepo = (repoUrl: string): boolean => {
-    try {
-        return parseRepoUrl(repoUrl).github !== undefined;
-    } catch {
-        return false;
+/**
+ * Whether the run's repository is on a host its owner can open a pull request on: the connector's (whether that is signed in is only
+ * known to the action), or a server they connected.
+ */
+const isOnReachableHost = async (ctx: Pick<QueryCtx, "db">, { repoUrl, userId }: Pick<RunDoc, "repoUrl" | "userId">): Promise<boolean> => {
+    const { repository } = parseRepoUrl(repoUrl);
+
+    if (repository === undefined || serverHostOf(repository) === null) {
+        return repository !== undefined;
     }
+
+    return serverOf(await serversOf(ctx, userId), repository) !== undefined;
 };
 
-/** Whether "Create PR" applies. Whether GitHub is connected is only known to the action. */
-export const canOpenPullRequest = (run: Pick<RunDoc, "diff" | "diffTruncated" | "prStatus" | "prUrl" | "repoUrl" | "status">): boolean =>
-    run.status === "succeeded" && Boolean(run.diff) && run.diffTruncated !== true && !run.prUrl && run.prStatus !== "pending" && isGithubRepo(run.repoUrl);
+/** Whether the run has a change to open a pull request with. Its host is the action's to judge, which says what to connect. */
+export const canOpenPullRequest = (run: Pick<RunDoc, "diff" | "diffTruncated" | "prStatus" | "prUrl" | "status">): boolean =>
+    run.status === "succeeded" && Boolean(run.diff) && run.diffTruncated !== true && !run.prUrl && run.prStatus !== "pending";
 
 /** True while `startedAt` names the attempt that is still pending: a retry or an ended attempt makes it false. */
 const isCurrentPullRequestAttempt = (run: Pick<RunDoc, "prStartedAt" | "prStatus">, startedAt: number): boolean =>
@@ -167,12 +175,12 @@ const setupFixView = (run: RunDoc): { prompt: string; step: string } | null => {
     return step && run.setupFailure ? { prompt: buildSetupFixPrompt({ logTail: run.setupFailure.logTail, step }), step } : null;
 };
 
-const toView = (run: RunDoc) => {
+const toView = async (ctx: Pick<QueryCtx, "db">, run: RunDoc) => {
     return {
         _id: run._id,
         agent: run.agent,
         baseBranch: run.baseBranch ?? null,
-        canOpenPr: canOpenPullRequest(run),
+        canOpenPr: canOpenPullRequest(run) && (await isOnReachableHost(ctx, run)),
         completedAt: run.completedAt ?? null,
         createdAt: run.createdAt,
         diff: run.diff ?? null,
@@ -217,7 +225,7 @@ export const getRun = authQuery
     .query(async ({ args, ctx }) => {
         const run = await ctx.db.get("codingAgentRuns", args.runId);
 
-        return run && run.userId === ctx.user.userId ? toView(run) : null;
+        return run && run.userId === ctx.user.userId ? await toView(ctx, run) : null;
     });
 
 /** The run a chat tool call started — the tool part knows only its call id. */
@@ -230,7 +238,7 @@ export const getRunByToolCall = authQuery
             .withIndex("by_user_and_toolCallId", (q) => q.eq("userId", ctx.user.userId).eq("toolCallId", args.toolCallId))
             .first();
 
-        return run ? toView(run) : null;
+        return run ? await toView(ctx, run) : null;
     });
 
 /** The newest run of a task assigned to a coding agent. */
@@ -250,7 +258,7 @@ export const getLatestRunForTask = authQuery
             .order("desc")
             .first();
 
-        return run && run.userId === ctx.user.userId ? toView(run) : null;
+        return run && run.userId === ctx.user.userId ? await toView(ctx, run) : null;
     });
 
 export const cancelRun = authMutation

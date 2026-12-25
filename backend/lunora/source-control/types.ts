@@ -5,6 +5,7 @@
  * and check names, patches) is untrusted text: render it as text.
  */
 import type { HostCapabilityReport } from "./capabilities";
+import type { HostApiError } from "./origin-fetch";
 
 export const INBOX_SECTIONS = ["needsMyReview", "mine", "readyToMerge", "drafts"] as const;
 
@@ -69,6 +70,8 @@ export interface PullRequestDetail extends PullRequestRef {
      */
     headInBaseRepository: boolean;
     headSha: string;
+    /** Set when the host counts no changed lines: `additions` and `deletions` are then 0 and say nothing. */
+    lineCountsUnknown?: true;
     /** When the host merged it, if it did. Absent until then. */
     mergedAt?: number;
     /** Whether it merges cleanly, when the host says so on this same read (`unknown` while the host still works it out). */
@@ -312,11 +315,25 @@ export interface ReviewSubmission {
     body: string;
     comments: LineComment[];
     commitId: string;
+    /** A host that takes a review in parts starts none after this time (epoch ms): the draft may be another submit's by then. */
+    startBy?: number;
     verdict: ReviewVerdict;
+}
+
+/**
+ * Why a review that goes out in parts stopped, and which of its comments the host holds. The rest is to be sent again, the verdict and
+ * the summary with it: a driver sends those so that a second time does no harm.
+ */
+export interface StoppedReview {
+    error: HostApiError;
+    /** Positions in {@link ReviewSubmission.comments}. */
+    postedComments: number[];
 }
 
 export interface SubmittedReview {
     id: string;
+    /** Set when only some of the comments were taken. A driver answers this way, instead of throwing, once one of them is on the host. */
+    stopped?: StoppedReview;
     url: string | null;
 }
 

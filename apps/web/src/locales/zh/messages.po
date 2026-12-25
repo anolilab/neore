@@ -948,6 +948,12 @@ msgstr "{0} 已重新启动。"
 msgid "{0}, {1} participants. Its participants are included as skills."
 msgstr "{0}，{1} 位参与者。其参与者将作为技能一并包含。"
 
+#. placeholder {0}: LABELS[server.kind]
+#. placeholder {1}: server.login
+#: src/features/settings/connectors/git-servers.tsx
+msgid "{0}, as {1}"
+msgstr "{0}，身份为 {1}"
+
 #. placeholder {0}: formatTokenCount(usedTokens, i18n.locale)
 #. placeholder {1}: formatTokenCount(contextWindow, i18n.locale)
 #: src/features/chat/thread/context-usage-meter.tsx
@@ -976,9 +982,18 @@ msgstr "{activeCount, plural, other {你已连接 # 个即时通讯平台}}"
 msgid "{activeCount} of {0} MCP servers active"
 msgstr "{activeCount}/{0} 个 MCP 服务器已启用"
 
+#: src/features/develop/components/unknown-server.tsx
+msgid "{address} is on a Git server your account has no access token for. Connect it in the settings to read it here."
+msgstr "{address} 位于一个你的账户没有访问令牌的 Git 服务器上。请在设置中连接它，即可在此查看。"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{address}: {reason}"
 msgstr "{address}：{reason}"
+
+#: src/features/develop/components/issue-filters.tsx
+#: src/features/develop/components/watched-repositories.tsx
+msgid "{address}/group/name"
+msgstr "{address}/group/name"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "{agent} has a question"
@@ -1444,10 +1459,18 @@ msgstr "{itemCount, plural, other {# 项}}"
 msgid "{label} added to starred"
 msgstr "已将 {label} 加入星标"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "{label} answered unexpectedly. Try again in a moment."
+msgstr "{label} 的响应异常。请稍后重试。"
+
 #: src/features/develop/components/failure-notice.tsx
 #: src/features/develop/lib/use-review-messages.ts
 msgid "{label} could not be reached or answered unexpectedly. Try again in a moment."
 msgstr "无法连接到 {label}，或其响应异常。请稍后重试。"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "{label} did not accept that token."
+msgstr "{label} 未接受该令牌。"
 
 #. placeholder {0}: result.reason
 #: src/features/develop/lib/use-review-messages.ts
@@ -1470,6 +1493,10 @@ msgstr "{label} 正在限制此账号的请求，直到 {retryTime}。"
 #: src/features/develop/lib/use-review-messages.ts
 msgid "{label} is limiting requests for this account. Try again in a few minutes."
 msgstr "{label} 正在限制此账号的请求。请几分钟后重试。"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "{label} is limiting requests. Try again in a few minutes."
+msgstr "{label} 正在限制请求频率。请几分钟后重试。"
 
 #: src/features/develop/components/failure-notice.tsx
 msgid "{label} is not connected"
@@ -1495,6 +1522,10 @@ msgstr "{label} 拒绝了此操作。你的账号可能没有访问权限。"
 #: src/components/model-picker/model-picker.tsx
 msgid "{label} removed from starred"
 msgstr "已将 {label} 移出星标"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "{label} took the token but refuses this account or this address. Ask its administrator."
+msgstr "{label} 接受了令牌，但拒绝此账户或此地址。请咨询其管理员。"
 
 #: src/features/chat/thread-list/section-bar.tsx
 msgid "{label}, {count}"
@@ -1919,6 +1950,10 @@ msgstr "已选择 {selectedCount}/{MAX_PARALLEL}"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "{server} · until {until}"
 msgstr "{server} · 截至 {until}"
+
+#: src/features/develop/components/unknown-server.tsx
+msgid "{server} is not connected"
+msgstr "{server} 未连接"
 
 #. placeholder {0}: request?.mcpServerHost ?? ""
 #. placeholder {1}: request?.mcpServerHost ?? ""
@@ -2829,6 +2864,10 @@ msgstr "引号外的占位符或 @提及 在此处会被读作 null，因此在�
 msgid "A project"
 msgstr "一个项目"
 
+#: src/features/develop/components/watched-repositories.tsx
+msgid "A project administrator adds this under the project's service hooks, as a web hook for each pull request event. Any user name works; the secret goes in the password field. Without it a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
+msgstr "由项目管理员在项目的 Service Hooks 中添加此项，为每个拉取请求事件各创建一个 Web Hook。用户名任意；密钥填在密码字段中。如果不添加，新的评审请求要等到下一次轮询，最长 30 分钟。密钥只显示一次。"
+
 #: src/features/projects/components/project-repositories.tsx
 msgid "A project can list at most {MAX_REPOSITORIES} repositories."
 msgstr "一个项目最多可列出 {MAX_REPOSITORIES} 个仓库。"
@@ -3237,6 +3276,14 @@ msgstr "访问权限已移除"
 #: src/features/marketing/data/models-data.ts
 msgid "Access to real-time information from X/Twitter data"
 msgstr "可获取来自 X/Twitter 的实时信息"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "access token"
+msgstr "访问令牌"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Access token"
+msgstr "访问令牌"
 
 #: src/routes/dashboard/settings/connectors/callback.tsx
 msgid "Access was not granted."
@@ -3713,6 +3760,10 @@ msgstr "添加搜索模型"
 msgid "Add this as a webhook on the repository (content type JSON). Choose individual events and tick Pull requests and Pull request reviews: without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
 msgstr "将其作为 webhook 添加到仓库（内容类型 JSON）。选择单个事件并勾选 Pull requests 和 Pull request reviews：否则新的审查请求要等到下一次轮询，最长 30 分钟。密钥仅显示一次。"
 
+#: src/features/develop/components/watched-repositories.tsx
+msgid "Add this under the project's webhooks, with the secret as the secret token, and tick merge request events. Without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
+msgstr "在项目的 Webhook 中添加此项，将密钥填为 Secret token，并勾选合并请求事件。如果不添加，新的评审请求要等到下一次轮询，最长 30 分钟。密钥只显示一次。"
+
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Add title text"
 msgstr "添加标题文字"
@@ -3852,6 +3903,7 @@ msgid "Adding…"
 msgstr "正在添加…"
 
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/settings/connectors/git-servers.tsx
 msgid "Address"
 msgstr "地址"
 
@@ -6235,6 +6287,10 @@ msgstr "后退"
 msgid "Back online"
 msgstr "已恢复在线"
 
+#: src/features/develop/components/unknown-server.tsx
+msgid "Back to Develop"
+msgstr "返回 Develop"
+
 #: src/features/canvas/components/canvas-version-history.tsx
 msgid "Back to editor"
 msgstr "返回编辑器"
@@ -7380,6 +7436,7 @@ msgstr "加拿大"
 #: src/features/settings/components/personalization/memory-item.tsx
 #: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
+#: src/features/settings/connectors/git-servers.tsx
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 #: src/features/skills/components/bundle-export-dialog.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -8051,6 +8108,10 @@ msgstr "正在检查图片安全性..."
 #: src/features/auth/components/device-approval.tsx
 msgid "Checking the code…"
 msgstr "正在检查代码…"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Checking the token…"
+msgstr "正在检查令牌…"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
@@ -9675,6 +9736,7 @@ msgid "Conflicts with {base}"
 msgstr "与 {base} 存在冲突"
 
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/settings/connectors/git-servers.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 #: src/features/skills/components/skill-builder-setup.tsx
 #: src/routes/auth/extension.tsx
@@ -9706,6 +9768,11 @@ msgstr "连接 Git 托管平台"
 #: src/features/code/components/git-host-step.tsx
 msgid "Connect a Git host to review pull requests here."
 msgstr "连接 Git 托管服务，即可在此审查拉取请求。"
+
+#: src/features/develop/components/unknown-server.tsx
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Connect a Git server"
+msgstr "连接 Git 服务器"
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "Connect a LINE Official Account through the Messaging API. Each chat or group becomes its own thread."
@@ -10745,6 +10812,10 @@ msgstr "无法确认你正在编辑的是此 {requestNoun} 的哪个版本。请
 msgid "Could not connect to the server."
 msgstr "无法连接到服务器。"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Could not connect. Try again."
+msgstr "无法连接。请重试。"
+
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Could not copy automatically. Copy the snapshot link below."
 msgstr "无法自动复制。请复制下方的快照链接。"
@@ -11137,6 +11208,10 @@ msgstr "无法移除 OAuth 客户端"
 msgid "Could not remove the participant"
 msgstr "无法移除参与者"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Could not remove the server. Try again."
+msgstr "无法移除该服务器。请重试。"
+
 #: src/features/chat/collections/collection-dialogs.tsx
 #~ msgid "Could not rename the collection. Please try again."
 #~ msgstr "无法重命名集合，请重试。"
@@ -11471,6 +11546,14 @@ msgstr "创建新团队，在组织内管理成员"
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 msgid "Create a permanent account to save your data and access it from any device."
 msgstr "创建永久账号，保存你的数据并在任意设备上访问。"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Create a personal access token for this organization with read and write access to Code and Work Items, and read and execute access to Build."
+msgstr "为此组织创建一个个人访问令牌，授予 Code 和 Work Items 的读写权限，以及 Build 的读取和执行权限。"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Create a personal access token with the api scope."
+msgstr "创建一个具有 api 范围的个人访问令牌。"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Create a script for a 5-minute educational video about photosynthesis"
@@ -13122,6 +13205,10 @@ msgstr "每个答案都必须通过的确定性检查。"
 msgid "Deterministic, consistent"
 msgstr "确定、一致"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "dev.azure.com/ and the name of your organization."
+msgstr "dev.azure.com/ 加上你的组织名称。"
+
 #: src/features/develop/components/develop-header.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "Develop"
@@ -14723,6 +14810,10 @@ msgstr "端点已更新"
 msgid "Endpoint URL is required"
 msgstr "请输入端点 URL"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Ends soon"
+msgstr "即将过期"
+
 #: src/features/chat/core/utils/language-utilities.ts
 #: src/features/workflow/components/nodes/transcription-node.tsx
 msgid "English"
@@ -14919,8 +15010,12 @@ msgid "Enter organization slug"
 msgstr "输入组织 slug"
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "Enter pull requests as owner/name#123."
-msgstr "请按 owner/name#123 的格式输入拉取请求。"
+msgid "Enter pull requests as owner/name#123, or paste their links."
+msgstr "以 owner/name#123 的格式输入拉取请求，或粘贴其链接。"
+
+#: src/features/develop/components/thread-pull-requests.tsx
+#~ msgid "Enter pull requests as owner/name#123."
+#~ msgstr "请按 owner/name#123 的格式输入拉取请求。"
 
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "Enter puts the prompt in the composer. It is not sent."
@@ -18558,10 +18653,19 @@ msgstr "Git 无法暂存此聊天的文件。"
 msgid "Git did not finish in time."
 msgstr "Git 未能在规定时间内完成。"
 
+#: src/features/develop/components/develop-header.tsx
+msgid "Git host"
+msgstr "Git 托管平台"
+
 #: src/features/chat/header/commit-reasons.ts
 #: src/features/chat/host/worktree-reasons.ts
 msgid "Git is not installed on this computer."
 msgstr "这台电脑上没有安装 Git。"
+
+#: src/features/settings/connectors/git-servers.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Git servers"
+msgstr "Git 服务器"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Git was not found on your computer, so files cannot be restored."
@@ -18601,6 +18705,10 @@ msgstr "GitLab"
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "GitLab secret token (X-Gitlab-Token)"
 msgstr "GitLab 密钥令牌（X-Gitlab-Token）"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "gitlab.com, or the address of your own server."
+msgstr "gitlab.com，或你自己服务器的地址。"
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Give a task a time, and find the result in the morning."
@@ -24148,6 +24256,7 @@ msgid "Merge it"
 msgstr "合并"
 
 #: src/features/develop/lib/use-request-noun.ts
+#: src/features/settings/lib/settings-keywords.ts
 msgid "merge request"
 msgstr "合并请求"
 
@@ -25498,6 +25607,10 @@ msgstr "Neore 还能撰写文档，制作幻灯片、表格和音乐。<0>查看
 msgid "Neore can make mistakes. Check important information."
 msgstr "Neore 可能会出错。请核实重要信息。"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Neore cannot reach a private or local address. The server has to be reachable from the internet."
+msgstr "Neore 无法访问私有或本地地址。服务器必须能从互联网访问。"
+
 #: src/features/connection/components/offline-screen.tsx
 msgid "Neore cannot reach the server. It will keep trying to reconnect."
 msgstr "Neore 无法连接服务器。它将继续尝试重新连接。"
@@ -25513,6 +25626,10 @@ msgstr "Neore Chat 教程"
 #: src/features/chat/host/host-folder-chip.tsx
 msgid "Neore could not open it"
 msgstr "Neore 无法打开它"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Neore forgets the token, and Develop no longer reads {removingAddress}. The token stays valid there until you revoke it on the server."
+msgstr "Neore 将丢弃该令牌，Develop 不再读取 {removingAddress}。在你于服务器上撤销之前，该令牌在那里仍然有效。"
 
 #: src/routes/(public)/gateway/index.tsx
 msgid "Neore Gateway — Unified LLM API"
@@ -25571,6 +25688,10 @@ msgstr "你电脑上的 Neore 版本过旧。请更新后重试。"
 #: src/routes/(public)/use-cases/index.tsx
 msgid "Neore use cases"
 msgstr "Neore 使用场景"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Neore uses the token as you, only on this server: to read your changes, and to write what you ask for. It is stored encrypted and never shown again."
+msgstr "Neore 仅在此服务器上以你的身份使用该令牌：读取你的更改，并写入你要求的内容。令牌会加密存储，且不再显示。"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Neore version not reported"
@@ -26033,6 +26154,10 @@ msgctxt "a model's short answer"
 msgid "No"
 msgstr "没有"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "No {label} server answered at that address."
+msgstr "该地址没有 {label} 服务器响应。"
+
 #: src/features/develop/components/failure-notice.tsx
 #: src/features/projects/lib/team-note-messages.ts
 msgid "No access"
@@ -26393,6 +26518,10 @@ msgstr "还没有已学习的流程。"
 msgid "No lens selected"
 msgstr "未选择镜头"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "No lines changed: the file is empty, or it was only renamed."
+msgstr "没有更改任何行：该文件为空，或仅被重命名。"
+
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "no longer available"
 msgstr "已不可用"
@@ -26712,6 +26841,10 @@ msgstr "还没有敏感词。"
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "No sent prompts match \"{searched}\"."
 msgstr "没有与\"{searched}\"匹配的已发送提示词。"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "No server could be reached at that address."
+msgstr "无法连接到该地址的任何服务器。"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "No server, connector or computer matches {unknownServer}."
@@ -28047,8 +28180,12 @@ msgid "Open {modelName} in full thread"
 msgstr "在完整对话中打开 {modelName}"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Open a pull request with the change (GitHub, needs the GitHub connector)"
-msgstr "用更改创建拉取请求（GitHub，需要 GitHub 连接器）"
+#~ msgid "Open a pull request with the change (GitHub, needs the GitHub connector)"
+#~ msgstr "用更改创建拉取请求（GitHub，需要 GitHub 连接器）"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Open a pull request with the change (needs the repository's host connected)"
+msgstr "用更改创建拉取请求（需要先连接仓库所在的主机）"
 
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open a revert of this {requestNoun}?"
@@ -31216,6 +31353,7 @@ msgid "Pull"
 msgstr "拉取"
 
 #: src/features/develop/lib/use-request-noun.ts
+#: src/features/settings/lib/settings-keywords.ts
 msgid "pull request"
 msgstr "拉取请求"
 
@@ -32352,6 +32490,7 @@ msgstr "删除"
 #: src/features/settings/components/chat/favorite-models-settings.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
+#: src/features/settings/connectors/git-servers.tsx
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "Remove"
 msgstr "移除"
@@ -32414,6 +32553,10 @@ msgstr "从屏蔽列表中移除 {modelId}"
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Remove {name}"
 msgstr "移除 {name}"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Remove {removingAddress}?"
+msgstr "移除 {removingAddress}？"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Remove {shown}"
@@ -32641,6 +32784,10 @@ msgstr "移除变量 {0}"
 msgid "Remove voice note"
 msgstr "移除语音留言"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Remove: {address}"
+msgstr "移除：{address}"
+
 #: src/features/chat/host/diff-comments-draft.tsx
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "removed"
@@ -32749,6 +32896,18 @@ msgstr "重复（{cronExpression} UTC）"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Replace"
 msgstr "替换"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Replace the token"
+msgstr "更换该令牌"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Replace token"
+msgstr "更换令牌"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Replace token: {address}"
+msgstr "更换令牌：{address}"
 
 #: src/features/projects/components/team-note-entry.tsx
 msgid "Replaced"
@@ -33395,6 +33554,10 @@ msgstr "审核 {what}"
 msgid "Review and add"
 msgstr "审阅并添加"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Review and merge changes in Develop from GitLab and Azure DevOps. These are connected with an access token instead of a sign-in."
+msgstr "在 Develop 中评审并合并来自 GitLab 和 Azure DevOps 的更改。它们使用访问令牌连接，而非登录。"
+
 #: src/features/admin/components/nsfw-review-page.tsx
 msgid "Review and moderate flagged content across chat and vault."
 msgstr "审核并处理聊天和文件库中被标记的内容。"
@@ -33868,8 +34031,12 @@ msgid "Runs for every message you send here, up to {maxRounds} review rounds eac
 msgstr "在此发送的每条消息都会运行，每条最多 {maxRounds} 轮审查，直到你清除为止。"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). Private GitHub repositories need the GitHub connector."
-msgstr "在云端沙盒中使用你自己的 {keyProvider} API 密钥（设置 → API 密钥）运行最多 20 分钟。私有 GitHub 仓库需要 GitHub 连接器。"
+msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). A private repository needs its host connected in Settings."
+msgstr "在云端沙盒中使用你自己的 {keyProvider} API 密钥（设置 → API 密钥）运行最多 20 分钟。私有仓库需要先在设置中连接其所在的主机。"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+#~ msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). Private GitHub repositories need the GitHub connector."
+#~ msgstr "在云端沙盒中使用你自己的 {keyProvider} API 密钥（设置 → API 密钥）运行最多 20 分钟。私有 GitHub 仓库需要 GitHub 连接器。"
 
 #. placeholder {0}: dataset.name
 #: src/features/evals/components/dataset-panel.tsx
@@ -35098,6 +35265,10 @@ msgstr "选择模式"
 msgid "Selective focus plane"
 msgstr "选择性焦平面"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "self-hosted"
+msgstr "自托管"
+
 #: src/features/marketing/data/models-data.ts
 msgid "semi-realistic"
 msgstr "半写实"
@@ -35452,6 +35623,10 @@ msgstr "来自这台电脑的服务器"
 #: src/features/devices/components/devices-settings.tsx
 msgid "Servers over SSH"
 msgstr "SSH 服务器"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Service"
+msgstr "服务"
 
 #: src/features/admin/components/audit-log-card.tsx
 msgid "Session Revocations"
@@ -39510,6 +39685,10 @@ msgstr "这不是仓库地址。"
 msgid "That is not a supported repository address."
 msgstr "这不是受支持的代码仓库地址。"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "That is not the address of a server."
+msgstr "这不是服务器地址。"
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "That key combination cannot be used as a shortcut"
 msgstr "该组合键不能用作快捷键"
@@ -39577,6 +39756,10 @@ msgstr "无法读取该项目的仓库，因此任务将不带仓库打开。"
 msgid "That prompt is no longer available. Pick another."
 msgstr "该提示词已不可用，请选择其他提示词。"
 
+#: src/features/develop/components/watched-repositories.tsx
+msgid "That repository is on a server you have not connected. Connect it in the settings first."
+msgstr "该仓库位于你尚未连接的服务器上。请先在设置中连接它。"
+
 #: src/features/chat/header/commit-reasons.ts
 msgid "That repository's address could not be read here. The branch is pushed."
 msgstr "无法在此读取该仓库的地址。分支已推送。"
@@ -39609,6 +39792,10 @@ msgstr "该建议已无法再添加。"
 msgid "That suggestion is gone."
 msgstr "该建议已不存在。"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "That token has expired. Create a new one."
+msgstr "该令牌已过期。请创建新令牌。"
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "That worktree belongs to another thread."
 msgstr "该工作树属于另一个对话。"
@@ -39636,6 +39823,10 @@ msgstr "活动组织已在另一个标签页中切换，因此此策略不属于
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "The address cannot be imported"
 msgstr "无法导入该地址"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "The address has to start with https://."
+msgstr "地址必须以 https:// 开头。"
 
 #: src/components/not-found.tsx
 msgid "The address may be old, or have a typo in it."
@@ -41429,6 +41620,10 @@ msgstr "您编辑期间，{hostLabel} 上的标题或描述已更改。现在保
 #: src/features/evals/components/run-dialog.tsx
 msgid "The token budget must be a whole number of tokens."
 msgstr "token 预算必须是整数。"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "The token lacks these permissions: {scopes}."
+msgstr "该令牌缺少以下权限：{scopes}。"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "The Token you entered in the server configuration"
@@ -43427,6 +43622,14 @@ msgstr "Token 成本影响"
 msgid "Token count"
 msgstr "Token 数"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "token ends on {ends}"
+msgstr "令牌于 {ends} 到期"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Token expired"
+msgstr "令牌已过期"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Token usage and cost breakdown per model for the selected period"
 msgstr "所选期间内每个模型的 token 用量和成本明细"
@@ -44215,8 +44418,12 @@ msgid "Type a label's exact name."
 msgstr "请输入标签的准确名称。"
 
 #: src/features/develop/components/issue-filters.tsx
-msgid "Type a repository as owner/name."
-msgstr "请以 owner/name 的形式输入仓库。"
+msgid "Type a repository as {example}."
+msgstr "请按 {example} 的格式输入仓库。"
+
+#: src/features/develop/components/issue-filters.tsx
+#~ msgid "Type a repository as owner/name."
+#~ msgstr "请以 owner/name 的形式输入仓库。"
 
 #: src/features/develop/components/issue-filters.tsx
 msgid "Type an exact username."
@@ -47528,6 +47735,10 @@ msgstr "你已将浏览器交还给智能体。"
 msgid "You have as many suggestions waiting as you can. Withdraw one first."
 msgstr "你的待审核建议已达上限。请先撤回一条。"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "You have connected as many servers as is allowed. Remove one first."
+msgstr "已连接的服务器数量达到上限。请先移除一个。"
+
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "You have control. Clear the check in the live view, then hand the browser back."
 msgstr "你已接管控制。请在实时视图中完成验证，然后把浏览器交还。"
@@ -47690,6 +47901,10 @@ msgstr "你已达到消息上限。请注册以继续。"
 #: src/lib/errors/index.ts
 msgid "You've reached the rate limit. Please try again in {minutes, plural, one {# minute} other {# minutes}}."
 msgstr "你已达到速率限制。请在 {minutes, plural, other {# 分钟}}后重试。"
+
+#: src/features/develop/components/issues-page.tsx
+msgid "Your {hostLabel} account has no repository with issues that this connection can see. A public one works too: type it above as {address}/group/name."
+msgstr "你的 {hostLabel} 账户中没有此连接可见且含有议题的仓库。公开仓库也可以：在上方按 {address}/group/name 的格式输入。"
 
 #: src/features/develop/components/issues-page.tsx
 msgid "Your {hostLabel} account has no repository with issues that this connection can see. A public one works too: type it above as owner/name."
@@ -47960,6 +48175,10 @@ msgstr "无法发送你的反馈，请重试。"
 #: src/features/marketing/data/tutorials.ts
 msgid "Your first chat"
 msgstr "你的第一次聊天"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Your Git servers could not be loaded."
+msgstr "无法加载你的 Git 服务器。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your GitHub account cannot read this repository."

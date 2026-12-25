@@ -25,7 +25,7 @@ import { browserExportUserPrefix } from "../browser/export-pages";
 import { withDependency } from "../lib/dependency";
 import { MAX_LENGTH } from "../lib/validators";
 import { MAX_WATCHED_REPOSITORIES } from "./freshness-logic";
-import { MAX_HOST_CONNECTIONS } from "./host-connections-internal";
+import { MAX_HOST_CONNECTIONS } from "./host-drivers";
 import {
     vCachedRequest,
     vConnectedHostKind,

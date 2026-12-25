@@ -9,7 +9,7 @@
  * detached script (`buildRunScript`), and the backend only:
  *
  * 1. {@link startRun} — creates the sandbox, writes the script, the prompt and
- *    the GitHub credential, and launches the script in the background;
+ *    the git credential, and launches the script in the background;
  * 2. {@link pollRun} — reads the log from a byte offset, formats and redacts
  *    it, hands over the provider key once the script asks for it (after the
  *    repository's own setup script ended), and reports whether it finished;
@@ -22,7 +22,7 @@
  * the sandbox on every exit path.
  */
 import { formatClaudeStreamLine } from "./agent-output";
-import type { CodingAgentId, CommitAuthor, ParsedRepo, RunStatus } from "./commands";
+import type { CodingAgentId, CommitAuthor, GitRemote, RunStatus } from "./commands";
 import {
     AGENT_KEY_STAGE_PATH,
     APPROVED_SETUP_PATH,
@@ -36,7 +36,6 @@ import {
     buildPullRequestScript,
     buildRunScript,
     CODEX_LAST_MESSAGE_PATH,
-    credentialFor,
     DIFF_MAX_BYTES,
     GIT_AUTH_PATH,
     isSetupSha,
@@ -54,12 +53,16 @@ import {
     RUN_LOG_PATH,
     RUN_DIR,
     RUN_SCRIPT_PATH,
+    secretsOf,
     SETUP_STEP_LABELS,
     TIMEOUT_EXIT_CODE,
 } from "./commands";
 import { expandSecrets, redactSecrets } from "./redact";
 import { completeTailLines } from "./setup-fix";
+import type { RepoHost } from "./repo-host";
+import { isHostCapabilityAvailable } from "../source-control/capabilities";
 import type { HostDriver } from "../source-control/driver";
+import { hostNameOf } from "../source-control/host-drivers";
 import { createBoundRequester, HostApiError } from "../source-control/origin-fetch";
 
 export interface CommandOutcome {
@@ -96,10 +99,9 @@ export interface RunSpec {
     /** Checkout commit ids the user approved to run the repository's `.neore/setup` for; setup runs only for one of them. */
     approvedSetupShas?: ReadonlyArray<string>;
     branch?: string;
-    githubToken?: string;
     prompt: string;
     providerKey: string;
-    repo: ParsedRepo;
+    remote: GitRemote;
     runId: string;
     /** A fix run for a failed repository setup step: the script leaves that step out so the agent can repair it. */
     skipRepoSetup?: boolean;
@@ -154,7 +156,7 @@ export const startRun = async (
     spec: RunSpec,
     dependencies: { onSandbox: (sandboxId: string) => Promise<{ cancelled: boolean }>; sandboxes: SandboxProvider },
 ): Promise<StartResult> => {
-    const secrets = expandSecrets([spec.providerKey, spec.githubToken]);
+    const secrets = expandSecrets([spec.providerKey, ...secretsOf(spec.remote)]);
     let sandbox: SandboxHandle | undefined;
 
     try {
@@ -171,7 +173,7 @@ export const startRun = async (
         const script = buildRunScript({
             agent: spec.agent,
             ...(spec.branch !== undefined && { branch: spec.branch }),
-            repo: spec.repo,
+            remote: spec.remote,
             skipRepoSetup: spec.skipRepoSetup === true,
             timeoutSeconds: (spec.timeoutMs - WRAP_UP_MS) / 1000,
         });
@@ -179,11 +181,8 @@ export const startRun = async (
         await sandbox.writeFile(RUN_SCRIPT_PATH, script);
         await sandbox.writeFile(PROMPT_PATH, buildAgentPrompt(spec.prompt));
 
-        // The credential is written only for the origin the token was saved for; a clone of another host gets none.
-        const credential = credentialFor(spec.githubToken, spec.repo);
-
-        if (credential !== undefined) {
-            await sandbox.writeFile(GIT_AUTH_PATH, credential);
+        if (spec.remote.credential !== undefined) {
+            await sandbox.writeFile(GIT_AUTH_PATH, spec.remote.credential.basic);
         }
 
         // No secret in the script's environment: the repository's setup script runs
@@ -492,13 +491,30 @@ export const finalizeRun = async (
     }
 };
 
-export const pullRequestProblem = (input: { baseBranch?: string; diffTruncated?: boolean; githubToken?: string; repo: ParsedRepo }): string | undefined => {
-    if (!input.repo.github) {
-        return "pull requests are only supported for github.com repositories";
+const TOKEN_PROBLEMS: Record<NonNullable<RepoHost["problem"]>, (host: string) => string> = {
+    expired: (host) => `your sign-in to ${host} has ended; connect it again in Settings`,
+    not_connected: (host) => `connect ${host} in Settings to open pull requests there`,
+    unavailable: (host) => `${host} could not be reached with your sign-in; try again later`,
+};
+
+export const pullRequestProblem = (input: {
+    baseBranch?: string;
+    diffTruncated?: boolean;
+    host: Pick<RepoHost, "driver" | "problem" | "remote">;
+}): string | undefined => {
+    const { driver, problem, remote } = input.host;
+
+    // The host adapter declares whether it can open one at all; a host that cannot is told so, not worked around.
+    if (driver === undefined || !isHostCapabilityAvailable(driver.view.capabilities, "pullRequest.create")) {
+        return "a pull request cannot be opened on this repository's host from here";
     }
 
-    if (!input.githubToken) {
-        return "connect GitHub in Settings → Connectors to open pull requests";
+    if (problem !== undefined) {
+        return TOKEN_PROBLEMS[problem](hostNameOf(driver));
+    }
+
+    if (remote.credential === undefined) {
+        return `this is not the address of a repository on ${hostNameOf(driver)}`;
     }
 
     if (!input.baseBranch || input.baseBranch === "HEAD") {
@@ -515,10 +531,9 @@ export const pullRequestProblem = (input: { baseBranch?: string; diffTruncated?:
 export interface PullRequestSpec {
     baseBranch: string;
     diff: string;
-    githubToken: string;
     /** The person the commits are made as, when they opted in; absent keeps the agent as author. */
     person?: CommitAuthor;
-    repo: ParsedRepo;
+    remote: Required<GitRemote>;
     runId: string;
     title: string;
 }
@@ -534,7 +549,7 @@ export const PR_BUDGET_MS = PR_SANDBOX_TIMEOUT_MS + 60_000;
  * never the agent's own. The agent ran untrusted code there: it could have left
  * a git hook, a rewritten `.git/config` (a proxy, an `insteadOf`) or a process
  * reading other processes' environments, and the push is the one command that
- * carries the GitHub token. A patch cannot plant any of those.
+ * carries the token. A patch cannot plant any of those.
  *
  * Like a run, the work is a detached script (`buildPullRequestScript`) the
  * backend polls with {@link checkPullRequest}, so no action holds the scheduler
@@ -545,7 +560,7 @@ export const startPullRequest = async (
     spec: PullRequestSpec,
     dependencies: { sandboxes: SandboxProvider },
 ): Promise<{ error?: string; sandboxId?: string }> => {
-    const secrets = expandSecrets([spec.githubToken]);
+    const secrets = expandSecrets(secretsOf(spec.remote));
     let sandbox: SandboxHandle | undefined;
 
     try {
@@ -553,13 +568,7 @@ export const startPullRequest = async (
 
         await sandbox.writeFile(PATCH_PATH, spec.diff);
 
-        // The push carries the credential, so it is written only for the origin the token was saved for.
-        const credential = credentialFor(spec.githubToken, spec.repo);
-
-        if (credential !== undefined) {
-            await sandbox.writeFile(GIT_AUTH_PATH, credential);
-        }
-
+        await sandbox.writeFile(GIT_AUTH_PATH, spec.remote.credential.basic);
         await sandbox.writeFile(
             PR_SCRIPT_PATH,
             buildPullRequestScript({
@@ -567,7 +576,7 @@ export const startPullRequest = async (
                 branch: prBranchName(spec.runId),
                 message: spec.title,
                 person: spec.person,
-                repo: spec.repo,
+                remote: spec.remote,
             }),
         );
         await sandbox.startDetached(`bash ${PR_SCRIPT_PATH} > ${PR_LOG_PATH} 2>&1 < /dev/null`, { cwd: "/home/user" });
@@ -587,14 +596,14 @@ export type PullRequestCheck =
 
 const PR_FAILURE: Record<string, string> = {
     apply: "The change no longer applies to the base branch.",
-    clone: "Could not clone the repository with your GitHub connection.",
+    clone: "Could not clone the repository with your sign-in to its host.",
     commit: "Could not commit the change.",
-    push: "Could not push the branch. Your GitHub connection may lack write access to this repository.",
+    push: "Could not push the branch. Your sign-in may lack write access to this repository.",
 };
 
 /**
  * One poll of a PR script. Once it ended — pushed or failed — the sandbox is
- * killed here; the caller then opens the PR through the GitHub API (outside any
+ * killed here; the caller then opens the PR through the host's API (outside any
  * sandbox) or reports the failure.
  */
 export const checkPullRequest = async (sandbox: SandboxHandle, input: { runId: string; secrets: ReadonlyArray<string> }): Promise<PullRequestCheck> => {
@@ -623,10 +632,10 @@ export interface PullRequestApi {
 
 /**
  * The host adapter's pull-request call, bound to the driver's own origin: the token is sent there and nowhere else. A
- * driver that does not declare `createPullRequest` cannot open one, and says so rather than reaching GitHub itself.
+ * driver that does not declare `createPullRequest` cannot open one, and says so rather than reaching the host itself.
  */
 export const pullRequestApiFromDriver = (
-    driver: Pick<HostDriver, "apiOrigin" | "createPullRequest" | "findOpenPullRequest" | "headers">,
+    driver: Pick<HostDriver, "apiOrigin" | "authorization" | "createPullRequest" | "findOpenPullRequest" | "headers">,
     token: string,
 ): PullRequestApi => {
     const create = driver.createPullRequest;
@@ -635,7 +644,7 @@ export const pullRequestApiFromDriver = (
         throw new Error("This host's adapter cannot open a pull request");
     }
 
-    const request = createBoundRequester({ headers: driver.headers, origin: driver.apiOrigin, token });
+    const request = createBoundRequester({ authorization: driver.authorization, headers: driver.headers, origin: driver.apiOrigin, token });
 
     const find = driver.findOpenPullRequest;
 
@@ -645,20 +654,25 @@ export const pullRequestApiFromDriver = (
     };
 };
 
+const PULL_REQUEST_FOOTER = "\n\n---\nOpened by a Neore coding-agent run. Review the change before merging.";
+
+/** `maxChars`: the longest description the host takes, when it takes less than a summary can be. */
+export const pullRequestBody = (summary: string | undefined, maxChars = Infinity): string => {
+    const text = summary?.trim() || "_The agent did not leave a summary._";
+    const room = maxChars - PULL_REQUEST_FOOTER.length;
+
+    return `${text.length > room ? `${text.slice(0, room - 1)}…` : text}${PULL_REQUEST_FOOTER}`;
+};
+
 /** The final, short step: open the PR for a pushed branch. */
 export const openPullRequestForBranch = async (
-    input: { baseBranch: string; body: string; branch: string; repo: ParsedRepo; title: string },
+    input: { baseBranch: string; body: string; branch: string; repository: string; title: string },
     dependencies: PullRequestApi,
 ): Promise<{ url: string }> => {
-    if (!input.repo.github) {
-        throw new Error("Pull requests are only supported for github.com repositories");
-    }
-
-    const address = `${input.repo.github.owner}/${input.repo.github.repo}`;
-
+    const { repository } = input;
     // A retry after a create whose answer was lost must find the pull request the host may hold, not open a second.
     // The lookup is an aid: when it fails, the create is still the honest next step.
-    const existing = await dependencies.findOpenPullRequest?.({ head: input.branch, repository: address }).catch(() => undefined);
+    const existing = await dependencies.findOpenPullRequest?.({ head: input.branch, repository }).catch(() => undefined);
 
     if (existing) {
         return existing;
@@ -668,7 +682,7 @@ export const openPullRequestForBranch = async (
         base: input.baseBranch,
         body: input.body,
         head: input.branch,
-        repository: address,
+        repository,
         title: input.title,
     });
 };

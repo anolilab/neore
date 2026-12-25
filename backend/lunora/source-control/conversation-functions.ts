@@ -57,7 +57,7 @@ export const getDiscussions = authAction
         ),
     )
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
 
         requireCapability(driver, "pullRequest.conversation");
 
@@ -82,7 +82,7 @@ export const postPullRequestComment = authAction
     .action(async ({ args, ctx }) => {
         requireText(args.body);
 
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
 
         requireCapability(driver, "pullRequest.conversation");
 
@@ -115,7 +115,7 @@ export const editPullRequestComment = authAction
     .action(async ({ args, ctx }) => {
         requireText(args.body);
 
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
 
         requireCapability(driver, "review.editComments");
 
@@ -144,7 +144,7 @@ export const getRunsAwaitingApproval = authAction
         ),
     )
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
 
         requireCapability(driver, "checks.approveRuns");
 
@@ -168,7 +168,7 @@ export const approveRun = authAction
     .input({ ...vRef, headSha: v.string().min(1).max(MAX_LENGTH.short), runId: v.string().max(MAX_LENGTH.id) })
     .output(v.union(v.object({ status: v.literal("ok") }), vWriteFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
 
         requireCapability(driver, "checks.approveRuns");
 

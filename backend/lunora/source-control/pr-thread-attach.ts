@@ -17,7 +17,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import type { HostTokenOutcome } from "./host-token";
 import { openHost } from "./open-host";
 import { rereadRelinkedLink } from "./pr-state";
-import { linksFor, MAX_THREADS_PER_PULL_REQUEST, partitionLinks, pullRequestUrl, requireAddress, toOutput, vPullRequestThread } from "./pr-threads";
+import { linksFor, MAX_THREADS_PER_PULL_REQUEST, partitionLinks, pullRequestUrlOf, requireAddress, toOutput, vPullRequestThread } from "./pr-threads";
 import { readFromHost } from "./read-host";
 
 /** Pull requests one call may attach. Each one is a host read, so the list is short by design. */
@@ -118,7 +118,7 @@ export const recordAttachedPullRequests = internalMutation
                 title: isThreadLocked(thread)
                     ? `${address.repository}#${String(address.number)}`
                     : (thread.title ?? `${address.repository}#${String(address.number)}`),
-                url: pullRequestUrl(address.repository, address.number),
+                url: await pullRequestUrlOf(ctx, args.userId, address),
                 userId: args.userId,
             });
 
@@ -166,23 +166,24 @@ export const attachPullRequests = authAction
 
         // Every address is checked before the first host call, so a malformed one costs no reads.
         const addresses = args.pullRequests.map((pr) => requireAddress(pr.repository, pr.number));
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
-        // A token renewed during one read is the one the next read starts from, so a batch refreshes it once.
-        const remember = (outcome: HostTokenOutcome): HostTokenOutcome =>
-            "problem" in outcome
-                ? outcome
-                : {
-                      accessToken: outcome.accessToken,
-                      renew: async () => {
-                          token = remember(await outcome.renew());
+        // A token by the host it is for. One renewed during a read is the one the next read there starts from, so a batch refreshes it once.
+        const tokens = new Map<string, HostTokenOutcome>();
+        const remember = (host: string, outcome: HostTokenOutcome): HostTokenOutcome => {
+            const kept: HostTokenOutcome =
+                "problem" in outcome ? outcome : { accessToken: outcome.accessToken, renew: async () => remember(host, await outcome.renew()) };
 
-                          return token;
-                      },
-                  };
-        let token = remember(await readToken());
+            tokens.set(host, kept);
+
+            return kept;
+        };
         const reads = [];
 
         for (const address of addresses) {
+            const { driver, readToken } = await openHost(ctx, ctx.user.userId, address.repository);
+            // By kind too: an address can name one host's origin and still belong to another host's driver.
+            const host = `${driver.kind} ${driver.webOrigin}`;
+            const token = tokens.get(host) ?? remember(host, await readToken());
+
             reads.push({ address, outcome: await readFromHost(driver, token, (request) => driver.getPullRequest(request, address)) });
         }
 

@@ -33,11 +33,26 @@ export const parseDiffLines = (patch: string): DiffLine[] =>
         return { kind: text.startsWith("\\") ? "meta" : "context", text };
     });
 
+/** Where a line stands in the file before and after the change: for a line only one of them has, where it would be in the other. */
+export interface DiffPlace {
+    new: number;
+    old: number;
+}
+
 export interface NumberedDiffLine extends DiffLine {
     /** The line's number in the file after the change; `null` for a removed line and for anything that is not file content. */
     newLine: number | null;
     /** The line's number in the file before the change; `null` for an added line and for anything that is not file content. */
     oldLine: number | null;
+    /** `null` for anything that is not file content. */
+    place: DiffPlace | null;
+}
+
+/** The line a link or a comment is about, counted on its own side. */
+export interface DiffTarget {
+    line: number;
+    place: DiffPlace;
+    side: DiffSide;
 }
 
 const HUNK_HEADER = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/u;
@@ -59,17 +74,18 @@ export const numberDiffLines = (patch: string): NumberedDiffLine[] => {
             oldLine = header ? Number(header[1]) : null;
             newLine = header ? Number(header[2]) : null;
 
-            return { ...line, newLine: null, oldLine: null };
+            return { ...line, newLine: null, oldLine: null, place: null };
         }
 
         if (oldLine === null || newLine === null || line.kind === "meta" || (line.kind === "context" && !line.text.startsWith(" "))) {
-            return { ...line, newLine: null, oldLine: null };
+            return { ...line, newLine: null, oldLine: null, place: null };
         }
 
         const numbered: NumberedDiffLine = {
             ...line,
             newLine: line.kind === "remove" ? null : newLine,
             oldLine: line.kind === "add" ? null : oldLine,
+            place: { new: newLine, old: oldLine },
         };
 
         if (line.kind !== "remove") {
@@ -85,10 +101,14 @@ export const numberDiffLines = (patch: string): NumberedDiffLine[] => {
 };
 
 /** Where a link or a new comment on this line goes: a removed line is on the old side, everything else on the new. */
-export const diffLineTarget = (line: NumberedDiffLine): { line: number; side: DiffSide } | null => {
-    if (line.kind === "remove" && line.oldLine !== null) {
-        return { line: line.oldLine, side: "old" };
+export const diffLineTarget = ({ kind, newLine, oldLine, place }: NumberedDiffLine): DiffTarget | null => {
+    if (place === null) {
+        return null;
     }
 
-    return line.newLine === null ? null : { line: line.newLine, side: "new" };
+    if (kind === "remove" && oldLine !== null) {
+        return { line: oldLine, place, side: "old" };
+    }
+
+    return newLine === null ? null : { line: newLine, place, side: "new" };
 };

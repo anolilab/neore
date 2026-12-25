@@ -948,6 +948,12 @@ msgstr "{0} zostało uruchomione ponownie."
 msgid "{0}, {1} participants. Its participants are included as skills."
 msgstr "{0}, uczestnicy: {1}. Jego uczestnicy są dołączeni jako umiejętności."
 
+#. placeholder {0}: LABELS[server.kind]
+#. placeholder {1}: server.login
+#: src/features/settings/connectors/git-servers.tsx
+msgid "{0}, as {1}"
+msgstr "{0}, jako {1}"
+
 #. placeholder {0}: formatTokenCount(usedTokens, i18n.locale)
 #. placeholder {1}: formatTokenCount(contextWindow, i18n.locale)
 #: src/features/chat/thread/context-usage-meter.tsx
@@ -976,9 +982,18 @@ msgstr "{activeCount, plural, one {Masz # połączony komunikator} few {Masz # p
 msgid "{activeCount} of {0} MCP servers active"
 msgstr "Aktywne serwery MCP: {activeCount} z {0}"
 
+#: src/features/develop/components/unknown-server.tsx
+msgid "{address} is on a Git server your account has no access token for. Connect it in the settings to read it here."
+msgstr "{address} znajduje się na serwerze Git, dla którego Twoje konto nie ma tokenu dostępu. Połącz go w ustawieniach, aby czytać je tutaj."
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{address}: {reason}"
 msgstr "{address}: {reason}"
+
+#: src/features/develop/components/issue-filters.tsx
+#: src/features/develop/components/watched-repositories.tsx
+msgid "{address}/group/name"
+msgstr "{address}/grupa/nazwa"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "{agent} has a question"
@@ -1444,10 +1459,18 @@ msgstr "{itemCount, plural, one {# element} few {# elementy} many {# elementów}
 msgid "{label} added to starred"
 msgstr "Dodano {label} do oznaczonych gwiazdką"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "{label} answered unexpectedly. Try again in a moment."
+msgstr "{label} odpowiedział w nieoczekiwany sposób. Spróbuj ponownie za chwilę."
+
 #: src/features/develop/components/failure-notice.tsx
 #: src/features/develop/lib/use-review-messages.ts
 msgid "{label} could not be reached or answered unexpectedly. Try again in a moment."
 msgstr "Nie udało się połączyć z {label} lub odpowiedź była nieoczekiwana. Spróbuj ponownie za chwilę."
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "{label} did not accept that token."
+msgstr "{label} nie przyjął tego tokenu."
 
 #. placeholder {0}: result.reason
 #: src/features/develop/lib/use-review-messages.ts
@@ -1470,6 +1493,10 @@ msgstr "{label} ogranicza liczbę żądań dla tego konta do {retryTime}."
 #: src/features/develop/lib/use-review-messages.ts
 msgid "{label} is limiting requests for this account. Try again in a few minutes."
 msgstr "{label} ogranicza liczbę żądań dla tego konta. Spróbuj ponownie za kilka minut."
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "{label} is limiting requests. Try again in a few minutes."
+msgstr "{label} ogranicza liczbę żądań. Spróbuj ponownie za kilka minut."
 
 #: src/features/develop/components/failure-notice.tsx
 msgid "{label} is not connected"
@@ -1495,6 +1522,10 @@ msgstr "To zostało odrzucone przez {label}. Twoje konto może nie mieć dostęp
 #: src/components/model-picker/model-picker.tsx
 msgid "{label} removed from starred"
 msgstr "Usunięto {label} z oznaczonych gwiazdką"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "{label} took the token but refuses this account or this address. Ask its administrator."
+msgstr "{label} przyjął token, ale odrzuca to konto lub ten adres. Zapytaj administratora tego serwera."
 
 #: src/features/chat/thread-list/section-bar.tsx
 msgid "{label}, {count}"
@@ -1919,6 +1950,10 @@ msgstr "Wybrano {selectedCount} z {MAX_PARALLEL}"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "{server} · until {until}"
 msgstr "{server} · do {until}"
+
+#: src/features/develop/components/unknown-server.tsx
+msgid "{server} is not connected"
+msgstr "Brak połączenia z {server}"
 
 #. placeholder {0}: request?.mcpServerHost ?? ""
 #. placeholder {1}: request?.mcpServerHost ?? ""
@@ -2829,6 +2864,10 @@ msgstr "Symbol zastępczy lub @wzmianka poza cudzysłowami jest tu odczytywana j
 msgid "A project"
 msgstr "Projekt"
 
+#: src/features/develop/components/watched-repositories.tsx
+msgid "A project administrator adds this under the project's service hooks, as a web hook for each pull request event. Any user name works; the secret goes in the password field. Without it a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
+msgstr "Administrator projektu dodaje to w service hooks projektu jako web hook dla każdego zdarzenia pull requestu. Nazwa użytkownika może być dowolna; sekret wpisuje się w polu hasła. Bez tego nowa prośba o recenzję czeka na następne sprawdzenie, do 30 minut. Sekret jest pokazywany tylko raz."
+
 #: src/features/projects/components/project-repositories.tsx
 msgid "A project can list at most {MAX_REPOSITORIES} repositories."
 msgstr "Projekt może zawierać najwyżej {MAX_REPOSITORIES} repozytoriów."
@@ -3237,6 +3276,14 @@ msgstr "Usunięto dostęp"
 #: src/features/marketing/data/models-data.ts
 msgid "Access to real-time information from X/Twitter data"
 msgstr "Dostęp do informacji w czasie rzeczywistym z danych X/Twitter"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "access token"
+msgstr "token dostępu"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Access token"
+msgstr "Token dostępu"
 
 #: src/routes/dashboard/settings/connectors/callback.tsx
 msgid "Access was not granted."
@@ -3713,6 +3760,10 @@ msgstr "Dodaj modele wyszukiwania"
 msgid "Add this as a webhook on the repository (content type JSON). Choose individual events and tick Pull requests and Pull request reviews: without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
 msgstr "Dodaj to jako webhook w repozytorium (typ treści JSON). Wybierz pojedyncze zdarzenia i zaznacz Pull requests oraz Pull request reviews: bez nich nowa prośba o recenzję czeka na następne odpytanie, do 30 minut. Sekret jest pokazywany tylko raz."
 
+#: src/features/develop/components/watched-repositories.tsx
+msgid "Add this under the project's webhooks, with the secret as the secret token, and tick merge request events. Without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
+msgstr "Dodaj to w webhookach projektu, podając sekret jako secret token, i zaznacz zdarzenia merge requestów. Bez nich nowa prośba o recenzję czeka na następne sprawdzenie, do 30 minut. Sekret jest pokazywany tylko raz."
+
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Add title text"
 msgstr "Dodaj tytuł"
@@ -3852,6 +3903,7 @@ msgid "Adding…"
 msgstr "Dodawanie…"
 
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/settings/connectors/git-servers.tsx
 msgid "Address"
 msgstr "Adres"
 
@@ -6235,6 +6287,10 @@ msgstr "Wstecz"
 msgid "Back online"
 msgstr "Znów online"
 
+#: src/features/develop/components/unknown-server.tsx
+msgid "Back to Develop"
+msgstr "Wróć do Develop"
+
 #: src/features/canvas/components/canvas-version-history.tsx
 msgid "Back to editor"
 msgstr "Wróć do edytora"
@@ -7380,6 +7436,7 @@ msgstr "Kanada"
 #: src/features/settings/components/personalization/memory-item.tsx
 #: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
+#: src/features/settings/connectors/git-servers.tsx
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 #: src/features/skills/components/bundle-export-dialog.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -8051,6 +8108,10 @@ msgstr "Sprawdzanie bezpieczeństwa obrazu..."
 #: src/features/auth/components/device-approval.tsx
 msgid "Checking the code…"
 msgstr "Sprawdzanie kodu…"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Checking the token…"
+msgstr "Sprawdzanie tokenu…"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
@@ -9675,6 +9736,7 @@ msgid "Conflicts with {base}"
 msgstr "Konflikty z {base}"
 
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/settings/connectors/git-servers.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 #: src/features/skills/components/skill-builder-setup.tsx
 #: src/routes/auth/extension.tsx
@@ -9706,6 +9768,11 @@ msgstr "Połącz hosta Git"
 #: src/features/code/components/git-host-step.tsx
 msgid "Connect a Git host to review pull requests here."
 msgstr "Połącz hosta Git, aby przeglądać tutaj pull requesty."
+
+#: src/features/develop/components/unknown-server.tsx
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Connect a Git server"
+msgstr "Połącz serwer Git"
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "Connect a LINE Official Account through the Messaging API. Each chat or group becomes its own thread."
@@ -10745,6 +10812,10 @@ msgstr "Nie udało się potwierdzić, którą wersję tego elementu ({requestNou
 msgid "Could not connect to the server."
 msgstr "Nie udało się połączyć z serwerem."
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Could not connect. Try again."
+msgstr "Nie udało się połączyć. Spróbuj ponownie."
+
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Could not copy automatically. Copy the snapshot link below."
 msgstr "Nie udało się skopiować automatycznie. Skopiuj poniższy link do migawki."
@@ -11137,6 +11208,10 @@ msgstr "Nie udało się usunąć klienta OAuth"
 msgid "Could not remove the participant"
 msgstr "Nie udało się usunąć uczestnika"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Could not remove the server. Try again."
+msgstr "Nie udało się usunąć serwera. Spróbuj ponownie."
+
 #: src/features/chat/collections/collection-dialogs.tsx
 #~ msgid "Could not rename the collection. Please try again."
 #~ msgstr "Nie udało się zmienić nazwy kolekcji. Spróbuj ponownie."
@@ -11471,6 +11546,14 @@ msgstr "Utwórz nowy zespół, aby uporządkować członków w organizacji"
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 msgid "Create a permanent account to save your data and access it from any device."
 msgstr "Utwórz stałe konto, aby zachować swoje dane i mieć do nich dostęp z każdego urządzenia."
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Create a personal access token for this organization with read and write access to Code and Work Items, and read and execute access to Build."
+msgstr "Utwórz osobisty token dostępu dla tej organizacji z uprawnieniami do odczytu i zapisu dla Code i Work Items oraz do odczytu i wykonywania dla Build."
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Create a personal access token with the api scope."
+msgstr "Utwórz osobisty token dostępu z zakresem api."
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Create a script for a 5-minute educational video about photosynthesis"
@@ -13122,6 +13205,10 @@ msgstr "Deterministyczne sprawdzenia, które musi przejść każda odpowiedź."
 msgid "Deterministic, consistent"
 msgstr "Deterministyczny, spójny"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "dev.azure.com/ and the name of your organization."
+msgstr "dev.azure.com/ i nazwa Twojej organizacji."
+
 #: src/features/develop/components/develop-header.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "Develop"
@@ -14723,6 +14810,10 @@ msgstr "Zaktualizowano endpoint"
 msgid "Endpoint URL is required"
 msgstr "URL endpointu jest wymagany"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Ends soon"
+msgstr "Wkrótce wygaśnie"
+
 #: src/features/chat/core/utils/language-utilities.ts
 #: src/features/workflow/components/nodes/transcription-node.tsx
 msgid "English"
@@ -14919,8 +15010,12 @@ msgid "Enter organization slug"
 msgstr "Wpisz slug organizacji"
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "Enter pull requests as owner/name#123."
-msgstr "Wpisz pull requesty jako właściciel/nazwa#123."
+msgid "Enter pull requests as owner/name#123, or paste their links."
+msgstr "Wpisz pull requesty w formacie właściciel/nazwa#123 lub wklej ich linki."
+
+#: src/features/develop/components/thread-pull-requests.tsx
+#~ msgid "Enter pull requests as owner/name#123."
+#~ msgstr "Wpisz pull requesty jako właściciel/nazwa#123."
 
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "Enter puts the prompt in the composer. It is not sent."
@@ -18558,10 +18653,19 @@ msgstr "Git nie mógł dodać plików z tego czatu do poczekalni."
 msgid "Git did not finish in time."
 msgstr "Git nie zakończył pracy na czas."
 
+#: src/features/develop/components/develop-header.tsx
+msgid "Git host"
+msgstr "Host Git"
+
 #: src/features/chat/header/commit-reasons.ts
 #: src/features/chat/host/worktree-reasons.ts
 msgid "Git is not installed on this computer."
 msgstr "Git nie jest zainstalowany na tym komputerze."
+
+#: src/features/settings/connectors/git-servers.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Git servers"
+msgstr "Serwery Git"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Git was not found on your computer, so files cannot be restored."
@@ -18601,6 +18705,10 @@ msgstr "GitLab"
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "GitLab secret token (X-Gitlab-Token)"
 msgstr "Tajny token GitLab (X-Gitlab-Token)"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "gitlab.com, or the address of your own server."
+msgstr "gitlab.com lub adres własnego serwera."
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Give a task a time, and find the result in the morning."
@@ -24148,6 +24256,7 @@ msgid "Merge it"
 msgstr "Scal"
 
 #: src/features/develop/lib/use-request-noun.ts
+#: src/features/settings/lib/settings-keywords.ts
 msgid "merge request"
 msgstr "merge request"
 
@@ -25498,6 +25607,10 @@ msgstr "Neore pisze też dokumenty i tworzy slajdy, tabele i muzykę. <0>Zobacz 
 msgid "Neore can make mistakes. Check important information."
 msgstr "Neore może popełniać błędy. Sprawdzaj ważne informacje."
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Neore cannot reach a private or local address. The server has to be reachable from the internet."
+msgstr "Neore nie może połączyć się z adresem prywatnym ani lokalnym. Serwer musi być dostępny z internetu."
+
 #: src/features/connection/components/offline-screen.tsx
 msgid "Neore cannot reach the server. It will keep trying to reconnect."
 msgstr "Neore nie może połączyć się z serwerem. Będzie próbować ponownie się połączyć."
@@ -25513,6 +25626,10 @@ msgstr "Samouczki Neore Chat"
 #: src/features/chat/host/host-folder-chip.tsx
 msgid "Neore could not open it"
 msgstr "Neore nie mógł tego otworzyć"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Neore forgets the token, and Develop no longer reads {removingAddress}. The token stays valid there until you revoke it on the server."
+msgstr "Neore usunie token, a Develop przestanie odczytywać {removingAddress}. Token pozostaje tam ważny, dopóki nie unieważnisz go na serwerze."
 
 #: src/routes/(public)/gateway/index.tsx
 msgid "Neore Gateway — Unified LLM API"
@@ -25571,6 +25688,10 @@ msgstr "Neore na Twoim komputerze jest nieaktualne. Zaktualizuj je i spróbuj po
 #: src/routes/(public)/use-cases/index.tsx
 msgid "Neore use cases"
 msgstr "Przypadki użycia Neore"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Neore uses the token as you, only on this server: to read your changes, and to write what you ask for. It is stored encrypted and never shown again."
+msgstr "Neore używa tokenu w Twoim imieniu i tylko na tym serwerze: do odczytu Twoich zmian i zapisywania tego, o co poprosisz. Jest przechowywany w postaci zaszyfrowanej i nigdy więcej nie jest pokazywany."
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Neore version not reported"
@@ -26033,6 +26154,10 @@ msgctxt "a model's short answer"
 msgid "No"
 msgstr "Nie"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "No {label} server answered at that address."
+msgstr "Pod tym adresem nie odpowiedział żaden serwer {label}."
+
 #: src/features/develop/components/failure-notice.tsx
 #: src/features/projects/lib/team-note-messages.ts
 msgid "No access"
@@ -26393,6 +26518,10 @@ msgstr "Brak jeszcze wyuczonych procedur."
 msgid "No lens selected"
 msgstr "Nie wybrano obiektywu"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "No lines changed: the file is empty, or it was only renamed."
+msgstr "Żadne wiersze się nie zmieniły: plik jest pusty albo tylko zmieniono jego nazwę."
+
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "no longer available"
 msgstr "już niedostępny"
@@ -26712,6 +26841,10 @@ msgstr "Nie ma jeszcze wrażliwych terminów."
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "No sent prompts match \"{searched}\"."
 msgstr "Brak wysłanych promptów pasujących do \"{searched}\"."
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "No server could be reached at that address."
+msgstr "Pod tym adresem nie udało się połączyć z żadnym serwerem."
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "No server, connector or computer matches {unknownServer}."
@@ -28047,8 +28180,12 @@ msgid "Open {modelName} in full thread"
 msgstr "Otwórz {modelName} w pełnym wątku"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Open a pull request with the change (GitHub, needs the GitHub connector)"
-msgstr "Otwórz pull request ze zmianą (GitHub, wymaga konektora GitHub)"
+#~ msgid "Open a pull request with the change (GitHub, needs the GitHub connector)"
+#~ msgstr "Otwórz pull request ze zmianą (GitHub, wymaga konektora GitHub)"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Open a pull request with the change (needs the repository's host connected)"
+msgstr "Otwórz pull request ze zmianą (host repozytorium musi być połączony)"
 
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open a revert of this {requestNoun}?"
@@ -31216,6 +31353,7 @@ msgid "Pull"
 msgstr "Pobierz"
 
 #: src/features/develop/lib/use-request-noun.ts
+#: src/features/settings/lib/settings-keywords.ts
 msgid "pull request"
 msgstr "pull request"
 
@@ -32352,6 +32490,7 @@ msgstr "Usunięcie"
 #: src/features/settings/components/chat/favorite-models-settings.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
+#: src/features/settings/connectors/git-servers.tsx
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "Remove"
 msgstr "Usuń"
@@ -32414,6 +32553,10 @@ msgstr "Usuń {modelId} z listy zablokowanych"
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Remove {name}"
 msgstr "Usuń {name}"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Remove {removingAddress}?"
+msgstr "Usunąć {removingAddress}?"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Remove {shown}"
@@ -32641,6 +32784,10 @@ msgstr "Usuń zmienną {0}"
 msgid "Remove voice note"
 msgstr "Usuń notatkę głosową"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Remove: {address}"
+msgstr "Usuń: {address}"
+
 #: src/features/chat/host/diff-comments-draft.tsx
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "removed"
@@ -32749,6 +32896,18 @@ msgstr "Powtarza się ({cronExpression} UTC)"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Replace"
 msgstr "Zastąp"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Replace the token"
+msgstr "Zastąp ten token"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Replace token"
+msgstr "Zastąp token"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Replace token: {address}"
+msgstr "Zastąp token: {address}"
 
 #: src/features/projects/components/team-note-entry.tsx
 msgid "Replaced"
@@ -33395,6 +33554,10 @@ msgstr "Zweryfikuj {what}"
 msgid "Review and add"
 msgstr "Przejrzyj i dodaj"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Review and merge changes in Develop from GitLab and Azure DevOps. These are connected with an access token instead of a sign-in."
+msgstr "Recenzuj i scalaj w Develop zmiany z GitLab i Azure DevOps. Łączy się je za pomocą tokenu dostępu zamiast logowania."
+
 #: src/features/admin/components/nsfw-review-page.tsx
 msgid "Review and moderate flagged content across chat and vault."
 msgstr "Przeglądaj i moderuj oznaczone treści w czacie i sejfie."
@@ -33868,8 +34031,12 @@ msgid "Runs for every message you send here, up to {maxRounds} review rounds eac
 msgstr "Uruchamia się przy każdej wiadomości wysłanej tutaj, z maksymalnie {maxRounds} rundami recenzji każda, dopóki jej nie usuniesz."
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). Private GitHub repositories need the GitHub connector."
-msgstr "Działa w chmurowym sandboksie do 20 minut na twoim własnym kluczu API {keyProvider} (Ustawienia → Klucze API). Prywatne repozytoria GitHub wymagają konektora GitHub."
+msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). A private repository needs its host connected in Settings."
+msgstr "Działa w chmurowym sandboksie do 20 minut na twoim własnym kluczu API {keyProvider} (Ustawienia → Klucze API). W przypadku prywatnego repozytorium jego host musi być połączony w Ustawieniach."
+
+#: src/features/tasks/components/task-form-dialog.tsx
+#~ msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). Private GitHub repositories need the GitHub connector."
+#~ msgstr "Działa w chmurowym sandboksie do 20 minut na twoim własnym kluczu API {keyProvider} (Ustawienia → Klucze API). Prywatne repozytoria GitHub wymagają konektora GitHub."
 
 #. placeholder {0}: dataset.name
 #: src/features/evals/components/dataset-panel.tsx
@@ -35098,6 +35265,10 @@ msgstr "Tryb wyboru"
 msgid "Selective focus plane"
 msgstr "Selektywna płaszczyzna ostrości"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "self-hosted"
+msgstr "self-hosted"
+
 #: src/features/marketing/data/models-data.ts
 msgid "semi-realistic"
 msgstr "półrealistyczny"
@@ -35452,6 +35623,10 @@ msgstr "Serwery z tego komputera"
 #: src/features/devices/components/devices-settings.tsx
 msgid "Servers over SSH"
 msgstr "Serwery przez SSH"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Service"
+msgstr "Usługa"
 
 #: src/features/admin/components/audit-log-card.tsx
 msgid "Session Revocations"
@@ -39510,6 +39685,10 @@ msgstr "To nie jest adres repozytorium."
 msgid "That is not a supported repository address."
 msgstr "To nie jest obsługiwany adres repozytorium."
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "That is not the address of a server."
+msgstr "To nie jest adres serwera."
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "That key combination cannot be used as a shortcut"
 msgstr "Tej kombinacji klawiszy nie można użyć jako skrótu"
@@ -39577,6 +39756,10 @@ msgstr "Nie udało się odczytać repozytoriów tego projektu, więc zadanie otw
 msgid "That prompt is no longer available. Pick another."
 msgstr "Ten prompt nie jest już dostępny. Wybierz inny."
 
+#: src/features/develop/components/watched-repositories.tsx
+msgid "That repository is on a server you have not connected. Connect it in the settings first."
+msgstr "To repozytorium jest na serwerze, którego nie połączono. Najpierw połącz go w ustawieniach."
+
 #: src/features/chat/header/commit-reasons.ts
 msgid "That repository's address could not be read here. The branch is pushed."
 msgstr "Nie można tu odczytać adresu tego repozytorium. Gałąź jest wypchnięta."
@@ -39609,6 +39792,10 @@ msgstr "Tej sugestii nie można już dodać."
 msgid "That suggestion is gone."
 msgstr "Tej sugestii już nie ma."
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "That token has expired. Create a new one."
+msgstr "Ten token wygasł. Utwórz nowy."
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "That worktree belongs to another thread."
 msgstr "Ten worktree należy do innego wątku."
@@ -39636,6 +39823,10 @@ msgstr "Aktywna organizacja została zmieniona w innej karcie, więc te zasady n
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "The address cannot be imported"
 msgstr "Tego adresu nie można zaimportować"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "The address has to start with https://."
+msgstr "Adres musi zaczynać się od https://."
 
 #: src/components/not-found.tsx
 msgid "The address may be old, or have a typo in it."
@@ -41429,6 +41620,10 @@ msgstr "Tytuł lub opis zmieniono w {hostLabel}, gdy go edytowano. Zapisanie ter
 #: src/features/evals/components/run-dialog.tsx
 msgid "The token budget must be a whole number of tokens."
 msgstr "Budżet tokenów musi być liczbą całkowitą."
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "The token lacks these permissions: {scopes}."
+msgstr "Tokenowi brakuje tych uprawnień: {scopes}."
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "The Token you entered in the server configuration"
@@ -43427,6 +43622,14 @@ msgstr "Wpływ na koszt tokenów"
 msgid "Token count"
 msgstr "Liczba tokenów"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "token ends on {ends}"
+msgstr "token wygasa {ends}"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Token expired"
+msgstr "Token wygasł"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Token usage and cost breakdown per model for the selected period"
 msgstr "Zużycie tokenów i koszty w podziale na modele w wybranym okresie"
@@ -44215,8 +44418,12 @@ msgid "Type a label's exact name."
 msgstr "Wpisz dokładną nazwę etykiety."
 
 #: src/features/develop/components/issue-filters.tsx
-msgid "Type a repository as owner/name."
-msgstr "Wpisz repozytorium jako owner/name."
+msgid "Type a repository as {example}."
+msgstr "Wpisz repozytorium w formacie {example}."
+
+#: src/features/develop/components/issue-filters.tsx
+#~ msgid "Type a repository as owner/name."
+#~ msgstr "Wpisz repozytorium jako owner/name."
 
 #: src/features/develop/components/issue-filters.tsx
 msgid "Type an exact username."
@@ -47528,6 +47735,10 @@ msgstr "Oddano przeglądarkę agentowi."
 msgid "You have as many suggestions waiting as you can. Withdraw one first."
 msgstr "Masz maksymalną liczbę oczekujących propozycji. Najpierw wycofaj jedną."
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "You have connected as many servers as is allowed. Remove one first."
+msgstr "Masz połączoną maksymalną dozwoloną liczbę serwerów. Najpierw usuń jeden z nich."
+
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "You have control. Clear the check in the live view, then hand the browser back."
 msgstr "Masz sterowanie. Przejdź weryfikację w podglądzie na żywo, a potem oddaj przeglądarkę."
@@ -47690,6 +47901,10 @@ msgstr "Osiągnięto limit wiadomości. Zarejestruj się, aby kontynuować."
 #: src/lib/errors/index.ts
 msgid "You've reached the rate limit. Please try again in {minutes, plural, one {# minute} other {# minutes}}."
 msgstr "Osiągnięto limit żądań. Spróbuj ponownie za {minutes, plural, one {# minutę} few {# minuty} many {# minut} other {# minuty}}."
+
+#: src/features/develop/components/issues-page.tsx
+msgid "Your {hostLabel} account has no repository with issues that this connection can see. A public one works too: type it above as {address}/group/name."
+msgstr "Na Twoim koncie {hostLabel} nie ma repozytorium ze zgłoszeniami widocznego dla tego połączenia. Publiczne też się nada: wpisz je powyżej jako {address}/grupa/nazwa."
 
 #: src/features/develop/components/issues-page.tsx
 msgid "Your {hostLabel} account has no repository with issues that this connection can see. A public one works too: type it above as owner/name."
@@ -47960,6 +48175,10 @@ msgstr "Nie udało się wysłać opinii. Spróbuj ponownie."
 #: src/features/marketing/data/tutorials.ts
 msgid "Your first chat"
 msgstr "Twój pierwszy czat"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Your Git servers could not be loaded."
+msgstr "Nie udało się wczytać Twoich serwerów Git."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your GitHub account cannot read this repository."

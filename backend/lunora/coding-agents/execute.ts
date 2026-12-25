@@ -2,8 +2,8 @@
  * Coding-agent runs — the actions: run, reap, kill, open a PR.
  *
  * The orchestration is `runner.ts`; this file wires it to storage, the user's
- * BYOK provider key, the GitHub connector and E2B. The provider key and the
- * GitHub token are decrypted here, handed to the runner, and never written
+ * BYOK provider key, their sign-in on the repository's host and E2B. The provider
+ * key and the host token are decrypted here, handed to the runner, and never written
  * anywhere — the runner redacts them from everything it reports.
  */
 import { v } from "lunorash/server";
@@ -12,15 +12,14 @@ import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import { internalAction } from "../_generated/server";
-import { resolveGithubToken } from "../connectors/lib/github-token";
 import { E2B_API_KEY } from "../env";
 import { callOnShard } from "../lib/cross-shard";
 import { authAction, rateLimit } from "../lib/crpc";
-import { isHostCapabilityAvailable } from "../source-control/capabilities";
-import { DEVELOP_DRIVER } from "../source-control/develop-driver";
+import { hostNameOf } from "../source-control/host-drivers";
 import { recordOpenedPullRequestWithRetry } from "../source-control/pr-link-retry";
 import type { CodingAgentId } from "./commands";
-import { CODING_AGENTS, missingKeyMessage, parseRepoUrl, RUN_TIMEOUT_MS } from "./commands";
+import { CODING_AGENTS, missingKeyMessage, RUN_TIMEOUT_MS, secretsOf } from "./commands";
+import { openRepo } from "./repo-host";
 import { buildRunResultMessage } from "./result-message";
 import { createE2BSandboxProvider, killE2BSandbox } from "./sandbox-provider";
 import { enqueueJob } from "../lib/job-queue";
@@ -35,6 +34,7 @@ import {
     PR_BUDGET_MS,
     describePullRequestFailure,
     pullRequestApiFromDriver,
+    pullRequestBody,
     pullRequestProblem,
     readSetupLogTail,
     startPullRequest,
@@ -43,21 +43,11 @@ import {
 
 const NOT_CONFIGURED = "Coding agents are not available on this server (no sandbox provider is configured).";
 
-/** A usable GitHub connector token, or `undefined` when GitHub is not connected (or the grant is dead). */
-const getGithubToken = async (ctx: Pick<ActionCtx, "runMutation" | "runQuery">, userId: string): Promise<string | undefined> => {
-    const outcome = await resolveGithubToken(ctx, userId);
-
-    return "accessToken" in outcome ? outcome.accessToken : undefined;
-};
-
 const pullRequestTitle = (prompt: string): string => {
     const firstLine = prompt.split("\n", 1)[0]?.trim() ?? "";
 
     return `Coding agent: ${firstLine.length > 72 ? `${firstLine.slice(0, 71)}…` : firstLine}`;
 };
-
-const pullRequestBody = (summary: string | undefined): string =>
-    [summary?.trim() || "_The agent did not leave a summary._", "", "---", "Opened by a Neore coding-agent run. Review the change before merging."].join("\n");
 
 /**
  * Between polls. Polls ride the jobs queue (`lib/job-queue.ts`), so they no
@@ -115,10 +105,9 @@ export const startCodingAgentRun = internalAction
             return null;
         }
 
-        const repo = parseRepoUrl(claim.repoUrl);
-        const githubToken = repo.github ? await getGithubToken(ctx, claim.userId).catch(() => undefined) : undefined;
+        const { remote } = await openRepo(ctx, claim.userId, claim.repoUrl);
 
-        await ctx.runMutation(internal.coding_agents.functions.appendRunLog, { runId, text: `Starting sandbox for ${repo.cloneUrl}\n` });
+        await ctx.runMutation(internal.coding_agents.functions.appendRunLog, { runId, text: `Starting sandbox for ${remote.cloneUrl}\n` });
 
         // A lookup that fails leaves setup off for this run, never unchecked: the agent still runs, without repository setup.
         const approvedSetupShas = await ctx
@@ -134,10 +123,9 @@ export const startCodingAgentRun = internalAction
                 agent: claim.agent,
                 approvedSetupShas,
                 ...(claim.branch !== undefined && { branch: claim.branch }),
-                ...(githubToken !== undefined && { githubToken }),
                 prompt: claim.prompt,
                 providerKey,
-                repo,
+                remote,
                 runId,
                 skipRepoSetup: claim.fixesSetupStep === "repo-setup",
                 timeoutMs: RUN_TIMEOUT_MS,
@@ -210,7 +198,7 @@ export const pollCodingAgentRun = internalAction
             return null;
         }
 
-        // Exact-match redaction and the key hand-off need the key; the GitHub token never reaches
+        // Exact-match redaction and the key hand-off need the key; the git token never reaches
         // the log (it lives only in the clone's `git` process), and the token
         // patterns in `redactSecrets` back that up.
         const providerKey = await loadProviderKey(ctx, run.userId, run.agent);
@@ -378,11 +366,6 @@ const startPullRequestForRun = async (
         return { error: NOT_CONFIGURED };
     }
 
-    // The host adapter declares whether it can open one at all; a host that cannot is told so, not worked around.
-    if (!isHostCapabilityAvailable(DEVELOP_DRIVER.view.capabilities, "pullRequest.create")) {
-        return { error: "This host cannot open a pull request from here." };
-    }
-
     const claim = await ctx.runMutation(internal.coding_agents.functions.beginPullRequest, input);
 
     if ("error" in claim) {
@@ -405,11 +388,11 @@ const startPullRequestForRun = async (
         return { error, followUpsPosted: followUp };
     };
 
-    const repo = parseRepoUrl(claim.repoUrl);
-    const githubToken = repo.github ? await getGithubToken(ctx, input.userId).catch(() => undefined) : undefined;
-    const problem = pullRequestProblem({ baseBranch: claim.baseBranch, githubToken, repo });
+    const host = await openRepo(ctx, input.userId, claim.repoUrl);
+    const { cloneUrl, credential } = host.remote;
+    const problem = pullRequestProblem({ baseBranch: claim.baseBranch, host });
 
-    if (problem || !githubToken) {
+    if (problem || !credential) {
         return await fail(problem ?? "not available");
     }
 
@@ -434,7 +417,7 @@ const startPullRequestForRun = async (
             })) ?? undefined;
 
     const started = await startPullRequest(
-        { baseBranch: claim.baseBranch, diff: claim.diff, githubToken, person, repo, runId, title: pullRequestTitle(claim.prompt) },
+        { baseBranch: claim.baseBranch, diff: claim.diff, person, remote: { cloneUrl, credential }, runId, title: pullRequestTitle(claim.prompt) },
         { sandboxes: createE2BSandboxProvider(E2B_API_KEY) },
     );
 
@@ -494,7 +477,7 @@ export const finishRun = internalAction
 
 /**
  * A PR in flight, polled like a run: when the script pushed the branch, open
- * the PR through the GitHub API (the only step that talks to GitHub from here),
+ * the PR through the host's API (the only step that talks to it from here),
  * record it, and post the follow-ups that were waiting on it.
  */
 export const pollPullRequest = internalAction
@@ -555,8 +538,8 @@ export const pollPullRequest = internalAction
             return null;
         }
 
-        const githubToken = await getGithubToken(ctx, pr.userId).catch(() => undefined);
-        const secrets = expandSecrets([githubToken]);
+        const { driver, remote, repo } = await openRepo(ctx, pr.userId, pr.repoUrl);
+        const secrets = expandSecrets(secretsOf(remote));
         let check: Awaited<ReturnType<typeof checkPullRequest>>;
 
         try {
@@ -579,8 +562,10 @@ export const pollPullRequest = internalAction
             return null;
         }
 
-        if (!githubToken) {
-            await complete(`${check.log}\nCould not open the pull request: GitHub is no longer connected.\n`);
+        if (driver === undefined || remote.credential === undefined || repo.repository === undefined) {
+            const name = driver === undefined ? "the repository's host" : hostNameOf(driver);
+
+            await complete(`${check.log}\nCould not open the pull request: ${name} is no longer connected.\n`);
 
             return null;
         }
@@ -589,12 +574,12 @@ export const pollPullRequest = internalAction
             const { url } = await openPullRequestForBranch(
                 {
                     baseBranch: pr.baseBranch,
-                    body: pullRequestBody(pr.summary),
+                    body: pullRequestBody(pr.summary, driver.descriptionMaxChars),
                     branch: check.branch,
-                    repo: parseRepoUrl(pr.repoUrl),
+                    repository: repo.repository,
                     title: pullRequestTitle(pr.prompt),
                 },
-                pullRequestApiFromDriver(DEVELOP_DRIVER, githubToken),
+                pullRequestApiFromDriver(driver, remote.credential.token),
             );
 
             await complete(`${check.log}\nOpened pull request ${url}\n`, url);

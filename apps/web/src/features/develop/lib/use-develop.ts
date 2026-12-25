@@ -101,7 +101,8 @@ const useWatchedClient = (queryClient: QueryClient): void => {
     }, [queryClient]);
 };
 
-export const useInbox = (section: InboxSection | undefined) => {
+/** `host`: the server to list from, `null` for the connector's host. */
+export const useInbox = (section: InboxSection | undefined, host: string | null = null) => {
     const getInbox = useAction(api.source_control.functions.getInbox);
     const userId = useDevelopUser();
 
@@ -113,10 +114,11 @@ export const useInbox = (section: InboxSection | undefined) => {
     return useInfiniteQuery({
         ...READ,
         enabled: section !== undefined && userId !== undefined,
-        queryFn: async ({ pageParam }: { pageParam: number }) => await getInbox({ page: pageParam, section: section as InboxSection }),
+        queryFn: async ({ pageParam }: { pageParam: number }) =>
+            await getInbox({ ...(host !== null && { host }), page: pageParam, section: section as InboxSection }),
         initialPageParam: 1,
         getNextPageParam: (last: Awaited<ReturnType<typeof getInbox>>) => (last.status === "ok" && last.hasMore ? last.page + 1 : undefined),
-        queryKey: [DEVELOP_QUERY_ROOT, userId, "inbox", section],
+        queryKey: [DEVELOP_QUERY_ROOT, userId, "inbox", section, host],
         staleTime: MINUTE_MS,
     });
 };

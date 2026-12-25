@@ -439,7 +439,7 @@ export interface WatchPollSteps {
     /** `stillCurrent` is asked before a read that follows a token renewal: a watch stopped meanwhile must not reach the host. */
     readHost: (target: WatchTarget, token: HostTokenOutcome, stillCurrent: () => Promise<boolean>) => Promise<PollRead>;
     record: (observation: PullRequestObservation, loginFailure?: ReadFailure) => Promise<unknown>;
-    token: (userId: string) => Promise<HostTokenOutcome>;
+    token: (target: WatchTarget) => Promise<HostTokenOutcome>;
 }
 
 /**
@@ -454,7 +454,7 @@ export const runWatchPoll = async (steps: WatchPollSteps): Promise<void> => {
         return;
     }
 
-    const token = await steps.token(target.userId);
+    const token = await steps.token(target);
 
     if ((await steps.read()) === null) {
         return;
@@ -648,8 +648,8 @@ export const pollWatchedPullRequest = internalAction
         const key = { lease: args.lease, linkId: args.linkId, startedAt: args.startedAt, ...(args.run !== undefined && { run: args.run }) };
         // Opened once a poll: the token and the driver it is sent through must come from the same answer.
         let opened: Promise<OpenHost> | undefined;
-        const hostOf = async (userId: string): Promise<OpenHost> => {
-            opened ??= openHost(ctx, userId);
+        const hostOf = async (target: WatchTarget): Promise<OpenHost> => {
+            opened ??= openHost(ctx, target.userId, target.repository);
 
             return await opened;
         };
@@ -658,7 +658,7 @@ export const pollWatchedPullRequest = internalAction
             fail: async (status) => await ctx.runMutation(internal.source_control.pr_watch_poll.recordWatchFailure, { ...key, status }),
             read: async () => await ctx.runQuery(internal.source_control.pr_watch_poll.readWatchForPoll, key),
             readHost: async (target, token, stillCurrent) => {
-                const { driver } = await hostOf(target.userId);
+                const { driver } = await hostOf(target);
 
                 return await readObservation(driver, target, token, stillCurrent);
             },
@@ -668,8 +668,8 @@ export const pollWatchedPullRequest = internalAction
                     observation,
                     ...(loginFailure !== undefined && { loginFailure }),
                 }),
-            token: async (userId) => {
-                const { readToken } = await hostOf(userId);
+            token: async (target) => {
+                const { readToken } = await hostOf(target);
 
                 return await readToken();
             },
