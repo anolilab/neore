@@ -347,6 +347,80 @@ export const CardStates: Story = {
     },
 };
 
+const WAITING_IDS = {
+    approval: "0193c1b2-7d1e-7a3c-9f00-000000000042",
+    long: "0193c1b2-7d1e-7a3c-9f00-000000000044",
+    more: "0193c1b2-7d1e-7a3c-9f00-000000000043",
+    question: "0193c1b2-7d1e-7a3c-9f00-000000000041",
+} as const;
+
+/** The longest question the server keeps: 200 characters, cut where the row's one line gives out. */
+const LONG_QUESTION =
+    "Before I rewrite the contract's termination clause, which of the three notice periods in the draft did the client's lawyers agree to, and should the penalty for late delivery stay in the final text too?";
+
+/** Four chats that wait: a question, a question with two more open, an approval and a very long question. */
+const WAITING_THREADS = [
+    THREADS.main,
+    thread({ _id: WAITING_IDS.question, awaitingInput: "question", lastReplyAt: ago(5 * MINUTE), title: "Pick a launch date", updatedAt: ago(5 * MINUTE) }),
+    thread({ _id: WAITING_IDS.more, awaitingInput: "question", lastReplyAt: ago(6 * MINUTE), title: "Plan the Q1 budget", updatedAt: ago(6 * MINUTE) }),
+    thread({
+        _id: WAITING_IDS.approval,
+        awaitingInput: "approval",
+        lastReplyAt: ago(7 * MINUTE),
+        title: "Deploy the billing migration",
+        updatedAt: ago(7 * MINUTE),
+    }),
+    thread({
+        _id: WAITING_IDS.long,
+        awaitingInput: "question",
+        lastReplyAt: ago(8 * MINUTE),
+        title: "Review the contract changes",
+        updatedAt: ago(8 * MINUTE),
+    }),
+];
+
+/** What the one read of the waiting chats answers: the time is of the oldest open request, not of the last message. */
+const WAITING_DETAILS = {
+    chats: [
+        { count: 1, preview: "Should the launch be on the 12th or the 19th of January?", since: ago(3 * HOUR), threadId: WAITING_IDS.question },
+        { count: 3, preview: "Which cost centre should the agency's invoice go to?", since: ago(26 * HOUR), threadId: WAITING_IDS.more },
+        { count: 1, since: ago(40 * MINUTE), threadId: WAITING_IDS.approval },
+        { count: 1, preview: LONG_QUESTION, since: ago(2 * DAY), threadId: WAITING_IDS.long },
+    ],
+    complete: true,
+} as ReturnOf<typeof api.chat.composite.getWaitingDetails>;
+
+/**
+ * A chat that waits shows the question itself on its last line, how long its oldest request has waited, and "+N" for the requests
+ * beyond the first. An approval keeps its general sentence, and a very long question is cut to one line, whole in the tooltip.
+ */
+export const WaitingChats: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures({ threads: WAITING_THREADS, waiting: WAITING_DETAILS })),
+            },
+        },
+    },
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        // The question is the title link's description; the status region keeps the general sentence.
+        await expect(
+            await root.findByRole("link", { description: "Should the launch be on the 12th or the 19th of January?", name: "Pick a launch date" }, PAGE_WAIT),
+        ).toBeInTheDocument();
+        await expect(
+            await root.findByRole("link", { description: /^Which cost centre should the agency's invoice go to\?/, name: "Plan the Q1 budget" }, PAGE_WAIT),
+        ).toBeInTheDocument();
+        await expect(root.getByText("+2")).toBeInTheDocument();
+        // An approval says the general sentence, in the status region and on its line; so do the questions in their status regions.
+        await expect(await root.findByRole("link", { name: "Deploy the billing migration" }, PAGE_WAIT)).not.toHaveAccessibleDescription();
+        await expect(root.getAllByText("Waiting for your approval")).toHaveLength(2);
+        await expect(root.getAllByText(LONG_QUESTION).length).toBeGreaterThan(0);
+        await expect(root.getAllByText("Waiting for your answer").length).toBeGreaterThanOrEqual(3);
+    },
+};
+
 const MIXED_PROJECT = {
     _creationTime: ago(20 * DAY),
     _id: "project_launch",
