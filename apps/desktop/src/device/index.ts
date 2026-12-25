@@ -52,6 +52,7 @@ import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
 import { registeredWorktree } from "../acp/worktree-registry";
 import { startFolderOf } from "../acp/worktree-start";
 import { WorktreeSweep } from "../acp/worktree-sweep";
+import type { Browser } from "../browser";
 import { HostFiles } from "../host-files";
 import { writeAuditLine } from "../host-files/audit";
 import type { LocalFolders } from "../open-folder";
@@ -1511,6 +1512,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.mcpImportCancel, (reviewId) => mcpImports.cancel(readMcpImportReviewId(reviewId)));
 
     // Command servers are read and added by the person in this window; the page has no channel to any of these.
+    local(LOCAL_CHANNEL.browserGet, () => options.browser?.enabled() === true);
+    local(LOCAL_CHANNEL.browserSet, (enabled) => {
+        if (typeof enabled !== "boolean") {
+            throw new TypeError("the browser panel's switch must be on or off");
+        }
+
+        options.browser?.setEnabled(enabled);
+
+        return options.browser?.enabled() === true;
+    });
     local(LOCAL_CHANNEL.mcpCommandsStart, () => mcpCommands.start());
     local(LOCAL_CHANNEL.mcpCommandsCurrent, () => mcpCommands.current());
     local(LOCAL_CHANNEL.mcpCommandsAdd, (reviewId, ids) => {
@@ -2186,6 +2197,8 @@ const promptSummary = ({ body }: Prompt): string => {
 };
 
 export interface DeviceIpcOptions {
+    /** The browser panel, whose switch is in the device window. Absent in tests that do not cover it. */
+    browser?: Pick<Browser, "enabled" | "setEnabled">;
     /** Replaces `fetch` for the registry and its downloads; tests only. */
     fetch?: typeof fetch;
     /** True when the sender is the site's main window (see `trust.ts`). */
