@@ -11,7 +11,7 @@ import type { Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/internal";
 import type { ToolCtx as ToolContext } from "../../agent/client";
 import { createTool } from "../../agent/client";
-import { decodeCursor, encodeCursor, READ_DOCUMENT_MAX_CHARS, READ_DOCUMENT_RUN_CAP_CHARS, readDocumentRange } from "../../lib/extracted-text";
+import { READ_DOCUMENT_MAX_CHARS, READ_DOCUMENT_RUN_CAP_CHARS, readDocumentRange } from "../../lib/extracted-text";
 import { toolsLogger } from "../../lib/logger";
 import toonEncodeOutput from "./toon-encode";
 
@@ -25,14 +25,23 @@ export interface ReadDocumentRun {
 /** The error a Lunora argument validator answers an id that is no id of a file with. */
 const isValidationError = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === "VALIDATION_ERROR";
 
-/** The tool over one run's thread. The characters it returns are counted per tool, that is per run, against {@link READ_DOCUMENT_RUN_CAP_CHARS}. */
+/**
+ * The tool over one run's thread. The characters it returns are counted per tool, that is per run, against {@link READ_DOCUMENT_RUN_CAP_CHARS}:
+ * a call reserves its share before it reads (a step's calls run concurrently) and gives back what it did not return. The count lives in
+ * this closure, so a resumed run (its tools are built again) starts from zero.
+ *
+ * Where a range ended in the stored bytes is kept here too, never handed to the model: a `from` that equals an end this tool returned
+ * for the same file reads on from that byte, and any other `from` reads from the start. The model cannot name a byte offset, and a
+ * string planted in a document has nothing to forge.
+ */
 export const readDocumentTool = (ctx: ToolContext, run: ReadDocumentRun) => {
     let spent = 0;
+    const cursors = new Map<string, number>();
 
-    return createTool<{ cursor?: string; fileId: string; from: number; to: number }, ReadDocumentOutput, ToolContext>({
+    return createTool<{ fileId: string; from: number; to: number }, ReadDocumentOutput, ToolContext>({
         ctx,
-        description: `Read part of the text of a document attached to this chat, by its file id and a character range. Use it when a document's text in the conversation was cut ("Only the first N of M characters ... are shown") or when you need a part you were not given. from and to are character offsets in the document's whole text (from inclusive, to exclusive); one call returns at most ${String(READ_DOCUMENT_MAX_CHARS)} characters, and "more" says whether text follows. To read on, call again from the "to" you were given and pass the "cursor" the answer carried: that reads on from where it stopped instead of from the start. A run may read a limited amount of document text in all.`,
-        execute: async (context, { cursor, fileId, from, to }) => {
+        description: `Read part of the text of a document attached to this chat, by its file id and a character range. Use it when a document's text in the conversation was cut ("Only the first N of M characters ... are shown") or when you need a part you were not given. from and to are character offsets in the document's whole text (from inclusive, to exclusive); one call returns at most ${String(READ_DOCUMENT_MAX_CHARS)} characters, and "more" says whether text follows. To read on, call again with from set to the "to" you were given: reading on from where the last answer ended is the cheap way to page through a document. A run may read a limited amount of document text in all.`,
+        execute: async (context, { fileId, from, to }) => {
             const notFound = { found: false as const, reason: "No attached document with text has that file id in this chat." };
             let document;
 
@@ -64,29 +73,37 @@ export const readDocumentTool = (ctx: ToolContext, run: ReadDocumentRun) => {
                 return { found: false, reason: "This run has read all the document text it may. Answer from what you have." };
             }
 
-            const range = await readDocumentRange(context, document, from, Math.min(to, from + left), decodeCursor(fileId, cursor));
+            // Reserved before the read: concurrent calls of one step each see what the others hold.
+            const grant = Math.min(Math.max(to - from, 2), left, READ_DOCUMENT_MAX_CHARS);
 
-            // Never an answer that moves nowhere with text left: the model would ask again for the same range.
-            if (range.text.length === 0 && range.from < range.total) {
-                return { found: false, reason: "That part of the document could not be read now. Try again later, or answer from what you have." };
+            spent += grant;
+
+            let returned = 0;
+
+            try {
+                const stored = cursors.get(`${fileId}:${String(from)}`);
+                const range = await readDocumentRange(context, document, from, from + grant, stored === undefined ? undefined : { bytes: stored, chars: from });
+
+                // Never an answer that moves nowhere with text left: the model would ask again for the same range.
+                if (range.text.length === 0 && range.from < range.total) {
+                    return { found: false, reason: "That part of the document could not be read now. Try again later, or answer from what you have." };
+                }
+
+                returned = range.text.length;
+
+                if (range.cursor) {
+                    cursors.set(`${fileId}:${String(range.cursor.chars)}`, range.cursor.bytes);
+                }
+
+                toolsLogger.info("[readDocument]", { chars: returned, fileId });
+
+                return { fileId, from: range.from, more: range.more, text: range.text, to: range.to, total: range.total };
+            } finally {
+                spent -= grant - returned;
             }
-
-            spent += range.text.length;
-            toolsLogger.info("[readDocument]", { chars: range.text.length, fileId });
-
-            return {
-                ...(range.cursor && { cursor: encodeCursor(fileId, range.cursor) }),
-                fileId,
-                from: range.from,
-                more: range.more,
-                text: range.text,
-                to: range.to,
-                total: range.total,
-            };
         },
         inputSchema: z
             .object({
-                cursor: z.string().max(300).optional().meta({ description: 'The cursor of the previous answer, when reading on from its "to"' }),
                 fileId: z.string().min(1).max(200).meta({ description: "The file id named where the document's text was cut" }),
                 from: z.int().min(0).meta({ description: "First character offset to read (inclusive)" }),
                 to: z

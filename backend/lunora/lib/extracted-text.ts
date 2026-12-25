@@ -75,7 +75,7 @@ export const READ_DOCUMENT_TOOL = "readDocument";
  * saved with the message, before any tool exists, so it names the file id but never promises a tool a run may not have (a group turn,
  * a model without tools, a bot or skill that excludes it, a locked chat).
  */
-export const READ_DOCUMENT_NOTE = `Attached document text can end with a line "[Only the first N of M characters of <file> are shown (file id "<id>").]". Read the rest with the ${READ_DOCUMENT_TOOL} tool: pass that file id and a character range starting at N. Pass the cursor of the previous call to read on cheaply.`;
+export const READ_DOCUMENT_NOTE = `Attached document text can end with a line "[Only the first N of M characters of <file> are shown (file id "<id>").]". Read the rest with the ${READ_DOCUMENT_TOOL} tool: pass that file id and a character range starting at N. Reading on from where the last answer ended is the cheap way to page.`;
 
 /** Shown to the model where a document's text was cut; English, like the document label (`documentTextPart`). With a `fileId` it names the file. */
 export const cutMarker = (filename: string | undefined, shown: number, total: number, fileId?: string): string =>
@@ -173,27 +173,6 @@ export interface DocumentRange {
     total: number;
 }
 
-/** A cursor as the model carries it. Bound to the file; a cursor that does not fit the request is ignored, and the range is read from the start. */
-export const encodeCursor = (fileId: string, cursor: DocumentCursor): string => `${fileId}.${String(cursor.chars)}.${String(cursor.bytes)}`;
-
-export const decodeCursor = (fileId: string, value: string | undefined): DocumentCursor | undefined => {
-    if (!value?.startsWith(`${fileId}.`)) {
-        return undefined;
-    }
-
-    const [chars, bytes, ...rest] = value.slice(fileId.length + 1).split(".");
-    const parsed = { bytes: Number(bytes), chars: Number(chars) };
-
-    // A UTF-16 unit is one to three UTF-8 bytes.
-    return rest.length === 0 &&
-        Number.isSafeInteger(parsed.chars) &&
-        Number.isSafeInteger(parsed.bytes) &&
-        parsed.chars <= parsed.bytes &&
-        parsed.bytes <= parsed.chars * 3
-        ? parsed
-        : undefined;
-};
-
 const LEADING_LOW_SURROGATE = /^[\uDC00-\uDFFF]/u;
 const TRAILING_HIGH_SURROGATE = /[\uD800-\uDBFF]$/u;
 
@@ -267,7 +246,7 @@ const streamWindow = async (
  *
  * A text in R2 is streamed from a ranged read and dropped once the range is reached, so a 20 MB text is never held whole. A character
  * offset has no fixed byte offset, so without a `cursor` the read starts at byte 0 and costs a read up to `to`; with the cursor an earlier
- * call returned for this very offset (`chars` equal to `from`), it is a ranged read from that byte, so paging through a document costs
+ * call returned (kept by the tool, never shown to the model) for this very offset (`chars` equal to `from`), it is a ranged read from that byte, so paging through a document costs
  * the document once. A cursor in the middle of a character, or one that does not fit, is ignored. An object that cannot be read falls
  * back to the row's preview, which holds the first part of the text.
  */

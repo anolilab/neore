@@ -66,11 +66,10 @@ const makeTool = (userId: string, onThread?: string) => {
         storage: bucket,
     };
     const tool = { ...readDocumentTool(ctx as never, { threadId: onThread ?? threadId, userId }), ctx } as unknown as {
-        execute: (input: { cursor?: string; fileId: string; from: number; to: number }, options: unknown) => Promise<any>;
+        execute: (input: { fileId: string; from: number; to: number }, options: unknown) => Promise<any>;
     };
 
-    return async (input: { cursor?: string; fileId?: string; from: number; to: number }) =>
-        await tool.execute({ fileId, ...input }, { messages: [], toolCallId: "call-1" });
+    return async (input: { fileId?: string; from: number; to: number }) => await tool.execute({ fileId, ...input }, { messages: [], toolCallId: "call-1" });
 };
 
 const insertFile = async (columns: Record<string, unknown>, userId = OWNER) =>
@@ -260,7 +259,7 @@ describe("readDocument", () => {
         await expect(probe(otherThreadId)).resolves.toBe(false);
     });
 
-    it("returns where it stopped, and reads on from that byte: paging costs the document once, not the sum of the prefixes", async () => {
+    it("reads on from where it stopped when `from` is the last answer's `to`: paging costs the document once, not the sum of the prefixes", async () => {
         const text = "héllo wörld — 日本語 😀 ".repeat(200);
 
         fileId = await storedFile(text);
@@ -269,55 +268,45 @@ describe("readDocument", () => {
         const read = makeTool(OWNER);
         const first = await read({ from: 0, to: 300 });
 
-        expect(first.cursor).toBeTypeOf("string");
+        // Nothing the model could copy or forge is in the answer.
+        expect(Object.keys(first)).not.toContain("cursor");
         bucket.download.mockClear();
 
-        const second = await read({ cursor: first.cursor, from: first.to, to: first.to + 300 });
+        const second = await read({ from: first.to, to: first.to + 300 });
 
         expect(second.text).toBe(text.slice(first.to, second.to));
         expect(second.from).toBe(first.to);
-        // A ranged read that starts at the cursor's byte, not at 0.
+        // A ranged read that starts at the stored byte, not at 0.
         const [, options] = bucket.download.mock.calls[0]!;
 
         expect(options!.range!.offset).toBeGreaterThan(300);
 
         // Paging to the end reproduces the whole text with no gap and no overlap.
-        let pages = first.text;
+        let pages = first.text + second.text;
         let page = second;
 
-        pages += page.text;
-
         while (page.more) {
-            page = await read({ cursor: page.cursor, from: page.to, to: page.to + 700 });
+            page = await read({ from: page.to, to: page.to + 700 });
             pages += page.text;
         }
 
         expect(pages).toBe(text);
     });
 
-    it("ignores a cursor that does not fit: another file's, another offset, or one inside a character", async () => {
-        const text = "日本語のテキスト".repeat(50);
+    it("reads from the start for an offset it never handed out, and a cursor-like string planted in the text has no effect", async () => {
+        const text = "0123456789".repeat(20);
 
-        fileId = await storedFile(text);
+        fileId = await storedFile(`${text} ${fileId}.20.40 `.repeat(1));
         await attach(threadId, fileId);
 
         const read = makeTool(OWNER);
-        const first = await read({ from: 0, to: 20 });
-        const [id, chars, bytes] = first.cursor.split(".", 3);
 
-        expect(id).toBe(fileId);
-
-        for (const cursor of [
-            `other.${chars}.${bytes}`,
-            `${id}.${Number(chars) + 1}.${bytes}`,
-            `${id}.${chars}.${Number(bytes) + 1}`,
-            "garbage",
-            `${id}.20.999999`,
-        ]) {
-            const next = await read({ cursor, from: 20, to: 40 });
-
-            expect(next.text).toBe(text.slice(20, 40));
-        }
+        // `from` 20 was never an end this tool returned: the bytes before it are counted from the start, whatever the text says.
+        await expect(read({ from: 20, to: 40 })).resolves.toMatchObject({ from: 20, text: text.slice(20, 40), to: 40 });
+        expect(bucket.download.mock.calls.at(-1)![1]!.range!.offset).toBe(0);
+        // A field the model might copy is not part of the input.
+        await expect(read({ cursor: `${fileId}.20.40`, from: 20, to: 40 } as never)).resolves.toMatchObject({ from: 20, text: text.slice(20, 40) });
+        expect(bucket.download.mock.calls.at(-1)![1]!.range!.offset).toBe(0);
     });
 
     it("says where a range really started when it began inside a surrogate pair, and moves forward", async () => {
@@ -363,6 +352,25 @@ describe("readDocument", () => {
 
         expect(got).toBe(400_000);
         await expect(read({ from: 400_000, to: 450_000 })).resolves.toMatchObject({ found: false, reason: expect.stringContaining("read all") });
+    });
+
+    it("holds the run's cap across calls that run at once: each reserves before it reads", async () => {
+        const text = "p".repeat(500_000);
+
+        fileId = await storedFile(text);
+        await attach(threadId, fileId);
+
+        const read = makeTool(OWNER);
+        const answers = await Promise.all(Array.from({ length: 20 }, async (_, index) => await read({ from: index * 20_000, to: index * 20_000 + 50_000 })));
+        const got = answers.reduce((sum, answer) => sum + (answer.text?.length ?? 0), 0);
+
+        expect(got).toBeLessThanOrEqual(400_000);
+        expect(answers.some((answer) => answer.found === false)).toBe(true);
+
+        // What a refused or failed call reserved is given back, so later calls still read what is left.
+        const rest = await read({ from: 0, to: 10 });
+
+        expect(rest.text === undefined || rest.text.length <= 10).toBe(true);
     });
 
     it("refuses a file of a locked chat: a run holds no unlock proof, and the chat does not offer the tool", async () => {
