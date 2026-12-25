@@ -1035,6 +1035,18 @@ impl DeviceState {
         self.acp_permissions.cancel_session(session_id);
     }
 
+    /// The agent withdrew one request of a session: it can no longer be answered, here or from another device.
+    pub fn acp_permission_cancel(&self, session_id: &str, request_id: &str) -> bool {
+        let found = self.acp_permissions.cancel_request(session_id, request_id);
+
+        if found {
+            // The window still draws it: it reads the list again.
+            self.emit(Event::AcpPermissionsChanged);
+        }
+
+        found
+    }
+
     /// The desktop says the agent of a session a verified `acp_start` announced has started. `false` for any other id:
     /// a session the core was never told of cannot be opened by the report alone.
     pub fn acp_session_opened(&self, session_id: &str) -> bool {

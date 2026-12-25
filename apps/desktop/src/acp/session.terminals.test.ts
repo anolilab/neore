@@ -41,6 +41,7 @@ const allow = (asked: PermissionRequest[]): PermissionGate => {
 
             return { optionId: "allow", outcome: "selected" };
         },
+        cancelRequest: () => false,
         cancelSession: () => {},
     };
 };
@@ -191,6 +192,7 @@ describe("a session's terminals", () => {
             ask: async () => {
                 return { optionId: "decline", outcome: "selected" };
             },
+            cancelRequest: () => false,
             cancelSession: () => {},
         };
         const { agent, session } = await open({ gate: decline, host });
@@ -316,6 +318,94 @@ describe("a session's terminals", () => {
         startedWith(41);
 
         expect(await answerTo(agent, 5)).toMatchObject({ error: {} });
+        expect(host.kill).toHaveBeenCalledWith(41);
+    });
+
+    /** A gate that holds its answer, as the core does until the person decides. */
+    const heldGate = () => {
+        const waiting = new Map<string, (allowed: boolean) => void>();
+        const gate: PermissionGate = {
+            ask: async (request) =>
+                await new Promise((resolve) => {
+                    waiting.set(request.requestId ?? "", (allowed) => resolve(allowed ? { optionId: "allow", outcome: "selected" } : { outcome: "cancelled" }));
+                }),
+            cancelRequest: vi.fn((_sessionId: string, requestId: string) => {
+                waiting.get(requestId)?.(false);
+
+                return waiting.delete(requestId);
+            }),
+            cancelSession: () => {},
+        };
+
+        return { gate, waiting };
+    };
+
+    it("cannot be allowed any more once the agent withdrew the request, and the host hears that it ended", async () => {
+        const resolved: string[] = [];
+        const observer: Partial<SessionObserver> = {
+            permissionRequested: () => {},
+            permissionResolved: (_session, _turn, _request, outcome) => {
+                resolved.push(outcome);
+            },
+            turnStarted: () => {},
+        };
+        const { gate, waiting } = heldGate();
+        const { host } = fakeHost();
+        const { agent, session } = await open({ gate, host, observer: observer as SessionObserver });
+
+        await busy(agent, session);
+        create(agent, 5);
+        create(agent, 6);
+        await expect.poll(() => waiting.size).toBe(2);
+        agent.say({ method: "$/cancel_request", params: { requestId: 5 } });
+
+        expect(await answerTo(agent, 5)).toMatchObject({ error: {} });
+        // Only the one it named.
+        expect(waiting.size).toBe(1);
+        expect(resolved).toEqual(["cancelled"]);
+        expect(host.start).not.toHaveBeenCalled();
+    });
+
+    it("starts nothing when the person's yes and the agent's withdrawal cross", async () => {
+        const { gate, waiting } = heldGate();
+        const { host } = fakeHost();
+        const { agent, session } = await open({ gate, host });
+
+        await busy(agent, session);
+        create(agent, 5);
+        await expect.poll(() => waiting.size).toBe(1);
+
+        // The yes is given and not read yet when the withdrawal arrives.
+        const [[, answer]] = [...waiting];
+
+        answer?.(true);
+        agent.say({ method: "$/cancel_request", params: { requestId: 5 } });
+
+        expect(await answerTo(agent, 5)).toMatchObject({ error: {} });
+        expect(host.start).not.toHaveBeenCalled();
+    });
+
+    it("ends a command that was starting when the agent withdrew the request", async () => {
+        let startedWith: (id: number) => void = () => {};
+        const { host } = fakeHost();
+
+        host.start.mockImplementation(
+            async () =>
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this package's TypeScript lib
+                await new Promise((resolve) => {
+                    startedWith = resolve;
+                }),
+        );
+
+        const { agent, session } = await open({ gate: allow([]), host });
+
+        await busy(agent, session);
+        create(agent, 5);
+        await expect.poll(() => host.start.mock.calls.length).toBe(1);
+        agent.say({ method: "$/cancel_request", params: { requestId: 5 } });
+        startedWith(41);
+
+        expect(await answerTo(agent, 5)).toMatchObject({ error: { message: "the request was withdrawn" } });
         expect(host.kill).toHaveBeenCalledWith(41);
     });
 

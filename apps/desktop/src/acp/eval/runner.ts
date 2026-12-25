@@ -256,6 +256,7 @@ export const evalGate = (workdir: string): PermissionGate & { counts: { approval
 
             return { optionId: choice.optionId, outcome: "selected" };
         },
+        cancelRequest: () => false,
         cancelSession: () => {},
         counts,
     };

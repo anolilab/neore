@@ -313,6 +313,8 @@ export declare class DeviceCore {
   acpPermissionAnswerBatch(ids: Array<number>): number
   /** Answers every waiting request of one session cancelled. Call when the session is cancelled or ends. */
   acpPermissionCancelSession(sessionId: string): void
+  /** The agent withdrew one request of a session: it is answered cancelled. `false` when it is already gone. */
+  acpPermissionCancel(sessionId: string, requestId: string): boolean
   /**
    * Registers a form question from a coding agent (a `QuestionRequest`, JSON) and resolves with the outcome (JSON
    * `{"outcome":"answered","answers":[…]}`, `declined`, `cancelled` or `expired`) once it is answered in the device
