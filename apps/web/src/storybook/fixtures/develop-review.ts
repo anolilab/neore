@@ -1,5 +1,8 @@
 import type { ReturnOf } from "@lunora/react";
 import { api } from "@neore/backend/api";
+import { http, HttpResponse } from "msw";
+
+import env from "@/lib/env";
 
 import { ago, DAY, HOUR, MINUTE } from "../clock";
 import type { LunoraFixture } from "../lunora";
@@ -28,6 +31,7 @@ const HOST = {
                 files: supported,
                 guide: supported,
                 maintainerEdits: supported,
+                media: supported,
             },
             review: {
                 batchedSubmit: supported,
@@ -373,6 +377,7 @@ export interface DevelopReviewOptions {
     heldRuns?: HeldRuns;
     merge?: Merge;
     pull?: ReturnOf<typeof api.source_control.functions.getPullRequest>;
+    systemNotes?: number;
     threads?: Threads;
 }
 
@@ -400,7 +405,9 @@ export const developReviewFixtures = (options: DevelopReviewOptions = {}): Lunor
             endCursor: null,
             hasMore: false,
             status: "ok",
+            ...(options.systemNotes !== undefined && { systemNotes: options.systemNotes }),
         }),
+        lunora(api.source_control.conversation_functions.getMediaTicket, { expiresAt: ago(-HOUR), ticket: "ticket" }),
         lunora(api.source_control.conversation_functions.getRunsAwaitingApproval, { runs: options.heldRuns ?? [], status: "ok" }),
         lunora(api.source_control.review_functions.getReviewThreads, { endCursor: null, hasMore: false, status: "ok", threads: options.threads ?? THREADS }),
         lunora(api.source_control.review_functions.getViewedFiles, VIEWED),
@@ -454,3 +461,48 @@ export const FORKED_PULL: NonNullable<DevelopReviewOptions["pull"]> = {
     leftOut: { commits: 0, files: 0 },
     status: "ok",
 };
+
+const PAGE = "https://github.com/acme/storefront";
+const UPLOADS = "https://github.com/user-attachments/assets/";
+const BEFORE = `${UPLOADS}0f1d5a16-8556-4bd3-8d5b-079f77f86d33`;
+
+/** A change whose texts use what a host's Markdown has: references, a list, code, an upload and a picture from elsewhere. */
+export const RICH_PULL: NonNullable<DevelopReviewOptions["pull"]> = {
+    ...FORKED_PULL,
+    detail: {
+        ...(FORKED_PULL as Extract<typeof FORKED_PULL, { status: "ok" }>).detail,
+        body: `Fixes #480, found by @grace in 1a2b3c4d5e6f.\n\n- keeps the **title** of an archived thread\n- \`titleFor("#12")\` stays code\n\n![Before](${BEFORE})\n\n![a badge](https://badges.example.com/build.svg)`,
+    },
+    text: {
+        lineBreaks: true,
+        references: {
+            commit: `${PAGE}/commit/{id}`,
+            numbers: [{ prefix: "#", url: `${PAGE}/issues/{id}` }],
+            person: "https://github.com/{id}",
+        },
+        uploads: { prefixes: [UPLOADS], root: null },
+    },
+};
+
+const byBot = (id: string, body: string, age: number): Discussions[number] => {
+    const { comments, ...rest } = discussion(id, "renovate[bot]", body, age);
+
+    return { ...rest, comments: comments.map((comment) => ({ ...comment, isBot: true as const })) };
+};
+
+/** People and two bots, on a host that also counts the notes it wrote itself. */
+export const DISCUSSIONS_WITH_BOTS: Discussions = [
+    byBot("b1", "Coverage went from **81%** to 84%.", 6 * HOUR),
+    discussion("p1", "mira-hoffmann", "Same as #479, but for archived threads. cc @linus", 5 * HOUR),
+    byBot("b2", "The preview is ready.", 4 * HOUR),
+];
+
+/** The backend's answer for an upload: a grey picture. */
+export const mediaHandler = () =>
+    http.get(
+        `${env.VITE_LUNORA_URL}/source-control/media/:ticket`,
+        () =>
+            new HttpResponse(`<svg xmlns="http://www.w3.org/2000/svg" width="480" height="160"><rect width="480" height="160" fill="#b9c0c7"/></svg>`, {
+                headers: { "Content-Type": "image/svg+xml" },
+            }),
+    );

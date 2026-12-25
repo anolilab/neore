@@ -398,6 +398,8 @@ export interface ThreadComment {
     createdAt: number;
     /** The host's id for the comment: the one a reply addresses. */
     id: string;
+    /** Set when the host says that no person has the account; a host that does not say leaves it out. */
+    isBot?: true;
     /** The comment's page on the host, when the host gives one on its own web origin. */
     url?: string;
 }
@@ -437,6 +439,8 @@ export interface CursorPage<T> {
     endCursor: string | null;
     hasMore: boolean;
     items: T[];
+    /** Notes the host wrote itself on this page ("added 2 commits"), which are not among the items; left out where that is not told. */
+    systemNotes?: number;
     /** How many there are in all, when the host says. */
     total?: number;
 }
@@ -444,6 +448,25 @@ export interface CursorPage<T> {
 export interface ViewedFile {
     path: string;
     state: ViewedState;
+}
+
+/**
+ * How the text of a pull request or issue reads on its host, as data: a page turns it into links and pictures without knowing the
+ * host. `{id}` in an address stands for what was matched.
+ */
+export interface HostTextRules {
+    /** Whether a line break in a text is one on the host's page, or only a space. */
+    lineBreaks: boolean;
+    references: {
+        /** The page of a commit; `null` where there is none. */
+        commit: string | null;
+        /** `#12` or `!12`, and the page it means. */
+        numbers: { prefix: "!" | "#"; url: string }[];
+        /** The page of an account named `@name`. */
+        person: string | null;
+    };
+    /** Where the text's own uploads are. `prefixes`: what their addresses start with; `root`: what one that starts with a slash is under. */
+    uploads: { prefixes: string[]; root: string | null };
 }
 
 /** What a UI needs to word and gate a host without naming it. */

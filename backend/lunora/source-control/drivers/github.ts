@@ -57,12 +57,12 @@ import type {
 } from "../types";
 import { DESCRIPTION_CHANGED_REASON } from "../types";
 import { GITHUB_WEB_ORIGIN, signedInLogin, splitGithubRepo } from "./github-address";
-import { COMMENT_FIELDS, commentsOf, editComment, listDiscussions, postComment } from "./github-comments";
+import { COMMENT_FIELDS, commentsOf, editComment, listDiscussions, postComment, readUpload } from "./github-comments";
 import { githubFileReader } from "./github-files";
 import { githubIssueReader } from "./github-issues";
 import { approveRun, listRunsAwaitingApproval } from "./github-runs";
 import { mergeStack, pullStackSchema, readBackgroundMerge, readStack, stackOf, stackOrUnreadable } from "./github-stack";
-import { BODY_MAX_CHARS, BODY_TOO_LONG_REASON, BRANCH_STAYS_REASON, clampPage, fitPatches, requireDefaultBranch, toMs } from "./shared";
+import { BODY_MAX_CHARS, BODY_TOO_LONG_REASON, BRANCH_STAYS_REASON, clampPage, fitPatches, ID, requireDefaultBranch, toMs } from "./shared";
 
 export { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./github-address";
 export { BODY_TOO_LONG_REASON } from "./shared";
@@ -133,6 +133,7 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
             files: NATIVE,
             guide: NATIVE,
             maintainerEdits: NATIVE,
+            media: NATIVE,
             revert: NATIVE,
         },
         repository: { readFiles: NATIVE },
@@ -2141,6 +2142,7 @@ export const githubDriver: HostDriver = {
     readComparison,
     readLogin: signedInLogin,
     readStack: async (request, ref) => await readStack(request, repoPath(ref), ref.number),
+    readUpload,
     replyToThread,
     requestReviewers,
     rerunCheck,
@@ -2154,6 +2156,20 @@ export const githubDriver: HostDriver = {
     setThreadResolved,
     setViewed,
     submitReview,
+    textRules: (repo) => {
+        const page = `${GITHUB_WEB_ORIGIN}/${repo}`;
+
+        return {
+            lineBreaks: true,
+            references: {
+                commit: `${page}/commit/${ID}`,
+                // It sends a pull request's number on to its page.
+                numbers: [{ prefix: "#", url: `${page}/issues/${ID}` }],
+                person: `${GITHUB_WEB_ORIGIN}/${ID}`,
+            },
+            uploads: { prefixes: [`${GITHUB_WEB_ORIGIN}/user-attachments/assets/`], root: null },
+        };
+    },
     view: {
         capabilities: GITHUB_CAPABILITIES,
         connectorSlug: "github",

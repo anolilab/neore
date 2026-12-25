@@ -49,6 +49,7 @@ describe("discussions", () => {
         );
 
         expect(onFiles.items.map(({ id }) => id)).toEqual([OTHER]);
+        expect(overall.systemNotes).toBe(1);
         expect(overall).toMatchObject({
             endCursor: "2",
             hasMore: true,
@@ -101,6 +102,18 @@ describe("discussions", () => {
 
         expect(asked).toEqual([null, "a"]);
         expect(items.map(({ canResolve }) => canResolve)).toEqual([true, false]);
+    });
+
+    it.each([
+        [{ bot: true, id: 9, username: "renovate" }, true],
+        [{ bot: false, id: 9, username: "project_1_bot_x" }, undefined],
+        // A server older than 19.5 does not say; the names of token accounts are GitLab's own.
+        [{ id: 9, username: "project_123_bot_4ffca233d8298ea1" }, true],
+        [{ id: 9, username: "robot" }, undefined],
+    ])("tells whether %j is a bot", async (author, isBot) => {
+        const { overall } = await read([{ id: THREAD, notes: [note({ author })] }], {});
+
+        expect(overall.items[0]?.comments[0]?.isBot).toBe(isBot);
     });
 
     it("cannot resolve a plain comment, and can answer it", async () => {

@@ -55,6 +55,7 @@ const BRANCH_FORBIDDEN = /[\p{Cc}\s]/u;
 const HEADS = "refs/heads/";
 
 export const identitySchema = z.object({
+    descriptor: z.string().nullish(),
     displayName: z.string().nullish(),
     id: z.string(),
     isContainer: z.boolean().nullish(),
@@ -145,6 +146,12 @@ export const readable = <T>(schema: z.ZodType<T>, values: unknown[]): T[] =>
 /** The person as others know them on the host. A group has no account name of its own, only a display name. */
 export const loginOf = (identity: Identity | null | undefined): string =>
     (identity?.isContainer === true ? undefined : identity?.uniqueName?.trim()) || identity?.displayName?.trim() || "ghost";
+
+/** What the host's own names for accounts of services and applications start with; a person's starts otherwise. */
+const SERVICE_ACCOUNTS = ["aadsp.", "s2s.", "svc."];
+
+export const isServiceAccount = (identity: Identity | null | undefined): boolean =>
+    SERVICE_ACCOUNTS.some((prefix) => identity?.descriptor?.startsWith(prefix) === true);
 
 /** The host stores what its own page sends with CRLF: a comparison goes by the text, not the line ends. */
 export const withLineFeeds = (text: string): string => text.replaceAll("\r\n", "\n");

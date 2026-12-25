@@ -63,6 +63,8 @@ export type HostCapabilityGroups = {
         guide?: Capability;
         /** Lets maintainers push to the branch of a pull request from another repository. */
         maintainerEdits?: Capability;
+        /** Reads the images and videos uploaded with a description or comment. */
+        media?: Capability;
         /** Opens a pull request that reverts a merged one. */
         revert?: Capability;
     };

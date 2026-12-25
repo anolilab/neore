@@ -20,7 +20,7 @@ import { azureFileReader } from "./azure-repo-files";
 import { createReviewCalls, isReviewerLogin, MAX_REVIEWERS_PER_CALL, reviewersOf } from "./azure-review";
 import { createSubmitCalls } from "./azure-submit";
 import { createWorkItemReader } from "./azure-work-items";
-import { BODY_MAX_CHARS, clampPage, requireDefaultBranch, toMs } from "./shared";
+import { BODY_MAX_CHARS, clampPage, ID, requireDefaultBranch, toMs } from "./shared";
 
 const INBOX_PAGE_SIZE = 30;
 const MAX_INBOX_PAGE = 100;
@@ -88,6 +88,7 @@ const AZURE_CAPABILITIES: HostCapabilityReport = {
             guide: NATIVE,
             // Who may push to a fork is a permission of the fork there, not of the pull request.
             maintainerEdits: NOT_OFFERED,
+            media: NATIVE,
             revert: NATIVE,
         },
         repository: { readFiles: NATIVE },
@@ -303,6 +304,26 @@ export const createAzureDriver = (server: AzureServer): HostDriver => {
             return login;
         },
         submitReview: createSubmitCalls(context).submitReview,
+        textRules: (repo) => {
+            const { project, repository: name } = context.namesOf(repo);
+            const projectPage = `${context.webRoot}/${encodeURIComponent(project)}`;
+            const page = `${projectPage}/_git/${encodeURIComponent(name)}`;
+
+            return {
+                lineBreaks: true,
+                references: {
+                    commit: `${page}/commit/${ID}`,
+                    numbers: [
+                        { prefix: "#", url: `${projectPage}/_workitems/edit/${ID}` },
+                        { prefix: "!", url: `${page}/pullrequest/${ID}` },
+                    ],
+                    // An account has no page, and its text names one by an id nobody reads.
+                    person: null,
+                },
+                // Its text may name the project and the repository by their ids: whose the upload is, the read decides.
+                uploads: { prefixes: [`${context.webRoot}/`], root: null },
+            };
+        },
         view: {
             capabilities: AZURE_CAPABILITIES,
             // Signed in to with an access token, not through a connector.

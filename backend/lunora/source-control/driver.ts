@@ -21,6 +21,7 @@ import type {
     Discussion,
     FilePage,
     PullComparison,
+    HostTextRules,
     HostView,
     InboxPage,
     InboxSection,
@@ -207,6 +208,17 @@ export interface HostDriver {
      * full (a member missing, an order that is not the chain of branches) throws: nothing is ever merged from part of one.
      */
     readStack?: (request: HostRequest, ref: PullRequestRef) => Promise<PullRequestStack | null>;
+    /**
+     * Reads one image or video that was uploaded with the text of this pull request: `commentId` names the comment, or `null` for the
+     * description. An address that is not an upload of this pull request's repository is refused before the host is asked. An answer with
+     * a `location` names where the file is: it is fetched without the token. Optional, with `pullRequest.media`.
+     */
+    readUpload?: (
+        request: HostRequest,
+        ref: PullRequestRef,
+        upload: { commentId: string | null; url: string },
+        options: { range?: string; timeoutMs: number },
+    ) => Promise<Response>;
     /** Posts a reply to the thread `commentId` belongs to, at once. */
     replyToThread: (request: HostRequest, ref: PullRequestRef, commentId: string, body: string) => Promise<{ id: string }>;
     /** Adds reviewers by login to the ones already requested. */
@@ -260,6 +272,8 @@ export interface HostDriver {
      * answers with `stopped`, and one that stops before throws as ever.
      */
     submitReview: (request: HostRequest, ref: PullRequestRef, submission: ReviewSubmission) => Promise<SubmittedReview>;
+    /** How texts about this repository read on the host. Asks nothing. */
+    textRules: (repo: string) => HostTextRules;
     /** What a UI needs to word and gate this host, without naming it. */
     readonly view: HostView;
     /** How this host signs a webhook delivery (the names the trigger webhooks use), or `null` when it has none we can verify. */

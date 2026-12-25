@@ -12,13 +12,16 @@ import {
     COMMITS,
     developReviewFixtures,
     DISCUSSIONS_TO_SETTLE,
+    DISCUSSIONS_WITH_BOTS,
     DRAFT,
     FORKED_PULL,
     GUIDE,
     HEAD_SHA,
     MARKS_KEPT_IN_NEORE,
+    mediaHandler,
     MERGE_BLOCKED,
     MERGE_STACKED,
+    RICH_PULL,
     SEVERAL_HOSTS,
 } from "@/storybook/fixtures/develop-review";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
@@ -191,6 +194,21 @@ export const Conversation: Story = {
     play: async ({ canvas }) => {
         await userEvent.click(await canvas.findByRole("button", { name: /Edit your comment of/ }, PAGE_WAIT));
         await expect(await canvas.findByRole("textbox", { name: "Edit your comment" })).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
+/** The host's Markdown: references are links, an upload loads through the backend, and a picture from elsewhere stays text. */
+export const RichText: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    parameters: { msw: { handlers: { ...handlers({ discussions: DISCUSSIONS_WITH_BOTS, pull: RICH_PULL, systemNotes: 4 }), media: mediaHandler() } } },
+    play: async ({ canvas }) => {
+        await waitFor(() => expect(canvas.getByRole<HTMLImageElement>("img", { name: "Before" }).naturalWidth).toBe(480), PAGE_WAIT);
+        await expect(await canvas.findByText("#480", undefined, PAGE_WAIT)).toHaveAttribute("data-streamdown", "link");
+        await expect(canvas.getByText(/!\[a badge\]/)).toBeVisible();
+        await userEvent.click(await canvas.findByRole("switch", { name: "Hide comments by bots" }, PAGE_WAIT));
+        await expect(canvas.getByText("2 hidden")).toBeVisible();
+        await expect(canvas.queryByText("The preview is ready.")).toBeNull();
         await showTabs(canvas);
     },
 };

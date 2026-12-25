@@ -1305,6 +1305,10 @@ msgstr "{firstName}, {secondName}"
 msgid "{fps} fps"
 msgstr "{fps} fps"
 
+#: src/features/develop/components/conversation.tsx
+msgid "{fromBots} hidden"
+msgstr "{fromBots} ocultos"
+
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 msgid "{full} credits"
 msgstr "{full} créditos"
@@ -6816,6 +6820,10 @@ msgstr "Bosnio"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Bosnian (Bosnia)"
 msgstr "Bosnio (Bosnia)"
+
+#: src/features/develop/components/comment-item.tsx
+msgid "Bot"
+msgstr "Bot"
 
 #. placeholder {0}: botNames.get(scope.id) ?? t`A bot`
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
@@ -19597,6 +19605,10 @@ msgstr "Ocultar contenido adjunto"
 msgid "Hide column"
 msgstr "Ocultar columna"
 
+#: src/features/develop/components/conversation.tsx
+msgid "Hide comments by bots"
+msgstr "Ocultar comentarios de bots"
+
 #: src/features/chat/thread/composer-followup-suggestions.tsx
 msgid "Hide follow-up suggestions"
 msgstr "Ocultar sugerencias de seguimiento"
@@ -27486,6 +27498,10 @@ msgstr "Nota para: {0}"
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Note: Modules are applied per conversation, not per message. Enable only the modules you need to optimize token usage."
 msgstr "Nota: los módulos se aplican por conversación, no por mensaje. Activa solo los módulos que necesites para optimizar el uso de tokens."
+
+#: src/features/develop/components/conversation.tsx
+msgid "Notes {hostLabel} wrote itself are not listed here: {notes}."
+msgstr "Las notas escritas por {hostLabel} no aparecen aquí: {notes}."
 
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Notes and decisions"
@@ -45332,6 +45348,14 @@ msgstr "Subida"
 #: src/features/vault/components/upload-zone.tsx
 msgid "Uploaded {fileName}"
 msgstr "{fileName} subido"
+
+#: src/features/develop/components/host-markdown.tsx
+msgid "Uploaded image"
+msgstr "Imagen subida"
+
+#: src/features/develop/components/host-markdown.tsx
+msgid "Uploaded video"
+msgstr "Vídeo subido"
 
 #: src/features/chat/thread/composer-input.tsx
 msgid "Uploading {attachmentName}"

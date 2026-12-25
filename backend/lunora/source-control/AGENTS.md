@@ -53,17 +53,14 @@
   (`head_moved`). On a computer limited to some projects the guide is filed under the caller's own project that
   lists the repository and is in its scope (`guideProjectOf`), else it is `out_of_scope`, never "busy". The host prompt is capped in BYTES of the signed call's JSON (`hostPromptBytes`), not characters.
 
-- **Develop freshness** (`backend/lunora/source-control/freshness*.ts`, `webhook.ts`) — the user
-  CHOOSES the repositories (`watchedRepositories`, max 20); only those are polled, through the shard tick
-  (`dispatchDueRepoPolls` in `runShardTick`, plus `shardSweeps()` as backstop), never a global loop.
-  A row is leased by moving `nextPollAt` out; `recordRepoPoll` applies the answer only while the poll's
-  `leasedAt` still matches, so an unwatch (row deleted) or a redelivery records and notifies nothing.
-  Polling reads `GET /repos/{o}/{r}/pulls` with `If-None-Match` (`HostRequestOptions.ifNoneMatch` is the
-  one place a 304 resolves instead of throwing); the login is stored on the row so an unchanged poll is
-  ONE request. The first poll is a silent baseline. The webhook route is `onRoutedShard(…, "watch", id)`;
-  the handler never parses the body and `acceptWatchDelivery` only sets `dirtyAt` — keep it that way, what
-  changed is read from the host with the user's token. `review_request` notifications dedupe on
-  origin + repo + number + the pull request's `updated_at`.
+- **Develop freshness** (`backend/lunora/source-control/freshness*.ts`, `webhook.ts`) — the user CHOOSES the repositories (`watchedRepositories`, max
+  20); only those are polled, through the shard tick (`dispatchDueRepoPolls` in `runShardTick`, plus `shardSweeps()` as backstop), never a global
+  loop. A row is leased by moving `nextPollAt` out; `recordRepoPoll` applies the answer only while the poll's `leasedAt` still matches, so an unwatch
+  (row deleted) or a redelivery records and notifies nothing. Polling reads `GET /repos/{o}/{r}/pulls` with `If-None-Match`
+  (`HostRequestOptions.ifNoneMatch` is the one place a 304 resolves instead of throwing); the login is stored on the row so an unchanged poll is ONE
+  request. The first poll is a silent baseline. The webhook route is `onRoutedShard(…, "watch", id)`; the handler never parses the body and
+  `acceptWatchDelivery` only sets `dirtyAt` — keep it that way, what changed is read from the host with the user's token. `review_request`
+  notifications dedupe on origin + repo + number + the pull request's `updated_at`.
 
 - **Agent pull request tools** (`pr-agent*.ts`, `check-log.ts`, `chat/tools/pull-request.ts`) — an agent acts only on a
   pull request LINKED to its thread (`linkedPullRequestsOfThread`); anything else is refused before any host call, and
@@ -74,6 +71,8 @@
   `BUILTIN_TOOLS_NEEDING_A_PERSON` with `needsApproval: true` hard-coded, so no override, grant or headless run skips
   the person, and it merges only the head the approved call names.
 
+- **Texts and uploads** (`HostDriver.textRules`, `media*.ts`) — links in a text come from rules the driver gives as DATA; the page builds Markdown links, never HTML. An upload is read by the
+  HTTP route under a signed ticket: the token goes to `apiOrigin` only, a storage address without it, and the kind is told by the first bytes (`media-kinds.ts`; no SVG).
 - **Labels, reviewers, branches** (`labels-reviewers.ts`) — one save is one call of the driver, which reads again: the host's state is the answer, never what was asked. A label
   is looked up first where the host would make it up. `deleteSourceBranch` is checked by the DRIVER right before the merge (`branchDeletion`), whatever the page offered.
 - **Stack merge** (`stack-merge*.ts`, `drivers/github-stack.ts`) — merging a pull request of a stack lands every open one below it: the person

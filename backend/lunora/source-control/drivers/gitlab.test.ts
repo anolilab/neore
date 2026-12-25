@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createBoundRequester, HostApiError } from "../origin-fetch";
 import type { HostRequest } from "../origin-fetch";
 import { createGitlabDriver } from "./gitlab";
+import { ID } from "./shared";
 import type { Answer, Call } from "./gitlab-test-support";
 import { fakeHost, graphql, HEAD, LAST, mergeRequest, MR, ORIGIN, page, PROJECT, REF, START } from "./gitlab-test-support";
 
@@ -635,4 +636,50 @@ it("sends the token to its own server only, also when that server redirects", as
 
     await expect(driver.readLogin(request)).rejects.toBeInstanceOf(HostApiError);
     expect(asked).toEqual([ORIGIN]);
+});
+
+describe("an upload", () => {
+    const FOLDER = "ab12".repeat(8);
+    const FILE = `${PROJECT}/uploads/${FOLDER}/be%20fore.png`;
+    const read = async (url: string) => {
+        const { calls, request } = fakeHost({ [FILE]: () => new Response("png"), [MR]: mergeRequest() });
+        const outcome = await driver
+            .readUpload?.(request, REF, { commentId: null, url }, { range: "bytes=0-9", timeoutMs: 1 })
+            .then(() => "read")
+            .catch((error: { status: number }) => error.status);
+
+        return { asked: calls.map(({ path }) => path), outcome };
+    };
+
+    it("is read from the project of the merge request, by either address GitLab gives it", async () => {
+        const project = `${ORIGIN}/group/sub/project`;
+
+        await expect(read(`${project}/uploads/${FOLDER}/be fore.png`)).resolves.toEqual({ asked: [FILE], outcome: "read" });
+        await expect(read(`${ORIGIN}/-/project/5/uploads/${FOLDER}/be%20fore.png`)).resolves.toEqual({ asked: [MR, FILE], outcome: "read" });
+    });
+
+    it.each([
+        ["another project", `/group/other/uploads/${FOLDER}/x.png`],
+        ["another project by its number", `/-/project/6/uploads/${FOLDER}/x.png`],
+        ["a path out of the uploads", `/group/sub/project/uploads/${FOLDER}/..%2f..%2fx.png`],
+        ["no upload", "/group/sub/project/-/raw/main/x.png"],
+    ])("of %s is refused, and never read", async (_name, path) => {
+        const { asked, outcome } = await read(`${ORIGIN}${path}`);
+
+        expect(outcome).toBe(404);
+        expect(asked.filter((asking) => asking.includes("/uploads/"))).toEqual([]);
+    });
+
+    it("of another server is refused", async () => {
+        await expect(read(`https://evil.test/group/sub/project/uploads/${FOLDER}/x.png`)).resolves.toEqual({ asked: [], outcome: 404 });
+    });
+});
+
+it("reads and links on a server under a folder", async () => {
+    const nested = createGitlabDriver({ basePath: "/gitlab", origin: ORIGIN });
+
+    expect(nested.textRules("gitlab.example.com/gitlab/group/app")).toMatchObject({
+        references: { commit: `${ORIGIN}/gitlab/group/app/-/commit/${ID}`, person: `${ORIGIN}/gitlab/${ID}` },
+        uploads: { root: `${ORIGIN}/gitlab/group/app` },
+    });
 });

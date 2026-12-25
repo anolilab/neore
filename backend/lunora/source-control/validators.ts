@@ -42,7 +42,19 @@ export const vThreadComment = v.object({
     canEdit: v.optional(v.boolean()),
     createdAt: v.number(),
     id: v.string(),
+    isBot: v.optional(v.literal(true)),
     url: v.optional(v.string()),
+});
+
+/** How a host's text reads (`types.ts#HostTextRules`). */
+export const vTextRules = v.object({
+    lineBreaks: v.boolean(),
+    references: v.object({
+        commit: v.union(v.string(), v.null()),
+        numbers: v.array(v.object({ prefix: v.union(v.literal("!"), v.literal("#")), url: v.string() })),
+        person: v.union(v.string(), v.null()),
+    }),
+    uploads: v.object({ prefixes: v.array(v.string()), root: v.union(v.string(), v.null()) }),
 });
 
 /** The hosts a person connects with an access token of their own (`host-connections.ts`). */

@@ -7,7 +7,8 @@ import type { Discussion } from "@neore/backend/source-control/types";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
-import { useState } from "react";
+import { Switch } from "@neore/ui/components/switch";
+import { useId, useState } from "react";
 
 import { useKeptText } from "../lib/kept-text";
 import { useCommentActions, useDiscussions } from "../lib/use-conversation";
@@ -68,12 +69,19 @@ const Conversation = ({ address, capabilities, hostLabel }: ConversationProps) =
     const { post } = useCommentActions(address);
     const comment = useKeptText("comment");
     const [posted, setPosted] = useState(false);
+    const [hidesBots, setHidesBots] = useState(false);
+    const botsId = useId();
     const pages = query.data?.pages ?? [];
     const failure = pages.find((page) => page.status !== "ok");
     const discussions = [
         ...new Map(pages.flatMap((page) => (page.status === "ok" ? page.discussions : [])).map((discussion) => [discussion.id, discussion])).values(),
     ];
 
+    // A discussion a person took part in stays: hiding the bot that opened it would leave their answer without its question.
+    const withPeople = discussions.filter((discussion) => discussion.comments.some((entry) => entry.isBot !== true));
+    const fromBots = discussions.length - withPeople.length;
+    const shown = hidesBots ? withPeople : discussions;
+    const notes = pages.reduce((sum, page) => sum + (page.status === "ok" ? (page.systemNotes ?? 0) : 0), 0);
     const unresolved = discussions.filter((discussion) => isOpenFinding(discussion)).length;
 
     return (
@@ -94,13 +102,21 @@ const Conversation = ({ address, capabilities, hostLabel }: ConversationProps) =
             {query.isError && <FailureNotice label={hostLabel} status="host_error" />}
             {failure && <FailureNotice label={hostLabel} status={failure.status} />}
             {query.data !== undefined && !failure && discussions.length === 0 && <p className="text-muted-foreground text-sm">{t`No comments yet.`}</p>}
-            {discussions.length > 0 && (
+            {fromBots > 0 && (
+                <div className="flex items-center gap-2 text-sm">
+                    <Switch checked={hidesBots} id={botsId} onCheckedChange={setHidesBots} />
+                    <label htmlFor={botsId}>{t`Hide comments by bots`}</label>
+                    {hidesBots && <span className="text-muted-foreground text-xs">{t`${fromBots} hidden`}</span>}
+                </div>
+            )}
+            {shown.length > 0 && (
                 <ul className="surface-raised divide-border/50 divide-y overflow-hidden rounded-xl">
-                    {discussions.map((discussion) => (
+                    {shown.map((discussion) => (
                         <DiscussionItem address={address} capabilities={capabilities} discussion={discussion} hostLabel={hostLabel} key={discussion.id} />
                     ))}
                 </ul>
             )}
+            {notes > 0 && <p className="text-muted-foreground text-xs">{t`Notes ${hostLabel} wrote itself are not listed here: ${notes}.`}</p>}
             {query.hasNextPage && (
                 <Button disabled={query.isFetchingNextPage} onClick={() => query.fetchNextPage()} size="sm" variant="outline">
                     {t`Load more`}

@@ -19,10 +19,10 @@ const DISCUSSION_PAGE_SIZE = 50;
 const COMMENT_MAX_CHARS = 20_000;
 
 /** What a comment's GraphQL node is read with, in a review thread and on the pull request as a whole. */
-export const COMMENT_FIELDS = "fullDatabaseId url author { login } body createdAt viewerCanUpdate viewerDidAuthor";
+export const COMMENT_FIELDS = "fullDatabaseId url author { __typename login } body createdAt viewerCanUpdate viewerDidAuthor";
 
 const commentSchema = z.object({
-    author: z.object({ login: z.string() }).nullable(),
+    author: z.object({ __typename: z.string().optional(), login: z.string() }).nullable(),
     body: z.string(),
     createdAt: z.string(),
     fullDatabaseId: z.union([z.string(), z.number()]),
@@ -53,6 +53,7 @@ export const commentsOf = (nodes: unknown[], prefix = ""): ThreadComment[] =>
                 ...(data.viewerDidAuthor === true && data.viewerCanUpdate === true && { canEdit: true }),
                 createdAt: toMs(data.createdAt),
                 id: `${prefix}${id}`,
+                ...(data.author?.__typename === "Bot" && { isBot: true as const }),
                 ...(data.url?.startsWith(`${GITHUB_WEB_ORIGIN}/`) && { url: data.url }),
             },
         ];
@@ -136,6 +137,54 @@ const storedCommentSchema = z.object({
 });
 
 const withLineFeeds = (text: string): string => text.replaceAll("\r\n", "\n");
+
+/** An image or a video pasted into a text on GitHub. */
+const ATTACHMENT = /^https:\/\/github\.com\/user-attachments\/assets\/(?<id>[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})$/u;
+
+/**
+ * Where an attachment of the description or of one comment is. GitHub's API has no call for one, and its page wants a sign-in there. But
+ * a text read as HTML has each of its attachments under a signed address that holds for some minutes. The token so goes to the API
+ * alone, and only an attachment that is in this very text can be found.
+ */
+export const readUpload = async (
+    request: HostRequest,
+    ref: PullRequestRef,
+    { commentId, url }: { commentId: string | null; url: string },
+): Promise<Response> => {
+    const { name, number, owner } = addressOf(ref);
+    const attachment = ATTACHMENT.exec(url)?.groups?.["id"];
+    const onWhole = ISSUE_COMMENT_ID.exec(commentId ?? "")?.[1];
+
+    if (attachment === undefined || (commentId !== null && onWhole === undefined && !REVIEW_COMMENT_ID.test(commentId))) {
+        throw new HostApiError("Not an attachment of this pull request", 404);
+    }
+
+    let path = `pulls/${String(number)}`;
+
+    if (commentId !== null) {
+        path = onWhole === undefined ? `pulls/comments/${commentId}` : `issues/comments/${onWhole}`;
+    }
+
+    const html = parse(
+        z.object({ body_html: z.string().nullable().optional(), issue_url: z.string().optional(), pull_request_url: z.string().optional() }),
+        await readJson(await request(`/repos/${owner}/${name}/${path}`, { accept: "application/vnd.github.full+json" })),
+    );
+
+    // The address of a comment names the repository alone, so one of another pull request would answer as well.
+    if (commentId !== null && !(html.issue_url ?? html.pull_request_url)?.endsWith(`/${String(number)}`)) {
+        throw new HostApiError("That comment is not on this pull request", 404);
+    }
+
+    const signed = new RegExp(String.raw`https://private-user-images\.githubusercontent\.com/[\w/-]*${attachment}\.\w{1,5}\?jwt=[\w.-]+`, "u").exec(
+        html.body_html ?? "",
+    )?.[0];
+
+    if (signed === undefined) {
+        throw new HostApiError("The attachment is not in that text", 404);
+    }
+
+    return new Response(null, { headers: { location: signed }, status: 302 });
+};
 
 export const editComment = async (request: HostRequest, ref: PullRequestRef, commentId: string, edit: { body: string; bodyAtRead: string }): Promise<void> => {
     const { name, number, owner } = addressOf(ref);

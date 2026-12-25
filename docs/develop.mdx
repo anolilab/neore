@@ -72,6 +72,22 @@ page does not show them. A mark goes back to "changed since" when a push
 changes that file. Marks are deleted two weeks after Neore sees the pull
 request merged or closed, and at the latest 90 days after your last one.
 
+## What descriptions and comments show
+
+Descriptions and comments read as Markdown. `#12`, `!5`, commit ids and
+`@names` link to their page on your host. Azure DevOps has no page for a
+person, so names stay text there.
+
+Images and videos uploaded with a pull request are shown, private ones
+too. Neore reads each one with your own account when you look at it and
+does not store it. A picture can be 15 MB and a video 100 MB. GitLab needs
+version 17.4 for this. A picture from any other address stays text, since
+loading it would tell its server who is reading.
+
+Comments by bots carry a **Bot** badge, and a switch above the
+conversation hides them. Notes the host writes itself, such as "added 2
+commits", are left out and only counted.
+
 ## Labels, reviewers and who may push
 
 **Labels and reviewers** changes both in one dialog and one save, and

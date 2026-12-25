@@ -1305,6 +1305,10 @@ msgstr "{firstName}、{secondName}"
 msgid "{fps} fps"
 msgstr "{fps} fps"
 
+#: src/features/develop/components/conversation.tsx
+msgid "{fromBots} hidden"
+msgstr "{fromBots} 件を非表示"
+
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 msgid "{full} credits"
 msgstr "{full} クレジット"
@@ -6816,6 +6820,10 @@ msgstr "ボスニア語"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Bosnian (Bosnia)"
 msgstr "ボスニア語（ボスニア）"
+
+#: src/features/develop/components/comment-item.tsx
+msgid "Bot"
+msgstr "ボット"
 
 #. placeholder {0}: botNames.get(scope.id) ?? t`A bot`
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
@@ -19597,6 +19605,10 @@ msgstr "添付コンテンツを非表示"
 msgid "Hide column"
 msgstr "列を非表示"
 
+#: src/features/develop/components/conversation.tsx
+msgid "Hide comments by bots"
+msgstr "ボットのコメントを非表示にする"
+
 #: src/features/chat/thread/composer-followup-suggestions.tsx
 msgid "Hide follow-up suggestions"
 msgstr "フォローアップの提案を非表示"
@@ -27486,6 +27498,10 @@ msgstr "メモ: {0}"
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Note: Modules are applied per conversation, not per message. Enable only the modules you need to optimize token usage."
 msgstr "注: モジュールはメッセージ単位ではなく会話単位で適用されます。トークン使用量を最適化するため、必要なモジュールだけを有効にしてください。"
+
+#: src/features/develop/components/conversation.tsx
+msgid "Notes {hostLabel} wrote itself are not listed here: {notes}."
+msgstr "{hostLabel} が自動で書いたメモはここに表示されません: {notes} 件。"
 
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Notes and decisions"
@@ -45332,6 +45348,14 @@ msgstr "アップロード済み"
 #: src/features/vault/components/upload-zone.tsx
 msgid "Uploaded {fileName}"
 msgstr "{fileName} をアップロードしました"
+
+#: src/features/develop/components/host-markdown.tsx
+msgid "Uploaded image"
+msgstr "アップロードされた画像"
+
+#: src/features/develop/components/host-markdown.tsx
+msgid "Uploaded video"
+msgstr "アップロードされた動画"
 
 #: src/features/chat/thread/composer-input.tsx
 msgid "Uploading {attachmentName}"

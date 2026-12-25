@@ -611,6 +611,8 @@ export const RATE_LIMIT_CONFIGS = {
     // Asking for a guide: a paid model call over the diff, on top of the daily text quota it is charged to.
     "sourceControl/guide:free": Ratelimit.fixedWindow(10, HOUR),
     "sourceControl/guide:premium": Ratelimit.fixedWindow(40, HOUR),
+    // An image or video in a description or comment: a player reads a video in many small parts.
+    "sourceControl/media": Ratelimit.fixedWindow(300, MINUTE),
     "sourceControl/read:free": Ratelimit.fixedWindow(240, MINUTE),
     "sourceControl/read:premium": Ratelimit.fixedWindow(600, MINUTE),
     // "Refresh on open": up to twenty conditional reads of the host (a 304 is free, but the call is not).

@@ -1305,6 +1305,10 @@ msgstr "{firstName}, {secondName}"
 msgid "{fps} fps"
 msgstr "{fps} fps"
 
+#: src/features/develop/components/conversation.tsx
+msgid "{fromBots} hidden"
+msgstr "{fromBots} nascosti"
+
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 msgid "{full} credits"
 msgstr "{full} crediti"
@@ -6816,6 +6820,10 @@ msgstr "Bosniaco"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Bosnian (Bosnia)"
 msgstr "Bosniaco (Bosnia)"
+
+#: src/features/develop/components/comment-item.tsx
+msgid "Bot"
+msgstr "Bot"
 
 #. placeholder {0}: botNames.get(scope.id) ?? t`A bot`
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
@@ -19597,6 +19605,10 @@ msgstr "Nascondi contenuto allegato"
 msgid "Hide column"
 msgstr "Nascondi colonna"
 
+#: src/features/develop/components/conversation.tsx
+msgid "Hide comments by bots"
+msgstr "Nascondi i commenti dei bot"
+
 #: src/features/chat/thread/composer-followup-suggestions.tsx
 msgid "Hide follow-up suggestions"
 msgstr "Nascondi suggerimenti di follow-up"
@@ -27486,6 +27498,10 @@ msgstr "Nota per: {0}"
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Note: Modules are applied per conversation, not per message. Enable only the modules you need to optimize token usage."
 msgstr "Nota: i moduli si applicano per conversazione, non per messaggio. Attiva solo i moduli che ti servono per ottimizzare l’uso dei token."
+
+#: src/features/develop/components/conversation.tsx
+msgid "Notes {hostLabel} wrote itself are not listed here: {notes}."
+msgstr "Le note scritte da {hostLabel} non sono elencate qui: {notes}."
 
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Notes and decisions"
@@ -45332,6 +45348,14 @@ msgstr "Caricata"
 #: src/features/vault/components/upload-zone.tsx
 msgid "Uploaded {fileName}"
 msgstr "{fileName} caricato"
+
+#: src/features/develop/components/host-markdown.tsx
+msgid "Uploaded image"
+msgstr "Immagine caricata"
+
+#: src/features/develop/components/host-markdown.tsx
+msgid "Uploaded video"
+msgstr "Video caricato"
 
 #: src/features/chat/thread/composer-input.tsx
 msgid "Uploading {attachmentName}"

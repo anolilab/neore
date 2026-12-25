@@ -60,3 +60,6 @@ export const BRANCH_STAYS_REASON =
 
 /** A commit's title and text as the one message a host may take them as. */
 export const commitMessageOf = ({ body, title }: { body: string; title: string }): string => (body.trim() === "" ? title : `${title}\n\n${body}`);
+
+/** What stands for a number, a name or a commit id in the addresses of `HostTextRules`. */
+export const ID = "{id}";

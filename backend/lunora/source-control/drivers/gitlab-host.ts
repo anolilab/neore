@@ -34,7 +34,13 @@ export const isProject = (project: string): boolean => {
     return segments.length >= 2 && segments.length <= MAX_SEGMENTS && segments.every((segment) => SEGMENT.test(segment));
 };
 
-export const userSchema = z.object({ id: z.int(), username: z.string() });
+export const userSchema = z.object({ bot: z.boolean().optional(), id: z.int(), username: z.string() });
+
+/** The names GitLab keeps for the accounts behind a project's or group's access tokens. */
+const TOKEN_ACCOUNT = /^(?:group|project)_\d+_bot(?:_\w+)?$/u;
+
+/** Whether an account is no person's. GitLab says so since 19.5; an older server only by the names it reserves. */
+export const isBotAccount = ({ bot, username }: z.infer<typeof userSchema>): boolean => bot ?? TOKEN_ACCOUNT.test(username);
 
 export const pageInfoSchema = z.object({ endCursor: z.string().nullable(), hasNextPage: z.boolean() });
 
@@ -173,6 +179,8 @@ export interface GitlabHost {
     mutate: <T>(request: HostRequest, query: string, variables: Record<string, unknown>, schema: z.ZodType<T>) => Promise<T>;
     origin: string;
     projectPath: (address: string) => string;
+    /** The project's page. */
+    projectUrl: (address: string) => string;
     pullRequestUrl: (ref: PullRequestRef) => string;
     readLogin: (request: HostRequest) => Promise<string>;
     readMergeRequest: (request: HostRequest, ref: PullRequestRef, query?: Record<string, string>) => Promise<MergeRequest>;
@@ -234,6 +242,7 @@ export const createGitlabHost = ({ basePath = "", origin }: GitlabServer): Gitla
         },
         origin,
         projectPath,
+        projectUrl: (address) => `${webRoot}/${projectOf(address)}`,
         pullRequestUrl: (ref) => `${webRoot}/${projectOf(ref.repository)}/-/merge_requests/${String(ref.number)}`,
         readLogin: async (request) => {
             const known = logins.get(request);

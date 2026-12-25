@@ -19,7 +19,7 @@ import type { HostRequest } from "./origin-fetch";
 import { HostApiError } from "./origin-fetch";
 import type { ReadFailure } from "./read-host";
 import { readFromHost } from "./read-host";
-import { vFailedStatus } from "./validators";
+import { vFailedStatus, vTextRules } from "./validators";
 
 const vLabel = v.object({ color: v.union(v.string(), v.null()), name: v.string() });
 
@@ -169,6 +169,7 @@ export const getIssue = authAction
                 }),
                 readAs: v.string(),
                 status: v.literal("ok"),
+                text: v.optional(vTextRules),
             }),
             vIssueReadFailed,
         ),
@@ -178,7 +179,15 @@ export const getIssue = authAction
 
         ctx.log.event("source_control.get_issue", { status: outcome.status });
 
-        return outcome;
+        if (outcome.status !== "ok") {
+            return outcome;
+        }
+
+        const { driver } = await openHost(ctx, ctx.user.userId, args.repository);
+        const rules = driver.textRules(args.repository);
+
+        // An issue's uploads are not read here: they stay the text they are.
+        return { ...outcome, text: { ...rules, uploads: { prefixes: [], root: null } } };
     });
 
 /** The comments of an issue after the ones already read. */
