@@ -729,7 +729,9 @@ compiled in and written by `pnpm --filter @neore/desktop catalog:snapshot` (the 
 gateway's own test ties its windows to the gateway's table). `Config::catalog` fills what is still missing after the provider's list
 and the starter's own values: the window unless `NEORE_AGENT_CONTEXT` was set, and the price, with its cache price, unless
 `NEORE_AGENT_PRICE` was. A name that more than one entry answers to is the smallest window and no price; a model not listed has the
-default window and no cost line. One validity rule for an entry, in `Catalog::parse` and in `model-catalog.ts`: a window of at least
+default window and no cost line. A `NEORE_AGENT_CONTEXT` the starter named is the window of every model (`session.rs#window`) and goes
+before the provider's own figure too, so the thresholds of arm `s3a`, which are shares of the window, follow it (a model with a long-context
+mode lists 1,000,000 and would otherwise move them fivefold); not named, nothing changed. One validity rule for an entry, in `Catalog::parse` and in `model-catalog.ts`: a window of at least
 `MIN_WINDOW`, and a price only with both halves above zero.
 
 ## Saved sessions
