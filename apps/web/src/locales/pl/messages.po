@@ -3102,6 +3102,10 @@ msgstr "Nadchodzi moment"
 msgid "a month"
 msgstr "miesięcznie"
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "A month that does not have a chosen day is skipped for that day."
+msgstr "Miesiąc, który nie ma wybranego dnia, jest dla tego dnia pomijany."
+
 #: src/features/chat/thread/create-agent-details.tsx
 msgid "A new agent is waiting for the chat owner to approve."
 msgstr "Nowy agent czeka na zatwierdzenie przez właściciela czatu."
@@ -9413,6 +9417,7 @@ msgstr "Zamknij dokument otwarty w innym czacie, aby zobaczyć ten."
 
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/reply-file-link.tsx
 msgid "Close the open document to view this file in the panel."
 msgstr "Zamknij otwarty dokument, aby zobaczyć ten plik w panelu."
 
@@ -9620,8 +9625,12 @@ msgid "Coding tasks requiring Mistral's specialized development-focused model"
 msgstr "Zadania programistyczne wymagające wyspecjalizowanego modelu Mistral nastawionego na rozwój oprogramowania"
 
 #: src/features/projects/components/project-repositories.tsx
-msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
-msgstr "Uruchomienia agentów kodujących w tym projekcie oferują te repozytoria, z domyślnym wybranym z góry."
+#~ msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
+#~ msgstr "Uruchomienia agentów kodujących w tym projekcie oferują te repozytoria, z domyślnym wybranym z góry."
+
+#: src/features/projects/components/project-repositories.tsx
+msgid "Coding-agent runs in this project offer these repositories, with the default preselected. New worktrees and pull requests start from and go into a repository's default branch."
+msgstr "Uruchomienia agentów kodujących w tym projekcie oferują te repozytoria, z domyślnym wybranym z góry. Nowe worktree zaczynają się od domyślnej gałęzi repozytorium, a pull requesty do niej trafiają."
 
 #: src/lib/model-descriptions.ts
 msgid "Coding-specialized model from Alibaba"
@@ -13035,6 +13044,10 @@ msgstr "Data i godzina"
 msgid "Day"
 msgstr "Dzień"
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Day {day}"
+msgstr "Dzień {day}"
+
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Day {monthDay} of every month at {time} ({zone})"
 msgstr "{monthDay}. dnia każdego miesiąca o {time} ({zone})"
@@ -13047,6 +13060,10 @@ msgstr "{monthDay}. dnia miesięcy, które go mają, o {time} ({zone})"
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "days"
 msgstr "dni"
+
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Days of the month"
+msgstr "Dni miesiąca"
 
 #: src/features/chat/group/group-mode.ts
 msgid "Debate"
@@ -16336,6 +16353,18 @@ msgstr "Co godzinę"
 msgid "Every hour at minute {minute}"
 msgstr "Co godzinę, w {minute}. minucie"
 
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Every hour from {from} to {to} ({zone})"
+msgstr "Co godzinę od {from} do {to} ({zone})"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Every hour from {from} to {to} on weekdays ({zone})"
+msgstr "Co godzinę od {from} do {to} w dni robocze ({zone})"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Every hour in a time window"
+msgstr "Co godzinę w przedziale czasu"
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Every maker’s models"
 msgstr "Modele wszystkich twórców"
@@ -18616,6 +18645,10 @@ msgstr "Uruchamia się, gdy trafi do niego wiadomość od sub-agenta, modelu lub
 msgid "First of each month at 9 AM"
 msgstr "Pierwszego dnia każdego miesiąca o 9:00"
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "First run"
+msgstr "Pierwsze uruchomienie"
+
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "First slide"
 msgstr "Pierwszy slajd"
@@ -20811,6 +20844,10 @@ msgstr "Godzina"
 msgid "Hour of the day"
 msgstr "Godzina"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "Hourly from 9 AM to 5 PM on weekdays"
+msgstr "Co godzinę od 9 do 17 w dni robocze"
+
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "hours"
 msgstr "godziny"
@@ -22436,8 +22473,12 @@ msgid "It runs this once. Next time, it asks again."
 msgstr "Uruchomi to tylko tym razem. Następnym razem znów zapyta."
 
 #: src/features/chat/host/host-worktree.tsx
-msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
-msgstr "Zaczyna od ostatniego commita folderu. Niezatwierdzone zmiany w folderze i pliki ignorowane przez repozytorium nie są w nim zawarte."
+msgid "It starts from the default branch the project sets for this repository, if the folder has that branch, and from the folder's last commit otherwise. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+msgstr "Zaczyna się od domyślnej gałęzi, którą projekt ustawia dla tego repozytorium, jeśli folder ma tę gałąź, a w przeciwnym razie od ostatniego commita folderu. Nie zawiera niezatwierdzonych zmian w folderze ani plików ignorowanych przez repozytorium."
+
+#: src/features/chat/host/host-worktree.tsx
+#~ msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+#~ msgstr "Zaczyna od ostatniego commita folderu. Niezatwierdzone zmiany w folderze i pliki ignorowane przez repozytorium nie są w nim zawarte."
 
 #: src/features/develop/components/start-on-computer-dialog.tsx
 msgid "It starts now, from the folder {folderLabel}. It is asked to change the code, run the tests, push a branch and open a {requestNoun}."
@@ -23102,6 +23143,7 @@ msgstr "Ostatnia wiadomość: {lastMessageAt}"
 msgid "Last month"
 msgstr "Ostatni miesiąc"
 
+#: src/features/tasks/components/schedule-fields.tsx
 #: src/features/tasks/components/task-run-notice.tsx
 msgid "Last run"
 msgstr "Ostatnie uruchomienie"
@@ -24988,6 +25030,11 @@ msgstr "Zarządzany Postgres z migracjami schematu i kopiami zapasowymi"
 #: src/features/prompts/components/prompt-history-dialog.tsx
 msgid "Manual Edit"
 msgstr "Ręczna edycja"
+
+#. placeholder {0}: baseName(path)
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Many files are named {0}. Search for it in the Files tab."
+msgstr "Wiele plików nosi nazwę {0}. Wyszukaj go na karcie Pliki."
 
 #: src/routes/(public)/index.tsx
 msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
@@ -29223,6 +29270,14 @@ msgstr "{0}"
 msgid "On by default"
 msgstr "Domyślnie włączone"
 
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "On days {days} of the month at {time} ({zone})"
+msgstr "W dniach {days} miesiąca o {time} ({zone})"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "On days of the month"
+msgstr "W wybrane dni miesiąca"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "On disk, but in no saved state"
 msgstr "Na dysku, ale w żadnym zapisanym stanie"
@@ -29671,6 +29726,10 @@ msgstr "Otwórz {filename}"
 #: src/features/chat/thread/comparison-view.tsx
 msgid "Open {modelName} in full chat"
 msgstr "Otwórz {modelName} w pełnym czacie"
+
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Open {place}"
+msgstr "Otwórz {place}"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Open a {requestNoun} with the change (needs the repository's host connected)"
@@ -43923,6 +43982,14 @@ msgstr "Cała odpowiedź, dokładnie"
 msgid "The whole policy as one document, to keep in a file or copy to another organization. Nothing changes until you save the policy."
 msgstr "Całe zasady jako jeden dokument, do przechowania w pliku lub skopiowania do innej organizacji. Nic się nie zmieni, dopóki nie zapiszesz zasad."
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "The window goes past midnight into the next day."
+msgstr "Przedział przechodzi przez północ na następny dzień."
+
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "The window goes past midnight. \"Weekdays\" is about the day each run falls on: it runs on Monday from midnight, and stops on Friday at midnight."
+msgstr "Przedział przechodzi przez północ. „Dni robocze” dotyczą dnia każdego uruchomienia: w poniedziałek działa od północy, a w piątek kończy się o północy."
+
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is busy. Your message runs after the earlier ones."
 msgstr "Worker jest zajęty. Twoja wiadomość zostanie wykonana po wcześniejszych."
@@ -45732,6 +45799,10 @@ msgstr "Wideo na TikTok"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Tilt-Shift"
 msgstr "Tilt-Shift"
+
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Time"
+msgstr "Godzina"
 
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "Time to wait"
@@ -49065,6 +49136,10 @@ msgstr "W dni robocze o 09:00"
 msgid "Weekdays at 8 AM"
 msgstr "Dni robocze o 8:00"
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Weekdays only"
+msgstr "Tylko w dni robocze"
+
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "Weekly Growth"
 msgstr "Tygodniowy przyrost"
@@ -49541,6 +49616,10 @@ msgstr "Nie udało się sprawdzić, czy przeglądarka jest nadal otwarta."
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Whether this check is still open could not be checked."
 msgstr "Nie udało się sprawdzić, czy ta weryfikacja jest nadal otwarta."
+
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Which file?"
+msgstr "Który plik?"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Which model for what"

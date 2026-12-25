@@ -3102,6 +3102,10 @@ msgstr "某个时刻到来"
 msgid "a month"
 msgstr "/ 月"
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "A month that does not have a chosen day is skipped for that day."
+msgstr "如果某个月没有所选日期,则跳过该日期。"
+
 #: src/features/chat/thread/create-agent-details.tsx
 msgid "A new agent is waiting for the chat owner to approve."
 msgstr "一个新智能体正在等待聊天所有者批准。"
@@ -9413,6 +9417,7 @@ msgstr "请关闭在其他聊天中打开的文档，以查看此文档。"
 
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/reply-file-link.tsx
 msgid "Close the open document to view this file in the panel."
 msgstr "请先关闭已打开的文档，再在面板中查看此文件。"
 
@@ -9620,8 +9625,12 @@ msgid "Coding tasks requiring Mistral's specialized development-focused model"
 msgstr "需要 Mistral 开发专用模型的编程任务"
 
 #: src/features/projects/components/project-repositories.tsx
-msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
-msgstr "此项目中的编码代理运行会提供这些仓库，并预先选中默认仓库。"
+#~ msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
+#~ msgstr "此项目中的编码代理运行会提供这些仓库，并预先选中默认仓库。"
+
+#: src/features/projects/components/project-repositories.tsx
+msgid "Coding-agent runs in this project offer these repositories, with the default preselected. New worktrees and pull requests start from and go into a repository's default branch."
+msgstr "此项目中的编码代理运行会提供这些仓库,并预先选中默认仓库。新的工作树从仓库的默认分支开始,拉取请求也会合并到该分支。"
 
 #: src/lib/model-descriptions.ts
 msgid "Coding-specialized model from Alibaba"
@@ -13035,6 +13044,10 @@ msgstr "日期和时间"
 msgid "Day"
 msgstr "日期"
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Day {day}"
+msgstr "{day} 日"
+
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Day {monthDay} of every month at {time} ({zone})"
 msgstr "每月 {monthDay} 日 {time}（{zone}）"
@@ -13047,6 +13060,10 @@ msgstr "在有 {monthDay} 日的月份，{monthDay} 日 {time}（{zone}）"
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "days"
 msgstr "天"
+
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Days of the month"
+msgstr "每月日期"
 
 #: src/features/chat/group/group-mode.ts
 msgid "Debate"
@@ -16336,6 +16353,18 @@ msgstr "每小时"
 msgid "Every hour at minute {minute}"
 msgstr "每小时，第 {minute} 分钟"
 
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Every hour from {from} to {to} ({zone})"
+msgstr "{from} 至 {to} 每小时一次({zone})"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Every hour from {from} to {to} on weekdays ({zone})"
+msgstr "工作日 {from} 至 {to} 每小时一次({zone})"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Every hour in a time window"
+msgstr "在时间段内每小时一次"
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Every maker’s models"
 msgstr "各家厂商的模型"
@@ -18616,6 +18645,10 @@ msgstr "当子智能体、模型或其他人向其发送消息时触发。你自
 msgid "First of each month at 9 AM"
 msgstr "每月 1 日上午 9 点"
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "First run"
+msgstr "首次运行"
+
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "First slide"
 msgstr "第一张幻灯片"
@@ -20811,6 +20844,10 @@ msgstr "小时"
 msgid "Hour of the day"
 msgstr "一天中的时间"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "Hourly from 9 AM to 5 PM on weekdays"
+msgstr "工作日上午 9 点至下午 5 点每小时一次"
+
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "hours"
 msgstr "小时"
@@ -22436,8 +22473,12 @@ msgid "It runs this once. Next time, it asks again."
 msgstr "仅运行这一次。下次会再次询问。"
 
 #: src/features/chat/host/host-worktree.tsx
-msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
-msgstr "它从文件夹的最新提交开始。文件夹中尚未提交的更改和仓库忽略的文件不会包含在内。"
+msgid "It starts from the default branch the project sets for this repository, if the folder has that branch, and from the folder's last commit otherwise. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+msgstr "如果文件夹中有项目为此仓库设置的默认分支,则从该分支开始,否则从文件夹的最后一次提交开始。文件夹中未提交的更改以及仓库忽略的文件不包含在内。"
+
+#: src/features/chat/host/host-worktree.tsx
+#~ msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+#~ msgstr "它从文件夹的最新提交开始。文件夹中尚未提交的更改和仓库忽略的文件不会包含在内。"
 
 #: src/features/develop/components/start-on-computer-dialog.tsx
 msgid "It starts now, from the folder {folderLabel}. It is asked to change the code, run the tests, push a branch and open a {requestNoun}."
@@ -23102,6 +23143,7 @@ msgstr "最后一条消息：{lastMessageAt}"
 msgid "Last month"
 msgstr "上个月"
 
+#: src/features/tasks/components/schedule-fields.tsx
 #: src/features/tasks/components/task-run-notice.tsx
 msgid "Last run"
 msgstr "上次运行"
@@ -24988,6 +25030,11 @@ msgstr "托管 Postgres，支持架构迁移和备份"
 #: src/features/prompts/components/prompt-history-dialog.tsx
 msgid "Manual Edit"
 msgstr "手动编辑"
+
+#. placeholder {0}: baseName(path)
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Many files are named {0}. Search for it in the Files tab."
+msgstr "有许多名为 {0} 的文件。请在“文件”标签页中搜索。"
 
 #: src/routes/(public)/index.tsx
 msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
@@ -29223,6 +29270,14 @@ msgstr "{0}"
 msgid "On by default"
 msgstr "默认开启"
 
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "On days {days} of the month at {time} ({zone})"
+msgstr "每月 {days} 日 {time}({zone})"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "On days of the month"
+msgstr "每月指定日期"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "On disk, but in no saved state"
 msgstr "在磁盘上，但不在任何已保存的状态中"
@@ -29671,6 +29726,10 @@ msgstr "打开 {filename}"
 #: src/features/chat/thread/comparison-view.tsx
 msgid "Open {modelName} in full chat"
 msgstr "在完整聊天中打开 {modelName}"
+
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Open {place}"
+msgstr "打开 {place}"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Open a {requestNoun} with the change (needs the repository's host connected)"
@@ -43923,6 +43982,14 @@ msgstr "完整答案，完全一致"
 msgid "The whole policy as one document, to keep in a file or copy to another organization. Nothing changes until you save the policy."
 msgstr "以单个文档呈现整个策略，可保存为文件或复制到其他组织。在你保存策略之前，不会有任何更改。"
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "The window goes past midnight into the next day."
+msgstr "该时间段跨越午夜至第二天。"
+
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "The window goes past midnight. \"Weekdays\" is about the day each run falls on: it runs on Monday from midnight, and stops on Friday at midnight."
+msgstr "该时间段跨越午夜。“工作日”指每次运行所在的日期:周一从零点开始运行,周五在午夜结束。"
+
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is busy. Your message runs after the earlier ones."
 msgstr "工作进程正忙。你的消息会在之前的消息之后运行。"
@@ -45732,6 +45799,10 @@ msgstr "TikTok 视频"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Tilt-Shift"
 msgstr "移轴"
+
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Time"
+msgstr "时间"
 
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "Time to wait"
@@ -49065,6 +49136,10 @@ msgstr "工作日 09:00"
 msgid "Weekdays at 8 AM"
 msgstr "工作日上午 8 点"
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Weekdays only"
+msgstr "仅工作日"
+
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "Weekly Growth"
 msgstr "每周增长"
@@ -49541,6 +49616,10 @@ msgstr "无法确认浏览器是否仍处于打开状态。"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Whether this check is still open could not be checked."
 msgstr "无法确认此验证是否仍然开放。"
+
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Which file?"
+msgstr "哪个文件?"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Which model for what"

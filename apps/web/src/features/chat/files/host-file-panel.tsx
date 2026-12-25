@@ -79,7 +79,8 @@ const Loading: FC = () => {
 };
 
 /** The text of a file, with the bar that quotes the lines selected in it into the message to the agent. */
-const TextView: FC<{ name: string; readAt: number; rel: string; threadId: string; view: FileView & { kind: "text" } }> = ({
+const TextView: FC<{ lines: HostPreviewFile["lines"]; name: string; readAt: number; rel: string; threadId: string; view: FileView & { kind: "text" } }> = ({
+    lines,
     name,
     readAt,
     rel,
@@ -103,6 +104,7 @@ const TextView: FC<{ name: string; readAt: number; rel: string; threadId: string
                         language={languageOf(name)}
                         onSelectionLines={setSelection}
                         readOnly
+                        showLines={lines}
                     />
                 </Suspense>
             </div>
@@ -111,7 +113,14 @@ const TextView: FC<{ name: string; readAt: number; rel: string; threadId: string
     );
 };
 
-const FileBody: FC<{ name: string; readAt: number; rel: string; threadId: string; view: FileView }> = ({ name, readAt, rel, threadId, view }) => {
+const FileBody: FC<{ lines: HostPreviewFile["lines"]; name: string; readAt: number; rel: string; threadId: string; view: FileView }> = ({
+    lines,
+    name,
+    readAt,
+    rel,
+    threadId,
+    view,
+}) => {
     const { t } = useLingui();
 
     switch (view.kind) {
@@ -139,7 +148,7 @@ const FileBody: FC<{ name: string; readAt: number; rel: string; threadId: string
         }
         // The last kind: text.
         default: {
-            return <TextView name={name} readAt={readAt} rel={rel} threadId={threadId} view={view} />;
+            return <TextView lines={lines} name={name} readAt={readAt} rel={rel} threadId={threadId} view={view} />;
         }
     }
 };
@@ -231,7 +240,9 @@ const HostFileBody: FC<{ file: HostPreviewFile; onView: (view: FileView) => void
             <div className="flex min-h-0 flex-1 flex-col">
                 {shown.status === "loading" && <Loading />}
                 {shown.status === "blocked" && <FilesBlockedCard block={shown.block} className="m-3" />}
-                {shown.status === "ready" && <FileBody name={name} readAt={shown.readAt} rel={file.rel} threadId={file.threadId} view={shown.view} />}
+                {shown.status === "ready" && (
+                    <FileBody lines={file.lines} name={name} readAt={shown.readAt} rel={file.rel} threadId={file.threadId} view={shown.view} />
+                )}
             </div>
         </>
     );

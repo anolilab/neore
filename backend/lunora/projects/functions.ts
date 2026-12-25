@@ -875,6 +875,15 @@ const repoRows = async (
 };
 
 /**
+ * The repositories of a project that name a default branch, for work that starts from it: a new worktree on a computer, and the base of a pull
+ * request opened from a chat. The caller has checked the project is the person's to read.
+ */
+export const projectStartBranches = async (context: MutationCtx | QueryCtx, projectId: Id<"projects">): Promise<{ branch: string; repository: string }[]> =>
+    withDefault(await repoRows(context, projectId, { primary: true })).flatMap((repo) =>
+        repo.defaultBranch === undefined ? [] : [{ branch: repo.defaultBranch, repository: repo.url }],
+    );
+
+/**
  * Takes back a row this request wrote; a delete running alongside may have erased it already. Read from the primary: a
  * lagging replica that has not seen the insert yet must not skip the delete and leave a refused row listed.
  */

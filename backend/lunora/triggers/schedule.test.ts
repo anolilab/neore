@@ -316,6 +316,15 @@ describe(movePendingSlot, () => {
         expect(move("0 * * * *", "2026-12-24T11:00:00Z", BERLIN, "Asia/Kolkata", "2026-12-24T10:20:00Z")).toBe("2026-12-24T10:30:00.000Z");
     });
 
+    it("keeps a window of hours going too, so a flight west loses none of the hours it adds", () => {
+        // 14:30 in Berlin is 08:30 in New York: 15:00 there is 09:00 here, the window's first hour.
+        expect(move("0 9-17 * * *", "2026-12-24T14:00:00Z", BERLIN, NEW_YORK, "2026-12-24T13:30:00Z")).toBe("2026-12-24T14:00:00.000Z");
+        // The window is over in Berlin and still open in New York.
+        expect(move("0 9-17 * * *", "2026-12-25T08:00:00Z", BERLIN, NEW_YORK, "2026-12-24T16:30:00Z")).toBe("2026-12-24T17:00:00.000Z");
+        // One hour written as a range is a time of day.
+        expect(move("0 9-9 * * *", "2026-12-25T08:00:00Z", BERLIN, NEW_YORK, "2026-12-24T10:00:00Z")).toBe("2026-12-25T14:00:00.000Z");
+    });
+
     it("reads the slot's time by the clock of the day it falls on, across a clock change", () => {
         // New York changes its clocks on 2026-03-08: 09:00 there is 13:00 UTC from that day.
         expect(move("0 9 * * 1", "2026-03-09T08:00:00Z", BERLIN, NEW_YORK, "2026-03-06T10:00:00Z")).toBe("2026-03-09T13:00:00.000Z");
