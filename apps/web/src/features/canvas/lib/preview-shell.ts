@@ -103,6 +103,9 @@ export const createPreviewShellResponse = (request: Request): Response =>
             "Cache-Control": "no-store",
             "Content-Security-Policy": PREVIEW_SHELL_CSP,
             "Content-Type": "text/html; charset=utf-8",
+            // A process of its own for every preview (Chromium): without it they share one, and a page stuck in a loop keeps the next one,
+            // its corrected version included, from ever loading. It also takes the cookies out of what the page loads from the CDNs.
+            "Document-Isolation-Policy": "isolate-and-credentialless",
             "Referrer-Policy": "no-referrer",
             "X-Content-Type-Options": "nosniff",
         },

@@ -9,10 +9,15 @@ interface EditorAttributeOptions {
     label?: string;
     /** The `:shortcode` list is open: the editable is then the combobox that owns it. Absent while the list is closed. */
     popup?: { activeOptionId?: string; listboxId: string };
+    /** Another suggestion list (commands, files, variables) is open and takes the arrow keys: marked, so Ctrl+N and Ctrl+P reach it (`list-keys.ts`). */
+    steersList?: boolean;
 }
 
 /** The attributes of the editable element. Rebuilt whenever the description, validity or open list changes. */
-export const composerEditorAttributes = ({ describedBy, invalid = false, label, popup }: EditorAttributeOptions = {}): Record<string, string> => {
+export const composerEditorAttributes = ({ describedBy, invalid = false, label, popup, steersList = false }: EditorAttributeOptions = {}): Record<
+    string,
+    string
+> => {
     const attributes: Record<string, string> = {
         // The editable element is the composer's focus area for F6: the editor itself takes the focus.
         "data-focus-area": "composer",
@@ -35,6 +40,10 @@ export const composerEditorAttributes = ({ describedBy, invalid = false, label, 
 
     if (invalid) {
         attributes["aria-invalid"] = "true";
+    }
+
+    if (steersList) {
+        attributes["data-steers-list"] = "";
     }
 
     if (popup) {

@@ -81,11 +81,18 @@ export const PREVIEW_CSP = [
 /** Longest message text forwarded to the parent; the rest is cut. */
 export const PREVIEW_MESSAGE_MAX_LENGTH = 2000;
 
+/** Console lines the bridge passes on per second: a page that logs every row of a table is no flood (`preview-flood.ts`). */
+export const PREVIEW_LOGS_PER_SECOND = 50;
+
+/** Longest selection the app quotes from a page. The frame sends one character more of a longer one, so the app can say it is too long. */
+export const PREVIEW_SELECTION_MAX_LENGTH = 4000;
+
 /**
  * Runs inside the frame. Forwards `console.error`/`console.warn`, uncaught
  * errors, unhandled rejections and CSP violations to the parent, and gives the
  * page the app's colours as `--neore-*` variables (`preview-theme.ts`) and `neore.reply(text)`, which asks the parent to put `text` in the thread's
- * composer (`preview-reply.ts` says what the parent takes). Target origin
+ * composer (`preview-reply.ts` says what the parent takes). It also tells the parent which text the person has selected
+ * (`preview-selection.ts`), since the parent cannot see into the frame, and answers its pings (`preview-watch.ts`). Target origin
  * is `*` because the frame's own origin is opaque; the payload is only text the
  * artifact already contains, and the parent authenticates by `event.source`.
  */
@@ -101,8 +108,15 @@ const BRIDGE_SCRIPT = `(function () {
       return String(value);
     }
   }
+  var LOGS = ${PREVIEW_LOGS_PER_SECOND};
+  var logged = 0;
+  var loggedSince = 0;
   function send(level, parts) {
     try {
+      var now = performance.now();
+      if (now - loggedSince >= 1000) { loggedSince = now; logged = 0; }
+      logged += 1;
+      if (logged > LOGS) return;
       var text = Array.prototype.map.call(parts, str).join(" ");
       parent.postMessage({ source: SOURCE, level: level, message: text.slice(0, MAX) }, "*");
     } catch (e) {}
@@ -123,6 +137,24 @@ const BRIDGE_SCRIPT = `(function () {
   });
   addEventListener("securitypolicyviolation", function (event) {
     send("warn", ["Blocked by preview policy (" + event.effectiveDirective + "):", event.blockedURI || "inline"]);
+  });
+  // The selected text, once it settles, and "" when it is gone. Only text the page already holds leaves the frame.
+  var SELECTION_MAX = ${PREVIEW_SELECTION_MAX_LENGTH};
+  var selectionTimer;
+  addEventListener("selectionchange", function () {
+    clearTimeout(selectionTimer);
+    selectionTimer = setTimeout(function () {
+      try {
+        var text = String(document.getSelection() || "").slice(0, SELECTION_MAX + 1);
+        parent.postMessage({ source: SOURCE, type: "selection", text: text }, "*");
+      } catch (e) {}
+    }, 150);
+  }, true);
+  // Answered from the page's own thread: a page stuck in a loop cannot, which is how the app notices one (preview-watch.ts).
+  addEventListener("message", function (event) {
+    var data = event.data;
+    if (parent === window || event.source !== parent || !data || data.source !== SOURCE || data.type !== "ping" || typeof data.id !== "number") return;
+    parent.postMessage({ source: SOURCE, type: "pong", id: data.id }, "*");
   });
   // The app's colours (preview-theme.ts), sent again when the person changes the theme: the page is not reloaded for it.
   addEventListener("message", function (event) {
