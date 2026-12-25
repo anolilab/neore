@@ -26,6 +26,7 @@ const UNSEEN = /[\u{1B}\u{202E}\u{200B}]/u;
 // eslint-disable-next-line no-control-regex -- any colour or weight, which is every style but the reset
 const ANY_STYLE = /\u{1B}\[[1-9][\d;]*m/u;
 
+const LINE_CLIENT_ROW = /^(?:$|\| |\|\+|> ?(?:padded)?$)/u;
 const RUNNING = /runs (\d+)\./u;
 
 // The program's signals, pseudo-terminals and shells here are POSIX ones.
@@ -563,6 +564,29 @@ describe.skipIf(process.platform === "win32")("neore code on a terminal", () => 
             expect(run.raw).not.toContain("\u{1B}[?1049h");
             run.type(CTRL_D);
             expect(await run.ended()).toEqual({ code: 0, signal: 0 });
+        });
+
+        it("begins every row of the agent's with its gutter, also where the terminal would wrap it", async () => {
+            const run = await open({ args: ["--plain"], columns: 50 });
+
+            await run.sees(">");
+            run.type("padded\r");
+            await run.sees("Allow once? [y/N]");
+            await run.until(() => run.rows.includes(">"));
+
+            for (const row of run.rows) {
+                expect(row).toMatch(LINE_CLIENT_ROW);
+            }
+
+            run.type("long\r");
+            await run.sees("rm -rf src");
+            await run.sees("Allow once? [y/N]");
+            expect(
+                run.rows
+                    .filter((row) => row !== "")
+                    .slice(0, -1)
+                    .every((row) => row.startsWith("|")),
+            ).toBe(true);
         });
 
         it("is used for a prompt argument", async () => {

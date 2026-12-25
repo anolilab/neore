@@ -161,7 +161,7 @@ export const decide = async (params: Record<string, unknown>, question: Question
         return denied;
     }
 
-    transcript.note("The agent asks to run the following (every line it wrote starts with |):");
+    transcript.note("The agent asks to run the following (every line it wrote starts with |, and with |+ where it goes on):");
     transcript.quote(title);
     transcript.quote(input);
 
