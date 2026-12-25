@@ -106,6 +106,17 @@ const { forgetConnector, forgetGoneServers } = await import("./lib/coding-agent-
 const { createHostStream } = await import("../chat/streaming/persistent/host");
 const { resetFloodGuard, resetOwnerCache } = await import("./http");
 
+// Loaded here and not in a hook: the first load of these takes longer than a hook may on a busy machine.
+const MODULES = {
+    acp_connected_servers: connectedServers,
+    auth_functions: await import("../auth/functions"),
+    auth_organization_policy: await import("../auth/organization-policy"),
+    bots_functions: await import("../bots/functions"),
+    chat_tool_permissions: await import("../chat/tool-permissions"),
+    connectors_store: await import("../connectors/store"),
+    projects_tool_choice: await import("../projects/tool-choice"),
+};
+
 const URL_TRACKER = "https://tracker.example/mcp";
 const TOKEN = ["planted", "for", "this", "test"].join("-");
 const KEY = mcpServerKey(URL_TRACKER)!;
@@ -158,15 +169,7 @@ const ready = async () => {
 
 beforeEach(async () => {
     await setup();
-    await registerModules({
-        acp_connected_servers: connectedServers,
-        auth_functions: await import("../auth/functions"),
-        auth_organization_policy: await import("../auth/organization-policy"),
-        bots_functions: await import("../bots/functions"),
-        chat_tool_permissions: await import("../chat/tool-permissions"),
-        connectors_store: await import("../connectors/store"),
-        projects_tool_choice: await import("../projects/tool-choice"),
-    });
+    await registerModules(MODULES);
     Object.assign(provider, {
         callFailure: undefined,
         failure: undefined,
