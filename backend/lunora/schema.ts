@@ -63,6 +63,7 @@ import {
     vRetrievalMetrics,
 } from "./evals/validators";
 import { AUDIT_TABLES, auditTriggersFor } from "./lib/audit-triggers";
+import { vExtractionReason } from "./lib/extraction-reason-validator";
 import { vNotTypedMarks } from "./lib/not-typed-text-validator";
 import { vMemoryEvidence } from "./memory/evidence";
 import { vCapabilityReport } from "./lib/capability-report";
@@ -888,8 +889,16 @@ export const schema = defineSchema({
          * (and the delete skips the row) or finds it marked and stores its own row.
          */
         discardingAt: v.optional(v.number()),
+        /** UTF-16 units in the whole extracted text, set whenever text was saved; `extractedText` holds only a preview when `extractedTextKey` is set. */
+        extractedChars: v.optional(v.number()),
+        /** The first 256 KB of the extracted text; the whole of it unless `extractedTextKey` names an R2 object (`lib/extracted-text.ts`). */
         extractedText: v.optional(v.string()),
+        extractedTextKey: v.optional(v.string()),
+        /** Worded for a person (`lib/extraction-reason.ts`); never the parser's own answer. */
         extractionError: v.optional(v.string()),
+        /** Set when the row goes to `pending`; a `pending` row older than `STALE_PENDING_MS` is shown as failed (`lib/extraction-reason.ts`). */
+        extractionPendingAt: v.optional(v.number()),
+        extractionReason: v.optional(vExtractionReason),
         extractionStatus: v.optional(
             v.union(v.literal("pending"), v.literal("processing"), v.literal("completed"), v.literal("failed"), v.literal("unsupported")),
         ),

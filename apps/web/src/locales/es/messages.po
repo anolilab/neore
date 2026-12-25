@@ -10964,6 +10964,10 @@ msgstr "No se pudo cambiar de agente. Inténtalo de nuevo."
 msgid "Could not switch the model. Please try again."
 msgstr "No se pudo cambiar el modelo. Inténtalo de nuevo."
 
+#: src/features/chat/thread/use-attachment-extraction.ts
+msgid "Could not try reading this document again. Try again in a moment."
+msgstr "No se pudo volver a leer este documento. Inténtalo de nuevo en un momento."
+
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Could not turn on the Daily Brief. Try again."
 msgstr "No se pudo activar el Daily Brief. Inténtalo de nuevo."
@@ -26073,6 +26077,10 @@ msgstr "Esta diapositiva no tiene contenido de texto"
 msgid "No text to show."
 msgstr "No hay texto que mostrar."
 
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "No text was found in this document."
+msgstr "No se encontró texto en este documento."
+
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "No thread has worked on this {requestNoun} yet."
 msgstr "Ningún hilo ha trabajado aún en este {requestNoun}."
@@ -30863,6 +30871,10 @@ msgstr "Orden de lectura"
 #: src/features/chat/move/move-dialog.tsx
 msgid "Reading the folder on your computer…"
 msgstr "Leyendo la carpeta de tu ordenador…"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Reading this document took too long."
+msgstr "La lectura de este documento tardó demasiado."
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Reading…"
@@ -39182,6 +39194,10 @@ msgstr "El diff tal como estaba cuando terminó el turno. Las ediciones posterio
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "El diff es demasiado grande para conservarlo. Se muestran los archivos y su número de líneas."
 
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "The document reader is not available right now."
+msgstr "El lector de documentos no está disponible en este momento."
+
 #: src/features/evals/components/case-fields.tsx
 msgid "The documents the answer should be retrieved from. Used for hit rate, MRR, precision and recall."
 msgstr "Los documentos de los que debería recuperarse la respuesta. Se usan para la tasa de aciertos, MRR, precisión y exhaustividad."
@@ -40979,6 +40995,22 @@ msgstr "Este archivo CSV parece estar vacío o no es válido."
 msgid "This diff is cut short."
 msgstr "Este diff está recortado."
 
+#: src/features/chat/thread/use-attachment-extraction.ts
+msgid "This document can no longer be read again."
+msgstr "Este documento ya no se puede volver a leer."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This document could not be read."
+msgstr "No se pudo leer este documento."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This document could not be read. It may be damaged or protected."
+msgstr "No se pudo leer este documento. Puede estar dañado o protegido."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This document is too large to be read."
+msgstr "Este documento es demasiado grande para leerlo."
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "This does not look right: it must start with {prefix}."
 msgstr "Esto no parece correcto: debe empezar por {prefix}."
@@ -41054,6 +41086,10 @@ msgstr "Este archivo es demasiado grande (~{0} tokens) y supera la ventana de co
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "This file is too large to copy."
 msgstr "Este archivo es demasiado grande para copiarlo."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This file type is not supported, so its text could not be read."
+msgstr "Este tipo de archivo no es compatible, por lo que no se pudo leer su texto."
 
 #: src/features/chat/move/move-copy.ts
 msgid "This folder already has as many worktrees as Neore keeps. Remove one, then try again."
@@ -41220,6 +41256,10 @@ msgstr "Este inicio de sesión se cambió en otro lugar y se ha recargado. Se co
 #: src/features/vault/components/site-logins.tsx
 msgid "This login was changed elsewhere. Reload the page to see it before saving again."
 msgstr "Este inicio de sesión se cambió en otro lugar. Recarga la página para verlo antes de volver a guardar."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This looks like a scan without a text layer, so it could not be read."
+msgstr "Parece un escaneo sin capa de texto, por lo que no se pudo leer."
 
 #: src/features/chat/thread/composer-secret-notice.tsx
 msgid "This looks like a secret. Save it, remove it, or send it anyway."
@@ -42622,6 +42662,7 @@ msgstr "Prueba a ajustar los términos de búsqueda."
 #: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
@@ -42661,6 +42702,10 @@ msgstr "Intentar de nuevo"
 #: src/features/chat/thread/chat-error.tsx
 msgid "Try again in {retryMinutes}m"
 msgstr "Inténtalo de nuevo en {retryMinutes} min"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Try again to read {name}"
+msgstr "Intentar leer {name} de nuevo"
 
 #: src/features/vault/components/empty-states.tsx
 msgid "Try another search term"

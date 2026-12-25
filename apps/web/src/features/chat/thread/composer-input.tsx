@@ -101,6 +101,7 @@ import { useAction, useCRPC } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
 import { originalImageMegabytes } from "@/lib/upload/original-image-limits";
 
+import { AttachmentExtractionNotice, useExtractionNoticeId } from "./attachment-extraction-notice";
 import type { ChatReference } from "./chat-reference";
 import { buildChatTranscript, chatReferenceFileName } from "./chat-reference";
 import CompletionSound from "./completion-sound";
@@ -129,7 +130,7 @@ import TeammateSteerPanel from "./teammate-steer-panel";
 import TurnStepAnnouncement from "./turn-step-announcement";
 import type { UploadWait } from "./upload-send-wait";
 import { settleUploadWait, startUploadWait } from "./upload-send-wait";
-import { useAttachmentExtraction } from "./use-attachment-extraction";
+import { useAttachmentExtraction, useRetryExtraction } from "./use-attachment-extraction";
 import type { HeldPress } from "./use-composer-secret-guard";
 import { useComposerSecretGuard } from "./use-composer-secret-guard";
 import { secretChipsOf, useComposerSecretReview } from "./use-composer-secret-review";
@@ -319,8 +320,13 @@ const AttachmentPreviewInner: FC<{
     // An empty file is a placeholder whose fetch failed, and some failures repeat identically.
     const canRetry = attachment.file.size > 0 && !permanentMessages.has(attachment.error ?? "");
     // Documents only: an image goes to the model as itself.
-    const extraction = useAttachmentExtraction(attachment.fileId, !isImage && attachment.status === "complete");
+    const extractionState = useAttachmentExtraction(attachment.fileId, !isImage && attachment.status === "complete");
+    const extraction = extractionState?.status;
     const isReading = extraction === "pending" || extraction === "processing";
+    // A failed reading is said under the chip; a message still goes out, with a note that the document could not be read.
+    const hasReadFailed = extraction === "failed";
+    const noticeId = useExtractionNoticeId();
+    const { isPending: isRetrying, retry: retryReading } = useRetryExtraction(attachment.fileId);
     // Named, so the translators see `{attachmentName}` rather than `{0}`.
     const attachmentName = attachment.name;
 
@@ -338,7 +344,15 @@ const AttachmentPreviewInner: FC<{
     );
 
     return (
-        <div className="relative" data-attachment-name={attachment.name} data-attachment-status={attachment.status} data-extraction-status={extraction}>
+        <div
+            aria-describedby={hasReadFailed ? noticeId : undefined}
+            aria-label={hasReadFailed ? attachment.name : undefined}
+            className="relative"
+            data-attachment-name={attachment.name}
+            data-attachment-status={attachment.status}
+            data-extraction-status={extraction}
+            role={hasReadFailed ? "group" : undefined}
+        >
             {isReading && <span className="sr-only" role="status">{t`Reading "${attachmentName}"…`}</span>}
             {isText ? (
                 // Text file preview - expanded card with edit capability
@@ -498,6 +512,15 @@ const AttachmentPreviewInner: FC<{
                         <TooltipContent>{t`Remove`}</TooltipContent>
                     </Tooltip>
                 </div>
+            )}
+            {hasReadFailed && !isError && (
+                <AttachmentExtractionNotice
+                    id={noticeId}
+                    isRetrying={isRetrying}
+                    name={attachmentName}
+                    onRetry={retryReading}
+                    reason={extractionState?.reason}
+                />
             )}
             {isError && (
                 <div className="mt-1 flex max-w-md items-center gap-1.5 text-xs text-red-700 dark:text-red-300">
