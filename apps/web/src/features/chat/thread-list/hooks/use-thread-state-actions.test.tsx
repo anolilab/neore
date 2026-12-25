@@ -3,6 +3,8 @@ import { SNOOZE_NO_END } from "@neore/client-runtime";
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { isKeptUnread } from "@/features/chat/core/utils/kept-unread";
+
 const calls: { args: unknown; fn: string }[] = [];
 const toasts: { message: string; options?: { action?: { onClick: () => void } } }[] = [];
 const errors: string[] = [];
@@ -41,6 +43,16 @@ vi.mock("@/lib/lunora/crpc", () => {
             return {
                 chat: {
                     thread_state: {
+                        markThreadUnread: {
+                            mutationOptions: () => {
+                                return { fn: "unread" };
+                            },
+                        },
+                        markThreadViewed: {
+                            mutationOptions: () => {
+                                return { fn: "viewed" };
+                            },
+                        },
                         snoozeThread: {
                             mutationOptions: () => {
                                 return { fn: "snooze" };
@@ -204,5 +216,24 @@ describe("useThreadStateActions", () => {
         await flush();
 
         expect(calls[1]).toMatchObject({ args: { threadId: "t1", until }, fn: "snooze" });
+    });
+});
+
+describe("mark as unread and read", () => {
+    it("holds the reply unread for the open chat from the click on, and lets go when marked read", async () => {
+        const { result } = renderHook(() => useThreadStateActions());
+
+        result.current.markUnread("t1", 20);
+        // Before the server answers: its push can come first.
+        expect(isKeptUnread("t1", 20)).toBe(true);
+        // A newer reply is not the one that was marked.
+        expect(isKeptUnread("t1", 21)).toBe(false);
+        await flush();
+        expect(calls.at(-1)).toEqual({ args: { threadId: "t1" }, fn: "unread" });
+
+        result.current.markRead("t1");
+        expect(isKeptUnread("t1", 20)).toBe(false);
+        await flush();
+        expect(calls.at(-1)).toEqual({ args: { threadId: "t1" }, fn: "viewed" });
     });
 });

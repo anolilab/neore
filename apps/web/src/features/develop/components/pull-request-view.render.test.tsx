@@ -60,6 +60,10 @@ vi.mock("../lib/use-request-noun", () => {
     return { useRequestNoun: () => "pull request" };
 });
 
+vi.mock("./approve-action", () => {
+    return { default: () => null };
+});
+
 vi.mock("./failure-notice", () => {
     return { default: () => <p>Failure notice</p> };
 });

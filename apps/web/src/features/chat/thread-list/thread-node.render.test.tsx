@@ -157,7 +157,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                 agent: { thread_lock: { lockThread: entry } },
                 chat: {
                     functions: { abortThreadStream: entry, convertTemporaryToPermanent: entry, getThread: entry, regenerateThreadTitle: entry },
-                    thread_state: { snoozeThread: entry, unsnoozeThread: entry },
+                    thread_state: { markThreadUnread: entry, markThreadViewed: entry, snoozeThread: entry, unsnoozeThread: entry },
                 },
             };
         },
@@ -573,6 +573,19 @@ describe("ThreadNode", () => {
                 expect(screen.getByRole("menuitem", { name: `${action}: Quarterly plan` })).toBeTruthy();
             },
         );
+
+        it.each([
+            ["Mark as read", 10],
+            ["Mark as unread", 30],
+        ])("offers %s, by whether the latest reply was seen", (action, lastViewedAt) => {
+            const { unmount } = renderWithMenu(<ThreadNode {...baseProps} node={{ ...baseProps.node, lastReplyAt: 20, lastViewedAt }} />);
+
+            expect(screen.getByRole("menuitem", { name: `${action}: Quarterly plan` })).toBeTruthy();
+            unmount();
+
+            renderWithMenu(<ThreadNode {...baseProps} />);
+            expect(screen.queryByRole("menuitem", { name: `${action}: Quarterly plan` })).toBeNull();
+        });
 
         it("holds the tags as a submenu on a permanent chat, and an inert item that says why on a temporary one", () => {
             const { unmount } = renderWithMenu(<ThreadNode {...baseProps} />);

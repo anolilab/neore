@@ -28,12 +28,14 @@ import type { ThreadData } from "@/features/chat/core/context/chat-context-types
 import useComparisonParentSubmit from "@/features/chat/core/hooks/use-comparison-parent-submit";
 import type { ComposerMode } from "@/features/chat/core/stores/model-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
+import { isKeptUnread, releaseUnread } from "@/features/chat/core/utils/kept-unread";
 import ForwardSelectionBar from "@/features/chat/forward/forward-selection-bar";
 import ChatImageGallery from "@/features/chat/image-gallery/chat-image-gallery";
 import { useImageGalleryStore } from "@/features/chat/image-gallery/image-gallery-store";
 import useStoredDrafts, { keepsStoredDraft, storedDraftKnown } from "@/features/chat/split/use-stored-drafts";
 import { hasUnseenState } from "@/features/chat/thread-list/lib/thread-state-rules";
 import { isThreadLocked } from "@/features/chat/thread-list/thread-lock";
+import { showsSelectionToolbar, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import LocalTitleWriter from "@/features/local-models/components/local-title-writer";
 import SubAgentsPanel from "@/features/sub-agents/components/sub-agents-panel";
 import WorkerComposer from "@/features/sub-agents/components/worker-composer";
@@ -54,6 +56,7 @@ import ComposerStub from "./composer-stub";
 import CopyLastCodeBlockListener from "./copy-last-code-block";
 import EditComposer from "./edit-composer";
 import ThreadFindBar from "./find/thread-find-bar";
+import InlineCodeSelection from "./inline-code-selection";
 import JumpToLastMessageListener, { jumpTargetId } from "./jump-to-last-message";
 import MediaGalleryView from "./media-gallery-view";
 import MessageList, { scrollToMessage } from "./message-list";
@@ -156,6 +159,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
         storedDraftKnown({ isNewThread, isSessionPending, isWorkerLoading, threadId, threadLoad }),
     );
 
+    const hasSelectionToolbar = useUIStateStore((state) => showsSelectionToolbar(state.preferences));
     const crpc = useCRPC();
     const afterFirstPaint = useAfterFirstPaint();
 
@@ -166,10 +170,39 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
     const lastReplyAt = thread?.lastReplyAt;
     const wokenAt = thread?.snoozeWake?.at;
 
+    // Opening the chat ends an earlier "Mark as unread", and leaving it ends one made while it was open. Runs before the effect below.
     useEffect(() => {
-        if (hasUnseen && threadId) {
-            markThreadViewed({ threadId: threadId as Id<"threads"> });
+        if (!threadId) {
+            return undefined;
         }
+
+        releaseUnread(threadId);
+
+        return () => releaseUnread(threadId);
+    }, [threadId]);
+
+    useEffect(() => {
+        if (!hasUnseen || !threadId) {
+            return undefined;
+        }
+
+        const markSeen = () => {
+            // In a tab nobody looks at the reply is not seen yet, and a chat marked as unread elsewhere stays so.
+            if (document.visibilityState !== "visible") {
+                return;
+            }
+
+            document.removeEventListener("visibilitychange", markSeen);
+
+            if (!isKeptUnread(threadId, lastReplyAt)) {
+                markThreadViewed({ threadId: threadId as Id<"threads"> });
+            }
+        };
+
+        document.addEventListener("visibilitychange", markSeen);
+        markSeen();
+
+        return () => document.removeEventListener("visibilitychange", markSeen);
     }, [hasUnseen, lastReplyAt, markThreadViewed, threadId, wokenAt]);
     // A comparison parent needs its children at once; any other thread reads them after first paint,
     // to learn whether it has workers to list.
@@ -263,9 +296,17 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
             <>
                 {composerActive && (
                     <>
-                        <TextSelectionMenu isTextModel={composerMode === "text"} threadId={threadId} />
+                        {hasSelectionToolbar && <TextSelectionMenu isTextModel={composerMode === "text"} threadId={threadId} />}
+                        <InlineCodeSelection />
                         <ComposerEffortShortcuts />
-                        <ThreadShortcutsListener isOwner={isOwner} model={thread?.model} status={thread?.status} threadId={splitPane ? threadId : undefined} />
+                        <ThreadShortcutsListener
+                            isOwner={isOwner}
+                            isUnseen={hasUnseenReply(thread ?? {})}
+                            lastReplyAt={thread?.lastReplyAt}
+                            model={thread?.model}
+                            status={thread?.status}
+                            threadId={splitPane ? threadId : undefined}
+                        />
                     </>
                 )}
                 <div className={cn("relative flex h-[calc(100%-40px)]", className)}>
@@ -310,11 +351,19 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
         <>
             {composerActive && (
                 <>
-                    <TextSelectionMenu isTextModel={composerMode === "text"} threadId={threadId} />
+                    {hasSelectionToolbar && <TextSelectionMenu isTextModel={composerMode === "text"} threadId={threadId} />}
+                    <InlineCodeSelection />
                     <ComposerEffortShortcuts />
                     <CopyLastCodeBlockListener />
                     {composerMode === "text" && <JumpToLastMessageListener />}
-                    <ThreadShortcutsListener isOwner={isOwner} model={thread?.model} status={thread?.status} threadId={splitPane ? threadId : undefined} />
+                    <ThreadShortcutsListener
+                        isOwner={isOwner}
+                        isUnseen={hasUnseenReply(thread ?? {})}
+                        lastReplyAt={thread?.lastReplyAt}
+                        model={thread?.model}
+                        status={thread?.status}
+                        threadId={splitPane ? threadId : undefined}
+                    />
                     <AskAsideShortcutListener />
                 </>
             )}
@@ -354,7 +403,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                                     {hasSubAgents && <WorkerList className="mb-4 w-full" threadId={threadId} />}
                                 </div>
                                 {/* Sticky within the scroll viewport, so it stays in view while the thread scrolls. */}
-                                <ThreadMinimap className="sticky top-4 hidden self-start md:flex" />
+                                <ThreadMinimap className="sticky top-4 hidden self-start md:flex" turnKeys={composerActive} />
                             </div>
                         )}
                         {composerMode === "text" && !showMessageList && (

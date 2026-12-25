@@ -291,6 +291,20 @@ export const markThreadViewedAt = async (db: Database, thread: Doc<"threads">, n
 };
 
 /**
+ * Puts the OWNER's last view just before the thread's latest reply, so the reply counts as unseen again. Leaves `updatedAt` alone and
+ * writes nothing when there is no reply, or when it is unseen already. Returns whether it wrote.
+ */
+export const markThreadUnreadAt = async (db: Database, thread: Doc<"threads">): Promise<boolean> => {
+    if (thread.lastReplyAt === undefined || thread.lastReplyAt > (thread.lastViewedAt ?? 0)) {
+        return false;
+    }
+
+    await db.patch("threads", thread._id, { lastViewedAt: thread.lastReplyAt - 1 });
+
+    return true;
+};
+
+/**
  * Snoozes the thread until `until`, or `undefined` to bring it back, as the owner chose it at `chosenAt`. Leaves `updatedAt` alone.
  * A choice older than the thread's `snoozeChosenAt` (a newer choice, or a wake) is stale: it writes nothing and returns false.
  * An equal stamp applies, so the later of two same-stamp writes wins; one device never sends two (`nextSnoozeChoiceAt` on the web).

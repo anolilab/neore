@@ -14,6 +14,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { safeExternalUrl } from "../lib/format";
 import type { Held } from "../lib/held-state";
 import { useHeldState } from "../lib/held-state";
+import { hasQueuedSaves, queueSave, reviewQueueKey, savesOf } from "../lib/review-saves";
 import { isSessionUnder } from "../lib/session-live";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useDevelopGrant, useDevelopUser } from "../lib/use-develop";
@@ -23,12 +24,6 @@ import { useReviewMessages } from "../lib/use-review-messages";
 type Feedback = { kind: "error"; text: string; unconfirmed?: boolean } | { kind: "success"; url: string | undefined } | { kind: "info"; text: string };
 
 /**
- * The saves of each review draft (account, repository and pull request), one queue for all panels: a panel that is gone (the reviewer
- * opened another pull request and came back) still has saves to run, and they must not run after a save the new panel asked for later.
- */
-const saveQueues = new Map<string, Promise<boolean>>();
-
-/**
  * The summary the last save of each queue stored: a verdict save names no text of its own (the render it was chosen in may hold a summary
  * an earlier save, here or in another panel, has since replaced), so it takes this one, and the render's only when no summary was saved
  * before it. It outlives the queue going idle, but only while the live draft shows the saved text or is still catching up with it (`seen`:
@@ -36,28 +31,6 @@ const saveQueues = new Map<string, Promise<boolean>>();
  * (another device posted, discarded, restored or edited it), makes the next verdict save drop it, and a discard drops it too.
  */
 const savedSummaries = new Map<string, { body: string; seen: Set<string | undefined> }>();
-
-const savesOf = (key: string): Promise<boolean> => saveQueues.get(key) ?? Promise.resolve(true);
-
-const queueSave = (key: string, run: () => Promise<boolean>): Promise<boolean> => {
-    const earlier = savesOf(key);
-    const saved = earlier.then(run);
-    // The queue answers for every save since it was last idle, not only the last one: a verdict save that failed is not made good by a
-    // summary save queued behind it, and a review submitted then would post the verdict that was stored before.
-    const tail = Promise.all([earlier, saved.catch(() => false)]).then(([before, now]) => before && now);
-
-    saveQueues.set(key, tail);
-    // Forgets the key once nothing is waiting behind this save, so the map does not grow with every pull request opened.
-    void tail.finally(() => {
-        if (saveQueues.get(key) !== tail) {
-            return;
-        }
-
-        saveQueues.delete(key);
-    });
-
-    return saved;
-};
 
 /**
  * The review being written: the verdict, a summary and the comments added on the diff. It lives on
@@ -111,7 +84,7 @@ const ReviewPanel = ({
     // authenticates the post, so a submit that waited on saves must not post once the panel, the account or the grant it started under is gone.
     const userId = useDevelopUser();
     const grant = useDevelopGrant(userId);
-    const queueKey = JSON.stringify([userId, address.repository, address.number]);
+    const queueKey = reviewQueueKey(userId, address);
     const mounted = useRef(true);
     // What the panel's last render saw. Once the panel is gone it is stale, so a save that resumes then asks the session instead.
     const underNow = useRef<{ grant: typeof grant; userId: typeof userId }>({ grant, userId });
@@ -474,7 +447,7 @@ const ReviewPanel = ({
                                 // A deletion queued behind a paused save (offline) would run on reconnect and take comments added meanwhile with it,
                                 // and `onlineOnly` does not apply until it is sent. So it is refused, and nothing is deleted, while a save is still
                                 // pending or the browser is offline; the reviewer confirms again once the saves are done.
-                                if (saveQueues.has(queueKey) || !navigator.onLine) {
+                                if (hasQueuedSaves(queueKey) || !navigator.onLine) {
                                     setFeedback({ kind: "error", text: messages.edit("failed") });
 
                                     return;

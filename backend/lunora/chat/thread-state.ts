@@ -6,7 +6,7 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
-import { markThreadViewedAt, patchThread, setThreadSnooze } from "../agent/table-writes";
+import { markThreadUnreadAt, markThreadViewedAt, patchThread, setThreadSnooze } from "../agent/table-writes";
 import { requireOwnedThreadIgnoringLock } from "../agent/thread-read-access";
 import { internalMutation } from "../_generated/server";
 import { policyOrganizationOf, readRunPolicy } from "../auth/lib/run-settings";
@@ -28,6 +28,20 @@ export const markThreadViewed = authMutation
         const updated = await markThreadViewedAt(context.db, thread, context.now);
 
         context.log.event("chat.mark_thread_viewed", { updated });
+
+        return { updated };
+    });
+
+/** Marks the thread's latest reply as not seen, so the thread shows as unread again. A no-op when it has no reply or is unread already. */
+export const markThreadUnread = authMutation
+    .use(rateLimit("chat/markViewed"))
+    .input({ threadId: v.id("threads") })
+    .output(v.object({ updated: v.boolean() }))
+    .mutation(async ({ args: { threadId }, ctx: context }) => {
+        const thread = await requireOwnedThreadIgnoringLock(context, threadId, context.user.userId);
+        const updated = await markThreadUnreadAt(context.db, thread);
+
+        context.log.event("chat.mark_thread_unread", { updated });
 
         return { updated };
     });

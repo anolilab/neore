@@ -22,7 +22,7 @@ import { SUBMIT_POST_BY_MS } from "./draft-logic";
 import { openHost } from "./open-host";
 import { requireComparison } from "./files-read";
 import { HostApiError } from "./origin-fetch";
-import { reviewStandingOf } from "./pr-status";
+import { ownVerdictOf, reviewStandingOf } from "./pr-status";
 import { readFromHost } from "./read-host";
 import { submitDraft } from "./submit-review";
 import { vDiffSide, vFailed, vThreadComment, vWriteFailed } from "./validators";
@@ -110,6 +110,20 @@ export const getReviewStanding = authAction
                 status: v.literal("ok"),
                 /** Approvals the host names no commit for: of this one or of an earlier one. */
                 undatedApprovals: v.number(),
+                /** Who the user is on the host and what their own latest verdict says; `null` when the host did not say who they are. */
+                viewer: v.union(
+                    v.object({
+                        login: v.string(),
+                        verdict: v.union(
+                            v.literal("approved"),
+                            v.literal("changes_requested"),
+                            v.literal("earlier_approval"),
+                            v.literal("none"),
+                            v.literal("unknown"),
+                        ),
+                    }),
+                    v.null(),
+                ),
             }),
             vFailed,
         ),
@@ -121,9 +135,18 @@ export const getReviewStanding = authAction
 
         const token = await readToken();
         const outcome = await readFromHost(driver, token, async (request) => {
-            const reviews = await driver.listReviews(request, args, { commits: true });
+            const [reviews, login] = await Promise.all([
+                driver.listReviews(request, args, { commits: true }),
+                // Only the approve button needs it: without it the counts still stand.
+                driver.readLogin(request).catch(() => ""),
+            ]);
+            const complete = reviews.total <= reviews.items.length;
 
-            return { ...reviewStandingOf(reviews.items, args.headSha), complete: reviews.total <= reviews.items.length };
+            return {
+                ...reviewStandingOf(reviews.items, args.headSha),
+                complete,
+                viewer: login === "" ? null : { login, verdict: ownVerdictOf(reviews.items, login, args.headSha, complete) },
+            };
         });
 
         ctx.log.event("source_control.get_review_standing", { status: outcome.status });
@@ -284,6 +307,79 @@ export const setReviewThreadResolved = authAction
         ctx.log.event("source_control.resolve_thread", { resolved: args.resolved, status: outcome.status });
 
         return outcome;
+    });
+
+/**
+ * Posts an approval of the version the reviewer saw, with no text and no comment, in one host call. It neither reads its verdict from the
+ * review draft nor writes to it, so it can take nothing along that was not meant to go: with a review under way it is refused
+ * (`review_started`), and a comment saved while it is on its way stays in the draft.
+ */
+export const approvePullRequest = authAction
+    .use(rateLimit("sourceControl/write"))
+    // `confirmedBy` as in `submitReview`: a post that waited and resumes under another sign-in is refused.
+    .input({ ...vRef, confirmedBy: v.string().max(MAX_LENGTH.id), expected: vExpectedComparison })
+    .output(
+        v.union(
+            v.object({ reviewUrl: v.union(v.string(), v.null()), status: v.literal("ok") }),
+            v.object({ status: v.literal("review_started") }),
+            vWriteFailed,
+        ),
+    )
+    .action(async ({ args, ctx }) => {
+        const { userId } = ctx.user;
+
+        if (args.confirmedBy !== userId) {
+            ctx.log.event("source_control.approve", { status: "account_changed" });
+
+            return { reason: "You were signed in to another account when you confirmed this approval. Nothing was posted.", status: "rejected" as const };
+        }
+
+        const { driver, readToken } = await openHost(ctx, userId, args.repository);
+
+        requireCapability(driver, "review.verdictApprove");
+
+        if (await ctx.runQuery(internal.source_control.review_internal.hasReviewUnderWay, { number: args.number, repository: args.repository, userId })) {
+            ctx.log.event("source_control.approve", { status: "review_started" });
+
+            return { status: "review_started" as const };
+        }
+
+        const token = await readToken();
+        const startedAt = Date.now();
+        let postSent = false;
+        const written = await writeToHost(driver, token, async (request) => {
+            // A retry after a token renewal starts afresh.
+            postSent = false;
+            // As in `submitReview`: the host's call names only the commit, so a retarget is caught here, right before it.
+            await requireComparison(driver, request, args, args.expected);
+            postSent = true;
+
+            return {
+                review: await driver.submitReview(request, args, {
+                    body: "",
+                    comments: [],
+                    commitId: args.expected.headSha,
+                    startBy: startedAt + SUBMIT_POST_BY_MS,
+                    verdict: "approve",
+                }),
+            };
+        });
+
+        ctx.log.event("source_control.approve", { status: written.status });
+
+        if (written.status === "ok") {
+            // The host has the approval: a draft that stays behind is only an "approve" still chosen in the panel, and fails nothing.
+            await ctx
+                .runMutation(internal.source_control.review_internal.dropBareApproval, { number: args.number, repository: args.repository, userId })
+                .catch((error: unknown) => {
+                    ctx.log.event("source_control.approve_draft_kept", { message: error instanceof Error ? error.message : "unknown" });
+                });
+
+            return { reviewUrl: written.review.url, status: "ok" as const };
+        }
+
+        // A server error from the comparison read comes before anything was sent: a plain host error, not an approval to go and check.
+        return !postSent && written.status === "unconfirmed" ? { status: "host_error" as const } : written;
     });
 
 /**
