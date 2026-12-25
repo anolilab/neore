@@ -113,6 +113,18 @@ describe("share text", () => {
         expect(JSON.stringify(saved)).not.toContain("secret");
     });
 
+    it("saves what a voice note says with the text, so it can be read offline", async () => {
+        const { cache } = makeCache();
+        const scoped = await owned(cache);
+        const files = [{ isImage: false, isVoiceNote: true as const, mediaType: "audio/wav", name: "voice-note.wav", url: "https://api.neore.test/k?sig=x" }];
+
+        await scoped.saveMessages("t1", [message("m1", "t1", 1, { files, text: "", voiceTranscript: "Move the review" })]);
+
+        const [saved] = await scoped.loadMessages("t1");
+
+        expect(saved?.text).toBe("Move the review\n[Attachment]");
+    });
+
     it("keeps the display text and the share text apart through a save and a read", async () => {
         const { cache } = makeCache();
         const scoped = await owned(cache);

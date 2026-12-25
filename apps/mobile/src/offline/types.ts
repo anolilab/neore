@@ -50,6 +50,8 @@ export interface CachedMessage {
     threadId: string;
     /** The message's own version stamp; the creation time when the server gives none. */
     updatedAt?: number;
+    /** What the message's voice note says, on a live row only: a save adds it to the text. */
+    voiceTranscript?: string;
 }
 
 export interface CachedStatus {

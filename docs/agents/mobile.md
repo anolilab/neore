@@ -117,6 +117,18 @@ to `apps/mobile` unless they start with a top-level folder.
   uploaded, was removed, its chat was left or its account signed out; a launch deletes what an earlier run left. A photo is made
   ready first (`photo-plan.ts`, `prepare-photo.ts`): the server takes no HEIC, so one becomes a JPEG, and a heavy JPEG or PNG is made smaller.
 
+## VOICE NOTES
+
+- **Voice notes** (`src/chat/files/voice-player.ts`, `voice-note.tsx`) — played, not recorded, on the phone: the app always sends to one model, and that one hears no
+  recordings. The phone has ONE player, outside the chat's list, so a note plays on when its message is scrolled away; another note, a dictation, leaving the chat, a refused
+  chat, a sign-out and the background end it (a paused player too: the phone can start one again by itself, aloud if headphones were pulled out). A press fetches the recording into a folder of our own (`chatRecordings`: at most 8, gone with the pictures), and Play after a failure fetches it again.
+  Each play sets the audio mode first: iOS mutes a player while the ringer is off unless `playsInSilentMode` is said, and a dictation changes the mode. A dictation frees
+  the player before it opens the microphone (`quiet` in `createDictationRouter`), waits 150 ms if there was one (iOS switches the session off 100 ms after it falls silent), and
+  Play stays off until the phase is `idle` or `failed` again, not until the release: a tap records on hands-free, and the phone's recognizer listens on for a moment. A note that does not start within 5 s counts as failed: while a call
+  holds the phone's sound, a native `play()` does nothing and says nothing. What the note says is a marked text part
+  (`isVoiceTranscript` in chat-ui): `voiceTranscriptOf` shows it below the player and `displayTextOf` leaves it out, while a saved row holds it in its text.
+  None of this has run on a phone yet: check the ringer switch, a dictation right after a note, headphones pulled out, the volume after an on-device dictation, VoiceOver and TalkBack.
+
 ## VOICE INPUT
 
 - **Voice input paths** (`src/voice/`) — the cloud by default; "Transcribe on this device" (secure store, read on every

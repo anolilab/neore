@@ -47,6 +47,7 @@ import { appendTexts, createChunkBatcher } from "@/chat/chunk-batcher";
 import type { ChatFile } from "@/chat/files/chat-files";
 import { filesOf, isFilePart } from "@/chat/files/chat-files";
 import { forgetChatFiles, openThreadFile } from "@/chat/files/file-tools";
+import { voicePlayer } from "@/chat/files/phone-voice-player";
 import { HostPermissionList } from "@/chat/host-permissions/host-permissions-list";
 import { hostPermissionText } from "@/chat/host-permissions/text";
 import { HostQuestionList } from "@/chat/host-questions/host-questions-list";
@@ -59,7 +60,7 @@ import type { HostSessionState } from "@/chat/host-run/use-host-session";
 import { useHostSession } from "@/chat/host-run/use-host-session";
 import { forgetLastThread, rememberLastThread } from "@/chat/last-thread-store";
 import { HISTORY_PAGE_SIZE, readNewestRows } from "@/chat/message-pages";
-import { displayTextOf, shareTextOf } from "@/chat/message-parts";
+import { displayTextOf, shareTextOf, voiceTranscriptOf } from "@/chat/message-parts";
 import { MessageRowView } from "@/chat/message-row";
 import type { ReturnedPrompt } from "@/chat/returned-prompts";
 import { messageTextOf, returnedPrompts, UNSAVED_CHAT_PREFIX, useIsChatRefused, useResendingPrompts, useReturnedPrompts } from "@/chat/returned-prompts";
@@ -182,7 +183,8 @@ const toRow = (
     threadId: string,
     syncedAt: number,
 ): Row => {
-    const files = filesOf(message.parts, loadConfig().lunoraUrl);
+    const files = filesOf(message.parts, loadConfig().lunoraUrl, message.role);
+    const voiceTranscript = voiceTranscriptOf(message.parts);
 
     return {
         createdAt: message._creationTime,
@@ -197,6 +199,7 @@ const toRow = (
         text: withFailure(displayTextOf(message.parts, isFilePart), message),
         threadId,
         updatedAt: message._creationTime,
+        ...voiceTranscript !== undefined && { voiceTranscript },
     };
 };
 /* eslint-enable no-underscore-dangle */
@@ -765,6 +768,7 @@ const Chat = () => {
 
             return () => {
                 isFocusedRef.current = false;
+                voicePlayer.close();
             };
         }, []),
     );
