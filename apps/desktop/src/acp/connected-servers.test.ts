@@ -162,6 +162,13 @@ describe("who may speak to it", () => {
 
         const second = await opening;
         const list = { id: 1, jsonrpc: "2.0", method: "tools/list" };
+        const answered = answers;
+
+        // A failure is not kept.
+        answers = () => { return { body: { error: "server_failed" }, status: 502 }; };
+        await expect(post(second.url, second.headers, list)).resolves.toMatchObject({ body: { error: {} } });
+        answers = answered;
+        asked = [];
 
         expect(new URL(second.url).port).toBe(new URL(first.url).port);
         await post(second.url, second.headers, list);

@@ -438,7 +438,14 @@ export class ConnectedServers {
 
                 session.tools.set(server, { asked: now, list });
 
-                return await list;
+                try {
+                    return await list;
+                } catch (error) {
+                    // Only an answer is kept: a server that was away is asked again.
+                    session.tools.delete(server);
+
+                    throw error;
+                }
             }
             default: {
                 throw new RpcFailure(METHOD_NOT_FOUND, "method not found");
