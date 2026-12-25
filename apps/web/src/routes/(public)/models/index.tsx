@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import ModelsPage from "@/features/marketing/components/models-page";
 import env from "@/lib/env";
+import { localizedPage } from "@/lib/localized-page";
 import { jsonLd, seo } from "@/lib/seo";
 
 const TRAILING_SLASH_RE = /\/$/;
@@ -14,12 +15,12 @@ export const Route = createFileRoute("/(public)/models/")({
         const { ALL_MODELS, IMAGE_MODELS, TEXT_MODELS, VIDEO_MODELS } = await import("@/features/marketing/data/models-data");
         const { localizeModelDescription } = await import("@/lib/model-descriptions");
         const { i18n } = match.context;
+        const page = localizedPage("/models", i18n.locale);
         const translate = (descriptor: MessageDescriptor) => i18n._(descriptor);
         const modelCount = ALL_MODELS.length;
         const textCount = TEXT_MODELS.length;
         const imageCount = IMAGE_MODELS.length;
         const videoCount = VIDEO_MODELS.length;
-        const url = `${env.VITE_SITE_URL.replace(TRAILING_SLASH_RE, "")}/models`;
 
         const textModelNames = TEXT_MODELS.map((m) => m.name)
             .slice(0, 15)
@@ -27,7 +28,7 @@ export const Route = createFileRoute("/(public)/models/")({
             .slice(0, 80);
 
         return {
-            links: [{ href: url, rel: "canonical" }],
+            links: page.links,
             meta: seo({
                 description: i18n._(
                     msg`Explore all ${modelCount}+ AI models on Neore — ${textModelNames}, image generation, video generation, and more. One subscription, every model.`,
@@ -38,8 +39,8 @@ export const Route = createFileRoute("/(public)/models/")({
                     .join(", ")}, ${IMAGE_MODELS.map((m) => m.name)
                     .slice(0, 8)
                     .join(", ")}, AI art models 2025`,
-                title: i18n._(msg`AI Models — ${textCount} Text, ${imageCount} Image & ${videoCount} Video Generation Models | Neore`),
-                url: "/models",
+                title: i18n._(msg`AI Models — ${textCount} Text, ${imageCount} Image & ${videoCount} Video Generation Models`),
+                url: page.url,
             }),
             scripts: [
                 jsonLd({
@@ -52,12 +53,12 @@ export const Route = createFileRoute("/(public)/models/")({
                             description: localizeModelDescription(model.desc, translate),
                             name: model.name,
                             position: index + 1,
-                            url: `${env.VITE_SITE_URL.replace(TRAILING_SLASH_RE, "")}/models/${model.slug}`,
+                            url: `${page.url}/${model.slug}`,
                         };
                     }),
                     name: i18n._(msg`AI Text, Image & Video Generation Models`),
                     numberOfItems: ALL_MODELS.length,
-                    url,
+                    url: page.url,
                 }),
                 jsonLd({
                     "@context": "https://schema.org",

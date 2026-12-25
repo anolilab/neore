@@ -20,10 +20,12 @@ const OUTSIDER = "user-outsider";
 const ORG = "org-1";
 const OTHER_ORG = "org-2";
 
-const { restricted, sessionFrom, sessions, staleRead } = vi.hoisted(() => {
+const { lockGoneAtDelete, restricted, sessionFrom, sessions, staleRead } = vi.hoisted(() => {
     const sessionByUser = new Map<string, { id: string; role: string } | null>();
 
     return {
+        // Set by a test: the next creation lock this mutation deletes was already deleted by another writer's takeover.
+        lockGoneAtDelete: { on: false },
         // Whether the session is one that is not the person's own (impersonated, a grant).
         restricted: { current: false },
         sessionFrom: async (context: { auth: { userId?: string | null } }) => {
@@ -63,7 +65,26 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
         rateLimitGuard: async (context: any) => {
             const { absent, current: stale } = staleRead;
 
-            if ((!stale && !absent) || context.rateLimitKey !== "organization/policy") {
+            const isPolicyWrite = context.rateLimitKey !== "organization/policy";
+
+            if (lockGoneAtDelete.on && !isPolicyWrite) {
+                lockGoneAtDelete.on = false;
+
+                const realDelete = context.db.delete.bind(context.db);
+
+                // The row goes between this writer's read and its delete, and the delete of a missing row throws on the live database.
+                context.db.delete = async (table: string, id: string) => {
+                    if (table === "organizationPolicyCreations") {
+                        await realDelete(table, id);
+
+                        throw new Error("Document not found");
+                    }
+
+                    return await realDelete(table, id);
+                };
+            }
+
+            if ((!stale && !absent) || isPolicyWrite) {
                 return;
             }
 
@@ -99,6 +120,13 @@ const read = async (userId: string) => await as(userId).query(getOrganizationPol
 const eraseOf = async (organizationId: string): Promise<unknown> =>
     await harness.run(async (context: any) => await context.runMutation(deleteOrganizationPolicy, { organizationId }));
 
+const locksOf = async (organizationId: string): Promise<{ _id: string; createdAt: number }[]> =>
+    await seed(async (db) => {
+        const { page } = await db.organizationPolicyCreations.findMany({ where: { organizationId } });
+
+        return page;
+    });
+
 const forbidden = { code: "FORBIDDEN" };
 
 const POLICY = { models: { allowed: ["model-a"] }, permissionCap: "ask", schemaVersion: 1, settings: { memoryEnabled: { locked: true, value: false } } };
@@ -108,6 +136,7 @@ beforeEach(() => {
     sessions.clear();
     staleRead.current = undefined;
     staleRead.absent = false;
+    lockGoneAtDelete.on = false;
     restricted.current = false;
     sessions.set(OWNER, { id: ORG, role: "owner" });
     sessions.set(ADMIN, { id: ORG, role: "admin" });
@@ -508,13 +537,6 @@ describe("two first saves from different shards", () => {
         expect(staleRead.absent).toBe(false);
     });
 
-    const locksOf = async (organizationId: string): Promise<{ _id: string; createdAt: number }[]> =>
-        await seed(async (db) => {
-            const { page } = await db.organizationPolicyCreations.findMany({ where: { organizationId } });
-
-            return page;
-        });
-
     it("keeps the one admission to create: a second lock for the organization is refused by the database", async () => {
         await write(OWNER, POLICY);
 
@@ -544,6 +566,16 @@ describe("two first saves from different shards", () => {
         await expect(write(OWNER, POLICY)).resolves.toEqual({ revision: 1 });
         expect(await rowsOf(ORG)).toHaveLength(1);
         expect(await locksOf(ORG)).toHaveLength(1);
+    });
+
+    it("answers CONFLICT, not an internal error, when the stale admission it takes over was already deleted by another takeover", async () => {
+        await seed(async (db) => {
+            await db.insert("organizationPolicyCreations", { createdAt: Date.now() - 10 * 60_000, organizationId: ORG });
+        });
+        lockGoneAtDelete.on = true;
+
+        await expect(write(OWNER, POLICY)).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await rowsOf(ORG)).toHaveLength(0);
     });
 
     it("removes the admission with the policy when the organization is erased", async () => {
@@ -816,6 +848,30 @@ describe("the reconciliation sweep for policies of deleted organizations", () =>
         expect(await rowsOf(existing)).toHaveLength(1);
         expect(await rowsOf("deleted-org")).toHaveLength(0);
         expect(await policyDeleteAudits()).toHaveLength(1);
+    });
+
+    it("removes the creation lock of a deleted organization that has no policy row, and keeps one whose organization exists", async () => {
+        const existing = await insertOrganization("kept-org");
+
+        await seed(async (db) => {
+            const old = Date.now() - 10 * 60_000;
+
+            await db.insert("organizationPolicyCreations", { createdAt: old, organizationId: existing });
+            await db.insert("organizationPolicyCreations", { createdAt: old, organizationId: "deleted-org" });
+            // A fresh lock of an organization this read cannot see is a first save in flight: it stays.
+            await db.insert("organizationPolicyCreations", { createdAt: Date.now(), organizationId: "in-flight-org" });
+        });
+
+        await sweep();
+
+        // The policy pass hands over to the lock pass.
+        expect(harness.scheduler.list().map((job: { args: unknown }) => job.args)).toContainEqual({ locks: true });
+        // The lock pass is its own scheduled step after the policy pass.
+        await harness.run(async (context: any) => await context.runMutation(sweepOrphanedOrganizationPolicies, { locks: true }));
+
+        expect(await locksOf(existing)).toHaveLength(1);
+        expect(await locksOf("deleted-org")).toHaveLength(0);
+        expect(await locksOf("in-flight-org")).toHaveLength(1);
     });
 
     it("deletes nothing and writes no audit row on a second run", async () => {
