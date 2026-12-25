@@ -62,7 +62,7 @@ export interface ExtractedDocument {
     extractedChars?: number;
     extractedText?: string;
     extractedTextKey?: string;
-    /** The id `readDocument` takes, named in the marker of a cut text so the model can read the rest. Without it the marker has no hint. */
+    /** The id `readDocument` takes, named in the marker of a cut text so the model can read the rest when the run offers the tool. */
     fileId?: string;
     filename?: string;
 }
@@ -71,13 +71,17 @@ export interface ExtractedDocument {
 export const READ_DOCUMENT_TOOL = "readDocument";
 
 /**
- * Shown to the model where a document's text was cut; English, like the document label (`documentTextPart`). With a `fileId` it
- * says how to get the rest.
+ * Told to the model in the system prompt of a run that offers `readDocument` (`chat/execute.ts`), and only then: the marker below is
+ * saved with the message, before any tool exists, so it names the file id but never promises a tool a run may not have (a group turn,
+ * a model without tools, a bot or skill that excludes it, a locked chat).
  */
+export const READ_DOCUMENT_NOTE = `Attached document text can end with a line "[Only the first N of M characters of <file> are shown (file id "<id>").]". Read the rest with the ${READ_DOCUMENT_TOOL} tool: pass that file id and a character range starting at N. Reading on from where the last answer ended is the cheap way to page.`;
+
+/** Shown to the model where a document's text was cut; English, like the document label (`documentTextPart`). With a `fileId` it names the file. */
 export const cutMarker = (filename: string | undefined, shown: number, total: number, fileId?: string): string =>
-    `[Only the first ${String(shown)} of ${String(total)} characters of ${filename?.replaceAll(/\s+/gu, " ").trim() || "this document"} are shown.${
-        fileId ? ` Call ${READ_DOCUMENT_TOOL} with fileId "${fileId}" and a character range to read more.` : ""
-    }]`;
+    `[Only the first ${String(shown)} of ${String(total)} characters of ${filename?.replaceAll(/\s+/gu, " ").trim() || "this document"} are shown${
+        fileId ? ` (file id "${fileId}")` : ""
+    }.]`;
 
 const withCut = (text: string, maxBytes: number, document: ExtractedDocument, total: number): { bytes: number; text: string } => {
     const bytes = new TextEncoder().encode(text);
@@ -148,7 +152,18 @@ export const readDocumentTexts = async (
 /** The most of one `readDocument` call, in characters. */
 export const READ_DOCUMENT_MAX_CHARS = 50_000;
 
+/** The most one run reads through `readDocument`, in characters: what the model can use, and what a loop of calls may cost. */
+export const READ_DOCUMENT_RUN_CAP_CHARS = 400_000;
+
+/** Where a range ended in the stored bytes, so the next call reads on from there instead of from the start. */
+export interface DocumentCursor {
+    bytes: number;
+    chars: number;
+}
+
 export interface DocumentRange {
+    /** The position after `to` in the object, when it is known. */
+    cursor?: DocumentCursor;
     from: number;
     /** Whether text follows `to`. */
     more: boolean;
@@ -161,83 +176,150 @@ export interface DocumentRange {
 const LEADING_LOW_SURROGATE = /^[\uDC00-\uDFFF]/u;
 const TRAILING_HIGH_SURROGATE = /[\uD800-\uDBFF]$/u;
 
-/** A range cut inside a surrogate pair would start or end with half a character: drop the half. */
-const dropSplitPair = (text: string): string => {
-    let out = text;
+type Download = (key: string, options?: { range?: { length: number; offset: number } }) => Promise<{ body: ReadableStream | null; size?: number } | null>;
 
-    if (LEADING_LOW_SURROGATE.test(out)) {
-        out = out.slice(1);
+/**
+ * `take` units of the stored text, after skipping `skip` of them, from the bytes at `offset`. Streamed and dropped once taken, so only
+ * the window is kept. `bytesBefore` is the size of the skipped part. `undefined` when `offset` is inside a character.
+ */
+const streamWindow = async (
+    download: Download,
+    key: string,
+    window: { length: number; offset: number; skip: number; take: number },
+): Promise<{ bytesBefore: number; text: string } | undefined> => {
+    const object = await download(key, { range: { length: window.length, offset: window.offset } });
+
+    if (!object?.body) {
+        throw new LunoraError("NOT_FOUND", `Stored object not found: ${key}`);
     }
 
-    if (TRAILING_HIGH_SURROGATE.test(out)) {
-        out = out.slice(0, -1);
+    const reader = object.body.getReader();
+    const decoder = new TextDecoder();
+    const utf8 = new TextEncoder();
+    const stop = window.skip + window.take;
+    let position = 0;
+    let bytesBefore = 0;
+    let text = "";
+    let first = window.offset > 0;
+
+    for (;;) {
+        const { done, value } = await reader.read();
+
+        if (first && value && value.byteLength > 0) {
+            first = false;
+
+            // A continuation byte first: the offset is in the middle of a character.
+            if ((value[0]! & 0xc0) === 0x80) {
+                await reader.cancel().catch(() => undefined);
+
+                return undefined;
+            }
+        }
+
+        const chunk = done ? decoder.decode() : decoder.decode(value, { stream: true });
+
+        if (chunk.length > 0) {
+            if (position < window.skip) {
+                bytesBefore += utf8.encode(chunk.slice(0, window.skip - position)).byteLength;
+            }
+
+            if (position + chunk.length > window.skip && position < stop) {
+                text += chunk.slice(Math.max(0, window.skip - position), stop - position);
+            }
+
+            position += chunk.length;
+        }
+
+        if (done || position >= stop) {
+            break;
+        }
     }
 
-    return out;
+    await reader.cancel().catch(() => undefined);
+
+    return { bytesBefore, text };
 };
 
 /**
  * Characters `from` to `to` of a document's text, in the units `extractedChars` counts (UTF-16), exact for any script. One call returns
- * at most {@link READ_DOCUMENT_MAX_CHARS}. A text in R2 is read as a stream of its first `to` x 3 bytes (a UTF-16 unit is at most three
- * UTF-8 bytes; R2 clamps the range to the object) and the stream is dropped once `to` is reached, so a 20 MB text is never held
- * whole: only the requested window is kept. A character offset has no fixed byte offset in UTF-8, so the cost is a read up to `to`.
- * An object that cannot be read falls back to the row's preview, which holds the first part of the text.
+ * at most {@link READ_DOCUMENT_MAX_CHARS}, and never fewer than the two units that keep a surrogate pair whole.
+ *
+ * A text in R2 is streamed from a ranged read and dropped once the range is reached, so a 20 MB text is never held whole. A character
+ * offset has no fixed byte offset, so without a `cursor` the read starts at byte 0 and costs a read up to `to`; with the cursor an earlier
+ * call returned (kept by the tool, never shown to the model) for this very offset (`chars` equal to `from`), it is a ranged read from that byte, so paging through a document costs
+ * the document once. A cursor in the middle of a character, or one that does not fit, is ignored. An object that cannot be read falls
+ * back to the row's preview, which holds the first part of the text.
  */
-export const readDocumentRange = async (ctx: { storage?: unknown }, document: ExtractedDocument, from: number, to: number): Promise<DocumentRange> => {
+export const readDocumentRange = async (
+    ctx: { storage?: unknown },
+    document: ExtractedDocument,
+    from: number,
+    to: number,
+    cursor?: DocumentCursor,
+): Promise<DocumentRange> => {
     const total = document.extractedChars ?? document.extractedText?.length ?? 0;
     const start = Math.min(Math.max(0, Math.floor(from)), total);
-    const end = Math.min(Math.floor(to), total, start + READ_DOCUMENT_MAX_CHARS);
 
-    if (end <= start) {
-        return { from: start, more: start < total, text: "", to: start, total };
+    if (start >= total) {
+        return { from: start, more: false, text: "", to: start, total };
     }
 
-    const storage = ctx.storage as
-        | { download?: (key: string, options?: { range?: { length: number; offset: number } }) => Promise<{ body: ReadableStream | null } | null> }
-        | undefined;
-    const result = (text: string): DocumentRange => {
-        const clean = dropSplitPair(text);
+    // At least two units, so one of them inside a surrogate pair still leaves a character.
+    const end = Math.min(Math.max(Math.floor(to), start + 2), total, start + READ_DOCUMENT_MAX_CHARS);
+    const want = end - start;
+    const finish = (taken: string, source: { bytesBefore: number; offset: number } | undefined): DocumentRange => {
+        // One unit more was read: it completes a pair cut at `end`, and is dropped otherwise.
+        // A code point above the BMP read at `want - 1` is a whole pair spanning `end`.
+        let text = taken.length > want && (taken.codePointAt(want - 1) ?? 0) > 0xff_ff ? taken.slice(0, want + 1) : taken.slice(0, want);
+        const lead = LEADING_LOW_SURROGATE.test(text) ? 1 : 0;
 
-        return { from: start, more: start + clean.length < total, text: clean, to: start + clean.length, total };
+        text = text.slice(lead);
+
+        if (TRAILING_HIGH_SURROGATE.test(text)) {
+            text = text.slice(0, -1);
+        }
+
+        const next = start + lead + text.length;
+
+        return {
+            // The byte position is known only from a read that began on a character and skipped none of a pair.
+            ...(source &&
+                lead === 0 &&
+                next < total && { cursor: { bytes: source.offset + source.bytesBefore + new TextEncoder().encode(text).byteLength, chars: next } }),
+            from: start + lead,
+            more: next < total,
+            text,
+            to: next,
+            total,
+        };
     };
+    const download = (ctx.storage as { download?: Download } | undefined)?.download?.bind(ctx.storage);
 
-    if (document.extractedTextKey && storage?.download) {
+    if (document.extractedTextKey && download) {
+        const key = document.extractedTextKey;
+        const fromStart = async () => {
+            const read = await streamWindow(download, key, { length: (end + 1) * 3, offset: 0, skip: start, take: want + 1 });
+
+            return read && { ...read, offset: 0 };
+        };
+
         try {
-            const object = await storage.download(document.extractedTextKey, { range: { length: end * 3, offset: 0 } });
+            // A bad cursor is not an error: the range is read from the start.
+            const fromCursor =
+                cursor?.chars === start
+                    ? await streamWindow(download, key, { length: (want + 1) * 3, offset: cursor.bytes, skip: 0, take: want + 1 }).then(
+                          (read) => read && { ...read, offset: cursor.bytes },
+                      )
+                    : undefined;
+            const read = fromCursor ?? (await fromStart());
 
-            if (!object?.body) {
-                throw new LunoraError("NOT_FOUND", `Stored object not found: ${document.extractedTextKey}`);
+            if (read) {
+                return finish(read.text, read);
             }
-
-            const reader = object.body.getReader();
-            const decoder = new TextDecoder();
-            let position = 0;
-            let taken = "";
-
-            for (;;) {
-                const { done, value } = await reader.read();
-                const chunk = done ? decoder.decode() : decoder.decode(value, { stream: true });
-
-                if (chunk.length > 0) {
-                    if (position + chunk.length > start && position < end) {
-                        taken += chunk.slice(Math.max(0, start - position), end - position);
-                    }
-
-                    position += chunk.length;
-                }
-
-                if (done || position >= end) {
-                    break;
-                }
-            }
-
-            await reader.cancel().catch(() => undefined);
-
-            return result(taken);
         } catch (error) {
-            console.error(`Failed to read extracted text ${document.extractedTextKey}; using the preview:`, error);
+            console.error(`Failed to read extracted text ${key}; using the preview:`, error);
         }
     }
 
-    return result((document.extractedText ?? "").slice(start, end));
+    return finish((document.extractedText ?? "").slice(start, end + 1), undefined);
 };

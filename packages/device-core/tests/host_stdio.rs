@@ -376,6 +376,78 @@ fn the_host_sees_only_the_clean_environment() {
     }
 }
 
+/// A real kill in the middle of the write: the system ends a process that writes past its file size limit.
+#[cfg(unix)]
+#[test]
+fn a_host_that_dies_in_the_middle_of_a_write_leaves_the_old_text() {
+    let (_dir, root) = folder_of("dies-writing", &["a.txt"]);
+    let mut command = Command::new("/bin/sh");
+
+    // Its errors go nowhere: they may be a log file here, which has the limit too.
+    command
+        .env_clear()
+        .envs(clean_environment())
+        .args(["-c", "ulimit -f 4 && exec \"$0\" --stdio 2>/dev/null"])
+        .arg(host::host_binary());
+
+    let mut host = Host::start_from(command);
+
+    host.next();
+    host.run(
+        1,
+        params(
+            &root,
+            "fs_write",
+            &json!({ "path": "a.txt", "content": "x".repeat(100_000), "overwrite": true }),
+        ),
+    );
+
+    // Ended by the signal, not by an exit of its own.
+    assert_eq!(host.exit_code(), None);
+    assert_eq!(
+        std::fs::read_to_string(root.join("a.txt")).unwrap(),
+        "a.txt"
+    );
+}
+
+#[test]
+fn a_write_from_an_older_reading_of_the_chat_is_refused_on_the_server() {
+    let (_dir, root) = folder_of("older-reading", &["a.txt"]);
+    let mut host = Host::start();
+    let mut call = |id: u64, chat: Option<&str>, tool: &str, input: Value| {
+        let mut params = params(&root, tool, &input);
+
+        if let Some(chat) = chat {
+            params["chat"] = chat.into();
+        }
+
+        host.run(id, params);
+        loop {
+            let frame = host.next();
+
+            if frame["kind"] == "response" {
+                return frame["result"].clone();
+            }
+        }
+    };
+    let write = || json!({ "path": "a.txt", "content": "mine", "overwrite": true });
+
+    call(1, Some("c1"), "fs_read", json!({ "path": "a.txt" }));
+    std::fs::write(root.join("a.txt"), "saved by the person").unwrap();
+
+    let refused = call(2, Some("c1"), "fs_write", write());
+
+    assert_eq!(refused["status"], "failed", "{refused}");
+    assert_eq!(refused["error"], device_core::fs::CHANGED);
+    assert_eq!(
+        std::fs::read_to_string(root.join("a.txt")).unwrap(),
+        "saved by the person"
+    );
+
+    // A desktop that names no chat is served as before.
+    assert_eq!(call(3, None, "fs_write", write())["status"], "completed");
+}
+
 /// A folder of `names`, each holding its own name, to list and archive.
 fn folder_of(label: &str, names: &[&str]) -> (TestDir, PathBuf) {
     let dir = TestDir::new(&format!("host-files-{label}"));

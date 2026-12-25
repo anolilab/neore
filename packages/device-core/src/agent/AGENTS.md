@@ -66,6 +66,7 @@ Paths: a bare name is in `src/agent/`; `toolkit/…` is `src/agent/toolkit/`; `s
 - **`s3a` numbers**: the model catalog only fills what the provider's list and the starter left out, and the numbers live in `ContextPolicy`.
 - **`s6`** adds no tool ("The loop guard arm"): the loop guard (`loop_guard.rs`, `Config::loop_guard`, `End::Loop`).
 - **`s7`** adds no tool ("The closing check arm"): one paragraph in the system prompt (`session.rs#CLOSING_CHECK`, `Config::closing_check`); with it off the prompt is byte for byte as before.
+- **`s10`** adds no tool ("The instruction refresh arm"): at the start of a turn the `AGENTS.md`/`CLAUDE.md` chain is `stat`ed again (`context.rs#instruction_stamp`, `acp/refresh.rs`); on a change the context is rebuilt by the same reader as at open and the prompt gets one line naming the files; no change, no bytes.
 
 - **The agent's own folder** (`agent_sessions::agent_data_dir`: `~/.neore/agent`, `%LOCALAPPDATA%\Neore\agent` on Windows; resolved once into `launch_policy::Dirs::data_dir`): a `--root` that holds it or lies inside it is refused on every platform.
 ## WINDOWS (CI runs it on `windows-latest` and `windows-11-arm`; measured by hand on x64 Windows 10 and 11: `docs/agents/windows-confinement-measurements.md`; reasoning: "The agent on Windows")
