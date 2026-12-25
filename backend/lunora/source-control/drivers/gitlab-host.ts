@@ -39,6 +39,8 @@ export const userSchema = z.object({ id: z.int(), username: z.string() });
 export const pageInfoSchema = z.object({ endCursor: z.string().nullable(), hasNextPage: z.boolean() });
 
 const mergeRequestSchema = z.object({
+    // Whether members who can merge may push to the branch of a fork.
+    allow_collaboration: z.boolean().nullable().optional(),
     author: userSchema.nullable(),
     created_at: z.string(),
     description: z.string().nullable(),
@@ -47,16 +49,20 @@ const mergeRequestSchema = z.object({
     diff_refs: z.object({ head_sha: z.string().nullable(), start_sha: z.string().nullable() }).nullable().optional(),
     diverged_commits_count: z.number().optional(),
     draft: z.boolean().optional(),
+    // The branch goes with the merge, as set on the merge request.
+    force_remove_source_branch: z.boolean().nullable().optional(),
     // Null when there is none, left out when the user may not see the project's pipelines.
     head_pipeline: z.object({ id: z.int(), project_id: z.int(), status: z.string(), web_url: z.string().nullable().optional() }).nullable().optional(),
     id: z.int(),
     iid: z.int(),
+    labels: z.array(z.string()).optional(),
     merge_commit_sha: z.string().nullable().optional(),
     // Auto-merge, under its first name.
     merge_when_pipeline_succeeds: z.boolean().optional(),
     merged_at: z.string().nullable().optional(),
     // The project's path as it is now: a renamed project still answers under its old one, but GraphQL does not look there.
     references: z.object({ full: z.string() }).optional(),
+    reviewers: z.array(userSchema).nullable().optional(),
     sha: z.string().nullable(),
     source_branch: z.string(),
     // Null once a fork is deleted.

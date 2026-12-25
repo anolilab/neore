@@ -1,17 +1,19 @@
 /**
- * Develop mode, pull request actions: edit the title and description, request reviewers,
- * and open a revert of a merged pull request. Every procedure is an ACTION and every one is
+ * Develop mode, pull request actions: edit the title and description, change labels and reviewers, let maintainers push to a fork's
+ * branch, and open a revert of a merged pull request. Every procedure is an ACTION and every one is
  * something the user confirmed in the UI. A procedure refuses when the driver does not
  * declare the capability, before any token is read. A host refusal comes back as `rejected`
  * with the host's own reason; a write whose answer never arrived is `unconfirmed`.
  */
 import { LunoraError, v } from "lunorash/server";
 
+import { internal } from "../_generated/internal";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { requireCapability } from "./capability-gate";
 import { openHost } from "./open-host";
 import { requireComparison, requireSameComparison } from "./files-read";
+import { problemWith, sendLabelsAndReviewers } from "./labels-reviewers";
 import { HostApiError } from "./origin-fetch";
 import { DESCRIPTION_CHANGED_REASON, PULL_REQUEST_BODY_MAX_CHARS, PULL_REQUEST_TITLE_MAX_CHARS } from "./types";
 import { vWriteFailed } from "./validators";
@@ -200,7 +202,71 @@ export const requestReviewers = authAction
         return outcome;
     });
 
-/** Opens a pull request that reverts a merged one. The new pull request is a separate change the person reviews and merges. */
+const vNames = v.array(v.string().max(MAX_LENGTH.short)).max(100);
+
+/**
+ * Changes labels and reviewers together. The answer holds what the host has afterwards, and which of the names it did not take:
+ * a host may pass over one without saying so.
+ */
+export const changeLabelsAndReviewers = authAction
+    .use(rateLimit("sourceControl/write"))
+    .input({ ...vRef, addLabels: vNames, addReviewers: vNames, removeLabels: vNames, removeReviewers: vNames })
+    .output(
+        v.union(
+            v.object({
+                labels: v.array(v.string()),
+                notApplied: v.array(v.string()),
+                refusal: v.optional(v.string()),
+                reviewers: v.array(v.string()),
+                status: v.literal("ok"),
+            }),
+            vWriteFailed,
+        ),
+    )
+    .action(async ({ args, ctx }) => {
+        const { number, repository, ...change } = args;
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, repository);
+        const problem = problemWith(driver, change);
+
+        if (problem !== null) {
+            throw new LunoraError("BAD_REQUEST", problem);
+        }
+
+        const outcome = await sendLabelsAndReviewers(driver, await readToken(), { number, repository }, change);
+
+        ctx.log.event("source_control.change_labels_and_reviewers", {
+            notApplied: outcome.status === "ok" ? outcome.notApplied.length : 0,
+            status: outcome.status,
+        });
+
+        return outcome;
+    });
+
+/** Lets the repository's maintainers push to the branch of a pull request from another repository, or stops it. */
+export const setMaintainerEdits = authAction
+    .use(rateLimit("sourceControl/write"))
+    .input({ ...vRef, allowed: v.boolean() })
+    .output(v.union(vOk, vWriteFailed))
+    .action(async ({ args, ctx }) => {
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
+
+        requireCapability(driver, "pullRequest.maintainerEdits");
+
+        const outcome = await writeToHost(driver, await readToken(), async (request) => {
+            await driver.setMaintainerEdits?.(request, args, args.allowed);
+
+            return {};
+        });
+
+        ctx.log.event("source_control.set_maintainer_edits", { allowed: args.allowed, status: outcome.status });
+
+        return outcome;
+    });
+
+/**
+ * Opens a pull request that reverts a merged one. The new pull request is a separate change the person reviews and merges. It is linked
+ * to the caller's chats that work on the one it takes back.
+ */
 export const revertPullRequest = authAction
     .use(rateLimit("sourceControl/write"))
     .input({ ...vRef, body: v.optional(vBody), title: v.optional(vTitle) })
@@ -221,6 +287,19 @@ export const revertPullRequest = authAction
         const outcome = await writeToHost(driver, token, async (request) => await driver.revertPullRequest(request, args, { body: args.body, title }));
 
         ctx.log.event("source_control.revert_pull_request", { status: outcome.status });
+
+        if (outcome.status === "ok") {
+            // The host has made the revert: a link that fails does not make that a failure.
+            await ctx
+                .runMutation(internal.source_control.pr_thread_attach.linkRevert, {
+                    revert: { number: outcome.number, repository: outcome.repository },
+                    reverted: { number: args.number, repository: args.repository },
+                    userId: ctx.user.userId,
+                })
+                .catch((error: unknown) => {
+                    console.error("[source-control] could not link a revert to its chats", error);
+                });
+        }
 
         return outcome;
     });

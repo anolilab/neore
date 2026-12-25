@@ -22,6 +22,7 @@ vi.mock("../tools", () => {
         "coinOhlc",
         "companySearch",
         "createAgent",
+        "changeLabelsAndReviewers",
         "createDesign",
         "createDocument",
         "createPresentation",

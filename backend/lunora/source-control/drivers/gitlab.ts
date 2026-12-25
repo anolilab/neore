@@ -79,13 +79,16 @@ export const GITLAB_CAPABILITIES: HostCapabilityReport = {
                 supported: true,
             },
         },
+        labels: { edit: NATIVE },
         merge: {
             auto: { degradation: "divergent", note: "Offered only while GitLab has something to wait for.", supported: true },
+            deleteSourceBranch: NATIVE,
             now: {
                 degradation: "divergent",
                 note: "The project decides between a merge commit and a fast-forward; only squashing can be chosen.",
                 supported: true,
             },
+            squashMessage: NATIVE,
             stack: NOT_OFFERED,
         },
         pullRequest: {
@@ -98,6 +101,7 @@ export const GITLAB_CAPABILITIES: HostCapabilityReport = {
             edit: NATIVE,
             files: NATIVE,
             guide: NATIVE,
+            maintainerEdits: NATIVE,
             revert: {
                 degradation: "divergent",
                 note: "Makes a branch in the project first. Several commits merged by fast-forward cannot be reverted in one step.",
@@ -126,6 +130,7 @@ export const GITLAB_CAPABILITIES: HostCapabilityReport = {
             viewedMarks: { degradation: "synthetic", note: "Kept in Neore: GitLab has no viewed marks another app can set.", supported: true },
         },
         reviewers: {
+            remove: NATIVE,
             request: { degradation: "divergent", note: "Projects on GitLab's free tier allow one reviewer.", supported: true },
         },
     },
@@ -258,10 +263,15 @@ export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
             headBranch: mergeRequest.source_branch,
             headInBaseRepository: mergeRequest.source_project_id === mergeRequest.target_project_id,
             headSha: headOf(mergeRequest),
+            labels: mergeRequest.labels ?? [],
+            ...(mergeRequest.state === "opened" &&
+                mergeRequest.source_project_id !== null &&
+                mergeRequest.source_project_id !== mergeRequest.target_project_id && { maintainerEdits: mergeRequest.allow_collaboration === true }),
             ...(mergedAt > 0 && { mergedAt }),
             mergeState: mergeStateOf(mergeRequest.detailed_merge_status),
             number: mergeRequest.iid,
             repository: ref.repository,
+            reviewers: (mergeRequest.reviewers ?? []).map(({ username }) => username),
             state: stateOf(mergeRequest.state),
             title: mergeRequest.title,
             updatedAt: toMs(mergeRequest.updated_at),

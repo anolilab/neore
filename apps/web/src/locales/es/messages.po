@@ -63,8 +63,8 @@ msgstr "\"{0}\" empezará cuando terminen sus dependencias"
 
 #. placeholder {0}: i18n.number(MAX_LOGIN)
 #: src/features/develop/components/pull-request-reviewers-action.tsx
-msgid "\"{badLogin}\" is not a valid login. A login starts with a letter or digit, has at most {0} characters, and uses only letters, digits, and single hyphens or underscores."
-msgstr "\"{badLogin}\" no es un nombre de usuario válido. Debe empezar por una letra o un dígito, tener como máximo {0} caracteres y usar solo letras, dígitos y guiones o guiones bajos sueltos."
+#~ msgid "\"{badLogin}\" is not a valid login. A login starts with a letter or digit, has at most {0} characters, and uses only letters, digits, and single hyphens or underscores."
+#~ msgstr "\"{badLogin}\" no es un nombre de usuario válido. Debe empezar por una letra o un dígito, tener como máximo {0} caracteres y usar solo letras, dígitos y guiones o guiones bajos sueltos."
 
 #: src/features/chat/thread/composer-input.tsx
 msgid "\"{fileName}\" cannot be attached: this file type is not supported."
@@ -1362,6 +1362,15 @@ msgstr "{hostLabel} no pudo fusionarlos: {0}"
 msgid "{hostLabel} could not merge these."
 msgstr "{hostLabel} no pudo fusionarlos."
 
+#. placeholder {0}: answer.refusal
+#: src/features/develop/components/pull-request-labels-action.tsx
+msgid "{hostLabel} did not take these: {names}. It says: {0}"
+msgstr "{hostLabel} no aceptó esto: {names}. Dice: {0}"
+
+#: src/features/develop/components/pull-request-labels-action.tsx
+msgid "{hostLabel} did not take these: {names}. What you see now is what it has."
+msgstr "{hostLabel} no aceptó esto: {names}. Lo que ves ahora es lo que tiene guardado."
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} does not list this {requestNoun} in its stack, so it cannot be merged from here."
 msgstr "{hostLabel} no incluye este {requestNoun} en su pila, así que no se puede fusionar desde aquí."
@@ -1385,6 +1394,10 @@ msgstr "{hostLabel} los está fusionando en segundo plano. Aún no están fusion
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} is not connected."
 msgstr "{hostLabel} no está conectado."
+
+#: src/features/develop/components/merge-panel.tsx
+msgid "{hostLabel} is set to delete the branch {headBranch} with this merge."
+msgstr "{hostLabel} está configurado para eliminar la rama {headBranch} con esta fusión."
 
 #. placeholder {0}: current.leftOut
 #: src/features/develop/components/guide-tab.tsx
@@ -1559,7 +1572,7 @@ msgstr "{left} más"
 msgid "{local} your time today"
 msgstr "Hoy, {local} en tu hora"
 
-#: src/features/develop/components/pull-request-reviewers-action.tsx
+#: src/features/develop/components/pull-request-labels-action.tsx
 msgid "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
 msgstr "{maxReviewers, plural, one {Solicita como máximo # revisor a la vez.} other {Solicita como máximo # revisores a la vez.}}"
 
@@ -2790,6 +2803,10 @@ msgstr "Un responsable ocultó este comentario."
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx
 msgid "A message arrives from a chat app, a dot travels down to the agent, and the reply appears in the same chat."
 msgstr "Llega un mensaje desde una app de chat, un punto viaja hasta el agente y la respuesta aparece en el mismo chat."
+
+#: src/features/develop/components/merge-panel.tsx
+msgid "A message needs a title."
+msgstr "Un mensaje necesita un título."
 
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "A message you send here is queued, and it is sent after you resume the reply."
@@ -7423,7 +7440,7 @@ msgstr "Canadá"
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 #: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
-#: src/features/develop/components/pull-request-reviewers-action.tsx
+#: src/features/develop/components/pull-request-labels-action.tsx
 #: src/features/devices/components/agent-sign-in.tsx
 #: src/features/evals/components/case-form-dialog.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -9298,6 +9315,7 @@ msgid "Commit finished"
 msgstr "Commit terminado"
 
 #: src/features/chat/header/direct-commit.tsx
+#: src/features/develop/components/merge-panel.tsx
 msgid "Commit message"
 msgstr "Mensaje del commit"
 
@@ -9328,6 +9346,10 @@ msgstr "Haz commit de los cambios que hiciste en este chat y súbelos. Sigue est
 "6. Antes de subir, comprueba adónde va lo que subes y qué contiene. Encuentra el repositorio en el que este chat debe publicar y confirma que el destino de subida efectivo de la rama es exactamente ese, sin mostrar una URL que pueda contener credenciales. Comprueba que ninguna asignación de subida envía una rama del mismo nombre a otra rama. Lista los commits que la subida publicaría y los commits que una pull request añadiría a su rama base (la predeterminada, salvo que la pull request abierta de la rama tenga otra). Si un destino es inesperado o hay más de uno, o un commit no es de este chat o no puedes saberlo, detente y pregúntame. No reescribas historial compartido para quitar uno. Después sube la rama con su propio nombre al destino que comprobaste, sin seguir las etiquetas. No hagas force-push, y no omitas los hooks de git ni la firma de los commits.\n"
 "7. Si la rama no tiene una pull request abierta, abre una contra la rama predeterminada, con un título y una descripción que escribas tú. La descripción dice qué cambió, por qué y cómo se probó. Si la rama ya tiene una pull request abierta, no abras otra; el push la actualiza.\n"
 "8. Responde con el enlace a la pull request, el SHA del commit y las comprobaciones que ejecutaste."
+
+#: src/features/develop/components/merge-panel.tsx
+msgid "Commit title"
+msgstr "Título del commit"
 
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Commits"
@@ -12851,6 +12873,10 @@ msgstr "¿Eliminar la tarea \"{deleteTitle}\"?"
 msgid "Delete Team"
 msgstr "Eliminar equipo"
 
+#: src/features/develop/components/merge-panel.tsx
+msgid "Delete the branch {branch} after the merge"
+msgstr "Eliminar la rama {branch} después de la fusión"
+
 #. placeholder {0}: bot.name
 #: src/features/settings/components/chat/bot-computer-status.tsx
 msgid "Delete the computer of {0}"
@@ -15116,8 +15142,8 @@ msgid "Enter the host name only, without https://."
 msgstr "Introduce solo el nombre de host, sin https://."
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
-msgid "Enter the logins of the people {hostLabel} should ask to review this {requestNoun}. Reviewers already requested stay requested."
-msgstr "Introduce los nombres de usuario de las personas a las que {hostLabel} debe pedir que revisen este {requestNoun}. Los revisores ya solicitados siguen solicitados."
+#~ msgid "Enter the logins of the people {hostLabel} should ask to review this {requestNoun}. Reviewers already requested stay requested."
+#~ msgstr "Introduce los nombres de usuario de las personas a las que {hostLabel} debe pedir que revisen este {requestNoun}. Los revisores ya solicitados siguen solicitados."
 
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Enter to send, Shift+Enter for a new line."
@@ -15597,6 +15623,10 @@ msgstr "Todo lo de Team"
 #: src/features/chat/thread/paused-banner.tsx
 msgid "Everything is paused. Nothing new starts until you resume."
 msgstr "Todo está en pausa. No se inicia nada nuevo hasta que reanudes."
+
+#: src/features/develop/components/pull-request-labels-action.tsx
+msgid "Everything you change here is saved on this {requestNoun} at once."
+msgstr "Todo lo que cambies aquí se guarda a la vez en: {requestNoun}."
 
 #: src/features/chat/thread-list/runner-filter-items.tsx
 msgid "Everywhere"
@@ -21848,8 +21878,14 @@ msgid "Label (optional)"
 msgstr "Etiqueta (opcional)"
 
 #: src/features/develop/components/issue-filters.tsx
+#: src/features/develop/components/pull-request-labels-action.tsx
+#: src/features/develop/components/pull-request-view.tsx
 msgid "Labels"
 msgstr "Etiquetas"
+
+#: src/features/develop/components/pull-request-labels-action.tsx
+msgid "Labels and reviewers"
+msgstr "Etiquetas y revisores"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Labs hidden from the model picker only. Models already selected or set as defaults keep working."
@@ -22271,6 +22307,10 @@ msgstr "Dejar un mensaje"
 msgid "Leave all unchecked to search every indexed file."
 msgstr "Deja todo sin marcar para buscar en todos los archivos indexados."
 
+#: src/features/develop/components/merge-panel.tsx
+msgid "Leave both empty and {hostLabel} words the commit."
+msgstr "Deja ambos vacíos y {hostLabel} redactará el commit."
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Leave ChatGPT. Take your chats with you."
 msgstr "Deja ChatGPT. Llévate tus chats."
@@ -22397,6 +22437,10 @@ msgstr "Permitir la ejecución"
 #: src/features/develop/components/held-runs.tsx
 msgid "Let it run: {0}"
 msgstr "Permitir la ejecución: {0}"
+
+#: src/features/develop/components/pull-request-actions-panel.tsx
+msgid "Let maintainers push to this branch"
+msgstr "Permitir que los mantenedores suban cambios a esta rama"
 
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Let replies use tools"
@@ -23302,8 +23346,8 @@ msgid "Login updated"
 msgstr "Inicio de sesión actualizado"
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
-msgid "Logins"
-msgstr "Nombres de usuario"
+#~ msgid "Logins"
+#~ msgstr "Nombres de usuario"
 
 #: src/features/vault/components/site-logins.tsx
 msgid "Logins saved for the agent's browser. Signing in with them comes in a later update: the server will type the password into the site, and the AI never sees it."
@@ -23626,6 +23670,14 @@ msgstr "Mantener la estructura original"
 #: src/features/workflow/types/index.ts
 msgid "Maintain subject consistency across generations"
 msgstr "Mantén la coherencia del sujeto entre generaciones"
+
+#: src/features/develop/components/pull-request-actions-panel.tsx
+msgid "Maintainers may no longer push to this branch."
+msgstr "Los mantenedores ya no pueden subir cambios a esta rama."
+
+#: src/features/develop/components/pull-request-actions-panel.tsx
+msgid "Maintainers may push to this branch now."
+msgstr "Los mantenedores ya pueden subir cambios a esta rama."
 
 #: src/features/marketing/data/models-data.ts
 msgid "Major improvements in reasoning and instruction following"
@@ -24376,6 +24428,10 @@ msgstr "Los chats fusionados se archivarán"
 msgid "Merged into a similar memory"
 msgstr "Fusionado con un recuerdo similar"
 
+#: src/features/develop/components/merge-panel.tsx
+msgid "Merged on {hostLabel}, and the branch {headBranch} is deleted."
+msgstr "Fusionado en {hostLabel}; la rama {headBranch} se ha eliminado."
+
 #. placeholder {0}: shortList(pullRequests)
 #: src/features/develop/components/stack-merge.tsx
 msgid "Merged on {hostLabel}: {0}."
@@ -24384,6 +24440,10 @@ msgstr "Fusionados en {hostLabel}: {0}."
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merged on {hostLabel}."
 msgstr "Fusionado en {hostLabel}."
+
+#: src/features/develop/components/merge-panel.tsx
+msgid "Merged on {hostLabel}. The branch {headBranch} could not be deleted: delete it there."
+msgstr "Fusionado en {hostLabel}. No se pudo eliminar la rama {headBranch}: elimínala allí."
 
 #. placeholder {0}: String(STACK_MERGE_MAX)
 #: src/features/develop/components/stack-merge.tsx
@@ -27237,6 +27297,10 @@ msgstr "No se añaden ahora: se añaden {MAX_IMPORT_PER_REQUEST} servidores a la
 msgid "Not added: the list of servers is full"
 msgstr "No añadido: la lista de servidores está llena"
 
+#: src/features/develop/components/pull-request-actions-panel.tsx
+msgid "Not all of it was changed"
+msgstr "No se cambió todo"
+
 #: src/features/chat/thread/host-questions-record.tsx
 msgid "Not answered"
 msgstr "Sin responder"
@@ -27263,7 +27327,7 @@ msgstr "No disponibles en esta ejecución: {list}. Estas herramientas pueden env
 
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
-#: src/features/develop/components/pull-request-reviewers-action.tsx
+#: src/features/develop/components/pull-request-labels-action.tsx
 msgid "Not changed"
 msgstr "Sin cambios"
 
@@ -33108,8 +33172,8 @@ msgid "Repository to watch"
 msgstr "Repositorio a vigilar"
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
-msgid "Request"
-msgstr "Solicitar"
+#~ msgid "Request"
+#~ msgstr "Solicitar"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Request changes"
@@ -33124,8 +33188,8 @@ msgid "Request Data Export"
 msgstr "Solicitar exportación de datos"
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
-msgid "Request reviewers"
-msgstr "Solicitar revisores"
+#~ msgid "Request reviewers"
+#~ msgstr "Solicitar revisores"
 
 #: src/lib/toast.ts
 msgid "Request timed out"
@@ -33148,8 +33212,8 @@ msgid "Requesting..."
 msgstr "Solicitando..."
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
-msgid "Requesting…"
-msgstr "Solicitando…"
+#~ msgid "Requesting…"
+#~ msgstr "Solicitando…"
 
 #: src/features/admin/components/admin-provider-cache-row.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
@@ -33632,8 +33696,8 @@ msgid "Review our privacy policy and data processing practices"
 msgstr "Consulta nuestra política de privacidad y nuestras prácticas de tratamiento de datos"
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
-msgid "Review requested on {hostLabel}."
-msgstr "Revisión solicitada en {hostLabel}."
+#~ msgid "Review requested on {hostLabel}."
+#~ msgstr "Revisión solicitada en {hostLabel}."
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Review requested on a pull request"
@@ -33680,6 +33744,14 @@ msgstr "Revisión: {reason}"
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Reviewer note"
 msgstr "Nota del revisor"
+
+#: src/features/develop/components/pull-request-labels-action.tsx
+msgid "Reviewers"
+msgstr "Revisores"
+
+#: src/features/develop/components/pull-request-view.tsx
+msgid "Reviewers: {reviewers}"
+msgstr "Revisores: {reviewers}"
 
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
@@ -34260,6 +34332,7 @@ msgstr "Arabia Saudí"
 #: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
+#: src/features/develop/components/pull-request-labels-action.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/settings/components/chat/api-keys-settings.tsx
@@ -34457,6 +34530,7 @@ msgid "Saved memories"
 msgstr "Recuerdos guardados"
 
 #: src/features/develop/components/pull-request-edit-action.tsx
+#: src/features/develop/components/pull-request-labels-action.tsx
 msgid "Saved on {hostLabel}."
 msgstr "Guardado en {hostLabel}."
 
@@ -34512,6 +34586,7 @@ msgstr "Guardando..."
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
+#: src/features/develop/components/pull-request-labels-action.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/deliver-to-select.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
@@ -43012,6 +43087,10 @@ msgstr "Esto reemplaza toda la política guardada. No se puede mostrar lo que co
 msgid "This reply cannot be paused. You can stop it instead."
 msgstr "Esta respuesta no se puede pausar. Puedes detenerla."
 
+#: src/features/develop/components/merge-panel.tsx
+msgid "This repository deletes the branch {branch} by itself once it is merged."
+msgstr "Este repositorio elimina la rama {branch} por sí solo una vez fusionada."
+
 #: src/features/projects/components/project-repositories.tsx
 msgid "This repository is already listed."
 msgstr "Este repositorio ya está en la lista."
@@ -44483,6 +44562,7 @@ msgid "Type @ to refer to a connected text node or image"
 msgstr "Escribe @ para hacer referencia a un nodo de texto o una imagen conectados"
 
 #: src/features/develop/components/issue-filters.tsx
+#: src/features/develop/components/pull-request-labels-action.tsx
 msgid "Type a label's exact name."
 msgstr "Escribe el nombre exacto de una etiqueta."
 
@@ -44513,6 +44593,10 @@ msgstr "Tipo de elemento"
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Type some visible text to save this message."
 msgstr "Escribe algún texto visible para guardar este mensaje."
+
+#: src/features/develop/components/pull-request-labels-action.tsx
+msgid "Type the login of the person to ask, without an @."
+msgstr "Escribe el usuario de la persona, sin @."
 
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
 msgid "Type to search"

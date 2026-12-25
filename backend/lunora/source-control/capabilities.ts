@@ -32,10 +32,18 @@ export type HostCapabilityGroups = {
         /** Lists a repository's issues with filters, and reads one with its comments. */
         read?: Capability;
     };
+    labels?: {
+        /** Adds and takes away labels of a pull request. */
+        edit?: Capability;
+    };
     merge?: {
         /** Merge once the host's rules are met. */
         auto?: Capability;
+        /** Deletes the source branch with the merge. Whether one pull request's branch may go is in its merge status. */
+        deleteSourceBranch?: Capability;
         now?: Capability;
+        /** Takes the title and text of the commit a squash makes. */
+        squashMessage?: Capability;
         /** Merges a pull request of a stack together with every open one below it, as the person confirmed them. */
         stack?: Capability;
     };
@@ -53,6 +61,8 @@ export type HostCapabilityGroups = {
         files?: Capability;
         /** An AI guide that walks the change in reading order. */
         guide?: Capability;
+        /** Lets maintainers push to the branch of a pull request from another repository. */
+        maintainerEdits?: Capability;
         /** Opens a pull request that reverts a merged one. */
         revert?: Capability;
     };
@@ -76,6 +86,8 @@ export type HostCapabilityGroups = {
         viewedMarks?: Capability;
     };
     reviewers?: {
+        /** Takes back a request for a review. */
+        remove?: Capability;
         /** Adds reviewers by login; the ones already requested stay. */
         request?: Capability;
     };

@@ -70,12 +70,17 @@ export interface PullRequestDetail extends PullRequestRef {
      */
     headInBaseRepository: boolean;
     headSha: string;
+    labels?: string[];
     /** Set when the host counts no changed lines: `additions` and `deletions` are then 0 and say nothing. */
     lineCountsUnknown?: true;
+    /** Whether the repository's maintainers may push to the branch. Only on an open pull request from another repository, where the host has it. */
+    maintainerEdits?: boolean;
     /** When the host merged it, if it did. Absent until then. */
     mergedAt?: number;
     /** Whether it merges cleanly, when the host says so on this same read (`unknown` while the host still works it out). */
     mergeState?: MergeState;
+    /** Who is asked for a review, by login; on a host that drops a reviewer once they answered, the ones still to come. */
+    reviewers?: string[];
     state: "closed" | "merged" | "open";
     title: string;
     updatedAt: number;
@@ -191,9 +196,17 @@ export interface BranchComparison {
 /** What the host says of the change's mergeability; the host's rules, not ours, decide at merge time. */
 export type MergeState = "behind" | "blocked" | "clean" | "conflicting" | "draft" | "unknown" | "unstable";
 
+/**
+ * What a merge does to the branch it came from. `none`: it stays, and deleting it is not offered (another repository's, protected or
+ * the default one). `offered`: the person may have it deleted. `chosen`: the same, and the pull request is set to it already.
+ * `always`: the repository deletes it by itself.
+ */
+export type BranchDeletion = "always" | "chosen" | "none" | "offered";
+
 export interface MergeStatus {
     autoMergeAllowed: boolean;
     autoMergeEnabled: boolean;
+    branchDeletion: BranchDeletion;
     /** The methods the repository's settings allow. */
     methods: MergeMethod[];
     /** The stack the pull request is in, read with it; `null` when it is in none, `unreadable` when its listing cannot be trusted. */
@@ -202,6 +215,10 @@ export interface MergeStatus {
 }
 
 export interface MergeRequest {
+    /** The title and text of the commit a squash makes; left out, the host words it. Passed over by any other method. */
+    commit?: { body: string; title: string };
+    /** Whether the source branch goes with the merge; left out, whatever is set on the host stands. */
+    deleteSourceBranch?: boolean;
     /** The commit the person looked at: the host refuses the merge when the head has moved since. */
     headSha: string;
     method: MergeMethod;
@@ -209,6 +226,24 @@ export interface MergeRequest {
 
 export interface MergedPullRequest {
     sha: string | null;
+    /** What became of a branch that was to be deleted, where the host says so. */
+    sourceBranch?: "deleted" | "kept";
+}
+
+/** Names to add to a pull request's labels and reviewers and to take from them; every other one stays as it is. */
+export interface LabelsAndReviewersChange {
+    addLabels: string[];
+    addReviewers: string[];
+    removeLabels: string[];
+    removeReviewers: string[];
+}
+
+/** The labels and reviewers as the host has them once a change was sent. */
+export interface LabelsAndReviewers {
+    labels: string[];
+    /** Why the host did not take a part of the change, when it took another; its own words, untrusted. */
+    refusal?: string;
+    reviewers: string[];
 }
 
 /** One pull request of a stack, as the host lists it. Its title is untrusted text. */

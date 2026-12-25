@@ -56,6 +56,7 @@ describe("pull request tool defaults", () => {
         expect(resolveToolPermission(builtin("rerunFailedChecks"), undefined)).toBe("ask");
         expect(resolveToolPermission(builtin("resolveReviewThread"), undefined)).toBe("ask");
         expect(resolveToolPermission(builtin("editPullRequest"), undefined)).toBe("ask");
+        expect(resolveToolPermission(builtin("changeLabelsAndReviewers"), undefined)).toBe("ask");
         expect(resolveToolPermission(builtin("mergePullRequest"), undefined)).toBe("ask");
     });
 

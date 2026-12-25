@@ -54,6 +54,14 @@ const artifactOf = (projectId: string, number: number): string => `vstfs:///Code
 
 export const createPolicyReads = (context: AzureContext) => {
     return {
+        /** Whether the host guards a branch: Azure DevOps has no other mark of a protected one than a policy that has to be met. */
+        isGuarded: async (request: HostRequest, pull: Pull, refName: string): Promise<boolean> => {
+            const configurations = await context.list(request, `${context.projectPath(pull.repository.project.id)}/git/policy/configurations`, configSchema, {
+                query: { refName, repositoryId: pull.repository.id },
+            });
+
+            return configurations.some((policy) => policy.isEnabled && policy.isBlocking && policy.isDeleted !== true);
+        },
         listEvaluations: async (request: HostRequest, pull: Pull): Promise<Evaluation[]> => {
             const { id: projectId } = pull.repository.project;
             const evaluations: Evaluation[] = [];

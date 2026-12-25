@@ -53,3 +53,10 @@ export const fitPatches = (files: PullRequestFile[]): PullRequestFile[] => {
         return { ...file, patch: file.patch.slice(0, allowed), patchState: "truncated" as const };
     });
 };
+
+/** Why a merge that was to delete its branch was not made: ours, not the host's. */
+export const BRANCH_STAYS_REASON =
+    "This branch is not deleted from here: it is protected, the default one, in another repository, or the base of another open pull request. Nothing was merged.";
+
+/** A commit's title and text as the one message a host may take them as. */
+export const commitMessageOf = ({ body, title }: { body: string; title: string }): string => (body.trim() === "" ? title : `${title}\n\n${body}`);

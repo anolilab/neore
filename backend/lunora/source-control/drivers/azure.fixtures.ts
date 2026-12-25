@@ -91,10 +91,9 @@ const bodies = new WeakMap<Response, Promise<ArrayBuffer>>();
 export const organization = (routes: Record<string, Answer>) => {
     const sent: Sent[] = [];
     const queues = new Map(
-        Object.entries({ [`${REPO}/refs`]: tip(HEAD), ...routes }).map(([route, answer]) => [
-            route.includes(" ") ? route : `GET ${route}`,
-            Array.isArray(answer) ? [...answer] : [answer],
-        ]),
+        Object.entries({ [`${REPO}/pullrequests`]: listed(), [`${REPO}/refs`]: tip(HEAD), [REPO]: { defaultBranch: "refs/heads/main" }, ...routes }).map(
+            ([route, answer]) => [route.includes(" ") ? route : `GET ${route}`, Array.isArray(answer) ? [...answer] : [answer]],
+        ),
     );
     const via: BoundRequesterConfig["via"] = async (input, init) => {
         const url = new URL(String(input));

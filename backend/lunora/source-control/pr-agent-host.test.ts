@@ -745,21 +745,21 @@ describe("merging a linked pull request that is in a stack", () => {
     it("merges exactly the approved list, in the background, and says it is not merged yet", async () => {
         const seen = stubHost(routes());
 
-        expect(await mergeForAgent(dependencies(), {}, SHA, undefined, approved)).toEqual({ status: "merge_pending" });
+        expect(await mergeForAgent(dependencies(), {}, SHA, undefined, { stack: approved })).toEqual({ status: "merge_pending" });
         expect(puts(seen)).toEqual(["/repos/octo/hello/pulls/7/merge-async"]);
     });
 
     it("refuses, with nothing sent, when a pull request below moved since the person approved", async () => {
         const seen = stubHost(routes([{ ...members[0], head: { ref: "feat/lower", sha: "9".repeat(40) } }, members[1]]));
 
-        expect(await mergeForAgent(dependencies(), {}, SHA, undefined, approved)).toEqual({ change: "head_moved", status: "stack_changed" });
+        expect(await mergeForAgent(dependencies(), {}, SHA, undefined, { stack: approved })).toEqual({ change: "head_moved", status: "stack_changed" });
         expect(puts(seen)).toEqual([]);
     });
 
     it("refuses, with nothing sent, a list that leaves out a pull request that would land", async () => {
         const seen = stubHost(routes());
 
-        expect(await mergeForAgent(dependencies(), {}, SHA, undefined, { ...approved, pullRequests: approved.pullRequests.slice(1) })).toEqual({
+        expect(await mergeForAgent(dependencies(), {}, SHA, undefined, { stack: { ...approved, pullRequests: approved.pullRequests.slice(1) } })).toEqual({
             change: "membership",
             status: "stack_changed",
         });
@@ -772,7 +772,7 @@ describe("merging a linked pull request that is in a stack", () => {
             [`GET ${API}`]: () => Response.json({ allow_squash_merge: true }),
         });
 
-        expect(await mergeForAgent(dependencies(), {}, SHA, undefined, approved)).toEqual({ status: "not_stacked" });
+        expect(await mergeForAgent(dependencies(), {}, SHA, undefined, { stack: approved })).toEqual({ status: "not_stacked" });
         expect(puts(seen)).toEqual([]);
     });
 

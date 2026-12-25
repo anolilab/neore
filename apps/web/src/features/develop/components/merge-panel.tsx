@@ -3,12 +3,17 @@
 import { useLingui } from "@lingui/react/macro";
 import type { HostCapabilityReportInput } from "@neore/backend/source-control/capabilities";
 import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
-import type { MergeMethod, MergeState } from "@neore/backend/source-control/types";
+import type { BranchDeletion, MergeMethod, MergeState } from "@neore/backend/source-control/types";
 import { methodToUse } from "@neore/client-runtime";
 import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
+import { Checkbox } from "@neore/ui/components/checkbox";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
+import { Input } from "@neore/ui/components/input";
+import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
+import { Textarea } from "@neore/ui/components/textarea";
+import cn from "@neore/ui/utils/cn";
 import { useEffect, useId, useRef, useState } from "react";
 
 import type { PullRequestAddress } from "../lib/use-develop";
@@ -17,9 +22,90 @@ import { useReviewMessages } from "../lib/use-review-messages";
 import FailureNotice from "./failure-notice";
 import StackMerge from "./stack-merge";
 
+/** What the server takes. */
+const COMMIT_TITLE_MAX_CHARS = 500;
+const COMMIT_BODY_MAX_CHARS = 10_000;
+
 type Pending = "auto" | "autoOff" | "merge";
 
 type Feedback = { kind: "error"; text: string } | { kind: "success"; text: string };
+
+interface MergeExtras {
+    body: string;
+    deletesBranch: boolean | null;
+    title: string;
+}
+
+const NO_EXTRAS: MergeExtras = { body: "", deletesBranch: null, title: "" };
+
+/** The repository deletes the branch of every merge: nothing to choose, whichever way it is merged. */
+const GoesByItself = ({ branch }: { branch: string }) => {
+    const { t } = useLingui();
+
+    return <p className="text-muted-foreground text-sm">{t`This repository deletes the branch ${branch} by itself once it is merged.`}</p>;
+};
+
+/** What a person can ask of a merge besides its method: that the branch goes with it, and how a squash commit is worded. */
+const MergeOptions = ({
+    branch,
+    branchDeletion,
+    extras,
+    hostLabel,
+    isMessageUnfinished,
+    onChange,
+    takesMessage,
+}: {
+    branch: string;
+    branchDeletion: BranchDeletion;
+    extras: MergeExtras;
+    hostLabel: string;
+    isMessageUnfinished: boolean;
+    onChange: (extras: Partial<MergeExtras>) => void;
+    takesMessage: boolean;
+}) => {
+    const { t } = useLingui();
+    const id = useId();
+
+    if (branchDeletion === "none" && !takesMessage) {
+        return null;
+    }
+
+    return (
+        <div className="space-y-4 text-sm">
+            {branchDeletion === "always" && <GoesByItself branch={branch} />}
+            {(branchDeletion === "offered" || branchDeletion === "chosen") && (
+                <div className="flex items-center gap-2">
+                    <Checkbox checked={extras.deletesBranch === true} id={`${id}-branch`} onCheckedChange={(checked) => onChange({ deletesBranch: checked })} />
+                    <label className="wrap-anywhere" htmlFor={`${id}-branch`}>{t`Delete the branch ${branch} after the merge`}</label>
+                </div>
+            )}
+            {takesMessage && (
+                <div className="space-y-2">
+                    <Label htmlFor={`${id}-title`}>{t`Commit title`}</Label>
+                    <Input
+                        aria-describedby={`${id}-hint`}
+                        aria-invalid={isMessageUnfinished || undefined}
+                        id={`${id}-title`}
+                        maxLength={COMMIT_TITLE_MAX_CHARS}
+                        onChange={(event) => onChange({ title: event.target.value })}
+                        value={extras.title}
+                    />
+                    <Label htmlFor={`${id}-body`}>{t`Commit message`}</Label>
+                    <Textarea
+                        id={`${id}-body`}
+                        maxLength={COMMIT_BODY_MAX_CHARS}
+                        onChange={(event) => onChange({ body: event.target.value })}
+                        spellCheck
+                        value={extras.body}
+                    />
+                    <p className={cn("text-xs", isMessageUnfinished ? "text-destructive" : "text-muted-foreground")} id={`${id}-hint`} role="status">
+                        {isMessageUnfinished ? t`A message needs a title.` : t`Leave both empty and ${hostLabel} words the commit.`}
+                    </p>
+                </div>
+            )}
+        </div>
+    );
+};
 
 /**
  * Merge, and merge-when-ready, for an open change. Both ask first, name the method and the commit
@@ -31,6 +117,7 @@ const MergePanel = ({
     baseBranch,
     baseSha,
     capabilities,
+    headBranch,
     headSha,
     hostLabel,
     requestNoun,
@@ -41,6 +128,7 @@ const MergePanel = ({
     baseBranch: string;
     baseSha: string;
     capabilities: HostCapabilityReportInput;
+    headBranch: string;
     headSha: string;
     hostLabel: string;
     requestNoun: string;
@@ -57,6 +145,8 @@ const MergePanel = ({
     const [chosen, setChosen] = useState<MergeMethod | null>(null);
     const [pending, setPending] = useState<Pending | null>(null);
     const [feedback, setFeedback] = useState<Feedback | null>(null);
+    // What goes with the next merge; `deletesBranch` is null until the person says, and what the host is set to counts until then.
+    const [extras, setExtras] = useState<MergeExtras>(NO_EXTRAS);
 
     const panel = useRef<HTMLElement>(null);
     const hadConfirmation = useRef(false);
@@ -112,6 +202,11 @@ const MergePanel = ({
         unknown: "",
         unstable: t`Checks that are not required are failing.`,
     };
+    const branchDeletion = isHostCapabilityAvailable(capabilities, "merge.deleteSourceBranch") ? (status.data.branchDeletion ?? "none") : "none";
+    const deletesBranch = extras.deletesBranch ?? branchDeletion === "chosen";
+    const takesMessage = method === "squash" && isHostCapabilityAvailable(capabilities, "merge.squashMessage");
+    const commit = { body: extras.body.trim(), title: extras.title.trim() };
+    const isMessageUnfinished = takesMessage && commit.title === "" && commit.body !== "";
     const working = actions.merge.isPending || actions.autoMerge.isPending;
     const busy = working || stale;
 
@@ -133,12 +228,26 @@ const MergePanel = ({
         const expected = { baseBranch, baseSha, headSha };
 
         if (action === "merge") {
-            const outcome = await actions.merge.mutateAsync({ expected, headSha, method }).catch(() => undefined);
+            const outcome = await actions.merge
+                .mutateAsync({
+                    ...(takesMessage && commit.title !== "" && { commit }),
+                    ...((branchDeletion === "offered" || branchDeletion === "chosen") && { deleteSourceBranch: deletesBranch }),
+                    expected,
+                    headSha,
+                    method,
+                })
+                .catch(() => undefined);
 
             if (outcome === undefined) {
                 setFeedback({ kind: "error", text: t`Could not confirm that this was merged. Check on ${hostLabel} before you try again.` });
             } else if (outcome.status === "ok") {
-                setFeedback({ kind: "success", text: t`Merged on ${hostLabel}.` });
+                const texts = {
+                    deleted: t`Merged on ${hostLabel}, and the branch ${headBranch} is deleted.`,
+                    kept: t`Merged on ${hostLabel}. The branch ${headBranch} could not be deleted: delete it there.`,
+                };
+
+                setExtras(NO_EXTRAS);
+                setFeedback({ kind: "success", text: outcome.sourceBranch === undefined ? t`Merged on ${hostLabel}.` : texts[outcome.sourceBranch] });
             } else {
                 setFeedback({ kind: "error", text: messages.write(outcome) });
             }
@@ -257,6 +366,7 @@ const MergePanel = ({
                 </Alert>
             )}
             <ConfirmDialog
+                confirmDisabled={pending === "merge" && isMessageUnfinished}
                 confirmLabel={dialog?.confirm}
                 description={dialog?.description}
                 onConfirm={run}
@@ -267,7 +377,27 @@ const MergePanel = ({
                 }}
                 open={dialog !== null}
                 title={dialog?.title ?? ""}
-            />
+            >
+                {pending === "auto" && branchDeletion === "always" && <GoesByItself branch={headBranch} />}
+                {pending === "auto" && branchDeletion === "chosen" && (
+                    <p className="text-muted-foreground text-sm">{t`${hostLabel} is set to delete the branch ${headBranch} with this merge.`}</p>
+                )}
+                {pending === "merge" && (
+                    <MergeOptions
+                        branch={headBranch}
+                        branchDeletion={branchDeletion}
+                        extras={{ ...extras, deletesBranch }}
+                        hostLabel={hostLabel}
+                        isMessageUnfinished={isMessageUnfinished}
+                        onChange={(next) =>
+                            setExtras((current) => {
+                                return { ...current, ...next };
+                            })
+                        }
+                        takesMessage={takesMessage}
+                    />
+                )}
+            </ConfirmDialog>
         </section>
     );
 };
