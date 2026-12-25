@@ -38,6 +38,15 @@ export const getGraphForRun = internalQuery
 
 export const getAccountForRun = internalQuery
     .input({ organizationId: v.optional(v.string().max(MAX_LENGTH.id)), userId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.union(
+            v.null(),
+            v.object({
+                account: v.object({ isAdmin: v.boolean(), isAnonymous: v.boolean(), tier: v.union(v.literal("free"), v.literal("premium")) }),
+                isMember: v.boolean(),
+            }),
+        ),
+    )
     .query(async ({ args: { organizationId, userId }, ctx }) => {
         const account = await loadTaskAccount(ctx, userId);
         const isMember = organizationId === undefined || (await getMemberByOrganizationAndUser(ctx, organizationId, userId, "primary")) !== null;
