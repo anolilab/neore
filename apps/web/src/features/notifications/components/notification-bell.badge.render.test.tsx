@@ -82,7 +82,7 @@ vi.mock("../hooks/use-notification-inbox", () => {
     };
 });
 vi.mock("../lib/notification-labels", () => {
-    return { default: () => () => "" };
+    return { default: () => () => "", useNotificationSubject: () => () => "" };
 });
 vi.mock("./notification-list", () => {
     return { default: () => null };
