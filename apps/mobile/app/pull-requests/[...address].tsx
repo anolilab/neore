@@ -8,7 +8,7 @@ import { useAuth } from "@/auth/auth-state";
 import { fill } from "@/chat/collections/text";
 import { settleQuietly } from "@/offline/quietly";
 import { addressFromRoute } from "@/pull-requests/address";
-import { CommentComposer } from "@/pull-requests/comments";
+import { CommentComposer, ReplyComposer } from "@/pull-requests/comments";
 import { Commits } from "@/pull-requests/commits";
 import { Files } from "@/pull-requests/files";
 import { MergePanel } from "@/pull-requests/merge-panel";
@@ -18,6 +18,8 @@ import { comparisonOf } from "@/pull-requests/pull-requests-api";
 import { ReviewPanel } from "@/pull-requests/review-panel";
 import { reviewText } from "@/pull-requests/review-text";
 import { pullRequestText } from "@/pull-requests/text";
+import { useConversations } from "@/pull-requests/use-conversations";
+import { useHostWrites } from "@/pull-requests/use-host-writes";
 import { useMerge } from "@/pull-requests/use-merge";
 import { useHostInfo, usePullRequest, useThreads } from "@/pull-requests/use-pull-requests";
 import { useReview } from "@/pull-requests/use-review";
@@ -37,6 +39,8 @@ const PullRequest = ({ address }: { address: PullRequestRef }) => {
         threads.refresh();
     };
     const merging = useMerge(address, label, pull.refresh);
+    const writes = useHostWrites(label);
+    const conversations = useConversations({ address, capabilities: host?.capabilities, host: label, read: threads, writes });
     const review = useReview(address, label, pull.data?.info.headSha, refresh);
     const [view, setView] = useState<View>("overview");
     const { data: snapshot } = pull;
@@ -91,18 +95,23 @@ const PullRequest = ({ address }: { address: PullRequestRef }) => {
             <>
                 <Files
                     address={address}
+                    conversations={conversations}
                     header={header}
                     host={label}
                     isStale={isStale}
                     leftOut={snapshot.leftOut.files}
                     offersComments={snapshot.info.state === "open" && isHostCapabilityAvailable(host?.capabilities, "review.lineComments")}
+                    offersViewed={isHostCapabilityAvailable(host?.capabilities, "review.viewedMarks")}
+                    onMoved={pull.refresh}
                     pressed={pressed}
                     review={review}
                     shown={shown}
                     threads={threads}
                     total={snapshot.info.changedFiles}
+                    writes={writes}
                 />
                 <CommentComposer review={review} />
+                <ReplyComposer conversations={conversations} host={label} isBusy={writes.busyId !== undefined} />
             </>
         );
     }

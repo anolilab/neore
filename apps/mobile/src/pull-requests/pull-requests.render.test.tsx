@@ -150,8 +150,8 @@ describe("the pull request screens", () => {
         });
     });
 
-    const show = async (screen: () => ReactNode, userId = "u1", refreshTick = 0) => {
-        const offline = { cache: undefined, isChecking: false, isOffline: false, refreshTick, reportRead: harness.reportRead };
+    const show = async (screen: () => ReactNode, userId = "u1", refreshTick = 0, isOffline = false) => {
+        const offline = { cache: undefined, isChecking: false, isOffline, refreshTick, reportRead: harness.reportRead };
         const page = createElement(OfflineContext, { value: offline }, createElement(screen));
 
         await act(async () => {
@@ -167,8 +167,22 @@ describe("the pull request screens", () => {
         });
     };
 
+    const control = (name: string) => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent === name);
+
+    const field = (name: string) => container.querySelector<HTMLTextAreaElement>(`[aria-label="${CSS.escape(name)}"]`);
+
+    const type = async (name: string, value: string) => {
+        await settle(() => {
+            const input = field(name);
+
+            // React listens to the native setter, as it does for a person typing.
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(input, value);
+            input?.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+    };
+
     const press = async (name: string) => {
-        const button = [...container.querySelectorAll("button")].find((candidate) => candidate.textContent === name);
+        const button = control(name);
 
         if (button === undefined) {
             throw new Error(`No control "${name}" in: ${container.textContent ?? ""}`);
@@ -335,8 +349,6 @@ describe("the pull request screens", () => {
     });
 
     describe("merging", () => {
-        const control = (name: string) => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent === name);
-
         /** Opens a pull request that may be merged; the merge answers with `answer`. */
         const open = async (answer: Answer) => {
             harness.answers["getDevelopHost"] = async () => {
@@ -482,18 +494,6 @@ describe("the pull request screens", () => {
         });
 
         const draft = { body: "", comments: [], commitId: "h1", id: "r1", revision: 1, submitting: false, updatedAt: 0, verdict: "approve" };
-
-        const field = (name: string) => container.querySelector<HTMLTextAreaElement>(`[aria-label="${CSS.escape(name)}"]`);
-
-        const type = async (name: string, value: string) => {
-            await settle(() => {
-                const input = field(name);
-
-                // React listens to the native setter, as it does for a person typing.
-                Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(input, value);
-                input?.dispatchEvent(new Event("input", { bubbles: true }));
-            });
-        };
 
         const openComposer = async () => {
             await show(PullRequestScreen);
@@ -665,6 +665,228 @@ describe("the pull request screens", () => {
 
             expect(harness.writes.map(({ name }) => name)).toStrictEqual(["setDraftReview"]);
             expect(field("Summary")?.value).toBe("Looks good");
+        });
+    });
+
+    describe("answering conversations and marking files", () => {
+        const comparison = { baseBranch: "main", baseSha: "b1", headSha: "h1" };
+        const supported = { degradation: "none", supported: true };
+        const calls: { args: unknown; name: string }[] = [];
+
+        /** Records what an action was asked, and answers with `answer`. */
+        const take = (name: string, answer: Answer) => {
+            harness.answers[name] = async (args) => {
+                calls.push({ args, name });
+
+                return await answer(args);
+            };
+        };
+
+        beforeEach(() => {
+            const review = { replies: supported, resolveThreads: supported, viewedMarks: supported };
+
+            calls.length = 0;
+            harness.answers["getDevelopHost"] = async () => {
+                return { connected: true, host: { capabilities: { groups: { review }, reportedAt: 0, version: 1 }, label: "Host" } };
+            };
+            harness.answers["getPullRequest"] = async () => pull("Add the thing");
+            harness.answers["getPullRequestFiles"] = async () => {
+                const file = { additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+new", patchState: "full", path: "a.ts", previousPath: null, status: "modified" };
+
+                return { comparison, files: [file], hasMore: false, page: 1, status: "ok" };
+            };
+            harness.answers["getReviewThreads"] = async () => {
+                const comments = [{ authorLogin: "bo", body: "Why this?", createdAt: 0, id: "c1" }];
+                const thread = { canResolve: true, canUnresolve: false, comments, id: "t1", isOutdated: false, isResolved: false, line: 1, path: "a.ts", side: "new", startLine: null };
+
+                return { endCursor: null, hasMore: false, status: "ok", threads: [thread] };
+            };
+            // The marks come on two pages: a file's mark can be on the later one.
+            harness.answers["getViewedFiles"] = async (args) => {
+                if ((args as { after?: string }).after === undefined) {
+                    return { endCursor: "next", files: [], hasMore: true, status: "ok" };
+                }
+
+                return { endCursor: null, files: [{ path: "a.ts", state: "changed" }], hasMore: false, status: "ok" };
+            };
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        const openFile = async () => {
+            await press("Files");
+            await settle(() => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent?.startsWith("a.ts"))?.click());
+        };
+
+        it("posts a reply once per press, keeps the text when no answer came, and shows the reply without reading the list again", async () => {
+            take("replyToReviewThread", async () => {
+                throw new TransportError("no envelope");
+            });
+            await show(PullRequestScreen);
+            await openFile();
+            await press("Reply");
+            await type("Your reply", "Because of that");
+
+            const send = control("Send reply");
+
+            await settle(() => {
+                send?.click();
+                send?.click();
+            });
+            expect(calls).toStrictEqual([{ args: { body: "Because of that", commentId: "c1", number: 7, repository: "octo/hello" }, name: "replyToReviewThread" }]);
+            expect(container.textContent).toContain("Look there before you try again");
+            expect(field("Your reply")?.value).toBe("Because of that");
+
+            take("replyToReviewThread", async () => {
+                return { commentId: "c2", status: "ok" };
+            });
+            harness.answers["getReviewThreads"] = async () => {
+                throw new Error("read again");
+            };
+            await press("Send reply");
+            expect(field("Your reply")).toBeNull();
+            expect(container.textContent).toContain("Because of that");
+        });
+
+        it("resolves a conversation and offers to reopen it; a refusal shows the host's reason", async () => {
+            take("setReviewThreadResolved", async () => {
+                return { status: "ok" };
+            });
+            await show(PullRequestScreen);
+            await openFile();
+            await press("Resolve");
+            expect(calls).toStrictEqual([{ args: { resolved: true, threadId: "t1" }, name: "setReviewThreadResolved" }]);
+
+            take("setReviewThreadResolved", async () => {
+                return { reason: "Locked by an owner", status: "rejected" };
+            });
+            await press("Reopen");
+            expect(calls.at(-1)?.args).toStrictEqual({ resolved: false, threadId: "t1" });
+            expect(container.textContent).toContain("Host did not accept this: Locked by an owner");
+            expect(control("Reopen")).toBeDefined();
+        });
+
+        it("marks a file as viewed at the comparison on screen, and back", async () => {
+            take("setFileViewed", async () => {
+                return { status: "ok" };
+            });
+            await show(PullRequestScreen);
+            await openFile();
+            await press("☐ Viewed, but changed since");
+            await press("☑ Viewed");
+
+            expect(calls.map(({ args }) => args)).toStrictEqual([
+                { expected: comparison, number: 7, path: "a.ts", repository: "octo/hello", viewed: true },
+                { expected: comparison, number: 7, path: "a.ts", repository: "octo/hello", viewed: false },
+            ]);
+            expect(control("☐ Viewed")).toBeDefined();
+        });
+
+        it("keeps showing what was done when a read from before it lands later, until a newer read answers", async () => {
+            vi.useFakeTimers({ now: 1000, toFake: ["Date"] });
+
+            const threads = harness.answers["getReviewThreads"];
+            const older = Promise.withResolvers<undefined>();
+
+            take("setReviewThreadResolved", async () => {
+                return { status: "ok" };
+            });
+            await show(PullRequestScreen);
+            await openFile();
+            harness.answers["getReviewThreads"] = async (args) => {
+                await older.promise;
+
+                return await threads?.(args);
+            };
+            await press("Refresh");
+            vi.setSystemTime(2000);
+            await press("Resolve");
+            await settle(() => older.resolve(undefined));
+            expect(control("Reopen")).toBeDefined();
+
+            // Reopened on the web since: this read started after the change, so it is the one to believe.
+            vi.setSystemTime(3000);
+            await press("Refresh");
+            expect(control("Resolve")).toBeDefined();
+        });
+
+        it("keeps a mark made while an older read of the marks was out, and reads them again on Refresh", async () => {
+            vi.useFakeTimers({ now: 1000, toFake: ["Date"] });
+
+            const marked = Promise.withResolvers<unknown>();
+
+            take("setFileViewed", async () => await marked.promise);
+            await show(PullRequestScreen);
+            await openFile();
+            await press("☐ Viewed, but changed since");
+            await press("Refresh");
+            vi.setSystemTime(2000);
+            await settle(() => marked.resolve({ status: "ok" }));
+            expect(control("☑ Viewed")).toBeDefined();
+
+            vi.setSystemTime(3000);
+            await press("Refresh");
+            expect(control("☐ Viewed, but changed since")).toBeDefined();
+        });
+
+        const replyAndLeave = async (answer: Answer) => {
+            const slow = Promise.withResolvers<undefined>();
+
+            take("replyToReviewThread", async (args) => {
+                await slow.promise;
+
+                return await answer(args);
+            });
+            await show(PullRequestScreen);
+            await openFile();
+            await press("Reply");
+            await type("Your reply", "Because of that");
+            await press("Send reply");
+            await show(() => null);
+
+            return slow;
+        };
+
+        const reopenReply = async () => {
+            await show(PullRequestScreen);
+            await openFile();
+            await press("Reply");
+        };
+
+        it("does not offer a posted reply again when the screen was left before the answer", async () => {
+            const slow = await replyAndLeave(async () => {
+                return { commentId: "c2", status: "ok" };
+            });
+
+            await settle(() => slow.resolve(undefined));
+            await reopenReply();
+
+            expect(field("Your reply")?.value).toBe("");
+        });
+
+        it("warns about a reply that may have been posted, before and after its answer failed to come", async () => {
+            const slow = await replyAndLeave(async () => {
+                throw new TransportError("no envelope");
+            });
+
+            await reopenReply();
+            expect(field("Your reply")?.value).toBe("Because of that");
+            expect(container.textContent).toContain("may have taken this. Look there");
+
+            await show(() => null);
+            await settle(() => slow.resolve(undefined));
+            await reopenReply();
+            expect(container.textContent).toContain("may have taken this. Look there");
+        });
+
+        it("offers none of these while offline", async () => {
+            await show(PullRequestScreen);
+            await openFile();
+            await show(PullRequestScreen, "u1", 0, true);
+
+            expect(["Reply", "Resolve", "☐ Viewed, but changed since"].map((name) => control(name)?.disabled)).toStrictEqual([true, true, true]);
         });
     });
 });

@@ -2,6 +2,7 @@
 import { fill } from "@/chat/collections/text";
 
 import type { HostFailure } from "./ask-host";
+import type { ConversationText } from "./conversation-text";
 import type { ChecksAnswer, PullRequestInfo } from "./pull-requests-api";
 import type { PullRequestText } from "./text";
 
@@ -29,6 +30,25 @@ export const ageWords = (readAt: number, now: number, text: PullRequestText, for
 };
 
 export const failureWords = (failure: HostFailure, host: string, text: PullRequestText): string => fill(text.failures[failure], { host });
+
+/** Why a small write on the host (a reply, a resolved conversation, a viewed mark) did not go through, or that it may have. */
+export const writeWords = (
+    answer: { reason: string | null; status: "rejected" } | { status: HostFailure } | { status: "unconfirmed" },
+    host: string,
+    text: ConversationText,
+    common: PullRequestText,
+): string => {
+    if (answer.status === "unconfirmed") {
+        return fill(text.unconfirmed, { host });
+    }
+
+    if (answer.status === "rejected") {
+        // The host's own reason is untrusted text, shown as it is.
+        return answer.reason === null ? fill(text.refused, { host }) : fill(text.refusedWhy, { host, reason: answer.reason });
+    }
+
+    return failureWords(answer.status, host, common);
+};
 
 /**
  * What the checks add up to, one line each. A check the host does not say is optional counts as required (the server's rule), so the

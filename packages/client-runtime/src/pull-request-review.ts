@@ -50,3 +50,14 @@ export const isApprovalFromEarlier = (
     draft: { comments: ReadonlyArray<unknown>; commitId: string; verdict: string | null } | null | undefined,
     headSha: string,
 ): boolean => draft?.verdict === "approve" && draft.comments.length === 0 && draft.commitId !== headSha;
+
+/** How many of the files are marked as viewed; one that changed since is not. */
+export const countViewed = (paths: Iterable<string>, states: ReadonlyMap<string, string>): number => {
+    let count = 0;
+
+    for (const path of paths) {
+        count += states.get(path) === "viewed" ? 1 : 0;
+    }
+
+    return count;
+};
