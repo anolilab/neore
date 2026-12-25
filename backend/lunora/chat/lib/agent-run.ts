@@ -74,6 +74,7 @@ import { ASK_USER_TOOL_NAME } from "../tools/ask-user-constants";
 import type { AskUserQuestionAnswer } from "../tools/ask-user-constants";
 import { REQUEST_SECRET_TOOL_NAME } from "../tools/request-secret-constants";
 import { collectApprovalRequestIds, collectAskUserApprovalIds, collectConnectorSignIns } from "./tool-approval-claim";
+import { collectQuestionPreviews } from "./request-preview";
 import type { SearchMode } from "./tool-builder";
 import type { ToolRunConfig } from "./tool-run-config";
 import { policyOrganizationOf } from "../../auth/lib/run-settings";
@@ -1778,12 +1779,14 @@ export const finishRun = async (
     if (approvalIds.length > 0) {
         const secretApprovalIds = collectAskUserApprovalIds(savedMessages, REQUEST_SECRET_TOOL_NAME);
         const connectorSignIns = collectConnectorSignIns(savedMessages, connectorSignInCalls);
+        const questionPreviews = collectQuestionPreviews(savedMessages, ASK_USER_TOOL_NAME);
 
         const recorded = await ctx.runMutation(internal.chat.tool_permissions.recordPendingToolApprovals, {
             approvalIds,
             ...(askUserApprovalIds.length > 0 && { askUserApprovalIds }),
             config: snapshot,
             ...(connectorSignIns.length > 0 && { connectorSignIns }),
+            ...(questionPreviews.length > 0 && { questionPreviews }),
             ...(run && { run }),
             streamId: streamId as Id<"persistentStreams">,
             ...(secretApprovalIds.length > 0 && { secretApprovalIds }),

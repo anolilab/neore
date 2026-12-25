@@ -39774,6 +39774,13 @@
           "optional": true,
           "unique": false
         },
+        "preview": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "refined": true
+        },
         "reminderSentAt": {
           "kind": "number",
           "nullable": false,
