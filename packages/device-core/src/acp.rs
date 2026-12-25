@@ -31,6 +31,10 @@ pub use crate::agent_env::validate_env_var;
 #[cfg(test)]
 use crate::agent_env::MAX_ENV_VALUE_BYTES;
 use crate::agent_env::{app_vars, built_env};
+use crate::agent_policy::{
+    check_gateway_start, prepare, AgentPolicy, GatewayStart, Secrets, ShellPolicy, MODEL_ROUTE_NAME,
+};
+pub use crate::agent_policy::{first_party, is_secret_name, SENTINEL_COMMAND};
 use crate::engine::{now_ms, validate_roots, DeviceState, Event};
 use crate::fs::{self as confined_fs, MediaRead};
 use crate::hmac::to_hex;
@@ -81,8 +85,9 @@ pub struct AcpAgent {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpInstall {
-    /// The package index's hash (npm `dist.integrity`, `sha512-<base64>`) the download was verified against. Set
-    /// only on an npm install: the trust is the index's, taken when the person confirmed, not the publisher's.
+    /// The package index's hash the download was verified against: npm's `dist.integrity` (`sha512-<base64>`), or the
+    /// Python Package Index's (`sha256:<hex>`). Set only on an install of a package: the trust is the index's, taken
+    /// when the person confirmed, not the publisher's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub index_integrity: Option<String>,
     pub publisher: String,
@@ -95,15 +100,15 @@ pub struct AcpInstall {
     /// The archive's URL, as the registry gave it.
     pub source: String,
     /// SHA-256 over every file, folder and link of the installed folder, recorded after the install. An agent
-    /// that has one is hashed again before each start and refused when it differs. npm installs only.
+    /// that has one is hashed again before each start and refused when it differs. Installs of a package only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tree_sha256: Option<String>,
     pub version: String,
 }
 
-/// Whether `before` is an npm install (it has a recorded tree) that `command` and `args` still run: the same
+/// Whether `before` is an install of a package (it has a recorded tree) that `command` and `args` still run: the same
 /// interpreter it was installed to run with and the same pinned program, the first argument of
-/// `node <program> <arguments>`. The arguments after the program are the person's to change.
+/// `node <program> <arguments>` (or Python's launcher in its place). The arguments after the program are the person's to change.
 fn keeps_program_pin(before: &AcpAgent, command: &str, args: &[String]) -> bool {
     before
         .install
@@ -114,7 +119,7 @@ fn keeps_program_pin(before: &AcpAgent, command: &str, args: &[String]) -> bool 
         && before.args.first() == args.first()
 }
 
-/// Whether a variable of this name changes what an installed npm agent runs: anything that loads code, and every
+/// Whether a variable of this name changes what an installed package runs: anything that loads code, and every
 /// `NODE_*` setting (`NODE_OPTIONS` with `--require` or `--import`, `NODE_PATH`).
 fn changes_node(name: &str) -> bool {
     changes_program(name) || name.to_ascii_uppercase().starts_with("NODE_")
@@ -137,7 +142,7 @@ fn disown_registry_var(settings: &mut crate::store::Settings, agent_key: Option<
     }
 }
 
-/// Drops the pin of the npm agents a changed variable reaches (`agent_key`, or all of them for a global one): they
+/// Drops the pin of the installed packages a changed variable reaches (`agent_key`, or all of them for a global one): they
 /// no longer run what was hashed at install. The files stay; the agent is an ordinary one from now on.
 fn drop_tree_pins(settings: &mut crate::store::Settings, agent_key: Option<&str>) {
     for agent in &mut settings.acp_agents {
@@ -174,9 +179,37 @@ pub struct SpawnPlan {
     pub env: EnvVars,
     /// `cwd` is a folder made for a version probe; whoever ran the probe removes it.
     pub scratch: bool,
+    /// The registered agent is Neore's own ([`first_party`], judged on the saved arguments): `command` is then the
+    /// host binary this computer checked, and `args` end with `--policy <json>`. The desktop reads this flag and never
+    /// compares strings.
+    pub first_party: bool,
+    /// Neore's own agent, and the person chose the gateway as its model route (`NEORE_MODEL_ROUTE=gateway`, read from the
+    /// variables it starts with). Only a start that is asked for by the web and has a mint can give it a token; the desktop
+    /// reads this flag to know whether to ask for one, and never reads the variable itself (the view holds names only).
+    pub gateway_route: bool,
+    /// The first-party agent's keys and tokens (the variables [`is_secret_name`] picks), taken out of `env`, for the
+    /// desktop to mask. `None` for every other agent. `EnvVars` prints names only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secrets: Option<EnvVars>,
+    /// The first line of the agent's standard input for `secrets`, finished here (one writer of its format, an empty
+    /// object too): the desktop writes it as it is, before any other byte, and nowhere else. Present exactly when
+    /// `secrets` is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secrets_line: Option<KeyLine>,
     /// Names of the variables the user set. Only their values are secrets, so only those are scrubbed from
     /// what the window shows; `HOME` and the like are not.
     pub secret_names: Vec<String>,
+}
+
+/// A line that holds keys: it serialises as its text and prints only its size.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
+pub struct KeyLine(String);
+
+impl fmt::Debug for KeyLine {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "KeyLine({} bytes)", self.0.len())
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -184,6 +217,8 @@ pub struct SpawnPlan {
 pub struct AcpAgentView {
     pub args: Vec<String>,
     pub command: String,
+    /// Neore's own agent ([`first_party`] on the saved command and arguments).
+    pub first_party: bool,
     /// Names only: values are masked in the window and never leave this crate.
     pub env_names: Vec<String>,
     pub install: Option<AcpInstall>,
@@ -293,6 +328,9 @@ pub fn validate_agent(agent: &AcpAgent) -> Result<(), String> {
         return Err("agent arguments: at most 50, each up to 1000 bytes".into());
     }
 
+    // The sentinel is Neore's own agent and nothing else: refused here, where every writer of an agent passes.
+    crate::agent_policy::check_sentinel(&agent.command, &agent.args)?;
+
     Ok(())
 }
 
@@ -325,9 +363,18 @@ fn probe_folder() -> Result<PathBuf, String> {
 
     builder.create(&folder).map_err(|error| error.to_string())?;
     #[cfg(test)]
-    created_probes().insert(folder.clone());
+    {
+        created_probes().insert(folder.clone());
+        LAST_PROBE.with(|last| *last.borrow_mut() = Some(folder.clone()));
+    }
 
     Ok(folder)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The probe folder this thread made last: a test that plans on its own thread reads what became of it.
+    static LAST_PROBE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Every probe folder [`probe_folder`] made in this test process, by the exact path it returned.
@@ -496,6 +543,7 @@ impl DeviceState {
                 .map(|agent| AcpAgentView {
                     args: agent.args.clone(),
                     command: agent.command.clone(),
+                    first_party: first_party(&agent.command, &agent.args),
                     env_names: agent.env.names(),
                     install: agent.install.clone(),
                     key: agent.key.clone(),
@@ -704,6 +752,19 @@ impl DeviceState {
         agent_key: &str,
         folder: Option<&str>,
     ) -> Result<SpawnPlan, String> {
+        self.acp_spawn_plan_with(agent_key, folder, None)
+    }
+
+    /// [`Self::acp_spawn_plan`] with the gateway token a mint gave this session. A token is for Neore's own agent in a
+    /// folder, when the person chose the gateway route: anything else is refused, never ignored, so a token cannot end up
+    /// in the environment of an agent that was not meant to have it. The token travels in the plan's `secrets` and its
+    /// first-line `secretsLine` like a key, and the gateway's address in the policy.
+    pub fn acp_spawn_plan_with(
+        &self,
+        agent_key: &str,
+        folder: Option<&str>,
+        gateway: Option<&GatewayStart>,
+    ) -> Result<SpawnPlan, String> {
         let before = self.settings();
         let hashed = before
             .acp_agents
@@ -738,6 +799,15 @@ impl DeviceState {
             return Err(changed().into());
         }
 
+        // Judged on the saved command and arguments, before `--policy` is appended to them.
+        let own = first_party(&agent.command, &agent.args);
+        // Resolved before a probe makes its folder: a start that cannot happen leaves nothing behind.
+        let binary = if own {
+            Some(self.host_binary_for_computer()?)
+        } else {
+            None
+        };
+        let mut probe = None;
         let cwd: PathBuf = match folder {
             Some(folder) => {
                 let canonical = validate_roots(&[folder.to_owned()])?
@@ -760,9 +830,15 @@ impl DeviceState {
                     }
                 }
             }
-            None => probe_folder()?,
+            None => {
+                let scratch = probe_folder()?;
+
+                probe = Some(ProbeFolder(Some(scratch.clone())));
+
+                scratch
+            }
         };
-        let env = agent_env(
+        let mut env = agent_env(
             runs_claude_code(agent),
             built_env(app_vars(std::env::vars_os())),
             &settings.acp_env,
@@ -775,20 +851,97 @@ impl DeviceState {
             .chain(agent.env.0.keys())
             .cloned()
             .collect();
+        let gateway_route = check_gateway_start(own, folder.is_some(), &env.0, gateway)?;
+
+        // The request is for Neore's own agent: a variable set for every agent must not reach the others (a server's older
+        // host refuses the name outright).
+        if !own {
+            env.0.remove(MODEL_ROUTE_NAME);
+        }
+
+        let (command, args, secrets, secrets_line) = match binary {
+            Some(binary) => {
+                let launch =
+                    self.first_party_launch(&settings, &cwd, &agent.args, &mut env.0, gateway)?;
+
+                (
+                    binary.to_string_lossy().into_owned(),
+                    launch.args,
+                    Some(EnvVars(launch.secrets)),
+                    Some(KeyLine(launch.line)),
+                )
+            }
+            None => (agent.command.clone(), agent.args.clone(), None, None),
+        };
 
         self.audit(json!({
             "at": now_ms(), "decision": "approved", "detail": format!("{} in {}", agent.label, cwd.display()),
             "status": if folder.is_some() { "started" } else { "probed" }, "tool": "acp_start",
         }));
 
+        if let Some(probe) = probe {
+            probe.keep();
+        }
+
         Ok(SpawnPlan {
-            args: agent.args.clone(),
-            command: agent.command.clone(),
+            args,
+            command,
             cwd: cwd.to_string_lossy().into_owned(),
             env,
+            first_party: own,
+            gateway_route,
             scratch: folder.is_none(),
             secret_names: secret_names.into_iter().collect(),
+            secrets,
+            secrets_line,
         })
+    }
+
+    /// How Neore's own agent starts on this computer (the binary is resolved and hashed by the caller, who runs that same
+    /// path): the launch policy built now from the person's settings and appended as `--policy <json>` to the registered
+    /// arguments (the model and the folder cannot influence it), and the person's key variables moved out of `env` for the
+    /// first line of standard input ([`prepare`], the assembly a server's host uses too).
+    fn first_party_launch(
+        &self,
+        settings: &crate::store::Settings,
+        cwd: &Path,
+        saved_args: &[String],
+        env: &mut BTreeMap<String, String>,
+        gateway: Option<&GatewayStart>,
+    ) -> Result<crate::agent_policy::Prepared, String> {
+        let policy = AgentPolicy {
+            roots: vec![cwd.to_string_lossy().into_owned()],
+            shell: ShellPolicy {
+                allow_unsandboxed: settings.allow_unsandboxed_shell,
+                network: settings.shell_network_tier(),
+            },
+            // The Dock does not give an app the person's `PATH`; the agent's commands need it. None on Windows and
+            // where the shell does not answer: the agent then keeps the `PATH` it was started with.
+            login_path: crate::login_path::login_path(),
+            secrets: Some(Secrets::Stdin),
+            data_dir: Some(self.data_dir().to_string_lossy().into_owned()),
+            gateway_url: None,
+        };
+
+        prepare(saved_args, env, policy, gateway)
+    }
+}
+
+/// A probe's scratch folder, removed again when the plan that made it fails: the error carries no plan, so nobody else
+/// knows the folder.
+struct ProbeFolder(Option<PathBuf>);
+
+impl ProbeFolder {
+    fn keep(mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for ProbeFolder {
+    fn drop(&mut self) {
+        if let Some(folder) = self.0.take() {
+            let _ = fs::remove_dir_all(folder);
+        }
     }
 }
 
@@ -1251,8 +1404,12 @@ mod tests {
             command: String::new(),
             cwd: cwd.to_string_lossy().into_owned(),
             env: EnvVars::default(),
+            first_party: false,
+            gateway_route: false,
             scratch,
             secret_names: Vec::new(),
+            secrets: None,
+            secrets_line: None,
         };
         let probe = TestDir::adopt(probe_folder().unwrap());
         let escape = probe.join("..").join(dir.file_name().unwrap());
@@ -1713,3 +1870,7 @@ mod tests {
         assert!(!audit.contains("sentinel-token"));
     }
 }
+
+#[cfg(test)]
+#[path = "acp_first_party_tests.rs"]
+mod first_party_tests;

@@ -168,6 +168,7 @@ const orgShared = (options: { orgAdminWrites: boolean }): TableRules => {
 const OWNER_TABLES = [
     "account",
     "acpCheckpoints",
+    "acpGatewayTokens",
     "acpSessions",
     "aiUserPreferences",
     "bots",
@@ -564,6 +565,8 @@ export const UNPOLICED_TABLES: Record<string, string> = {
     nodeExecutions: "no owner column; internal only",
     organization: "better-auth organizations; org-scoped",
     organizationPolicies: "an organization's policy document; the owner writes and any member reads, both decided by the caller's active-organization role",
+    organizationPolicyCreations:
+        "the exclusive admission for an organization's first policy row; internal to `setOrganizationPolicy`, no client reads or writes it",
     payment_customers:
         "`@lunora/payment` store (Creem customers); read through `ctx.payments`, written only through the store and `billing/customers.ts` `seedCustomer`, on `__root__`",
     payment_events: "`@lunora/payment` webhook claim log; system only",

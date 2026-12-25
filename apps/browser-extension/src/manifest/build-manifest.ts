@@ -36,6 +36,8 @@ export const GECKO_ID = "anole-chat@neore.ai";
  */
 export const FIREFOX_MIN_VERSION = "140.0";
 
+const ICONS = { 16: "public/icon-16.png", 32: "public/icon-32.png", 48: "public/icon-48.png", 128: "public/icon-128.png" };
+
 export const SIDEBAR_PATH = "src/sidepanel/index.html";
 export const BACKGROUND_PATH = "src/background/index.ts";
 
@@ -121,16 +123,16 @@ export const buildManifest = (input: ManifestInput): ExtensionManifest => {
         name: input.name,
         description: input.description,
         version: input.version,
-        icons: { 48: "public/logo.png" },
+        icons: ICONS,
         action: {
-            default_icon: { 48: "public/logo.png" },
-            default_title: "Open Anole Chat",
+            default_icon: ICONS,
+            default_title: "Open Neore",
         },
         permissions: permissions as Manifest["permissions"],
         host_permissions: hostPermissions,
         commands: {
             "open-side-panel": {
-                description: "Open Anole Chat",
+                description: "Open Neore",
                 suggested_key: { default: "Alt+Shift+K", mac: "Alt+Shift+K" },
             },
             "chat-with-page": {
@@ -163,9 +165,9 @@ export const buildManifest = (input: ManifestInput): ExtensionManifest => {
         // crxjs emits the loader as `{ scripts: [loader], type: 'module' }`.
         background: { scripts: [BACKGROUND_PATH] },
         sidebar_action: {
-            default_icon: { 48: "public/logo.png" },
+            default_icon: ICONS,
             default_panel: SIDEBAR_PATH,
-            default_title: "Anole Chat",
+            default_title: "Neore",
             open_at_install: false,
         },
         browser_specific_settings: {

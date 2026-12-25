@@ -1,3 +1,17 @@
+/**
+ * The rules a composer keeps a pasted secret out of its draft with (web and phone).
+ */
+export type { HeldSecret, SecretProviderHint } from "./held-secrets";
+export {
+    guessSecretProvider,
+    holdSecrets,
+    offeredSecret,
+    secretToken,
+    secretTokenIds,
+    secretTokenParts,
+    settleSecretToken,
+    withSecretLine,
+} from "./held-secrets";
 export { findHiddenText, hasHiddenText, showHidden, stripHiddenText } from "./hidden-text";
 
 /**

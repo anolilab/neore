@@ -70,6 +70,7 @@ import { HOST_HANDOFF_MAX_BYTES, pendingHandoffOf } from "./lib/pending-handoff"
 import { savedSessionFor } from "./lib/reattach";
 import { endSessionRow, sessionOfThread } from "./lib/sessions";
 import { offerOf, startFailureMessage, webSessionId } from "./lib/start";
+import { activeMove, moveHandoffOf, movingError } from "./lib/move-marker";
 import { openHostSession } from "./lib/start-session";
 import type { WorktreeAsk } from "./lib/worktree";
 import { worktreeOptionFor } from "./lib/worktree-option";
@@ -239,7 +240,8 @@ interface NativePlan {
  * has none of that conversation in its saved session, and reattaching it would leave it blind. A turn alone does not
  * show it was sent: a prompt typed in the computer's own window is a turn that carried none, so the session records
  * when a prompt of the app carried it (`handoffSentAt`). The stay's session is the newest of the agent's own that opened
- * with its divider (a session is started just before the divider that asked for it).
+ * with its divider (a session is started just before the divider that asked for it), as the stay went on: a stay whose first start failed and was
+ * reopened has the reopened session as its own, which is why the lookup is bounded by the last row the agent saw (`lastSeen`) and not by the divider.
  */
 const receivedItsHandoff = async (
     ctx: MutationCtx,
@@ -266,7 +268,7 @@ const receivedItsHandoff = async (
             session.deviceId === agent.hostId &&
             session.agentKey === agent.agentKey &&
             session.folderId === agent.folderId &&
-            session._creationTime <= arrival.row._creationTime,
+            session._creationTime <= lastSeen._creationTime,
     );
 
     return stay?.handoffSentAt !== undefined;
@@ -541,6 +543,11 @@ export const commitHostSwitchHandler = async (ctx: MutationCtx, args: HostSwitch
     const to: SwitchAgentRef = target.kind === "host" ? hostRefOf(target.device._id as string, target.offer) : { kind: "model", model: target.model };
 
     if (fromHost) {
+        // A move into a worktree is under way: its own switch is the one that ends this session.
+        if (activeMove(current.session, now) !== undefined) {
+            throw movingError();
+        }
+
         if (await liveHostStream(ctx, thread._id)) {
             throw new LunoraError("CONFLICT", "Wait for the reply to finish, or stop it, before switching", { data: { code: AGENT_SWITCH_STREAMING } });
         }
@@ -574,7 +581,7 @@ export const commitHostSwitchHandler = async (ctx: MutationCtx, args: HostSwitch
     const native = await nativePlanFor(ctx, { current, leaf, target, thread, to });
     const handoff = await handoffFor(ctx, thread, leaf, target, { lenient: native !== undefined, session: current.session });
     const taintedBy = target.kind === "host" ? await takeoverTaint(ctx, { current, fromHost, leaf, thread }) : [];
-    const result = await write(ctx, {
+    const result = await writeSwitch(ctx, {
         clientId: args.clientId,
         current,
         handoff,
@@ -610,11 +617,14 @@ const takeoverTaint = async (
 ): Promise<DeviceTaintSource[]> =>
     args.fromHost ? mergeTaint(args.current.session?.taintedBy, HOST_HANDOFF_TAINT) : await threadPathTaint(ctx, args.thread._id, args.leaf);
 
-interface WriteArgs {
+export interface WriteArgs {
     clientId: string;
     current: { agent: SwitchAgentRef; session?: Session };
     handoff: string;
-    leaf: Doc<"messages">;
+    /** The row the switch follows; none for a chat with no message yet, which only a move (host to host) may switch. */
+    leaf: Doc<"messages"> | null;
+    /** Host to host only: the divider is the note of a move into a worktree (`acp/move.ts`), with the branch the computer made and how many files it copied. */
+    move?: { branch: string; copied: number };
     native: NativePlan | undefined;
     now: number;
     taintedBy: DeviceTaintSource[];
@@ -622,7 +632,15 @@ interface WriteArgs {
     thread: Doc<"threads">;
     to: SwitchAgentRef;
     userId: string;
+    /** Host to host only: the new session asks for a worktree, with the id and branch the caller names or as any ask (`lib/worktree.ts#WorktreeAsk`). Only a move passes it. */
+    worktree?: WorktreeAsk;
 }
+
+/**
+ * The refusal of a start the computer cannot take (a full budget of its calls, an offline or outdated computer, an agent it no longer offers). A class of its
+ * own so that a caller which can go on without the start (`acp/move.ts#runMoveSwitch`) catches this and nothing else.
+ */
+export class HostStartRefused extends LunoraError {}
 
 /** Throws the refusal an `acp_start` the computer cannot take is, so the transaction's writes are rolled back. */
 const startOn = async (
@@ -666,11 +684,12 @@ const startOn = async (
     );
 
     if ("error" in call) {
-        throw new LunoraError("BAD_REQUEST", startFailureMessage(call.error));
+        throw new HostStartRefused("BAD_REQUEST", startFailureMessage(call.error));
     }
 };
 
-const write = async (ctx: MutationCtx, args: WriteArgs): Promise<SwitchResult> => {
+/** Writes a switch whose checks were all made: the session row and its signed start, the divider, and the thread's agent. Exported for the callers that make their own checks. */
+export const writeSwitch = async (ctx: MutationCtx, args: WriteArgs): Promise<SwitchResult> => {
     const { current, handoff, leaf, native, now, taintedBy, target, thread, to, userId } = args;
 
     // Host to host: the thread and its runner stay; the session it ran in ends and the next one opens in it.
@@ -680,7 +699,8 @@ const write = async (ctx: MutationCtx, args: WriteArgs): Promise<SwitchResult> =
             ...(native?.catchUp && { catchUp: native.catchUp }),
             from: current.agent,
             mode: native ? ("native" as const) : ("portable" as const),
-            startMessageId: leaf._id,
+            ...(args.move !== undefined && { move: { branch: args.move.branch, copied: args.move.copied, outcome: "moved" as const } }),
+            startMessageId: leaf?._id ?? "first",
             to,
             ...(handoff && { handoff }),
         };
@@ -695,9 +715,12 @@ const write = async (ctx: MutationCtx, args: WriteArgs): Promise<SwitchResult> =
             taintedBy,
             threadId: thread._id,
             userId,
+            ...(args.worktree !== undefined && { worktree: args.worktree }),
         });
 
-        await moveWorkCheckpoint(ctx, { from: current.session, leaf, thread });
+        if (leaf) {
+            await moveWorkCheckpoint(ctx, { from: current.session, leaf, thread });
+        }
 
         if (current.session && current.session.status !== "ended") {
             await endSessionRow(ctx, current.session, now);
@@ -706,13 +729,20 @@ const write = async (ctx: MutationCtx, args: WriteArgs): Promise<SwitchResult> =
         const last = await getMaxMessage(ctx, thread._id);
         const messageId = await insertAgentSwitchRow(ctx.db, {
             order: (last?.order ?? -1) + 1,
-            ...(thread.activeLeafMessageId && { parentMessageId: leaf._id }),
+            ...(thread.activeLeafMessageId && leaf && { parentMessageId: leaf._id }),
             part,
             threadId: thread._id,
             userId,
         });
 
+        // A chat with no message yet: the divider is its first row, and names itself as the row it follows.
+        if (!leaf) {
+            await patchAgentSwitchRow(ctx.db, messageId, { ...part, startMessageId: messageId });
+        }
+
         await patchThread(ctx.db, thread._id, {
+            // What the new agent is owed rides its first prompt, and a prompt typed on the computer asks first (`fork-hold.ts` answers only for a marked chat).
+            ...((handoff || native?.catchUp) && { hasHandoff: true }),
             model: target.offer.agentKey,
             updatedAt: now,
             ...(thread.activeLeafMessageId && { activeLeafMessageId: messageId }),
@@ -795,6 +825,50 @@ const write = async (ctx: MutationCtx, args: WriteArgs): Promise<SwitchResult> =
 };
 
 /**
+ * The switch a move of a chat into its own worktree ends in (`acp/move.ts#runMoveSwitch`, which has made every check): the same agent, computer and folder, a
+ * new session that asks for the worktree the computer already made (its id and branch), no native plan (the agent's saved session is not loaded), and a divider
+ * that is the note of the move. The handoff is the one fixed sentence about the new folder, then the carried conversation when there is one; a conversation too
+ * large to hand over is cut to the note that says so, never a reason to refuse the move. Throws what a start throws (`startOn`).
+ */
+export const switchForMove = async (
+    ctx: MutationCtx,
+    args: {
+        branch: string;
+        copied: number;
+        device: Device;
+        now: number;
+        offer: Offer;
+        requestKey: string;
+        session: Session;
+        thread: Doc<"threads">;
+        worktreeId: string;
+    },
+): Promise<SwitchResult> => {
+    const { device, now, offer, session, thread } = args;
+    const leaf = await leafRowOf(ctx, thread);
+    const target: ResolvedTarget = { device, kind: "host", offer };
+    const carried = leaf ? await handoffFor(ctx, thread, leaf, target, { lenient: true, session }) : "";
+
+    return await writeSwitch(ctx, {
+        clientId: `move:${args.requestKey}`,
+        current: { agent: sessionRefOf(session), session },
+        handoff: moveHandoffOf(carried),
+        leaf,
+        move: { branch: args.branch, copied: args.copied },
+        native: undefined,
+        now,
+        // What the agent being left read on the computer is in the rows the new agent is handed, so its session is marked as for any host to host switch:
+        // only when something is carried. A chat with nothing to hand over (no turn yet, or right after `/clear`) is not marked.
+        taintedBy: carried === "" ? mergeTaint(session.taintedBy) : mergeTaint(session.taintedBy, HOST_HANDOFF_TAINT),
+        target,
+        thread,
+        to: hostRefOf(device._id as string, offer),
+        userId: session.userId,
+        worktree: { branch: args.branch, id: args.worktreeId },
+    });
+};
+
+/**
  * `/clear` on a coding agent's thread: the agent gets a new session in the same thread, on the same computer, folder and
  * agent, and the session it ran in ends. Nothing is handed over: `acp/lib/pending-handoff.ts` stops at the reset row.
  * Not a switch, so it does not go through `commitHostSwitchHandler`, which refuses the same agent on purpose.
@@ -828,6 +902,10 @@ export const clearHostSessionHandler = async (
 
     if (!leaf || !current || current.agent.kind !== "host") {
         throw new LunoraError("BAD_REQUEST", "There is no coding agent session to clear");
+    }
+
+    if (activeMove(current.session, now) !== undefined) {
+        throw movingError();
     }
 
     if (await liveHostStream(ctx, thread._id)) {

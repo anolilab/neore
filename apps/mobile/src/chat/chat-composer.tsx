@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { K } from "react-native-external-keyboard";
 
+import { COLORS } from "../lib/colors";
 import { useDictation } from "../voice/use-dictation";
 import { VoiceButton, VoiceStatus } from "../voice/voice-button";
 import { appendTranscript } from "../voice/voice-input";
@@ -53,7 +54,7 @@ export const ChatComposer = ({ control, draft, isSendBlocked, onSend, safeBottom
                     onChangeText={(next) => hardwareEnter.change(next, enter)}
                     onSubmitEditing={(event) => hardwareEnter.submit(event.nativeEvent.text, enter)}
                     placeholder="Message"
-                    style={{ borderColor: "#ccc", borderRadius: 10, borderWidth: 1, flex: 1, padding: 10 }}
+                    style={{ borderColor: COLORS.edge, borderRadius: 10, borderWidth: 1, flex: 1, padding: 10 }}
                     // "newline" keeps the on-screen Return key a newline and the field focused after a send; the wrapper reports the hardware Enter.
                     submitBehavior="newline"
                     value={text}

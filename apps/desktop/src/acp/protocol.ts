@@ -42,6 +42,7 @@ import type { ForkSessionRequest } from "@agentclientprotocol/sdk/unstable";
 import { frameContext } from "./context-frame";
 import type { JsonRpcConnection } from "./jsonrpc";
 import { RpcError } from "./rpc-error";
+import { modelUnavailableOf } from "./saved-model";
 import { AgentSignedOutError } from "./signed-out";
 import type { AgentCapabilities } from "./types";
 
@@ -58,11 +59,13 @@ export const METHOD = {
     loadSession: "session/load",
     logout: "logout",
     newSession: "session/new",
+    processes: "neore/processes",
     prompt: "session/prompt",
     requestPermission: "session/request_permission",
     sessionUpdate: "session/update",
     setConfigOption: "session/set_config_option",
     setMode: "session/set_mode",
+    stopProcess: "neore/stopProcess",
     terminalCreate: "terminal/create",
     terminalKill: "terminal/kill",
     terminalOutput: "terminal/output",
@@ -94,7 +97,7 @@ const deliverLate = <Value>(promise: Promise<Value>, isExpired: () => boolean, o
     /* eslint-enable unicorn/prefer-await */
 };
 
-const withTimeout = async <Value>(promise: Promise<Value>, ms: number, message: string, onLate?: (value: Value) => void): Promise<Value> => {
+export const withTimeout = async <Value>(promise: Promise<Value>, ms: number, message: string, onLate?: (value: Value) => void): Promise<Value> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let expired = false;
 
@@ -270,10 +273,28 @@ export interface Handshake {
     /** The agent advertised `agentCapabilities.auth.logout`: it can sign itself out. */
     canLogout: boolean;
     capabilities: AgentCapabilities;
+    /** What the agent said about how its tools are confined (Neore's own agent on Windows), or "" when it said nothing. */
+    confinement: string;
+    /** The agent said it lists and stops its own background processes (`neore/processes`); only Neore's own agent, with its `s4b` arm on, does. */
+    processControl: boolean;
     protocolVersion: number;
     /** The commands behind the `terminal` entries of `authMethods`; empty unless the connection offered `authTerminal`. */
     terminalLogins: TerminalLogin[];
 }
+
+/** The agent's `neore/processes` note in the `_meta` of its answer: exactly `true`, and nothing else counts. */
+export const processControlOf = (meta: unknown): boolean => isRecord(meta) && meta["neore/processes"] === true;
+
+/** The agent's `neore/confinement` note in the `_meta` of its answer: a short text, or "" when there is none or it is not text. */
+export const confinementOf = (meta: unknown): string => {
+    if (!isRecord(meta)) {
+        return "";
+    }
+
+    const note = meta["neore/confinement"];
+
+    return typeof note === "string" ? note.trim().slice(0, 600) : "";
+};
 
 /**
  * The handshake. What the client offers is `clientCapabilities` of `InitializeRequest` (ACP v1, SDK 2.8.0), and the elicitation part is one of:
@@ -327,6 +348,8 @@ export const initialize = async (
 
     const info: { name?: unknown; title?: unknown; version?: unknown } = isRecord(response?.agentInfo) ? response.agentInfo : {};
     const capabilities: AgentCapabilities = isRecord(response?.agentCapabilities) ? response.agentCapabilities : {};
+    // eslint-disable-next-line no-underscore-dangle -- `_meta` is the protocol's own extension field
+    const meta: unknown = response?._meta;
     const agentMethods = offers.elicitationUrl === true ? signInMethods(response?.authMethods) : [];
     const logins = offers.authTerminal === true ? terminalLogins(response?.authMethods, new Set(agentMethods.map((method) => method.id))) : [];
 
@@ -336,6 +359,8 @@ export const initialize = async (
         authMethods: [...agentMethods, ...logins.map(({ id, name }): SignInMethod => { return { id, kind: "terminal", name }; })],
         canLogout: isRecord(capabilities.auth) && isRecord(capabilities.auth.logout),
         capabilities,
+        confinement: confinementOf(meta),
+        processControl: processControlOf(meta),
         protocolVersion: version,
         terminalLogins: logins,
     };
@@ -495,7 +520,8 @@ export const loadSession = async (connection: JsonRpcConnection, sessionId: stri
             throw new AgentSignedOutError("the agent needs you to sign in first. Sign in with the agent's own login command on this computer, then import again");
         }
 
-        throw error;
+        // The agent will not resume the session on another provider's model: its own words are not kept, and no caller opens a fresh session for it.
+        throw modelUnavailableOf(error) ?? error;
     }
 };
 

@@ -3,7 +3,11 @@
  * the command, the folder and the environment; nothing here reads the app's own environment.
  *
  * Unix agents run in their own process group, so stopping one stops the shells and tools it started.
- * Windows is not supported yet (no job object, and `.cmd` shims need a shell): `acpSupported` is false there.
+ * Windows has no process groups and Node has no Job Object API, so only Neore's own agent runs there (`agentSupported`,
+ * `agent-platform.ts`): a real executable, started without a shell, that puts ITSELF in a kill-on-close Job Object as its
+ * first act, so everything it starts dies when it does, whether it is stopped, killed, or the desktop crashes (the handle
+ * to the job lives in the agent alone, and its stdin closing makes it exit). Third-party agents stay unsupported there:
+ * their `.cmd` shims need a shell and nothing holds their tree.
  *
  * An agent runs at a lower priority than the app, and on Linux is the first the kernel's out-of-memory killer takes:
  * a build or a test run an agent starts must not make the desktop sluggish, or cost the person the window.
@@ -12,13 +16,19 @@ import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { getPriority, setPriority } from "node:os";
+import path from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { requireSupported } from "./agent-platform";
+import type { GatewayGrant } from "./gateway-token";
 import type { SpawnPlan } from "./types";
 
 /** How long a polite stop waits before the group is killed. */
 const TERM_GRACE_MS = 2000;
+
+/** How long a Windows stop waits after each forceful step (`taskkill`, then a kill) for the agent to be gone. */
+const KILL_WAIT_MS = 3000;
 
 /** How long a denied signal waits to learn whether its leader was in fact already exiting. */
 const DENIAL_SETTLE_MS = 500;
@@ -26,8 +36,9 @@ const DENIAL_SETTLE_MS = 500;
 /** What is kept of an agent's stderr, for an error message. */
 export const STDERR_KEEP_BYTES = 4096;
 /** Secrets shorter than this are not worth scrubbing: they would garble ordinary text. */
-export const MIN_SCRUBBED_LENGTH = 4;
+const MIN_SCRUBBED_LENGTH = 4;
 
+/** Whether the platform runs coding agents in general (third-party ones included). False on Windows. */
 export const acpSupported = process.platform !== "win32";
 
 export interface AgentProcess {
@@ -35,7 +46,7 @@ export interface AgentProcess {
     /** SIGKILL to the group, now and without waiting (the app is quitting). */
     killNow: () => void;
     readonly pid: number | undefined;
-    /** The text with the values of the variables the user set replaced: safe to put in an error or show in the window. */
+    /** The text with the values of the variables the user set (and the first-party agent's keys) replaced: safe to put in an error or show in the window. */
     scrub: (text: string) => string;
     /** Length of the longest value `scrub` replaces; 0 when it replaces nothing. A value split across two chunks of text is caught by holding back this much of the tail. */
     readonly secretLength: number;
@@ -46,22 +57,33 @@ export interface AgentProcess {
     stop: () => Promise<void>;
 }
 
-/** Starts the agent `agentKey` as planned. The plan alone says what to run; the key tells a spawner that runs agents elsewhere which of its own to ask for. */
-export type Spawner = (plan: SpawnPlan, agentKey: string) => AgentProcess;
+/**
+ * Starts the agent `agentKey` as planned. The plan alone says what to run; the key tells a spawner that runs agents elsewhere which of its own to ask for.
+ * `gateway` is a minted token for a server's agent: this computer's plan already holds it (in `secrets` and `secretsLine`), a server's does not.
+ */
+export type Spawner = (plan: SpawnPlan, agentKey: string, gateway?: GatewayGrant) => AgentProcess;
 
 /**
- * Replaces every occurrence of a variable the user set. Agents sometimes echo their environment. The built
- * variables (`HOME`, `PATH`, …) are not secrets and stay readable, or every path in a message would be garbled.
- * Longest first: a shorter value that is a prefix of a longer one would otherwise leave the longer one's tail.
+ * The values `scrub` replaces: those of the variables the user set that are in the environment, and every value of `plan.secrets` (Neore's own agent's keys, which
+ * are not in `env` any more). Only values, never names: `HOME` and the like are not secrets.
  */
-export const scrub = (text: string, plan: SpawnPlan): string => {
-    const values = plan.secretNames
-        .map((name) => plan.env[name])
-        .filter((value): value is string => value !== undefined && value.length >= MIN_SCRUBBED_LENGTH);
+type Masked = Pick<SpawnPlan, "env" | "secretNames" | "secrets">;
 
+const secretValues = (plan: Masked): string[] => {
+    const values = [...plan.secretNames.map((name) => plan.env[name]), ...Object.values(plan.secrets ?? {})];
+
+    return values.filter((value): value is string => value !== undefined && value.length >= MIN_SCRUBBED_LENGTH);
+};
+
+/**
+ * Replaces every occurrence of a variable the user set, in the environment or on the first line of the agent's input. Agents sometimes echo their environment, and a key
+ * that was handed over on standard input can be echoed just the same. The built variables (`HOME`, `PATH`, …) are not secrets and stay readable, or every path in a message
+ * would be garbled. Longest first: a shorter value that is a prefix of a longer one would otherwise leave the longer one's tail.
+ */
+export const scrub = (text: string, plan: Masked): string => {
     // `sort` on the list this call built: the desktop's tsconfig `lib` predates `toSorted`.
     // eslint-disable-next-line unicorn/no-array-sort
-    const longestFirst = values.sort((a, b) => b.length - a.length);
+    const longestFirst = secretValues(plan).sort((a, b) => b.length - a.length);
     let result = text;
 
     for (const value of longestFirst) {
@@ -70,6 +92,9 @@ export const scrub = (text: string, plan: SpawnPlan): string => {
 
     return result;
 };
+
+/** The length of the longest value `scrub` replaces; 0 when it replaces nothing. */
+export const longestSecret = (plan: Masked): number => Math.max(0, ...secretValues(plan).map((value) => value.length));
 
 /** How much nicer than the app an agent runs: its niceness is the app's plus this, capped at {@link MAX_NICE}. */
 export const AGENT_NICE_DELTA = 10;
@@ -252,82 +277,80 @@ const signalGroup = (child: ChildProcess, signal: NodeJS.Signals): void => {
     }
 };
 
-export const spawnAgent: Spawner = (plan) => {
-    if (!acpSupported) {
-        throw new Error("coding agents are not supported on Windows yet");
-    }
+/** `taskkill` by its absolute path: a bare name would be looked up on a `PATH` an agent's folder could influence. */
+export const taskkillPath = (env: NodeJS.ProcessEnv = process.env): string => path.win32.join(env.SystemRoot ?? env.windir ?? String.raw`C:\Windows`, "System32", "taskkill.exe");
 
-    let child: ChildProcess;
-    const host = hostPriority();
-    const launch = agentLaunch(plan, host);
+/** The arguments that end a process and everything it started (the backstop; the agent's own job is the first line). */
+export const taskkillArguments = (pid: number): string[] => ["/T", "/F", "/PID", String(pid)];
 
-    try {
-        child = spawn(launch.command, launch.args, {
-            cwd: plan.cwd,
-            detached: true,
-            // Not inherited: the plan's environment is the whole environment.
-            env: launch.env,
-            stdio: ["pipe", "pipe", "pipe"],
+/** Runs `taskkill` on `pid` and resolves when it is done; its failure (the process is already gone) is not an error. */
+const taskkill = async (pid: number): Promise<void> => {
+    await new Promise<void>((resolve) => {
+        const killer = spawn(taskkillPath(), taskkillArguments(pid), { stdio: "ignore", windowsHide: true });
+
+        killer.once("error", () => {
+            resolve();
         });
-    } catch (error) {
-        // Node names the offending value in some argument errors; say what failed, not what it held. The error
-        // itself is not kept as a cause for the same reason.
-        // eslint-disable-next-line preserve-caught-error -- the cause can quote an environment value
-        throw new Error(`could not start ${plan.command}: ${scrub((error as Error).message, plan)}`);
-    }
-
-    if (child.pid !== undefined && (launch.lowerAfterSpawn.nice || launch.lowerAfterSpawn.oomScoreAdj)) {
-        lowerAgentPriority(child.pid, host, launch.lowerAfterSpawn);
-    }
-
-    let stderr = "";
-
-    child.stderr?.setEncoding("utf8");
-    child.stderr?.on("data", (chunk: string) => {
-        // Scrubbed before it is cut, so a cut cannot leave the tail of a value that the scrub would no longer match.
-        stderr = scrub(stderr + chunk, plan).slice(-STDERR_KEEP_BYTES);
-    });
-
-    const exited = new Promise<{ code: number | null; signal: string | null }>((resolve) => {
-        // `error` is a failed spawn (ENOENT, EACCES): the process never ran.
-        child.once("error", (error) => {
-            stderr = scrub(`${stderr}${error.message}`, plan).slice(-STDERR_KEEP_BYTES);
-            resolve({ code: null, signal: null });
-        });
-        child.once("exit", (code, signal) => {
-            // The leader is gone, and a crash leaves its shells and tools running in the group. They go with it.
-            try {
-                signalGroup(child, "SIGKILL");
-            } catch {
-                // Nothing more can be done for a group we may not signal.
-            }
-
-            resolve({ code, signal });
+        killer.once("exit", () => {
+            resolve();
         });
     });
+};
 
-    // Without a listener a failed spawn would be an uncaught exception.
-    child.on("error", () => {});
-    child.stdin?.on("error", () => {});
+type Exited = Promise<{ code: number | null; signal: string | null }>;
 
-    const stop = async (): Promise<void> => {
-        const { pid } = child;
+/** Whether `promise` settled within `ms`, without leaving the timer running. */
+const settledWithin = async (promise: Promise<unknown>, ms: number): Promise<boolean> => {
+    const timer = new AbortController();
+    const done = (async () => {
+        await promise;
 
-        if (pid === undefined || child.exitCode !== null || child.signalCode !== null) {
-            return;
+        return true;
+    })();
+    const settled = await Promise.race([done, delay(ms, false, { signal: timer.signal })]);
+
+    timer.abort();
+
+    return settled;
+};
+
+/** How an agent's tree is held and ended on one platform: the one place that differs between a Unix group and a Windows job. */
+export interface TreeControl {
+    /** Runs once the agent has exited: whatever it left behind goes too. */
+    afterExit: (child: ChildProcess) => void;
+    /** Whether the agent starts in a process group of its own. */
+    readonly detached: boolean;
+    /** Ends the tree now and without waiting (the app is quitting). */
+    killNow: (child: ChildProcess) => void;
+    /** Ends the agent and its tree, politely and then by force; resolves once it has exited, and never hangs on a process that will not. */
+    stop: (child: ChildProcess, exited: Exited) => Promise<void>;
+}
+
+/** Unix: the agent leads a group of its own, and a signal to the group reaches every tool. */
+export const unixGroup: TreeControl = {
+    afterExit: (child) => {
+        try {
+            signalGroup(child, "SIGKILL");
+        } catch {
+            // Nothing more can be done for a group we may not signal.
         }
-
+    },
+    detached: true,
+    killNow: (child) => {
+        try {
+            signalGroup(child, "SIGKILL");
+        } catch (error) {
+            // The app is quitting and cannot wait or retry; say that something may be left running.
+            console.warn(`[neore-desktop] could not kill the agent's process group; a descendant may remain: ${(error as Error).message}`);
+        }
+    },
+    stop: async (child, exited) => {
         try {
             signalGroup(child, "SIGTERM");
         } catch (error) {
             // An exited leader that is not yet reaped answers EPERM on macOS, and its exit follows within moments.
             // If it does not exit, the denial is real: report it rather than wait for a process we cannot signal.
-            const cancelDelay = new AbortController();
-            const settled = await Promise.race([exited, delay(DENIAL_SETTLE_MS, undefined, { signal: cancelDelay.signal })]);
-
-            cancelDelay.abort();
-
-            if (settled === undefined) {
+            if (!(await settledWithin(exited, DENIAL_SETTLE_MS))) {
                 throw error;
             }
         }
@@ -344,24 +367,154 @@ export const spawnAgent: Spawner = (plan) => {
         clearTimeout(timer);
         // The leader is gone; anything it left behind in the group goes too.
         signalGroup(child, "SIGKILL");
-    };
+    },
+};
+
+/** What a Windows stop waits for at each step, and what it runs; a test replaces them. */
+export interface WindowsTreeOptions {
+    graceMs?: number;
+    killWaitMs?: number;
+    taskkill?: (pid: number) => Promise<void>;
+    warn?: (message: string) => void;
+}
+
+/**
+ * Windows: the agent's own kill-on-close job holds its tools, so a stop is the end of its input, then `taskkill /T /F`, then
+ * `TerminateProcess` on the agent (which closes the job). Every step is bounded: an agent that survives all three is
+ * reported and left, never waited for.
+ */
+export const windowsTree = (options: WindowsTreeOptions = {}): TreeControl => {
+    const { graceMs = TERM_GRACE_MS, killWaitMs = KILL_WAIT_MS, taskkill: run = taskkill, warn = (message: string) => console.warn(message) } = options;
 
     return {
-        exited,
-        killNow: () => {
-            try {
-                signalGroup(child, "SIGKILL");
-            } catch (error) {
-                // The app is quitting and cannot wait or retry; say that something may be left running.
-                console.warn(`[neore-desktop] could not kill the agent's process group; a descendant may remain: ${(error as Error).message}`);
+        // The job already took them when the leader went.
+        afterExit: () => {},
+        // No groups here, and a detached start would only give the agent a console window.
+        detached: false,
+        // TerminateProcess on the agent closes its job, which ends everything it started, and the app is quitting.
+        killNow: (child) => {
+            child.kill();
+        },
+        stop: async (child, exited) => {
+            const { pid } = child;
+
+            if (pid === undefined) {
+                return;
+            }
+
+            child.stdin?.end();
+
+            if (await settledWithin(exited, graceMs)) {
+                return;
+            }
+
+            // The backstop. Its failure (the process is already gone, or taskkill could not run) is no reason to stop trying.
+            await settledWithin(
+                (async () => {
+                    try {
+                        await run(pid);
+                    } catch {
+                        // Already gone, or taskkill could not run: the steps after this one say whether it mattered.
+                    }
+                })(),
+                killWaitMs,
+            );
+
+            if (await settledWithin(exited, killWaitMs)) {
+                return;
+            }
+
+            child.kill();
+
+            if (!(await settledWithin(exited, killWaitMs))) {
+                warn(`[neore-desktop] the agent (pid ${String(pid)}) did not end after its input closed, taskkill and a kill; it may still be running`);
             }
         },
-        pid: child.pid,
-        scrub: (text) => scrub(text, plan),
-        secretLength: Math.max(0, ...plan.secretNames.map((name) => plan.env[name]?.length ?? 0).filter((length) => length >= MIN_SCRUBBED_LENGTH)),
-        stderrTail: () => scrub(stderr, plan),
-        stdin: child.stdin as Writable,
-        stdout: child.stdout as Readable,
-        stop,
     };
 };
+
+/** The control of this platform. */
+const platformTree = (): TreeControl => (process.platform === "win32" ? windowsTree() : unixGroup);
+
+/** A spawner that holds and ends its agents' trees with `tree`. */
+export const createSpawner = (tree: TreeControl): Spawner => (plan) => {
+        requireSupported(plan);
+
+        let child: ChildProcess;
+        const host = hostPriority();
+        const launch = agentLaunch(plan, host);
+
+        try {
+            child = spawn(launch.command, launch.args, {
+                cwd: plan.cwd,
+                detached: tree.detached,
+                // Not inherited: the plan's environment is the whole environment.
+                env: launch.env,
+                stdio: ["pipe", "pipe", "pipe"],
+                windowsHide: true,
+            });
+        } catch (error) {
+            // Node names the offending value in some argument errors; say what failed, not what it held. The error
+            // itself is not kept as a cause for the same reason.
+            // eslint-disable-next-line preserve-caught-error -- the cause can quote an environment value
+            throw new Error(`could not start ${plan.command}: ${scrub((error as Error).message, plan)}`);
+        }
+
+        if (child.pid !== undefined && (launch.lowerAfterSpawn.nice || launch.lowerAfterSpawn.oomScoreAdj)) {
+            lowerAgentPriority(child.pid, host, launch.lowerAfterSpawn);
+        }
+
+        let stderr = "";
+
+        child.stderr?.setEncoding("utf8");
+        child.stderr?.on("data", (chunk: string) => {
+            // Scrubbed before it is cut, so a cut cannot leave the tail of a value that the scrub would no longer match.
+            stderr = scrub(stderr + chunk, plan).slice(-STDERR_KEEP_BYTES);
+        });
+
+        const exited: Exited = new Promise((resolve) => {
+            // `error` is a failed spawn (ENOENT, EACCES): the process never ran.
+            child.once("error", (error) => {
+                stderr = scrub(`${stderr}${error.message}`, plan).slice(-STDERR_KEEP_BYTES);
+                resolve({ code: null, signal: null });
+            });
+            child.once("exit", (code, signal) => {
+                // The leader is gone, and a crash leaves its shells and tools running in the group. They go with it.
+                tree.afterExit(child);
+                resolve({ code, signal });
+            });
+        });
+
+        // Without a listener a failed spawn would be an uncaught exception.
+        child.on("error", () => {});
+        child.stdin?.on("error", () => {});
+
+        // Neore's own agent's keys are the first line of its input, finished by the core (an empty object too: the agent reads a line and
+        // refuses to go on without one). Written on the child's own pipe ahead of the session's frames and never through the session, so
+        // no recording or log holds it.
+        if (plan.secretsLine !== undefined) {
+            child.stdin?.write(plan.secretsLine);
+        }
+
+        return {
+            exited,
+            killNow: () => {
+                tree.killNow(child);
+            },
+            pid: child.pid,
+            scrub: (text) => scrub(text, plan),
+            secretLength: longestSecret(plan),
+            stderrTail: () => scrub(stderr, plan),
+            stdin: child.stdin as Writable,
+            stdout: child.stdout as Readable,
+            stop: async () => {
+                if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) {
+                    return;
+                }
+
+                await tree.stop(child, exited);
+            },
+        };
+    };
+
+export const spawnAgent: Spawner = (plan, agentKey) => createSpawner(platformTree())(plan, agentKey);

@@ -19,6 +19,9 @@ import { clearPlansOfDevice } from "../acp/lib/checkpoint-rows";
 import { COMMIT_LOCKED_REASON, COMMIT_OUTDATED_REASON } from "../acp/lib/commit-input";
 import { projectOfContextStamp } from "../acp/lib/context-stamp";
 import { hasOpenCommit } from "../acp/lib/open-commit";
+import { moveOutputToKeep, MOVE_BUSY_WORD, MOVE_GONE_WORD, MOVE_OUTDATED_WORD, reasonOfMoveWord } from "../acp/lib/move-result";
+import { activeMove } from "../acp/lib/move-marker";
+import { sessionOfThread } from "../acp/lib/sessions";
 import { restoreOutputToKeep } from "../acp/lib/restore-end";
 import { phraseOfRefusal, RESTORE_BUSY_REASON, RESTORE_LOCKED_REASON } from "../acp/lib/restore-reasons";
 import { liveHostStream } from "../acp/lib/waiting-requests";
@@ -59,6 +62,7 @@ import {
     inputWithoutContext,
     isAcpTool,
     isCheckpointCapable,
+    isMoveCapable,
     isContextCapable,
     isDeviceOnline,
     isDeviceOutdated,
@@ -719,15 +723,55 @@ const restoreRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, dev
     return (await liveHostStream(ctx, call.threadId)) || (await hasOpenCommit(ctx, call.deviceId, call.threadId, ctx.now)) ? RESTORE_BUSY_REASON : undefined;
 };
 
+/**
+ * Why a queued move is not handed out as it stands now, or `undefined`: the computer reports a protocol that no longer answers it, the chat was locked or
+ * removed since, a turn started on it (a prompt typed on the computer is not held by the send guard, but a turn does hold off a plan or an apply), or an apply
+ * whose marker is no longer the chat's (the chat's session ended, or a newer move took the row). A move writes the person's folder's neighbour, so it is judged
+ * again at its first hand-out; one whose lease lapsed while it ran is claimed again and not judged, since it may be half done and its result is wanted.
+ */
+const moveRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<string | undefined> => {
+    if (call.toolName !== "acp_move" || call.threadId === undefined) {
+        return undefined;
+    }
+
+    if (!isMoveCapable(device)) {
+        return MOVE_OUTDATED_WORD;
+    }
+
+    const thread = await ctx.db.threads.findFirst({ where: { _id: call.threadId, userId: call.userId } });
+
+    if (!thread || thread.deleted === true || thread.deletingAt !== undefined || isThreadLocked(thread)) {
+        return MOVE_GONE_WORD;
+    }
+
+    if (await liveHostStream(ctx, call.threadId)) {
+        return MOVE_BUSY_WORD;
+    }
+
+    // An apply is the marker's own: without it (the session ended, or the marker was settled or replaced) nothing may make a worktree.
+    if (call.input.includes('"apply"')) {
+        const session = await sessionOfThread(ctx, call.threadId);
+
+        if (activeMove(session, ctx.now)?.callId !== (call._id as string)) {
+            return MOVE_GONE_WORD;
+        }
+    }
+
+    return undefined;
+};
+
 /** Ends a call the computer is not given: failed with `notice`, its payload cleared, its turn told (`onAcpCallEnded`). */
 const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: string, now: number): Promise<void> => {
+    // A move's reason is kept as a closed code, however the backend worded it.
+    const error = call.toolName === "acp_move" ? reasonOfMoveWord(notice) : notice;
+
     await ctx.db.patch("deviceCalls", call._id, {
         completedAt: now,
-        error: notice,
+        error,
         status: "failed",
         ...(isAcpTool(call.toolName) && ACP_CLEARED),
     });
-    await onAcpCallEnded(ctx, call, { error: notice, status: "failed" }, now);
+    await onAcpCallEnded(ctx, call, { error, status: "failed" }, now);
 };
 
 /**
@@ -830,6 +874,15 @@ export const claimDeviceCall = authMutation
             return { claimed: false };
         }
 
+        // Only a first hand-out is judged again, as a restore's.
+        const moveRefusal = call.claimedAt === undefined ? await moveRefusalNow(ctx, call, device) : undefined;
+
+        if (moveRefusal !== undefined) {
+            await refuseClaim(ctx, call, moveRefusal, now);
+
+            return { claimed: false };
+        }
+
         await ctx.db.patch("deviceCalls", call._id, { claimedAt: now, status: "claimed", ...(args.claimId !== undefined && { claimId: args.claimId }) });
 
         if (isAcpTool(call.toolName)) {
@@ -918,14 +971,33 @@ export const completeDeviceCall = authMutation
         const decision = typeof result.decision === "string" && DECISIONS.has(result.decision) ? result.decision : undefined;
         const exitCode = typeof result.exitCode === "number" && Number.isSafeInteger(result.exitCode) ? result.exitCode : undefined;
 
-        const status = result.status as "completed" | "denied" | "failed";
+        let status = result.status as "completed" | "denied" | "failed";
         const isRestore = call.toolName === "acp_restore";
+        const isMove = call.toolName === "acp_move";
         // A restore's reason is kept as one of the fixed phrases, never as the computer worded it: the call is listed and exported, and free text there could
         // name a path. The audit list and the export show it as it is stored.
-        const error = isRestore && signedError !== undefined ? phraseOfRefusal(signedError.replace(REFUSAL_PREFIX, "")) : signedError;
+        // A move's reason is kept as a closed code too (the audit list and the export show it as stored): the computer's word, mapped to the reason list.
+        const refusalReason = signedError === undefined ? undefined : signedError.replace(REFUSAL_PREFIX, "");
+        let error = isRestore && refusalReason !== undefined ? phraseOfRefusal(refusalReason) : signedError;
+
+        if (isMove && refusalReason !== undefined) {
+            error = reasonOfMoveWord(refusalReason);
+        }
+
         // A restore's answer is never kept as the computer sent it: only its closed document stays (a dry run's list until it is acknowledged or ten minutes
         // pass, an apply's phrase and counts), and none for a thread deleted since the call was claimed (`acp/lib/restore-end.ts`).
         const restoreThread = isRestore && call.threadId !== undefined ? await ctx.db.threads.findFirst({ where: { _id: call.threadId, userId } }) : null;
+        const moveThread = isMove && call.threadId !== undefined ? await ctx.db.threads.findFirst({ where: { _id: call.threadId, userId } }) : null;
+        const moveLive = moveThread !== null && moveThread.deleted !== true && moveThread.deletingAt === undefined;
+        const keptMoveOutput = isMove ? moveOutputToKeep(call.input, status, output?.text, moveLive) : undefined;
+
+        // A completed move whose answer is not the closed shape for what it asked is no answer: told as the reason it is (a redelivered plan signs a bare
+        // `accepted`, "ask again"), and the call ends failed, so nothing reads it as a move that happened.
+        if (isMove && status === "completed" && moveLive && keptMoveOutput === "") {
+            status = "failed";
+            error = output?.text.trim() === "accepted" ? "interrupted" : "failed";
+        }
+
         const keptRestoreOutput = isRestore
             ? restoreOutputToKeep(
                   call.input,
@@ -938,15 +1010,21 @@ export const completeDeviceCall = authMutation
         await ctx.db.patch("deviceCalls", call._id, {
             completedAt: now,
             status,
-            ...(!isRestore && output && { output: output.text, truncated: output.truncated || result.truncated === true }),
+            ...(!isRestore && !isMove && output && { output: output.text, truncated: output.truncated || result.truncated === true }),
             ...(keptRestoreOutput !== undefined && { output: keptRestoreOutput }),
+            ...(keptMoveOutput !== undefined && { output: keptMoveOutput }),
             ...(error !== undefined && { error }),
             ...(decision !== undefined && { decision }),
             ...(exitCode !== undefined && { exitCode }),
             ...(isAcpTool(call.toolName) && ACP_CLEARED),
         });
         await recordJobResult(ctx, call, { job: result.job, status, ...(signedError !== undefined && { error: signedError }) }, now);
-        await onAcpCallEnded(ctx, call, { status, ...(error !== undefined && { error }), ...(isRestore && output && { output: output.text }) }, now);
+        await onAcpCallEnded(
+            ctx,
+            call,
+            { status, ...(error !== undefined && { error }), ...((isRestore || isMove) && output && { output: output.text }) },
+            now,
+        );
 
         ctx.log.event("devices.complete_device_call", { accepted: true, status: result.status });
 
@@ -1033,7 +1111,8 @@ export const releaseDeviceCall = authMutation
         const released = call?.status === "claimed" && device !== null && device.viaDeviceId === args.viaDeviceId;
 
         if (released) {
-            const error = `The device refused the request: ${args.reason}`;
+            // A move's reason is kept as a closed code (the audit list and the export show it as stored), never as the relay worded it.
+            const error = call.toolName === "acp_move" ? reasonOfMoveWord(args.reason) : `The device refused the request: ${args.reason}`;
 
             await ctx.db.patch("deviceCalls", call._id, { completedAt: ctx.now, error, status: "failed", ...(isAcpTool(call.toolName) && ACP_CLEARED) });
             await onAcpCallEnded(ctx, call, { error, status: "failed" }, ctx.now);
@@ -1065,7 +1144,10 @@ export const listDeviceCalls = authQuery
 
         return page.map((call) => {
             // A restore's output is a list of the person's relative paths until it is acknowledged: no audit list previews it, whoever asks.
-            const output = (impersonatedBy && isGlobalInstructionsTool(call.toolName)) || call.toolName === "acp_restore" ? undefined : call.output;
+            const output =
+                (impersonatedBy && isGlobalInstructionsTool(call.toolName)) || call.toolName === "acp_restore" || call.toolName === "acp_move"
+                    ? undefined
+                    : call.output;
 
             return {
                 _id: call._id as string,

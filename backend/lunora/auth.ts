@@ -36,6 +36,7 @@ import { allowGuestDelete, refuseUserDelete } from "./auth/user-delete-guard";
 import { withoutBearerDestinations } from "./auth/bearer-destination";
 import { RETURN_TO_HEADER, withVerificationReturn } from "./auth/verification-return";
 import { deletedOrganizationOf, queueOrganizationBillingCancel } from "./billing/gdpr";
+import { memberOfChange, queueMemberHostTokenCheck, queueOrganizationHostTokenCheck } from "./acp/gateway-token-eligibility";
 import { queueOrganizationShareErase, queueOrganizationSharePrune } from "./agent/org-share-jobs";
 import { queueOrganizationSharingEventsErase } from "./sharing-history/gdpr";
 import { queueNotePrune } from "./project-notes/sweep";
@@ -527,8 +528,7 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                 },
                 sendInvitationEmail: async (data) => {
                     await sendOrganizationInvite({
-                        acceptUrl: `${SITE_URL}/w/${data.organization.slug}?invite=${data.id}`,
-                        invitationId: data.id,
+                        acceptUrl: new URL(`/auth/accept-invitation/${data.id}`, SITE_URL).href,
                         inviterEmail: data.inviter.user.email,
                         inviterName: data.inviter.user.name || "Team Admin",
                         organizationName: data.organization.name,
@@ -811,12 +811,18 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
                     await queueOrganizationRepoErase(deletedOrganizationId);
                     await queueOrganizationShareErase(deletedOrganizationId);
                     await queueOrganizationSharingEventsErase(deletedOrganizationId);
+                    await queueOrganizationHostTokenCheck(deletedOrganizationId);
                     await queueNotePrune(deletedOrganizationId);
                     await queueOrganizationProposalsErase(deletedOrganizationId);
                 } else if (organizationId) {
                     await queueSeatSync(organizationId);
                     await queueOrganizationSharePrune(organizationId);
                     await queueNotePrune(organizationId);
+
+                    // Whoever left or was removed keeps no gateway token for the organization's account.
+                    const memberId = memberOfChange(returned);
+
+                    await (memberId === undefined ? queueOrganizationHostTokenCheck(organizationId) : queueMemberHostTokenCheck(organizationId, memberId));
                 }
             }),
         },

@@ -56,7 +56,7 @@ const click = async () => {
     render(
         <ProviderButton isSubmitting={false} provider={{ name: "GitHub", provider: "github" } as never} setIsSubmitting={vi.fn()} socialLayout="vertical" />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Sign in with GitHub" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue with GitHub" }));
 
     await waitFor(() => {
         expect(harness.signInSocial).toHaveBeenCalledTimes(1);

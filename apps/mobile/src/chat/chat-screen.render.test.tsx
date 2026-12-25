@@ -12,6 +12,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { returnedPrompts } from "@/chat/returned-prompts";
+import { subAgentQuestionText } from "@/chat/sub-agent-questions/text";
 
 import ChatScreen from "../../app/chat/[threadId]";
 
@@ -57,6 +58,8 @@ const harness = vi.hoisted(() => {
         startedTargets: [] as (string | undefined)[],
         /** The thread every start answers with. */
         startedThreadId: "t1",
+        /** What the live list of a chat's waiting sub-agent requests answers (`listSubAgentApprovals`). */
+        subAgentRequests: [] as unknown[],
         /** What each `Text` rendered: a row skipped by its memo adds nothing. */
         textRenders: [] as string[],
         /** How many ids the screen has asked for: each is new. */
@@ -93,8 +96,14 @@ const stable = vi.hoisted(() => {
                 };
             },
             setAuthToken: noop,
-            // The browser link's live status: no browser runs in these chats.
-            subscribe: () => noop,
+            // The browser link's live status: no browser runs in these chats. The sub-agent requests of a chat answer `subAgentRequests`.
+            subscribe: (_query: unknown, args: { parentThreadId?: string }, onResult: (result: unknown) => void) => {
+                if (args.parentThreadId !== undefined) {
+                    onResult({ cut: [], requests: harness.subAgentRequests });
+                }
+
+                return noop;
+            },
         },
         insets: { bottom: 0, left: 0, right: 0, top: 0 },
         offline: { cache: undefined, refreshTick: 0, reportRead: noop },
@@ -449,8 +458,35 @@ describe("the chat screen's composer", () => {
         stable.offline.cache = undefined;
         stable.offline.refreshTick = 0;
         stable.router.setParams = () => {};
+        harness.subAgentRequests = [];
         // What a test recorded as refused (a deleted chat stays refused) must not reach the next test.
         returnedPrompts.clear();
+    });
+
+    it("shows a waiting sub-agent's question in the chat it was delegated from", async () => {
+        harness.subAgentRequests = [
+            {
+                approvalId: "approval-1",
+                childThreadId: "child-1",
+                othersOpen: 0,
+                question: { choices: ["Red", "Blue"], question: "Which colour?" },
+                runId: "run-1",
+                skillSlug: null,
+            },
+        ];
+
+        await openChat();
+
+        await vi.waitFor(() => {
+            expect(mounted.container?.textContent).toContain("Which colour?");
+        });
+        expect(mounted.container?.textContent).toContain(subAgentQuestionText().subAgent);
+    });
+
+    it("shows no question card in a chat whose sub-agents wait on nothing", async () => {
+        await openChat();
+
+        expect(mounted.container?.textContent).not.toContain(subAgentQuestionText().waiting);
     });
 
     it("types into the real composer without rendering the screen or its message list again", async () => {

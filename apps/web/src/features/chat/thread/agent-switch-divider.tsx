@@ -5,6 +5,8 @@ import { switchAgentName } from "@neore/backend/agent/agent-switch-shape";
 import type { AgentSwitchPart } from "@neore/backend/agent/agent-switch-validators";
 import type { FC } from "react";
 
+import MoveNoteLine from "@/features/chat/move/move-note";
+import { moveNoteOf } from "@/features/chat/move/move-plan";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 
 /** Where the thread's agent changed: a rule across the transcript naming the model or coding agent it moved to. */
@@ -28,6 +30,12 @@ const AgentSwitchDivider: FC<{ part: AgentSwitchPart }> = ({ part }) => {
         note = reattachFailureNotes[part.fallbackReason];
     } else if (part.mode !== "full") {
         note = part.summarized ? t`Older messages were summarised` : t`Handed over`;
+    }
+
+    const moved = moveNoteOf(part);
+
+    if (moved !== undefined) {
+        return <MoveNoteLine note={moved} />;
     }
 
     return (

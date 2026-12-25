@@ -6,6 +6,7 @@ import { isWorkerThread } from "../../sub-agents/worker-thread";
 import { LIVE_STREAM_BATCH, sendHostCancel, settleWorkerRun } from "./finish";
 import { isHostRunThread } from "./host-thread";
 import { endSessionRow, sessionOfThread } from "./sessions";
+import { clearMovePlansOf } from "./move-plan";
 import { forkStartLapsed, startWasTaken } from "./undecided-fork";
 import { withdrawPermissionAnswers, withdrawQuestionAnswers, withdrawSend, withdrawUnclaimedStart } from "./withdraw";
 
@@ -63,6 +64,11 @@ export const endHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"threads"
 
     const session = await sessionOfThread(ctx, thread._id);
 
+    // A list of paths a move's plan left unread goes with the chat, now and not at the ten-minute mark.
+    if (session) {
+        await clearMovePlansOf(ctx, [session]);
+    }
+
     if (session && session.status !== "ended") {
         await endSessionRow(ctx, session, now);
 
@@ -88,6 +94,12 @@ export const restoreHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"thre
     }
 
     const session = await sessionOfThread(ctx, thread._id);
+
+    // A session whose start failed (`openFailed`) was ended by that failure, not by the delete: it stays ended and marked, so the restored chat
+    // goes on with the next send (`canReopenSession`). Brought back `offline` it would wait for an agent that never opened, and every send would fail.
+    if (session?.openFailed === true) {
+        return;
+    }
 
     // A fork the agent never opened stays ended when the delete came before the computer took its `acp_start`: that start is withdrawn or
     // lapses, and a session brought back as `offline` would wait on a start that can no longer open it. A start the computer already took

@@ -26,6 +26,9 @@ vi.mock("@neore/chat-ui/chat/message-item", () => {
 vi.mock("@tanstack/react-router", () => {
     return { Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a> };
 });
+vi.mock("@/features/marketing/landing-chat/header-parts", () => {
+    return { HomeLink: () => <a href="/">Neore</a> };
+});
 vi.mock("@/lib/env", () => {
     return { default: { VITE_APP_TITLE: "Neore Chat", VITE_LUNORA_URL: "https://backend.example" } };
 });

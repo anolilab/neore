@@ -30,6 +30,8 @@ export const MAX_OPEN_ACP_CLONES_PER_DEVICE = 1;
 export const MAX_OPEN_ACP_COMMITS_PER_DEVICE = 1;
 /** `acp_restore` writes to the person's folder and can run past the claim lease (a copy of the current state is taken first): its own budget, one at a time per computer. */
 export const MAX_OPEN_ACP_RESTORES_PER_DEVICE = 1;
+/** `acp_move` makes a worktree and copies files, which can run past the claim lease: its own budget, one at a time per computer. */
+export const MAX_OPEN_ACP_MOVES_PER_DEVICE = 1;
 
 /** The coding-agent call kinds, and the only names `isAcpTool` takes for one. A device cannot advertise any of them as a tool. */
 export const ACP_TOOLS: ReadonlyArray<string> = [
@@ -42,6 +44,7 @@ export const ACP_TOOLS: ReadonlyArray<string> = [
     "acp_clone",
     "acp_commit",
     "acp_restore",
+    "acp_move",
 ];
 
 /** The tools a computer that runs background commands advertises (`jobs.ts`). The stop's presence is that capability. */
@@ -155,6 +158,13 @@ export const MIN_FILES_PROTOCOL = 8;
  * `constants.test.ts` pins it at or below the Rust constant, and above the files-view protocol.
  */
 export const MIN_CHECKPOINT_PROTOCOL = 9;
+
+/**
+ * The first protocol whose desktop answers `acp_move` (a plan and an apply). An older build never signs a result for an unknown `acp_*` call, so a move
+ * sent to it would run to its deadline: a manifest below this, or one that reports none, is NOT capable. `constants.test.ts` pins it at or below the Rust
+ * constant, and above the checkpoint protocol.
+ */
+export const MIN_MOVE_PROTOCOL = 10;
 
 /**
  * How long a files ticket lives from the time it is signed. The computer refuses a life longer than this (`FILES_TICKET_LIFETIME_MS` in

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { backendOrigin, clampText, isSameOrigin, originOf, parseDeepLink, remotePattern, siteOrigin, threadUrl } from "./site";
+import { backendOrigin, clampText, gatewayOrigin, isSameOrigin, originOf, parseDeepLink, remotePattern, siteOrigin, threadUrl } from "./site";
 import { isTrustedUrl } from "./trust";
 
 const origin = new URL("https://app.example.com");
@@ -36,6 +36,20 @@ describe("origin", () => {
         expect(() => backendOrigin("http://api.example.com")).toThrow("https");
         // eslint-disable-next-line unicorn/prefer-https -- the scheme is the thing this case checks
         expect(() => backendOrigin("http://localhost.evil.test")).toThrow("https");
+    });
+
+    it("takes the gateway address from the build as an origin the core accepts, https unless it points at this machine, and none when the build has none", () => {
+        // `.origin` has no trailing slash and no path: what the core's address check returns unchanged.
+        expect(gatewayOrigin("https://gateway.example.com/v1/chat?x=1")).toBe("https://gateway.example.com");
+        expect(gatewayOrigin("http://localhost:8787")).toBe("http://localhost:8787");
+        expect(gatewayOrigin("http://[::1]:8787")).toBe("http://[::1]:8787");
+        expect(gatewayOrigin("")).toBeUndefined();
+        expect(() => gatewayOrigin("file:///etc/passwd")).toThrow();
+        // A token is a credential: it never goes to plain http on another machine.
+        // eslint-disable-next-line unicorn/prefer-https -- the scheme is the thing this case checks
+        expect(() => gatewayOrigin("http://gateway.example.com")).toThrow("https");
+        // eslint-disable-next-line unicorn/prefer-https -- the scheme is the thing this case checks
+        expect(() => gatewayOrigin("http://localhost.evil.test")).toThrow("https");
     });
 
     it("compares scheme, host and port", () => {

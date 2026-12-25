@@ -4,6 +4,7 @@ import type { CapabilityReport } from "@neore/ai/capabilities";
 import type { HooksView } from "../../acp/hooks/types";
 import type { StopResult, StopTarget } from "../../acp/ports/ports";
 import type { PortRow, PreviewOutcome, PreviewRequest } from "../../acp/preview/controller";
+import type { ProcessRow } from "../../acp/processes";
 import type { HostAnswer } from "../../acp/question";
 import type { RegistryListing } from "../../acp/registry";
 import type { SignInAttempt, SignInStatus } from "../../acp/sign-in";
@@ -26,6 +27,7 @@ import type { TooLargeFolder } from "../checkpoints-too-large";
 import type { LoadWarnings } from "../load";
 import type { CommandsResult, CommandsView } from "../mcp-commands";
 import type { ReviewView } from "../mcp-import";
+import type { ServerRemoval } from "../saved-sessions";
 import type { Download, FileRead, FilesPage, HostProbe, HostUpgrade, Prompt, SettingsView } from "../types";
 
 /** What the cleanup card needs: the held-back worktrees, and whether this is a development build. */
@@ -64,6 +66,10 @@ export interface DeviceWindowApi {
     /** Opens a listed server in an isolated window. Names the process and port the list gave, never an address; the main process re-checks it and builds the address itself. */
     acpPreviewOpen: (sessionId: string, request: PreviewRequest) => Promise<PreviewOutcome>;
     acpProbe: (agentKey: string) => Promise<ProbeResult>;
+    /** The background processes Neore's own agent keeps for the session (its `s4b` arm); empty when it keeps none or the session is not that agent's. */
+    acpProcesses: (sessionId: string) => Promise<ProcessRow[]>;
+    /** Ends one of them, by the handle the list gave, and says where it stands. Not a prompt: the model is not asked. */
+    acpProcessStop: (sessionId: string, id: string) => Promise<ProcessRow>;
     /** Answers one form question with the person's values (`HostAnswer[]`); the core checks them and throws a short reason when one does not fit. */
     acpQuestionAnswer: (id: number, answers: HostAnswer[]) => Promise<void>;
     acpQuestionDecline: (id: number) => Promise<void>;
@@ -104,6 +110,10 @@ export interface DeviceWindowApi {
     /** Development builds only: the cleanup as of this time (epoch milliseconds). Refused in a packaged app. */
     acpWorktreeRunCleanup: (asOf: number) => Promise<CleanupWindow>;
     auditTail: () => Promise<string[]>;
+    /** Whether the browser panel is switched on. */
+    browserGet: () => Promise<boolean>;
+    /** Switches it on or off; off closes every page. */
+    browserSet: (enabled: boolean) => Promise<boolean>;
     /** Deletes the file checkpoints kept for a folder (and its worktrees); how many stores went. */
     checkpointsDelete: (folderId: string) => Promise<number>;
     /** The restores the app stopped in, by folder id; a folder with none is absent. */
@@ -125,7 +135,10 @@ export interface DeviceWindowApi {
     hostFilesLast: () => Promise<Record<string, number>>;
     hostFilesList: (deviceId: string, path: string, after?: string) => Promise<FilesPage>;
     hostForgetKey: (deviceId: string) => Promise<void>;
-    hostRemove: (deviceId: string) => Promise<void>;
+    /** Removes a server from this computer, after deleting its saved agent sessions over its live connection when it has one (best effort): says what became of them. */
+    hostRemove: (deviceId: string) => Promise<ServerRemoval>;
+    /** Deletes Neore's own agent's saved sessions on a connected server, all of them: how many went. */
+    hostSavedSessionsForget: (deviceId: string) => Promise<number>;
     hostUpgrade: (deviceId: string) => Promise<HostUpgrade>;
     /** This computer's load warnings, as last judged; all off while nothing recent was measured. */
     loadWarnings: () => Promise<LoadWarnings>;
@@ -157,6 +170,10 @@ export interface DeviceWindowApi {
     promptCurrent: () => Promise<Prompt | null>;
     /** The text typed for a passphrase prompt. */
     promptSecret: (id: number, secret: string) => Promise<void>;
+    /** Deletes the saved record of one session of Neore's own agent on this computer (the app's session id; the id of the record is the main process's): resolves how many files went. */
+    savedSessionForget: (sessionId: string) => Promise<number>;
+    /** Deletes every saved session of Neore's own agent on this computer: how many went. */
+    savedSessionsForget: () => Promise<number>;
     settingsGet: () => Promise<SettingsView>;
     settingsUpdate: (update: Record<string, unknown>) => Promise<SettingsView>;
     terminalAvailability: () => Promise<Availability>;

@@ -53,7 +53,9 @@ jobs:
     # The `neore-host` binaries the app uploads to servers over SSH. Every installer carries every target (a Mac
     # connects to Linux servers), so they are built once here, per OS that can build them, and the packaging legs
     # download both sets. `--no-default-features` is enforced by scripts/host-bundle.mjs, which also checks that
-    # the Linux binaries are static. Unverified until a tag run: the aarch64 musl build links with rust-lld.
+    # the Linux binaries are static. The host is built with `--features agent`, which links aws-lc (C): the Linux
+    # musl targets are compiled with zig's `cc` (.github/scripts/musl-cross.sh) and linked by rustc.
+    # Unverified until a tag run: the aarch64 musl build links with rust-lld.
     host:
         name: "neore-host (${{ matrix.name }})"
         strategy:
@@ -69,8 +71,9 @@ jobs:
         runs-on: "${{ matrix.runner }}"
         timeout-minutes: 30
         env:
-            # Pure Rust with the keychain feature off: rust-lld links the cross target and the musl libc is self-contained.
+            # rust-lld links the cross target and the musl libc is self-contained; the C of aws-lc comes from zig (below).
             CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: "rust-lld"
+            CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: "rust-lld"
         permissions:
             contents: "read"
         steps:
@@ -89,6 +92,10 @@ jobs:
               with:
                   toolchain: "stable"
                   targets: "${{ matrix.targets }}"
+
+            - name: "Install a C compiler for the musl targets"
+              if: "matrix.name == 'linux'"
+              run: "bash .github/scripts/musl-cross.sh"
 
             # The runner's own Node runs the script: it uses nothing but the standard library.
             - name: "Build the host binaries"
@@ -154,6 +161,9 @@ jobs:
             # The backend the main process posts coding-agent output to (`/hosts/ingest`). Public
             # as well, and the same origin the web build calls (`VITE_LUNORA_URL`).
             NEORE_BACKEND_URL: "${{ vars.DESKTOP_BACKEND_URL }}"
+            # The gateway's public origin, given to the core with a minted gateway token (plan 046, S5b). A repository
+            # VARIABLE like the two above; empty means the build offers no gateway route.
+            NEORE_GATEWAY_URL: "${{ vars.DESKTOP_GATEWAY_URL }}"
         permissions:
             contents: "read"
         steps:

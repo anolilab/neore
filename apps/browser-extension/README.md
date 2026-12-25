@@ -1,4 +1,4 @@
-# Anole Chat — browser extension
+# Neore Chat — browser extension
 
 MV3 extension for Chrome and Firefox. The side panel (a sidebar in Firefox) is
 the whole product: sign in, thread list, chat with streaming replies, model

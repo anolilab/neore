@@ -17,16 +17,6 @@
  */
 export const MUSIC_RENDER_MESSAGE_VERSION = 1;
 
-/** KV key under `CACHE_KV` that holds the resolved provider API key for a job. */
-export const musicRenderSecretKvKey = (jobId: string): string => `music_render_secret:${jobId}`;
-
-/**
- * TTL for the API-key indirection record. Must comfortably outlive the full
- * queue retry chain (initial + maxRetries × retryDelay + processing time);
- * 1 hour is plenty for music (faster than video — typical generation &lt;30s).
- */
-export const MUSIC_RENDER_SECRET_TTL_SECONDS = 60 * 60;
-
 export interface MusicRenderMessage {
     _version: typeof MUSIC_RENDER_MESSAGE_VERSION;
 
@@ -42,7 +32,7 @@ export interface MusicRenderMessage {
      * When the message was enqueued — used for end-to-end render latency.
      *
      * The resolved provider API key is intentionally NOT in the message
-     * body. The producer stashes it under {@link musicRenderSecretKvKey}
+     * body. The producer stashes it under `musicRenderSecretKvKey` (`lib/job-kv-keys.ts`)
      * in `CACHE_KV` with a short TTL, and the consumer fetches it at
      * render time. This shrinks the exposure window from queue retention
      * (≤4 days) to KV TTL (1 hour).

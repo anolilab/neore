@@ -1,0 +1,2 @@
+# The checks write their own files and compare text: fixtures keep LF on every platform, so a Windows checkout cannot change a byte a task depends on.
+* text=auto eol=lf

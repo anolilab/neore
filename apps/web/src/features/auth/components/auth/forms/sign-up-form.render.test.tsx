@@ -98,7 +98,7 @@ const fill = (email = "ada@example.com", password = "correct horse battery") => 
 };
 
 const submit = () => {
-    fireEvent.click(screen.getByRole("button", { name: "Sign Up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
 };
 
 const visit = (search: string) => {

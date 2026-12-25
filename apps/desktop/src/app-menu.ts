@@ -13,6 +13,8 @@ export interface AppMenuOptions {
     appName: string;
     /** Reload and the developer tools are for a dev run only: in a release they would reload away a streaming reply. */
     isPackaged: boolean;
+    /** Shows or hides the browser panel. Omitted while it is switched off, and then not in the menu. */
+    onBrowserPanel?: () => void;
     onCommand: (command: MenuCommand) => void;
     /** Omitted, the Help menu is left out. */
     onOpenDocumentation?: () => void;
@@ -21,7 +23,7 @@ export interface AppMenuOptions {
 
 const separator: MenuItemConstructorOptions = { type: "separator" };
 
-export const buildAppMenuTemplate = ({ appName, isPackaged, onCommand, onOpenDocumentation, platform }: AppMenuOptions): MenuItemConstructorOptions[] => {
+export const buildAppMenuTemplate = ({ appName, isPackaged, onBrowserPanel, onCommand, onOpenDocumentation, platform }: AppMenuOptions): MenuItemConstructorOptions[] => {
     const isMac = platform === "darwin";
     const settings: MenuItemConstructorOptions = { accelerator: "CmdOrCtrl+,", click: () => onCommand("settings"), label: "Settings…" };
     const template: MenuItemConstructorOptions[] = [];
@@ -81,6 +83,9 @@ export const buildAppMenuTemplate = ({ appName, isPackaged, onCommand, onOpenDoc
                 { role: "zoomIn" },
                 { role: "zoomOut" },
                 separator,
+                ...onBrowserPanel === undefined
+                    ? []
+                    : [{ accelerator: "CmdOrCtrl+Shift+B", click: () => onBrowserPanel(), label: "Browser Panel" }, separator],
                 { role: "togglefullscreen" },
             ],
         },

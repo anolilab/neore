@@ -213,7 +213,7 @@ const PullRequestChip = Node.create({
             dom.dataset.pullRequestChip = "";
             dom.contentEditable = "false";
             dom.className = "bg-muted text-muted-foreground mx-0.5 inline-flex items-center rounded-md border px-1.5 py-0.5 text-xs align-baseline";
-            link.className = "text-primary underline-offset-2 hover:underline";
+            link.className = "text-primary underline underline-offset-2";
             link.rel = "noopener noreferrer";
             link.target = "_blank";
 

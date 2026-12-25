@@ -15,6 +15,7 @@ import { Route as ResetPasswordRoute } from "@/routes/auth/reset-password";
 import { Route as AuthLayoutRoute } from "@/routes/auth/route";
 import { Route as SignInRoute } from "@/routes/auth/sign-in";
 import { Route as SignUpRoute } from "@/routes/auth/sign-up";
+import { Route as SignedOutRoute } from "@/routes/auth/signed-out";
 import { Route as TwoFactorRoute } from "@/routes/auth/two-factor/index";
 import { DEVICE_CODE, deviceCodeHandlers, INVITATION_ID, invitationHandlers, signInMethodsHandlers } from "@/storybook/fixtures/auth-pages";
 import { lunoraHandlers } from "@/storybook/lunora";
@@ -24,7 +25,7 @@ import { StoryPage } from "@/storybook/page";
 const PAGE_WAIT = { timeout: 15_000 } as const;
 
 /**
- * The pages a visitor meets before the app: they sit in the `/auth` layout (the canvas with one raised panel), not in
+ * The pages a visitor meets before the app: they sit in the `/auth` layout (the gate, open around the form), not in
  * the app shell. Everything is signed out except the two that need an account (accepting an invitation, approving a code).
  */
 const meta = {
@@ -57,7 +58,7 @@ const at = (page: { path: string; route: AnyRoute }, url: string) => {
 export const SignIn: Story = {
     args: at({ path: "sign-in", route: SignInRoute }, "/auth/sign-in"),
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("button", { name: "Sign in with GitHub" }, PAGE_WAIT)).toBeVisible();
+        await expect(await canvas.findByRole("button", { name: "Continue with GitHub" }, PAGE_WAIT)).toBeVisible();
         await expect(canvas.getByRole("button", { name: "Sign in with passkey" })).toBeVisible();
     },
 };
@@ -88,7 +89,7 @@ export const SignInEmailOnly: Story = {
 export const SignUp: Story = {
     args: at({ path: "sign-up", route: SignUpRoute }, "/auth/sign-up"),
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("button", { name: "Sign Up" }, PAGE_WAIT)).toBeVisible();
+        await expect(await canvas.findByRole("button", { name: "Sign up" }, PAGE_WAIT)).toBeVisible();
     },
 };
 
@@ -98,6 +99,14 @@ export const SignUpNeedsInvitation: Story = {
     parameters: { msw: { handlers: { authMethods: signInMethodsHandlers({ inviteOnly: true, passkey: false, social: [] }), lunora: lunoraHandlers() } } },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText("Sign-up needs an invitation", undefined, PAGE_WAIT)).toBeVisible();
+    },
+};
+
+/** After signing out by choice: the gate is shut, and the way back in is one click. */
+export const SignedOut: Story = {
+    args: at({ path: "signed-out", route: SignedOutRoute }, "/auth/signed-out"),
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("link", { name: "Sign in again" }, PAGE_WAIT)).toBeVisible();
     },
 };
 

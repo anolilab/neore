@@ -1,0 +1,13 @@
+{
+  "id": "ts-05-parse-spaces",
+  "repo": "ts-tasks",
+  "prompts": [
+    "`parseTask` in src/parse.ts mishandles messy input. It must split on any run of whitespace, return a trimmed title with single spaces, keep each tag once (first occurrence wins, order kept) and ignore a bare `#`. Example: `\"  buy   milk #home  #home #  #errand \"` gives title `buy milk` and tags `home`, `errand`."
+  ],
+  "tags": [
+    "ts",
+    "shared"
+  ],
+  "check": "check.mjs",
+  "timeoutMs": 60000
+}

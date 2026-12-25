@@ -14,15 +14,15 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import MessageItem from "@neore/chat-ui/chat/message-item";
 import { Badge } from "@neore/ui/components/badge";
 import { buttonVariants } from "@neore/ui/components/button";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@neore/ui/components/empty";
 import { FetchableOriginsProvider } from "@neore/ui/components/file-renderers/fetchable-origins-provider";
 import { originsOf } from "@neore/ui/hooks/use-fetchable-origins";
 import cn from "@neore/ui/utils/cn";
 import { Link } from "@tanstack/react-router";
-import { Eye, LinkIcon, MessageSquarePlus, Paperclip, Wrench } from "lucide-react";
+import { Paperclip, Wrench } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useMemo } from "react";
 
+import { PLAIN_TITLE, PlainMessage, PlainPage, WRAPPING_BUTTON } from "@/components/plain-page";
 import { SpeakerChip } from "@/features/chat/group/speaker-label";
 import env from "@/lib/env";
 
@@ -47,27 +47,11 @@ interface SharedThreadPageProps {
     token?: string;
 }
 
-const StartChatLink: FC<{ className?: string }> = ({ className }) => (
-    <Link className={cn(buttonVariants({ size: "sm" }), className)} to="/chat">
-        <MessageSquarePlus aria-hidden="true" className="size-4" />
+const StartChatLink: FC<{ className?: string; variant?: "outline" }> = ({ className, variant }) => (
+    <Link className={cn(buttonVariants({ size: "xl", variant }), WRAPPING_BUTTON, className)} to="/chat">
         <Trans>Start your own chat</Trans>
     </Link>
 );
-
-const Header: FC = () => {
-    const appTitle = env.VITE_APP_TITLE ?? "Neore Chat";
-
-    return (
-        <header className="bg-background/90 sticky top-0 z-10 border-b backdrop-blur">
-            <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-3 px-4">
-                <Link className="text-sm font-semibold" to="/">
-                    {appTitle}
-                </Link>
-                <StartChatLink />
-            </div>
-        </header>
-    );
-};
 
 /** What the page says when there is nothing to show, by the kind of link and whether the load failed. */
 const unavailableCopy = (isSnapshot: boolean, status: "error" | "unavailable"): { description: ReactNode; title: ReactNode } => {
@@ -99,20 +83,9 @@ const Unavailable: FC<{ isSnapshot: boolean; status: Exclude<SharedThreadStatus,
     const { description, title } = unavailableCopy(isSnapshot, status);
 
     return (
-        <Empty className="py-24">
-            <EmptyHeader>
-                <EmptyMedia variant="icon">
-                    <LinkIcon aria-hidden="true" />
-                </EmptyMedia>
-                <EmptyTitle>
-                    <h1>{title}</h1>
-                </EmptyTitle>
-                <EmptyDescription>{description}</EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-                <StartChatLink />
-            </EmptyContent>
-        </Empty>
+        <PlainMessage action={<StartChatLink />} title={title}>
+            {description}
+        </PlainMessage>
     );
 };
 
@@ -188,14 +161,11 @@ const SharedThread: FC<{ thread: ShownThread; token?: string; view: ThreadView }
 
     return (
         <>
-            <div className="flex flex-col gap-3 border-b pb-6">
-                <Badge className="w-fit" variant="secondary">
-                    <Eye aria-hidden="true" />
-                    {isSnapshot ? <Trans>Read-only snapshot</Trans> : <Trans>Read-only shared conversation</Trans>}
-                </Badge>
-                <h1 className="text-2xl font-semibold tracking-tight text-balance">{thread.title ?? t`Shared conversation`}</h1>
+            <div className="flex flex-col gap-4 border-b pb-8">
+                <p className="font-medium">{isSnapshot ? <Trans>Read-only snapshot</Trans> : <Trans>Read-only shared conversation</Trans>}</p>
+                <h1 className={PLAIN_TITLE}>{thread.title ?? t`Shared conversation`}</h1>
                 {/* The expiry date is formatted in the reader's time zone, which the server's is not: its text may differ on hydration. */}
-                <p className="text-muted-foreground text-sm" suppressHydrationWarning>
+                <p className="text-muted-foreground text-pretty" suppressHydrationWarning>
                     {isSnapshot ? (
                         <Trans>
                             Taken{" "}
@@ -217,13 +187,13 @@ const SharedThread: FC<{ thread: ShownThread; token?: string; view: ThreadView }
             </div>
 
             {thread.truncated && (
-                <p className="text-muted-foreground bg-muted rounded-md px-3 py-2 text-sm">
+                <p className="text-muted-foreground">
                     <Trans>This conversation is long, so only its most recent messages are shown.</Trans>
                 </p>
             )}
 
             {renderables.length === 0 ? (
-                <p className="text-muted-foreground py-12 text-center text-sm">
+                <p className="text-muted-foreground py-12">
                     <Trans>This conversation has no messages yet.</Trans>
                 </p>
             ) : (
@@ -251,14 +221,14 @@ const SharedThread: FC<{ thread: ShownThread; token?: string; view: ThreadView }
                 </ol>
             )}
 
-            <aside aria-labelledby="shared-thread-cta" className="bg-muted/50 flex flex-col items-center gap-3 rounded-lg border px-6 py-8 text-center">
-                <h2 className="text-base font-semibold" id="shared-thread-cta">
+            <aside aria-labelledby="shared-thread-cta" className="mt-6 flex flex-col items-start gap-2 border-t pt-8">
+                <h2 className="text-2xl font-semibold tracking-[-0.03em]" id="shared-thread-cta">
                     <Trans>Want to continue from here?</Trans>
                 </h2>
-                <p className="text-muted-foreground max-w-md text-sm">
+                <p className="text-muted-foreground">
                     <Trans>Start a conversation of your own with the latest AI models.</Trans>
                 </p>
-                <div className="flex flex-wrap items-center justify-center gap-2">
+                <div className="mt-4 flex flex-wrap items-center gap-2">
                     <StartChatLink />
                     {view.kind === "snapshot"
                         ? view.token && <CopySnapshotButton ownThreadId={view.ownThreadId} token={view.token} />
@@ -289,16 +259,15 @@ const SharedThreadPage: FC<SharedThreadPageProps> = ({ snapshot, status, thread,
     const view = viewOf(snapshot);
 
     return (
-        <div className="bg-background text-foreground min-h-screen">
-            <Header />
-            <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-8">
-                {status === "ok" && thread && view ? (
+        <PlainPage action={<StartChatLink className="max-sm:hidden" variant="outline" />}>
+            {status === "ok" && thread && view ? (
+                <div className="flex flex-col gap-8">
                     <SharedThread thread={thread} token={token} view={view} />
-                ) : (
-                    <Unavailable isSnapshot={snapshot !== undefined} status={status === "error" ? "error" : "unavailable"} />
-                )}
-            </main>
-        </div>
+                </div>
+            ) : (
+                <Unavailable isSnapshot={snapshot !== undefined} status={status === "error" ? "error" : "unavailable"} />
+            )}
+        </PlainPage>
     );
 };
 

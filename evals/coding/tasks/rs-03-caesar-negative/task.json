@@ -1,0 +1,13 @@
+{
+  "id": "rs-03-caesar-negative",
+  "repo": "rs-textkit",
+  "prompts": [
+    "`caesar` in src/caesar.rs fails for negative shifts and for shifts beyond one full turn of the alphabet. `caesar(\"abc\", -1)` is `zab` and `caesar(\"abc\", -27)` is `zab` too."
+  ],
+  "tags": [
+    "rs",
+    "shared"
+  ],
+  "check": "check.mjs",
+  "timeoutMs": 60000
+}

@@ -10,6 +10,11 @@ describe("endHostSessionsOfDevice", () => {
         let reads = 0;
         const patched: unknown[] = [];
         const db = {
+            acpGatewayTokens: {
+                findMany: async () => {
+                    return { page: [] };
+                },
+            },
             acpSessions: {
                 findMany: async () => {
                     reads += 1;
@@ -36,6 +41,11 @@ describe("endHostSessionsOfDevice", () => {
     it("reads a session's live streams in bounded batches", async () => {
         const limits: unknown[] = [];
         const db = {
+            acpGatewayTokens: {
+                findMany: async () => {
+                    return { page: [] };
+                },
+            },
             acpSessions: {
                 findMany: async () => {
                     return { continueCursor: null, isDone: true, page: [{ _id: "s1", status: "ended", threadId: "t1" }] };

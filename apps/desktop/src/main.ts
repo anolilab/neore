@@ -13,12 +13,43 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import type { BrowserWindowConstructorOptions, IpcMainInvokeEvent, WebContents, WebPreferences } from "electron";
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, screen, session, shell, systemPreferences, Tray } from "electron";
+import {
+    app,
+    BrowserWindow,
+    clipboard,
+    ClipboardItem,
+    dialog,
+    globalShortcut,
+    ipcMain,
+    Menu,
+    nativeImage,
+    nativeTheme,
+    net,
+    Notification,
+    powerMonitor,
+    screen,
+    session,
+    shell,
+    systemPreferences,
+    Tray,
+} from "electron";
 
 import type { MenuCommand } from "./app-menu.js";
 import { buildAppMenuTemplate } from "./app-menu.js";
-import { accentHex, APPEARANCE_FILE, PAGE_IS_DARK_SCRIPT, pageThemeChangeScript, readAppearance, SHOW_FALLBACK_MS, supportsVibrancy, windowBackground, writeAppearance } from "./appearance.js";
+import {
+    accentHex,
+    APPEARANCE_FILE,
+    PAGE_IS_DARK_SCRIPT,
+    pageThemeChangeScript,
+    readAppearance,
+    SHOW_FALLBACK_MS,
+    supportsVibrancy,
+    windowBackground,
+    writeAppearance,
+} from "./appearance.js";
 import { createSetBadgeHandler } from "./badge.js";
+import type { Browser } from "./browser/index.js";
+import { createBrowser } from "./browser/index.js";
 import { CAPABILITIES_ARG, CHANNEL, SITE_ORIGIN_ARG } from "./channels.js";
 import { buildContextMenuTemplate } from "./context-menu.js";
 import { createCopyFileHandler, createFileCopier, markAsDownloaded, supportsFileCopy } from "./copy-file.js";
@@ -55,6 +86,8 @@ import {
 import { createDebouncer, DEFAULT_SIZE, readWindowState, restorableState, SAVE_DEBOUNCE_MS, WINDOW_STATE_FILE, writeWindowState } from "./window-state.js";
 
 interface ShellState {
+    /** The docked browser panel, set in `start`; it does nothing until the person switches it on. */
+    browser?: Browser;
     composer?: BrowserWindow;
     /** Set while a new composer loads: presses then only flip whether it opens at its first paint. */
     composerOpening?: { wanted: boolean };
@@ -200,25 +233,24 @@ const notifier = createShellNotifier({
 const isTopFrame = (event: IpcMainInvokeEvent, contents: { mainFrame: unknown } | undefined): boolean =>
     contents !== undefined && event.senderFrame != null && event.senderFrame === contents.mainFrame;
 
-const isTrusted = (event: IpcMainInvokeEvent): boolean =>
-    isTrustedUrl(origin, event.senderFrame?.url) && isTopFrame(event, event.sender);
+const isTrusted = (event: IpcMainInvokeEvent): boolean => isTrustedUrl(origin, event.senderFrame?.url) && isTopFrame(event, event.sender);
 
 /**
  * The hand-offs (dropped files, compose text, the sign-in code) are sent to the main window only, so
  * only the main window may take them. A thread window that drained one would keep it from the page.
  */
 const isMainWindow = (event: IpcMainInvokeEvent): boolean =>
-    isTrusted(event)
-    && state.mainWindow !== undefined
-    && event.sender.id === state.mainWindow.webContents.id
-    && isTopFrame(event, state.mainWindow.webContents);
+    isTrusted(event) &&
+    state.mainWindow !== undefined &&
+    event.sender.id === state.mainWindow.webContents.id &&
+    isTopFrame(event, state.mainWindow.webContents);
 
 /** Only the Quick Composer's own page, from its own window: not the site, not another local page. */
 const isFromComposer = (event: IpcMainInvokeEvent): boolean =>
-    isLocalPage(composerPage, event.senderFrame?.url)
-    && state.composer !== undefined
-    && event.sender.id === state.composer.webContents.id
-    && isTopFrame(event, state.composer.webContents);
+    isLocalPage(composerPage, event.senderFrame?.url) &&
+    state.composer !== undefined &&
+    event.sender.id === state.composer.webContents.id &&
+    isTopFrame(event, state.composer.webContents);
 
 /** Closing hides the window instead, so the tray and the shortcut keep the app alive. A desktop with no tray support closes for real. */
 const canHideOnClose = (): boolean => process.platform === "darwin" || state.tray !== undefined;
@@ -255,6 +287,13 @@ const openWebLinkExternally = (url: URL | undefined): void => {
     }
 };
 
+/** A web link the person clicked in the site: the browser panel when it is switched on, else the system browser. */
+const openWebLink = (url: URL | undefined): void => {
+    if ((url?.protocol !== "http:" && url?.protocol !== "https:") || state.browser?.open(url) !== true) {
+        openWebLinkExternally(url);
+    }
+};
+
 /** The right-click menu's one non-web link: `mailto:` goes to the system's mail app, only from a menu click, never from a page. */
 const openMailLinkExternally = (url: URL | undefined): void => {
     if (url?.protocol === "mailto:") {
@@ -273,7 +312,7 @@ const guardNavigation = (event: { preventDefault: () => void }, url: string): bo
         }
         case "external": {
             event.preventDefault();
-            openWebLinkExternally(URL.parse(url) ?? undefined);
+            openWebLink(URL.parse(url) ?? undefined);
 
             return true;
         }
@@ -585,7 +624,7 @@ const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void):
                 break;
             }
             case "external": {
-                openWebLinkExternally(URL.parse(url) ?? undefined);
+                openWebLink(URL.parse(url) ?? undefined);
 
                 break;
             }
@@ -628,13 +667,17 @@ const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void):
         }
 
         const canOpenLinks = isTrustedUrl(origin, params.frame?.url ?? params.frameURL);
-        const template = buildContextMenuTemplate({ ...params, canOpenLinks }, {
-            addToDictionary: (word) => contents.session.addWordToSpellCheckerDictionary(word),
-            copyText: (text) => clipboard.writeText(text),
-            openLink: openWebLinkExternally,
-            openMail: openMailLinkExternally,
-            replaceMisspelling: (word) => contents.replaceMisspelling(word),
-        });
+        const template = buildContextMenuTemplate(
+            { ...params, canOpenLinks },
+            {
+                addToDictionary: (word) => contents.session.addWordToSpellCheckerDictionary(word),
+                copyText: (text) => clipboard.writeText(text),
+                openLink: openWebLinkExternally,
+                ...(state.browser?.enabled() === true && { openLinkInPanel: openWebLink }),
+                openMail: openMailLinkExternally,
+                replaceMisspelling: (word) => contents.replaceMisspelling(word),
+            },
+        );
 
         if (template.length > 0) {
             Menu.buildFromTemplate(template).popup({ window: win });
@@ -974,11 +1017,15 @@ const sendMenuCommand = (command: MenuCommand): void => {
 const documentationUrl = (): URL => new URL("/docs", origin);
 
 const installAppMenu = (): void => {
+    const { browser } = state;
+    const panel = browser?.enabled() === true ? { onBrowserPanel: () => browser.toggle() } : {};
+
     Menu.setApplicationMenu(
         Menu.buildFromTemplate(
             buildAppMenuTemplate({
                 appName: app.name,
                 isPackaged: app.isPackaged,
+                ...panel,
                 onCommand: sendMenuCommand,
                 onOpenDocumentation: () => openWebLinkExternally(documentationUrl()),
                 platform: process.platform,
@@ -1536,6 +1583,7 @@ const registerIpc = (): void => {
     shellProbe.terminalPids = () => state.terminals?.pids() ?? [];
     shellProbe.openTerminal = (folder) => state.terminals?.open(folder) ?? Promise.reject(new Error("no terminal"));
     state.deviceReady = registerDeviceIpc({
+        browser: state.browser,
         isTrusted: isMainWindow,
         onFolders: (folders) => {
             state.folders = folders;
@@ -1690,6 +1738,13 @@ const start = (): void => {
     shellProbe.dictation = dictation.probe;
     state.dictation = dictation;
 
+    state.browser = createBrowser({
+        focusMain,
+        log,
+        mainWindow: () => state.mainWindow,
+        onEnabledChange: installAppMenu,
+        openExternally: openWebLinkExternally,
+    });
     registerIpc();
     registerSchemeInDev();
     installAppMenu();

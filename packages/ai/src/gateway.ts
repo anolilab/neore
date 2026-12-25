@@ -29,6 +29,57 @@ export const DEFAULT_BYOK_FEE_RATE = 0.1;
 /** 1 credit = 1,000 microdollars. */
 export const MICRODOLLARS_PER_CREDIT = 1000;
 
+/** The token hashes one `POST /internal/keys/spend` read takes (the gateway's route, read by the backend's host-session mint). */
+export const MAX_SPEND_HASHES = 20;
+
+/**
+ * What the gateway says of one budgeted token, by its hash, in microdollars: how much it has settled and still holds open (the two add up to what
+ * the key has spent), and whether it can still start calls. A hash the gateway does not hold, or that is not a scoped token, is `unknown`.
+ */
+export type GatewayTokenSpend = { status: "unknown" } | { isActive: boolean; openReservations: number; settledSpend: number; status: "known" };
+
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+/** One page of the gateway's erasure of a user (`POST /internal/keys/delete-user`): whether nothing is left, and the rows the page deleted, by table. */
+export interface GatewayErasePage {
+    complete: boolean;
+    deleted: Record<string, number>;
+}
+
+/** The page, or `undefined` when the answer is not that shape: the caller then fails and retries, and never reads it as "nothing left". */
+export const parseGatewayErasePage = (value: unknown): GatewayErasePage | undefined => {
+    if (typeof value !== "object" || value === null) {
+        return undefined;
+    }
+
+    const { complete, deleted } = value as { complete?: unknown; deleted?: unknown };
+
+    if (typeof complete !== "boolean" || typeof deleted !== "object" || deleted === null || Array.isArray(deleted)) {
+        return undefined;
+    }
+
+    return Object.values(deleted).every((count) => isCount(count)) ? { complete, deleted: deleted as Record<string, number> } : undefined;
+};
+
+/** The one answer of a spend read, or `undefined` when it is not the shape above: a caller then treats the token as unknown, never as spent nothing. */
+export const parseGatewayTokenSpend = (value: unknown): GatewayTokenSpend | undefined => {
+    if (typeof value !== "object" || value === null) {
+        return undefined;
+    }
+
+    const entry = value as { isActive?: unknown; openReservations?: unknown; settledSpend?: unknown; status?: unknown };
+
+    if (entry.status === "unknown") {
+        return { status: "unknown" };
+    }
+
+    if (entry.status === "known" && typeof entry.isActive === "boolean" && isCount(entry.openReservations) && isCount(entry.settledSpend)) {
+        return { isActive: entry.isActive, openReservations: entry.openReservations, settledSpend: entry.settledSpend, status: "known" };
+    }
+
+    return undefined;
+};
+
 /**
  * Wire formats a user-configured endpoint can speak.
  *

@@ -2,6 +2,11 @@
 # nested ones included) from the repository root: `pnpm lint:oxfmt`, the commit hook and
 # the push hook all run there, so a project-level ignore file would never be read.
 **/dist/
+# The coding eval's fixtures and task folders: deliberately buggy or half-built, and read byte for byte by the checks.
+evals/coding/repos/
+evals/coding/tasks/
+# A live baseline is written by the eval as it is: one JSON file per run, not a source file.
+evals/coding/baselines/
 **/coverage/
 /.vis/cache
 

@@ -1,0 +1,11 @@
+# A prompt answered `end_turn` with Neore's own turn-failed meta: the turn ends as failed and the session stays open, where an error answer would end it. Hand-written, not recorded from a real agent.
+{"out":{"id":"$1","method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false},"clientInfo":{"name":"neore-desktop","title":"Neore","version":"9.9.9"}}}}
+{"in":{"id":"$1","result":{"protocolVersion":1,"agentCapabilities":{"loadSession":false,"promptCapabilities":{"image":false,"audio":false,"embeddedContext":false}},"agentInfo":{"name":"example-agent","version":"0.4.1"},"authMethods":[]}}}
+{"out":{"id":"$2","method":"session/new","params":{"cwd":"/work","mcpServers":[]}}}
+{"in":{"id":"$2","result":{"sessionId":"sess_1"}}}
+{"out":{"id":"$3","method":"session/prompt","params":{"sessionId":"sess_1","prompt":[{"type":"text","text":"say hi"}]}}}
+{"in":{"method":"session/update","params":{"sessionId":"sess_1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"The model could not answer: the provider refused the key"}}}}}
+{"in":{"id":"$3","result":{"stopReason":"end_turn","_meta":{"neore/turnFailed":{"reason":"rejected"}}}}}
+{"out":{"id":"$4","method":"session/prompt","params":{"sessionId":"sess_1","prompt":[{"type":"text","text":"try again"}]}}}
+{"in":{"method":"session/update","params":{"sessionId":"sess_1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Fine now"}}}}}
+{"in":{"id":"$4","result":{"stopReason":"end_turn"}}}

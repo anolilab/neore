@@ -1,3 +1,6 @@
+import type { RecentSearch } from "@neore/client-runtime";
+import { parseRecentSearches } from "@neore/client-runtime";
+
 import type { SqlDatabase, SqlParameter as SqlParametereter } from "./sql";
 import type { CachedCollection, CachedMessage, CachedStatus, CachedThread, CollectionRow, MessageRow, StatusRow, ThreadRow } from "./types";
 
@@ -77,6 +80,9 @@ const THREAD_COLUMNS_ADDED_IN_3: ReadonlyArray<readonly [name: string, type: "IN
 
 /** The key in `cache_meta` that holds when the saved collection list was read. */
 const COLLECTIONS_SYNCED_KEY = "collections_synced_at";
+
+/** The key in `cache_meta` that holds the account's last chat searches, as JSON. */
+const RECENT_SEARCHES_KEY = "recent_searches";
 
 /** The version guard of every upsert: a row is replaced only by a copy that is at least as new. */
 const newerThan = (table: string) =>
@@ -172,6 +178,12 @@ export interface SaveOptions {
 
 /** One signed-in account's view of the cache. Once the account signs out or another binds, every call does nothing. */
 export interface ScopedCache {
+    /**
+     * Changes the account's last chat searches and gives the new list. Read and written in one turn, so two changes made at once both
+     * count. They live here because the cache is this account's alone and is emptied first on sign-out.
+     */
+    changeRecentSearches: (change: (searches: ReadonlyArray<RecentSearch>) => ReadonlyArray<RecentSearch>) => Promise<ReadonlyArray<RecentSearch>>;
+
     /**
      * Removes threads, their messages and their statuses. For a thread the server reports as locked after it was saved:
      * that is a positive signal, unlike a thread merely missing from a page.
@@ -363,6 +375,21 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
             });
 
         return {
+            changeRecentSearches: (change) =>
+                scoped<ReadonlyArray<RecentSearch>>([], async () => {
+                    const [stored] = await database.getAllAsync<{ value: string }>("SELECT value FROM cache_meta WHERE key = ?", [RECENT_SEARCHES_KEY]);
+                    const searches = parseRecentSearches(stored?.value);
+                    const next = change(searches);
+
+                    if (next !== searches) {
+                        await database.runAsync(
+                            "INSERT INTO cache_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                            [RECENT_SEARCHES_KEY, JSON.stringify(next)],
+                        );
+                    }
+
+                    return next;
+                }),
             forgetThreads: (threadIds) =>
                 scoped<undefined>(undefined, async () => {
                     await database.withTransactionAsync(async () => {
