@@ -1,6 +1,5 @@
 import type { KeyValueStore } from "../chat/last-thread-storage";
 import { createSerialQueue } from "../lib/serial-queue";
-import { TOO_SHORT_MESSAGE } from "./voice-input";
 
 export const ON_DEVICE_KEY = "neore.mobile.on-device-dictation";
 
@@ -40,50 +39,94 @@ export const createDictationSetting = (store: Pick<KeyValueStore, "getItem" | "s
     };
 };
 
+/** A release this soon after the recording began was a tap: the recording goes on without the finger, until it is ended or discarded. */
+export const TAP_MS = 500;
+
 export interface DictationEngine {
+    /** Drops the recording: no text comes of it. */
+    discard: () => Promise<void>;
     finish: () => Promise<void>;
+    isRecording: () => boolean;
+    /** Settles once it records, or will not. */
     start: () => Promise<void>;
 }
 
 /**
  * Sends each press to the path the setting names at that moment, read afresh so a change in Settings applies to the
  * next press. A setting that cannot be read records nothing: it is not known whether the audio may leave the phone.
+ *
+ * Held, the button records until it is released. Tapped, or released before the microphone was ready (the permission prompt
+ * takes the finger off it), the recording goes on hands-free, and the next press ends it.
  */
 export const createDictationRouter = ({
     engine,
+    now = Date.now,
     onError,
+    onHandsFree,
     onPath,
     readOnDevice,
 }: {
     engine: (path: DictationPath) => DictationEngine;
+    now?: () => number;
     onError: (message: string | undefined) => void;
+    onHandsFree: (isHandsFree: boolean) => void;
     onPath: (path: DictationPath) => void;
     readOnDevice: () => Promise<boolean>;
 }) => {
-    let isReading = false;
-    let isHeld = false;
-    // The path whose press is in progress, so its release goes to it.
+    let isStarting = false;
+    let isHandsFree = false;
+    let startedAt = 0;
+    // The path of the latest press, so its end goes to it.
     let pressed: DictationPath | undefined;
 
+    const isRecording = (): boolean => pressed !== undefined && engine(pressed).isRecording();
+
+    const setHandsFree = (isOn: boolean): void => {
+        isHandsFree = isOn;
+        onHandsFree(isOn);
+    };
+
+    const finish = async (): Promise<void> => {
+        if (pressed !== undefined) {
+            await engine(pressed).finish();
+        }
+    };
+
     return {
-        finish: async (): Promise<void> => {
-            isHeld = false;
-
-            const path = pressed;
-
-            pressed = undefined;
-
-            if (path !== undefined) {
-                await engine(path).finish();
-            }
-        },
-        start: async (): Promise<void> => {
-            if (isReading) {
+        discard: async (): Promise<void> => {
+            if (pressed === undefined) {
                 return;
             }
 
-            isReading = true;
-            isHeld = true;
+            onError(undefined);
+            await engine(pressed).discard();
+        },
+        finish,
+        release: async (): Promise<void> => {
+            // The release of the press that ended a hands-free recording, or of one that was refused.
+            if (!isStarting && (isHandsFree || !isRecording())) {
+                return;
+            }
+
+            if (isStarting || now() - startedAt < TAP_MS) {
+                setHandsFree(true);
+            } else {
+                await finish();
+            }
+        },
+        start: async (): Promise<void> => {
+            if (isStarting) {
+                return;
+            }
+
+            if (isRecording()) {
+                await finish();
+
+                return;
+            }
+
+            isStarting = true;
+            setHandsFree(false);
             onError(undefined);
 
             let path: DictationPath;
@@ -93,23 +136,20 @@ export const createDictationRouter = ({
             } catch (readError) {
                 console.warn("Could not read the voice input setting.", readError);
                 onError(SETTING_UNREADABLE_MESSAGE);
+                isStarting = false;
 
                 return;
-            } finally {
-                isReading = false;
             }
 
             onPath(path);
-
-            // Released before the setting was read: nothing to record.
-            if (!isHeld) {
-                onError(TOO_SHORT_MESSAGE);
-
-                return;
-            }
-
             pressed = path;
-            await engine(path).start();
+
+            try {
+                await engine(path).start();
+            } finally {
+                startedAt = now();
+                isStarting = false;
+            }
         },
     };
 };

@@ -120,6 +120,15 @@ to `apps/mobile` unless they start with a top-level folder.
   module's own iOS check (58.2.0 and later set `requiresOnDeviceRecognition` unconditionally and fail up front when the
   recognizer cannot run on the device), which replaced our pnpm patch. Re-check this on every upgrade of the module. The recognizer is one per app (`createRecognizerLock`): an aborted
   recognition holds it ("draining") until its `end`, heard by an app-wide listener, so a late end never closes a newer press.
+- **A press** (`dictation.ts`) — held, it records until the release; released within `TAP_MS` of the recording's start, or before the microphone was ready
+  (the permission prompt takes the finger off), it records on hands-free, and the next press or Done ends it. A hardware Enter ends it too and sends nothing.
+- **A cloud recording** (`use-voice-input.ts`) — up to 10 minutes. `getVoiceAllowance` is asked beside its start: a refusal stops it at once, and what is left of
+  the day becomes its limit. Its length is the recorder's own (`getStatus`, read every 250 ms), not a timer's: expo-audio pauses the recorder when the system takes the
+  microphone or the app goes to the background, and resumes it. The screen is kept on (`expo-keep-awake`), since a locked screen is the background.
+- **Its way to the server** (`send-recording.ts`) — `POST /voice/transcribe` through the native uploader, straight from the file: an RPC body ends at 1 MiB, about three
+  minutes. The answer is a 200 that begins with spaces (the uploader gives up after 60 silent seconds), so a failure can be in its body. The file is deleted when its
+  text is in the draft, on Discard, when the chat is left, and, after a crash, at the next recording. The RPC `transcribeClip` stays on the server for older builds.
+- **The phone's recognizer cut off** — its finals and the last words it had not made final go into the draft with the reason beside them; they cannot be asked for again.
 
 ## PULL REQUESTS
 
