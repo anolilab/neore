@@ -74,6 +74,7 @@ export const publicThread = (thread: Doc<"threads">): ThreadDoc => {
         ...SEARCH_INTERNAL_FIELDS,
         "followupDispatch",
         "followupRevoke",
+        "lastRunFailedAt",
         "mergeOwed",
         "mergeOwedScan",
         "shareCard",

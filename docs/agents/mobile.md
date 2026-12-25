@@ -97,13 +97,18 @@ to `apps/mobile` unless they start with a top-level folder.
 
 ## FILES OF A MESSAGE
 
-- **Files of a message** (`src/chat/attachments/`) — they stay on the phone until Send, which uploads them one at a time through the backend's
+- **Files of a message** (`src/chat/attachments/`) — from a share, or picked with the "+" beside the message box (`use-add-files.ts`: the camera, the
+  system's photo picker, which needs no permission, or its file picker, which offers every type because the file rules name the reason for a refusal).
+  The choices are rows in the screen, not a sheet: iOS opens no picker while a sheet is closing. Send waits until what was picked is in the list
+  (`adding`). A chat on a computer has no "+": `POST /hosts/send` takes text only. The pickers are native modules and need a native build; every
+  plugin that sets `microphonePermission` must say the same words, since the last one wins, and `false` would take the permission from voice input.
+  Files stay on the phone until Send, which uploads them one at a time through the backend's
   upload route with the phone's own bearer (`upload-file.ts`; the bytes go from disk through the native uploader) and then starts the chat
   with their `fileIds`. What goes out is the text as it stood at the press; words dictated meanwhile stay in the box. Cancel, and taking a
   file out, stop the upload at once and send nothing. One that fails sends nothing and stays to try again; a returned prompt keeps its `files`, and its resend names the
   same ones. The type rule is the web's (`attachmentContentType` in client-runtime). Types, sizes and the count come from `@neore/backend/upload-file-types` and `document-limits` (`file-rules.ts`), and the share
-  settings in `app.json` are tested against them. A shared file is moved to the app's cache (`share-in/kept-files.ts`) and deleted once it
-  uploaded, was removed, its chat was left or its account signed out; a launch deletes what an earlier run left. A shared photo is made
+  settings in `app.json` are tested against them. A file is moved to the app's cache (`share-in/kept-files.ts`) and deleted once it
+  uploaded, was removed, its chat was left or its account signed out; a launch deletes what an earlier run left. A photo is made
   ready first (`photo-plan.ts`, `prepare-photo.ts`): the server takes no HEIC, so one becomes a JPEG, and a heavy JPEG or PNG is made smaller.
 
 ## VOICE INPUT
@@ -115,6 +120,32 @@ to `apps/mobile` unless they start with a top-level folder.
   module's own iOS check (58.2.0 and later set `requiresOnDeviceRecognition` unconditionally and fail up front when the
   recognizer cannot run on the device), which replaced our pnpm patch. Re-check this on every upgrade of the module. The recognizer is one per app (`createRecognizerLock`): an aborted
   recognition holds it ("draining") until its `end`, heard by an app-wide listener, so a late end never closes a newer press.
+- **A press** (`dictation.ts`) — held, it records until the release; released within `TAP_MS` of the recording's start, or before the microphone was ready
+  (the permission prompt takes the finger off), it records on hands-free, and the next press or Done ends it. A hardware Enter ends it too and sends nothing.
+- **A cloud recording** (`use-voice-input.ts`) — up to 10 minutes. `getVoiceAllowance` is asked beside its start: a refusal stops it at once, and what is left of
+  the day becomes its limit. Its length is the recorder's own (`getStatus`, read every 250 ms), not a timer's: expo-audio pauses the recorder when the system takes the
+  microphone or the app goes to the background, and resumes it. The screen is kept on (`expo-keep-awake`), since a locked screen is the background.
+- **Its way to the server** (`send-recording.ts`) — `POST /voice/transcribe` through the native uploader, straight from the file: an RPC body ends at 1 MiB, about three
+  minutes. The answer is a 200 that begins with spaces (the uploader gives up after 60 silent seconds), so a failure can be in its body. The file is deleted when its
+  text is in the draft, on Discard, when the chat is left, and, after a crash, at the next recording. The RPC `transcribeClip` stays on the server for older builds.
+- **The phone's recognizer cut off** — its finals and the last words it had not made final go into the draft with the reason beside them; they cannot be asked for again.
+
+## APP LOCK
+
+- **The lock** (`src/app-lock/`) — `app-lock.ts` holds the rules without React or native modules; `phone-lock.ts` is the app's one lock over
+  expo-local-authentication (biometrics, with the phone's passcode as the way around them) and the secure store; `app-lock-gate.tsx` draws it inside
+  `AuthProvider`, above everything else. It asks at every launch, and on a return after the chosen time in the background. "Inactive" (the notification
+  shade, Face ID's own prompt) is no absence. With "Immediately" it locks as the app leaves, so nothing shows on the return.
+- **One prompt per launch and per return** (`isAskOwed`): closing Face ID makes the app active again, so asking on every "active" would loop. While the prompt
+  is up, moves are ignored: Android's passcode screen is another activity, which reads as leaving the app.
+- **Hand-offs** — the camera, the pickers and permission prompts send an Android app to the background. `handOff` gives them two minutes (`HAND_OFF_MS`) whatever the
+  delay is; wrap any new one.
+- **What can open it** — the owner; a sign-out (offered on the lock, it empties the phone first); and a phone whose screen lock was removed, since removing it took the
+  passcode and nothing is left to ask for. A clock that was set back counts as a long absence.
+- **The app switcher** — the system hides the app itself (expo-screen-capture: a blur on iOS, `FLAG_SECURE` on Android, which also refuses screenshots), because the JavaScript
+  cover can come too late. `READ_MEDIA_IMAGES`, which that module declares for a feature the app does not use, is blocked in `app.json`.
+- **Behind the lock** — a dictation ends (its words are kept), and Approve or Deny on an alert waits for the unlock. Alerts still show: their text is the system's setting.
+- Native modules and a Face ID text: a native build is needed. Not checked on a device: the prompt, both covers over an open sheet, the app switcher's picture.
 
 ## PULL REQUESTS
 

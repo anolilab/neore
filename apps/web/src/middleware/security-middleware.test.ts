@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { ARTIFACT_PREVIEW_PATH, PREVIEW_SHELL_CSP } from "@/features/canvas/lib/preview-shell";
+import { MCP_APP_FRAME_PATH } from "@/features/chat/mcp-app-frame/frame";
 import { AUTH_PAGES, DESTINATIONS, PATHS, searchOf, spellingNamed } from "@/lib/snapshot-link-test-kit";
 
 import securityMiddleware, { buildCSPDirectives, LOCAL_MODEL_CONNECT_SOURCES } from "./security-middleware";
@@ -154,6 +155,16 @@ describe("securityMiddleware", () => {
         expect(response.headers.get("Content-Security-Policy")).toBe(PREVIEW_SHELL_CSP);
         expect(response.headers.get("Content-Security-Policy")).not.toContain("nonce-");
     });
+
+    it("answers the frame of an MCP App itself, with the policy its server declared", async () => {
+        const declared = encodeURIComponent(JSON.stringify({ connectDomains: ["https://api.example.com"] }));
+        const { next, result } = await invoke(`https://app.example${MCP_APP_FRAME_PATH}?csp=${declared}`);
+        const policy = (result as Response).headers.get("Content-Security-Policy") ?? "";
+
+        expect(next).not.toHaveBeenCalled();
+        expect(directive(policy, "connect-src")).toEqual(["https://api.example.com"]);
+        expect(directive(policy, "sandbox")).not.toContain("allow-same-origin");
+    });
 });
 
 describe(buildCSPDirectives, () => {
@@ -180,7 +191,9 @@ describe(buildCSPDirectives, () => {
             ]),
         );
         expect(directive(csp, "script-src")).toEqual(expect.arrayContaining(["https://challenges.cloudflare.com", "'wasm-unsafe-eval'"]));
-        expect(directive(csp, "frame-src")).toEqual(expect.arrayContaining(["'self'", "https://proxy.mcpui.dev", "https://challenges.cloudflare.com"]));
+        expect(directive(csp, "frame-src")).toEqual(expect.arrayContaining(["'self'", "https://challenges.cloudflare.com"]));
+        // MCP Apps run in a frame of our own, never on a host of somebody else's.
+        expect(csp).not.toContain("mcpui");
         expect(directive(csp, "media-src")).toEqual(expect.arrayContaining(["blob:", "data:"]));
     });
 

@@ -29592,6 +29592,10 @@ msgstr "在完整聊天中打开 {modelName}"
 msgid "Open a {requestNoun} with the change (needs the repository's host connected)"
 msgstr "用更改创建{requestNoun}（需要先连接仓库所在的主机）"
 
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "Open a page outside this chat?"
+msgstr "要打开此聊天之外的页面吗？"
+
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open a revert of this {requestNoun}?"
 msgstr "要打开此{requestNoun}的撤销吗？"
@@ -29741,6 +29745,10 @@ msgstr "在 {0} 上打开"
 #: src/features/develop/components/readiness-card.tsx
 msgid "Open on {hostLabel}"
 msgstr "在 {hostLabel} 上打开"
+
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "Open page"
+msgstr "打开页面"
 
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "Open PDF"
@@ -42011,6 +42019,10 @@ msgstr "返回的结果与发送的内容不一致。请检查服务器列表。
 msgid "The answers stand side by side. Ask the next question to all of them, or open one in full."
 msgstr "回答并排显示。你可以向所有模型继续提问，也可以完整打开其中一个。"
 
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "The app of {serverName} wants to open this page in a new tab. Open it only if you expected that."
+msgstr "{serverName} 的应用想在新标签页中打开此页面。仅在你预期如此时才打开。"
+
 #: src/features/chat/header/commit-reasons.ts
 msgid "The app on that computer is out of date; update it, then try again."
 msgstr "那台电脑上的应用已过期；请更新后重试。"
@@ -44144,6 +44156,14 @@ msgstr "此回答过长。"
 #: src/features/chat/host/host-question-card.tsx
 msgid "This answer is too short or too long."
 msgstr "此回答过短或过长。"
+
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "This app could not be loaded."
+msgstr "无法加载此应用。"
+
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "This app tried to load another page, so it was closed."
+msgstr "此应用尝试加载其他页面，因此已被关闭。"
 
 #: src/features/chat/thread/paused-banner.tsx
 msgid "This bot is paused. Nothing new starts for it until you resume."

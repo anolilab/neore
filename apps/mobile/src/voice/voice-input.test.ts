@@ -1,10 +1,10 @@
-import { api } from "@neore/backend/api";
 import { describe, expect, it, vi } from "vitest";
 
 import type { VoiceClient } from "./voice-input";
-import { appendTranscript, TRANSCRIBE_TIMEOUT_MS, transcribeClip, voiceErrorMessage } from "./voice-input";
+import { appendTranscript, canSendAgain, MAX_CLIP_MS, readVoiceAllowance, VOICE_NETWORK_CODE, VoiceError, voiceErrorMessage } from "./voice-input";
 
-const NEEDS_CONNECTION = /needs a connection/u;
+const CHECK_CONNECTION = /still on this phone: check your connection/u;
+const KEPT = /could not be turned into text\. It is still on this phone/u;
 
 describe(appendTranscript, () => {
     it.each([
@@ -18,45 +18,33 @@ describe(appendTranscript, () => {
     });
 });
 
-describe(transcribeClip, () => {
-    it("sends the clip and returns the text", async () => {
-        const action = vi.fn(async () => {
-            return { text: "hello" };
-        });
-
-        await expect(transcribeClip({ action } as unknown as VoiceClient, { audio: "QUJD", durationMs: 1200 })).resolves.toBe("hello");
-        expect(action).toHaveBeenCalledWith(api.voice.transcription.transcribeClip, { audio: "QUJD", durationMs: 1200 }, { signal: expect.any(AbortSignal) });
-    });
-
-    it("aborts a call that stalls past the deadline", async () => {
-        vi.useFakeTimers();
-
-        const action = vi.fn(
-            async (_function: unknown, _args: unknown, options: { signal: AbortSignal }) =>
-                await new Promise((_resolve, reject) => {
-                    options.signal.addEventListener("abort", () => {
-                        reject(new Error("aborted"));
-                    });
-                }),
-        );
-        const pending = transcribeClip({ action } as unknown as VoiceClient, { audio: "QUJD", durationMs: 1200 });
-        const settled = expect(pending).rejects.toThrow("aborted");
-
-        await vi.advanceTimersByTimeAsync(TRANSCRIBE_TIMEOUT_MS);
-        await settled;
-        vi.useRealTimers();
-    });
-});
-
 describe(voiceErrorMessage, () => {
-    it("shows the server's own words for a guest or a spent allowance, and a plain message for anything else", () => {
-        const refusal = Object.assign(new Error("Create an account to use voice input."), { code: "FORBIDDEN" });
+    it("shows the server's own words for a guest or a spent allowance, and says of anything else that the recording is kept", () => {
+        const refusal = new VoiceError("Create an account to use voice input.", "FORBIDDEN");
         const allowanceSpent = Object.assign(new Error("You've used today's voice input allowance."), { data: { code: "TOO_MANY_REQUESTS" } });
-        const failure = Object.assign(new Error("Transcription gateway error: 502 upstream"), { code: "INTERNAL_SERVER_ERROR" });
+        const failure = new VoiceError("Transcription gateway error: 502 upstream", "TRANSCRIPTION_FAILED");
 
         expect(voiceErrorMessage(refusal)).toBe("Create an account to use voice input.");
         expect(voiceErrorMessage(allowanceSpent)).toBe("You've used today's voice input allowance.");
-        expect(voiceErrorMessage(failure)).toBe("The recording could not be turned into text. Try again, or type your message.");
-        expect(voiceErrorMessage(new TypeError("Network request failed"))).toMatch(NEEDS_CONNECTION);
+        expect(voiceErrorMessage(failure)).toMatch(KEPT);
+        expect(voiceErrorMessage(failure)).not.toContain("502");
+        expect(voiceErrorMessage(new TypeError("Network request failed"))).toMatch(CHECK_CONNECTION);
+        expect(voiceErrorMessage(new VoiceError("no answer", VOICE_NETWORK_CODE))).toMatch(CHECK_CONNECTION);
+        expect([refusal, allowanceSpent, failure].map((error) => canSendAgain(error))).toStrictEqual([false, true, true]);
+    });
+});
+
+describe(readVoiceAllowance, () => {
+    const answered = async (secondsLeft: number) => await readVoiceAllowance({ action: vi.fn().mockResolvedValue({ secondsLeft }) } as unknown as VoiceClient);
+    const failed = async (error: Error) => await readVoiceAllowance({ action: vi.fn().mockRejectedValue(error) } as unknown as VoiceClient);
+
+    it("holds a recording to what is left of the day, and to the longest one", async () => {
+        await expect(answered(90)).resolves.toStrictEqual({ limitMs: 90_000 });
+        await expect(answered(9999)).resolves.toStrictEqual({ limitMs: MAX_CLIP_MS });
+    });
+
+    it("passes a refusal on, and refuses nothing when there is no answer", async () => {
+        await expect(failed(new VoiceError("Create an account to use voice input.", "FORBIDDEN"))).resolves.toStrictEqual({ refusal: "Create an account to use voice input." });
+        await expect(failed(new TypeError("Network request failed"))).resolves.toStrictEqual({ limitMs: MAX_CLIP_MS });
     });
 });

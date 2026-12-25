@@ -90,8 +90,10 @@ Some MCP servers provide not just tools but also interactive UIs called
 Neore renders a live interactive panel inside the tool call card instead of
 (or in addition to) the raw JSON output.
 
-MCP Apps load in a sandboxed iframe on a separate, neutral origin so that the
-embedded UI can't access your session data or the rest of the page. Interactions
+MCP Apps run in a sandboxed frame without access to your session data or the rest
+of the page. An app loads and requests data only from the internet addresses its
+server declared for it, and a link it wants to open is shown to you first, with its
+whole address. An app that tries to load another page in its place is closed. Interactions
 inside the app — such as clicking a button that triggers another tool call —
 are proxied through Neore's backend using the same credential-protection model
 as regular tool calls.
@@ -143,6 +145,17 @@ appears automatically when the AI calls a compatible tool.
   execution.
 - If the tool call returned an error, the tool card shows the error instead
   of the app UI.
+- The browser extension shows the tool's result, not the app.
+
+**The MCP App was closed, or its pictures and data are missing** (for authors)
+
+- A plain link, `location.reload()` or a form that submits loads another page, which
+  closes the app. Open links with the `ui/open-link` request, and handle a form's
+  `submit` event yourself.
+- Declare every origin the app loads from in `_meta.ui.csp` of the UI resource:
+  `connectDomains` for requests, `resourceDomains` for scripts, styles, pictures and
+  fonts. Only `https://` origins (and `wss://` to connect to) count, and `frameDomains`
+  is not supported.
 
 ## Related features
 
