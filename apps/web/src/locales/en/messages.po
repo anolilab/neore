@@ -46417,6 +46417,10 @@ msgstr "What I learned ({0})"
 msgid "What is {0} best for?"
 msgstr "What is {0} best for?"
 
+#: src/features/chat/thread/edit-composer.tsx
+msgid "What is attached stays with this message."
+msgstr "What is attached stays with this message."
+
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "What is in the free plan?"
 msgstr "What is in the free plan?"

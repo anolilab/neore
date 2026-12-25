@@ -46418,6 +46418,10 @@ msgstr "我学到了什么（{0}）"
 msgid "What is {0} best for?"
 msgstr "{0} 最适合做什么？"
 
+#: src/features/chat/thread/edit-composer.tsx
+msgid "What is attached stays with this message."
+msgstr "附件会保留在这条消息中。"
+
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "What is in the free plan?"
 msgstr "免费方案包含什么？"
