@@ -789,6 +789,18 @@ export const widenMoveReasons = defineMigration({
 });
 
 /**
+ * A stored `question_request` event gained an optional `waitLeftMs`, how long the question still waited when the computer posted it. One stored before
+ * it has none and counts as the whole wait (`acp/lib/question-live.ts`): nothing is rewritten, so the migration only records the added optional key in
+ * the baseline.
+ */
+export const addWaitLeftToQuestionChunks = defineMigration({
+    id: "add-wait-left-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
  * The stored config gained an optional `chainTaskRunId` (`chat/lib/tool-run-config.ts`): the task round a paused sub-agent belongs to. A
  * row without it names no round, as before the key existed. A no-op, so `lunora prepare` records the added optional key in the baseline.
  */

@@ -26,6 +26,7 @@
     "add-teammate-steer-fields",
     "add-tool-kind-permission-chunks",
     "add-usage-limit-persistent-chunks",
+    "add-wait-left-persistent-chunks",
     "add-worktree-persistent-chunks",
     "backfill-approval-organization",
     "backfill-approval-reply-key",
@@ -25508,6 +25509,13 @@
                   "optional": false,
                   "unique": false,
                   "refined": true
+                },
+                "waitLeftMs": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "refined": true
                 }
               }
             },
@@ -42821,6 +42829,12 @@
         },
         "autoUpdateTimezone": {
           "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "backgroundModel": {
+          "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false

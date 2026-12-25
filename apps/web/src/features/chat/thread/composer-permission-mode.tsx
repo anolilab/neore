@@ -62,7 +62,7 @@ export const ComposerPermissionMode: FC<ComposerPermissionModeProps> = ({ disabl
 
     const noteId = useId();
     const ModeIcon = MODE_ICONS[mode];
-    // "Mode: Auto", so it is not a second bare "Auto" beside the model's toggle; its text is inside the aria-label ("Permission mode: Auto").
+    // "Mode: Auto", so it is not a second bare "Auto" beside the model's "Auto model" toggle; its text is inside the aria-label ("Permission mode: Auto").
     const triggerText = (
         <>
             <ModeIcon aria-hidden="true" className={cn("size-3 shrink-0", mode === "full" && "text-attention")} />
