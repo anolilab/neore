@@ -483,6 +483,7 @@ interface BoardTask {
     timezoneMode: TimeZoneMode | null;
     title: string;
     updatedAt: number;
+    waitAfterRunMinutes: number | null;
 }
 
 /** The public task shape: the board row minus internals (repair budget, review note, parent). */
@@ -512,6 +513,7 @@ const toPublicTask = (task: BoardTask) => {
         timezoneMode: task.timezoneMode,
         title: task.title,
         updatedAt: task.updatedAt,
+        waitAfterRunMinutes: task.waitAfterRunMinutes,
     };
 };
 

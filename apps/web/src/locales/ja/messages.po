@@ -1058,6 +1058,18 @@ msgstr "{agentName} は使用量の上限に達しました。別のエージェ
 msgid "{agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again."
 msgstr "{agentName} は起動されませんでした。このプロジェクトにはプログラムを実行できるエージェント設定（フック、MCP サーバー、プラグイン）があり、まだ信頼されていません。実行先のコンピューターで Neore を開き、「Coding agents」でプロジェクトを信頼してから、もう一度メッセージを送信してください。"
 
+#: src/features/tasks/hooks/use-wait-label.ts
+msgid "{amount, plural, one {# day after each run} other {# days after each run}}"
+msgstr "{amount, plural, other {各実行の#日後}}"
+
+#: src/features/tasks/hooks/use-wait-label.ts
+msgid "{amount, plural, one {# hour after each run} other {# hours after each run}}"
+msgstr "{amount, plural, other {各実行の#時間後}}"
+
+#: src/features/tasks/hooks/use-wait-label.ts
+msgid "{amount, plural, one {# minute after each run} other {# minutes after each run}}"
+msgstr "{amount, plural, other {各実行の#分後}}"
+
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
 msgstr "{applied} 件を追加、{refused} 件は追加できませんでした: {reason}"
@@ -3353,6 +3365,10 @@ msgstr "フォルダのファイルで見つかったサーバーは、そのフ
 #: src/features/projects/components/project-tools-option.tsx
 msgid "A server or app you add later is left out until you tick it here."
 msgstr "あとから追加したサーバーやアプリは、ここでチェックするまで除外されたままです。"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "A set time after the last run ends"
+msgstr "前回の実行が終わってから一定時間後"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "A shared or temporary chat cannot start a side chat."
@@ -13133,6 +13149,7 @@ msgid "Day {monthDay} of the months that have one, at {time} ({zone})"
 msgstr "{monthDay}日がある月の{monthDay}日 {time}（{zone}）"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
+#: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "days"
 msgstr "日"
@@ -15952,6 +15969,10 @@ msgstr "有効な AWS リージョンを入力してください（例: us-east-
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a web address, such as https://example.com."
 msgstr "https://example.com のようなウェブアドレスを入力してください。"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Enter a whole number, for a wait of {MIN_WAIT_MINUTES} minutes to 365 days"
+msgstr "待ち時間が{MIN_WAIT_MINUTES}分から365日になるように整数を入力してください"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a whole number."
@@ -20927,6 +20948,7 @@ msgstr "時刻"
 msgid "Hourly from 9 AM to 5 PM on weekdays"
 msgstr "平日の 9 時から 17 時まで 1 時間ごと"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "hours"
 msgstr "時間"
@@ -26028,6 +26050,7 @@ msgstr "MiniMax の最も高性能な推論 LLM"
 msgid "MiniMax's most refined production model"
 msgstr "MiniMax の最も洗練された本番向けモデル"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "minutes"
 msgstr "分"
@@ -27581,6 +27604,10 @@ msgstr ""
 #: src/features/time-zone/components/schedule-zone-field.tsx
 msgid "Next run: {moment}"
 msgstr "次回の実行: {moment}"
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "Next run: {next}"
+msgstr "次の実行: {next}"
 
 #: ../../packages/ui/src/components/carousel.tsx
 #: ../../packages/ui/src/components/file-renderers/pptx-preview.tsx
@@ -43532,6 +43559,10 @@ msgstr "新しいポリシーには制限がないため、メンバーは何の
 msgid "The new query is indexed. No extra round trip."
 msgstr "新しいクエリにインデックスが付けられました。追加のやり取りは不要です。"
 
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "The next run starts when the tasks it waits on are done."
+msgstr "次の実行は、待っているタスクが完了すると始まります。"
+
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "The note you are writing is not saved. Closing drops it."
 msgstr "書きかけのメモは保存されていません。閉じると破棄されます。"
@@ -44072,6 +44103,10 @@ msgstr "チームメモ用に予約された表現が含まれています。言
 msgid "The text is too long. The limit is {bodyLimit} bytes."
 msgstr "本文が長すぎます。上限は {bodyLimit} バイトです。"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
+msgid "The time counts from the end of a run, also of one that failed. A result that needs your review counts from your decision. The first run starts after one wait, or when you press Run."
+msgstr "時間は実行の終了から数えます。失敗した実行も同じです。確認が必要な結果は、あなたの判断から数えます。最初の実行は、待ち時間が過ぎた後、または「実行」を押したときに始まります。"
+
 #: src/features/chat/host/host-question-countdown.tsx
 msgid "The time to answer is up. You can still send, but the agent may have moved on."
 msgstr "回答の時間が過ぎました。まだ送信できますが、エージェントは先に進んでいる可能性があります。"
@@ -44156,6 +44191,14 @@ msgstr "ボイスメモはこのメッセージに残ります。"
 #: src/features/chat/thread/voice-note/use-voice-note-recording.ts
 msgid "The voice note was discarded because you left the chat."
 msgstr "チャットを離れたため、ボイスメモは破棄されました。"
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "The wait starts when this run ends."
+msgstr "この実行が終わると、待ち時間が始まります。"
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "The wait starts when you decide on the result."
+msgstr "結果について判断すると、待ち時間が始まります。"
 
 #: src/features/evals/components/case-fields.tsx
 msgid "The whole answer, exactly"
@@ -47325,6 +47368,10 @@ msgstr "言語モデリングへの独自のアプローチ"
 msgid "Unit"
 msgstr "単位"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
+msgid "Unit of the wait"
+msgstr "待ち時間の単位"
+
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "United States"
 msgstr "米国"
@@ -48991,6 +49038,10 @@ msgstr "待機"
 #: src/features/chat/files/use-files-words.ts
 msgid "Wait a moment, then try again."
 msgstr "しばらく待ってから、もう一度お試しください。"
+
+#: src/features/tasks/components/wait-after-run-field.tsx
+msgid "Wait after each run"
+msgstr "各実行後の待ち時間"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Wait after it fires (minutes)"

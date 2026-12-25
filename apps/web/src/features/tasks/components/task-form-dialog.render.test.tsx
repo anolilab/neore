@@ -270,6 +270,46 @@ describe("the time zone of a repeating task", () => {
     });
 });
 
+describe("a task that waits after each run", () => {
+    it("takes an amount and a unit in place of a clock schedule, and is not saved with none", async () => {
+        const user = userEvent.setup();
+        const onSubmit = vi.fn(async (_payload: Record<string, unknown>) => {});
+
+        render(
+            <TaskFormDialog
+                goals={[]}
+                onClose={() => {}}
+                onSubmit={onSubmit}
+                open
+                prefill={{ cronExpression: "0 9 * * 1-5", instructions: "Read the news", title: "News" }}
+                tasks={[]}
+            />,
+        );
+
+        await user.click(await screen.findByRole("combobox", { name: "Repeat" }));
+        await user.click(await screen.findByRole("option", { name: "A set time after the last run ends" }));
+
+        // No clock, so no zone.
+        expect(screen.queryByRole("combobox", { name: "Time zone" })).toBeNull();
+
+        const amount = screen.getByRole("spinbutton", { name: "Wait after each run" });
+
+        await user.clear(amount);
+        await user.click(screen.getByRole("button", { name: "Create task" }));
+        expect(amount.getAttribute("aria-invalid")).toBe("true");
+        expect(onSubmit).not.toHaveBeenCalled();
+
+        await user.type(amount, "90");
+        await user.click(screen.getByRole("combobox", { name: "Unit of the wait" }));
+        await user.click(await screen.findByRole("option", { name: "minutes" }));
+        await user.click(screen.getByRole("button", { name: "Create task" }));
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+
+        expect(onSubmit.mock.lastCall?.[0]).toMatchObject({ cronExpression: undefined, waitAfterRunMinutes: 90 });
+        expect(onSubmit.mock.lastCall?.[0]).not.toHaveProperty("timezone");
+    });
+});
+
 describe("the messenger destination of a task", () => {
     const editing = (overrides: Record<string, unknown>) => {
         return {

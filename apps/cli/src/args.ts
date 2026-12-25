@@ -45,6 +45,7 @@ export const OPTIONS = {
     type: { type: "string" },
     version: { short: "v", type: "boolean" },
     wait: { type: "boolean" },
+    "wait-after-run": { type: "string" },
     yes: { short: "y", type: "boolean" },
 } as const;
 
@@ -140,6 +141,43 @@ const refuseLoneTimezone = ({ command, flags }: ParsedCommand): void => {
     }
 };
 
+const DURATION = /^(\d{1,6})\s*([mhd])?$/iu;
+const UNIT_MINUTES: Readonly<Record<string, number>> = { d: 24 * 60, h: 60, m: 1 };
+
+/** `--wait-after-run` in minutes: `90`, `90m`, `2h` or `1d`. `undefined` without the flag; the server checks the range. */
+export const waitAfterRunFlag = (flags: Flags): number | undefined => {
+    const value = flags["wait-after-run"];
+
+    if (value === undefined) {
+        return undefined;
+    }
+
+    const [, amount, unit = "m"] = DURATION.exec(value.trim()) ?? [];
+
+    if (amount === undefined) {
+        throw new UsageError("--wait-after-run takes a time such as 90m, 2h or 1d.");
+    }
+
+    return Number(amount) * (UNIT_MINUTES[unit.toLowerCase()] ?? 1);
+};
+
+/** `--wait-after-run` repeats a task without a clock, so it takes no `--cron`. */
+const refuseWaitAfterRun = ({ command, flags }: ParsedCommand): void => {
+    if (flags["wait-after-run"] === undefined || flags.help) {
+        return;
+    }
+
+    if (command !== "tasks create") {
+        throw new UsageError(`\`${command}\` has no --wait-after-run. It is for \`tasks create\`.`);
+    }
+
+    if (flags.cron !== undefined) {
+        throw new UsageError("Use --cron or --wait-after-run, not both.");
+    }
+
+    waitAfterRunFlag(flags);
+};
+
 /** The limits of a new task. Any other command would drop them, and the person would think a run is held to them. */
 const SCOPE_FLAGS = ["collections", "files", "rule-files", "skills", "tools"] as const;
 
@@ -207,7 +245,7 @@ export const checkFlags = (flags: Flags): { model?: true; sources: ({ kind: "pag
     };
 };
 
-/** A check looks at a schedule's slots, so it needs one; dropping the flags would create a task the person thinks checks first. */
+/** A check looks when the task is due, so the task has to repeat; dropping the flags would create a task the person thinks checks first. */
 const refuseLoneCheck = ({ command, flags }: ParsedCommand): void => {
     const used = CHECK_FLAGS.find((name) => flags[name] !== undefined);
 
@@ -219,8 +257,8 @@ const refuseLoneCheck = ({ command, flags }: ParsedCommand): void => {
         throw new UsageError(`\`${command}\` has no --${used}. It is for \`tasks create\`.`);
     }
 
-    if (flags.cron === undefined) {
-        throw new UsageError(`--${used} needs --cron: only a task that repeats can check first.`);
+    if (flags.cron === undefined && flags["wait-after-run"] === undefined) {
+        throw new UsageError(`--${used} needs --cron or --wait-after-run: only a task that repeats can check first.`);
     }
 
     if (checkFlags(flags)?.sources.length === 0) {
@@ -238,6 +276,7 @@ export const parseCommand = (argv: ReadonlyArray<string>): ParsedCommand => {
     refuseFreshElsewhere(parsed);
     refusePlainElsewhere(parsed);
     refuseLoneTimezone(parsed);
+    refuseWaitAfterRun(parsed);
     refuseLoneCheck(parsed);
     refuseScopeElsewhere(parsed);
 
