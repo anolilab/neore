@@ -6,6 +6,7 @@
 const LOCALE_PREFIX_RE = /^\/([a-z]{2})(?:\/|$)/;
 // `pages`: a page's window scope is `/pages/<id>`, and a locale prefix would move every link out of that scope.
 const UNLOCALIZED_PATH_RE = /^\/(?:api|chat|workflow|dashboard|pages)(?:\/|$)/;
+const TRAILING_SLASH_RE = /\/$/;
 const LOCALE_COOKIE_RE = /(?:^|;\s*)locale=([^;]+)/;
 
 export const DEFAULT_LOCALE = "en";
@@ -59,3 +60,18 @@ export const parseLocaleCookie = (cookieString: string): string | null => {
 
     return null;
 };
+
+/** The address of a page in one language: `/de/models`, and `/models` in the default one. `path` is the page's own, without a language. */
+export const localizedUrl = (siteUrl: string, path: string, locale: string): string => {
+    const prefix = locale === DEFAULT_LOCALE ? "" : `/${locale}`;
+
+    return `${siteUrl.replace(TRAILING_SLASH_RE, "")}${prefix}${path === "/" ? "" : path}`;
+};
+
+/** Every language a page can be read in, for search engines. `x-default` is for someone whose language is not among them. */
+export const languageAlternates = (siteUrl: string, path: string): { href: string; hrefLang: string }[] => [
+    ...Object.keys(locales).map((locale) => {
+        return { href: localizedUrl(siteUrl, path, locale), hrefLang: locale };
+    }),
+    { href: localizedUrl(siteUrl, path, DEFAULT_LOCALE), hrefLang: "x-default" },
+];

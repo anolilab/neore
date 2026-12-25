@@ -20,7 +20,6 @@ import { USE_CASES } from "../use-cases/use-case-data";
 import { COLUMN, PAGE_MARGIN } from "./column";
 import { HomeLink, LoginButton, NAV_LINK, StartButton } from "./header-parts";
 import { APPS, MODEL_KINDS } from "./site-links";
-import useJump, { focusSection } from "./use-jump";
 import useLandingSession from "./use-landing-session";
 
 const TRIGGER = "h-11 px-3 text-base font-normal [&_svg]:size-4";
@@ -65,6 +64,9 @@ const WideMenu: FC = () => {
                             <NavigationMenuLink className={PANEL_LINK} closeOnClick render={<Link to="/models" />}>
                                 {t`See every model`}
                             </NavigationMenuLink>
+                            <NavigationMenuLink className={PANEL_LINK} closeOnClick render={<Link to="/compare" />}>
+                                {t`Compare models`}
+                            </NavigationMenuLink>
                         </div>
                     </NavigationMenuContent>
                 </NavigationMenuItem>
@@ -108,12 +110,7 @@ const WideMenu: FC = () => {
                     </NavigationMenuContent>
                 </NavigationMenuItem>
                 <NavigationMenuItem>
-                    <NavigationMenuLink
-                        className={cn(PANEL_LINK, "rounded-md")}
-                        closeOnClick
-                        onClick={() => focusSection("pricing")}
-                        render={<Link hash="pricing" to="/" />}
-                    >
+                    <NavigationMenuLink className={cn(PANEL_LINK, "rounded-md")} closeOnClick render={<Link to="/pricing" />}>
                         {t`Pricing`}
                     </NavigationMenuLink>
                 </NavigationMenuItem>
@@ -135,7 +132,6 @@ const PLAIN_ROW = "focus-visible:ring-ring block py-4 text-xl font-semibold outl
 const NarrowMenu: FC = () => {
     const { i18n, t } = useLingui();
     const [open, setOpen] = useState(false);
-    const { finalFocus, jumpTo } = useJump();
     const { showLogin } = useLandingSession();
     // The page can stay mounted behind the sheet, for example from one page of the documentation to the next.
     const close = () => setOpen(false);
@@ -145,7 +141,6 @@ const NarrowMenu: FC = () => {
             <SheetTrigger render={<Button className="max-sm:-me-4 xl:hidden" size="xl" variant="ghost" />}>{t`Menu`}</SheetTrigger>
             <SheetContent
                 className="overflow-y-auto overscroll-contain px-5 pb-8 text-base data-[side=right]:w-full data-[side=right]:sm:max-w-md"
-                finalFocus={finalFocus}
                 showCloseButton={false}
             >
                 <div className="bg-popover sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between">
@@ -198,15 +193,9 @@ const NarrowMenu: FC = () => {
                     <Link className={PLAIN_ROW} onClick={close} to="/coding-agents">
                         {t`Code`}
                     </Link>
-                    <Link
-                        className={PLAIN_ROW}
-                        hash="pricing"
-                        onClick={() => {
-                            jumpTo("pricing");
-                            close();
-                        }}
-                        to="/"
-                    >{t`Pricing`}</Link>
+                    <Link className={PLAIN_ROW} onClick={close} to="/pricing">
+                        {t`Pricing`}
+                    </Link>
                     <Link className={PLAIN_ROW} onClick={close} to="/docs">
                         {t`Documentation`}
                     </Link>
