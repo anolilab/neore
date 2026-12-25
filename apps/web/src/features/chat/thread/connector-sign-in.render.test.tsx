@@ -16,10 +16,13 @@ vi.mock("@lingui/react/macro", () => {
 const backend = vi.hoisted(() => {
     return {
         afterFirstPaint: true,
-        connectors: [] as { kind: "error" | "signed_out"; name: string; slug: string }[],
+        connectors: [] as { kind: "error" | "signed_out"; name: string; slug: string; source?: "server" }[],
         flag: true,
         reads: 0,
+        openedSettings: [] as string[],
+        serverAnswer: { kind: "redirect", url: "https://notes.example/authorize" } as Record<string, unknown>,
         started: [] as { connectorSlug: string; returnTo?: string }[],
+        startedServers: [] as Record<string, unknown>[],
         threadOwner: "user-a",
         turned: [] as { kind: string; name: string; off: boolean; threadId: string }[],
         userId: "user-a",
@@ -28,10 +31,17 @@ const backend = vi.hoisted(() => {
 });
 
 vi.mock("@neore/backend/api", () => {
-    return { api: { connectors: { oauth: { startConnectorOAuth: "start" } } } };
+    return { api: { connectors: { mcp_servers: { startMcpServerOAuth: "startServer" }, oauth: { startConnectorOAuth: "start" } } } };
 });
 vi.mock("sonner", () => {
-    return { toast: { error: vi.fn(), success: vi.fn() } };
+    return { toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() } };
+});
+vi.mock("@/components/settings/settings-link", () => {
+    return {
+        useOpenSettings: () => (tab: string) => {
+            backend.openedSettings.push(tab);
+        },
+    };
 });
 vi.mock("@/features/auth/hooks/use-auth-session", () => {
     return {
@@ -101,7 +111,17 @@ vi.mock("@/lib/lunora/crpc", () => {
                 },
             };
         },
-        useLunoraActionOptions: () => {
+        useLunoraActionOptions: (reference: string) => {
+            if (reference === "startServer") {
+                return {
+                    mutationFn: async (args: Record<string, unknown>) => {
+                        backend.startedServers.push(args);
+
+                        return "trustAuthorizationServerHosts" in args ? { kind: "redirect", url: "https://notes.example/authorize" } : backend.serverAnswer;
+                    },
+                };
+            }
+
             return {
                 mutationFn: async (args: { connectorSlug: string; returnTo?: string }) => {
                     backend.started.push(args);
@@ -132,7 +152,10 @@ beforeEach(() => {
     backend.connectors = [];
     backend.flag = true;
     backend.reads = 0;
+    backend.openedSettings = [];
+    backend.serverAnswer = { kind: "redirect", url: "https://notes.example/authorize" };
     backend.started = [];
+    backend.startedServers = [];
     backend.off = [];
     backend.threadOwner = "user-a";
     backend.turned = [];
@@ -271,6 +294,62 @@ describe("the card under a reply", () => {
 
         expect(await screen.findByText("Notion needs you to sign in again")).toBeTruthy();
         expect(screen.getByText("Linear could not be reached")).toBeTruthy();
+    });
+});
+
+describe("a server the person added themselves", () => {
+    const WIKI = { kind: "signed_out" as const, name: "Our wiki", slug: "Our wiki", source: "server" as const };
+
+    const signIn = async (): Promise<void> => {
+        backend.connectors = [WIKI];
+        render(withClient(<ConnectorSignInNotice />));
+        await userEvent.click(await screen.findByRole("button", { name: "Sign in to Our wiki" }));
+    };
+
+    it("is signed in to by its own name, with the chat's path as the way back", async () => {
+        await signIn();
+        await waitFor(() => expect(assign).toHaveBeenCalledWith("https://notes.example/authorize"));
+        expect(backend.startedServers).toStrictEqual([{ returnTo: "/chat/thread-1", serverName: "Our wiki" }]);
+        expect(backend.started).toStrictEqual([]);
+    });
+
+    it("asks for trust, naming both sites, before a sign-in on another site, and starts nothing when it is refused", async () => {
+        backend.serverAnswer = { authorizationServerHosts: ["login.other.example"], kind: "confirm", mcpServerHost: "notes.example" };
+        await signIn();
+
+        const text = await screen.findByText("asks you to sign in at login.other.example", { exact: false });
+
+        expect(text.textContent).toContain("Our wiki (notes.example)");
+        await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        expect(assign).not.toHaveBeenCalled();
+        expect(backend.startedServers).toHaveLength(1);
+
+        await userEvent.click(await screen.findByRole("button", { name: "Sign in to Our wiki" }));
+        await userEvent.click(await screen.findByRole("button", { name: "I trust this server" }));
+        await waitFor(() => expect(assign).toHaveBeenCalledWith("https://notes.example/authorize"));
+        expect(backend.startedServers.at(-1)).toStrictEqual({
+            returnTo: "/chat/thread-1",
+            serverName: "Our wiki",
+            trustAuthorizationServerHosts: ["login.other.example"],
+            trustedForServerHost: "notes.example",
+        });
+    });
+
+    it("opens the server list in Settings when it needs an OAuth client of the person's own", async () => {
+        backend.serverAnswer = { authorizationServerHost: "notes.example", kind: "needs_client", redirectUri: "https://app/callback" };
+        await signIn();
+        await waitFor(() => expect(backend.openedSettings).toStrictEqual(["chat-mcp"]));
+        expect(assign).not.toHaveBeenCalled();
+    });
+
+    it("is told apart from a connector of the same word, and turned off for the chat as a server", async () => {
+        backend.connectors = [{ ...WIKI, slug: "notion" }];
+        render(withClient(<ConnectorStateCard parts={[NOTION, { ...WIKI, slug: "notion" }]} replyUserId="user-a" />));
+
+        // The connector is signed in again; the server of that name is not.
+        expect(await screen.findByText("Notion is signed in again")).toBeTruthy();
+        await userEvent.click(screen.getByRole("button", { name: "Turn off Our wiki for this chat" }));
+        await waitFor(() => expect(backend.turned).toStrictEqual([{ kind: "server", name: "notion", off: true, threadId: "thread-1" }]));
     });
 });
 

@@ -14,6 +14,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { decryptKey, encryptKey } from "../../lib/encryption";
 import { patchRow } from "../../lib/patch";
 import { APPROVAL_ABANDONED_BY, isOwnersRequest } from "./tool-approval-claim";
+import { signInTargetOf } from "./connector-sign-in-pause";
 import type { SecretFailure, SecretUse } from "../tools/request-secret-constants";
 import { REQUEST_SECRET_TOOL_NAME } from "../tools/request-secret-constants";
 import {
@@ -425,8 +426,8 @@ export const discardPausedThreadSecrets = async (
     );
 
     for (const run of abandoned) {
-        // A connector's sign-in request goes with the reply too: nothing waits on it, and a late answer must not resume the reply.
-        if (run.secretRequest === true || run.connectorSignIn !== undefined || legacy.has(run.approvalId)) {
+        // A sign-in request goes with the reply too: nothing waits on it, and a late answer must not resume the reply.
+        if (run.secretRequest === true || signInTargetOf(run) !== undefined || legacy.has(run.approvalId)) {
             await patchRow(ctx.db, "toolApprovalRuns", run, { resolvedAt: Date.now(), resolvedBy: APPROVAL_ABANDONED_BY, status: "denied" });
         }
     }

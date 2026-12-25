@@ -74,6 +74,18 @@ export const GLOBAL_INSTRUCTIONS_READ_TOOL = "instructions_read";
  */
 export const isGlobalInstructionsTool = (toolName: string): boolean => toolName === GLOBAL_INSTRUCTIONS_LIST_TOOL || toolName === GLOBAL_INSTRUCTIONS_READ_TOOL;
 
+export const COMPUTER_SKILLS_LIST_TOOL = "skills_list";
+export const COMPUTER_SKILLS_READ_TOOL = "skills_read";
+
+/** Whether a device call lists or reads the skills in the person's home folder (`../computer-skills.ts`), started by a click in their skill settings. */
+export const isComputerSkillsTool = (toolName: string): boolean => toolName === COMPUTER_SKILLS_LIST_TOOL || toolName === COMPUTER_SKILLS_READ_TOOL;
+
+/**
+ * The calls that read the person's own files outside every shared folder. Only a click in the settings starts one, and the computer's prompt says so:
+ * a manifest never offers them to a chat, `createDeviceCall` never signs one, and an admin acting as the person never sees what one answered.
+ */
+export const isSettingsTool = (toolName: string): boolean => isGlobalInstructionsTool(toolName) || isComputerSkillsTool(toolName);
+
 /**
  * A claimed `acp_*` call is a lease: not completed within this, it goes back to `pending` and can be claimed
  * again until its deadline (acp-agent-host.md §4.1). The desktop writes its receipt within a second or two
@@ -183,6 +195,12 @@ export const MIN_MOVE_PROTOCOL = 10;
  * constant and above the move protocol.
  */
 export const MIN_AUTH_PROTOCOL = 11;
+
+/**
+ * The first protocol whose desktop answers `skills_list` and `skills_read`. An older build answers a tool it does not know with an error, which would
+ * read as a failed look: one below this, or one that reports none, is told to update instead. `constants.test.ts` pins it at or below the Rust constant.
+ */
+export const MIN_COMPUTER_SKILLS_PROTOCOL = 12;
 
 /** A sign-in attempt's row is ended by the reaper this long after it started: the desktop's own deadline (10 minutes) and a margin for the last wait. */
 export const AGENT_SIGN_IN_DEADLINE_MS = 11 * 60_000;

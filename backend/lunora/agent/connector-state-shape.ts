@@ -4,8 +4,10 @@
  * internal mutation): a content part would reach model conversion on a fork. Read without the validators or the database
  * so the browser can read it too.
  *
- * Carries a connector's catalogue name and slug and why it is unusable, never a token, an address or a provider's error text.
+ * Carries a connector's catalogue name and slug, or the name an own MCP server is saved under, and why it is unusable: never a token, an address
+ * or a provider's error text.
  */
+import { stripHiddenText } from "@neore/ai/utils";
 
 /** The PostHog flag the sign-in card (the note, the line to the model, the card above the composer) rolls out behind. */
 export const CONNECTOR_SIGN_IN_FLAG = "connector-sign-in-card";
@@ -22,15 +24,24 @@ export type ConnectorStateKind = "error" | "signed_out";
 export interface ConnectorStatePart {
     kind: ConnectorStateKind;
     name: string;
+    /** The connector's catalogue slug; for one of the person's own servers (`source`), the name they saved it under. */
     slug: string;
+    /** One of the person's own MCP servers. Absent: a catalogue connector. */
+    source?: "server";
 }
+
+/** One name for a part among others: a server and a connector may share a word. */
+export const connectorStateKey = ({ slug, source }: { slug: string; source?: "connector" | "server" }): string => `${source ?? "connector"}:${slug}`;
 
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTERS = /[\u{0}-\u{1F}\u{7F}-\u{9F}\u{2028}\u{2029}]/gu;
 const MAX_NAME_LENGTH = 80;
+/** The longest name an MCP server is saved under (`connectors/mcp-servers.ts`). */
+const MAX_SERVER_NAME_LENGTH = 200;
 
-/** A name as it is shown and told to the model: no control characters (a line break could forge a line of the prompt), at most 80. */
-export const cleanConnectorName = (name: string): string => name.replaceAll(CONTROL_CHARACTERS, " ").replaceAll(/\s+/gu, " ").trim().slice(0, MAX_NAME_LENGTH);
+/** A name as it is shown and told to the model: no control or invisible characters (a line break could forge a line of the prompt, a direction mark the text around it), at most 80. */
+export const cleanConnectorName = (name: string): string =>
+    stripHiddenText(name).text.replaceAll(CONTROL_CHARACTERS, " ").replaceAll(/\s+/gu, " ").trim().slice(0, MAX_NAME_LENGTH);
 
 const isKind = (value: unknown): value is ConnectorStateKind => value === "error" || value === "signed_out";
 
@@ -45,7 +56,8 @@ const isPart = (value: unknown): value is ConnectorStatePart => {
         part.name.length > 0 &&
         typeof part.slug === "string" &&
         part.slug.length > 0 &&
-        part.slug.length <= 64
+        (part.source === undefined || part.source === "server") &&
+        part.slug.length <= (part.source === "server" ? MAX_SERVER_NAME_LENGTH : 64)
     );
 };
 
@@ -58,7 +70,7 @@ export const readConnectorStates = (providerMetadata: unknown): ConnectorStatePa
               .filter((part) => isPart(part))
               .slice(0, MAX_CONNECTOR_STATES)
               .map((part) => {
-                  return { kind: part.kind, name: cleanConnectorName(part.name), slug: part.slug };
+                  return { kind: part.kind, name: cleanConnectorName(part.name), slug: part.slug, ...(part.source && { source: part.source }) };
               })
         : [];
 };
@@ -72,8 +84,8 @@ export const withConnectorStates = (providerMetadata: unknown, parts: ReadonlyAr
         ...base,
         neore: {
             ...neore,
-            [CONNECTOR_STATE_KEY]: parts.slice(0, MAX_CONNECTOR_STATES).map(({ kind, name, slug }) => {
-                return { kind, name: cleanConnectorName(name), slug };
+            [CONNECTOR_STATE_KEY]: parts.slice(0, MAX_CONNECTOR_STATES).map(({ kind, name, slug, source }) => {
+                return { kind, name: cleanConnectorName(name), slug, ...(source && { source }) };
             }),
         },
     };
@@ -105,8 +117,21 @@ export const rowsForViewer = <ROW extends { providerMetadata?: unknown; userId?:
         return { ...row, providerMetadata: withoutConnectorStates(row.providerMetadata) };
     });
 
-/** The one fixed line a run tells the model for a connector it dropped. The name comes from the catalogue row, cleaned. */
-export const connectorSystemLine = (part: ConnectorStatePart): string =>
-    part.kind === "signed_out"
-        ? `The connector ${cleanConnectorName(part.name)} is signed out, so its tools are not available. Tell the person to sign in again.`
-        : `The connector ${cleanConnectorName(part.name)} could not be reached, so its tools are not available. Tell the person to sign in again if it keeps failing.`;
+/**
+ * Said once for any number of the person's own servers. It names none: a server's name is text somebody wrote, and the system prompt records no
+ * kind for this note, so a turn's saved-login check (`vault/site-login-turn.ts`) would never learn of it. The chat's own cards name them.
+ */
+const OWN_SERVERS_LINE =
+    "An MCP server the person added is signed out or could not be reached, so its tools are not available. Tell the person to sign in to it again; the chat shows them which one.";
+
+/** The fixed lines a run tells the model for what it could not use: one for each connector, by its catalogue name, cleaned, and one for all own servers. */
+export const connectorSystemLines = (parts: ReadonlyArray<ConnectorStatePart>): string[] => [
+    ...parts
+        .filter((part) => part.source !== "server")
+        .map((part) =>
+            part.kind === "signed_out"
+                ? `The connector ${cleanConnectorName(part.name)} is signed out, so its tools are not available. Tell the person to sign in again.`
+                : `The connector ${cleanConnectorName(part.name)} could not be reached, so its tools are not available. Tell the person to sign in again if it keeps failing.`,
+        ),
+    ...(parts.some((part) => part.source === "server") ? [OWN_SERVERS_LINE] : []),
+];

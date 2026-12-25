@@ -9713,6 +9713,13 @@
                     "nullable": false,
                     "optional": false,
                     "unique": false,
+                    "literal": "\"browser\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
                     "literal": "\"fs\""
                   },
                   {
@@ -25799,6 +25806,27 @@
                   "nullable": false,
                   "optional": false,
                   "unique": false,
+                  "literal": "\"linked_server\""
+                },
+                "waiting": {
+                  "kind": "boolean",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                }
+              }
+            },
+            {
+              "kind": "object",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "fields": {
+                "kind": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
                   "literal": "\"permission_resolved\""
                 },
                 "outcome": {
@@ -39860,6 +39888,20 @@
           "optional": true,
           "unique": false
         },
+        "serverSignIn": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "name": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
+        },
         "status": {
           "kind": "union",
           "nullable": false,
@@ -43371,6 +43413,50 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "computerCopy": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "deviceId": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "folder": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "name": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "sha256": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "syncedAt": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "version": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
         },
         "enabled": {
           "kind": "boolean",

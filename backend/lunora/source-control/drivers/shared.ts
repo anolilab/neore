@@ -6,6 +6,8 @@ export const PATCH_MAX_CHARS = 60_000;
 export const PAGE_PATCH_BUDGET_CHARS = 600_000;
 export const BODY_MAX_CHARS = 60_000;
 
+export const BODY_TOO_LONG_REASON = "This description is too long to edit here; edit it on the host.";
+
 export const toMs = (iso: string | null | undefined): number => {
     const ms = iso ? Date.parse(iso) : NaN;
 
