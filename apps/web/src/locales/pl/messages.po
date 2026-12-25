@@ -7873,7 +7873,7 @@ msgstr "Agent czatu"
 msgid "Chat Completions (/v1/chat/completions) — Ollama, LM Studio, vLLM and most proxies."
 msgstr "Chat Completions (/v1/chat/completions) — Ollama, LM Studio, vLLM i większość proxy."
 
-#: src/features/chat/header/thread-download-button.tsx
+#: src/features/chat/copy-chat/use-copy-chat-markdown.ts
 msgid "Chat copied to clipboard as Markdown"
 msgstr "Skopiowano czat do schowka jako Markdown"
 
@@ -7896,6 +7896,10 @@ msgstr "Import czatów nie powiódł się"
 #: src/features/notifications/lib/notification-labels.ts
 msgid "Chat import finished"
 msgstr "Import czatów zakończony"
+
+#: src/features/chat/copy-chat/use-copy-chat-link.ts
+msgid "Chat link copied"
+msgstr "Skopiowano link do czatu"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Chat lock"
@@ -10422,13 +10426,21 @@ msgstr "Kopiuj"
 msgid "Copy {0} to clipboard"
 msgstr "Skopiuj {0} do schowka"
 
+#: src/components/command-palette.tsx
 #: src/features/chat/header/thread-download-button.tsx
+#: src/features/chat/thread-list/thread-node.tsx
 msgid "Copy as Markdown"
 msgstr "Kopiuj jako Markdown"
 
 #: src/features/chat/thread/message-item.tsx
 msgid "Copy as plain text"
 msgstr "Kopiuj jako zwykły tekst"
+
+#: src/components/command-palette.tsx
+#: src/features/chat/header/thread-download-button.tsx
+#: src/features/chat/thread-list/thread-options-menu.tsx
+msgid "Copy chat link"
+msgstr "Kopiuj link do czatu"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Copy command: {label}"
@@ -10585,6 +10597,10 @@ msgstr "Skopiuj swoją niezapisaną wersję"
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "Copying was not allowed. Show the secret and select it instead."
 msgstr "Kopiowanie nie było dozwolone. Pokaż sekret i zaznacz go."
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Copying..."
+msgstr "Kopiowanie..."
 
 #: src/features/develop/components/guide-view.tsx
 msgid "Core change"
@@ -10850,6 +10866,7 @@ msgid "Could not copy the secret. Select it and copy it manually."
 msgstr "Nie udało się skopiować sekretu. Zaznacz go i skopiuj ręcznie."
 
 #: src/features/auth/components/settings/api-key/use-copy-to-clipboard.ts
+#: src/features/chat/copy-chat/use-copy-chat-link.ts
 #: src/features/chat/thread/copy-last-code-block.tsx
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not copy to the clipboard"
@@ -16154,7 +16171,7 @@ msgstr "Nie udało się połączyć {name}"
 msgid "Failed to copy"
 msgstr "Nie udało się skopiować"
 
-#: src/features/chat/header/thread-download-button.tsx
+#: src/features/chat/copy-chat/use-copy-chat-markdown.ts
 msgid "Failed to copy chat"
 msgstr "Nie udało się skopiować czatu"
 
