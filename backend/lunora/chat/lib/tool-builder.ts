@@ -85,6 +85,7 @@ import {
     trendingTvTool,
     updateDesignTool,
     updateDocumentTool,
+    updateProjectTool,
     updateSlideTool,
     videoGenerationTool,
     videoSearchTool,
@@ -512,6 +513,8 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
 
     [ToolName.UpdateDesign]: updateDesignTool,
     [ToolName.UpdateDocument]: updateDocumentTool,
+    // In no mode's list: a run offers it only in the person's own chat of a project (`agent-tools.ts`).
+    [ToolName.UpdateProject]: updateProjectTool,
 
     [ToolName.UpdateSlide]: updateSlideTool,
 
@@ -587,6 +590,7 @@ const TOOLS_BY_CATEGORY = {
         ToolName.SetMcpServerSecret,
         ToolName.ScheduleFollowUp,
         ToolName.CreateAgent,
+        ToolName.UpdateProject,
         ToolName.WaitForPerson,
     ],
     issue: [ToolName.LinkIssue],

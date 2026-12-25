@@ -1620,10 +1620,7 @@ msgstr "今日は現地時刻で {local}"
 msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
 msgstr "{locked, plural, other {うち # 件はロックされているため、ここには表示されません。}}"
 
-#: src/features/develop/components/pull-request-reviewers-action.tsx
-
 #: src/features/develop/components/pull-request-labels-action.tsx
-
 msgid "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
 msgstr "{maxReviewers, plural, other {一度にリクエストできるレビュアーは最大 # 人です。}}"
 
@@ -2621,6 +2618,10 @@ msgstr "組み込みツールは名前で、サーバーのツールは server:t
 #: src/features/develop/components/watched-repositories.tsx
 msgid "a change is waiting to be read"
 msgstr "読み取り待ちの変更があります"
+
+#: src/features/chat/thread/project-update-details.tsx
+msgid "A change to the project is waiting for the chat owner to approve."
+msgstr "プロジェクトの変更が、チャットの所有者の承認を待っています。"
 
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "A chat"
@@ -7923,6 +7924,10 @@ msgstr "変更が提案されました"
 msgid "Change the pinned goal: {0}"
 msgstr "ピン留めした目標を変更: {0}"
 
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Change the project of this chat?"
+msgstr "このチャットのプロジェクトを変更しますか？"
+
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Change the prompt and settings, then run it or use it in the composer"
 msgstr "プロンプトと設定を変更して、実行するか入力欄で使用します"
@@ -8210,8 +8215,8 @@ msgid "Chats that would be deleted"
 msgstr "削除されるチャット"
 
 #: src/features/chat/shared/shared-view-switch.tsx
-msgid "Chats to show"
-msgstr "表示するチャット"
+#~ msgid "Chats to show"
+#~ msgstr "表示するチャット"
 
 #. placeholder {0}: percentFormat.format(percent / 100)
 #: src/features/settings/components/account/account-settings.tsx
@@ -11287,13 +11292,13 @@ msgstr "このスレッドの統計を読み込めませんでした。"
 msgid "Could not load the agent's questions."
 msgstr "エージェントの質問を読み込めませんでした。"
 
-#: src/features/settings/components/chat/archived-retention-card.tsx
-msgid "Could not load the chats that will be deleted."
-msgstr "削除予定のチャットを読み込めませんでした。"
-
 #: src/features/develop/components/work-on-issue.tsx
 msgid "Could not load the chats for this issue."
 msgstr "この Issue のチャットを読み込めませんでした。"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Could not load the chats that will be deleted."
+msgstr "削除予定のチャットを読み込めませんでした。"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Could not load the linked {requestNouns}."
@@ -13495,6 +13500,7 @@ msgstr "ワークフローを説明してください...例：「テキストか
 
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/thread/create-agent-details.tsx
+#: src/features/chat/thread/project-update-details.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -15826,6 +15832,10 @@ msgstr "6 時間ごと"
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Every chat and scheduled run of this bot gets only these tools. Your tool permissions still apply."
 msgstr "このボットのすべてのチャットとスケジュール実行はこれらのツールのみを使います。ツールの権限設定は引き続き適用されます。"
+
+#: src/features/chat/thread/project-update-details.tsx
+msgid "Every chat of the project follows its instructions from the next message on."
+msgstr "プロジェクトのすべてのチャットは、次のメッセージからこの指示に従います。"
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Every chat, unless its project sets the role."
@@ -19925,6 +19935,7 @@ msgstr "gitから非表示"
 msgid "Hidden in Model Picker"
 msgstr "モデルピッカーで非表示"
 
+#: src/features/chat/host/host-preview.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "Hide"
@@ -25930,6 +25941,7 @@ msgstr "名前"
 #: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
+#: src/features/chat/thread/project-update-details.tsx
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
@@ -26478,6 +26490,11 @@ msgstr "新しいグループチャット"
 msgid "New high quality model for photorealism and text rendering"
 msgstr "フォトリアリズムとテキスト描画に優れた新しい高品質モデル"
 
+#. placeholder {0}: addInstructions.title
+#: src/features/chat/thread/project-update-details.tsx
+msgid "New instructions: {0}"
+msgstr "新しい指示: {0}"
+
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "New line in message"
 msgstr "メッセージ内で改行"
@@ -26553,6 +26570,10 @@ msgstr "新しい一時チャット"
 #: src/components/command-palette.tsx
 msgid "New temporary thread"
 msgstr "新しい一時スレッド"
+
+#: src/features/chat/thread/project-update-details.tsx
+msgid "New text"
+msgstr "新しいテキスト"
 
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "New this week"
@@ -40349,6 +40370,10 @@ msgstr "テキストから画像"
 msgid "Text to Image"
 msgstr "テキストから画像"
 
+#: src/features/chat/thread/project-update-details.tsx
+msgid "Text to replace"
+msgstr "置き換えるテキスト"
+
 #: src/features/workflow/components/nodes/audio-node.tsx
 msgid "Text to Speak"
 msgstr "読み上げるテキスト"
@@ -41325,6 +41350,10 @@ msgstr "データセット、そのケース、およびすべての実行が削
 #: src/features/develop/components/pull-request-view.tsx
 msgid "The description is cut short."
 msgstr "説明が途中で切れています。"
+
+#: src/features/chat/thread/project-update-details.tsx
+msgid "The description is removed."
+msgstr "説明は削除されます。"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "The description of \"{name}\" must be at most {limit} characters on one line."
@@ -44072,6 +44101,10 @@ msgstr "このタスクはまだ実行されていません。"
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."
 msgstr "このテキストは非表示の文字だけなので、保存する内容がありません。"
+
+#: src/features/chat/thread/project-update-details.tsx
+msgid "This text is removed."
+msgstr "このテキストは削除されます。"
 
 #: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 msgid "This text is too long to check for secrets, so it was not inserted."
@@ -48933,13 +48966,13 @@ msgstr "これらの組織の Team プランはあなたが支払っています
 msgid "You said no when Neore asked. Restart the Neore app to be asked again."
 msgstr "Neore の確認で「許可しない」を選択しました。もう一度確認するには、Neore アプリを再起動してください。"
 
-#: src/features/auth/components/organization/organization-retention-card.tsx
-msgid "You see how many chats would be deleted, never whose they are or what they are called."
-msgstr "削除されるチャットの件数だけが表示され、誰のものかや名前は表示されません。"
-
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "You see how many chats were found, and the first ten. You can close the window while the import runs."
 msgstr "見つかったチャットの件数と、最初の 10 件が表示されます。取り込み中はウィンドウを閉じてもかまいません。"
+
+#: src/features/auth/components/organization/organization-retention-card.tsx
+msgid "You see how many chats would be deleted, never whose they are or what they are called."
+msgstr "削除されるチャットの件数だけが表示され、誰のものかや名前は表示されません。"
 
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "You signed in with"
@@ -49409,13 +49442,13 @@ msgstr "次のメッセージから自動で消えるチャットが始まりま
 msgid "Your notes could not be loaded. They are still there; try again in a moment."
 msgstr "メッセージを読み込めませんでした。メッセージは残っています。少ししてからもう一度お試しください。"
 
-#: src/features/settings/components/chat/archived-retention-card.tsx
-msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
-msgstr "組織に属するアーカイブ済みチャットは {organizationDays} 日後に削除されます。これらのチャットには短いほうの期間が適用されます。個人のチャットには影響しません。"
-
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Your old conversations open in Neore, and you go on with any model, not one maker’s."
 msgstr "以前の会話が Neore で開き、1 社だけでなく、どのモデルでも続けられます。"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
+msgstr "組織に属するアーカイブ済みチャットは {organizationDays} 日後に削除されます。これらのチャットには短いほうの期間が適用されます。個人のチャットには影響しません。"
 
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/host/host-send-errors.ts
