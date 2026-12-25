@@ -183,7 +183,7 @@ export const advanceRun = async (ctx: MutationCtx, executionId: Id<"workflowExec
             if (runsInline(node)) {
                 await update(step, {
                     startedAt: ctx.now,
-                    ...(await finishedPatch(ctx, execution, inlineResult(run, await readableBy(ctx, execution, byNode, node), node))),
+                    ...(await finishedPatch(ctx, execution, inlineResult(run, await readableBy(ctx, execution, byNode, node), node, execution.inputs))),
                 });
             } else {
                 await update(step, { dueAt: ctx.now + RESEND_AFTER_MS, status: "ready" });
@@ -258,9 +258,14 @@ const readableBy = async (
 };
 
 /** A step that runs in the transaction. One that throws has failed, like one that says so. */
-const inlineResult = (run: Parameters<typeof contextOf>[0], states: ReadonlyMap<string, StepState>, node: RunGraph["nodes"][number]): StepResult => {
+const inlineResult = (
+    run: Parameters<typeof contextOf>[0],
+    states: ReadonlyMap<string, StepState>,
+    node: RunGraph["nodes"][number],
+    inputs: Record<string, unknown> | undefined,
+): StepResult => {
     try {
-        return runInlineNode(node, contextOf(run, states, node.id));
+        return runInlineNode(node, contextOf(run, states, node.id), inputs);
     } catch (error) {
         return { error: error instanceof Error ? error.message : STEP_MESSAGES.failed, success: false };
     }
@@ -270,6 +275,7 @@ const inlineResult = (run: Parameters<typeof contextOf>[0], states: ReadonlyMap<
 export const startRun = internalMutation
     .input({
         graph: v.any(),
+        inputs: v.optional(v.record(v.string(), v.any())),
         organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         origin: vRunOrigin,
         projectId: v.id("projects"),
@@ -278,7 +284,7 @@ export const startRun = internalMutation
     })
     .output(v.id("workflowExecutions"))
     .mutation(async ({ args, ctx }) => {
-        const { organizationId, origin, projectId, userId, variables } = args;
+        const { inputs, organizationId, origin, projectId, userId, variables } = args;
         const graph = (await ownedStorageRefsInUrlFields(ctx, userId, args.graph)) as RunGraph;
         const executionId = (await ctx.db.insert("workflowExecutions", {
             deadlineAt: ctx.now + RUN_LIFETIME_MS,
@@ -288,6 +294,7 @@ export const startRun = internalMutation
             status: "running",
             userId,
             workflowSnapshot: graph,
+            ...(inputs && { inputs }),
             ...(organizationId && { organizationId }),
             ...(variables && { variables }),
         })) as Id<"workflowExecutions">;

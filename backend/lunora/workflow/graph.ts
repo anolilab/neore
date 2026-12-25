@@ -14,6 +14,7 @@ import {
     type WorkflowNode,
 } from "./core";
 import { executeTextNode } from "./mention-targets";
+import { type Checked, checkValue, jsonInAnswer, type ObjectSchema, parseObjectSchema, parseValueSchema } from "./value-schema";
 
 export type RunGraph = Pick<WorkflowContent, "edges" | "nodes">;
 
@@ -29,6 +30,33 @@ export const runGraphOf = (content: RunGraph): RunGraph => {
     const ids = new Set(nodes.map((node) => node.id));
 
     return { edges: content.edges.filter((edge) => ids.has(edge.source) && ids.has(edge.target)), nodes };
+};
+
+/** The fields a run of this workflow takes, from its input step; `undefined` when it has none. */
+export const inputSchemaOf = (graph: RunGraph): Checked<ObjectSchema> | undefined => {
+    const node = graph.nodes.find((candidate) => candidate.type === "input");
+
+    return node && parseObjectSchema(node.data.schema ?? { properties: {}, type: "object" });
+};
+
+/** Where a step declares its result's type. An agent step's is checked with its other settings (`agent-step.ts`). */
+const RESULT_TYPE_FIELDS: Readonly<Record<string, string>> = { code: "outputSchema", output: "schema" };
+
+/** Why the types a graph declares cannot be used. */
+const typeErrors = (graph: RunGraph): string[] => {
+    const inputs = inputSchemaOf(graph);
+    const outputs = graph.nodes.flatMap((node) => {
+        const raw = node.data[RESULT_TYPE_FIELDS[node.type] ?? ""];
+        const schema = raw === undefined ? undefined : parseValueSchema(raw);
+
+        return schema && !schema.ok ? [`The type of a result cannot be used: ${schema.error}`] : [];
+    });
+
+    return [
+        ...(graph.nodes.filter((node) => node.type === "input").length > 1 ? ["A workflow can have only one input step"] : []),
+        ...(inputs && !inputs.ok ? [`The workflow's inputs cannot be used: ${inputs.error}`] : []),
+        ...outputs,
+    ];
 };
 
 /** Why the graph cannot run at all, whoever runs it. */
@@ -51,10 +79,13 @@ export const graphErrors = (graph: RunGraph, knownTypes: ReadonlySet<string>): s
         return [`Unknown step type: ${unknown.type}`];
     }
 
-    return getExecutionOrder(graph.nodes, graph.edges).length === graph.nodes.length ? [] : ["The workflow has a loop, so it could never finish"];
+    return getExecutionOrder(graph.nodes, graph.edges).length === graph.nodes.length
+        ? typeErrors(graph)
+        : ["The workflow has a loop, so it could never finish"];
 };
 
-const ancestorsOf = (nodeId: string, edges: ReadonlyArray<WorkflowEdge>): Set<string> => {
+/** Every step that has finished before `nodeId` runs. */
+export const ancestorsOf = (nodeId: string, edges: ReadonlyArray<WorkflowEdge>): Set<string> => {
     const ancestors = new Set<string>();
     const queue = [nodeId];
 
@@ -141,12 +172,32 @@ const executeAdvancedControlsNode = (node: WorkflowNode, input: unknown): StepRe
     };
 };
 
-export const INLINE_TYPES: ReadonlySet<string> = new Set(["advanced-controls", "branch", "file", "output", "text"]);
+export const INLINE_TYPES: ReadonlySet<string> = new Set(["advanced-controls", "branch", "file", "input", "output", "text"]);
 
 /** Whether a step only rearranges what is already there: it runs in the transaction that reaches it, with no job. */
 export const runsInline = (node: WorkflowNode): boolean => INLINE_TYPES.has(node.type) || (node.type === "image" && node.data.mode === "input");
 
-export const runInlineNode = (node: WorkflowNode, context: ExecutionContext): StepResult => {
+/** An output step's value: what is wired into it, as the type the step declares when it declares one. */
+const executeTypedOutputNode = (node: WorkflowNode, context: ExecutionContext): StepResult => {
+    const result = executeOutputNode(node, context);
+    const schema = node.data.schema === undefined ? undefined : parseValueSchema(node.data.schema);
+
+    if (!schema) {
+        return result;
+    }
+
+    if (!schema.ok) {
+        return { error: `The type of a result cannot be used: ${schema.error}`, success: false };
+    }
+
+    // A model answers in text; the JSON it wrote is the value.
+    const value = typeof result.output === "string" ? (jsonInAnswer(result.output) ?? result.output) : result.output;
+    const checked = checkValue(schema.value, schema.value.type === "string" ? result.output : value, { extraFields: "drop" });
+
+    return checked.ok ? { output: checked.value, success: true } : { error: `The result does not fit its type: ${checked.error}`, success: false };
+};
+
+export const runInlineNode = (node: WorkflowNode, context: ExecutionContext, inputs?: Readonly<Record<string, unknown>>): StepResult => {
     switch (node.type) {
         case "advanced-controls": {
             return executeAdvancedControlsNode(node, getLastOutput(context));
@@ -161,8 +212,11 @@ export const runInlineNode = (node: WorkflowNode, context: ExecutionContext): St
             // Under a URL field name, so a stored picture is kept as a reference and signed again whenever a later step reads it.
             return { output: { imageUrl: node.data.imageUrl ?? "" }, success: true };
         }
+        case "input": {
+            return { output: inputs ?? {}, success: true };
+        }
         case "output": {
-            return executeOutputNode(node, context);
+            return executeTypedOutputNode(node, context);
         }
         default: {
             return executeTextNode(node, context);

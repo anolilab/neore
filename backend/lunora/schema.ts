@@ -6088,6 +6088,8 @@ export const schema = defineSchema({
         error: v.optional(v.string()),
         // Frames cut from this run's clips, by source step and kind: a frame two steps read is cut and billed once.
         frames: v.optional(v.record(v.string(), v.string())),
+        // What the run was started with, as its input step types it.
+        inputs: v.optional(v.record(v.string(), v.any())),
         // The organization whose credits and rules apply; its membership is checked again at every step.
         organizationId: v.optional(v.string()),
         origin: v.optional(vRunOrigin),

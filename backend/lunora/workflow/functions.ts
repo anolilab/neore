@@ -16,7 +16,7 @@ import { paginatedDocsOf } from "../lib/output-validators";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { throwForbidden, throwNotFound } from "../lib/error-helpers";
 import { systemDb } from "../lib/rls/scope";
-import { MAX_LENGTH } from "../lib/validators";
+import { assertJsonWithinLimit, MAX_LENGTH, vJsonValue } from "../lib/validators";
 import { storedRow } from "../lib/stored-row";
 
 // Get a workflow project
@@ -174,14 +174,18 @@ export const updateWorkflowContent = authMutation
 export const startWorkflow = authAction
     .use(rateLimit("workflow/execute"))
     .input({
+        inputs: v.optional(v.record(v.string().max(MAX_LENGTH.short), vJsonValue)),
         projectId: v.id("projects"),
         variables: v.optional(v.record(v.string().max(MAX_LENGTH.document), v.string().max(MAX_LENGTH.document))),
     })
     .output(v.object({ executionId: v.string() }))
-    .action(async ({ args: { projectId, variables }, ctx: context }) => {
+    .action(async ({ args: { inputs, projectId, variables }, ctx: context }) => {
+        assertJsonWithinLimit(inputs, "inputs");
+
         const { userId } = context.user;
         const executionId = await launchRun(context, {
             account: await resolveRunAccount(context, userId),
+            inputs,
             origin: "manual",
             projectId: projectId as Id<"projects">,
             userId,

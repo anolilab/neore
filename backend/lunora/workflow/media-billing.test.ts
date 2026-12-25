@@ -31,6 +31,7 @@ const KIND_BY_CASE: Record<string, ReturnType<typeof mediaKindOf>> = {
     "image-to-video": "Video",
     img2img: "Image",
     inpaint: "Image",
+    input: undefined,
     "object-editor": "Image",
     outpaint: "Image",
     output: undefined,

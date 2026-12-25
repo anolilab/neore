@@ -222,6 +222,33 @@ describe("a run", () => {
     });
 });
 
+describe("typed inputs and results", () => {
+    const declared = { properties: { count: { type: "number" }, topic: { type: "string" } }, required: ["topic"], type: "object" };
+
+    it("hands the inputs to the steps after the input step", async () => {
+        const id = await start(
+            [node("in", "input", { schema: declared }), node("text", "text", { mode: "transform", template: "On {{topic}}" }), node("out", "output")],
+            [edge("in", "text"), edge("text", "out")],
+            { inputs: { topic: "tides" }, variables: { topic: "tides" } },
+        );
+
+        await expect(execution(id)).resolves.toMatchObject({ inputs: { topic: "tides" }, result: { out: "On tides" }, status: "completed" });
+    });
+
+    it("reads a model's JSON answer as the result's type, and fails a result that does not fit it", async () => {
+        const typed = [node("first", "ai"), node("out", "output", { schema: declared })];
+        const good = await start(typed, [edge("first", "out")]);
+
+        await work(good, "first", '```json\n{"topic":"tides","count":2,"extra":true}\n```');
+        await expect(execution(good)).resolves.toMatchObject({ result: { out: { count: 2, topic: "tides" } }, status: "completed" });
+
+        const bad = await start(typed, [edge("first", "out")]);
+
+        await work(bad, "first", "no json here");
+        await expect(execution(bad)).resolves.toMatchObject({ error: "The result does not fit its type: must be an object", status: "failed" });
+    });
+});
+
 describe("a run that was cut off", () => {
     it("goes on after its worker was lost between two steps", async () => {
         const id = await start(chain.nodes, chain.edges);
