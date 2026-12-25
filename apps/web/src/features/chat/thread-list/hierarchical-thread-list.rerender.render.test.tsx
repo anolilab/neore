@@ -484,12 +484,12 @@ describe("the sidebar thread list", () => {
     });
 
     it("shows no section counts while no list is loaded, not the last list's", () => {
-        useThreadListUIStore.setState({ sectionCounts: { active: 4, archived: 1, needsYou: 2, snoozed: 0 } });
+        useThreadListUIStore.setState({ sectionCounts: { active: 4, archived: 1, snoozed: 0 } });
         groupsInUse.unloaded = true;
 
         render(<HierarchicalThreadList {...listProps} currentThreadId={first} />);
 
-        expect(useThreadListUIStore.getState().sectionCounts).toStrictEqual({ active: 0, archived: 0, needsYou: 0, snoozed: 0 });
+        expect(useThreadListUIStore.getState().sectionCounts).toStrictEqual({ active: 0, archived: 0, snoozed: 0 });
     });
 
     it("opens a section picked before the list had loaded, once it has", () => {

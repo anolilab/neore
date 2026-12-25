@@ -18,7 +18,7 @@ const localEnv = (sendLocalTurn: ReturnType<typeof vi.fn>): EditMessageEnv =>
         handleError: vi.fn(),
         isAuthenticated: true,
         localTarget: { endpoint: "local" },
-        messagesRef: { current: [{ id: "m1", role: "user" }] },
+        messagesRef: { current: [{ id: "m1", parts: [], role: "user" }] },
         sendLocalTurn,
         setError: vi.fn(),
         setHiddenMessageIds: vi.fn(),

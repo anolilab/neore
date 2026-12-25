@@ -5,6 +5,13 @@ import useLocalModelTurn from "./use-local-model-turn";
 
 const saveLocalTurn = vi.fn();
 const runLocalTurn = vi.fn();
+const endpoint = vi.hoisted(() => {
+    return { offered: undefined as { origin: string; servers: never[] } | undefined, url: "" };
+});
+
+vi.mock("@/lib/native/device-bridge", () => {
+    return { readNativeInferenceServers: async () => endpoint.offered };
+});
 
 vi.mock("@lingui/react/macro", () => {
     return {
@@ -25,7 +32,7 @@ vi.mock("@/features/auth/hooks/use-is-anonymous", () => {
 vi.mock("@/features/settings/lib/custom-models", () => {
     return {
         findLocalModelTarget: () => {
-            return { baseUrl: "http://localhost:11434/v1", modelId: "llama3.2:3b" };
+            return { baseUrl: endpoint.url, modelId: "llama3.2:3b" };
         },
     };
 });
@@ -82,6 +89,8 @@ const sendOptions = (overrides: Record<string, unknown>) => {
 };
 
 beforeEach(() => {
+    endpoint.offered = undefined;
+    endpoint.url = "http://localhost:11434/v1";
     saveLocalTurn.mockReset().mockResolvedValue({ assistantMessageId: "a1", threadId: "t1", userMessageId: "u1" });
     runLocalTurn.mockReset().mockImplementation(async (options: { prompt: string; save: (input: unknown) => Promise<{ threadId: string }> }) => {
         const saved = await options.save({ outcome: "complete", prompt: options.prompt, reply: "hello" });
@@ -398,5 +407,20 @@ describe("useLocalModelTurn streaming updates", () => {
         });
 
         expect(rendered.at(-1)).toStrictEqual({ status: "success", text: "Hello" });
+    });
+
+    it("sends a chat with a network server only where the app answers now, never to the saved address", async () => {
+        endpoint.url = "http://127.0.0.1:50001/s/3f2b8c1e-1111-4222-8333-444455556666/v1";
+
+        const { result } = renderHook(() => useLocalModelTurn(MODEL, new Set()));
+        const refused = sendOptions({});
+
+        await act(async () => await result.current.send(refused as never));
+        expect(runLocalTurn).not.toHaveBeenCalled();
+        expect(refused.onNotSaved).toHaveBeenCalledTimes(1);
+
+        endpoint.offered = { origin: "http://127.0.0.1:50002", servers: [] };
+        await act(async () => await result.current.send(sendOptions({}) as never));
+        expect(runLocalTurn).toHaveBeenCalledWith(expect.objectContaining({ baseUrl: "http://127.0.0.1:50002/s/3f2b8c1e-1111-4222-8333-444455556666/v1" }));
     });
 });
