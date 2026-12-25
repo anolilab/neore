@@ -99,9 +99,9 @@ describe(SignInScreen, () => {
     const mutation = vi.fn<(...args: unknown[]) => Promise<{ callId: string }>>();
     const content = () => mounted.container.textContent ?? "";
     const button = (label: string) => [...mounted.container.querySelectorAll("button")].find((entry) => entry.textContent === label);
-    const open = async (isEnabled = true) => {
+    const open = async (isEnabled = true, isChecking = false) => {
         act(() => {
-            mounted.root.render(createElement(SignInScreen, { isEnabled }));
+            mounted.root.render(createElement(SignInScreen, { isChecking, isEnabled }));
         });
         await act(async () => {
             await Promise.resolve();
@@ -129,12 +129,20 @@ describe(SignInScreen, () => {
         });
     });
 
-    it("reads nothing and offers no button while the build's switch is off", async () => {
+    it("reads nothing and offers no button while the switch is off", async () => {
         await open(false);
 
         expect(content()).toContain(text.notAvailable);
         expect(harness.queries).toBe(0);
         expect(mounted.container.querySelectorAll("button")).toHaveLength(0);
+    });
+
+    it("says it is loading, not that the screen is unavailable, while the switch's answer is still out", async () => {
+        await open(false, true);
+
+        expect(content()).toContain(text.loading);
+        expect(content()).not.toContain(text.notAvailable);
+        expect(harness.queries).toBe(0);
     });
 
     it("shows an agent's state with Check and the method the computer lets another device start, online only and once", async () => {

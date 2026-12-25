@@ -24,6 +24,7 @@ import type { CustomProviderFormat } from "@neore/ai/gateway";
 import { GATEWAY_COST_METADATA_KEY } from "../../agent/message-cost.js";
 import { SERVICE_ORIGIN, type ServiceFetch } from "../../lib/services.js";
 import { generateTraceparent } from "../../lib/traceparent.js";
+import { imageLimitsFor, withinImageLimits } from "./image-limits";
 import { providerToolName } from "./mcp-tool-name";
 import { type ProviderRateLimit, toProviderRateLimit } from "./rate-limit-pause.js";
 import { hearsVoiceNotes, withVoiceNotesFor } from "./voice-note";
@@ -300,8 +301,20 @@ export const withProviderToolNames = (prompt: LanguageModelV3CallOptions["prompt
     });
 
 /** The call with only what this model takes. Every gateway call goes through here, a backup's and a custom endpoint's too. */
-const onlyReadable = (options: LanguageModelV3CallOptions, { modelId, provider }: { modelId: string; provider: string }): LanguageModelV3CallOptions =>
-    withoutUnreadableDocuments({ ...options, prompt: withProviderToolNames(withVoiceNotesFor(options.prompt, hearsVoiceNotes(modelId))) }, provider);
+const onlyReadable = (
+    options: LanguageModelV3CallOptions,
+    { modelApiId, modelId, provider }: { modelApiId?: string; modelId: string; provider: string },
+): LanguageModelV3CallOptions =>
+    withoutUnreadableDocuments(
+        {
+            ...options,
+            prompt: withinImageLimits(
+                withProviderToolNames(withVoiceNotesFor(options.prompt, hearsVoiceNotes(modelId))),
+                imageLimitsFor(provider, modelApiId ?? modelId),
+            ),
+        },
+        provider,
+    );
 
 export type GatewayError = Error & { fallbackReason?: string; rateLimit?: ProviderRateLimit; statusCode?: number };
 

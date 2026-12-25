@@ -144,6 +144,7 @@ to `apps/mobile` unless they start with a top-level folder.
   shade, Face ID's own prompt) is no absence. With "Immediately" it locks as the app leaves, so nothing shows on the return.
 - **One prompt per launch and per return** (`isAskOwed`): closing Face ID makes the app active again, so asking on every "active" would loop. While the prompt
   is up, moves are ignored: Android's passcode screen is another activity, which reads as leaving the app.
+- **A prompt that is left** — leaving the app with the setting's prompt up is an absence, recorded once the prompt has failed (`set`).
 - **Hand-offs** — the camera, the pickers and permission prompts send an Android app to the background. `handOff` gives them two minutes (`HAND_OFF_MS`) whatever the
   delay is; wrap any new one.
 - **What can open it** — the owner; a sign-out (offered on the lock, it empties the phone first); and a phone whose screen lock was removed, since removing it took the
@@ -167,8 +168,13 @@ to `apps/mobile` unless they start with a top-level folder.
 sign-in at all, the https-only link, the fixed refusal and end codes) is `@neore/client-runtime` `agent-sign-in.ts`, and the web imports it too.
 
 - **The switch.** The web gates on the PostHog flag `agent-sign-in-relay`. The phone's PostHog client is opted out with remote flags off (crash reports only,
-  `posthog-client.ts`), and turning flags on would change what the app tells people it sends. So the phone's gate is the build value
-  `EXPO_PUBLIC_AGENT_SIGN_IN_RELAY`; off, the entry is hidden and the route reads nothing. The computer's own switch and the owner-only rule stay the backend's.
+  `posthog-client.ts`), and turning flags on would change what the app tells people it sends. So the phone asks the server: `getAgentSignInRelay`
+  (`devices/agent-sign-in-flag.ts`, an action, signed in, `devices/flag` limit) evaluates the same flag through `ctx.flags` for the caller's own id, the distinct id
+  the web identifies PostHog with, and answers only `{ isOn }`. `useSignInRelay` shows the entry and the route when **the build value
+  `EXPO_PUBLIC_AGENT_SIGN_IN_RELAY=true` OR the server says on**: the build value is an override for development and never switches anything off. The
+  answer is asked when a screen using it opens, for another account and again on every refresh tick (a reconnect), kept in that screen's state only; a first read
+  that fails, no token or a signed-out phone is off (fail closed), while a later failed read keeps what the account was told, so a screen in use does not switch itself off, and the route says "loading", not "not available", while the answer is out. The owner switches the rollout in PostHog, with no new build; the
+  computer's own switch and the owner-only rule stay the backend's, and the backend does not check this flag when a sign-in starts (it gates the screen only).
 - **No storage.** The answer (with the link and the agent's words while an attempt waits) is a plain read, every 15 s and every 2 s while a sign-in runs,
   held in the screen's state (the client's in-memory query cache aside, which no restart keeps); it never reaches the offline cache, a draft, a notification or a title. The route is keyed by account. Like the other screens it re-reads on `refreshTick` and reports a good read, which is what lets the write buttons on after a reconnect.
 - **Runtime check owed:** `safeSignInLink` reads `URL` host, username and password; confirm them on a device (Node passes either way, and a failure would hide every link).
