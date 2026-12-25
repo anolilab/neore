@@ -36,6 +36,7 @@ import { vRequestNoun } from "./validators";
 import { isInOrganizationScope, isSearchEligible } from "../agent/thread-search-plan";
 import { isThreadArchived } from "../agent/thread-vector-archived";
 import { rereadRelinkedLink, scheduleArchiveAfterClose } from "./pr-state";
+import { waitOnNewLink } from "./pr-snooze";
 import { MERGE_TIME_PRECISION_MS, noteMergeAttemptRow, pullRequestLinksOf, setThreadMergeOwed, settleMergedLinkRow, someLinkOfThread } from "./pr-thread-links";
 
 /** Threads kept per pull request: a list, not a history. The newest are the ones anyone is working in. */
@@ -551,7 +552,7 @@ export const recordOpenedPullRequest = internalMutation
             return { created: false, threadId: recorded.threadId };
         }
 
-        await ctx.db.insert("pullRequestThreads", {
+        const linkId = await ctx.db.insert("pullRequestThreads", {
             createdAt: ctx.now,
             kind: "opened",
             number: address.number,
@@ -564,6 +565,8 @@ export const recordOpenedPullRequest = internalMutation
             url: await pullRequestUrlOf(ctx, args.userId, address),
             userId: args.userId,
         });
+
+        await waitOnNewLink(ctx, linkId);
 
         return { created: true, threadId: args.threadId };
     });

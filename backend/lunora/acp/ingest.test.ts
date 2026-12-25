@@ -66,6 +66,17 @@ vi.mock("../lib/cross-shard", () => {
     };
 });
 
+/** Counts the turns that settle a pull request's guide; the real work still runs. */
+const settleGuide = vi.hoisted(() => vi.fn());
+
+vi.mock("../source-control/guide-host-end", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../source-control/guide-host-end")>();
+
+    settleGuide.mockImplementation(original.settleHostGuide);
+
+    return { ...original, settleHostGuide: settleGuide };
+});
+
 vi.mock("../_generated/internal", async (importOriginal) => {
     const { registeredApi } = await import("../../test/registered-api");
 
@@ -190,6 +201,7 @@ interface Body {
     events: unknown[];
     firstSeq?: number;
     issuedAt?: number;
+    ownTurn?: boolean;
     sessionId?: string;
     threadId?: string;
     turnId?: string;
@@ -2428,6 +2440,173 @@ describe("a turn that begins while the session's previous turn is live", () => {
         await reap();
 
         await expect(turn(device, threadId, "t2", 0, [START("second")])).resolves.toMatchObject({ status: 200 });
+    });
+});
+
+describe("a turn the agent began itself", () => {
+    const own = async (device: Paired, threadId: string, turnId: string, events: unknown[]) =>
+        await ingest(device, { events: [START(""), ...events], firstSeq: 0, ownTurn: true, threadId, turnId });
+    const FINISHED = { kind: "turn_end", reason: "finished" };
+    const ASKED = {
+        complete: true,
+        kind: "permission_request",
+        options: [{ kind: "allow_once", name: "Allow", optionId: "allow" }],
+        requestId: "r1",
+        tool: "Push the branch",
+    };
+
+    const shownOf = async (threadId: string) => {
+        const { getThreadUIMessages } = await import("../chat/functions");
+        const page = (await as(ownerId).query(
+            getThreadUIMessages as never,
+            {
+                paginationOpts: { cursor: null, numItems: 50 },
+                threadId,
+            } as never,
+        )) as { page: Record<string, any>[] };
+
+        return page.page
+            .toSorted((a, b) => a.order - b.order || a.stepOrder - b.stepOrder)
+            .map((message) => [message.role, message.parts[0]?.type === "data-ownTurn" ? message.parts[0].data : message.text]);
+    };
+
+    it("is shown between the turns with a divider for its start, and no message of the person's", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await turn(device, threadId, "t1", 0, [START("run the build"), TEXT("It runs."), FINISHED]);
+        await expect(own(device, threadId, "t2", [TEXT("The build is green.")])).resolves.toMatchObject({ json: { ended: false, next: 2 }, status: 200 });
+
+        // Live like any other turn: every viewer finds it, and a message waits for it.
+        await expect(as(ownerId).query(streaming.getActiveStreamForThread as never, { threadId } as never)).resolves.toMatchObject({ hostState: "running" });
+
+        await turn(device, threadId, "t2", 2, [FINISHED]);
+        await turn(device, threadId, "t3", 0, [START("thanks"), TEXT("Any time."), FINISHED]);
+
+        await expect(shownOf(threadId)).resolves.toStrictEqual([
+            ["user", "run the build"],
+            ["assistant", "It runs."],
+            ["system", { agentLabel: "Claude Code" }],
+            ["assistant", "The build is green."],
+            ["user", "thanks"],
+            ["assistant", "Any time."],
+        ]);
+    });
+
+    it("stands at the end of the path on screen in a chat with branches", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await turn(device, threadId, "t1", 0, [START("first"), TEXT("one"), FINISHED]);
+
+        const [reply] = await assistantRepliesOf(threadId);
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { activeLeafMessageId: reply?._id }));
+        await own(device, threadId, "t2", [TEXT("two"), FINISHED]);
+
+        await expect(shownOf(threadId)).resolves.toStrictEqual([
+            ["user", "first"],
+            ["assistant", "one"],
+            ["system", { agentLabel: "Claude Code" }],
+            ["assistant", "two"],
+        ]);
+    });
+
+    it("is made once however often its post is sent again, and puts a request before the person like any turn", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await turn(device, threadId, "t1", 0, [START(), FINISHED]);
+        await own(device, threadId, "t2", [ASKED]);
+        await own(device, threadId, "t2", [ASKED]);
+
+        const rows = await messagesOf(threadId);
+
+        expect(rows.filter((message) => message.message.role === "system")).toHaveLength(1);
+        await expect(streamField("t2", "hostPendingPermissions")).resolves.toStrictEqual(["r1"]);
+    });
+
+    it("waits while an earlier turn is live, and while the chat is being moved", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await turn(device, threadId, "t1", 0, [START()]);
+        await expect(own(device, threadId, "t2", [TEXT("x")])).resolves.toMatchObject({ status: 409 });
+        await turn(device, threadId, "t1", 1, [FINISHED]);
+
+        const move = async (state: unknown) =>
+            await harness.run(async (ctx: any) => {
+                const session = await ctx.db.acpSessions.findFirst({ where: { threadId } });
+
+                await ctx.db.replace("acpSessions", session._id, { ...session, move: state });
+            });
+
+        await move({ at: Date.now(), callId: "call", requestId: "req", state: "copying", until: Date.now() + 60_000, worktreeId: "0a1b2c3d" });
+        await expect(own(device, threadId, "t2", [TEXT("x")])).resolves.toMatchObject({ status: 409 });
+        await expect(streamFor("t2")).resolves.toBeNull();
+    });
+
+    it("stays barred from the person's accounts when an admin acting as them began the work", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await turn(device, threadId, "t1", 0, [START(), FINISHED]);
+        await own(device, threadId, "t2", [FINISHED]);
+        await expect(streamField("t2", "hostImpersonated")).resolves.toBeUndefined();
+
+        const before = await streamFor("t2");
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("persistentStreams", before?._id, { hostImpersonated: true }));
+        await own(device, threadId, "t3", [FINISHED]);
+        await expect(streamField("t3", "hostImpersonated")).resolves.toBe(true);
+
+        // The person's own next prompt is theirs again.
+        await turn(device, threadId, "t4", 0, [START(), FINISHED]);
+        await expect(streamField("t4", "hostImpersonated")).resolves.toBeUndefined();
+    });
+
+    it("leaves an archived chat put away, and brings it back only for a request that waits", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const status = async () => await rowField(threadId, "status");
+
+        await turn(device, threadId, "t1", 0, [START(), FINISHED]);
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { status: "archived" }));
+        await own(device, threadId, "t2", [TEXT("The build is green.")]);
+        await expect(status()).resolves.toBe("archived");
+        await turn(device, threadId, "t2", 2, [FINISHED]);
+        await expect(status()).resolves.toBe("archived");
+        await expect(assistantRepliesOf(threadId)).resolves.toHaveLength(1);
+
+        await own(device, threadId, "t3", [ASKED]);
+
+        const stream = await streamFor("t3");
+
+        await harness.run(
+            async (ctx: any) => await ctx.runMutation(raiseHostPermissionAlert as never, { pauseSeq: 1, requestId: "r1", streamId: stream?._id } as never),
+        );
+        await expect(status()).resolves.toBe("running");
+    });
+
+    it("leaves a pull request's guide to the turn that writes it", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await turn(device, threadId, "t1", 0, [START(), FINISHED]);
+        settleGuide.mockClear();
+        await own(device, threadId, "t2", [TEXT("done"), FINISHED]);
+        expect(settleGuide).not.toHaveBeenCalled();
+        await turn(device, threadId, "t3", 0, [START(), FINISHED]);
+        expect(settleGuide).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses a flag that is not a yes or no", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await expect(ingest(device, { events: [START("")], firstSeq: 0, ownTurn: "yes" as never, threadId, turnId: "t1" })).resolves.toMatchObject({
+            status: 400,
+        });
     });
 });
 

@@ -61,6 +61,7 @@ const voiceOf = (parts: Partial<Dictation>): Dictation => {
         release: async () => {},
         retry: vi.fn(async () => {}),
         start: async () => {},
+        willGoOnAway: true,
         ...parts,
     };
 };

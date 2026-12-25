@@ -15,6 +15,7 @@ import { internal } from "../_generated/internal";
 import type { ActionCtx, MutationCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { agentSwitchOf } from "../agent/agent-switch-logic";
+import { isOwnTurnRow } from "../agent/own-turn-shape";
 import { approxRowBytes } from "../admin/shard-footprint-logic";
 import type { ByteMeter } from "../agent/branch-rows";
 import { FORK_READ_BYTES, pathTooLongError, resolveLeafRowBounded, walkPath } from "../agent/branch-rows";
@@ -758,7 +759,7 @@ export const forkEndsPath = internalQuery
             return "tail" as const;
         }
 
-        const body = rows.filter((row) => row.message !== undefined && !agentSwitchOf(row));
+        const body = rows.filter((row) => row.message !== undefined && !agentSwitchOf(row) && !isOwnTurnRow(row));
 
         if (body.length === 0) {
             return "ok" as const;

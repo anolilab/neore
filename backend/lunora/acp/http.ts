@@ -212,6 +212,8 @@ interface Post {
     close: boolean;
     events: Infer<typeof vHostEvent>[];
     firstSeq: number | undefined;
+    /** The post starts a turn the agent began itself, between two prompts. */
+    ownTurn: boolean;
     sessionId: string;
     threadId: string | undefined;
     turnId: string | undefined;
@@ -234,6 +236,7 @@ const readPost = (payload: Record<string, unknown>, deviceId: string): Post | nu
         (payload.close !== undefined && typeof payload.close !== "boolean") ||
         (payload.check !== undefined && typeof payload.check !== "boolean") ||
         (payload.carriesHandoff !== undefined && typeof payload.carriesHandoff !== "boolean") ||
+        (payload.ownTurn !== undefined && typeof payload.ownTurn !== "boolean") ||
         !Array.isArray(payload.events) ||
         payload.events.length > MAX_EVENTS_PER_POST
     ) {
@@ -271,6 +274,7 @@ const readPost = (payload: Record<string, unknown>, deviceId: string): Post | nu
         close: payload.close === true,
         events,
         firstSeq,
+        ownTurn: payload.ownTurn === true,
         sessionId: payload.sessionId,
         threadId,
         turnId,
@@ -357,6 +361,7 @@ const handleOnShard = async (context: HttpActionCtx, ownerId: string, deviceId: 
     const result = await context.runMutation(internal.acp.ingest.applyHostEvents, {
         ...(hasUploads && { budgetSpent: true }),
         ...(post.carriesHandoff && { carriesHandoff: true }),
+        ...(post.ownTurn && { ownTurn: true }),
         deviceId,
         events: await resolveMedia(context, ownerId, post),
         sessionId: post.sessionId,

@@ -33,6 +33,8 @@ export interface SessionLink {
     readonly failure: string | undefined;
     /** Told when a request of the turn starts to wait for the server, and when it no longer does. */
     listen: (listener: (isWaiting: boolean) => void) => void;
+    /** The agent began a turn of its own, which waits for nothing: what failed in the last one is over. */
+    ownTurn: () => void;
     /** Resolves once the server can be asked, or with why it cannot. A new turn begins: what failed in the last one is over. */
     ready: (signal: AbortSignal) => Promise<string | undefined>;
 }
@@ -103,6 +105,11 @@ export class LinkedSession implements SessionLink {
 
     public listen(listener: (isWaiting: boolean) => void): void {
         this.#listener = listener;
+    }
+
+    /** The request that led to the turn began before it, so the turns are not counted on: its failure is still this turn's. */
+    public ownTurn(): void {
+        this.#failure = undefined;
     }
 
     public async ready(signal: AbortSignal): Promise<string | undefined> {

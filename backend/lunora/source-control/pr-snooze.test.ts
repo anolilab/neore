@@ -21,6 +21,8 @@ import {
     recordSnoozeFailure,
     recordSnoozeObservation,
 } from "./pr-snooze-poll";
+import { recordAttachedPullRequests } from "./pr-thread-attach";
+import { recordOpenedPullRequest } from "./pr-threads";
 import type { PullRequestObservation } from "./pr-watch-logic";
 import { PR_WATCH_LEASE_MS, PR_WATCH_MAX_TERMINAL_FAILURES, PR_WATCH_POLL_INTERVAL_MS } from "./pr-watch-poll";
 
@@ -216,6 +218,53 @@ describe("snoozing until a pull request changes", () => {
             expect.not.objectContaining({ snooze: expect.anything() }),
             expect.not.objectContaining({ snooze: expect.anything() }),
         ]);
+    });
+
+    it("waits on a pull request linked meanwhile too, and counts there only what comes after the link", async () => {
+        const id = await chatWith(7);
+
+        await snooze(id);
+        await look(7, observation());
+        later(60 * 60_000);
+
+        const linkedAt = Date.now();
+
+        await mutate(recordAttachedPullRequests, { links: [{ number: 8, repository: REPOSITORY }], threadId: id, userId: OWNER });
+        await mutate(recordOpenedPullRequest, { prUrl: `https://github.com/${REPOSITORY}/pull/9`, threadId: id, userId: OWNER });
+
+        // Reviewed after the snooze and before the link: no news.
+        await look(
+            8,
+            observation({
+                reviews: [{ authorLogin: "ada", id: "r1", state: "commented", submittedAt: linkedAt - 60_000 }],
+                updatedAt: linkedAt - 60_000,
+            } as never),
+        );
+        await look(9, observation({ updatedAt: linkedAt }));
+        expect(await thread(id)).toMatchObject({ snoozePullRequestSince: START });
+
+        later(PR_WATCH_POLL_INTERVAL_MS);
+        await look(9, observation({ headSha: "sha-2" }));
+        expect(await thread(id)).toMatchObject({ snoozeWake: { number: 9, reason: "commit" } });
+        expect(await linksOf(id)).toHaveLength(3);
+        expect(JSON.stringify(await linksOf(id))).not.toContain("nextReadAt");
+    });
+
+    it("does not wait on a link of a chat that is not snoozed so, or twice on one pull request", async () => {
+        const plain = await chatWith(7);
+
+        await mutate(recordAttachedPullRequests, { links: [{ number: 8, repository: REPOSITORY }], threadId: plain, userId: OWNER });
+        expect(JSON.stringify(await linksOf(plain))).not.toContain("nextReadAt");
+
+        const id = await chatWith(17);
+
+        await snooze(id);
+        await mutate(recordOpenedPullRequest, { prUrl: `https://github.com/${REPOSITORY}/pull/17`, threadId: id, userId: OWNER });
+
+        const links = await linksOf(id);
+
+        expect(links).toHaveLength(2);
+        expect(links.filter((link) => link.snooze !== undefined)).toHaveLength(1);
     });
 
     it("goes on waiting when one had ended before the snooze, and comes back when that was the last", async () => {

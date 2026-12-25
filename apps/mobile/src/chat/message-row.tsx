@@ -20,6 +20,15 @@ interface MessageRowProps {
  * (`appendTexts`), so every other row skips its render. `onShare` and `onOpenFile` must be stable for that to hold.
  */
 export const MessageRowView = memo(({ onOpenFile, onShare, row }: MessageRowProps) => {
+    // A divider of the chat, such as where a coding agent went on by itself: a line across it, from nobody.
+    if (row.role === "system" && row.text !== "") {
+        return (
+            <View style={{ alignSelf: "center", padding: 12 }}>
+                <Text style={{ fontSize: 12, opacity: 0.6, textAlign: "center" }}>{row.text}</Text>
+            </View>
+        );
+    }
+
     // Only a finished message can be shared: one still streaming, or one that failed, is not the whole text.
     const isFinished = row.status === "success" || row.finished === true;
     const shareText = isFinished ? shareableMessageText({ text: row.shareText }) : undefined;

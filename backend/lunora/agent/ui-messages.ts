@@ -28,6 +28,7 @@ import { readConnectorStates, withoutConnectorStates } from "./connector-state-s
 import { omit, pick } from "../lib/collections";
 import { agentSwitchForWire, agentSwitchOf } from "./agent-switch-logic";
 import { contextResetOf } from "./context-reset-shape";
+import { ownTurnOf } from "./own-turn-shape";
 import type { MessageBranch } from "./branch-tree";
 import { fromModelMessage, toModelMessage, toUIFilePart } from "./mapping";
 import { type MessageCost, type StepUsage, sumMessageCosts, sumStepUsage } from "./message-cost";
@@ -347,6 +348,8 @@ const createSystemUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataType
     // The handoff is transcript text for the next model, not for the divider, and a coding agent's ids are not a reader's: neither goes on the wire.
     // So is a context reset a task run leaves before a run that starts from a clean context (`context-reset-shape.ts`).
     const contextReset = agentSwitch ? undefined : contextResetOf(message);
+    // And the start of a turn a coding agent began itself (`own-turn-shape.ts`).
+    const ownTurn = ownTurnOf(message);
     let parts: UIMessage<METADATA, DATA_PARTS, TOOLS>["parts"];
 
     if (agentSwitch) {
@@ -357,6 +360,8 @@ const createSystemUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataType
         >["parts"];
     } else if (contextReset) {
         parts = [{ data: contextReset, id: message._id, type: "data-contextReset" }] as unknown as UIMessage<METADATA, DATA_PARTS, TOOLS>["parts"];
+    } else if (ownTurn) {
+        parts = [{ data: ownTurn, id: message._id, type: "data-ownTurn" }] as unknown as UIMessage<METADATA, DATA_PARTS, TOOLS>["parts"];
     } else {
         parts = [{ text, type: "text", ...partCommon } satisfies TextUIPart];
     }

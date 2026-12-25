@@ -7,6 +7,14 @@ import { setAudioModeAsync } from "expo-audio";
  */
 const session: { last: Promise<void>; owner: symbol | undefined } = { last: Promise.resolve(), owner: undefined };
 
+/**
+ * Said with every audio mode the app sets, recording or not: a recording goes on while another app is in front or the phone is locked,
+ * and both systems show that the microphone is on (iOS its indicator, Android the notification of the recording service, with a Stop).
+ * It stays on between recordings because expo-audio lets go of that service only for a recorder that still has it. It needs
+ * `enableBackgroundRecording` in `app.json`, so a native build.
+ */
+export const RECORDS_ON = { allowsBackgroundRecording: true } as const;
+
 /** How long anything waits for the recorder to stop: a native stop that never answers must not hold the mic forever. */
 const STOP_DEADLINE_MS = 5000;
 
@@ -70,7 +78,7 @@ export const leaveRecordingMode = async (owner: symbol | undefined, stopping?: P
         session.owner = undefined;
 
         try {
-            await setAudioModeAsync({ allowsRecording: false });
+            await setAudioModeAsync({ ...RECORDS_ON, allowsRecording: false });
         } catch {
             // Nothing to do about it.
         }
