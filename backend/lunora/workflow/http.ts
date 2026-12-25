@@ -18,6 +18,8 @@ import type { BetterAuthUser } from "../auth/lib/types";
 import { pausedResponse } from "../chat/lib/pause-gate-http";
 import { rateLimitTierOf } from "../chat/lib/daily-limit";
 import { checkRateLimit, getRateLimitKey } from "../lib/rate-limiter";
+import { readTextWithin } from "../lib/sign-request";
+import { MAX_LENGTH } from "../lib/validators";
 import {
     accumulateUsage,
     createBranchRouter,
@@ -71,14 +73,47 @@ interface StreamEvent {
 // Streaming HTTP Action
 // ============================================================================
 
-const streamWorkflowHttpAction = async (context: HttpActionCtx, request: Request) => {
-    const body = await request.json();
-    const { projectId, variables } = body as { projectId: string; variables?: Record<string, string> };
+/**
+ * The most a request body may be: one variable at its longest (`MAX_LENGTH.document` characters, a key and a value, as
+ * `executeWorkflow` allows) with room for multi-byte text.
+ */
+const MAX_BODY_BYTES = MAX_LENGTH.document * 4;
 
-    if (!projectId) {
-        return Response.json({ error: "Missing projectId" }, { status: 400 });
+interface StreamBody {
+    projectId: string;
+    variables?: Record<string, string>;
+}
+
+/** The body as `executeWorkflow` takes its arguments (`projectId`, string-to-string `variables`, the same lengths), or `undefined`. */
+const parseStreamBody = (value: unknown): StreamBody | undefined => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+        return undefined;
     }
 
+    const { projectId, variables } = value as { projectId?: unknown; variables?: unknown };
+
+    if (typeof projectId !== "string" || projectId === "" || projectId.length > MAX_LENGTH.id) {
+        return undefined;
+    }
+
+    if (variables === undefined) {
+        return { projectId };
+    }
+
+    if (typeof variables !== "object" || variables === null || Array.isArray(variables)) {
+        return undefined;
+    }
+
+    for (const [key, entry] of Object.entries(variables)) {
+        if (typeof entry !== "string" || key.length > MAX_LENGTH.document || entry.length > MAX_LENGTH.document) {
+            return undefined;
+        }
+    }
+
+    return { projectId, variables: variables as Record<string, string> };
+};
+
+const streamWorkflowHttpAction = async (context: HttpActionCtx, request: Request) => {
     let user: BetterAuthUser | undefined;
 
     try {
@@ -91,6 +126,25 @@ const streamWorkflowHttpAction = async (context: HttpActionCtx, request: Request
         return Response.json({ error: "User not found" }, { status: 401 });
     }
 
+    const text = await readTextWithin(request, MAX_BODY_BYTES);
+
+    if (text === null) {
+        return Response.json({ error: "Request body too large" }, { status: 413 });
+    }
+
+    let body: StreamBody | undefined;
+
+    try {
+        body = parseStreamBody(JSON.parse(text));
+    } catch {
+        body = undefined;
+    }
+
+    if (!body) {
+        return Response.json({ error: "Invalid request body" }, { status: 400 });
+    }
+
+    const { projectId, variables } = body;
     const userId = user._id;
     const pause = await context.runQuery(internal.chat.pause_scope.pauseScopeForSend, { userId });
 
