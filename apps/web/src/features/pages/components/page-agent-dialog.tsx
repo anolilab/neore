@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Textarea } from "@neore/ui/components/textarea";
 import type { JSONContent } from "@tiptap/core";
@@ -140,18 +141,18 @@ const PageAgentDialogBody: FC<Omit<PageAgentDialogProps, "open">> = ({ currentJs
                             <Button disabled={pending} onClick={() => setProposal(null)} type="button" variant="outline">
                                 {t`Discard`}
                             </Button>
-                            <Button aria-busy={pending} disabled={pending} type="submit">
+                            <DialogAction aria-busy={pending} disabled={pending} shortcut="mod-enter" type="submit">
                                 {t`Apply changes`}
-                            </Button>
+                            </DialogAction>
                         </>
                     ) : (
                         <>
                             <Button onClick={onClose} type="button" variant="outline">
                                 {t`Cancel`}
                             </Button>
-                            <Button aria-busy={pending} disabled={pending || !instruction.trim()} type="submit">
+                            <DialogAction aria-busy={pending} disabled={pending || !instruction.trim()} shortcut="mod-enter" type="submit">
                                 {pending ? t`Thinking…` : t`Propose changes`}
-                            </Button>
+                            </DialogAction>
                         </>
                     )}
                 </DialogFooter>

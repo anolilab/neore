@@ -48,6 +48,32 @@ describe("describing a request", () => {
     });
 });
 
+describe("the plan of a request to leave plan mode", () => {
+    const planOf = (toolCall: Record<string, unknown>, scrub = (text: string) => text) => describePermission({ ...request(toolCall), scrub }).plan;
+
+    it("is the agent's plan input, with the user's variable values masked", () => {
+        const plan = "# Plan\n\n1. Use sk-secret";
+
+        expect(planOf({ kind: "switch_mode", rawInput: { plan }, title: "Ready to code?" }, (text) => text.replaceAll("sk-secret", "***"))).toBe(
+            "# Plan\n\n1. Use ***",
+        );
+    });
+
+    it("is the text the agent sent when its input names no plan", () => {
+        const text = (value: string) => {
+            return { content: { text: value, type: "text" }, type: "content" };
+        };
+
+        expect(planOf({ content: [text("First"), { path: "a", type: "diff" }, text("Second")], kind: "switch_mode" })).toBe("First\n\nSecond");
+    });
+
+    it("is not claimed for another request, or for one that carries none", () => {
+        expect(planOf({ kind: "execute", rawInput: { plan: "free" }, title: "Run" })).toBeUndefined();
+        expect(planOf({ kind: "switch_mode", rawInput: { plan: 3 } })).toBeUndefined();
+        expect(planOf({ content: [], kind: "switch_mode" })).toBeUndefined();
+    });
+});
+
 describe("what another device is offered", () => {
     const kinds = (extra: Partial<PermissionRequest>) =>
         remoteOptions(describePermission({ ...request({ rawInput: { command: "npm test" }, title: "Run" }), ...extra })).map((option) => option.kind);

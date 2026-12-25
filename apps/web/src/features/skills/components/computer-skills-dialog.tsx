@@ -6,6 +6,7 @@ import type { Id } from "@neore/backend/dataModel";
 import { isDeviceOnline } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
@@ -331,7 +332,7 @@ const ComputerSkillsDialogBody: FC<Omit<ComputerSkillsDialogProps, "open">> = ({
                 <Button onClick={onClose} type="button" variant="outline">
                     {t`Close`}
                 </Button>
-                <Button
+                <DialogAction
                     disabled={busy || picked.length === 0}
                     onClick={() => {
                         setSaved(undefined);
@@ -344,7 +345,7 @@ const ComputerSkillsDialogBody: FC<Omit<ComputerSkillsDialogProps, "open">> = ({
                 >
                     {(reading.waiting || isSaving) && <Loader2Icon aria-hidden="true" className="mr-2 size-4 animate-spin" />}
                     {t`Import or update (${picked.length})`}
-                </Button>
+                </DialogAction>
             </DialogFooter>
         </>
     );

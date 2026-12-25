@@ -162,6 +162,7 @@ const EvalsPage = () => {
             <ConfirmDialog
                 confirmLabel={t`Delete`}
                 description={t`The dataset, its cases and every run of it are removed.`}
+                destructive
                 loading={deleteDataset.isPending}
                 onConfirm={() => confirmDelete()}
                 onOpenChange={(open) => !open && setPendingDelete(null)}

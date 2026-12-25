@@ -664,6 +664,19 @@ describe("openThreadInSplitView (the sidebar's Open in split view)", () => {
         expect(useSplitLayoutStore.getState().layout).toBe(before);
     });
 
+    it("opens a fourth pane while the panes scroll", async () => {
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+        useSplitLayoutStore.setState({ layout: layoutOf(["a", "b", "c"]) });
+        useUIStateStore.getState().setUserPreferences({ scrollingPanes: true });
+
+        const result = await openThreadInSplitView("d");
+
+        useUIStateStore.getState().setUserPreferences({ scrollingPanes: false });
+
+        expect(result).toBe("opened");
+        expect(useSplitLayoutStore.getState().layout.panes).toHaveLength(4);
+    });
+
     it("moves a background tab into its own pane instead of swapping it into its pane", async () => {
         vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
         useSplitLayoutStore.setState({ layout: { focus: 0, panes: [{ active: 0, tabs: ["a", "s"] }], sizes: {} } });

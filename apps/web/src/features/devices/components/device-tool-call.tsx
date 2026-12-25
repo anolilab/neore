@@ -212,6 +212,8 @@ const BackgroundJob: FC<{ device: string; toolCallId: string }> = ({ device, too
 
     if (stop.isError) {
         problem = t`The command could not be stopped. Try again.`;
+    } else if (stop.data?.noted === true) {
+        problem = t`${device} can't be reached now. The command ends soon after it is back.`;
     } else if (stop.data?.requested === false) {
         problem = t`${device} can't be reached, so nothing was stopped.`;
     }

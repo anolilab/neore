@@ -40,8 +40,9 @@
   Replies outside a project write none: "No project" is total − projects.
 - **Thinking tokens** — `usageDaily.reasoningTokens` is the thinking part of `tokens`, summed over the replies of a day that
   reported it, and UNSET (never 0) while none did: a provider that sends no breakdown is unknown. It rides the record
-  (`ReplyUsageArgs`, `recordReplyUsage`, `forwardReplyUsage`) into the total, skill and project rows and the account export. The
-  organization ledger, the backfill and the usage page do not carry it yet.
+  (`ReplyUsageArgs`, `recordReplyUsage`, `forwardReplyUsage`) into the total, skill and project rows, the account export and the usage page (`getActivityHeatmap`, `getSkillBreakdown`,
+  `getProjectBreakdown`). The backfill carries it for accounts it has not finished; it does not go back over a finished one. The
+  organization ledger does not carry it.
 - **Run analytics** (`run-analytics.ts`, `run-analytics-logic.ts`) — opt-in, off by default: a run is told to product analytics only with
   the person's stored choice (`gdpr/consent.ts`) and while its organization's telemetry is not off, both read by the job that sends
   (`mayMeasure`), so a later withdrawal or deletion still holds. Every run path calls `reportRunEnd` once, where the run ENDS; a pause is

@@ -1343,6 +1343,8 @@ export const schema = defineSchema({
         // `jobExpiresAt` becomes 0 once the computer says it no longer runs.
         jobExpiresAt: v.optional(v.number()),
         jobId: v.optional(v.string()),
+        // When somebody asked to stop it, whether or not the computer has heard of it.
+        jobStopAskedAt: v.optional(v.number()),
         // A send that carries the account's guidance: the computer's `manifestIssuedAt` when it was queued. A refusal that says the computer
         // switched sharing off clears the switch only while the row still holds this value, so an opt-in renewed since is left alone.
         manifestIssuedAt: v.optional(v.number()),

@@ -5,6 +5,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { useState } from "react";
 
 import type { LabelsAndReviewers } from "../lib/labels-reviewers";
@@ -206,9 +207,9 @@ const LabelsPullRequestAction = ({
                     )}
                     <DialogFooter>
                         <DialogClose render={<Button variant="outline" />}>{t`Cancel`}</DialogClose>
-                        <Button disabled={change === null || isEmptyChange(change) || tooMany || isPending} focusableWhenDisabled onClick={save}>
+                        <DialogAction disabled={change === null || isEmptyChange(change) || tooMany || isPending} focusableWhenDisabled onClick={save}>
                             {isPending ? t`Saving…` : t`Save`}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </DialogPopup>
             </Dialog>

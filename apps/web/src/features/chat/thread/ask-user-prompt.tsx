@@ -40,6 +40,8 @@ import { useChatThread } from "@/features/chat/core/context/chat-context";
 import { composerOwnerOf } from "@/features/chat/core/context/chat-context-types";
 import { attachmentKindOf } from "@/features/chat/core/stores/chat-ui-store";
 import { fromStoredAttachment } from "@/features/chat/core/stores/prompt-queue-store";
+import { RequestCard } from "@/features/chat/requests/request-card";
+import { RequestButton, RequestChoiceButton } from "@/features/chat/requests/request-control";
 import { draftGeneration } from "@/features/chat/split/composer-drafts";
 import { appendToComposerFor } from "@/features/chat/split/pane-state";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -269,7 +271,7 @@ export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, com
     const unreadFiles = output?.answered ? (output.unreadFiles ?? []) : [];
 
     return (
-        <div aria-labelledby={headingId} className="surface-flat mb-4 rounded-xl p-3 outline-none" ref={groupRef} role="group" tabIndex={-1}>
+        <RequestCard isAnswered={submitted !== null} isOpen={isOwner && part.state === "approval-requested"} labelledBy={headingId} ref={groupRef}>
             <div className="flex items-start gap-2">
                 <MessageCircleQuestion aria-hidden="true" className="text-primary-text mt-0.5 size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
@@ -308,17 +310,18 @@ export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, com
                     )}
                     {!questions && choices.length > 0 && (
                         <div aria-label={t`Suggested answers`} className="flex flex-wrap gap-2" role="group">
-                            {choices.map((choice) => (
-                                <Button
+                            {choices.map((choice, index) => (
+                                <RequestChoiceButton
                                     disabled={uploading}
                                     key={choice}
+                                    number={index + 1}
                                     onClick={() => send({ answer: choice, kind: "answer" })}
                                     size="sm"
                                     type="button"
                                     variant="outline"
                                 >
                                     {choice}
-                                </Button>
+                                </RequestChoiceButton>
                             ))}
                         </div>
                     )}
@@ -404,7 +407,8 @@ export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, com
                                 </Button>
                             </>
                         )}
-                        <Button
+                        <RequestButton
+                            answer="primary"
                             aria-describedby={questions && !allAnswered ? `${hintId}-answers` : undefined}
                             disabled={uploading || (questions ? !allAnswered : draft.trim().length === 0)}
                             size="sm"
@@ -412,7 +416,7 @@ export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, com
                         >
                             <Send aria-hidden="true" />
                             {t`Send answer`}
-                        </Button>
+                        </RequestButton>
                         <Button onClick={dismiss} size="sm" type="button" variant="ghost">
                             <X aria-hidden="true" />
                             {t`Dismiss`}
@@ -420,7 +424,7 @@ export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, com
                     </div>
                 </form>
             )}
-        </div>
+        </RequestCard>
     );
 };
 

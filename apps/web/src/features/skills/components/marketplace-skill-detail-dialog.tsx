@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -204,14 +205,19 @@ const MarketplaceSkillDetailDialog = ({ onClose, onForked, skillId }: Marketplac
                                 </Button>
                             )}
                             {!skill.isOwner && !skill.isInstalled && (
-                                <Button aria-busy={install.isPending} disabled={isBusy} onClick={() => install.mutate({ skillId: skill._id })} type="button">
+                                <DialogAction
+                                    aria-busy={install.isPending}
+                                    disabled={isBusy}
+                                    onClick={() => install.mutate({ skillId: skill._id })}
+                                    type="button"
+                                >
                                     {install.isPending ? (
                                         <Loader2 aria-hidden="true" className="mr-2 size-4 animate-spin" />
                                     ) : (
                                         <Download aria-hidden="true" className="mr-2 size-4" />
                                     )}
                                     {t`Install`}
-                                </Button>
+                                </DialogAction>
                             )}
                             {skill.isInstalled && !skill.isOwner && (
                                 <span className="text-muted-foreground inline-flex items-center gap-1 self-center text-xs">

@@ -187,6 +187,7 @@ const NOT_ONLINE = /not online/u;
 const NOT_OFFERED = /did not offer/u;
 const ONLY_ON_THE_COMPUTER = /only be allowed on your computer/u;
 const NOT_FOUND = /not found/u;
+const PLAN_ONLY_WHERE_SHOWN = /proposes a plan/u;
 const COMMAND_ONLY_WHERE_SHOWN = /only the chat or your computer shows/u;
 const ANOTHER_PROJECT = /another project/u;
 const NOT_IN_PROJECT = /not allowed in this project/u;
@@ -7347,6 +7348,23 @@ describe("answerHostPermission", () => {
         await expect(answer(threadId, "r2", "r2-reject_once")).resolves.toEqual({ sent: true });
     });
 
+    it("lists the plan the agent proposes with its request", async () => {
+        const { stream, threadId } = await waiting();
+        const plan = "# Plan\n\n1. Read the code";
+
+        await run(async (ctx) => {
+            await ctx.db.persistentChunks.insert({
+                event: { kind: "permission_request", options: [], plan, requestId: "r3", tool: "Ready to code?", toolKind: "switch_mode" },
+                seq: 3,
+                streamId: stream._id,
+                text: "",
+            });
+            await ctx.db.patch("persistentStreams", stream._id, { hostPendingPermissions: ["r3"] });
+        });
+
+        await expect(as(ownerId).query(remote.getHostPendingPermissions as never, { threadId } as never)).resolves.toMatchObject([{ plan, requestId: "r3" }]);
+    });
+
     describe("from the phone's alert (channel push-action)", () => {
         const request = async (streamId: string, seq: number, requestId: string, extra: Row) =>
             await run(async (ctx) => {
@@ -7397,6 +7415,20 @@ describe("answerHostPermission", () => {
         it("lets the web card and the computer allow it, which show the command and name no channel", async () => {
             const threadId = await commandWaiting();
 
+            await expect(alertAnswer(threadId, { optionId: "r7-allow_once" }, null)).resolves.toEqual({ sent: true });
+        });
+
+        it("refuses to allow a plan the alert does not show, says so, and still declines it", async () => {
+            const threadId = await commandWaiting({ plan: "1. Delete everything", toolKind: "switch_mode" });
+
+            await expect(alertAnswer(threadId, { optionId: "r7-allow_once" })).rejects.toThrow(PLAN_ONLY_WHERE_SHOWN);
+            await expect(alertAnswer(threadId, { decline: true })).resolves.toEqual({ sent: true });
+        });
+
+        it("refuses it as well from an older computer, which sends the kind and not the plan", async () => {
+            const threadId = await commandWaiting({ toolKind: "switch_mode" });
+
+            await expect(alertAnswer(threadId, { optionId: "r7-allow_once" })).rejects.toThrow(PLAN_ONLY_WHERE_SHOWN);
             await expect(alertAnswer(threadId, { optionId: "r7-allow_once" }, null)).resolves.toEqual({ sent: true });
         });
 

@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import cn from "@neore/ui/utils/cn";
 import { CheckIcon, CopyIcon, DownloadIcon } from "lucide-react";
 import type { ComponentProps } from "react";
@@ -102,13 +103,14 @@ const BackupCodesDialog = ({ backupCodes, classNames, onOpenChange, ...propertie
                         )}
                     </Button>
 
-                    <Button
+                    <DialogAction
                         className={cn("w-full sm:w-auto", classNames?.button, classNames?.primaryButton)}
                         onClick={() => onOpenChange?.(false)}
+                        shortcut="mod-enter"
                         type="button"
                     >
                         {t`Done`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

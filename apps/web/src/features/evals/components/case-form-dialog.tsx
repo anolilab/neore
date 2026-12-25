@@ -2,6 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -67,9 +68,9 @@ const CaseFormBody = ({ editing, knownFileIds, onClose, onSubmit, rag }: Omit<Ca
                     <Button onClick={onClose} type="button" variant="outline">
                         {t`Cancel`}
                     </Button>
-                    <Button aria-busy={isSubmitting} disabled={isSubmitting} type="submit">
+                    <DialogAction aria-busy={isSubmitting} disabled={isSubmitting} type="submit">
                         {editing ? t`Save changes` : t`Add case`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </form>
         </DialogContent>

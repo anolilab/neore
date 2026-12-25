@@ -18,6 +18,7 @@ import { api } from "@neore/backend/api";
 import type { Doc } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Textarea } from "@neore/ui/components/textarea";
@@ -168,9 +169,9 @@ const ForwardDialog: FC<ForwardDialogProps> = ({ messages, onDone, onOpenChange 
                         <Button onClick={() => onOpenChange(false)} type="button" variant="ghost">
                             {t`Cancel`}
                         </Button>
-                        <Button disabled={messages.length === 0} type="submit">
+                        <DialogAction disabled={messages.length === 0} shortcut="mod-enter" type="submit">
                             {t`Open new chat`}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </form>
             </DialogContent>

@@ -5,6 +5,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Doc } from "@neore/backend/dataModel";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { ScrollArea } from "@neore/ui/components/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
@@ -198,7 +199,7 @@ const PromptHistoryDialog = ({ onClose, open, prompt }: PromptHistoryDialogProps
                         <Tooltip>
                             <TooltipTrigger
                                 render={
-                                    <Button disabled={isRestoring} onClick={handleRestore}>
+                                    <DialogAction disabled={isRestoring} onClick={handleRestore}>
                                         {isRestoring ? (
                                             <>
                                                 <Loader2 className="mr-2 size-4 animate-spin" />
@@ -210,7 +211,7 @@ const PromptHistoryDialog = ({ onClose, open, prompt }: PromptHistoryDialogProps
                                                 {t`Restore Version ${selectedVersion.version}`}
                                             </>
                                         )}
-                                    </Button>
+                                    </DialogAction>
                                 }
                             />
                             <TooltipContent>{t`This will create a new version with this content`}</TooltipContent>

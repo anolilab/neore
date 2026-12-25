@@ -2689,6 +2689,8 @@ describe("the coding-agent composer", () => {
     });
 });
 
+const PLAN_STEP = /Read the session code/u;
+
 describe("a permission request from the agent", () => {
     const withRequest = () => {
         return {
@@ -2707,6 +2709,26 @@ describe("a permission request from the agent", () => {
         expect(screen.getByRole("button", { name: "Allow once" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
         expect(screen.queryByText(ALWAYS)).toBeNull();
+    });
+
+    it("shows the plan the agent proposes, and quotes it as a chip in the message", async () => {
+        mount({
+            ...withRequest(),
+            "acp.remote.getHostPendingPermissions": [
+                { options: OPTIONS, plan: "# Fix the login\n\n1. Read the session code", requestId: "r1", tool: "Ready to code?" },
+            ],
+        });
+
+        const plan = await screen.findByRole("region", { name: "Proposed plan" });
+
+        expect(plan.textContent).toContain("Read the session code");
+
+        await userEvent.click(screen.getByRole("button", { name: "Quote plan" }));
+
+        expect(within(await screen.findByRole("list", { name: "Quotes in your message" })).getByText(PLAN_STEP, { selector: ".sr-only" })).toBeTruthy();
+        expect(await screen.findByText("Quoted in composer")).toBeTruthy();
+        // Quoting is not an answer: the request still waits.
+        expect(harness.calls.some(([name]) => name === "acp.remote.answerHostPermission")).toBe(false);
     });
 
     it("says a request was cut and offers only a decline", async () => {

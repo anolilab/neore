@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { toast } from "sonner";
@@ -110,9 +111,14 @@ const RuleFileProposalReviewDialog = ({ onApplied, onClose, proposalId }: { onAp
                             <Button disabled={isPending} onClick={async () => await decide("reject")} type="button" variant="outline">
                                 {t`Reject`}
                             </Button>
-                            <Button disabled={isPending || proposal.stale} onClick={async () => await decide("accept")} type="button">
+                            <DialogAction
+                                disabled={isPending || proposal.stale}
+                                onClick={async () => await decide("accept")}
+                                shortcut="mod-enter"
+                                type="button"
+                            >
                                 {t`Accept`}
-                            </Button>
+                            </DialogAction>
                         </>
                     )}
                 </DialogFooter>

@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { useAppForm } from "@neore/ui/components/form";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
@@ -591,9 +592,9 @@ const SkillFormDialogBody = ({ canShareWithOrganization, editingSkill, isOwner =
                             }}
                         >
                             {({ canSubmit, isSubmitting }) => (
-                                <Button aria-busy={isSubmitting} disabled={isSubmitting || !canSubmit} type="submit">
+                                <DialogAction aria-busy={isSubmitting} disabled={isSubmitting || !canSubmit} shortcut="mod-enter" type="submit">
                                     {isSubmitting ? t`Saving…` : submitLabel}
-                                </Button>
+                                </DialogAction>
                             )}
                         </form.Subscribe>
                     </DialogFooter>

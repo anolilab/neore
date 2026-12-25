@@ -12,6 +12,7 @@ import {
     localDayKey,
     periodStart,
     stepDay,
+    thinkingSince,
     weekdayOf,
 } from "./usage-activity";
 
@@ -142,5 +143,19 @@ describe("dayKeyInZone", () => {
         const lateUtc = new Date(Date.UTC(2026, 8, 20, 22));
 
         expect(dayKeyInZone(lateUtc, "Mars/Base")).toBe("2026-09-20");
+    });
+});
+
+describe("thinkingSince", () => {
+    const dayOf = (date: string, reasoningTokens?: number) => {
+        return { costMicrodollars: 0, date, replies: 1, tokens: 10, ...(reasoningTokens !== undefined && { reasoningTokens }) };
+    };
+
+    it("sums the period's days, and stays unset where none reported thinking", () => {
+        const days = [dayOf("2026-11-01", 100), dayOf("2026-11-02", 5), dayOf("2026-11-03"), dayOf("2026-11-04", 0)];
+
+        expect(thinkingSince(days, "2026-11-02")).toBe(5);
+        expect(thinkingSince(days, "2026-11-03")).toBe(0);
+        expect(thinkingSince([dayOf("2026-11-03")], "2026-11-01")).toBeUndefined();
     });
 });

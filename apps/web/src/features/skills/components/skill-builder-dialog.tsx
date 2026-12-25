@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
@@ -325,32 +326,39 @@ const SkillBuilderBody = ({ onClose, onSaved, onUseMarketplaceSkill }: Omit<Skil
                     {t`Cancel`}
                 </Button>
                 {step.kind === "goal" && (
-                    <Button aria-busy={busy === "thinking"} disabled={!!busy || trimmedGoal.length < MIN_GOAL_LENGTH} onClick={handleContinue} type="button">
+                    <DialogAction
+                        aria-busy={busy === "thinking"}
+                        disabled={!!busy || trimmedGoal.length < MIN_GOAL_LENGTH}
+                        onClick={handleContinue}
+                        shortcut="mod-enter"
+                        type="button"
+                    >
                         {busy === "thinking" && <Loader2 aria-hidden="true" className="mr-2 size-4 animate-spin" />}
                         {t`Continue`}
-                    </Button>
+                    </DialogAction>
                 )}
                 {step.kind === "questions" && (
                     <>
                         <Button disabled={!!busy} onClick={handleSkipQuestions} type="button" variant="ghost">
                             {t`Skip questions`}
                         </Button>
-                        <Button
+                        <DialogAction
                             aria-busy={busy === "thinking"}
                             disabled={!!busy || answers.every((answer) => !answer.trim())}
                             onClick={handleBuildDraft}
+                            shortcut="mod-enter"
                             type="button"
                         >
                             {busy === "thinking" && <Loader2 aria-hidden="true" className="mr-2 size-4 animate-spin" />}
                             {t`Build draft`}
-                        </Button>
+                        </DialogAction>
                     </>
                 )}
                 {step.kind === "review" && (
-                    <Button aria-busy={busy === "saving"} disabled={!!busy} onClick={save} type="button">
+                    <DialogAction aria-busy={busy === "saving"} disabled={!!busy} onClick={save} shortcut="mod-enter" type="button">
                         {busy === "saving" && <Loader2 aria-hidden="true" className="mr-2 size-4 animate-spin" />}
                         {t`Save skill`}
-                    </Button>
+                    </DialogAction>
                 )}
             </DialogFooter>
         </DialogContent>
