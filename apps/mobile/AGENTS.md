@@ -49,26 +49,26 @@
   (`changeRecentSearches`, `cache_meta`), so they are the account's alone and go first on sign-out; the rules are shared with the
   web (`recent-searches.ts` in client-runtime). A search is kept when it is submitted, run again, or a chat is opened from it.
 - **Sending a message** (`src/chat/start-send.ts`, `chat-api.ts`, `unsent-send.ts`):
-  - One `clientMessageId` per composed message, sent on `/v1/chat` and reused on every retry: the server saves it once.
-  - 409 `CHAT_START_IN_PROGRESS`: the first try is still saving. Wait and resend (past the server's 2-minute lease); not a failure.
-  - A try with no answer (timeout, dropped connection, 5xx) is resent a bounded number of times under the same id.
-  - 200 with `duplicate: true`: the first send's ids. Open that chat like any start.
-  - 422 `CLIENT_MESSAGE_ID_REUSED`: show it, never retry, drop the id.
-  - A send that still fails keeps its prompt as a returned prompt (`returned-prompts.ts`): an item above the message box,
-    per chat, never merged into the composer. Resend reuses the item's id (`clientMessageIdFor`), and sending its exact
-    text from the box is a resend too, but only when exactly one item holds that text (with two, each item's own Resend
-    says which). An item leaves only when the start answers or the person discards it; it outlives the screen (in memory:
-    a relaunch clears it). The reason is on the item only, not repeated in the red notice. The list is height-bounded and
-    scrolls, so the message box stays in view. An item being resent is marked in the shared store (`setResending`), so its
-    Discard and Resend are off in every screen until it settles. An unsaved chat has its own key until the server gives it a thread id (two new chats never share items); its items then follow it there (`move`).
-    A send stopped before any try went out says so, not "may have been sent". A chat the server refuses forgets its
-    items (`forget`), and a send settling after the refusal gives none back. An item shows three lines of its text and opens all of it in a read-only, scrolling view (`View full message`).
-  - A send stopped before its first try sends nothing; sign-out ends the mint epoch before its first await (`runSignOut`).
-  - Sign-out stops every send still retrying (`sendSessions`), clears the returned prompts, and sends stay closed until
-    the next sign-in (a send begun mid-teardown is stopped at once). A stopped send moves no route, leaves its retry
-    delay at once (`abortableSleep`), and changes nothing on the screen if its start answers anyway (`afterStart`).
-  - A start with `streaming: false` (no `streamToken`) follows no stream: the chat's saved reply is read instead.
-  - Match codes lower-cased: the gateway passes `/chat/start`'s SCREAMING_CASE, the public API uses snake_case. Nothing is polled for or resent by the app on its own: a returned prompt waits for its person, and its resend is idempotent.
+    - One `clientMessageId` per composed message, sent on `/v1/chat` and reused on every retry: the server saves it once.
+    - 409 `CHAT_START_IN_PROGRESS`: the first try is still saving. Wait and resend (past the server's 2-minute lease); not a failure.
+    - A try with no answer (timeout, dropped connection, 5xx) is resent a bounded number of times under the same id.
+    - 200 with `duplicate: true`: the first send's ids. Open that chat like any start.
+    - 422 `CLIENT_MESSAGE_ID_REUSED`: show it, never retry, drop the id.
+    - A send that still fails keeps its prompt as a returned prompt (`returned-prompts.ts`): an item above the message box,
+      per chat, never merged into the composer. Resend reuses the item's id (`clientMessageIdFor`), and sending its exact
+      text from the box is a resend too, but only when exactly one item holds that text (with two, each item's own Resend
+      says which). An item leaves only when the start answers or the person discards it; it outlives the screen (in memory:
+      a relaunch clears it). The reason is on the item only, not repeated in the red notice. The list is height-bounded and
+      scrolls, so the message box stays in view. An item being resent is marked in the shared store (`setResending`), so its
+      Discard and Resend are off in every screen until it settles. An unsaved chat has its own key until the server gives it a thread id (two new chats never share items); its items then follow it there (`move`).
+      A send stopped before any try went out says so, not "may have been sent". A chat the server refuses forgets its
+      items (`forget`), and a send settling after the refusal gives none back. An item shows three lines of its text and opens all of it in a read-only, scrolling view (`View full message`).
+    - A send stopped before its first try sends nothing; sign-out ends the mint epoch before its first await (`runSignOut`).
+    - Sign-out stops every send still retrying (`sendSessions`), clears the returned prompts, and sends stay closed until
+      the next sign-in (a send begun mid-teardown is stopped at once). A stopped send moves no route, leaves its retry
+      delay at once (`abortableSleep`), and changes nothing on the screen if its start answers anyway (`afterStart`).
+    - A start with `streaming: false` (no `streamToken`) follows no stream: the chat's saved reply is read instead.
+    - Match codes lower-cased: the gateway passes `/chat/start`'s SCREAMING_CASE, the public API uses snake_case. Nothing is polled for or resent by the app on its own: a returned prompt waits for its person, and its resend is idempotent.
 - **Receiving a share** (`src/share-in/`, `app/+native-intent.ts`) — expo-sharing's config plugin adds the iOS share extension and the
   Android intent filters; a share opens a NEW chat with its text and files at the message box, never an existing chat's, and nothing is sent.
   `useShareIn` reads the native payload and clears it at once, so it is taken once (iOS keeps it across launches until cleared). It waits in
@@ -89,6 +89,11 @@
   ready first (`photo-plan.ts`, `prepare-photo.ts`): the server takes no HEIC, so one becomes a JPEG, and a heavy JPEG or PNG is made smaller.
 - **Stop** (`src/chat/use-stop-reply.ts`) — shown while `getActiveStreamForThread` answers a stream; cloud: `stopRun`, computer turn (`hostState`): `cancelHostTurn`, both with the `streamId` on screen; a group chat (`stopRun` refuses it): `stopGroupTurn`. It takes Send's place (Send stays only while it can send typed text). A stopped stream ends `done`. Media runs are no stream: not stopped here.
 - **A coding agent's form questions** (`src/chat/host-questions/`) — while the chat's reply is a computer's turn (`useStopReply().isHost`), `getHostQuestions` is followed and each waiting question is a card above the message box. Drafts, errors and send marks live in `useHostQuestions` at the screen, keyed by request id (never in a card), so they outlive the live query and the app going to the background; a card's state goes when its question leaves the list. The rules are the backend's (`@neore/backend/acp/question-draft` over `question-answers`, shared with the web card). The one call is `answerHostQuestion` with `onlineOnly: true`, behind the `approve` write control; a refusal (`secret`, `too_long`, `not_waiting`, `offline`, `outdated`, `busy`) or a thrown error is words under the form and keeps what was typed; a taken answer whose question still waits after 75 s opens again. The phone passes no unlock proof (it has no unlock flow), so a locked chat shows none, and a refusal of the chat clears the cards. The alert for a question is an `ask_user` push: it opens the chat and has no Approve or Deny (it carries no approval or host request id). The saved reply's `hostQuestions` ride on the screen's rows (`toRow`) and are shown read-only; the offline copy does not hold them. No date picker is installed, so a date or date and time is a typed field that says its form (`YYYY-MM-DD`, `YYYY-MM-DD HH:mm`). Words: `host-questions/text.ts`.
+- **Files in a chat** (`src/chat/files/`) — a message's file parts are shown below its text: a picture is drawn only from our own storage's origin, any other
+  file is a card, and one the server holds back (`nsfwStatus`) is neither drawn nor opened. All of it lies under `<cache>/chat-files` and goes at sign-out
+  (`emptyDevice`): a picture is drawn from a file there (`pictures.ts`), never by its address, since the image loader's own cache cannot be emptied. They also go with a
+  chat the server refuses: whatever forgets a chat's saved copy goes through `withChatFiles`. A press hands the file to the system's sheet, one at a time, and
+  none after the chat was left. The signed address lives on the live row only: a saved row keeps the label `[Attachment]`. An agent chose the name: `safeFileName` it.
 - **A chat that runs on a computer** (`src/chat/host-run/`) — `getHostSession` answers a session for it and `null` for a cloud chat; a send asks the server when
   that answer is not in yet, so a message never goes to the wrong runner. It is `postHostMessage` (client-runtime, shared with the web) with the
   `clientMessageId` as request id, in the same send path as a cloud start (retries, returned prompts, sign-out). No relay is followed: `HostTurnView` reads

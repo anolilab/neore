@@ -170,6 +170,7 @@ vi.mock(import("react-native"), () => ({
         },
         currentState: "active",
     },
+    Image: () => null,
     Keyboard: {
         addListener: () => {
             return { remove: () => {} };
@@ -277,6 +278,9 @@ vi.mock(import("@/auth/grant"), () => ({ fetchAccessToken: async () => "jwt" } a
 
 // eslint-disable-next-line no-restricted-syntax -- secure storage is a native module
 vi.mock(import("@/auth/secure-store"), () => ({ secureGrantStore: {} } as never));
+
+// eslint-disable-next-line no-restricted-syntax -- files are fetched and handed over by native modules
+vi.mock(import("@/chat/files/file-tools"), () => ({ chatPictures: {}, forgetChatFiles: () => {} } as never));
 
 // eslint-disable-next-line no-restricted-syntax -- secure storage is a native module
 vi.mock(import("@/chat/last-thread-store"), () => ({ forgetLastThread: async () => {}, rememberLastThread: async () => {} } as never));
