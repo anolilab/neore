@@ -3410,6 +3410,11 @@ export const searchThreads = liteAuthQuery
                 })) as PaginationResult<ThreadDoc>;
             }
 
+            // Only quotation marks so far: they ask for nothing yet, and an empty needle would be in every title.
+            if (withoutQuotes(searchQuery) === "") {
+                return { continueCursor: null, isDone: true, page: [] };
+            }
+
             // A query that names a pull request or an issue (`4127`, `owner/repo#12`, `ENG-12`, its link) lists the threads linked to it
             // first, on the first page; no later page lists them again.
             const linked = includeLinkedPullRequests ? await threadsLinkedToReference(context, userId, searchQuery, organizationId) : [];
@@ -3427,11 +3432,6 @@ export const searchThreads = liteAuthQuery
                     : []),
                 ...page.filter((thread) => !linkedIds.has(thread._id)),
             ];
-
-            // Only quotation marks so far: they ask for nothing yet, and an empty needle would be in every title.
-            if (withoutQuotes(searchQuery) === "") {
-                return { continueCursor: null, isDone: true, page: [] };
-            }
 
             // Short queries (<3 chars) can't use search indexes — fall back to list+filter. Two Chinese, Japanese or Korean
             // characters are one whole index term, not a fragment, so they search the index: the fallback reads only the newest 50.
