@@ -254,10 +254,23 @@ fn ends_the_page_number(tail: &str) -> bool {
     rest.trim_matches(['-', '–', '—', ')', ']', ' ']).is_empty()
 }
 
+/// Whether a digit-normalised bare number is a `(N)` or `[N]` marker: far more often a clause or a
+/// footnote marker than a page number.
+fn is_marker(normalized: &str) -> bool {
+    matches!(
+        normalized.trim_start_matches('\\').trim(),
+        "(#)" | "[#]" | "( # )" | "[ # ]"
+    )
+}
+
+/// What makes two lines the same furniture: their digit-normalised text, and for a bare number the
+/// constant it differs from the page's place in the document by (unnumbered cover pages shift it).
+type Key = (Band, String, Option<i64>);
+
 /// A candidate line: short, does not end like a sentence, is not a table row or a heading, and has
-/// a page token (a bare number only as the page's own `position`). Its digit-normalised form is
-/// returned.
-fn candidate(line: &str, position: u32) -> Option<String> {
+/// a page token. A bare number counts as one in either band, and is keyed by how far it is from the
+/// page's own `position`; a `(N)` or `[N]` only as a whole line in the last-lines band.
+fn candidate(line: &str, position: u32, band: Band) -> Option<(String, Option<i64>)> {
     let trimmed = line.trim();
 
     if trimmed.is_empty()
@@ -270,13 +283,18 @@ fn candidate(line: &str, position: u32) -> Option<String> {
 
     let normalized = normalize(trimmed);
 
-    let counts_pages = if is_bare_number(&normalized) {
-        first_number(trimmed) == Some(u64::from(position))
-    } else {
-        has_page_token(&normalized)
-    };
+    if is_bare_number(&normalized) {
+        if band == Band::Top && is_marker(&normalized) {
+            return None;
+        }
 
-    counts_pages.then_some(normalized)
+        // Unnumbered front pages push the printed number below the page's place, never above it.
+        let shift = i64::try_from(first_number(trimmed)?).ok()? - i64::from(position);
+
+        return (shift <= 0).then_some((normalized, Some(shift)));
+    }
+
+    has_page_token(&normalized).then_some((normalized, None))
 }
 
 /// How many pages a line must be on, of `pages` pages that hold text: at least 3 and half of
@@ -331,6 +349,11 @@ impl<'a> Bands<'a> {
     }
 }
 
+/// 0 for a page at an even place in the document, 1 for an odd one.
+fn parity(offset: u32, page: usize) -> usize {
+    (offset as usize + page + 1) % 2
+}
+
 /// The line indexes to cut from each page (an empty set for a page that keeps all): the lines in
 /// its first or last two non-empty lines that have a page token and, digits aside, are in the same
 /// band on enough pages. `None` when nothing is cut. `whole`: the pages are the whole document;
@@ -345,22 +368,36 @@ pub fn plan_furniture<'a>(
     let bands: Vec<Bands<'a>> = pages.map(Bands::of).collect();
 
     // `(band, normalized line)` -> the pages it is on.
-    let mut seen: HashMap<(Band, String), Vec<Seen<'a>>> = HashMap::new();
+    let mut seen: HashMap<Key, Vec<Seen<'a>>> = HashMap::new();
+    // The pages that hold text, by the parity of their place in the document: the two halves of an
+    // alternating layout (`Page 3 | Title` on even pages, `Title | Page 3` on odd ones).
+    let mut holding_by_parity = [0_usize; 2];
 
     for (page, bands) in bands.iter().enumerate() {
-        let mut once: HashSet<(Band, String)> = HashSet::new();
+        let mut once: HashSet<Key> = HashSet::new();
+
+        if bands.lines > 0 {
+            holding_by_parity[parity(offset, page)] += 1;
+        }
+
+        let first = bands.top.first().map(|&(index, _)| index);
 
         for (band, picked) in [(Band::Top, &bands.top), (Band::Bottom, &bands.bottom)] {
             for &(index, line) in picked {
                 let position = offset.saturating_add(u32::try_from(page + 1).unwrap_or(u32::MAX));
-                let Some(normalized) = candidate(line, position) else {
+                // A page's first line is in the last-lines band too when the page is short.
+                let band_of_line = if Some(index) == first {
+                    Band::Top
+                } else {
+                    band
+                };
+                let Some((normalized, shift)) = candidate(line, position, band_of_line) else {
                     continue;
                 };
+                let key = (band, normalized, shift);
 
-                if once.insert((band, normalized.clone())) {
-                    seen.entry((band, normalized))
-                        .or_default()
-                        .push((page, index, line));
+                if once.insert(key.clone()) {
+                    seen.entry(key).or_default().push((page, index, line));
                 }
             }
         }
@@ -368,9 +405,22 @@ pub fn plan_furniture<'a>(
 
     let mut cut: Vec<HashSet<usize>> = vec![HashSet::new(); bands.len()];
 
-    for found in seen.values().filter(|found| found.len() >= needed) {
+    // A group of pages needs the share a whole document does, but never fewer than 3.
+    let group_needed = holding_by_parity.map(|size| threshold(size, whole).map(|n| n.max(3)));
+
+    for found in seen.values() {
+        let on_all = found.len() >= needed;
+
         for &(page, index, _) in found {
-            cut[page].insert(index);
+            let own = parity(offset, page);
+            let in_group = found
+                .iter()
+                .filter(|&&(other, _, _)| parity(offset, other) == own)
+                .count();
+
+            if on_all || group_needed[own].is_some_and(|needed| in_group >= needed) {
+                cut[page].insert(index);
+            }
         }
     }
 
@@ -486,8 +536,6 @@ mod tests {
         for token in [
             "{n}",
             "- {n} -",
-            "[{n}]",
-            "({n})",
             "{n}/9",
             "p. {n}",
             "S. {n}",
@@ -702,6 +750,127 @@ mod tests {
             Some("  one\n\nNotes:\nmemo\n\n  two")
         );
     }
+    #[test]
+    fn cuts_bare_numbers_after_unnumbered_cover_pages() {
+        // Two cover pages, then page 1 is the third: the printed number is the place minus 2.
+        let pages: Vec<String> = (1..=7)
+            .map(|place| {
+                if place <= 2 {
+                    format!("Cover {place} of the report")
+                } else {
+                    format!("Body {place} words\n\n{}", place - 2)
+                }
+            })
+            .collect();
+        let kept = cut(&pages, true);
+
+        assert_eq!(kept[2], "Body 3 words");
+        assert_eq!(kept[6], "Body 7 words");
+        assert_eq!(kept[0], "Cover 1 of the report");
+
+        // The same pages in a read that starts later: the offset moves the shift, not the cut.
+        let mut resumed = pages.clone();
+
+        assert!(drop_running_furniture(&mut resumed, 10, false));
+        assert_eq!(resumed, kept);
+
+        // Roman numerals in the front matter, arabic numbers after: nothing worse than before.
+        let mixed: Vec<String> = (1..=6)
+            .map(|place| {
+                let number = if place <= 2 {
+                    ["i", "ii"][place - 1].to_owned()
+                } else {
+                    (place - 2).to_string()
+                };
+
+                format!("Body {place} words\n\n{number}")
+            })
+            .collect();
+
+        assert_eq!(cut(&mixed, true)[3], "Body 4 words");
+        assert_eq!(cut(&mixed, true)[0], "Body 1 words\n\ni");
+
+        // Numbers that do not keep one difference to the place stay.
+        assert_kept(&numbered(6, |n| {
+            format!("Body {n} words\n\n{}", [3, 9, 4, 20, 7, 31][n - 1])
+        }));
+    }
+
+    #[test]
+    fn cuts_alternating_headers_on_every_page() {
+        let pages = numbered(9, |n| {
+            let header = if n % 2 == 0 {
+                format!("Page {n} | The Long River")
+            } else {
+                format!("The Long River | Page {n}")
+            };
+
+            format!("{header}\n\nBody {n} words")
+        });
+        let kept = cut(&pages, true);
+
+        for (page, text) in kept.iter().enumerate() {
+            assert_eq!(*text, format!("Body {} words", page + 1));
+        }
+
+        // Even pages, where the odd half has no header: a group of 4 of the 9 pages' even half.
+        let even_only = numbered(9, |n| {
+            if n % 2 == 0 {
+                format!("Page {n} | The Long River\n\nBody {n} words")
+            } else {
+                format!("Body {n} words")
+            }
+        });
+
+        assert_eq!(cut(&even_only, true)[1], "Body 2 words");
+        assert_eq!(cut(&even_only, true)[0], "Body 1 words");
+    }
+
+    #[test]
+    fn keeps_a_line_on_odd_pages_without_a_page_token() {
+        assert_kept(&numbered(9, |n| {
+            if n % 2 == 1 {
+                format!("Annual Review {n}\n\nBody {n} words")
+            } else {
+                format!("Body {n} words")
+            }
+        }));
+        // A line with a number that is not a page token, on the odd pages only.
+        assert_kept(&numbered(9, |n| {
+            if n % 2 == 1 {
+                format!("Invoice No. 100{n}\n\nBody {n} words")
+            } else {
+                format!("Body {n} words")
+            }
+        }));
+    }
+
+    #[test]
+    fn counts_a_bracketed_number_only_as_a_footer() {
+        // A clause marker that opens page N on every page stays.
+        assert_kept(&numbered(4, |n| {
+            format!("({n})\n\nThe seller shall deliver {n}")
+        }));
+        assert_kept(&numbered(4, |n| {
+            format!("[{n}]\n\nThe seller shall deliver {n}")
+        }));
+
+        // The same marker alone in the last lines is a page number.
+        assert_eq!(
+            cut(&numbered(4, |n| format!("Body {n} words\n\n({n})")), true)[0],
+            "Body 1 words"
+        );
+        assert_eq!(
+            cut(&numbered(4, |n| format!("Body {n} words\n\n[{n}]")), true)[1],
+            "Body 2 words"
+        );
+        // A bare number still counts in the first lines.
+        assert_eq!(
+            cut(&numbered(4, |n| format!("{n}\n\nBody {n} words")), true)[0],
+            "Body 1 words"
+        );
+    }
+
     #[test]
     fn counts_a_markdown_escaped_dash_page_number() {
         assert!(is_bare_number("\\- # -"));
