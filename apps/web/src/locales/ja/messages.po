@@ -1991,6 +1991,10 @@ msgstr "{value, plural, other {#秒後}}"
 msgid "{wait, plural, one {It is added after # second unless you stop it.} other {It is added after # seconds unless you stop it.}}"
 msgstr "{wait, plural, other {止めなければ、#秒後に追加されます。}}"
 
+#: src/features/chat/requests/request-tray.tsx
+msgid "{waiting, plural, one {# request is waiting for you} other {# requests are waiting for you}}"
+msgstr "{waiting, plural, other {# 件のリクエストがあなたを待っています}}"
+
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
 msgstr "{wordCount, plural, other {# 語}}"
@@ -18303,6 +18307,10 @@ msgstr "スライド {slideNumber} へ移動"
 msgid "Go to step {0}"
 msgstr "ステップ {0} へ移動"
 
+#: src/features/chat/requests/request-card.tsx
+msgid "Go to the request"
+msgstr "リクエストへ移動"
+
 #: src/components/command-palette.tsx
 msgid "Go to Vault"
 msgstr "ボールトへ移動"
@@ -32188,6 +32196,10 @@ msgstr "リクエスト中…"
 msgid "Requests"
 msgstr "リクエスト"
 
+#: src/features/chat/requests/request-tray.tsx
+msgid "Requests waiting for you"
+msgstr "あなたの対応を待っているリクエスト"
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "required"
 msgstr "必須"
@@ -44937,6 +44949,10 @@ msgstr "あなたの対応待ち"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Waiting for you"
 msgstr "あなたの対応を待っています"
+
+#: src/features/chat/requests/request-card.tsx
+msgid "Waiting for you above the message box."
+msgstr "メッセージ入力欄の上であなたを待っています。"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Waiting for you in the Computer window. Answer there; this stops waiting if you close it here."

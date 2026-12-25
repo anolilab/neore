@@ -1991,6 +1991,10 @@ msgstr "{value, plural, other {# 秒后}}"
 msgid "{wait, plural, one {It is added after # second unless you stop it.} other {It is added after # seconds unless you stop it.}}"
 msgstr "{wait, plural, other {如果您不阻止，# 秒后将添加。}}"
 
+#: src/features/chat/requests/request-tray.tsx
+msgid "{waiting, plural, one {# request is waiting for you} other {# requests are waiting for you}}"
+msgstr "{waiting, plural, other {有 # 个请求等待你处理}}"
+
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
 msgstr "{wordCount, plural, other {# 个词}}"
@@ -18303,6 +18307,10 @@ msgstr "转到第 {slideNumber} 张幻灯片"
 msgid "Go to step {0}"
 msgstr "前往第 {0} 步"
 
+#: src/features/chat/requests/request-card.tsx
+msgid "Go to the request"
+msgstr "前往请求"
+
 #: src/components/command-palette.tsx
 msgid "Go to Vault"
 msgstr "前往文件库"
@@ -32188,6 +32196,10 @@ msgstr "正在请求…"
 msgid "Requests"
 msgstr "请求"
 
+#: src/features/chat/requests/request-tray.tsx
+msgid "Requests waiting for you"
+msgstr "等待你处理的请求"
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "required"
 msgstr "必需"
@@ -44937,6 +44949,10 @@ msgstr "等待你处理"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Waiting for you"
 msgstr "正在等待你"
+
+#: src/features/chat/requests/request-card.tsx
+msgid "Waiting for you above the message box."
+msgstr "正在消息框上方等待你处理。"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Waiting for you in the Computer window. Answer there; this stops waiting if you close it here."

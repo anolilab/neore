@@ -1991,6 +1991,10 @@ msgstr "{value, plural, one {Après # seconde} other {Après # secondes}}"
 msgid "{wait, plural, one {It is added after # second unless you stop it.} other {It is added after # seconds unless you stop it.}}"
 msgstr "{wait, plural, one {Il sera ajouté après # seconde, sauf si vous l'en empêchez.} other {Il sera ajouté après # secondes, sauf si vous l'en empêchez.}}"
 
+#: src/features/chat/requests/request-tray.tsx
+msgid "{waiting, plural, one {# request is waiting for you} other {# requests are waiting for you}}"
+msgstr "{waiting, plural, one {# demande vous attend} other {# demandes vous attendent}}"
+
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
 msgstr "{wordCount, plural, one {# mot} other {# mots}}"
@@ -18303,6 +18307,10 @@ msgstr "Aller à la diapositive {slideNumber}"
 msgid "Go to step {0}"
 msgstr "Aller à l’étape {0}"
 
+#: src/features/chat/requests/request-card.tsx
+msgid "Go to the request"
+msgstr "Aller à la demande"
+
 #: src/components/command-palette.tsx
 msgid "Go to Vault"
 msgstr "Aller au coffre-fort"
@@ -32188,6 +32196,10 @@ msgstr "Demande en cours…"
 msgid "Requests"
 msgstr "Requêtes"
 
+#: src/features/chat/requests/request-tray.tsx
+msgid "Requests waiting for you"
+msgstr "Demandes en attente de votre réponse"
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "required"
 msgstr "obligatoire"
@@ -44937,6 +44949,10 @@ msgstr "attend votre réponse"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Waiting for you"
 msgstr "En attente de vous"
+
+#: src/features/chat/requests/request-card.tsx
+msgid "Waiting for you above the message box."
+msgstr "Vous attend au-dessus de la zone de message."
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Waiting for you in the Computer window. Answer there; this stops waiting if you close it here."

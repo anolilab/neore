@@ -33,6 +33,7 @@ import { useEffect, useState } from "react";
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
+import { RequestCard } from "@/features/chat/requests/request-card";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
@@ -109,6 +110,11 @@ export const ToolApprovalCard: FC<ToolApprovalCardProps> = ({
             isOwner={isOwner}
             onceOnly={onceOnly}
             onRespond={respond}
+            renderCard={(content, headingId) => (
+                <RequestCard isAnswered={submitted !== null} isOpen={isOwner} labelledBy={headingId}>
+                    {content}
+                </RequestCard>
+            )}
             server={server}
             submitted={submitted}
             tool={tool}

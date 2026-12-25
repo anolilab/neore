@@ -1991,6 +1991,10 @@ msgstr "{value, plural, one {Po # sekundzie} few {Po # sekundach} many {Po # sek
 msgid "{wait, plural, one {It is added after # second unless you stop it.} other {It is added after # seconds unless you stop it.}}"
 msgstr "{wait, plural, one {Zostanie dodana po # sekundzie, chyba że ją zatrzymasz.} few {Zostanie dodana po # sekundach, chyba że ją zatrzymasz.} many {Zostanie dodana po # sekundach, chyba że ją zatrzymasz.} other {Zostanie dodana po # sekundy, chyba że ją zatrzymasz.}}"
 
+#: src/features/chat/requests/request-tray.tsx
+msgid "{waiting, plural, one {# request is waiting for you} other {# requests are waiting for you}}"
+msgstr "{waiting, plural, one {# prośba czeka na Ciebie} few {# prośby czekają na Ciebie} other {# próśb czeka na Ciebie}}"
+
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
 msgstr "{wordCount, plural, one {# słowo} few {# słowa} many {# słów} other {# słowa}}"
@@ -18303,6 +18307,10 @@ msgstr "Przejdź do slajdu {slideNumber}"
 msgid "Go to step {0}"
 msgstr "Przejdź do kroku {0}"
 
+#: src/features/chat/requests/request-card.tsx
+msgid "Go to the request"
+msgstr "Przejdź do prośby"
+
 #: src/components/command-palette.tsx
 msgid "Go to Vault"
 msgstr "Przejdź do sejfu"
@@ -32188,6 +32196,10 @@ msgstr "Wysyłanie prośby…"
 msgid "Requests"
 msgstr "Żądania"
 
+#: src/features/chat/requests/request-tray.tsx
+msgid "Requests waiting for you"
+msgstr "Prośby czekające na Ciebie"
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "required"
 msgstr "wymagane"
@@ -44937,6 +44949,10 @@ msgstr "czeka na ciebie"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Waiting for you"
 msgstr "Oczekiwanie na Ciebie"
+
+#: src/features/chat/requests/request-card.tsx
+msgid "Waiting for you above the message box."
+msgstr "Czeka na Ciebie nad polem wiadomości."
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Waiting for you in the Computer window. Answer there; this stops waiting if you close it here."

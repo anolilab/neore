@@ -1991,6 +1991,10 @@ msgstr "{value, plural, one {Nach # Sekunde} other {Nach # Sekunden}}"
 msgid "{wait, plural, one {It is added after # second unless you stop it.} other {It is added after # seconds unless you stop it.}}"
 msgstr "{wait, plural, one {Sie wird nach # Sekunde hinzugefügt, wenn du es nicht verhinderst.} other {Sie wird nach # Sekunden hinzugefügt, wenn du es nicht verhinderst.}}"
 
+#: src/features/chat/requests/request-tray.tsx
+msgid "{waiting, plural, one {# request is waiting for you} other {# requests are waiting for you}}"
+msgstr "{waiting, plural, one {# Anfrage wartet auf dich} other {# Anfragen warten auf dich}}"
+
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
 msgstr "{wordCount, plural, one {# Wort} other {# Wörter}}"
@@ -18303,6 +18307,10 @@ msgstr "Zu Folie {slideNumber}"
 msgid "Go to step {0}"
 msgstr "Zu Schritt {0}"
 
+#: src/features/chat/requests/request-card.tsx
+msgid "Go to the request"
+msgstr "Zur Anfrage"
+
 #: src/components/command-palette.tsx
 msgid "Go to Vault"
 msgstr "Zum Tresor"
@@ -32188,6 +32196,10 @@ msgstr "Wird angefragt…"
 msgid "Requests"
 msgstr "Anfragen"
 
+#: src/features/chat/requests/request-tray.tsx
+msgid "Requests waiting for you"
+msgstr "Anfragen, die auf dich warten"
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "required"
 msgstr "erforderlich"
@@ -44937,6 +44949,10 @@ msgstr "wartet auf dich"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Waiting for you"
 msgstr "Wartet auf dich"
+
+#: src/features/chat/requests/request-card.tsx
+msgid "Waiting for you above the message box."
+msgstr "Wartet über dem Nachrichtenfeld auf dich."
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Waiting for you in the Computer window. Answer there; this stops waiting if you close it here."
