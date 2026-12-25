@@ -472,6 +472,11 @@ msgstr "{0, plural, other {# 个结果}}，{1}"
 msgid "{0, plural, one {# rule file imported.} other {# rule files imported.}} Review, then save."
 msgstr "{0, plural, other {已导入 # 个规则文件。}} 请检查后保存。"
 
+#. placeholder {0}: held.length
+#: src/features/develop/components/held-runs.tsx
+msgid "{0, plural, one {# run is waiting for approval} other {# runs are waiting for approval}}"
+msgstr "{0, plural, other {# 个运行正在等待批准}}"
+
 #. placeholder {0}: executions.length
 #: src/features/workflow/components/canvas/execution-history-panel.tsx
 msgid "{0, plural, one {# run} other {# runs}}"
@@ -1676,6 +1681,10 @@ msgstr "{name} 已恢复"
 msgid "{name} wants to run \"{tool}\""
 msgstr "{name} 想要运行“{tool}”"
 
+#: src/features/develop/components/held-runs.tsx
+msgid "{name} was allowed to run."
+msgstr "已允许 {name} 运行。"
+
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "{name}, {pages, plural, one {# page} other {# pages}}"
 msgstr "{name}，{pages, plural, other {# 页}}"
@@ -2771,6 +2780,10 @@ msgstr "规则文件的名称不能以“id:”开头。请重命名“{name}”
 msgid "A run never writes into a chat that is locked or shared by link. It starts a new chat instead, and the task says why."
 msgstr "运行绝不会写入已锁定或已通过链接分享的聊天，而会改为开启一个新聊天，任务中会说明原因。"
 
+#: src/features/develop/components/held-runs.tsx
+msgid "A run uses the code of this change at commit {commit}. Read the changed files, workflow files above all, before you let it start."
+msgstr "运行会使用此更改在提交 {commit} 处的代码。在允许其开始之前，请先阅读更改的文件，尤其是工作流文件。"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A run's thread is filed in this project. Moving the task to another project starts a new thread."
 msgstr "运行的对话会归入此项目。将任务移到其他项目会新建对话。"
@@ -3227,6 +3240,7 @@ msgstr "添加 {WORKERS_AI_PROVIDER}"
 msgid "Add a backup model"
 msgstr "添加备用模型"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Add a comment"
 msgstr "添加评论"
@@ -8791,6 +8805,7 @@ msgstr "命令"
 msgid "Commands from {agentLabel}"
 msgstr "来自 {agentLabel} 的命令"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-panel.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 #: src/features/pages/components/page-view.tsx
@@ -9907,6 +9922,10 @@ msgstr "ControlNet"
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 msgid "ControlNet Model"
 msgstr "ControlNet 模型"
+
+#: src/features/develop/components/conversation.tsx
+msgid "Conversation"
+msgstr "对话"
 
 #: src/features/prompts/lib/prompt-variables.ts
 msgid "Conversation data"
@@ -13709,6 +13728,7 @@ msgstr "边缘检测"
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/chat/thread/message-item.tsx
+#: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/pages/components/page-version-panel.tsx
 #: src/features/projects/components/project-team-notes.tsx
@@ -13917,6 +13937,15 @@ msgstr "编辑触发器"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "edit video"
 msgstr "编辑视频"
+
+#: src/features/develop/components/comment-item.tsx
+msgid "Edit your comment"
+msgstr "编辑你的评论"
+
+#. placeholder {0}: new Date(comment.createdAt).toLocaleString()
+#: src/features/develop/components/comment-item.tsx
+msgid "Edit your comment of {0}"
+msgstr "编辑你在 {0} 发表的评论"
 
 #: src/features/chat/thread/edit-composer.tsx
 msgid "Edit your message..."
@@ -21606,6 +21635,11 @@ msgstr "镜头类型"
 msgid "Less"
 msgstr "少"
 
+#. placeholder {0}: target?.name ?? ""
+#: src/features/develop/components/held-runs.tsx
+msgid "Let {0} run?"
+msgstr "允许 {0} 运行吗？"
+
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Let a model decide too"
 msgstr ""
@@ -21622,6 +21656,15 @@ msgstr "让 Claude Code 修改我在 GitHub 上的仓库。仓库：… 要做�
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Let Codex find out why the login test fails once in a while."
 msgstr "让 Codex 查明登录测试为什么偶尔会失败。"
+
+#: src/features/develop/components/held-runs.tsx
+msgid "Let it run"
+msgstr "允许运行"
+
+#. placeholder {0}: run.name
+#: src/features/develop/components/held-runs.tsx
+msgid "Let it run: {0}"
+msgstr "允许运行：{0}"
 
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Let replies use tools"
@@ -21962,6 +22005,7 @@ msgid "Load earlier messages"
 msgstr "加载更早的消息"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/inbox-list.tsx
 #: src/features/develop/components/issue-list.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
@@ -22014,6 +22058,7 @@ msgid "Loaded {0} of {1, plural, one {# file} other {# files}}…"
 msgstr "已加载 {0}/{1, plural, other {# 个文件}}…"
 
 #: ../../packages/ui/src/components/spinner.tsx
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/develop-page.tsx
 #: src/features/develop/components/inbox-list.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -25481,6 +25526,7 @@ msgstr "还没有编程智能体运行记录。"
 msgid "No columns found."
 msgstr "未找到列。"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No comments yet."
 msgstr "还没有评论。"
@@ -29442,6 +29488,10 @@ msgstr "姿态检测"
 msgid "Position"
 msgstr "位置"
 
+#: src/features/develop/components/conversation.tsx
+msgid "Post comment"
+msgstr "发表评论"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Postcard"
 msgstr "明信片"
@@ -31893,6 +31943,7 @@ msgid "Renames, lockfiles, snapshots and generated files. Read last, and only as
 msgstr "重命名、锁文件、快照和生成的文件。最后阅读，且只需读到你需要的程度。"
 
 #: src/features/chat/split/split-layout-store.ts
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reopen"
@@ -32022,6 +32073,7 @@ msgstr "所选期间内每个项目的回复、令牌和花费"
 msgid "Replies, tokens and spend per skill or agent for the selected period"
 msgstr "所选期间内每个技能或智能体的回复、token 和支出"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reply"
@@ -32267,6 +32319,7 @@ msgstr "调整窗格大小"
 msgid "Resolution"
 msgstr "分辨率"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Resolve"
@@ -32280,6 +32333,7 @@ msgstr "解决冲突"
 msgid "Resolve the merge conflicts between pull request {address} and its base branch. Bring the base branch into the pull request's branch, resolve each conflict so both sides' changes keep working, and push. Run the tests locally after resolving and show that they pass; then confirm the pull request no longer reports a conflict and its checks are green."
 msgstr "解决拉取请求 {address} 与其基础分支之间的合并冲突。将基础分支合入拉取请求的分支，解决每个冲突，使双方的更改都能继续正常工作，然后推送。解决后在本地运行测试并证明它们已通过；然后确认拉取请求不再报告冲突，且其检查项均为绿色。"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 msgid "Resolved"
 msgstr "已解决"
@@ -33196,6 +33250,7 @@ msgstr "沙特阿拉伯"
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
@@ -34393,6 +34448,7 @@ msgstr "立即发送"
 msgid "Send queued message {0} now"
 msgstr "立即发送排队消息 {0}"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 msgid "Send reply now"
 msgstr "立即发送回复"
@@ -39152,6 +39208,10 @@ msgstr "暂时无法检查验证码，请稍后重试。"
 msgid "The code must contain the letters and digits shown in your terminal."
 msgstr "验证码必须包含终端中显示的字母和数字。"
 
+#: src/features/develop/components/held-runs.tsx
+msgid "The code of commit {targetCommit} runs on the repository's runners."
+msgstr "提交 {targetCommit} 的代码会在仓库的运行器上运行。"
+
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "The coding agent could not start."
 msgstr "编程智能体无法启动。"
@@ -41004,6 +41064,11 @@ msgstr "此集合由你组织中的成员共享给你。你可以将其附加到
 msgid "This command name is reserved"
 msgstr "此命令名称已被保留"
 
+#: src/features/develop/components/comment-item.tsx
+msgid "This comment changed on {hostLabel} since you opened it. Copy your text, cancel, and edit the new version."
+msgstr "自你打开此评论后，它在 {hostLabel} 上已被更改。请复制你的文字，取消，然后编辑新版本。"
+
+#: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/issue-view.tsx
 msgid "This comment is cut short."
 msgstr "此评论已被截断。"
@@ -46527,6 +46592,14 @@ msgstr "你的 Claude 或 ChatGPT 订阅"
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Your clicks, typing and scrolling in the view go to the browser. The agent waits until you hand it back."
 msgstr "你在画面中的点击、输入和滚动都会发送到浏览器。在你交还之前，智能体会等待。"
+
+#: src/features/develop/components/conversation.tsx
+msgid "Your comment was posted."
+msgstr "你的评论已发表。"
+
+#: src/features/develop/components/conversation.tsx
+msgid "Your comment was posted. It is at the end: load more to see it."
+msgstr "你的评论已发表。它位于末尾：加载更多即可查看。"
 
 #: src/features/develop/components/review-diff.tsx
 msgid "Your comments from an earlier revision ({earlierCommit}); their line numbers refer to that revision, not to this diff"

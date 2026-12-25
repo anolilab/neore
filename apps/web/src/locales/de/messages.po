@@ -472,6 +472,11 @@ msgstr "{0, plural, one {# Ergebnis} other {# Ergebnisse}}, {1}"
 msgid "{0, plural, one {# rule file imported.} other {# rule files imported.}} Review, then save."
 msgstr "{0, plural, one {# Regeldatei importiert.} other {# Regeldateien importiert.}} Prüfen, dann speichern."
 
+#. placeholder {0}: held.length
+#: src/features/develop/components/held-runs.tsx
+msgid "{0, plural, one {# run is waiting for approval} other {# runs are waiting for approval}}"
+msgstr "{0, plural, one {# Lauf wartet auf Freigabe} other {# Läufe warten auf Freigabe}}"
+
 #. placeholder {0}: executions.length
 #: src/features/workflow/components/canvas/execution-history-panel.tsx
 msgid "{0, plural, one {# run} other {# runs}}"
@@ -1676,6 +1681,10 @@ msgstr "{name} fortgesetzt"
 msgid "{name} wants to run \"{tool}\""
 msgstr "{name} möchte \"{tool}\" ausführen"
 
+#: src/features/develop/components/held-runs.tsx
+msgid "{name} was allowed to run."
+msgstr "{name} darf jetzt laufen."
+
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "{name}, {pages, plural, one {# page} other {# pages}}"
 msgstr "{name}, {pages, plural, one {# Seite} other {# Seiten}}"
@@ -2771,6 +2780,10 @@ msgstr "Der Name einer Regeldatei darf nicht mit \"id:\" beginnen. Benenne \"{na
 msgid "A run never writes into a chat that is locked or shared by link. It starts a new chat instead, and the task says why."
 msgstr "Ein Lauf schreibt nie in einen Chat, der gesperrt oder per Link geteilt ist. Stattdessen startet er einen neuen Chat, und die Aufgabe nennt den Grund."
 
+#: src/features/develop/components/held-runs.tsx
+msgid "A run uses the code of this change at commit {commit}. Read the changed files, workflow files above all, before you let it start."
+msgstr "Ein Lauf führt den Code dieser Änderung auf Commit {commit} aus. Lies die geänderten Dateien, vor allem Workflow-Dateien, bevor du ihn starten lässt."
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A run's thread is filed in this project. Moving the task to another project starts a new thread."
 msgstr "Der Thread eines Laufs wird in diesem Projekt abgelegt. Wird die Aufgabe in ein anderes Projekt verschoben, beginnt ein neuer Thread."
@@ -3227,6 +3240,7 @@ msgstr "{WORKERS_AI_PROVIDER} hinzufügen"
 msgid "Add a backup model"
 msgstr "Backup-Modell hinzufügen"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Add a comment"
 msgstr "Kommentar hinzufügen"
@@ -8791,6 +8805,7 @@ msgstr "Befehle"
 msgid "Commands from {agentLabel}"
 msgstr "Befehle von {agentLabel}"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-panel.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 #: src/features/pages/components/page-view.tsx
@@ -9907,6 +9922,10 @@ msgstr "ControlNet"
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 msgid "ControlNet Model"
 msgstr "ControlNet-Modell"
+
+#: src/features/develop/components/conversation.tsx
+msgid "Conversation"
+msgstr "Unterhaltung"
 
 #: src/features/prompts/lib/prompt-variables.ts
 msgid "Conversation data"
@@ -13709,6 +13728,7 @@ msgstr "Kantenerkennung"
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/chat/thread/message-item.tsx
+#: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/pages/components/page-version-panel.tsx
 #: src/features/projects/components/project-team-notes.tsx
@@ -13917,6 +13937,15 @@ msgstr "Trigger bearbeiten"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "edit video"
 msgstr "Video bearbeiten"
+
+#: src/features/develop/components/comment-item.tsx
+msgid "Edit your comment"
+msgstr "Deinen Kommentar bearbeiten"
+
+#. placeholder {0}: new Date(comment.createdAt).toLocaleString()
+#: src/features/develop/components/comment-item.tsx
+msgid "Edit your comment of {0}"
+msgstr "Deinen Kommentar vom {0} bearbeiten"
 
 #: src/features/chat/thread/edit-composer.tsx
 msgid "Edit your message..."
@@ -21606,6 +21635,11 @@ msgstr "Objektivtyp"
 msgid "Less"
 msgstr "Weniger"
 
+#. placeholder {0}: target?.name ?? ""
+#: src/features/develop/components/held-runs.tsx
+msgid "Let {0} run?"
+msgstr "{0} ausführen lassen?"
+
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Let a model decide too"
 msgstr ""
@@ -21622,6 +21656,15 @@ msgstr "Lass Claude Code mein Repository auf GitHub ändern. Repository: … Was
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Let Codex find out why the login test fails once in a while."
 msgstr "Lass Codex herausfinden, warum der Login-Test ab und zu fehlschlägt."
+
+#: src/features/develop/components/held-runs.tsx
+msgid "Let it run"
+msgstr "Ausführen lassen"
+
+#. placeholder {0}: run.name
+#: src/features/develop/components/held-runs.tsx
+msgid "Let it run: {0}"
+msgstr "Ausführen lassen: {0}"
 
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Let replies use tools"
@@ -21962,6 +22005,7 @@ msgid "Load earlier messages"
 msgstr "Frühere Nachrichten laden"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/inbox-list.tsx
 #: src/features/develop/components/issue-list.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
@@ -22014,6 +22058,7 @@ msgid "Loaded {0} of {1, plural, one {# file} other {# files}}…"
 msgstr "{0} von {1, plural, one {# Datei} other {# Dateien}} geladen…"
 
 #: ../../packages/ui/src/components/spinner.tsx
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/develop-page.tsx
 #: src/features/develop/components/inbox-list.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -25481,6 +25526,7 @@ msgstr "Noch kein Durchlauf des Coding-Agents."
 msgid "No columns found."
 msgstr "Keine Spalten gefunden."
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No comments yet."
 msgstr "Noch keine Kommentare."
@@ -29442,6 +29488,10 @@ msgstr "Posenerkennung"
 msgid "Position"
 msgstr "Position"
 
+#: src/features/develop/components/conversation.tsx
+msgid "Post comment"
+msgstr "Kommentar veröffentlichen"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Postcard"
 msgstr "Postkarte"
@@ -31893,6 +31943,7 @@ msgid "Renames, lockfiles, snapshots and generated files. Read last, and only as
 msgstr "Umbenennungen, Lockfiles, Snapshots und generierte Dateien. Zuletzt lesen, und nur so weit nötig."
 
 #: src/features/chat/split/split-layout-store.ts
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reopen"
@@ -32022,6 +32073,7 @@ msgstr "Antworten, Tokens und Ausgaben pro Projekt im gewählten Zeitraum"
 msgid "Replies, tokens and spend per skill or agent for the selected period"
 msgstr "Antworten, Tokens und Ausgaben pro Skill oder Agent im ausgewählten Zeitraum"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reply"
@@ -32267,6 +32319,7 @@ msgstr "Bereiche in der Größe ändern"
 msgid "Resolution"
 msgstr "Auflösung"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Resolve"
@@ -32280,6 +32333,7 @@ msgstr "Konflikte lösen"
 msgid "Resolve the merge conflicts between pull request {address} and its base branch. Bring the base branch into the pull request's branch, resolve each conflict so both sides' changes keep working, and push. Run the tests locally after resolving and show that they pass; then confirm the pull request no longer reports a conflict and its checks are green."
 msgstr "Löse die Merge-Konflikte zwischen dem Pull Request {address} und seinem Basis-Branch. Hole den Basis-Branch in den Branch des Pull Requests, löse jeden Konflikt so, dass die Änderungen beider Seiten weiter funktionieren, und pushe. Führe nach dem Lösen die Tests lokal aus und zeige, dass sie durchlaufen; bestätige dann, dass der Pull Request keinen Konflikt mehr meldet und seine Prüfungen grün sind."
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 msgid "Resolved"
 msgstr "Gelöst"
@@ -33196,6 +33250,7 @@ msgstr "Saudi-Arabien"
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
@@ -34393,6 +34448,7 @@ msgstr "Jetzt senden"
 msgid "Send queued message {0} now"
 msgstr "Nachricht {0} in der Warteschlange jetzt senden"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 msgid "Send reply now"
 msgstr "Antwort jetzt senden"
@@ -39152,6 +39208,10 @@ msgstr "Der Code konnte gerade nicht geprüft werden. Versuche es gleich noch ei
 msgid "The code must contain the letters and digits shown in your terminal."
 msgstr "Der Code muss die Buchstaben und Ziffern enthalten, die in deinem Terminal angezeigt werden."
 
+#: src/features/develop/components/held-runs.tsx
+msgid "The code of commit {targetCommit} runs on the repository's runners."
+msgstr "Der Code von Commit {targetCommit} läuft auf den Runnern des Repositorys."
+
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "The coding agent could not start."
 msgstr "Der Coding-Agent konnte nicht starten."
@@ -41004,6 +41064,11 @@ msgstr "Diese Sammlung wurde von einem Mitglied deiner Organisation mit dir gete
 msgid "This command name is reserved"
 msgstr "Dieser Befehlsname ist reserviert"
 
+#: src/features/develop/components/comment-item.tsx
+msgid "This comment changed on {hostLabel} since you opened it. Copy your text, cancel, and edit the new version."
+msgstr "Dieser Kommentar wurde auf {hostLabel} geändert, seit du ihn geöffnet hast. Kopiere deinen Text, brich ab und bearbeite die neue Fassung."
+
+#: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/issue-view.tsx
 msgid "This comment is cut short."
 msgstr "Dieser Kommentar ist abgeschnitten."
@@ -46527,6 +46592,14 @@ msgstr "Dein Claude- oder ChatGPT-Abo"
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Your clicks, typing and scrolling in the view go to the browser. The agent waits until you hand it back."
 msgstr "Deine Klicks, Eingaben und dein Scrollen in der Ansicht gehen an den Browser. Der Agent wartet, bis du ihn zurückgibst."
+
+#: src/features/develop/components/conversation.tsx
+msgid "Your comment was posted."
+msgstr "Dein Kommentar wurde veröffentlicht."
+
+#: src/features/develop/components/conversation.tsx
+msgid "Your comment was posted. It is at the end: load more to see it."
+msgstr "Dein Kommentar wurde veröffentlicht. Er steht am Ende: Lade mehr, um ihn zu sehen."
 
 #: src/features/develop/components/review-diff.tsx
 msgid "Your comments from an earlier revision ({earlierCommit}); their line numbers refer to that revision, not to this diff"
