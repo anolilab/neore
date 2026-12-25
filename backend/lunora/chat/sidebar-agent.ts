@@ -292,7 +292,9 @@ const applyToChat = async (ctx: MutationCtx, userId: string, thread: Doc<"thread
                 return "already_archived";
             }
 
-            return (await setThreadSnooze(ctx.db, thread, move === "wake" ? undefined : snoozeEnd(until), ctx.now)) ? undefined : "newer_choice";
+            const end = move === "wake" ? undefined : snoozeEnd(until);
+
+            return (await setThreadSnooze(ctx.db, thread, end, ctx.now)) ? undefined : "newer_choice";
         }
         default: {
             return undefined;

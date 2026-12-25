@@ -13,7 +13,7 @@ import type { Infer } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { MutationCtx as MutationContext } from "../../_generated/server";
+import type { MutationCtx as MutationContext, QueryCtx as QueryContext } from "../../_generated/server";
 import { threadHasLiveGuestLink, threadHasLiveStream, threadWaitsOnPerson } from "../../agent/auto-archive";
 import { patchThread, setThreadCollection, setThreadSnooze } from "../../agent/table-writes";
 import { markThreadArchived } from "../../agent/threads";
@@ -84,7 +84,7 @@ const refuseImpersonation = (context: { user: { impersonatedBy?: string | null }
 const leaveRefusal = (thread: Doc<"threads"> | null, userId: string): "gone" | undefined => (thread?.userId === userId ? undefined : "gone");
 
 /** The caller's collections, oldest first, at most one past the per-person ceiling (so the ceiling is told from a full set). */
-export const listUserCollections = async (context: Pick<MutationContext, "db">, userId: string): Promise<Doc<"threadCollections">[]> => {
+export const listUserCollections = async (context: Pick<QueryContext, "db">, userId: string): Promise<Doc<"threadCollections">[]> => {
     const { page } = await context.db.threadCollections.findMany({
         limit: MAX_COLLECTIONS_PER_USER + 1,
         orderBy: [{ createdAt: "asc" }, { _creationTime: "asc" }],
