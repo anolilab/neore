@@ -178,12 +178,15 @@ const CommentComposer = ({
     initial = "",
     label,
     onCancel,
+    onChange,
     onSubmit,
     submitLabel,
 }: {
     initial?: string;
     label: string;
     onCancel: () => void;
+    /** Told of every change, for an owner that keeps the text while the box is off the screen. */
+    onChange?: (body: string) => void;
     onSubmit: (body: string) => Promise<string | null>;
     submitLabel: string;
 }) => {
@@ -197,7 +200,10 @@ const CommentComposer = ({
             body={body}
             error={error}
             label={label}
-            onBodyChange={setBody}
+            onBodyChange={(next) => {
+                setBody(next);
+                onChange?.(next);
+            }}
             onCancel={onCancel}
             onSubmit={async () => {
                 setPending(true);

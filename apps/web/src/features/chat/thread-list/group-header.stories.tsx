@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunoraHandlers } from "@/storybook/lunora";
@@ -97,7 +97,16 @@ export const AllArchived: Story = {
     },
 };
 
-/** The actions: rename, colour, pin, Snooze all, Archive all and Delete collection (the chats stay). */
+/** An icon in the collection's colour, in place of the dot. */
+export const WithIcon: Story = {
+    args: { group: collectionGroup({ icon: "rocket", status: "idle", waiting: 0 }) },
+    play: async ({ canvas, canvasElement }) => {
+        await expect(await canvas.findByRole("button", { name: /Release/ })).toBeVisible();
+        await waitFor(() => expect(canvasElement.querySelector("svg.lucide-rocket")).not.toBeNull());
+    },
+};
+
+/** The actions: name and icon, colour, pin, Snooze all, Archive all and Delete collection (the chats stay). */
 export const ActionsMenu: Story = {
     args: { group: collectionGroup({ status: "idle", waiting: 0 }) },
     play: async ({ canvas }) => {
@@ -108,8 +117,23 @@ export const ActionsMenu: Story = {
 
         // The menu fades in with a CSS animation on the popup, above its items: they are visible once it has ended, which a loaded runner can hold back.
         await animationsEnded(popup);
-        await expect(await menu.findByRole("menuitem", { name: "Rename" })).toBeVisible();
+        await expect(await menu.findByRole("menuitem", { name: "Name and icon" })).toBeVisible();
         await expect(menu.getByRole("menuitem", { name: "Archive all" })).toBeVisible();
         await expect(menu.getByRole("menuitem", { name: "Delete collection" })).toBeVisible();
+        // Nothing is snoozed, so there is nothing to bring back.
+        await expect(menu.queryByRole("menuitem", { name: "Unsnooze all" })).not.toBeInTheDocument();
+    },
+};
+
+/** A snoozed chat in the collection adds "Unsnooze all", the way back from "Snooze until I wake them". */
+export const SnoozedChats: Story = {
+    args: { group: collectionGroup({ status: "idle", waiting: 0 }, [{ ...member("a", "Ship the release"), snoozedUntil: 8_640_000_000_000_000 }]) },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Actions for collection Release" }));
+
+        const popup = await within(document.body).findByRole("menu");
+
+        await animationsEnded(popup);
+        await expect(await within(popup).findByRole("menuitem", { name: "Unsnooze all" })).toBeVisible();
     },
 };

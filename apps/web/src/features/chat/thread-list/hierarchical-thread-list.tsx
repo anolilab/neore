@@ -8,6 +8,7 @@ import { resolveRetiredModelId } from "@neore/ai/models";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import MOBILE_BREAKPOINT_QUERY from "@neore/ui/utils/breakpoints";
+import cn from "@neore/ui/utils/cn";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -21,6 +22,8 @@ import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import CollectionDialogs from "@/features/chat/collections/collection-dialogs";
 import SelectionCollectionMenu from "@/features/chat/collections/selection-collection-menu";
 import { useCollectionActions } from "@/features/chat/collections/use-collection-actions";
+import { THREAD_TAG_TINT_CLASSES } from "@/features/chat/tags/thread-tag-colors";
+import type { ThreadTagColor } from "@/features/chat/tags/thread-tag-logic";
 import { PullRequestCountsProvider } from "@/features/develop/components/pull-request-counts";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import {
@@ -236,11 +239,19 @@ const SortableProjectGroup: FC<{ children: (listeners: any) => ReactNode; projec
 // Main Components
 // ============================================================================
 
+/** The sections that lead the list: what waits on the person, what they have not read, and what is running. */
+const STATE_GROUPS: ReadonlySet<GroupType> = new Set<GroupType>(["needsYou", "toReview", "working"]);
+
 /**
  * One row of the virtualized list. A thread row carries the project of its section: it renders apart from the section's wrapper,
  * so the row could not otherwise tell that the section already names its project.
  */
-type VirtualItem = { group: ThreadGroup; groupType: GroupType; type: "group" } | { groupProjectId?: string; index: number; thread: BranchNode; type: "thread" };
+/** The colour a section is shaded in, when its collection asks for it. */
+const tintOf = (group: ThreadGroup): ThreadTagColor | undefined => (group.collection?.tinted ? group.collection.color : undefined);
+
+type VirtualItem =
+    | { group: ThreadGroup; groupType: GroupType; type: "group" }
+    | { groupProjectId?: string; groupTint?: ThreadTagColor; index: number; thread: BranchNode; type: "thread" };
 
 // Separate component for virtualized rendering to isolate useVirtualizer from React Compiler
 // This allows the main component to be optimized while keeping virtualization working
@@ -310,7 +321,7 @@ const VirtualizedThreadList: FC<{
         (index: number) => {
             const item = virtualItems[index];
 
-            return item?.type === "group" ? 36 : 62;
+            return item?.type === "group" ? 36 : 48;
         },
         [virtualItems],
     );
@@ -391,11 +402,14 @@ const VirtualizedThreadList: FC<{
                                                 projectPinnedAt={project?.pinnedAt}
                                                 selectedThreadIds={props.selectedThreadIds}
                                             />
-                                            {!item.group.isCollapsed && item.group.threads.length === 0 && item.group.projectId && (
-                                                <div className="text-muted-foreground px-2 py-4 text-center text-xs">
-                                                    {t`Drop threads here to add them to this project`}
-                                                </div>
-                                            )}
+                                            {!item.group.isCollapsed &&
+                                                item.group.threads.length === 0 &&
+                                                item.group.projectId &&
+                                                !item.group.isEmptiedBySections && (
+                                                    <div className="text-muted-foreground px-2 py-4 text-center text-xs">
+                                                        {t`Drop threads here to add them to this project`}
+                                                    </div>
+                                                )}
                                             {!item.group.isCollapsed && item.group.threads.length === 0 && item.group.collection && (
                                                 <div className="text-muted-foreground px-2 py-4 text-center text-xs">
                                                     {t`Drop threads here to add them to this collection`}
@@ -406,7 +420,11 @@ const VirtualizedThreadList: FC<{
 
                                     // A collection's header takes drops; its members are rows of their own below it, which take them too.
                                     if (item.group.collection) {
-                                        return <CollectionDropTarget collectionId={item.group.collection.id}>{header}</CollectionDropTarget>;
+                                        return (
+                                            <CollectionDropTarget collectionId={item.group.collection.id} tint={tintOf(item.group)}>
+                                                {header}
+                                            </CollectionDropTarget>
+                                        );
                                     }
 
                                     return (
@@ -417,7 +435,7 @@ const VirtualizedThreadList: FC<{
                                 })()
                             ) : (
                                 <GroupProjectContext value={item.groupProjectId}>
-                                    <div className="pb-1.5">
+                                    <div className={cn("pb-0.5", item.groupTint && THREAD_TAG_TINT_CLASSES[item.groupTint])}>
                                         <SortableThreadItem
                                             expandedThreads={props.expandedThreads}
                                             handleCreateBranch={props.handleCreateBranch}
@@ -538,30 +556,32 @@ const HierarchicalThreadList: FC<
 
     // The section bar's choice. A search looks through every thread, so while one is typed or shown the filter stands aside.
     const sectionFilter = useThreadListUIStore(selectSectionFilter);
+    const sectionsToOpen = useThreadListUIStore((state) => state.sectionsToOpen);
     const setSectionCounts = useThreadListUIStore((state) => state.setSectionCounts);
     const typedSearchQuery = useThreadListUIStore((state) => state.searchQuery);
     const runnerFilter = useThreadListUIStore((state) => state.selectedRunner);
     const isSearching = searchQuery.trim() !== "" || typedSearchQuery.trim() !== "";
+
     // Groups the filter shows pass through as the same objects, so the rows under them do not re-render. Drag-and-drop works on
     // `allThreadGroups`: an order built from the filtered groups would drop the hidden threads from it.
     // Picking a section opens its group once if it was collapsed; after that its own chevron decides.
-    const previousSectionFilter = useRef(sectionFilter);
-
+    // A pick made before the list has loaded, or while the Shared list was on screen, waits for it.
     useEffect(() => {
-        const previous = previousSectionFilter.current;
+        // Read from the store, not from this render: an effect that runs twice must not toggle the groups back.
+        const { sectionsToOpen: picked } = useThreadListUIStore.getState();
 
-        previousSectionFilter.current = sectionFilter;
-
-        if (previous === sectionFilter) {
+        if (!threadsData || picked.length === 0) {
             return;
         }
 
-        for (const group of groupsToOpenOnPick(allThreadGroups, previous, sectionFilter)) {
+        useThreadListUIStore.setState({ sectionsToOpen: [] });
+
+        for (const group of groupsToOpenOnPick(allThreadGroups, picked)) {
             if (group.groupType) {
                 toggleGroupCollapsed(group.groupType, groupCollapseKey(group));
             }
         }
-    }, [allThreadGroups, sectionFilter, toggleGroupCollapsed]);
+    }, [allThreadGroups, sectionsToOpen, threadsData, toggleGroupCollapsed]);
 
     const filteredGroups = useMemo(
         () => (isSearching ? allThreadGroups : filterGroupsBySection(allThreadGroups, sectionFilter, currentThreadId)),
@@ -1128,7 +1148,13 @@ const HierarchicalThreadList: FC<
 
             if (!group.isCollapsed) {
                 group.threads.forEach((thread, index) => {
-                    items.push({ groupProjectId: groupType === "project" ? group.projectId : undefined, index, thread, type: "thread" });
+                    items.push({
+                        groupProjectId: groupType === "project" ? group.projectId : undefined,
+                        groupTint: tintOf(group),
+                        index,
+                        thread,
+                        type: "thread",
+                    });
                 });
             }
         });
@@ -1303,7 +1329,7 @@ const HierarchicalThreadList: FC<
             // Non-virtualized rendering for small lists
             // Separate project groups from other groups for sorting
             // Collections sit with them, in the order the groups are in: the keyboard and send-and-next follow that order.
-            const topGroups = threadGroups.filter((g) => g.groupType === "needsYou" || g.groupType === "working" || g.collection !== undefined);
+            const topGroups = threadGroups.filter((g) => STATE_GROUPS.has(getGroupType(g)) || g.collection !== undefined);
             const projectGroups = threadGroups.filter((g) => g.projectId);
             const otherGroups = threadGroups.filter((g) => !g.projectId && !topGroups.includes(g));
             const projectGroupIds = projectGroups.map((g) => `project-group-${g.projectId}`);
@@ -1342,7 +1368,7 @@ const HierarchicalThreadList: FC<
                 // Keyed by what names the section: a collection can be called "Today" or "Pinned".
                 if (group.collection) {
                     return (
-                        <CollectionDropTarget collectionId={group.collection.id} key={`collection:${group.collection.id}`}>
+                        <CollectionDropTarget collectionId={group.collection.id} key={`collection:${group.collection.id}`} tint={tintOf(group)}>
                             {section}
                         </CollectionDropTarget>
                     );

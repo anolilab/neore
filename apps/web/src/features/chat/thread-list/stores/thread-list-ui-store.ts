@@ -45,6 +45,8 @@ interface ThreadListUIState {
     sectionCounts: SectionCounts;
     /** The sections the list shows; saved. "active" alone is the normal list. */
     sectionFilter: ReadonlyArray<SectionKey>;
+    /** The sections just picked, whose collapsed groups the list opens once it has them (not saved: a restored filter is not a pick). */
+    sectionsToOpen: ReadonlyArray<SectionKey>;
 
     selectedCategory: string | undefined;
     /** Where the listed chats run: `cloud`, a paired computer's id, or everywhere. */
@@ -87,7 +89,8 @@ interface ThreadListUIActions {
     setSearchQuery: (query: string) => void;
     setSearchType: (type: "threads" | "messages") => void;
     setSectionCounts: (counts: SectionCounts) => void;
-    setSectionFilter: (filter: ReadonlyArray<SectionKey>) => void;
+    /** Shows the picked sections and opens those among them that were not shown (`toOpen`, when the caller knows better). */
+    setSectionFilter: (filter: ReadonlyArray<SectionKey>, toOpen?: ReadonlyArray<SectionKey>) => void;
     setSelectedCategory: (category: string | undefined) => void;
     setSelectedRunner: (runner: RunnerFilter | undefined) => void;
 
@@ -113,6 +116,7 @@ const initialState: ThreadListUIState = {
     searchType: "threads",
     sectionCounts: EMPTY_SECTION_COUNTS,
     sectionFilter: DEFAULT_SECTION_FILTER,
+    sectionsToOpen: [],
     selectedCategory: undefined,
     selectedRunner: undefined,
     selectedTagIds: [],
@@ -212,15 +216,17 @@ const initialiseState: StateCreator<ThreadListUIStore> = (set) => {
         // A selection made in one section would otherwise stay selected, unseen, in the next one, and bulk delete acts on all of it.
         // The shift-click anchor indexes the previous section's rows, so it goes with the selection.
         // The same sections again (a click on the one already shown) change nothing, so the selection stays.
-        setSectionFilter: (filter) =>
+        setSectionFilter: (filter, toOpen) =>
             set((state) => {
                 const next = sanitizeSectionFilter(filter);
 
+                const sectionsToOpen = toOpen ?? next.filter((key) => !state.sectionFilter.includes(key));
+
                 if (next.length === state.sectionFilter.length && next.every((key) => state.sectionFilter.includes(key))) {
-                    return {};
+                    return { sectionsToOpen };
                 }
 
-                return { lastSelectedIndex: -1, sectionFilter: next, selectedThreadIds: new Set() };
+                return { lastSelectedIndex: -1, sectionFilter: next, sectionsToOpen, selectedThreadIds: new Set() };
             }),
 
         setSelectedCategory: (category) => set({ selectedCategory: category }),

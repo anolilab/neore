@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { DEFAULT_MESSAGE_OPTS } from "@/features/chat/core/constants/query-options";
+import { dropClosedTabQueuesOf } from "@/features/chat/core/stores/closed-tab-queues";
 import { removeStoredDraftsOf } from "@/features/chat/split/composer-drafts";
 import { isHeldSendAndNextKeyRepeat } from "@/features/keyboard/lib/send-and-next-binding";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -80,6 +81,9 @@ export const LockedChatGate = ({ children, lockedExtras, threadId }: { children:
         if (!refused) {
             return;
         }
+
+        // What a closed tab left queued here is the chat's content, kept on this device in plain text: it goes with the draft below.
+        dropClosedTabQueuesOf(threadId);
 
         const stillLocked = (): boolean => shown.current.threadId !== threadId || shown.current.refused;
 

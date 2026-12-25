@@ -156,7 +156,17 @@ fn a_tool_cannot_read_the_agents_environment_because_the_key_is_not_in_it() {
 
     // The control: a dumpable same-user process shows its environment to a same-user reader.
     let mut other = control(&dir);
-    let readable = std::fs::read(format!("/proc/{}/environ", other.id())).unwrap_or_default();
+    // Read until it does: `spawn` can return a moment before the new program's environment is in place.
+    wait_for(
+        "the control: a plain process's environment must be readable, or this proves nothing",
+        || {
+            let readable =
+                std::fs::read(format!("/proc/{}/environ", other.id())).unwrap_or_default();
+
+            String::from_utf8_lossy(&readable).contains("control-planted-value-5c1d")
+        },
+    );
+
     let owned = |pid: u32| {
         std::fs::metadata(format!("/proc/{pid}/environ"))
             .unwrap()
@@ -164,10 +174,6 @@ fn a_tool_cannot_read_the_agents_environment_because_the_key_is_not_in_it() {
     };
     let ours = owned(other.id());
 
-    assert!(
-        String::from_utf8_lossy(&readable).contains("control-planted-value-5c1d"),
-        "the control: a plain process's environment must be readable, or this proves nothing"
-    );
     assert_ne!(ours, 0, "the control's environ file belongs to its owner");
 
     let _ = other.kill();

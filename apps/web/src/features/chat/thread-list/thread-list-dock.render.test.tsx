@@ -160,16 +160,16 @@ describe("ThreadListDock", () => {
         expect(navigate).toHaveBeenCalledWith({ search: {}, to: "/chat" });
     });
 
-    it("shows the thread sections on the Mine side only", () => {
-        render(<ThreadListDock />);
+    it("shows the thread sections in the Shared view too, as they are the way back from it", () => {
+        const { unmount } = render(<ThreadListDock />);
 
-        expect(screen.getByRole("group", { name: SECTIONS_GROUP }).getAttribute("role")).toBe("group");
+        expect(screen.getByRole("group", { name: SECTIONS_GROUP })).toBeTruthy();
+        unmount();
 
-        cleanup();
         sharedView.isShared = true;
         render(<ThreadListDock />);
 
-        expect(screen.queryByRole("group", { name: SECTIONS_GROUP })).toBeNull();
+        expect(screen.getByRole("group", { name: SECTIONS_GROUP })).toBeTruthy();
     });
 
     describe("its filter menu", () => {

@@ -201,11 +201,17 @@ export const retrieveRelevantMemories = internalAction
             importance?: number | null;
             lastConfirmedAt: number;
             memory: string;
+            organizationId?: string | null;
             pinned?: boolean;
             type: string;
             validUntil?: string | null;
         };
-        const scope = { botId: args.botId, includeUserWide: true };
+        // The run's organization, when the person still belongs to it: its memories count beside their own. Any other run (a personal
+        // one, a person who left, a chat that could not be read) reads their own alone, so an organization's memory never leaves it.
+        const memoryOrganization = gate.memoryOrganizationId;
+        const scope = { botId: args.botId, includeUserWide: true, organizationId: memoryOrganization };
+        // What the shard-side queries take of it: the organization only when there is one.
+        const queryScope = { botId: args.botId, includeUserWide: true, ...(memoryOrganization && { organizationId: memoryOrganization }) };
         const now = Date.now();
         // The keyword leg runs beside the window read and the vector search, and fails alone: without it, the vector hits
         // and the window still count.
@@ -214,7 +220,7 @@ export const retrieveRelevantMemories = internalAction
             terms.length === 0
                 ? Promise.resolve([])
                 : ctx
-                      .runQuery(internal.memory.functions.searchMemoriesByKeyword, { activeOn: now, ...scope, terms, userId: args.userId })
+                      .runQuery(internal.memory.functions.searchMemoriesByKeyword, { activeOn: now, ...queryScope, terms, userId: args.userId })
                       .catch((error: unknown) => {
                           // After a deploy that adds `search_memory_text`, Lunora refuses the index until its backfill covers
                           // the existing rows: not ready yet rather than a failure, so the vector hits and the window decide.
@@ -230,7 +236,7 @@ export const retrieveRelevantMemories = internalAction
         // rows, not the first by type: the vector hits below add the ones it leaves out.
         const windowMemories = (await ctx.runQuery(internal.memory.functions.getActiveMemoriesForUser, {
             activeOn: now,
-            ...scope,
+            ...queryScope,
             limit: CANDIDATE_WINDOW_SIZE,
             newestFirst: true,
             userId: args.userId,
@@ -361,6 +367,7 @@ export const retrieveRelevantMemories = internalAction
                         const matched = (await ctx.runQuery(internal.memory.functions.getMemoriesByEmbeddingIds, {
                             activeOn: now,
                             embeddingIds,
+                            ...(memoryOrganization && { organizationId: memoryOrganization }),
                             userId: args.userId,
                         })) as (ActiveMemory & { embeddingId: string })[];
                         const embeddingScores = new Map(vectorResults.map((r) => [r._id as string, r._score]));

@@ -1,4 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
+import { isChildRunThread } from "@neore/backend/chat/typed-chat-kind";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -22,6 +23,7 @@ import { selectSelectedTagIds, useThreadListUIStore } from "../stores/thread-lis
 import type { BranchNode, GroupType, MinimalThreadRelationship, ThreadGroup } from "../types";
 import { collectionCollapseKey, isLinkedHit } from "../utilities";
 import { useResumableThreadIds } from "./use-resumable-thread-ids";
+import { useReviewContext } from "./use-review-context";
 import { useRunnerFilter } from "./use-runner-filter";
 import { usePersistThreadList, useThreadListPlaceholder } from "./use-thread-list-cache";
 
@@ -306,6 +308,7 @@ const useThreadGroups = (
                 branchType: "branch",
                 category: thread.category,
                 collectionId: thread.collectionId,
+                ...(isChildRunThread(thread) && { isChildRun: true }),
                 isIdle: isIdleThread(
                     {
                         awaitingInput: thread.awaitingInput,
@@ -462,6 +465,11 @@ const useThreadGroups = (
                 return isLinkedHit(a) ? -1 : 1;
             }
 
+            // The person's own chats before the ones their sub-agents ran in, as the search gave them.
+            if (a.isChildRun !== b.isChildRun) {
+                return a.isChildRun ? 1 : -1;
+            }
+
             // Message search relevance (only for message search)
             if (searchType === "messages" && messageSearchResults?.page) {
                 const aRelevance = a.relevantMessages?.length || 0;
@@ -556,6 +564,8 @@ const useThreadGroups = (
         return undefined;
     }, [openThreadId, threadsByProject]);
 
+    const review = useReviewContext(hierarchyData?.regularThreads, openThreadId, { isPlaceholderData, recentSince: dateBoundaries.sevenDaysAgo });
+
     // Snoozes end on their own: one timer to the next wake, none while nothing is snoozed. Every root counts, since an idle
     // marker reads the clock too, and stateless and temporary roots sit outside the regular list.
     const nextWake = useMemo(
@@ -639,12 +649,12 @@ const useThreadGroups = (
             }
         }
 
-        // Needs you / Working / Snoozed are derived over every active regular chat, project chats included, and take them out of the groups below.
-        // The stored placeholder copy has none of these fields, so its held project chats stay where they are.
+        // Needs you / To review / Working / Snoozed are derived over every active regular chat, project chats included, and take them out of the groups below.
+        // The stored placeholder copy yields none of them (`useReviewContext`), so its held project chats stay where they are.
         const projectRoots = [...threadsByProject.map.values()].flat();
         const activeRoots = [...threadsWithoutProject, ...projectRoots].filter((thread) => thread.status !== "archived");
-        const derived = partitionDerivedSections(activeRoots, now);
-        const derivedThreads = [...derived.needsYou, ...derived.working, ...derived.snoozed];
+        const derived = partitionDerivedSections(activeRoots, now, review);
+        const derivedThreads = [...derived.needsYou, ...derived.toReview, ...derived.working, ...derived.snoozed];
         const derivedIds = new Set(derivedThreads.map((thread) => thread.threadId));
 
         // Single pass grouping for regular threads without projects
@@ -684,10 +694,11 @@ const useThreadGroups = (
         archivedThreads.push(...archivedMembers);
 
         const derivedGroup = (groupType: GroupType, threads: BranchNode[], title: string, isCollapsed: boolean): ThreadGroup[] =>
-            threads.length > 0 ? [{ groupType, isCollapsed, isPlaceholder: true, threads, title }] : [];
+            threads.length > 0 ? [{ ...(groupType === "toReview" && { canDragOut: true }), groupType, isCollapsed, isPlaceholder: true, threads, title }] : [];
 
         groups.push(
             ...derivedGroup("needsYou", derived.needsYou, t`Needs you`, collapsedGroups.has("needsYou")),
+            ...derivedGroup("toReview", derived.toReview, t`To review`, collapsedGroups.has("toReview")),
             ...derivedGroup("working", derived.working, t`Working`, collapsedGroups.has("working")),
             ...collectionGroups,
         );
@@ -763,11 +774,13 @@ const useThreadGroups = (
                 }
             }
 
+            const isEmptiedBySections = activeProjectThreads.length === 0 && projectThreads.some((candidate) => derivedIds.has(candidate.threadId));
             // Check if this specific project group is collapsed
             const isCollapsed = collapsedProjects.has(projectId);
 
             groups.push({
                 groupType: "project" as GroupType,
+                ...(isEmptiedBySections && { isEmptiedBySections }),
                 isCollapsed,
                 projectColor: project.color,
                 projectIcon: project.icon,
@@ -822,6 +835,7 @@ const useThreadGroups = (
         isPlaceholderData,
         now,
         openMemberId,
+        review,
         t,
     ]);
 
