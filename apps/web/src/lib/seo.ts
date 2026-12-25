@@ -1,3 +1,5 @@
+import type { I18n, MessageDescriptor } from "@lingui/core";
+
 import env from "@/lib/env";
 
 const TRAILING_SLASH_RE = /\/$/;
@@ -67,3 +69,13 @@ export const jsonLd = (data: Record<string, unknown>): { children: string; type:
         type: "application/ld+json",
     };
 };
+
+/** The questions of a page and their answers, in its own language, for search engines. The page shows the same ones. */
+export const questionsLd = (questions: ReadonlyArray<{ answer: MessageDescriptor; question: MessageDescriptor }>, i18n: I18n) =>
+    jsonLd({
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: questions.map(({ answer, question }) => {
+            return { "@type": "Question", acceptedAnswer: { "@type": "Answer", text: i18n._(answer) }, name: i18n._(question) };
+        }),
+    });

@@ -7,7 +7,7 @@ import type { ToolApprovalDecision } from "@/features/chat/thread/tool-approval-
 import { ToolApprovalView } from "@/features/chat/thread/tool-approval-view";
 
 import Answer from "./answer";
-import { focusSection } from "./use-jump";
+import focusSection from "./focus-section";
 
 /** The names a mail server gives itself and its tool. */
 const server = "Mail";

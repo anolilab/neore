@@ -6,7 +6,7 @@ import type { FC } from "react";
 import Neore from "@/assets/logo/neore.svg?react";
 import { LinkButton } from "@/components/link-button";
 
-import { focusSection } from "./use-jump";
+import focusSection from "./focus-section";
 import useLandingSession from "./use-landing-session";
 
 export const NAV_LINK = "rounded-md px-3 py-2.5 text-base hover:bg-muted focus-visible:ring-ring outline-none focus-visible:ring-2";
