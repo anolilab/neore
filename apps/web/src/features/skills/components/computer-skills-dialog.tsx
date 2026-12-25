@@ -144,8 +144,7 @@ const ComputerSkillsDialogBody: FC<Omit<ComputerSkillsDialogProps, "open">> = ({
         };
 
         saveAll().catch(() => undefined);
-        // Runs once per answer, on what was shown when it came.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per answer, on what was shown when it came
     }, [readAnswer?.id]);
 
     const failureText: Record<CallFailure, string> = {
