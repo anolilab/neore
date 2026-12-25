@@ -43883,6 +43883,10 @@ msgstr "以单个文档呈现整个策略，可保存为文件或复制到其他
 msgid "The window goes past midnight into the next day."
 msgstr "该时间段跨越午夜至第二天。"
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "The window goes past midnight. \"Weekdays\" is about the day each run falls on: it runs on Monday from midnight, and stops on Friday at midnight."
+msgstr "该时间段跨越午夜。“工作日”指每次运行所在的日期:周一从零点开始运行,周五在午夜结束。"
+
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is busy. Your message runs after the earlier ones."
 msgstr "工作进程正忙。你的消息会在之前的消息之后运行。"

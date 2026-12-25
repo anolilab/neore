@@ -43883,6 +43883,10 @@ msgstr "Całe zasady jako jeden dokument, do przechowania w pliku lub skopiowani
 msgid "The window goes past midnight into the next day."
 msgstr "Przedział przechodzi przez północ na następny dzień."
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "The window goes past midnight. \"Weekdays\" is about the day each run falls on: it runs on Monday from midnight, and stops on Friday at midnight."
+msgstr "Przedział przechodzi przez północ. „Dni robocze” dotyczą dnia każdego uruchomienia: w poniedziałek działa od północy, a w piątek kończy się o północy."
+
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is busy. Your message runs after the earlier ones."
 msgstr "Worker jest zajęty. Twoja wiadomość zostanie wykonana po wcześniejszych."

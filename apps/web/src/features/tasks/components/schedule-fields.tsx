@@ -130,7 +130,13 @@ const ScheduleFields: FC<ScheduleFieldsProps> = ({ cron, onChange }) => {
                         onChange={(toHour) => onChange(windowCron({ ...parts, toHour }))}
                     />
                 </div>
-                {parts.toHour < parts.fromHour && <p className="text-muted-foreground text-xs">{t`The window goes past midnight into the next day.`}</p>}
+                {parts.toHour < parts.fromHour && (
+                    <p className="text-muted-foreground text-xs">
+                        {parts.weekdaysOnly
+                            ? t`The window goes past midnight. "Weekdays" is about the day each run falls on: it runs on Monday from midnight, and stops on Friday at midnight.`
+                            : t`The window goes past midnight into the next day.`}
+                    </p>
+                )}
                 <div className="flex items-center gap-2">
                     <Switch
                         checked={parts.weekdaysOnly}
