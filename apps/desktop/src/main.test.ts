@@ -324,6 +324,7 @@ vi.mock("electron", () => {
         },
         Notification: FakeNotification,
         powerMonitor: { on: () => {} },
+        safeStorage: { isEncryptionAvailable: () => false },
         screen: {
             getAllDisplays: () => [{ workArea: { height: 1080, width: 1920, x: 0, y: 0 } }],
         },

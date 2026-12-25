@@ -142,6 +142,8 @@ export interface CreateSubAgentRunArgs {
     chainTaskRunId?: string;
     /** Who sent the dispatch; a lead's own call when unset. */
     dispatchedBy?: DispatchSource;
+    /** An admin acting as the person is behind it (`subAgentRuns.impersonated`). */
+    impersonated?: boolean;
     /** The organization that capped the dispatching run; used when the parent thread has no stored organization. */
     organizationId?: string;
     parentModel?: string;
@@ -326,6 +328,7 @@ export const admitSubAgentRun = async (
             createdAt: now,
             depth,
             dispatchedBy: args.dispatchedBy ?? "lead",
+            ...(args.impersonated && { impersonated: true as const }),
             organizationId,
             parentModel: args.parentModel,
             parentThreadId: parent._id,
@@ -936,6 +939,7 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
         createdAt: Math.max(now, newestRunAt + 1),
         depth,
         dispatchedBy: args.dispatchedBy ?? "lead",
+        ...(args.impersonated && { impersonated: true as const }),
         mode: "worker",
         // An existing worker keeps the organization its thread was stamped with, so a follow-up is capped as the first run was.
         organizationId: workerOrganizationId,
@@ -1028,6 +1032,8 @@ export const createRun = internalMutation
         headless: v.optional(v.boolean()),
         // A new worker's runner: a coding agent on one of the caller's computers (checked against what it offered).
         host: v.optional(vHostRunnerRequest),
+        // The reply that calls was started by an admin acting as the person (`RunTurn.impersonated`).
+        impersonated: v.optional(v.boolean()),
         // Bounded at the boundary; the name is cut to its display length further down, and a tool name has its own pattern.
         leadTools: v.optional(v.array(v.string().max(128))),
         model: v.optional(v.string().max(256)),
@@ -1097,6 +1103,7 @@ export const messageWorker = internalMutation
         chainTaskRunId: v.optional(v.string().max(MAX_LENGTH.id)),
         dispatchedBy: vDispatchSource,
         headless: v.optional(v.boolean()),
+        impersonated: v.optional(v.boolean()),
         message: v.string().max(SUB_AGENT_TASK_MAX),
         organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         parentThreadId: v.string(),
@@ -1112,6 +1119,7 @@ export const messageWorker = internalMutation
             childThreadId: args.workerId,
             dispatchedBy: args.dispatchedBy,
             ...(args.headless !== undefined && { headless: args.headless }),
+            ...(args.impersonated && { impersonated: true }),
             ...(args.organizationId && { organizationId: args.organizationId }),
             parentThreadId: args.parentThreadId,
             task: args.message,
@@ -3069,6 +3077,7 @@ export const createWorker = authMutation
             clientId: args.clientId,
             dispatchedBy: "user",
             ...(args.host && { runner: { ...args.host, kind: "host" as const } }),
+            ...(ctx.user.impersonatedBy && { impersonated: true }),
             ...(lead?.model !== undefined && { parentModel: lead.model }),
             ...(args.model !== undefined && { model: args.model }),
             name: args.name,
@@ -3116,6 +3125,7 @@ export const dispatchToWorker = authMutation
             childThreadId: args.workerId,
             clientId: args.clientId,
             dispatchedBy: "user",
+            ...(ctx.user.impersonatedBy && { impersonated: true }),
             // As in `createWorker`: the last fallback after the worker's and the lead's stored organizations.
             ...(ctx.user.activeOrganization?.id && { organizationId: ctx.user.activeOrganization.id }),
             parentThreadId: origin.parentThreadId,

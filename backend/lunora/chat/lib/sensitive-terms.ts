@@ -27,6 +27,12 @@ const ESCAPED_OPEN = "⟦L⟧";
 const ESCAPED_CLOSE = "⟦R⟧";
 const MARKER = /⟦(?:N([0-9a-f]{8})|([LR]))⟧/gu;
 
+/**
+ * Whether a text holds a marker (`⟦`): a term's placeholder, or an escaped literal one. Text that holds one was written with
+ * the person's terms masked, so it is not shown outside the run that wrote it.
+ */
+export const holdsSensitiveMarker = (text: string): boolean => text.includes(OPEN);
+
 /** A placeholder, captured, so `split` keeps each one as its own part. */
 const PLACEHOLDER = /(⟦N[0-9a-f]{8}⟧)/u;
 /** The longest marker a stream holds back while it waits for its closing character: `⟦N` + eight hex digits + `⟧`, with slack. */

@@ -64,6 +64,8 @@ describe("summarizeThreadStats", () => {
         const stats = summarizeThreadStats([
             reply({ cost: { byok: false, microdollars: 1000, pricingAvailable: true }, usage: { completionTokens: 5, promptTokens: 9 } }),
             reply({ usage: { completionTokens: 0, promptTokens: 0 } }),
+            // Ran on the person's own computer: it counted tokens and cost nothing.
+            reply({ localReply: true, usage: { completionTokens: 20, promptTokens: 12 } }),
         ]);
 
         expect(stats.costIsPartial).toBe(false);
