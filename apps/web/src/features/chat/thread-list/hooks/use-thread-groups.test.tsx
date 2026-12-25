@@ -609,10 +609,11 @@ describe("node identity across rebuilds", () => {
 describe("the chats of one computer", () => {
     const off = runner.answer;
     const kid = { _creationTime: NOW, _id: "kid", createdAt: NOW, runner: "host", status: "running", title: "On the laptop" };
-    const titles = (): (string | undefined)[] =>
-        renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined))
-            .result.current.threadGroups.flatMap((group) => group.threads)
-            .map((thread) => thread.title);
+    const listedTitles = (): (string | undefined)[] => {
+        const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined));
+
+        return result.current.threadGroups.flatMap((group) => group.threads.map((thread) => thread.title));
+    };
 
     beforeEach(() => {
         state.isPlaceholderData = false;
@@ -631,13 +632,13 @@ describe("the chats of one computer", () => {
             { _creationTime: NOW, _id: "cloud", createdAt: NOW, status: "active", title: "Cloud only" },
         ] as never;
 
-        expect(titles()).toEqual(["Handed over"]);
+        expect(listedTitles()).toEqual(["Handed over"]);
     });
 
     it("lists that chat as a row of its own when the one it came from is past the page", () => {
         composite.threads.page = [];
 
-        expect(titles()).toEqual(["On the laptop"]);
+        expect(listedTitles()).toEqual(["On the laptop"]);
     });
 });
 

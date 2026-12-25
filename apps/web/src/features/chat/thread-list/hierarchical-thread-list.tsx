@@ -1213,9 +1213,6 @@ const HierarchicalThreadList: FC<
 
     // Nor is a computer with no chats, or an account that only works on computers.
     if (threadGroups.length === 0 && !searchQuery.trim() && runnerFilter !== undefined) {
-        // "Cloud" looks only through the chats the sidebar has loaded: an older one may still run there.
-        const emptyText = runnerFilter === CLOUD_RUNNER && threadsData?.isDone === false ? t`None of your latest chats run here` : t`No chats run here`;
-
         if (isRunnerPending) {
             return (
                 <>
@@ -1227,6 +1224,9 @@ const HierarchicalThreadList: FC<
                 </>
             );
         }
+
+        // "Cloud" looks only through the chats the sidebar has loaded: an older one may still run there.
+        const emptyText = runnerFilter === CLOUD_RUNNER && threadsData?.isDone === false ? t`None of your latest chats run here` : t`No chats run here`;
 
         return (
             <>
