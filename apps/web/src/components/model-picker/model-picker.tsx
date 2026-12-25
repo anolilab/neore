@@ -460,7 +460,7 @@ const ModelItemActions = memo<{
                 aria-label={t`Model info`}
                 className={cn(
                     "rounded p-1 transition-all duration-100",
-                    isInfoActive ? "text-foreground opacity-100" : "text-muted-foreground hover:text-foreground hover:!opacity-100",
+                    isInfoActive ? "text-foreground opacity-100" : "text-muted-foreground hover:text-foreground hover:opacity-100!",
                 )}
                 onClick={() => onInfo(modelId)}
                 onMouseEnter={() => onInfo(modelId)}
@@ -551,7 +551,7 @@ const ModelRow = memo<{
                 <CommandItem
                     aria-disabled={isDisabled || undefined}
                     className={cn(
-                        "data-highlighted:bg-surface-row-hover data-highlighted:text-foreground flex-row !items-center rounded-lg py-2 pl-2 transition-colors duration-100",
+                        "data-highlighted:bg-surface-row-hover data-highlighted:text-foreground flex-row items-center! rounded-lg py-2 pl-2 transition-colors duration-100",
                         onMove ? "pr-26" : "pr-14",
                         isSelected && selectionMode === "single" ? "bg-surface-row-active surface-edge" : "",
                         isParallelSelected && selectionMode === "parallel" ? "bg-surface-row-active" : "",

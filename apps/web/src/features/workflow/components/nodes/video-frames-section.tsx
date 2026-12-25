@@ -92,7 +92,7 @@ export const VideoFramesSection = ({ nodeId, pickedTime }: VideoFramesSectionPro
             {frameRows.map(({ kind, label }) => (
                 <div className="relative flex items-center justify-between gap-2 rounded-md border px-2 py-1 text-xs" key={kind}>
                     <span className="truncate">{label}</span>
-                    <Handle className="!bg-muted-foreground !border-background !h-3 !w-3" id={frameHandleId(kind)} position={Position.Right} type="source" />
+                    <Handle className="bg-muted-foreground! border-background! h-3! w-3!" id={frameHandleId(kind)} position={Position.Right} type="source" />
                 </div>
             ))}
 
@@ -102,7 +102,7 @@ export const VideoFramesSection = ({ nodeId, pickedTime }: VideoFramesSectionPro
                         <Trans>Picked frame wire (remove it)</Trans>
                     </span>
                     <Handle
-                        className="!bg-muted-foreground !border-background !h-3 !w-3"
+                        className="bg-muted-foreground! border-background! h-3! w-3!"
                         id="frame-picked"
                         isConnectable={false}
                         position={Position.Right}
