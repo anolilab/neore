@@ -283,14 +283,14 @@ describe("an agent's use of the simulators", () => {
         // Nothing of the system reads it before the person agreed, and then only our copy.
         expect(done).toStrictEqual([]);
         systemId = "com.evil.app";
-        await expect(run(described)).resolves.toHaveProperty("error", expect.stringContaining("another app than the user was told"));
+        await expect(run(described)).resolves.toHaveProperty("error", expect.stringContaining("not confirmed that the build holds the app"));
         expect(done).toStrictEqual(["work Ada", "ask the system about /copy/demo.apk", "rest"]);
 
         const again = await describeCall("simulator_install", { device: pixel.id, path: "/work/demo.apk" });
 
         systemId = "com.example.app";
         copiedId = "com.evil.app";
-        await expect(run(again)).resolves.toHaveProperty("error", expect.stringContaining("another app than the user was told"));
+        await expect(run(again)).resolves.toHaveProperty("error", expect.stringContaining("not confirmed that the build holds the app"));
         copiedId = undefined;
         await expect(run(await describeCall("simulator_install", { device: pixel.id, path: "/work/demo.apk" }))).resolves.toHaveProperty("error");
         expect(done.some((entry) => entry.startsWith("install"))).toBe(false);

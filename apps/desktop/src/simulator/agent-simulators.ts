@@ -383,7 +383,7 @@ export class AgentSimulators {
 
                     // And as the system reads them, which is what installs: a file could be made to tell our reader another name.
                     if (plan.app !== undefined && (app !== plan.app || !(await this.simulators.holdsApp(device, copy, plan.app, signal)))) {
-                        throw new SimulatorError("The build holds another app than the user was told, so it was not installed.");
+                        throw new SimulatorError("It was not confirmed that the build holds the app the user was told about, so it was not installed.");
                     }
 
                     this.guard(device, signal);
