@@ -70,6 +70,15 @@
                 }
             ],
             [
+                "expo-image-picker",
+                {
+                    "cameraPermission": "Neore uses the camera when you take a photo for your message.",
+                    "microphonePermission": "Neore records your voice while you hold the microphone button, to turn it into text for your message. Unless \"Transcribe on this device\" is on in Settings, the recording is sent to Neore and a speech-to-text provider, and is not stored.",
+                    "photosPermission": "Neore adds the photos you choose to your message."
+                }
+            ],
+            "expo-document-picker",
+            [
                 "expo-audio",
                 {
                     "enableBackgroundPlayback": false,

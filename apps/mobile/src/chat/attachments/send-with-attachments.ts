@@ -17,12 +17,15 @@ export interface ComposedMessage {
 
 /** Presses Send for a message box: uploads its files first, if it has any, and sends only once all of them are on the server. */
 export const sendWithAttachments = async ({
+    adding,
     announce,
     attachments,
     draft,
     isBlocked,
     send,
 }: {
+    /** Set while picked files are still on their way into the message: it does not go out without them. */
+    adding: string | undefined;
     announce: (message: string) => void;
     attachments: AttachmentList;
     draft: DraftStore;
@@ -32,6 +35,13 @@ export const sendWithAttachments = async ({
 }): Promise<void> => {
     // Asked of the list, not of the render the press came from: a second press before the next one must not start a second upload.
     if (attachments.isUploading()) {
+        return;
+    }
+
+    // Past the button, which is off: a decided secret's review sends too.
+    if (adding !== undefined) {
+        announce(adding);
+
         return;
     }
 

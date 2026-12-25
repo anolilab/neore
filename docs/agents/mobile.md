@@ -97,13 +97,18 @@ to `apps/mobile` unless they start with a top-level folder.
 
 ## FILES OF A MESSAGE
 
-- **Files of a message** (`src/chat/attachments/`) — they stay on the phone until Send, which uploads them one at a time through the backend's
+- **Files of a message** (`src/chat/attachments/`) — from a share, or picked with the "+" beside the message box (`use-add-files.ts`: the camera, the
+  system's photo picker, which needs no permission, or its file picker, which offers every type because the file rules name the reason for a refusal).
+  The choices are rows in the screen, not a sheet: iOS opens no picker while a sheet is closing. Send waits until what was picked is in the list
+  (`adding`). A chat on a computer has no "+": `POST /hosts/send` takes text only. The pickers are native modules and need a native build; every
+  plugin that sets `microphonePermission` must say the same words, since the last one wins, and `false` would take the permission from voice input.
+  Files stay on the phone until Send, which uploads them one at a time through the backend's
   upload route with the phone's own bearer (`upload-file.ts`; the bytes go from disk through the native uploader) and then starts the chat
   with their `fileIds`. What goes out is the text as it stood at the press; words dictated meanwhile stay in the box. Cancel, and taking a
   file out, stop the upload at once and send nothing. One that fails sends nothing and stays to try again; a returned prompt keeps its `files`, and its resend names the
   same ones. The type rule is the web's (`attachmentContentType` in client-runtime). Types, sizes and the count come from `@neore/backend/upload-file-types` and `document-limits` (`file-rules.ts`), and the share
-  settings in `app.json` are tested against them. A shared file is moved to the app's cache (`share-in/kept-files.ts`) and deleted once it
-  uploaded, was removed, its chat was left or its account signed out; a launch deletes what an earlier run left. A shared photo is made
+  settings in `app.json` are tested against them. A file is moved to the app's cache (`share-in/kept-files.ts`) and deleted once it
+  uploaded, was removed, its chat was left or its account signed out; a launch deletes what an earlier run left. A photo is made
   ready first (`photo-plan.ts`, `prepare-photo.ts`): the server takes no HEIC, so one becomes a JPEG, and a heavy JPEG or PNG is made smaller.
 
 ## VOICE INPUT

@@ -5,6 +5,8 @@ import { K } from "react-native-external-keyboard";
 import { COLORS } from "../lib/colors";
 import { useDictation } from "../voice/use-dictation";
 import { VoiceButton, VoiceStatus } from "../voice/voice-button";
+import type { AttachControl } from "./attachments/attach-menu";
+import { useAttachMenu } from "./attachments/use-attach-menu";
 import type { DraftStore } from "./draft-store";
 import { useDraft } from "./draft-store";
 import { createHardwareEnter } from "./hardware-enter";
@@ -19,11 +21,15 @@ import { suggestionText } from "./suggested-prompt/text";
 import type { Suggestion } from "./suggested-prompt/use-suggested-prompt";
 
 interface ChatComposerProps {
+    /** Adds a photo or a file to the message. Unset in a chat that takes text only. */
+    attach?: AttachControl;
     /** Where a secret taken out of the message is saved. */
     client: () => SecretClient;
     /** The composer's write control: off while offline or while a connection is checked. */
     control: { disabled: boolean; reason: string | undefined };
     draft: DraftStore;
+    /** Whether files are attached: they can be sent without a word. */
+    hasFiles?: boolean;
     isSendBlocked: boolean;
     /** Whether the chat is the screen in front. */
     isShown: boolean;
@@ -38,17 +44,20 @@ interface ChatComposerProps {
     suggestion?: Suggestion;
 }
 
+const hasContent = (text: string, hasFiles: boolean): boolean => hasFiles || text.trim() !== "";
+
 /**
  * The message box, voice input and send. It owns the draft's subscription, so typing and dictation re-render this and
  * nothing above it: the chat screen and its message list stay as they are on every keystroke.
  */
-export const ChatComposer = ({ client, control, draft, isSendBlocked, isShown, onSend, safeBottom, sendReason, stop, suggestion }: ChatComposerProps) => {
+export const ChatComposer = ({ attach, client, control, draft, hasFiles = false, isSendBlocked, isShown, onSend, safeBottom, sendReason, stop, suggestion }: ChatComposerProps) => {
     const text = useDraft(draft);
     // Stop takes Send's place while a reply runs; Send stays beside it only while there is something it could send.
-    const isSendShown = stop === undefined || (!isSendBlocked && text.trim() !== "");
+    const isSendShown = stop === undefined || (!isSendBlocked && hasContent(text, hasFiles));
     // A secret stays out of the draft, and a send with one undecided opens its review first.
     const secrets = useComposerSecrets({ draft, isShown, onSend });
     const words = secretText();
+    const attachMenu = useAttachMenu(attach, control.reason);
     // The words land in the draft, after anything typed meanwhile; they are never sent on their own.
     const voice = useDictation({ onText: secrets.hear });
     // A hardware keyboard's Enter sends and its Shift+Enter keeps the newline; the on-screen Return key is still a newline.
@@ -101,7 +110,9 @@ export const ChatComposer = ({ client, control, draft, isSendBlocked, isShown, o
                     text={words}
                 />
                 )}
+            {attachMenu.menu}
             <View style={{ flexDirection: "row", gap: 8, padding: 12, paddingBottom: sendReason ? 12 : 12 + safeBottom }}>
+                {attachMenu.button}
                 <K.Input
                     accessibilityHint={control.reason}
                     accessibilityLabel="Message"
