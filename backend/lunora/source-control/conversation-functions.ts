@@ -28,6 +28,7 @@ const vDiscussion = v.object({
     canUnresolve: v.boolean(),
     comments: v.array(vThreadComment),
     id: v.string(),
+    isResolvable: v.boolean(),
     isResolved: v.boolean(),
 });
 

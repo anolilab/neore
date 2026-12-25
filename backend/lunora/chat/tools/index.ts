@@ -32,6 +32,7 @@ import {
     readPullRequestTool,
     replyToReviewCommentTool,
     rerunFailedChecksTool,
+    resolveReviewThreadTool,
     unwatchPullRequestTool,
     watchPullRequestTool,
 } from "./pull-request";
@@ -132,6 +133,7 @@ export {
     readPullRequestTool,
     replyToReviewCommentTool,
     rerunFailedChecksTool,
+    resolveReviewThreadTool,
     unwatchPullRequestTool,
     watchPullRequestTool,
 } from "./pull-request";
@@ -285,6 +287,7 @@ export enum ToolName {
     RequestSecret = "requestSecret",
 
     RerunFailedChecks = "rerunFailedChecks",
+    ResolveReviewThread = "resolveReviewThread",
 
     // Content Tools
     Retrieve = "retrieve",
@@ -419,6 +422,7 @@ export const getAllTools = () => {
         [ToolName.ReplyToReviewComment]: replyToReviewCommentTool,
         [ToolName.RequestSecret]: requestSecretTool,
         [ToolName.RerunFailedChecks]: rerunFailedChecksTool,
+        [ToolName.ResolveReviewThread]: resolveReviewThreadTool,
         [ToolName.Retrieve]: retrieveTool,
         [ToolName.SaveSecretAsProviderKey]: saveSecretAsProviderKeyTool,
         [ToolName.ScheduleFollowUp]: scheduleFollowUpTool,

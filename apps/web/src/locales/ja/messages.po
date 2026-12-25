@@ -1632,6 +1632,10 @@ msgstr "{modelId} は画像を読み取れません。画像を削除するか�
 msgid "{months}mo ago"
 msgstr "{months} か月前"
 
+#: src/features/develop/components/pull-request-fixes.tsx
+msgid "{more, plural, one {# more comment is unresolved} other {# more comments are unresolved}}"
+msgstr "{more, plural, other {ほかに未解決のコメントが # 件}}"
+
 #: src/features/tasks/components/task-unavailable-tools.tsx
 msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
 msgstr "{more, plural, other {他に # 件のツールは表示されていません。}}"
@@ -2102,6 +2106,14 @@ msgstr "{unpinned, plural, other {# 件のスレッドのピン留めを解除�
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{unreadableCount, plural, one {# file could not be read: it is gone from the repository or too large.} other {# files could not be read: they are gone from the repository or too large.}} Not read: {unreadableNames}."
 msgstr "{unreadableCount, plural, other {# 個のファイルを読み込めませんでした。リポジトリから削除されたか、大きすぎます。}}読み込めなかったファイル：{unreadableNames}。"
+
+#: src/features/develop/components/conversation.tsx
+msgid "{unresolved, plural, one {# comment is unresolved so far} other {# comments are unresolved so far}}"
+msgstr "{unresolved, plural, other {ここまでに未解決のコメントが # 件}}"
+
+#: src/features/develop/components/conversation.tsx
+msgid "{unresolved, plural, one {# comment is unresolved} other {# comments are unresolved}}"
+msgstr "{unresolved, plural, other {未解決のコメントが # 件}}"
 
 #: src/features/workflow/components/collab/node-lock-indicator.tsx
 msgid "{userName} is editing"
@@ -23403,8 +23415,12 @@ msgid "Look at the prices of three other bakeries and tell me what changed"
 msgstr "ほかのベーカリー 3 軒の価格を見て、変わった点を教えて"
 
 #: src/features/develop/lib/fix-prompts.ts
-msgid "Look at the reviews that requested changes on pull request {address}. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review, what you changed."
-msgstr "プルリクエスト {address} で変更をリクエストしたレビューを確認してください。リクエストされた各変更を、コードとプルリクエストの目的に照らして検討し、妥当なものを反映してプッシュしてください。レビューで求められたというだけで変更しないでください。反映しなかったものとその理由を一覧にし、私が確認できるようにしてください。テストをローカルで実行し、成功することを示してください。プッシュした後、プルリクエストでチェックがグリーンになったことを確認してください。最後に、レビューごとに何を変更したかをまとめてください。"
+#~ msgid "Look at the reviews that requested changes on pull request {address}. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review, what you changed."
+#~ msgstr "プルリクエスト {address} で変更をリクエストしたレビューを確認してください。リクエストされた各変更を、コードとプルリクエストの目的に照らして検討し、妥当なものを反映してプッシュしてください。レビューで求められたというだけで変更しないでください。反映しなかったものとその理由を一覧にし、私が確認できるようにしてください。テストをローカルで実行し、成功することを示してください。プッシュした後、プルリクエストでチェックがグリーンになったことを確認してください。最後に、レビューごとに何を変更したかをまとめてください。"
+
+#: src/features/develop/lib/fix-prompts.ts
+msgid "Look at what the review of pull request {address} still asks for: the reviews that requested changes and the comments nobody has resolved. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review and comment, what you changed. Reply to a comment or resolve it only once I agree."
+msgstr "プルリクエスト {address} のレビューでまだ求められていることを確認してください。変更を求めたレビューと、まだ誰も解決していないコメントです。求められた変更を一つずつコードとプルリクエストの目的に照らして確かめ、妥当なものを実装してプッシュしてください。レビューで求められたというだけで変更しないでください。見送ったものとその理由を挙げ、私が確認できるようにしてください。テストをローカルで実行し、通ることを示してください。プッシュ後はプルリクエストのチェックが成功していることを確認してください。その後、レビューとコメントごとに何を変えたかをまとめてください。コメントへの返信や解決は、私が同意してからにしてください。"
 
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Look for skills"
@@ -32888,7 +32904,7 @@ msgid "Renames, lockfiles, snapshots and generated files. Read last, and only as
 msgstr "名前の変更、ロックファイル、スナップショット、生成されたファイル。最後に、必要な範囲でのみ読んでください。"
 
 #: src/features/chat/split/split-layout-store.ts
-#: src/features/develop/components/conversation.tsx
+#: src/features/develop/components/discussion-actions.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reopen"
@@ -33030,7 +33046,7 @@ msgstr "選択した期間のプロジェクトごとの返信、トークン、
 msgid "Replies, tokens and spend per skill or agent for the selected period"
 msgstr "選択した期間のスキルまたはエージェントごとの返信数、トークン、支出"
 
-#: src/features/develop/components/conversation.tsx
+#: src/features/develop/components/discussion-actions.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reply"
@@ -33276,7 +33292,7 @@ msgstr "ペインのサイズを変更"
 msgid "Resolution"
 msgstr "解像度"
 
-#: src/features/develop/components/conversation.tsx
+#: src/features/develop/components/discussion-actions.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Resolve"
@@ -35458,7 +35474,7 @@ msgstr "今すぐ送信"
 msgid "Send queued message {0} now"
 msgstr "キュー内のメッセージ {0} を今すぐ送信"
 
-#: src/features/develop/components/conversation.tsx
+#: src/features/develop/components/discussion-actions.tsx
 #: src/features/develop/components/review-thread.tsx
 msgid "Send reply now"
 msgstr "今すぐ返信を送信"
@@ -41795,6 +41811,10 @@ msgstr "チャット内の Mermaid 図のテーマ。"
 msgid "Then download a model and use this base URL:"
 msgstr "次に、モデルをダウンロードして以下のベース URL を使用してください："
 
+#: src/features/develop/components/pull-request-fixes.tsx
+msgid "There are more comments than were read: some may be unresolved."
+msgstr "読み込んだ数より多くのコメントがあります。未解決のものが残っている可能性があります。"
+
 #: src/features/chat/aside/aside-panel.tsx
 msgid "There are no credits left to answer this. Add credits and try again."
 msgstr "これに回答するためのクレジットが残っていません。クレジットを追加して、もう一度お試しください。"
@@ -44852,6 +44872,18 @@ msgstr "公開を停止"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Unread"
 msgstr "未読"
+
+#: src/features/develop/components/conversation.tsx
+msgid "Unresolved"
+msgstr "未解決"
+
+#: src/features/develop/components/pull-request-fixes.tsx
+msgid "Unresolved comments"
+msgstr "未解決のコメント"
+
+#: src/features/develop/components/pull-request-fixes.tsx
+msgid "Unresolved comments by {commenters}"
+msgstr "{commenters} の未解決のコメント"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Unsaved changes"

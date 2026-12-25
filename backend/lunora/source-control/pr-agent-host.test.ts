@@ -23,6 +23,7 @@ import {
     readFailingChecksForAgent,
     readPullRequestForAgent,
     rerunFailedForAgent,
+    resolveForAgent,
     parseThreadCursor,
     readThreadsWithin,
     watchPullRequestForAgent,
@@ -80,6 +81,9 @@ const stubHost = (routes: Record<string, () => Response>) => {
 
     return seen;
 };
+
+/** A GraphQL list with nothing in it. */
+const EMPTY_LIST = { nodes: [], pageInfo: { endCursor: null, hasNextPage: false }, totalCount: 0 };
 
 const LINKED: LinkedPullRequest[] = [{ kind: "linked", number: 7, repository: "octo/hello" }];
 
@@ -350,6 +354,9 @@ describe("reading a linked pull request's reviews and review threads", () => {
         const driver = {
             ...githubDriver,
             getPullRequest: async () => ({ ...pull, baseBranch: "main", bodyTruncated: false, headBranch: "feat/sum", headSha: SHA }) as never,
+            listDiscussions: async () => {
+                return { endCursor: null, hasMore: false, items: [], total: 0 };
+            },
             listReviews: async () => {
                 return { items, total: 40 };
             },
@@ -366,6 +373,99 @@ describe("reading a linked pull request's reviews and review threads", () => {
             status: "ok",
         });
         expect("reviews" in read && read.reviews.items[0]?.body).toBe("review 39");
+    });
+});
+
+describe("the comments on a linked pull request as a whole", () => {
+    const discussion = (id: string, over: object = {}) => {
+        return {
+            canReply: false,
+            canResolve: false,
+            canUnresolve: false,
+            comments: [{ authorLogin: "a", body: `about ${id}`, createdAt: 0, id }],
+            id,
+            isResolvable: false,
+            isResolved: false,
+            ...over,
+        };
+    };
+    const thread = {
+        canResolve: true,
+        canUnresolve: false,
+        comments: [{ authorLogin: "a", body: "x", createdAt: 0, id: "1" }],
+        id: "T_1",
+        isOutdated: false,
+        isResolved: false,
+        line: 1,
+        path: "a.ts",
+        side: "new" as const,
+        startLine: null,
+    };
+    const driverOf = (over: Partial<HostDriver> = {}): HostDriver => {
+        return {
+            ...githubDriver,
+            getPullRequest: async () => ({ ...pull, baseBranch: "main", bodyTruncated: false, headBranch: "feat/sum", headSha: SHA }) as never,
+            listDiscussions: async () => {
+                return { endCursor: null, hasMore: false, items: [discussion("issue-1"), discussion("d2", { canReply: true, isResolvable: true })], total: 2 };
+            },
+            listReviews: async () => {
+                return { items: [], total: 0 };
+            },
+            listThreads: async () => {
+                return { endCursor: null, hasMore: false, items: [thread], total: 1 };
+            },
+            readStack: async () => null,
+            ...over,
+        };
+    };
+
+    it("are read with the pull request, and say which of them are findings", async () => {
+        const read = await readPullRequestForAgent(dependencies(LINKED, driverOf()), {});
+
+        expect(read).toMatchObject({
+            conversation: {
+                items: [
+                    { canReply: false, comments: { items: [{ body: "about issue-1", id: "issue-1" }] }, finding: false },
+                    { canReply: true, finding: true, threadId: "d2" },
+                ],
+                nextCursor: null,
+            },
+            reviewComments: { items: [{ threadId: "T_1" }] },
+        });
+    });
+
+    it("go on from their own cursor, without the review threads", async () => {
+        const read = await readPullRequestForAgent(dependencies(LINKED, driverOf()), {}, { conversation: "#1" });
+
+        expect(read).toMatchObject({ conversation: { items: [{ threadId: "d2" }] } });
+        expect(read).not.toHaveProperty("reviewComments");
+    });
+
+    it("are resolved only when the thread is on that pull request, and only by who may", async () => {
+        const setThreadResolved = vi.fn(async () => undefined);
+        const resolve = async (threadId: string, resolved = true) =>
+            await resolveForAgent(dependencies(LINKED, driverOf({ setThreadResolved })), {}, threadId, resolved);
+
+        expect(await resolve("T_of_another")).toEqual({ status: "thread_not_found" });
+        expect(await resolve("T_1", false)).toEqual({ status: "ok" });
+        expect(setThreadResolved).not.toHaveBeenCalled();
+        expect(await resolve("T_1")).toEqual({ status: "ok" });
+        expect(setThreadResolved).toHaveBeenCalledWith(expect.anything(), { number: 7, repository: "octo/hello" }, "T_1", true);
+
+        const theirs = driverOf({
+            listThreads: async () => {
+                return { endCursor: null, hasMore: false, items: [{ ...thread, canResolve: false }] };
+            },
+            setThreadResolved,
+        });
+
+        setThreadResolved.mockClear();
+
+        expect(await resolveForAgent(dependencies(LINKED, theirs), {}, "T_1", true)).toEqual({ status: "resolve_not_allowed" });
+        expect(await resolveForAgent(dependencies([], driverOf({ setThreadResolved })), { number: 7, repository: "octo/hello" }, "T_1", true)).toMatchObject({
+            status: "not_linked",
+        });
+        expect(setThreadResolved).not.toHaveBeenCalled();
     });
 });
 
@@ -683,7 +783,7 @@ describe("merging a linked pull request that is in a stack", () => {
             [`GET ${API}/pulls/7/reviews`]: () => Response.json([]),
             "POST https://api.github.com/graphql": () =>
                 Response.json({
-                    data: { repository: { pullRequest: { reviewThreads: { nodes: [], pageInfo: { endCursor: null, hasNextPage: false }, totalCount: 0 } } } },
+                    data: { repository: { pullRequest: { comments: EMPTY_LIST, reviewThreads: EMPTY_LIST } } },
                 }),
         });
 
@@ -698,7 +798,7 @@ describe("merging a linked pull request that is in a stack", () => {
             [`GET ${API}/stacks/9`]: () => Response.json({ message: "Server Error" }, { status: 502 }),
             "POST https://api.github.com/graphql": () =>
                 Response.json({
-                    data: { repository: { pullRequest: { reviewThreads: { nodes: [], pageInfo: { endCursor: null, hasNextPage: false }, totalCount: 0 } } } },
+                    data: { repository: { pullRequest: { comments: EMPTY_LIST, reviewThreads: EMPTY_LIST } } },
                 }),
         });
 

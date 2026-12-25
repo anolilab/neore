@@ -25,6 +25,7 @@ import {
     readPullRequestForAgent,
     replyForAgent,
     rerunFailedForAgent,
+    resolveForAgent,
     watchPullRequestForAgent,
 } from "../../source-control/pr-agent-host";
 import type { PullRequestAgentDependencies } from "../../source-control/pr-agent-host";
@@ -75,6 +76,7 @@ const MESSAGES: Record<string, string> = {
     not_stacked: "That pull request is not in a stack (any more): nothing was merged. Read it again and ask the person again.",
     rate_limited: "The host is rate limiting requests. Try again in a few minutes.",
     rejected: "The host refused it.",
+    resolve_not_allowed: "The connected account may not resolve that thread, or open it again. Its author or a member of the project can.",
     revision_missing: "A description edit needs the descriptionRevision from readPullRequest: read the pull request first, then pass it with the description.",
     signed_out: "Pull request tools work only in a chat of your own, in a turn you started.",
     stack_changed:
@@ -82,6 +84,7 @@ const MESSAGES: Record<string, string> = {
     stack_needs_list:
         "This pull request is in a stack: merging it also merges every open pull request below it. Nothing was merged. Call again with stack set to stack.merge below, so the person approves the whole list.",
     thread_locked: "This chat is locked, so a watch could never wake it. The person has to unlock the chat before a watch can start.",
+    thread_not_found: "That pull request has no such thread. Read the pull request and take a threadId from there.",
     thread_unavailable: "This chat is being deleted, so a watch cannot start in it.",
     title_too_long: `A title is at most ${String(PULL_REQUEST_TITLE_MAX_CHARS)} characters.`,
     too_many: "Too many pull requests are watched already: stop one first.",
@@ -121,18 +124,32 @@ const wantedOf = (input: Target): Target => {
     return { ...(input.number !== undefined && { number: input.number }), ...(input.repository !== undefined && { repository: input.repository }) };
 };
 
-export const readPullRequestTool = createTool<Target & { reviewCursor?: string }, object, ToolContext>({
-    description: `Read a pull request linked to this thread: title, description, state, branches, head commit, the submitted reviews, and the review comments by file and line (with each comment's id, for a reply).
-Reviews come newest first. Every list that is cut short says so with "truncated, N more": the reviews, each thread's comments (its first and latest are shown), and the review threads. When reviewComments.nextCursor is set, call again with it as reviewCursor for the threads after these.
+export const readPullRequestTool = createTool<Target & { conversationCursor?: string; reviewCursor?: string }, object, ToolContext>({
+    description: `Read a pull request linked to this thread: title, description, state, branches, head commit, the submitted reviews, the review comments by file and line, and the conversation: the comments on the pull request as a whole. Each comment has an id, for a reply, and each thread a threadId, to resolve it.
+A thread of the conversation with "finding": true is a review finding like an open thread on a line: the host tracks it as something to settle, and nobody has. One with "canReply": false takes no reply.
+Reviews come newest first, the conversation oldest first. Every list that is cut short says so with "truncated, N more": the reviews, each thread's comments (its first and latest are shown), the review threads and the conversation. When reviewComments.nextCursor is set, call again with it as reviewCursor for the threads after these; when conversation.nextCursor is set, with it as conversationCursor. A call with one of them reads only that list on.
 ${UNTRUSTED}`,
     execute: async (context, input) => {
         const dependencies = dependenciesOf(context);
 
-        return dependencies ? explain(await readPullRequestForAgent(dependencies, wantedOf(input), input.reviewCursor)) : signedOut;
+        return dependencies
+            ? explain(
+                  await readPullRequestForAgent(dependencies, wantedOf(input), {
+                      ...(input.conversationCursor !== undefined && { conversation: input.conversationCursor }),
+                      ...(input.reviewCursor !== undefined && { review: input.reviewCursor }),
+                  }),
+              )
+            : signedOut;
     },
     inputSchema: z
         .object({
             ...target,
+            conversationCursor: z
+                .string()
+                .min(1)
+                .max(500)
+                .optional()
+                .meta({ description: "conversation.nextCursor from an earlier read: the comments on the pull request as a whole after the ones it showed" }),
             reviewCursor: z
                 .string()
                 .min(1)
@@ -160,8 +177,8 @@ ${UNTRUSTED}`,
 });
 
 export const replyToReviewCommentTool = createTool<Target & { body: string; commentId: string }, object, ToolContext>({
-    description: `Reply to a review comment on a linked pull request, in that comment's thread, as the person. The person approves the reply first unless they allowed it.
-- commentId: the id of a comment in the thread, from readPullRequest.`,
+    description: `Reply to a review comment on a linked pull request, or to a comment of its conversation, in that comment's thread, as the person. The person approves the reply first unless they allowed it.
+- commentId: the id of a comment in the thread, from readPullRequest. A thread with "canReply": false takes none.`,
     execute: async (context, input) => {
         const dependencies = dependenciesOf(context);
 
@@ -175,6 +192,25 @@ export const replyToReviewCommentTool = createTool<Target & { body: string; comm
         })
         .strict(),
     title: "Reply to Review Comment",
+    toModelOutput: (_context, { output }) => toonEncodeOutput(output),
+});
+
+export const resolveReviewThreadTool = createTool<Target & { resolved?: boolean; threadId: string }, object, ToolContext>({
+    description: `Resolve a review thread or a comment thread on a linked pull request, as the person, once what it asks for is done or answered; or open it again. The person approves it first unless they allowed it.
+- threadId: the threadId of a thread of reviewComments or of the conversation, from readPullRequest.`,
+    execute: async (context, input) => {
+        const dependencies = await dependenciesOf(context);
+
+        return dependencies ? explain(await resolveForAgent(dependencies, wantedOf(input), input.threadId, input.resolved ?? true)) : signedOut;
+    },
+    inputSchema: z
+        .object({
+            ...target,
+            resolved: z.boolean().optional().meta({ description: "false opens a resolved thread again. Omit to resolve." }),
+            threadId: z.string().regex(HOST_ID).meta({ description: "Id of the thread" }),
+        })
+        .strict(),
+    title: "Resolve Review Thread",
     toModelOutput: (_context, { output }) => toonEncodeOutput(output),
 });
 

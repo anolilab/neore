@@ -66,6 +66,8 @@ export type HostCapabilityGroups = {
         editComments?: Capability;
         lineComments?: Capability;
         replies?: Capability;
+        /** Comments on the pull request as a whole can be settled like the threads on its lines; one left open is a review finding. */
+        resolveDiscussions?: Capability;
         resolveThreads?: Capability;
         verdictApprove?: Capability;
         verdictComment?: Capability;

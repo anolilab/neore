@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { changeRequestsOf, failingCheckNamesOf, STATUS_REVIEW_BODY_MAX_CHARS } from "./pr-status";
-import type { CheckRun, CheckState, PullRequestReview, ReviewState } from "./types";
+import { githubDriver } from "./drivers/github";
+import { createGitlabDriver } from "./drivers/gitlab";
+import { changeRequestsOf, failingCheckNamesOf, readUnresolvedDiscussions, STATUS_MAX_DISCUSSION_PAGES, STATUS_REVIEW_BODY_MAX_CHARS } from "./pr-status";
+import type { CheckRun, CheckState, Discussion, PullRequestReview, ReviewState } from "./types";
 
 let id = 0;
 
@@ -86,5 +88,69 @@ describe(failingCheckNamesOf, () => {
         const checks = [check("coverage", "failure", false), check("e2e", "cancelled", true), check("unit", "failure", null)];
 
         expect(failingCheckNamesOf(checks)).toStrictEqual(["e2e", "unit"]);
+    });
+});
+
+describe(readUnresolvedDiscussions, () => {
+    const REF = { number: 7, repository: "gitlab.com/group/app" };
+    const request = async () => new Response();
+    const discussion = (over: Partial<Discussion>, bodies = ["Please cap this."]): Discussion => {
+        return {
+            canReply: true,
+            canResolve: true,
+            canUnresolve: false,
+            comments: bodies.map((body, index) => {
+                return { authorLogin: "ann", body, createdAt: 0, id: `c${String(index)}` };
+            }),
+            id: "d",
+            isResolvable: true,
+            isResolved: false,
+            ...over,
+        };
+    };
+    const reading = async (pages: Discussion[][]) => {
+        const listDiscussions = async (_request: unknown, _ref: unknown, after: string | null) => {
+            const at = Number(after ?? 0);
+
+            return { endCursor: String(at + 1), hasMore: at + 1 < pages.length, items: pages[at] ?? [] };
+        };
+
+        return await readUnresolvedDiscussions({ ...createGitlabDriver({ origin: "https://gitlab.com" }), listDiscussions }, request, REF);
+    };
+
+    it("names the comments still to be settled, by the one that opened each, and leaves out remarks and settled ones", async () => {
+        const read = await reading([
+            [discussion({ id: "settled", isResolved: true }), discussion({ id: "remark", isResolvable: false })],
+            [discussion({ canResolve: false, id: "open" }, ["x".repeat(STATUS_REVIEW_BODY_MAX_CHARS + 1), "Why?"])],
+        ]);
+
+        expect(read.complete).toBe(true);
+        expect(read.items).toEqual([
+            {
+                authorLogin: "ann",
+                body: "x".repeat(STATUS_REVIEW_BODY_MAX_CHARS),
+                bodyTruncated: true,
+                canReply: true,
+                canResolve: false,
+                commentId: "c0",
+                id: "open",
+                replies: 1,
+            },
+        ]);
+    });
+
+    it("stops after a few pages and says that more were not read", async () => {
+        const read = await reading(Array.from({ length: STATUS_MAX_DISCUSSION_PAGES + 1 }, (_, index) => [discussion({ id: String(index) })]));
+
+        expect(read.complete).toBe(false);
+        expect(read.items).toHaveLength(STATUS_MAX_DISCUSSION_PAGES);
+    });
+
+    it("asks a host that does not track them nothing", async () => {
+        const listDiscussions = async (): Promise<never> => {
+            throw new Error("asked");
+        };
+
+        await expect(readUnresolvedDiscussions({ ...githubDriver, listDiscussions }, request, REF)).resolves.toEqual({ complete: true, items: [] });
     });
 });

@@ -72,6 +72,15 @@ page does not show them. A mark goes back to "changed since" when a push
 changes that file. Marks are deleted two weeks after Neore sees the pull
 request merged or closed, and at the latest 90 days after your last one.
 
+## Open comments count as findings
+
+On GitLab and Azure DevOps a comment on the change as a whole can be
+resolved like one on a line. While it is open it counts as a review
+finding: the chat's list of what blocks the change shows it, **Address
+review** hands it to your agent, and you can reply to it or resolve it
+right there. An agent can read these comments too, on GitHub as well,
+and asks you before it replies or resolves one.
+
 ## Keep an eye on a repository
 
 Under **Watched repositories**, add the repositories Neore should

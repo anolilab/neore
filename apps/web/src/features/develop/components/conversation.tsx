@@ -1,6 +1,6 @@
 "use client";
 
-import { useLingui } from "@lingui/react/macro";
+import { Plural, useLingui } from "@lingui/react/macro";
 import type { HostCapabilityReportInput } from "@neore/backend/source-control/capabilities";
 import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
 import type { Discussion } from "@neore/backend/source-control/types";
@@ -12,11 +12,14 @@ import { useState } from "react";
 import { useKeptText } from "../lib/kept-text";
 import { useCommentActions, useDiscussions } from "../lib/use-conversation";
 import type { PullRequestAddress } from "../lib/use-develop";
-import { useReviewActions } from "../lib/use-review";
 import { useReviewMessages } from "../lib/use-review-messages";
 import CommentComposer from "./comment-composer";
 import CommentItem from "./comment-item";
+import DiscussionActions from "./discussion-actions";
 import FailureNotice from "./failure-notice";
+
+/** A comment the host tracks as something to settle, and nobody has: it holds a merge back like an open thread on a line. */
+const isOpenFinding = (discussion: Discussion): boolean => discussion.isResolvable && !discussion.isResolved;
 
 interface ConversationProps {
     address: PullRequestAddress;
@@ -27,30 +30,14 @@ interface ConversationProps {
 /** One comment on the pull request as a whole, with its replies and its resolved state where the host has them. */
 const DiscussionItem = ({ address, capabilities, discussion, hostLabel }: ConversationProps & { discussion: Discussion }) => {
     const { t } = useLingui();
-    const messages = useReviewMessages(hostLabel);
-    const actions = useReviewActions(address);
-    const reply = useKeptText(`reply:${discussion.id}`);
-    const [resolveError, setResolveError] = useState<string | null>(null);
     const [topComment] = discussion.comments;
-    const canReply = discussion.canReply && topComment !== undefined && isHostCapabilityAvailable(capabilities, "review.replies");
     const canToggle =
         isHostCapabilityAvailable(capabilities, "review.resolveThreads") && (discussion.isResolved ? discussion.canUnresolve : discussion.canResolve);
-
-    const toggle = async () => {
-        setResolveError(null);
-
-        const outcome = await actions.resolve.mutateAsync({ resolved: !discussion.isResolved, threadId: discussion.id }).catch(() => {
-            return { status: "failed" };
-        });
-
-        if (outcome.status !== "ok") {
-            setResolveError(messages.write(outcome));
-        }
-    };
 
     return (
         <li className="space-y-2 px-4 py-3 text-sm">
             {discussion.isResolved && <Badge variant="secondary">{t`Resolved`}</Badge>}
+            {isOpenFinding(discussion) && <Badge variant="outline">{t`Unresolved`}</Badge>}
             <ul className="space-y-3">
                 {discussion.comments.map((comment) => (
                     <li key={comment.id}>
@@ -58,45 +45,16 @@ const DiscussionItem = ({ address, capabilities, discussion, hostLabel }: Conver
                     </li>
                 ))}
             </ul>
-            {reply.box !== null && topComment !== undefined ? (
-                <CommentComposer
-                    initial={reply.box.text}
-                    label={t`Reply`}
-                    onCancel={reply.close}
-                    onChange={reply.change}
-                    onSubmit={async (body) => {
-                        const outcome = await actions.reply.mutateAsync({ body, commentId: topComment.id });
-
-                        if (outcome.status !== "ok") {
-                            return messages.write(outcome);
-                        }
-
-                        reply.close();
-
-                        return null;
-                    }}
-                    submitLabel={t`Send reply now`}
+            {topComment !== undefined && (
+                <DiscussionActions
+                    address={address}
+                    canReply={discussion.canReply && isHostCapabilityAvailable(capabilities, "review.replies")}
+                    canToggle={canToggle}
+                    commentId={topComment.id}
+                    discussionId={discussion.id}
+                    hostLabel={hostLabel}
+                    isResolved={discussion.isResolved}
                 />
-            ) : (
-                (canReply || canToggle) && (
-                    <div className="flex gap-2">
-                        {canReply && (
-                            <Button onClick={() => reply.open()} size="sm" variant="outline">
-                                {t`Reply`}
-                            </Button>
-                        )}
-                        {canToggle && (
-                            <Button disabled={actions.resolve.isPending} onClick={toggle} size="sm" variant="ghost">
-                                {discussion.isResolved ? t`Reopen` : t`Resolve`}
-                            </Button>
-                        )}
-                    </div>
-                )
-            )}
-            {resolveError !== null && (
-                <p className="text-destructive text-xs" role="alert">
-                    {resolveError}
-                </p>
             )}
         </li>
     );
@@ -116,11 +74,22 @@ const Conversation = ({ address, capabilities, hostLabel }: ConversationProps) =
         ...new Map(pages.flatMap((page) => (page.status === "ok" ? page.discussions : [])).map((discussion) => [discussion.id, discussion])).values(),
     ];
 
+    const unresolved = discussions.filter((discussion) => isOpenFinding(discussion)).length;
+
     return (
         <section aria-labelledby="develop-conversation" className="space-y-3">
             <h3 className="text-sm font-medium" id="develop-conversation">
                 {t`Conversation`}
             </h3>
+            {unresolved > 0 && (
+                <p className="text-muted-foreground text-xs">
+                    {query.hasNextPage ? (
+                        <Plural one="# comment is unresolved so far" other="# comments are unresolved so far" value={unresolved} />
+                    ) : (
+                        <Plural one="# comment is unresolved" other="# comments are unresolved" value={unresolved} />
+                    )}
+                </p>
+            )}
             {query.isPending && <Skeleton aria-label={t`Loading`} className="h-20 w-full rounded-xl" role="status" />}
             {query.isError && <FailureNotice label={hostLabel} status="host_error" />}
             {failure && <FailureNotice label={hostLabel} status={failure.status} />}

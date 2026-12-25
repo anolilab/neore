@@ -1632,6 +1632,10 @@ msgstr "{modelId} no puede leer imágenes. Quítalas o elige un modelo que pueda
 msgid "{months}mo ago"
 msgstr "hace {months} meses"
 
+#: src/features/develop/components/pull-request-fixes.tsx
+msgid "{more, plural, one {# more comment is unresolved} other {# more comments are unresolved}}"
+msgstr "{more, plural, one {# comentario más sin resolver} other {# comentarios más sin resolver}}"
+
 #: src/features/tasks/components/task-unavailable-tools.tsx
 msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
 msgstr "{more, plural, one {No se muestra # herramienta más.} other {No se muestran # herramientas más.}}"
@@ -2102,6 +2106,14 @@ msgstr "{unpinned, plural, one {# conversación desfijada.} other {# conversacio
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{unreadableCount, plural, one {# file could not be read: it is gone from the repository or too large.} other {# files could not be read: they are gone from the repository or too large.}} Not read: {unreadableNames}."
 msgstr "{unreadableCount, plural, one {No se pudo leer # archivo: ya no está en el repositorio o es demasiado grande.} other {No se pudieron leer # archivos: ya no están en el repositorio o son demasiado grandes.}} Sin leer: {unreadableNames}."
+
+#: src/features/develop/components/conversation.tsx
+msgid "{unresolved, plural, one {# comment is unresolved so far} other {# comments are unresolved so far}}"
+msgstr "{unresolved, plural, one {# comentario sin resolver hasta ahora} other {# comentarios sin resolver hasta ahora}}"
+
+#: src/features/develop/components/conversation.tsx
+msgid "{unresolved, plural, one {# comment is unresolved} other {# comments are unresolved}}"
+msgstr "{unresolved, plural, one {# comentario sin resolver} other {# comentarios sin resolver}}"
 
 #: src/features/workflow/components/collab/node-lock-indicator.tsx
 msgid "{userName} is editing"
@@ -23403,8 +23415,12 @@ msgid "Look at the prices of three other bakeries and tell me what changed"
 msgstr "Mira los precios de otras tres panaderías y dime qué ha cambiado"
 
 #: src/features/develop/lib/fix-prompts.ts
-msgid "Look at the reviews that requested changes on pull request {address}. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review, what you changed."
-msgstr "Revisa las revisiones que solicitaron cambios en la pull request {address}. Contrasta cada cambio solicitado con el código y con el propósito de la pull request; aplica los que se sostengan y haz push. No hagas un cambio solo porque una revisión lo pida: enumera los que dejaste fuera y por qué, para que yo lo confirme. Ejecuta las pruebas en local y muestra que pasan; después del push, confirma que las comprobaciones están en verde en la pull request. Luego resume, para cada revisión, qué cambiaste."
+#~ msgid "Look at the reviews that requested changes on pull request {address}. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review, what you changed."
+#~ msgstr "Revisa las revisiones que solicitaron cambios en la pull request {address}. Contrasta cada cambio solicitado con el código y con el propósito de la pull request; aplica los que se sostengan y haz push. No hagas un cambio solo porque una revisión lo pida: enumera los que dejaste fuera y por qué, para que yo lo confirme. Ejecuta las pruebas en local y muestra que pasan; después del push, confirma que las comprobaciones están en verde en la pull request. Luego resume, para cada revisión, qué cambiaste."
+
+#: src/features/develop/lib/fix-prompts.ts
+msgid "Look at what the review of pull request {address} still asks for: the reviews that requested changes and the comments nobody has resolved. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review and comment, what you changed. Reply to a comment or resolve it only once I agree."
+msgstr "Mira qué pide todavía la revisión de la pull request {address}: las revisiones que solicitaron cambios y los comentarios que nadie ha resuelto. Contrasta cada cambio pedido con el código y con el propósito de la pull request; haz los que se sostengan y súbelos. No hagas un cambio solo porque una revisión lo pida: enumera los que dejaste fuera y por qué, para que yo lo confirme. Ejecuta las pruebas en local y muestra que pasan; después de subir los cambios, confirma que las comprobaciones de la pull request están en verde. Luego resume, para cada revisión y comentario, qué cambiaste. Responde a un comentario o resuélvelo solo cuando yo esté de acuerdo."
 
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Look for skills"
@@ -32888,7 +32904,7 @@ msgid "Renames, lockfiles, snapshots and generated files. Read last, and only as
 msgstr "Renombrados, archivos de bloqueo, snapshots y archivos generados. Léelos al final, y solo hasta donde necesites."
 
 #: src/features/chat/split/split-layout-store.ts
-#: src/features/develop/components/conversation.tsx
+#: src/features/develop/components/discussion-actions.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reopen"
@@ -33030,7 +33046,7 @@ msgstr "Respuestas, tokens y gasto por proyecto en el periodo seleccionado"
 msgid "Replies, tokens and spend per skill or agent for the selected period"
 msgstr "Respuestas, tokens y gasto por habilidad o agente en el período seleccionado"
 
-#: src/features/develop/components/conversation.tsx
+#: src/features/develop/components/discussion-actions.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reply"
@@ -33276,7 +33292,7 @@ msgstr "Redimensionar paneles"
 msgid "Resolution"
 msgstr "Resolución"
 
-#: src/features/develop/components/conversation.tsx
+#: src/features/develop/components/discussion-actions.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Resolve"
@@ -35458,7 +35474,7 @@ msgstr "Enviar ahora"
 msgid "Send queued message {0} now"
 msgstr "Enviar ahora el mensaje en cola {0}"
 
-#: src/features/develop/components/conversation.tsx
+#: src/features/develop/components/discussion-actions.tsx
 #: src/features/develop/components/review-thread.tsx
 msgid "Send reply now"
 msgstr "Enviar respuesta ahora"
@@ -41795,6 +41811,10 @@ msgstr "Tema para los diagramas Mermaid del chat."
 msgid "Then download a model and use this base URL:"
 msgstr "Después descarga un modelo y usa esta URL base:"
 
+#: src/features/develop/components/pull-request-fixes.tsx
+msgid "There are more comments than were read: some may be unresolved."
+msgstr "Hay más comentarios de los que se leyeron: algunos pueden seguir sin resolver."
+
 #: src/features/chat/aside/aside-panel.tsx
 msgid "There are no credits left to answer this. Add credits and try again."
 msgstr "No quedan créditos para responder a esto. Añade créditos e inténtalo de nuevo."
@@ -44852,6 +44872,18 @@ msgstr "Despublicar"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Unread"
 msgstr "Sin leer"
+
+#: src/features/develop/components/conversation.tsx
+msgid "Unresolved"
+msgstr "Sin resolver"
+
+#: src/features/develop/components/pull-request-fixes.tsx
+msgid "Unresolved comments"
+msgstr "Comentarios sin resolver"
+
+#: src/features/develop/components/pull-request-fixes.tsx
+msgid "Unresolved comments by {commenters}"
+msgstr "Comentarios sin resolver de {commenters}"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Unsaved changes"

@@ -35,6 +35,7 @@ const KEYS: Record<HostCapabilityKey, true> = {
     "review.editComments": true,
     "review.lineComments": true,
     "review.replies": true,
+    "review.resolveDiscussions": true,
     "review.resolveThreads": true,
     "review.verdictApprove": true,
     "review.verdictComment": true,
@@ -75,19 +76,16 @@ describe("host capability rules", () => {
         expect(hostCapabilityOf(GITHUB_CAPABILITIES as never, "review.replies")).toMatchObject({ degradation: "divergent", supported: true });
     });
 
-    it("declares every member the GitHub driver supports, and no more", () => {
-        expect(Object.keys(KEYS).filter((key) => isHostCapabilityAvailable(GITHUB_CAPABILITIES as never, key as HostCapabilityKey))).toHaveLength(
-            Object.keys(KEYS).length,
-        );
-    });
+    it.each([
+        ["GitHub", GITHUB_CAPABILITIES, ["review.resolveDiscussions"]],
+        ["GitLab", GITLAB_CAPABILITIES, ["merge.stack"]],
+    ])("says of every member whether the %s driver has it, and names the ones it lacks", (_name, report, lacks) => {
+        const absent = Object.keys(KEYS).filter((key) => !isHostCapabilityAvailable(report, key as HostCapabilityKey));
 
-    it("says of every member whether the GitLab driver has it, and names the one it lacks", () => {
-        const absent = Object.keys(KEYS).filter((key) => !isHostCapabilityAvailable(GITLAB_CAPABILITIES, key as HostCapabilityKey));
-
-        expect(absent).toEqual(["merge.stack"]);
+        expect(absent).toEqual(lacks);
 
         for (const key of absent) {
-            expect(hostCapabilityOf(GITLAB_CAPABILITIES, key as HostCapabilityKey)).toEqual({ reason: "not_offered", supported: false });
+            expect(hostCapabilityOf(report, key as HostCapabilityKey)).toEqual({ reason: "not_offered", supported: false });
         }
     });
 });

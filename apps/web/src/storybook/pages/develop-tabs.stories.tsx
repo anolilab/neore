@@ -11,6 +11,7 @@ import {
     CHECKS_EMPTY,
     COMMITS,
     developReviewFixtures,
+    DISCUSSIONS_TO_SETTLE,
     DRAFT,
     GUIDE,
     HEAD_SHA,
@@ -189,6 +190,17 @@ export const Conversation: Story = {
     play: async ({ canvas }) => {
         await userEvent.click(await canvas.findByRole("button", { name: /Edit your comment of/ }, PAGE_WAIT));
         await expect(await canvas.findByRole("textbox", { name: "Edit your comment" })).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
+/** A comment on the pull request as a whole that nobody has resolved is counted, and settled here. */
+export const ConversationUnresolved: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    parameters: { msw: { handlers: handlers({ discussions: DISCUSSIONS_TO_SETTLE }) } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("1 comment is unresolved", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(await canvas.findByRole("button", { name: "Resolve" })).toBeVisible();
         await showTabs(canvas);
     },
 };

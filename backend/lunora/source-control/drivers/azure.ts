@@ -93,6 +93,7 @@ const AZURE_CAPABILITIES: HostCapabilityReport = {
             editComments: NATIVE,
             lineComments: divergent("Azure DevOps moves a thread along with its lines, and does not say when they have changed since."),
             replies: divergent("A reply is posted at once, not with the rest of the review."),
+            resolveDiscussions: NATIVE,
             resolveThreads: NATIVE,
             verdictApprove: NATIVE,
             verdictComment: NATIVE,

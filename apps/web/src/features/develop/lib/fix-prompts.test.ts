@@ -28,6 +28,9 @@ const problems = (overrides: Partial<PullRequestProblems> = {}): PullRequestProb
         repository: "octo/hello",
         title: "Add x",
         unlistedChecks: 0,
+        unresolvedDiscussions: [],
+        unresolvedDiscussionsMore: 0,
+        unresolvedDiscussionsUnread: false,
         url: "https://github.com/octo/hello/pull/7",
         ...overrides,
     };
@@ -45,6 +48,10 @@ describe(fixesFor, () => {
             fixesFor(problems({ changeRequests: [{ authorLogin: "a", body: "", bodyTruncated: false }], conflicting: true, failingChecks: ["ci"] })),
         ).toStrictEqual(["checks", "conflicts", "review"]);
     });
+});
+
+it("does not take comments that were not read for settled ones", () => {
+    expect(fixesFor(problems({ unresolvedDiscussionsUnread: true }))).toStrictEqual(["review"]);
 });
 
 describe(buildFixPrompt, () => {
@@ -107,6 +114,28 @@ describe(buildFixPrompt, () => {
         const shown = hostile.replaceAll(/[^` ]/gu, "");
 
         expect(evidenceOf(stored)).toMatchObject({ pullRequest: { title: shown }, reviewsRequestingChanges: [{ author: shown }] });
+    });
+
+    it("counts an unresolved comment as a review finding, and quotes it as data beside the reviews", () => {
+        const comment = {
+            authorLogin: "ann",
+            body: "Cap the cache.",
+            bodyTruncated: false,
+            canReply: true,
+            canResolve: true,
+            commentId: "1",
+            id: "d1",
+            replies: 2,
+        };
+        const found = problems({ unresolvedDiscussions: [comment], unresolvedDiscussionsMore: 3, unresolvedDiscussionsUnread: true });
+
+        expect(fixesFor(found)).toStrictEqual(["review"]);
+        expect(evidenceOf(buildFixPrompt("review", found, i18n))).toMatchObject({
+            moreUnresolvedComments: 3,
+            reviewsRequestingChanges: [],
+            someCommentsWereNotRead: true,
+            unresolvedComments: [{ author: "ann", body: "Cap the cache.", replies: 2 }],
+        });
     });
 
     it("asks the agent to weigh each requested change, not to carry out what a review says", () => {

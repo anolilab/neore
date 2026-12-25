@@ -207,7 +207,7 @@ export const gitlabComments = (host: GitlabHost): GitlabComments => {
                 return [];
             }
 
-            const { isResolved } = resolutionOf(notes);
+            const { isResolved, resolvable } = resolutionOf(notes);
             const mayResolve = allowed.has(id);
 
             return [
@@ -218,6 +218,7 @@ export const gitlabComments = (host: GitlabHost): GitlabComments => {
                     canUnresolve: mayResolve && isResolved,
                     comments: toComments(ref, id, notes, login),
                     id,
+                    isResolvable: resolvable,
                     isResolved,
                 },
             ];

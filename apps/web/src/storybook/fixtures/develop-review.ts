@@ -334,6 +334,7 @@ const discussion = (id: string, authorLogin: string, body: string, age: number, 
         canUnresolve: false,
         comments: [{ authorLogin, body, ...(canEdit && { canEdit }), createdAt: ago(age), id }],
         id,
+        isResolvable: false,
         isResolved: false,
     };
 };
@@ -342,6 +343,12 @@ const discussion = (id: string, authorLogin: string, body: string, age: number, 
 const DISCUSSIONS: Discussions = [
     discussion("issue-1", "mira-hoffmann", "Does this also cover archived threads? They keep their titles in the search results.", 5 * HOUR),
     discussion("issue-2", "daniel-okafor", "Yes, they go through the same cache.", 3 * HOUR, true),
+];
+
+/** The same on a host whose comments can be answered and settled: one is still open. */
+export const DISCUSSIONS_TO_SETTLE: Discussions = [
+    { ...discussion("d1", "mira-hoffmann", "Does this also cover archived threads?", 5 * HOUR), canReply: true, canResolve: true, isResolvable: true },
+    { ...discussion("d2", "grace", "Name the cache after what it holds.", 6 * HOUR), canReply: true, canUnresolve: true, isResolvable: true, isResolved: true },
 ];
 
 export interface DevelopReviewOptions {

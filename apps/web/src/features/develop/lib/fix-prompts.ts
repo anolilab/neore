@@ -15,6 +15,19 @@ export interface PullRequestProblems {
     repository: string;
     title: string;
     unlistedChecks: number;
+    unresolvedDiscussions: ReadonlyArray<{
+        authorLogin: string;
+        body: string;
+        bodyTruncated: boolean;
+        canReply: boolean;
+        canResolve: boolean;
+        commentId: string;
+        id: string;
+        replies: number;
+    }>;
+    unresolvedDiscussionsMore: number;
+    /** Some comments were not read: more of them may be unresolved. */
+    unresolvedDiscussionsUnread: boolean;
     url: string;
 }
 
@@ -24,7 +37,7 @@ export type FixKind = "checks" | "conflicts" | "review";
 export const fixesFor = (problems: PullRequestProblems): FixKind[] => [
     ...(problems.failingChecks.length > 0 ? (["checks"] as const) : []),
     ...(problems.conflicting ? (["conflicts"] as const) : []),
-    ...(problems.changeRequests.length > 0 ? (["review"] as const) : []),
+    ...(problems.changeRequests.length > 0 || problems.unresolvedDiscussions.length > 0 || problems.unresolvedDiscussionsUnread ? (["review"] as const) : []),
 ];
 
 /** Host text as every composer stores it: without the hidden characters it removes (`stripHiddenText`). */
@@ -76,7 +89,7 @@ export const buildFixPrompt = (kind: FixKind, problems: PullRequestProblems, i18
         }
         case "review": {
             request = i18n._(
-                msg`Look at the reviews that requested changes on pull request ${address}. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review, what you changed.`,
+                msg`Look at what the review of pull request ${address} still asks for: the reviews that requested changes and the comments nobody has resolved. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review and comment, what you changed. Reply to a comment or resolve it only once I agree.`,
             );
             evidence = {
                 pullRequest,
@@ -84,6 +97,18 @@ export const buildFixPrompt = (kind: FixKind, problems: PullRequestProblems, i18
                     return { author: review.authorLogin, body: review.body, ...(review.bodyTruncated && { bodyTruncated: true }) };
                 }),
                 ...(problems.changeRequestsMore > 0 && { moreReviewsRequestingChanges: problems.changeRequestsMore }),
+                ...(problems.unresolvedDiscussions.length > 0 && {
+                    unresolvedComments: problems.unresolvedDiscussions.map((comment) => {
+                        return {
+                            author: comment.authorLogin,
+                            body: comment.body,
+                            ...(comment.bodyTruncated && { bodyTruncated: true }),
+                            ...(comment.replies > 0 && { replies: comment.replies }),
+                        };
+                    }),
+                }),
+                ...(problems.unresolvedDiscussionsMore > 0 && { moreUnresolvedComments: problems.unresolvedDiscussionsMore }),
+                ...(problems.unresolvedDiscussionsUnread && { someCommentsWereNotRead: true }),
             };
             break;
         }
