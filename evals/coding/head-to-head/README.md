@@ -116,3 +116,16 @@ Every agent runs the task's own tests while it works, with no network. The agent
 The first-party agent is not run in the image, so its tools are this computer's, which can differ (other Python and Cargo versions, and tools such as `uv` or `ruff` that the images lack). `PILOT_HOST_TOOLS=as-is` skips the host
 check; the summary must then say so. The checks of every agent run in the check image whatever the agent could run.
 `images.sh build` builds the images (the build may use the network); `pilot.sh` runs `images.sh probe` before any run.
+
+### The first-party agent's tools, read from inside its shell
+
+`host-tools.sh` (called by `pilot.sh`) starts the real `neore-host agent` with the policy a run uses against a scripted model (no key, no model, no cost), makes its one shell command `python3 --version; python3 -m pytest --version; go version`
+(`EVAL_ACP_SCRIPTED_COMMAND`) and reads the tool result, so the probe is the agent's own sandboxed shell and not the terminal that starts the pilot. Pytest has to live where that sandbox can read it: in the system Python's own
+site-packages, or in a folder **outside the home folder** (the sandbox hides the rest of it), for example a venv at `/opt/neore-eval-tools/venv` with its `bin` first on the PATH of the pilot command. A venv under the home folder is
+not readable, which is how the first rerun's preflight passed while the agent had no pytest. On the machine that wrote this, the probe shows Python 3.15.2 with no pytest and Go 1.27.3 (so it refuses), and with a venv under `/tmp` holding pytest
+9.0.3 it passes. The script changes nothing on the machine; installing pytest is the owner's step.
+
+### The pilot's cost gate
+
+Stage one holds one run of each track, and a long session costs many times what a fix does, so the gate scales stage one's cost by the weight of the tracks the whole pilot runs against the weight of the tracks stage one ran
+(`trackWeights` in `pilot.json`: 1 for a fix, 16 for a long session, 0.6 for a fixture, from the measured cost of a run of each). The per-run cap is 6 dollars (a long session of 30 prompts costs 3 to 5; see `../real/README.md`).

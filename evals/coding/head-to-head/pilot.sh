@@ -7,7 +7,7 @@
 #   PILOT_CONFIRM=... H2H_KEY_FILE=<...> H2H_OUT=<same> EVAL_ACP_REAL=<...> pilot.sh stage2     # the rest of the tasks once, then the two repeated tasks again
 #
 # What it runs is in pilot.json: the agents and their shares of the ceiling (10, 18 and 12 dollars), the tasks of the first stage (one of each track: 9 runs), of the second, and the two
-# that are run twice. Every invocation has the closed task network (run.sh refuses without it), a declared window of 200,000 tokens for every agent, a cap of 4 dollars a run at the
+# that are run twice. Every invocation has the closed task network (run.sh refuses without it), a declared window of 200,000 tokens for every agent, a cap of 6 dollars a run (a long session of 30 prompts costs 3 to 5; a fix or a fixture is held to 3 by its task) at the
 # proxy and for the harness (a fix and a fixture are held to 3 by their task), and the key only in the proxy's environment. This script refuses to start without PILOT_CONFIRM.
 set -eu
 
@@ -37,7 +37,7 @@ invoke() {
     fi
     echo "pilot.sh: $stage_name, $agent: $runs tasks x $count, up to \$$left"
     H2H_OUT="$out/$stage_name/$agent" H2H_AGENT_IDS="$agent" H2H_CLOSED_NET=1 H2H_WINDOW_TOKENS="$(plan window)" EVAL_ACP_WINDOW="$(plan window)" \
-        H2H_TOTAL_MAX_USD="$left" H2H_RUN_MAX_USD=4 EVAL_ACP_RUN_MAX_COST_USD=4 EVAL_ACP_MAX_COST_USD="$left" EVAL_ACP_MAX_RUNS="$((runs * count))" \
+        H2H_TOTAL_MAX_USD="$left" H2H_RUN_MAX_USD=6 EVAL_ACP_RUN_MAX_COST_USD=6 EVAL_ACP_MAX_COST_USD="$left" EVAL_ACP_MAX_RUNS="$((runs * count))" \
         EVAL_ACP_REAL_TRACK=a,b,c EVAL_ACP_TASKS="$tasks" EVAL_ACP_RUNS="$count" \
         "$here/run.sh" || status=$?
     # run.sh answers 1 whenever the eval's file is not a valid baseline, which a stage of a few tasks always is; 2 and up are its own refusals (bad agent, proxy not started, network not closed).
@@ -51,17 +51,15 @@ invoke() {
 # PILOT_AGENTS (a space-separated list from pilot.json) runs only those agents: to go on after one agent's invocation of a stage has finished.
 agents="${PILOT_AGENTS:-$(node -e 'process.stdout.write(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).agents).join(" "))' "$here/pilot.json")}"
 
-# Every agent can run what the task's check runs. The agent images must have the check image's tools at the same versions (images.sh); the first-party agent runs on this machine, so
-# its shell must have the pinned pytest and Go (an agent that cannot run the visible tests loses its minutes to a closed network, as the first stage showed). PILOT_HOST_TOOLS=as-is
-# skips the host half, and the summary must then say that the first-party agent had other tools.
+# Every agent can run what the task's check runs. The agent images must have the check image's tools at the same versions (images.sh); the first-party agent runs on this machine, so the probe
+# runs INSIDE its own sandboxed shell (host-tools.sh starts the real agent with the policy a run uses, against a scripted model): the shell that starts the pilot may see a pytest that the
+# agent's sandbox cannot (the first rerun's venv lived under the home folder). An agent that cannot run the visible tests loses its minutes to a closed network. PILOT_HOST_TOOLS=as-is skips
+# the host half, and the summary must then say that the first-party agent had other tools.
 "$here/images.sh" probe >/dev/null || { echo "pilot.sh: an agent image lacks a tool of the check image: run images.sh build, then images.sh probe" >&2; exit 5; }
 case " $agents " in
     *" neore"*)
         if [ "${PILOT_HOST_TOOLS:-}" != as-is ]; then
-            pytest_pin="$(sed -n 's/^ARG PYTEST_VERSION=//p' "$here/Dockerfile.check")"
-            go_pin="$(sed -n 's/^FROM golang:\([0-9.]*\)-.*/\1/p' "$here/Dockerfile.check" | head -1)"
-            python3 -m pytest --version 2>&1 | grep -q "pytest $pytest_pin" || { echo "pilot.sh: the first-party agent's shell needs 'python3 -m pytest' at $pytest_pin (the check image's): install it where the agent's sandbox can read it, or set PILOT_HOST_TOOLS=as-is and say so in the summary" >&2; exit 5; }
-            go version 2>&1 | grep -q "go$go_pin" || { echo "pilot.sh: the first-party agent's shell needs Go $go_pin (the check image's), or set PILOT_HOST_TOOLS=as-is" >&2; exit 5; }
+            "$here/host-tools.sh" || { echo "pilot.sh: the first-party agent's own shell lacks a tool of the check image (host-tools.sh says which): set PILOT_HOST_TOOLS=as-is only if the summary will say so" >&2; exit 5; }
         fi
         ;;
 esac

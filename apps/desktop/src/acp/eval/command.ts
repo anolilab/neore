@@ -21,6 +21,7 @@
  * | `EVAL_ACP_POLYGLOT_LANGUAGES`, `_LIMIT`, `_SEED` | with `EVAL_ACP_POLYGLOT`: a comma list of `go,python,rust`; a stratified slice of that many exercises (20 is the smoke test); which ones the slice draws, default 1 |
  * | `EVAL_ACP_REAL_TRACK` | the harder tracks of plan 050, a comma list of `a` (pinned pull requests), `b` (long sessions) and `c` (first-party fixtures): their tasks replace the first-party set; `EVAL_ACP_TASKS` still narrows them |
  * | `EVAL_ACP_REAL` | with track `a` or `b`: the folder `evals/coding/real/build.mjs` wrote (their repositories are fetched and built there, never committed) |
+ * | `EVAL_ACP_SCRIPTED_COMMAND` | dry first-party run: the one shell command the scripted model runs instead of its harmless one (`head-to-head/host-tools.sh` probes the tools of the agent's own sandboxed shell with it) |
  * | `EVAL_ACP_WINDOW` | live: the context window in tokens that the first-party agent is told of (`NEORE_AGENT_CONTEXT`); the third-party agents get the same window from the launcher's `--window` |
  * | `EVAL_ACP_TAG_RUNS` | live: `1` gives each first-party run its own tag at the metering proxy (the route's address plus `__` and the working copy's name) |
  * | `EVAL_ACP_PROXY_LOG` | live: the metering proxy's log file: a run that reaches the prompt limit reports no cost, and its cost is read from this file (a run with no line in it is a cost gap and stops the eval) |
