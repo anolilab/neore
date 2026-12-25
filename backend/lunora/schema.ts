@@ -3218,6 +3218,10 @@ export const schema = defineSchema({
         // A regenerate: the reply is saved beside the earlier one, as a sibling (`acp/lib/finish.ts`). Nothing sets it
         // yet: only the tests do, until S4's remote send starts a regenerate.
         hostRegenerate: v.optional(v.boolean()),
+        // The reply the reaper saved for a turn it timed out, so a turn its computer picks up again after a sleep (`acp/lib/revive.ts`) takes it back before its own end writes the real one.
+        hostReplyId: v.optional(v.string()),
+        // When a timed-out turn was taken up again: its end is a new entry in the Events log, since the first one said it failed.
+        hostRevivedAt: v.optional(v.number()),
         hostState: v.optional(vHostState),
         hostTurnId: v.optional(v.string()),
         // How many times the run was resumed after its worker died (`interrupted.ts`); capped, the next one fails the run.

@@ -1680,6 +1680,7 @@ const registerIpc = (): void => {
                 openSignInLink(url);
             }
         },
+        power: powerMonitor,
         quotas,
         simulators: state.simulators,
         terminal: state.terminals,
