@@ -61,7 +61,7 @@ Paths: a bare name is in `src/agent/`; `toolkit/…` is `src/agent/toolkit/`; `s
 - **`process` output** is read in scrubbed windows that never start or end inside a held key.
 - **`s4b` parallel calls**: the calls of one reply run together; the rules are in `../../AGENTS.md`.
 - **`s2`** adds notes on results, no tool ("The `s2` arm"): no process runs for a note, a secret-named file is never opened for one or named in one, a name in a note is quoted, and the block's heading carries a code the session announces.
-- **`s3a`** is context, no tool ("The `s3a` arm"): off unless named, and then the history sent is byte for byte the stored one (`tests/agent_context.rs` pins it). A fold never rewrites the stored history, and any failure of a compaction changes nothing.
+- **`s3a`** is context ("The `s3a` arm"): off unless named, and then the history sent is byte for byte the stored one (`tests/agent_context.rs` pins it). A fold never rewrites the stored history, and any failure of a compaction changes nothing. With a saved-session folder it adds the read-only `recall` tool (`acp/recall.rs`): a result gets a handle (`T7`, a key on its `result` line, nothing stored twice), a fold note and a summary's list name it, and no note says to run a tool again.
 - **`s3a` results**: a tool result is scrubbed before it is cut or written to a file, and a read the cap cut never counts as a read of those lines.
 - **`s3a` numbers**: the model catalog only fills what the provider's list and the starter left out, and the numbers live in `ContextPolicy`.
 - **`s6`** adds no tool ("The loop guard arm"): the loop guard (`loop_guard.rs`, `Config::loop_guard`, `End::Loop`).

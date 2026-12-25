@@ -251,6 +251,7 @@ impl Agent {
                 role: Role::User,
                 blocks: results,
             });
+            self.attach_handles(&turn.session.clone());
 
             if let Some(end) = end {
                 return end;

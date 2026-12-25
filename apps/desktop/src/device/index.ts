@@ -45,6 +45,7 @@ import { ServerAgents } from "../acp/servers";
 import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
 import { shellPolicyChange } from "../acp/shell-policy";
 import { AgentSignIn } from "../acp/sign-in";
+import { withSudoSession } from "../acp/sudo-session";
 import { coreTerminals } from "../acp/terminals";
 import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, QuestionView, SpawnPlan } from "../acp/types";
 import { findUv } from "../acp/uv-tools";
@@ -645,7 +646,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             questions: coreQuestionGate(core),
             registered: (agentKey) => (JSON.parse(core.acpView()) as AcpView).agents.find((agent) => agent.key === agentKey),
             sleepLock,
-            spawn: spawnAgent,
+            // Only what this process starts may use the `sudo` password the person let its chat keep, and it goes with the process.
+            spawn: withSudoSession(spawnAgent, core),
             // Run by the core in the shell sandbox, after a once-only prompt in this computer's window.
             terminals: coreTerminals(core),
         });
@@ -1612,10 +1614,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     });
 
     // The passphrase has a channel of its own: it is not an answer, and nothing on the way logs it.
-    local(LOCAL_CHANNEL.promptSecret, (id, secret) => {
-        const checked = readSecretAnswer(id, secret);
+    local(LOCAL_CHANNEL.promptSecret, (id, secret, keep) => {
+        const checked = readSecretAnswer(id, secret, keep);
 
-        requireTransport().promptSecret(checked.id, checked.secret);
+        requireTransport().promptSecret(checked.id, checked.secret, checked.keep);
     });
 
     local(LOCAL_CHANNEL.hostConnect, async (deviceId) => requireTransport().hostConnect(readDeviceId(deviceId), true));
@@ -2266,6 +2268,9 @@ const promptSummary = ({ body }: Prompt): string => {
         }
         case "passphrase": {
             return `A key passphrase for ${body.host}`;
+        }
+        case "sudo": {
+            return `${body.agent} asks for your password`;
         }
         default: {
             return "Confirm pairing this computer";
