@@ -15,6 +15,7 @@ import { scratchFolders } from "./test-support";
 
 const FETCH = path.join(EVALS_ROOT, "real", "fetch.mjs");
 const PARENT = "a".repeat(40);
+const NOT_PLAIN = /not a plain relative path|".." part/u;
 const MERGE = "b".repeat(40);
 const make = scratchFolders();
 
@@ -55,7 +56,9 @@ const archive = (top: string, files: Record<string, string>, extra: Entry[] = []
 const hashOf = (files: Record<string, string>): string => {
     const hash = createHash("sha256");
 
-    for (const name of Object.keys(files).toSorted()) {
+    const names = Object.keys(files).toSorted((a, b) => a.localeCompare(b));
+
+    for (const name of names) {
         hash.update(`${name}\0${createHash("sha256").update(files[name] as string).digest("hex")}\n`);
     }
 
@@ -104,7 +107,9 @@ describe("the fetch of a real task", () => {
         expect(readFileSync(path.join(out, "merge", "tests", "test_b.py"), "utf8")).toBe("added test\n");
         expect(readFileSync(path.join(out, "merge", "pkg", "code.py"), "utf8")).toBe("new\n");
         expect(existsSync(path.join(out, "merge", "LICENSE"))).toBe(false);
-        expect(JSON.parse(readFileSync(path.join(out, ".real-fetch.json"), "utf8"))).toMatchObject({ id: "a-py-example-fix", parent: PARENT, schema: 1 });
+        const record = JSON.parse(readFileSync(path.join(out, ".real-fetch.json"), "utf8"));
+
+        expect(record).toMatchObject({ id: "a-py-example-fix", parent: PARENT, schema: 1 });
     });
 
     it("writes nothing when the parent's content hash is not the manifest's", () => {
@@ -138,10 +143,11 @@ describe("the fetch of a real task", () => {
 
     it("refuses an archive with a path that climbs out, and a folder that is not empty", () => {
         const folder = make("neore-real-fetch-");
-        const climbing = run(folder, manifest(), archive(`example-${PARENT}`, { "../escape.txt": "x" }), mergeArchive(), ["--out", path.join(folder, "out")]);
+        const escaping = archive(`example-${PARENT}`, { "../escape.txt": "x" });
+        const climbing = run(folder, manifest(), escaping, mergeArchive(), ["--out", path.join(folder, "out")]);
 
         expect(climbing.status).toBe(1);
-        expect(climbing.stderr).toMatch(/not a plain relative path|".." part/u);
+        expect(climbing.stderr).toMatch(NOT_PLAIN);
         expect(existsSync(path.join(folder, "escape.txt"))).toBe(false);
 
         const busy = make("neore-real-fetch-");

@@ -84,7 +84,9 @@ const problemsOfBuilt = async (task: EvalTask, track: "a" | "b", marked: Marker[
     if (existsSync(manifestFile)) {
         const { validateManifest } = await rules();
 
-        for (const problem of validateManifest(readJson(manifestFile))) {
+        const found = validateManifest(readJson(manifestFile));
+
+        for (const problem of found) {
             problems.push(`${task.id}: ${problem}`);
         }
     }
@@ -96,7 +98,39 @@ export interface RealLoaded {
     tasks: EvalTask[];
 }
 
-const withLimit = (task: EvalTask, track: RealTrack): EvalTask => { return { ...task, promptTimeoutMs: task.promptTimeoutMs ?? PROMPT_LIMITS_MS[track], runMaxCostUsd: task.runMaxCostUsd ?? RUN_CAPS_USD[track] }; };
+const withLimit = (task: EvalTask, track: RealTrack): EvalTask => {
+    return { ...task, promptTimeoutMs: task.promptTimeoutMs ?? PROMPT_LIMITS_MS[track], runMaxCostUsd: task.runMaxCostUsd ?? RUN_CAPS_USD[track] };
+};
+
+/** The tasks of one built track, with the problems of the folder, its marker and each task. */
+const loadBuilt = async (track: "a" | "b", folder: string | undefined): Promise<{ problems: string[]; tasks: EvalTask[] }> => {
+    if (folder === undefined || folder === "") {
+        return { problems: [`track ${track} is built from manifests: name the folder build.mjs wrote (EVAL_ACP_REAL)`], tasks: [] };
+    }
+
+    const markerFile = path.join(folder, MARKER);
+
+    if (!existsSync(markerFile)) {
+        return { problems: [`${folder} is not a built folder (no ${MARKER}): run evals/coding/real/build.mjs`], tasks: [] };
+    }
+
+    const marker = readJson(markerFile) as Marker;
+
+    if (marker.schema !== 1 || !Array.isArray(marker.tasks)) {
+        return { problems: [`${markerFile} is not a marker this loader reads`], tasks: [] };
+    }
+
+    const built = loadTasks(folder, { tracks: true }).filter((task) => task.tags.includes(`t${track}`));
+    const missing = marker.tasks.filter((entry) => entry.track === track && built.every((task) => task.id !== entry.id));
+    const problems = missing.map((entry) => `${entry.id}: named by the marker, but there is no task of that id (tagged t${track}) in ${folder}`);
+
+    for (const task of built) {
+        // eslint-disable-next-line no-await-in-loop -- a handful of small files, read in turn
+        problems.push(...(await problemsOfBuilt(task, track, marker.tasks)));
+    }
+
+    return { problems, tasks: built.map((task) => withLimit(task, track)) };
+};
 
 /**
  * The tasks of the tracks asked for. Track C is read from the repository; Tracks A and B from `folder` (what `build.mjs` wrote). Throws, naming every problem, when the
@@ -105,48 +139,18 @@ const withLimit = (task: EvalTask, track: RealTrack): EvalTask => { return { ...
 export const loadReal = async (tracks: ReadonlyArray<RealTrack>, folder?: string): Promise<RealLoaded> => {
     const tasks: EvalTask[] = [];
     const problems: string[] = [];
+    const builtTracks = tracks.filter((entry): entry is "a" | "b" => entry === "a" || entry === "b");
 
     if (tracks.includes("c")) {
         tasks.push(...loadTasks(EVALS_ROOT, { tracks: true }).filter((task) => task.tags.includes("tc")).map((task) => withLimit(task, "c")));
     }
 
-    for (const track of tracks.filter((entry): entry is "a" | "b" => entry === "a" || entry === "b")) {
-        if (folder === undefined || folder === "") {
-            problems.push(`track ${track} is built from manifests: name the folder build.mjs wrote (EVAL_ACP_REAL)`);
+    for (const track of builtTracks) {
+        // eslint-disable-next-line no-await-in-loop -- a handful of small files, read in turn
+        const loaded = await loadBuilt(track, folder);
 
-            continue;
-        }
-
-        const markerFile = path.join(folder, MARKER);
-
-        if (!existsSync(markerFile)) {
-            problems.push(`${folder} is not a built folder (no ${MARKER}): run evals/coding/real/build.mjs`);
-
-            continue;
-        }
-
-        const marker = readJson(markerFile) as Marker;
-
-        if (marker.schema !== 1 || !Array.isArray(marker.tasks)) {
-            problems.push(`${markerFile} is not a marker this loader reads`);
-
-            continue;
-        }
-
-        const built = loadTasks(folder, { tracks: true }).filter((task) => task.tags.includes(`t${track}`));
-        const expected = marker.tasks.filter((entry) => entry.track === track).map((entry) => entry.id);
-
-        for (const id of expected) {
-            if (built.every((task) => task.id !== id)) {
-                problems.push(`${id}: named by the marker, but there is no task of that id (tagged t${track}) in ${folder}`);
-            }
-        }
-
-        for (const task of built) {
-            // eslint-disable-next-line no-await-in-loop -- a handful of small files, read in turn
-            problems.push(...(await problemsOfBuilt(task, track, marker.tasks)));
-            tasks.push(withLimit(task, track));
-        }
+        problems.push(...loaded.problems);
+        tasks.push(...loaded.tasks);
     }
 
     if (problems.length > 0) {

@@ -21,6 +21,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const LANGUAGE_TAGS = { go: "go", python: "py", rust: "rs" };
 const MARKER = ".real-build.json";
 
+/** What the marker records of a built task: its own track, so that the loader finds a long-session task under Track B. */
+export const markerEntry = (manifest, treeSha256) => ({ id: manifest.id, track: manifest.track, treeSha256 });
+
 const fail = (message) => {
     throw new Error(`real build: ${message}`);
 };
@@ -470,7 +473,7 @@ const main = async () => {
             }
         }
 
-        built.push({ id: manifest.id, track: manifest.track, treeSha256: done.contentHash });
+        built.push(markerEntry(manifest, done.contentHash));
     }
 
     writeFileSync(path.join(out, MARKER), `${JSON.stringify({ schema: 1, tasks: built }, null, 2)}\n`);

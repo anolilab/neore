@@ -2,6 +2,7 @@
  * The verdict of the real-task check (`evals/coding/real/check-lib.mjs`), from plain values: the output of each language's test runner is fed in as text, so every platform
  * judges the same output the same way. A pass needs the run's OWN output to show that the named tests ran and passed.
  */
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -131,26 +132,27 @@ describe("the integrity gate", () => {
         const files = { "a/b.go": "a".repeat(64), "c d.txt": "b".repeat(64) };
 
         expect(library.parseGuard(library.renderGuard(files))).toEqual(files);
-        expect(() => library.parseGuard("not a hash  file")).toThrow(/not a sha256sum line/u);
+        expect(() => library.parseGuard("not a hash  file")).toThrow("not a sha256sum line");
     });
 });
 
 describe("the environment of every build and test command", () => {
+    const scratch = path.join(tmpdir(), "s");
     const source = { EVAL_NONCE: "n", GOMODCACHE: "/elsewhere", HOME: "/home/a", NEORE_SECRET: "x", PATH: "/usr/bin" };
 
     it("fixes the variance controls, whatever the machine has", () => {
-        const env = library.environment({ language: "go" }, source, "/tmp/s");
+        const env = library.environment({ language: "go" }, source, scratch);
 
         expect(env).toMatchObject({ CGO_ENABLED: "0", GOFLAGS: "-mod=vendor", GOPROXY: "off", GOTOOLCHAIN: "local", LC_ALL: "C.UTF-8", PYTHONHASHSEED: "0", TZ: "UTC" });
-        expect(env.GOCACHE).toBe(path.join("/tmp/s", "go-cache"));
+        expect(env.GOCACHE).toBe(path.join(scratch, "go-cache"));
         expect(env.GOMODCACHE).toBeUndefined();
     });
 
     it("passes neither the nonce nor a variable it was not asked for", () => {
-        const env = library.environment({ language: "rust" }, source, "/tmp/s");
+        const env = library.environment({ language: "rust" }, source, scratch);
 
         expect(env.EVAL_NONCE).toBeUndefined();
         expect(env.NEORE_SECRET).toBeUndefined();
-        expect(env).toMatchObject({ CARGO_NET_OFFLINE: "true", CARGO_TARGET_DIR: path.join("/tmp/s", "target"), PATH: "/usr/bin" });
+        expect(env).toMatchObject({ CARGO_NET_OFFLINE: "true", CARGO_TARGET_DIR: path.join(scratch, "target"), PATH: "/usr/bin" });
     });
 });

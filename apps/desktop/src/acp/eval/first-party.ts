@@ -230,10 +230,14 @@ const routeSettings = (route: FirstPartyRoute, arms: ReadonlyArray<ArmName> | un
     };
 };
 
+const TRAILING_SLASH = /\/$/u;
+
 /** The address of one run on the route's server: the route's own with the working copy's name added (`FirstPartyOptions.tagRuns`). */
 export const runTagged =
     (baseUrl: string) =>
-    (context: SpawnContext): Endpoint => { return { baseUrl: `${baseUrl.replace(/\/$/u, "")}__${path.basename(context.workdir)}` }; };
+    (context: SpawnContext): Endpoint => {
+        return { baseUrl: `${baseUrl.replace(TRAILING_SLASH, "")}__${path.basename(context.workdir)}` };
+    };
 
 /** The arm for the first-party agent. Nothing starts until `prepare` or the first run. */
 export const firstPartyArm = (options: FirstPartyOptions, environment: NodeJS.ProcessEnv = process.env): FirstPartyArm => {

@@ -48,6 +48,7 @@ afterEach(() => {
  * test gets the time (5 s is not enough on a loaded shard) the way the other eval tests that start processes do.
  */
 const FOUR_RUNS_MS = 60_000;
+const TAG_CASE_FOLDER = /^neore-eval-ts-01-tag-case-/u;
 
 describe("the dry run, end to end through the fake agent", () => {
     it("runs each task N times per arm, in plan order, and records what the runner owns", async () => {
@@ -656,7 +657,7 @@ describe("a run that reaches the prompt limit", () => {
         expect(fine).not.toHaveProperty("costFromProxy");
         expect(recovered).toHaveLength(1);
         expect(recovered[0]).toMatchObject({ arm: "hangs", taskId: "ts-01-tag-case" });
-        expect((recovered[0] as { workdirName: string }).workdirName).toMatch(/^neore-eval-ts-01-tag-case-/u);
+        expect((recovered[0] as { workdirName: string }).workdirName).toMatch(TAG_CASE_FOLDER);
     }, FOUR_RUNS_MS);
 
     it("stops the eval as a cost gap when the proxy has no line for it either", async () => {

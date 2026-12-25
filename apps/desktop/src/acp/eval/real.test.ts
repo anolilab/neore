@@ -82,6 +82,17 @@ describe("the rules a manifest is held to", () => {
     });
 });
 
+describe("the marker of a built folder", () => {
+    it("records a task under the track of its manifest", async () => {
+        const { markerEntry } = (await import(pathToFileURL(path.join(EVALS_ROOT, "real", "build.mjs")).href)) as {
+            markerEntry: (manifest: { id: string; track: string }, treeSha256: string) => { id: string; track: string; treeSha256: string };
+        };
+
+        expect(markerEntry({ id: "a-go-flag-repeat", track: "a" }, HASH)).toEqual({ id: "a-go-flag-repeat", track: "a", treeSha256: HASH });
+        expect(markerEntry({ id: "b-py-long-session", track: "b" }, HASH)).toEqual({ id: "b-py-long-session", track: "b", treeSha256: HASH });
+    });
+});
+
 describe("the tasks of the harder tracks", () => {
     const folder = mkdtempSync(path.join(tmpdir(), "neore-real-test-"));
 
@@ -114,21 +125,24 @@ describe("the tasks of the harder tracks", () => {
     });
 
     it("refuses a folder that was not built, a marker that does not name the task, and a missing folder", async () => {
-        await expect(loadReal(["a"], build("no-marker", { marker: null }))).rejects.toThrow(/not a built folder/u);
-        await expect(loadReal(["a"], build("other-marker", { marker: { schema: 1, tasks: [] } }))).rejects.toThrow(/does not name it as a task of track a/u);
-        await expect(loadReal(["a"], undefined)).rejects.toThrow(/name the folder build.mjs wrote/u);
-        await expect(loadReal(["a"], path.join(folder, "nowhere"))).rejects.toThrow(/not a built folder/u);
+        await expect(loadReal(["a"], build("no-marker", { marker: null }))).rejects.toThrow("not a built folder");
+        await expect(loadReal(["a"], build("other-marker", { marker: { schema: 1, tasks: [] } }))).rejects.toThrow("does not name it as a task of track a");
+        await expect(loadReal(["a"], undefined)).rejects.toThrow("name the folder build.mjs wrote");
+        await expect(loadReal(["a"], path.join(folder, "nowhere"))).rejects.toThrow("not a built folder");
     });
 
     it("refuses a task whose manifest breaks a rule or whose check does not need the image", async () => {
-        await expect(loadReal(["a"], build("late", { manifest: manifest({ mergedAt: "2026-09-01" }) }))).rejects.toThrow(/mergedAt is a date after/u);
-        await expect(loadReal(["a"], build("host-check", { spec: { requireImage: false } }))).rejects.toThrow(/require the check image/u);
+        const late = build("late", { manifest: manifest({ mergedAt: "2026-09-01" }) });
+        const hostCheck = build("host-check", { spec: { requireImage: false } });
+
+        await expect(loadReal(["a"], late)).rejects.toThrow("mergedAt is a date after");
+        await expect(loadReal(["a"], hostCheck)).rejects.toThrow("require the check image");
     });
 
     it("names a task the marker lists and the folder lacks", async () => {
         const root = build("missing", { marker: { schema: 1, tasks: [{ id: "a-go-flag-repeat", track: "a", treeSha256: HASH }, { id: "a-py-gone-away", track: "a", treeSha256: HASH }] } });
 
-        await expect(loadReal(["a"], root)).rejects.toThrow(/a-py-gone-away: named by the marker/u);
+        await expect(loadReal(["a"], root)).rejects.toThrow("a-py-gone-away: named by the marker");
     });
 
     it("loads the first-party fixtures of track C from the repository: sixteen, four to a language, each with a limit", async () => {
