@@ -85,7 +85,7 @@ export interface GetAgentOptions {
 
     /**
      * For a caller that never generates text with the agent: a media job, or one that only saves or lists the thread's messages with the
-     * thread's own model (`createThread`, `updateThread`, `getThreadMessages`, `getFullThreadForExport`, the `/chat/start` prompt save). An image,
+     * thread's own model (`createThread`, `updateThread`, `getThreadMessages`, the `/chat/start` prompt save). An image,
      * video or speech model then gets an agent whose `mediaModel` is the provider's own client (its `languageModel` is the model's id).
      * Without it such a model is refused as "not a text model", as every caller that streams, summarises, titles or otherwise runs a model needs.
      */

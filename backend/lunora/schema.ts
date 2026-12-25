@@ -43,6 +43,8 @@ import { vCodingAgentAssignment, vCodingAgentId, vCodingAgentRunStatus } from ".
 import { vOAuthClientRecord, vOAuthFlow, vOAuthTarget } from "./connectors/lib/validators";
 import {
     vAcpOffer,
+    vAgentAuth,
+    vAttemptState,
     vDeviceCallPhase,
     vDeviceCallStatus,
     vDeviceManifestTool,
@@ -64,6 +66,7 @@ import {
     vRetrievalMetrics,
 } from "./evals/validators";
 import { AUDIT_TABLES, auditTriggersFor } from "./lib/audit-triggers";
+import { vExtractionReason } from "./lib/extraction-reason-validator";
 import { vNotTypedMarks } from "./lib/not-typed-text-validator";
 import { vMemoryEvidence } from "./memory/evidence";
 import { vCapabilityReport } from "./lib/capability-report";
@@ -322,6 +325,8 @@ export const schema = defineSchema({
         // A session opened as a fork waits for the agent's first `session_open` (which says whether it forked): no turn is taken until it
         // arrives, so the fallback summary of a fork that did not fork lands before the first prompt. Cleared by that open.
         awaitingForkResult: v.optional(v.boolean()),
+        // When the computer was told to end this session's agent because the chat was in the trash (`acp/lib/session-over.ts`): restored, it stays ended.
+        agentStoppedAt: v.optional(v.number()),
         capabilities: v.optional(vCapabilityReport),
         // The agent's plan and last terminal commands at the end of the latest turn (`acp/lib/work-checkpoint.ts`). Dropped when a turn begins
         // and written only when that turn ends (its `turn_end`, or a Stop from here), so it is never older than the thread's last turn. Not a
@@ -423,6 +428,36 @@ export const schema = defineSchema({
         .index("by_name", ["name"])
         .index("by_expiresAt", ["expiresAt"])
         .global(),
+
+    // One sign-in of a coding agent on a paired computer, started from another device (`devices/auth.ts`). A mirror for the clients: the state,
+    // the method's name and a fixed reason. The link and the agent's words beside it are in the row ONLY while it waits (`link`, `message`), cleared
+    // on every end (`devices/lib/auth-end.ts`, the reaper, a revoke, an erasure) and never written to `deviceCalls`, a log or an audit row.
+    // Not in `AUDIT_TABLES`. A row is deleted a week after it started.
+    agentSignIns: defineTable({
+        agentKey: v.string().max(128),
+        // The desktop's own id for the attempt; "" until the start's answer names it.
+        attemptId: v.string().max(128),
+        // The start call, so its answer finds the row before the attempt has an id.
+        callId: v.id("deviceCalls"),
+        deadline: v.number(),
+        deviceId: v.id("devices"),
+        // A fixed word for why it ended, never text of the agent's.
+        error: v.optional(v.string().max(40)),
+        // The `https` address the person opens, and the agent's own capped words beside it. Only while `state` is `waiting`.
+        link: v.optional(v.string().max(2048)),
+        message: v.optional(v.string().max(400)),
+        methodName: v.string().max(80),
+        revision: v.number(),
+        startedAt: v.number(),
+        state: vAttemptState,
+        updatedAt: v.number(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_deviceId_agentKey", ["deviceId", "agentKey"])
+        .index("by_state_deadline", ["state", "deadline"])
+        .index("by_startedAt", ["startedAt"])
+        .index("by_userId", ["userId"]),
 
     aiUserPreferences: defineTable({
         // Opt-in quick check that approves low-risk `ask` tool calls (chat/lib/low-risk-approval.ts). Absent = off.
@@ -921,8 +956,16 @@ export const schema = defineSchema({
          * (and the delete skips the row) or finds it marked and stores its own row.
          */
         discardingAt: v.optional(v.number()),
+        /** UTF-16 units in the whole extracted text, set whenever text was saved; `extractedText` holds only a preview when `extractedTextKey` is set. */
+        extractedChars: v.optional(v.number()),
+        /** The first 256 KB of the extracted text; the whole of it unless `extractedTextKey` names an R2 object (`lib/extracted-text.ts`). */
         extractedText: v.optional(v.string()),
+        extractedTextKey: v.optional(v.string()),
+        /** Worded for a person (`lib/extraction-reason.ts`); never the parser's own answer. */
         extractionError: v.optional(v.string()),
+        /** Set when the row goes to `pending`; a `pending` row older than `STALE_PENDING_MS` is shown as failed (`lib/extraction-reason.ts`). */
+        extractionPendingAt: v.optional(v.number()),
+        extractionReason: v.optional(vExtractionReason),
         extractionStatus: v.optional(
             v.union(v.literal("pending"), v.literal("processing"), v.literal("completed"), v.literal("failed"), v.literal("unsupported")),
         ),
@@ -1193,7 +1236,6 @@ export const schema = defineSchema({
                 userConnectors: r.many("userConnectors", { field: "connectorDefinitionId" }),
             };
         }),
-
     /**
      * The text of one suggestion, apart from its header so lists never read it. Written once. It names no one itself: whose it is, its
      * header says, and it is erased and moved with it.
@@ -1380,6 +1422,11 @@ export const schema = defineSchema({
         // The (agent, folder) pairs the user approved for coding agents, from the signed manifest
         // (`updateDeviceManifest`); unset until a shell that knows coding agents has sent one.
         acpOffers: v.optional(v.array(vAcpOffer)),
+        // The computer's own switch for sign-ins from the person's other devices, from the signed manifest (`acpSignIn`); unset until a build that
+        // reports it has sent one. Read by `devices/auth.ts`, never on its own for anything else.
+        acpRemoteSignIn: v.optional(v.boolean()),
+        // What each coding agent last said about its account (`devices/lib/auth-end.ts`): state, methods and when, no token or link.
+        agentAuth: v.optional(v.array(vAgentAuth).max(50)),
         // Set by the registration that creates the row, cleared once its owner alert is written (`devices/lib/register.ts`).
         // The housekeeping sweep announces any still set, so an alert never depends on the caller staying around to make it.
         alertPending: v.optional(v.boolean()),
@@ -2372,6 +2419,10 @@ export const schema = defineSchema({
         // merge, a user edit). Unset reads as `updatedAt` — see `memory/taxonomy.ts`.
         lastConfirmedAt: v.optional(v.number()),
         memory: v.string(),
+        // The organization the memory was learned in (the space of the chat that taught it, `memory/organization-scope.ts`).
+        // Unset = the person's own memory, usable in every chat. Set = used only in a run in that organization, by a current
+        // member: it is never injected, searched, merged, revised or compressed outside it.
+        organizationId: v.optional(v.string()),
         // Pinned by the user: nightly reflection never decays, retires or merges it away.
         pinned: v.optional(v.boolean()),
         // Set = the memory of one project, read only in chats that run in it. Never set beside `botId`
@@ -4064,6 +4115,28 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_userId_origin", ["userId", "origin"]),
+
+    /**
+     * A secret the agent handed to the person with `sendSecret`, read out of a sandbox file. `encryptedValue` is ciphertext
+     * (`lib/encryption.ts`, `sent-secrets`) and leaves the row when the person deletes it; the housekeeping sweep deletes the row
+     * once `expiresAt` has passed. The chat holds the row's id and the label only (`chat/sent-secrets.ts`).
+     */
+    sentSecrets: defineTable({
+        createdAt: v.number(),
+        encryptedValue: v.optional(v.string()),
+        expiresAt: v.number(),
+        label: v.string(),
+        note: v.optional(v.string()),
+        /** When the person first read it. */
+        revealedAt: v.optional(v.number()),
+        threadId: v.string(),
+        toolCallId: v.string(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_expiresAt", ["expiresAt"])
+        .index("by_threadId", ["threadId"])
+        .index("by_userId_threadId_toolCallId", ["userId", "threadId", "toolCallId"]),
 
     session: defineTable({
         activeOrganizationId: v.optional(v.string()),

@@ -70,12 +70,16 @@ const ReviewSecretsDialog = ({ isCurrent, isSending, missing, onCancel, onDone, 
     const baseId = useId();
     const [rows, setRows] = useState<ReadonlyArray<Row>>(() => secrets.map((secret) => startRow(secret)));
     const [isSaving, setIsSaving] = useState(false);
+    // Where this review has saved a secret already: its row is gone, and another secret there would overwrite it.
+    const [savedPlaces, setSavedPlaces] = useState<ReadonlySet<string>>(() => new Set());
     const { refetch, servers } = useSecretServers(rows.some((row) => row.destination.kind === MCP_DESTINATION));
     const { save } = useSaveSecret(servers);
     const saved = rows.filter((row) => savesSecret(row.destination));
-    /** An earlier row goes to the same place, and the second save would overwrite the first. */
+    /** An earlier row goes to the same place, or one that was saved went there, and the second save would overwrite the first. */
     const isTaken = (row: Row): boolean =>
-        savesSecret(row.destination) && saved.findIndex((other) => destinationKey(other.destination) === destinationKey(row.destination)) < saved.indexOf(row);
+        savesSecret(row.destination) &&
+        (savedPlaces.has(destinationKey(row.destination)) ||
+            saved.findIndex((other) => destinationKey(other.destination) === destinationKey(row.destination)) < saved.indexOf(row));
     const isDecided = (row: Row): boolean =>
         row.destination.kind === LEAVE_OUT || row.destination.kind === AS_TYPED || (fitsDestination(row.value, row.destination, servers) && !isTaken(row));
     const canSubmit = !isSaving && rows.every((row) => isDecided(row));
@@ -124,6 +128,7 @@ const ReviewSecretsDialog = ({ isCurrent, isSending, missing, onCancel, onDone, 
                 }
 
                 if ("line" in result) {
+                    setSavedPlaces((places) => new Set(places).add(destinationKey(row.destination)));
                     onSettled(row.id, result);
                 } else {
                     failed.push({ ...row, failed: result.failed });
@@ -167,7 +172,13 @@ const ReviewSecretsDialog = ({ isCurrent, isSending, missing, onCancel, onDone, 
                         const problem = problemOf(row);
 
                         return (
-                            <div aria-labelledby={headingId} className="flex flex-col gap-3 rounded-md border p-3" key={row.id} role="group">
+                            // A save in flight has read the rows already: a change now would not count.
+                            <fieldset
+                                aria-labelledby={headingId}
+                                className="flex min-w-0 flex-col gap-3 rounded-md border p-3"
+                                disabled={isSaving}
+                                key={row.id}
+                            >
                                 <p className="text-sm font-medium" id={headingId}>
                                     {t`Secret ${row.id}`}
                                 </p>
@@ -198,7 +209,7 @@ const ReviewSecretsDialog = ({ isCurrent, isSending, missing, onCancel, onDone, 
                                         {problem}
                                     </p>
                                 )}
-                            </div>
+                            </fieldset>
                         );
                     })}
                     {missing.length > 0 && (

@@ -4,6 +4,8 @@ import type { BranchNode } from "../types";
 import { nextSnoozeWake, partitionDerivedSections } from "./derived-sections";
 
 const NOW = 1_000_000;
+const SINCE = 500_000;
+const REVIEW = { since: SINCE };
 
 const node = (threadId: string, extra: Partial<BranchNode> = {}): BranchNode => {
     return { branchPoint: 0, branchType: "branch", children: [], createdAt: 1, depth: 0, status: "active", threadId, title: threadId, ...extra };
@@ -22,6 +24,7 @@ describe("partitionDerivedSections", () => {
                 node("e"),
             ],
             NOW,
+            REVIEW,
         );
 
         expect(ids(result.needsYou)).toEqual(["b", "a"]);
@@ -31,7 +34,7 @@ describe("partitionDerivedSections", () => {
     });
 
     it("lets running win over waiting, since the row shows it streaming", () => {
-        const result = partitionDerivedSections([node("a", { awaitingInput: "approval", status: "running" })], NOW);
+        const result = partitionDerivedSections([node("a", { awaitingInput: "approval", status: "running" })], NOW, REVIEW);
 
         expect(ids(result.working)).toEqual(["a"]);
         expect(result.needsYou).toEqual([]);
@@ -41,6 +44,7 @@ describe("partitionDerivedSections", () => {
         const result = partitionDerivedSections(
             [node("a", { awaitingInput: "question", isPinned: true }), node("b", { isPinned: true, status: "running" })],
             NOW,
+            REVIEW,
         );
 
         expect(ids(result.rest)).toEqual(["a", "b"]);
@@ -56,14 +60,68 @@ describe("partitionDerivedSections", () => {
                 node("c", { snoozedUntil: NOW + 30, status: "running" }),
             ],
             NOW,
+            REVIEW,
         );
 
         expect(ids(result.snoozed)).toEqual(["b", "a", "c"]);
         expect(result.rest).toEqual([]);
     });
 
+    it("puts a finished thread with an unopened reply in toReview, newest first, and leaves read ones where they are", () => {
+        const result = partitionDerivedSections(
+            [
+                node("older", { lastReplyAt: SINCE + 1 }),
+                node("newer", { lastReplyAt: SINCE + 9, lastViewedAt: SINCE + 2 }),
+                node("read", { lastReplyAt: SINCE + 5, lastViewedAt: SINCE + 6 }),
+                node("never-answered"),
+            ],
+            NOW,
+            REVIEW,
+        );
+
+        expect(ids(result.toReview)).toEqual(["newer", "older"]);
+        expect(ids(result.rest)).toEqual(["read", "never-answered"]);
+    });
+
+    it("leaves an unread reply from before the cutoff, and a pinned one, in their own group", () => {
+        const result = partitionDerivedSections(
+            [node("old", { lastReplyAt: SINCE - 1 }), node("pinned", { isPinned: true, lastReplyAt: SINCE + 1 })],
+            NOW,
+            REVIEW,
+        );
+
+        expect(result.toReview).toEqual([]);
+        expect(ids(result.rest)).toEqual(["old", "pinned"]);
+    });
+
+    it("lets waiting, running and snoozed win over unread", () => {
+        const lastReplyAt = SINCE + 1;
+        const result = partitionDerivedSections(
+            [
+                node("waiting", { awaitingInput: "question", lastReplyAt }),
+                node("running", { lastReplyAt, status: "running" }),
+                node("snoozed", { lastReplyAt, snoozedUntil: NOW + 1 }),
+            ],
+            NOW,
+            REVIEW,
+        );
+
+        expect(result.toReview).toEqual([]);
+    });
+
+    it("never asks to review a reply that arrives in the open thread, and holds the one that was unread when it was opened", () => {
+        const open = node("open", { lastReplyAt: SINCE + 5 });
+        const read = { ...open, lastViewedAt: SINCE + 6 };
+        const answeredAgain = { ...open, lastReplyAt: SINCE + 9, lastViewedAt: SINCE + 6 };
+        const reading = { openThreadId: "open", since: SINCE };
+
+        expect(partitionDerivedSections([open], NOW, reading).toReview).toEqual([]);
+        expect(ids(partitionDerivedSections([read], NOW, { ...reading, heldReplyAt: SINCE + 5 }).toReview)).toEqual(["open"]);
+        expect(partitionDerivedSections([answeredAgain], NOW, { ...reading, heldReplyAt: SINCE + 5 }).toReview).toEqual([]);
+    });
+
     it("treats an elapsed snooze as no snooze", () => {
-        const result = partitionDerivedSections([node("a", { snoozedUntil: NOW }), node("b", { snoozedUntil: NOW - 1 })], NOW);
+        const result = partitionDerivedSections([node("a", { snoozedUntil: NOW }), node("b", { snoozedUntil: NOW - 1 })], NOW, REVIEW);
 
         expect(result.snoozed).toEqual([]);
         expect(ids(result.rest)).toEqual(["a", "b"]);

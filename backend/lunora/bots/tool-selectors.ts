@@ -13,7 +13,7 @@
  * owner's learned procedures): a selection may still name one to exclude it. The names equal `INSTRUCTION_READ_TOOL` and
  * `PROCEDURE_READ_TOOL` (`bots/functions.tool-selection.test.ts` pins that).
  */
-export const CONTEXT_TOOL_NAMES: ReadonlyArray<string> = ["instruction_read", "procedure_read"];
+export const CONTEXT_TOOL_NAMES: ReadonlyArray<string> = ["instruction_read", "procedure_read", "readDocument"];
 
 /** At most this many selectors in each list. */
 export const BOT_TOOL_SELECTOR_MAX_COUNT = 100;

@@ -28,6 +28,7 @@ const createPage = (): FakePage => {
         },
         closed: 0,
         contents: {},
+        focus: vi.fn(),
         go: vi.fn(),
         listen: (events: PageEvents) => {
             page.events = events;
@@ -84,6 +85,8 @@ describe("the browser panel", () => {
 
         panel.navigate(panel.view().tabs[0]?.id ?? "", new URL("https://example.com/"));
         expect(onScreen()?.loads).toEqual(["https://example.com/"]);
+        // The address is given, so the keyboard goes on in the page.
+        expect(onScreen()?.focus).toHaveBeenCalledOnce();
         expect(profiles).toEqual(["person"]);
     });
 
@@ -118,6 +121,20 @@ describe("the browser panel", () => {
         panel.activate(first);
         expect(onScreen()).toBe(pages[2]);
         expect(pages[2]?.loads).toEqual(["https://one.example/"]);
+    });
+
+    it("brings the page back when it was put away while the panel was closed", () => {
+        const panel = createPanel();
+
+        panel.newTab(new URL("https://one.example/"));
+        panel.close();
+        clock.now = IDLE_TAB_MS;
+        panel.sweep();
+        expect(pages[0]?.closed).toBe(1);
+
+        panel.open();
+        expect(onScreen()).toBe(pages[1]);
+        expect(pages[1]?.loads).toEqual(["https://one.example/"]);
     });
 
     it("gives a popup a tab of its opener's profile, only for the tab on screen and only while there is room", () => {

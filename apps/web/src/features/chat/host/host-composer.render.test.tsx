@@ -43,6 +43,15 @@ const harness = vi.hoisted(() => {
     };
 });
 
+// Whose queue it is: signed in as one account throughout.
+vi.mock("@/features/auth/hooks/use-auth-session", () => {
+    return {
+        useAuthSession: () => {
+            return { data: { user: { id: "user-1" } } };
+        },
+    };
+});
+
 vi.mock("@lingui/core/macro", () => {
     return {
         msg: (strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -2717,6 +2726,22 @@ describe("the agent's slash commands", () => {
 
         expect(options.map((option) => option.textContent)).toEqual([expect.stringContaining("/review"), expect.stringContaining("/resume")]);
         expect(box.getAttribute("aria-activedescendant")).toBe(options[0]?.id);
+    });
+
+    it("opens on a $ with the agent's own commands, inserts the pick as a slash command, and leaves a price alone", async () => {
+        mount(withCommands());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        typeInto(box, "it costs 5 $");
+        expect(screen.queryByRole("listbox")).toBeNull();
+
+        typeInto(box, "$rev");
+        expect(screen.getAllByRole("option")).toHaveLength(1);
+        fireEvent.keyDown(box, { key: "Enter" });
+
+        await waitFor(() => expect(box.value).toBe("/review "));
+        expect(harness.calls).toEqual([]);
     });
 
     it("moves with the arrows and inserts the chosen command with Enter, which does not send", async () => {

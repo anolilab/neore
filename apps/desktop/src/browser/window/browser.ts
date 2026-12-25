@@ -134,7 +134,8 @@ const render = (view: PanelView): void => {
 
     buttons.back.disabled = active?.canGoBack !== true;
     buttons.forward.disabled = active?.canGoForward !== true;
-    buttons.reload.disabled = active === undefined || active.url === "";
+    // A first page still on its way has no address yet, and can be stopped.
+    buttons.reload.disabled = active === undefined || (active.url === "" && !active.loading);
     buttons.external.disabled = active === undefined || active.url === "";
 
     const loading = active?.loading === true;

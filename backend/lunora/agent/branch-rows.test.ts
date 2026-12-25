@@ -97,7 +97,7 @@ const contextOf = async (prompt: string): Promise<string[]> => {
     const contextIds: string[] = await harness.run(async (ctx: any) => {
         const row = await ctx.db.get("messages", ids[prompt]);
 
-        return await contextPathIds(ctx, threadId as never, row);
+        return await contextPathIds(ctx, threadId as never, row, { rows: 100 });
     });
 
     return contextIds.map((id) => nameOf(id));
@@ -248,9 +248,20 @@ describe("branch walk", () => {
             expect(branches.get("u3")).toBeUndefined();
         });
 
-        it("continues a non-user prompt along its latest chain", async () => {
-            expect(await contextOf("a2b")).toStrictEqual(["u1", "a1", "u2", "a2b", "u3", "a3"]);
+        it("ends a non-user prompt's context with its own turn: no list read for it holds a later one", async () => {
+            expect(await contextOf("a2b")).toStrictEqual(["u1", "a1", "u2", "a2b"]);
         });
+    });
+
+    it("continues a non-user prompt along its latest chain", async () => {
+        await seed([
+            ["u1", 0, 0],
+            ["call", 0, 1],
+            ["result", 0, 2],
+            ["answer", 0, 3],
+        ]);
+
+        expect(await contextOf("call")).toStrictEqual(["u1", "call", "result", "answer"]);
     });
 
     it("falls back to the previous row for a forward or dangling parent", async () => {

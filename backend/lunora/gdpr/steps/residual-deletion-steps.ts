@@ -174,6 +174,13 @@ export const revokeUserConnectorGrants = internalAction
             gdprLogger.warn(`Connector revocation: ${String(failed)} of ${String(grants.length)} grant(s) not confirmed; continuing with deletion`);
         }
 
+        // The rows go many steps later: without this, a refresh in between could store a pair that is then deleted and never revoked. A pair no
+        // provider confirmed is revoked again by a queued job.
+        await ctx.runMutation(internal.connectors.store.dropGrantsOfUser, {
+            revokedTokens: grants.filter((_grant, index) => results[index]).map((grant) => grant.encryptedTokens),
+            userId,
+        });
+
         return null;
     });
 

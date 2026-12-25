@@ -59,6 +59,8 @@ import type { SearchMode } from "./tool-builder";
 import { ToolName } from "../tools";
 import type { ScopePair } from "../../memory/retrieve-ranking";
 import { instructionReadTool } from "../tools/instruction-read";
+import { readDocumentTool } from "../tools/read-document";
+import { READ_DOCUMENT_TOOL } from "../../lib/extracted-text";
 import { waitForSubAgentsTool } from "../tools/wait-for-sub-agents";
 import {
     MESSAGE_WORKER_TOOL_NAME,
@@ -244,6 +246,25 @@ export interface BuildAgentToolsResult {
     /** Headless only: `server: tool` of each MCP or connector tool that sends or pays and was left out, as nobody can approve it. */
     unattendedSendOrPay?: string[];
 }
+
+/** Whether `readDocument` is offered: the chat holds a document with text. A snapshot rebuild keeps the tool as the paused run had it. Never throws. */
+const threadHoldsDocumentText = async (ctx: ActionCtx, threadId: string | undefined, snapshot: boolean): Promise<boolean> => {
+    if (threadId === undefined) {
+        return false;
+    }
+
+    if (snapshot) {
+        return true;
+    }
+
+    try {
+        return (await ctx.runQuery(internal.agent.files.threadHasDocumentText, { threadId: threadId as Id<"threads"> })) === true;
+    } catch (error) {
+        toolsLogger.warn("[TOOLS] Documents of the chat unavailable:", error);
+
+        return false;
+    }
+};
 
 /**
  * The connectors this run wanted and has no server for: unusable per their stored status, and not among the servers just
@@ -624,7 +645,12 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     ]);
 
     // The servers are connected by now: a failed read of the files closes them before it fails the run.
-    const [listed, offeredProcedures] = await Promise.all([Promise.resolve(instructions), Promise.resolve(procedures)]).catch(async (error: unknown) => {
+    const [listed, offeredProcedures, offerReadDocument] = await Promise.all([
+        Promise.resolve(instructions),
+        Promise.resolve(procedures),
+        // `readDocument` only where the chat holds a document with text; a snapshot rebuild keeps it as the paused run had it.
+        threadHoldsDocumentText(ctx as ActionCtx, threadId, snapshot !== undefined),
+    ]).catch(async (error: unknown) => {
         await closeMCPClients(mcpResult.clients);
 
         throw error;
@@ -635,6 +661,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         ...deviceResult.tools,
         // Last, so no server's tool of the same name takes its place.
         ...(listed && (listed.length > 0 || snapshot) && { [INSTRUCTION_READ_TOOL]: instructionReadTool(listed) }),
+        ...(offerReadDocument && threadId !== undefined && { [READ_DOCUMENT_TOOL]: readDocumentTool(ctx as never, { threadId, userId }) }),
         ...(offeredProcedures &&
             threadId !== undefined &&
             (offeredProcedures.listed.length > 0 || snapshot) && {
@@ -664,7 +691,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     // `allow` list naming other tools keeps them. An `exclude` naming the tool removes it (`bots/functions.ts` accepts both names),
     // and so does an empty `allow` list, no tools at all, which a selection that could not be read is too.
     const contextTools: ToolSet = Object.fromEntries(
-        [INSTRUCTION_READ_TOOL, PROCEDURE_READ_TOOL].flatMap((name) =>
+        [INSTRUCTION_READ_TOOL, PROCEDURE_READ_TOOL, READ_DOCUMENT_TOOL].flatMap((name) =>
             Object.hasOwn(candidates, name) &&
             botToolSelection?.allow?.length !== 0 &&
             // A task's list is what its runs may use, whole: it keeps one of these only when it names it.
