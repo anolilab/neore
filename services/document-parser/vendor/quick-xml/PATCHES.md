@@ -19,12 +19,18 @@ it reads attributes through ends the tag instead. quick-xml's own duplicate chec
    attribute errors alike, and stays `None`. It is `None`, not an `Err`, because callers read with
    `.flatten()` and would loop on or ignore a repeated error. A tag with exactly 4,096 attributes
    is read in full.
-2. **`WIDE_TAG_ATTRIBUTE_POOL` = 32,768.** One tag under the cap still costs about 18 ms in xberg's
-   scan, and a 25 MB formula can hold 700 of them (11 to 18 s). So the first
-   `ATTRIBUTES_PER_TAG_UNCHARGED` = 128 attributes of a tag are free and each later one draws on a
-   thread-local pool, refilled by `reset_attribute_budget()` once per request. When the pool is empty
-   the iterator ends the tag like the cap does. Real tags have a few dozen attributes and never
-   draw. At most about 8 full-width tags fit in the pool, so the worst case is about 0.15 s.
+2. **`ATTRIBUTE_COST_POOL` = 100,000,000.** One tag under the cap still costs about 18 ms in xberg's
+   scan, and a 25 MB formula can hold 700 of them (11 to 18 s); 5,000 tags of 512 attributes took 2.6 s.
+   So the first `ATTRIBUTES_PER_TAG_UNCHARGED` = 64 attributes of a tag are free and the one at
+   position `i` after that draws `i + 1` from a thread-local pool (the length of the scan a quadratic
+   reader makes for it), refilled by `reset_attribute_budget()` once per request. When the pool is
+   empty the iterator ends the tag like the cap does. About 4 ns a unit: the pool is about 0.4 s.
+   A reader that iterates one tag's attributes again (xberg's generic XML reader does, twice) is
+   charged once: the last charged tag is remembered by its buffer address and length. A different
+   tag that reuses that exact buffer right after would be skipped, which needs a reader that copies
+   tags into one reused allocation; xberg's readers borrow from the input.
+   Real tags have a few dozen attributes and never draw; a table of 300 columns and 1,000 rows costs
+   45 million.
 3. **`attribute_truncations()`.** A thread-local count of the times a cap cut a tag short (another
    attribute or error followed). It only goes up. A caller that has read a tag cannot tell a cut tag
    from a complete one, so it reads the count before and after: `extract_document`

@@ -59,10 +59,13 @@ ingestion.
   xberg copies a JATS or DocBook formula's start tag with a scan per attribute (65,000
   attributes: 5.5 s; about 2 million fit in 25 MB; 700 tags of 4,096 fit in 25 MB: 11 to 18 s),
   so the vendored quick-xml (`vendor/quick-xml/`) ends an attribute iterator after 4,096
-  attributes on one start tag, and after 32,768 attributes past the first 128 of each tag in one
-  request, and counts each cut in a thread-local that only goes up. `extract_document` compares
+  attributes on one start tag, and after a per-request cost budget for wide tags (the attribute at position i of a tag costs
+  i, the first 64 are free, 100 million in all: about 12 tags of 4,096 attributes), and counts each cut in a thread-local that only goes up. `extract_document` compares
   it with its value when the request started, and refuses the document (422) if it changed after
-  the readers ran, so a cut tag is never used as complete content. It reaches every reader of quick-xml 0.42 (xberg, calamine,
+  the readers ran, so a cut tag is never used as complete content. A reader that loops over one tag's
+  attributes twice (xberg's generic XML reader) is charged once. A deck with one good slide and
+  one slide with a shape of more than 4,096 attributes is refused as a whole; it read the good
+  slide before. It reaches every reader of quick-xml 0.42 (xberg, calamine,
   `diagrams.rs`, `slides.rs`); a real file has dozens of attributes on a tag. A page with a
   custom element (`<foo-x>`) is repaired with html5ever, whose tokenizer scanned all earlier
   attributes for each new one (65,000: 1.1 s, 200,000: 13 s); the vendored html5ever

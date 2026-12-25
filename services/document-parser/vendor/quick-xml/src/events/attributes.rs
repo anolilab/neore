@@ -873,19 +873,24 @@ enum State {
 /// Not in upstream quick-xml: see `PATCHES.md`.
 pub const MAX_ATTRIBUTES_PER_TAG: usize = 4096;
 
-/// The first attributes of every tag, which cost nothing against the pool: a reader that
-/// scans the attributes it has seen for each new one (xberg's `write_start_tag`) is quadratic in
-/// one tag, and real tags have a few dozen.
-pub const ATTRIBUTES_PER_TAG_UNCHARGED: usize = 128;
+/// The first attributes of every tag, which cost nothing against the pool. A reader that scans
+/// the attributes it has seen for each new one (xberg's `write_start_tag`) is quadratic in one
+/// tag, and real tags have a few dozen attributes.
+pub const ATTRIBUTES_PER_TAG_UNCHARGED: usize = 64;
 
-/// The attributes past [`ATTRIBUTES_PER_TAG_UNCHARGED`] on a thread's tags that are yielded
-/// before [`reset_attribute_budget`] is called again. Many tags under the per-tag cap would
-/// otherwise add up (700 tags of 4,096 attributes fit in 25 MB and took 13 s).
-pub const WIDE_TAG_ATTRIBUTE_POOL: usize = 32_768;
+/// What the attributes past [`ATTRIBUTES_PER_TAG_UNCHARGED`] may cost one thread, between two
+/// calls of [`reset_attribute_budget`]. The attribute at position `i` of its tag costs `i + 1`
+/// (the length of the scan a quadratic reader makes for it), so a tag of `n` attributes costs
+/// about `n * n / 2`. Measured at about 4 ns a unit in xberg's scan: 100 million is about 0.4 s,
+/// 12 tags of 4,096 attributes, or 2,000 tags of 512; a 300-column row table of 1,000 rows
+/// costs 45 million.
+pub const ATTRIBUTE_COST_POOL: u64 = 100_000_000;
 
 thread_local! {
     static ATTRIBUTE_TRUNCATIONS: Cell<u64> = const { Cell::new(0) };
-    static WIDE_TAG_ATTRIBUTES: Cell<usize> = const { Cell::new(WIDE_TAG_ATTRIBUTE_POOL) };
+    /// The tag last charged (buffer address and length) and how many of its attributes were.
+    static LAST_CHARGED_TAG: Cell<((usize, usize), usize)> = const { Cell::new(((0, 0), 0)) };
+    static ATTRIBUTE_COST_LEFT: Cell<u64> = const { Cell::new(ATTRIBUTE_COST_POOL) };
 }
 
 /// How many times, on this thread, an attribute iterator stopped early because of a cap while
@@ -896,10 +901,11 @@ pub fn attribute_truncations() -> u64 {
     ATTRIBUTE_TRUNCATIONS.with(Cell::get)
 }
 
-/// Refills the pool of [`WIDE_TAG_ATTRIBUTE_POOL`] for this thread, once per request. (A request
+/// Refills the pool of [`ATTRIBUTE_COST_POOL`] for this thread, once per request. (A request
 /// that starts while another is parked refills it for both: they may spend a little more.)
 pub fn reset_attribute_budget() {
-    WIDE_TAG_ATTRIBUTES.with(|left| left.set(WIDE_TAG_ATTRIBUTE_POOL));
+    ATTRIBUTE_COST_LEFT.with(|left| left.set(ATTRIBUTE_COST_POOL));
+    LAST_CHARGED_TAG.with(|last| last.set(((0, 0), 0)));
 }
 
 /// Number of attributes a start tag may have before the duplicate-name check
@@ -1168,7 +1174,7 @@ impl IterState {
         if item.is_none() {
             return None;
         }
-        if self.yielded >= MAX_ATTRIBUTES_PER_TAG || !self.within_wide_tag_budget() {
+        if self.yielded >= MAX_ATTRIBUTES_PER_TAG || !self.within_wide_tag_budget(slice) {
             // Fuse: `None`, not a repeated `Err`, because callers read with `.flatten()`.
             self.state = State::Done;
             ATTRIBUTE_TRUNCATIONS.with(|count| count.set(count.get() + 1));
@@ -1182,17 +1188,33 @@ impl IterState {
 
     /// Charges the item about to be yielded against the thread's pool, when it is past the
     /// [`ATTRIBUTES_PER_TAG_UNCHARGED`]th of its tag.
-    fn within_wide_tag_budget(&self) -> bool {
-        if self.yielded < ATTRIBUTES_PER_TAG_UNCHARGED {
+    fn within_wide_tag_budget(&self, slice: &[u8]) -> bool {
+        let index = self.yielded;
+
+        if index < ATTRIBUTES_PER_TAG_UNCHARGED {
             return true;
         }
 
-        WIDE_TAG_ATTRIBUTES.with(|left| match left.get().checked_sub(1) {
-            Some(rest) => {
-                left.set(rest);
-                true
+        // A reader may loop over one tag's attributes more than once (xberg's generic XML reader
+        // does, twice): the tag is charged once, by remembering the last one by its buffer.
+        let tag = (slice.as_ptr() as usize, slice.len());
+
+        LAST_CHARGED_TAG.with(|last| {
+            let (last_tag, charged) = last.get();
+            let charged = if last_tag == tag { charged } else { 0 };
+
+            if index < charged {
+                return true;
             }
-            None => false,
+
+            ATTRIBUTE_COST_LEFT.with(|left| match left.get().checked_sub(index as u64 + 1) {
+                Some(rest) => {
+                    left.set(rest);
+                    last.set((tag, index + 1));
+                    true
+                }
+                None => false,
+            })
         })
     }
 
@@ -3153,17 +3175,18 @@ mod attribute_cap {
         fresh(|| {
             let before = attribute_truncations();
             let tag = tag(MAX_ATTRIBUTES_PER_TAG);
+            // Distinct buffers: one tag read again is charged once.
+            let tags: Vec<String> = (0..100).map(|_| tag.clone()).collect();
             let mut read = 0;
 
-            for _ in 0..100 {
-                read += Attributes::new(&tag, 1).flatten().count();
+            for tag in &tags {
+                read += Attributes::new(tag, 1).flatten().count();
             }
 
-            // Each tag gets its first 128 free, then the pool is drawn down by the rest.
-            assert_eq!(
-                read,
-                100 * ATTRIBUTES_PER_TAG_UNCHARGED + WIDE_TAG_ATTRIBUTE_POOL
-            );
+            // 11 tags of 4,096 cost 92 million of the 100 million; the 12th is cut, and each later
+            // one gives its free first attributes only.
+            assert!(read >= 11 * MAX_ATTRIBUTES_PER_TAG, "{read}");
+            assert!(read < 12 * MAX_ATTRIBUTES_PER_TAG + 100 * ATTRIBUTES_PER_TAG_UNCHARGED, "{read}");
             assert!(attribute_truncations() > before);
 
             // Tags under the uncharged count never draw, whatever the pool holds.
@@ -3183,6 +3206,23 @@ mod attribute_cap {
                 Attributes::new(&tag, 1).flatten().count(),
                 MAX_ATTRIBUTES_PER_TAG
             );
+        });
+    }
+
+    #[test]
+    fn a_tag_read_twice_is_charged_once() {
+        fresh(|| {
+            let before = attribute_truncations();
+            let tag = tag(2_000);
+
+            for _ in 0..3 {
+                assert_eq!(Attributes::new(&tag, 1).flatten().count(), 2_000);
+            }
+            assert_eq!(attribute_truncations(), before);
+
+            // Another tag is charged on its own.
+            let other = tag.clone();
+            assert_eq!(Attributes::new(&other, 1).flatten().count(), 2_000);
         });
     }
 

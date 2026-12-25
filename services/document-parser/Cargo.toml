@@ -80,7 +80,7 @@ roxmltree = { path = "vendor/roxmltree" }
 
 # quick-xml: xberg copies a JATS/DocBook formula's start tag with a scan per attribute
 # (`formula_xml.rs` `write_start_tag`, quadratic: 5.5 s at 65,000 attributes). The patched copy ends
-# an attribute iterator after 4,096 attributes on one tag, and after a per-request pool of wide tags, and counts it; `extract_document` refuses
+# an attribute iterator after 4,096 attributes on one tag, and after a per-request cost budget for wide tags, and counts it; `extract_document` refuses
 # the document (see vendor/quick-xml/PATCHES.md). Re-apply the patch on a bump.
 quick-xml = { path = "vendor/quick-xml" }
 # html5ever: the tokenizer's duplicate-attribute check scanned every earlier attribute of the tag

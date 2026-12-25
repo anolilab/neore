@@ -648,6 +648,83 @@ fn many_formulas_each_under_the_per_tag_cap() {
     );
 }
 
+/// Behaviour change, pinned: a slide with a 5,000-attribute shape no longer costs only itself.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timings need --release")]
+fn a_deck_with_one_wide_slide_is_refused_as_a_whole() {
+    let slide_text = |text: &str, extra: &str| {
+        format!(
+            r#"<p:sp><p:nvSpPr><p:cNvPr id="2" name="Text"{extra}/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp>"#
+        )
+    };
+    let build = |second: String| {
+        test_fixtures::deck(&[1, 2], &[slide_text("Good slide", ""), second], &[])
+            .finish()
+            .unwrap()
+            .into_inner()
+    };
+
+    let (ordinary, _) = run(PPTX, build(slide_text("Second slide", "")));
+    assert!(
+        matches!(&ordinary, Outcome::Read(t) if t.contains("Good slide") && t.contains("Second slide")),
+        "{ordinary:?}"
+    );
+    let (wide, elapsed) = run(PPTX, build(slide_text("Second slide", &attributes(5_000))));
+    assert!(elapsed < LIMIT, "{elapsed:?}");
+    assert!(matches!(wide, Outcome::Refused), "{wide:?}");
+}
+
+/// Ordinary wide-row XML, one attribute per column: xberg's generic XML reader loops over each
+/// tag's attributes twice, and it must still read as on main (it was once refused).
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timings need --release")]
+fn wide_row_xml_reads_as_before() {
+    for (columns, rows) in [(200usize, 200usize), (300, 100), (300, 1_000), (600, 100)] {
+        let row = format!("<row{}/>", {
+            (0..columns)
+                .map(|i| format!(r#" c{i}="{i}""#))
+                .collect::<String>()
+        });
+        let body = format!(
+            r#"<?xml version="1.0"?><table><title>Wide rows</title>{}</table>"#,
+            row.repeat(rows)
+        );
+        let size = body.len();
+        let (outcome, elapsed) = run("application/xml", body.into_bytes());
+
+        eprintln!(
+            "xml {columns} cols x {rows} rows ({} KB) {elapsed:>10.2?}",
+            size / 1000
+        );
+        assert!(elapsed < LIMIT, "{columns}x{rows}: {elapsed:?}");
+        assert!(
+            matches!(&outcome, Outcome::Read(text) if text.contains("Wide rows")),
+            "{columns}x{rows}: {outcome:?}"
+        );
+    }
+}
+
+/// Tags just under the uncharged allowance cost the most without drawing on the pool.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timings need --release")]
+fn many_formulas_at_the_uncharged_allowance_are_bounded() {
+    let width = attributes(512);
+    let body: String = (0..5_000)
+        .map(|_| format!("<mml:math{width}><mml:mi>x</mml:mi></mml:math>"))
+        .collect();
+    let doc = format!(
+        r#"<?xml version="1.0"?><article xmlns:mml="{MATHML}"><body><p>Intro text</p><disp-formula>{body}</disp-formula></body></article>"#
+    )
+    .into_bytes();
+    let (outcome, elapsed) = run(JATS_MIME, doc);
+
+    eprintln!(
+        "jats 5000 formulas of 512 attrs    {elapsed:>10.2?}  (read: {})",
+        matches!(outcome, Outcome::Read(_))
+    );
+    assert!(elapsed < LIMIT, "{elapsed:?}");
+}
+
 /// A refused request leaves nothing behind: the next one on the thread reads.
 #[test]
 #[cfg_attr(debug_assertions, ignore = "timings need --release")]
@@ -882,6 +959,8 @@ fn powerpoint_parts_with_a_wide_element() {
 
     // A shape of more than 4,096 attributes loses them in the patched quick-xml that the slide
     // reader uses, and the deck is refused (before that cap it was dropped, and read as empty).
+    // The same for a deck of one good slide and one such slide: it used to read the good slide,
+    // and is now refused as a whole (`a_deck_with_one_wide_slide_is_refused_as_a_whole`).
     let (outcome, elapsed) = run(PPTX, build(&wide, &[]));
     eprintln!("{:<34} {elapsed:>10.2?}  {outcome:?}", "pptx slide");
     assert!(elapsed < LIMIT, "{elapsed:?}");
