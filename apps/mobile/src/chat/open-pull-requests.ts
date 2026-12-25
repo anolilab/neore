@@ -2,6 +2,8 @@ import type { LunoraClient } from "@lunora/client";
 import { api } from "@neore/backend/api";
 import { useEffect, useState } from "react";
 
+import { settleQuietly } from "@/offline/quietly";
+
 /** The slice of the client this uses, so tests can fake it. */
 export type PullRequestCountClient = Pick<LunoraClient, "query">;
 
@@ -23,16 +25,13 @@ export const useOpenPullRequests = (client: () => PullRequestCountClient, thread
 
         let isCurrent = true;
 
-        client()
-            .query(api.source_control.pr_thread_attach.countsForThreads, { threadIds: key.split(" ") })
-            .then((counts) => {
-                if (isCurrent) {
-                    setAnswer({ key, open: Math.max(0, ...counts.map(({ open }) => open)) });
-                }
+        settleQuietly(async () => {
+            const counts = await client().query(api.source_control.pr_thread_attach.countsForThreads, { threadIds: key.split(" ") });
 
-                return undefined;
-            })
-            .catch(() => undefined);
+            if (isCurrent) {
+                setAnswer({ key, open: Math.max(0, ...counts.map(({ open }) => open)) });
+            }
+        });
 
         return () => {
             isCurrent = false;

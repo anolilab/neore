@@ -28,7 +28,7 @@ export interface ViewContext {
 
 /** When what the person has not seen yet came: a reply, or the end of a snooze. Undefined when there is neither. */
 const unseenSince = (chat: ViewedChat): number | undefined => {
-    const replyAt = (chat.lastReplyAt ?? 0) > (chat.lastViewedAt ?? 0) ? (chat.lastReplyAt ?? 0) : 0;
+    const replyAt = (chat.lastReplyAt ?? 0) > (chat.lastViewedAt ?? 0) ? chat.lastReplyAt ?? 0 : 0;
     const latest = Math.max(replyAt, chat.snoozeWake?.at ?? 0);
 
     return latest > 0 ? latest : undefined;

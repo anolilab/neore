@@ -41,6 +41,10 @@ vi.mock(
 
 const mounted: Root[] = [];
 
+/** The answer to how many open pull requests the picked chats have. */
+const counts = vi.fn<(...args: unknown[]) => Promise<{ count: number; open: number; threadId: string }[]>>();
+const client = () => ({ query: counts }) as never;
+
 beforeEach(() => {
     // React reads this to allow `act` outside a testing library.
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -57,11 +61,6 @@ afterEach(() => {
     document.body.replaceChildren();
 });
 
-/** The answer to how many open pull requests the picked chats have. */
-const counts = vi.fn<(...args: unknown[]) => Promise<{ count: number; open: number; threadId: string }[]>>();
-const client = () => {
-    return { query: counts } as never;
-};
 const picked = (count: number) => new Set(Array.from({ length: count }, (_, index) => `t${String(index)}`));
 
 const mount = (props: Partial<Parameters<typeof ThreadSelectionBar>[0]> = {}) => {

@@ -209,7 +209,7 @@ export const describeResult = (action: ThreadAction, result: ActionResult): stri
         return parts.join(" ");
     }
 
-    if (result.done.length === 0 && result.skipped.length === 0 && without === 0 && !result.isLimited) {
+    if (without === 0 && result.done.length === 0 && result.skipped.length === 0 && !result.isLimited) {
         return `Could not change ${chats(total)}.`;
     }
 

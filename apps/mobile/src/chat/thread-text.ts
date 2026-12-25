@@ -379,7 +379,9 @@ export const threadText = (locale: string | undefined = new Intl.DateTimeFormat(
 export const SNOOZE_CHOICES: ReadonlyArray<SnoozeChoice> = ["hour", "tomorrow", "nextWeek", "untilWoken"];
 
 /** The words of the choice that waits for a pull request: with several open, the first that changes ends the snooze. */
-export const pullRequestChoiceWords = (open: number, text: ThreadText): string => (open === 1 ? text.pullRequestChange : text.pullRequestsChange);
+export const pullRequestChoiceWords = (open: number, text: ThreadText): string => {
+    return open === 1 ? text.pullRequestChange : text.pullRequestsChange;
+};
 
 /** When a snooze ends, in words: a snooze with no end holds a time that must never be printed. */
 export const snoozedWords = (until: SnoozeEnd, text: ThreadText): string => {

@@ -79,7 +79,11 @@ describe(applyThreadAction, () => {
 
     it("tells apart the chats with no open pull request to wait for, which stay as they were", async () => {
         const { client } = fakeClient({
-            mutation: async (_function: unknown, args: { threadId: string }) => args.threadId === "b" ? { applied: false, reason: "no_open_pull_request" } : { applied: true },
+            mutation: async (_function: unknown, args: { threadId: string }) => {
+                const isPlain = args.threadId === "b";
+
+                return { applied: !isPlain, ...isPlain && { reason: "no_open_pull_request" } };
+            },
         });
         const action = { kind: "snooze", until: "pullRequestChange" } as const;
         const result = await applyThreadAction(client, action, ["a", "b"]);

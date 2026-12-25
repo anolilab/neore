@@ -3,9 +3,9 @@ import { snoozeUntil } from "@neore/client-runtime";
 
 import type { SheetOption } from "@/chat/collections/action-sheet";
 import { ActionSheet } from "@/chat/collections/action-sheet";
-import type { ThreadAction } from "@/chat/thread-actions";
 import type { PullRequestCountClient } from "@/chat/open-pull-requests";
 import { useOpenPullRequests } from "@/chat/open-pull-requests";
+import type { ThreadAction } from "@/chat/thread-actions";
 import { pullRequestChoiceWords, SNOOZE_CHOICES, threadText } from "@/chat/thread-text";
 
 export type ThreadSheet = "menu" | "snooze";

@@ -10,9 +10,9 @@ import { SNOOZE_CHOICES, threadText } from "./thread-text";
 export type BarAction = { choice: SnoozeChoice; kind: "snooze" } | { kind: "archive" | "delete" | "pin" | "unpin" | "unsnooze" };
 
 interface ThreadSelectionBarProps {
-    client: () => PullRequestCountClient;
     /** The words of the "Add to collection" button, in the phone's language. */
     addToCollectionLabel?: string;
+    client: () => PullRequestCountClient;
     /** The actions write to the server, so they follow the write gate: off while offline or checking the connection. */
     disabled: boolean;
     onAction: (action: BarAction) => void;
