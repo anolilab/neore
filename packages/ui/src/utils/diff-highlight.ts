@@ -18,8 +18,10 @@ export type DiffLineTokens = ReadonlyArray<DiffToken> | undefined;
  * limit, and the rest of that block stays plain.
  */
 export const DIFF_HIGHLIGHT_LIMITS = {
-    blankRun: 60,
-    blockChars: 20_000,
+    blankRun: 48,
+    blockChars: 15_000,
+    /** `${` in a block, counted whether they nest or not: a `}` in a string or a comment hides nesting from `nesting`. */
+    interpolations: 200,
     lineChars: 500,
     /** Open brackets of any kind. */
     nesting: 50,
@@ -27,6 +29,8 @@ export const DIFF_HIGHLIGHT_LIMITS = {
     patchLines: 5000,
     /** No new block starts after this much time. */
     patchMs: 200,
+    /** Coloured pieces. Each is an element, and drawing them takes longer than finding them. */
+    patchTokens: 4000,
 } as const;
 
 const HUNK_HEADER = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/u;
@@ -95,10 +99,10 @@ export const contrastRatio = (left: string, right: string): number => {
 };
 
 /**
- * The hardest background a diff line sits on in each mode: a selected line (15% of the default accent over the surface), which is darker
- * in light mode, and lighter in dark mode, than every added or removed tint.
+ * The hardest background a diff line sits on in each mode: a selected added or removed line, which has 10% of
+ * the default accent over its tint.
  */
-const HARDEST_BACKGROUND = { dark: "#3e4043", light: "#dbdbdb" } as const;
+const HARDEST_BACKGROUND = { dark: "#324543", light: "#e7d3d8" } as const;
 const MIN_CONTRAST = 4.5;
 
 /**
@@ -167,11 +171,17 @@ const safePrefix = (side: ReadonlyArray<SideLine>): ReadonlyArray<SideLine> => {
     let blanks = 0;
     let chars = 0;
     let depth = 0;
+    let interpolations = 0;
 
     for (const [position, { code }] of side.entries()) {
         chars += code.length + 1;
+        interpolations += code.split("${").length - 1;
 
-        if (chars > DIFF_HIGHLIGHT_LIMITS.blockChars || code.length > DIFF_HIGHLIGHT_LIMITS.lineChars) {
+        if (
+            chars > DIFF_HIGHLIGHT_LIMITS.blockChars ||
+            code.length > DIFF_HIGHLIGHT_LIMITS.lineChars ||
+            interpolations > DIFF_HIGHLIGHT_LIMITS.interpolations
+        ) {
             return side.slice(0, position);
         }
 
@@ -213,17 +223,19 @@ export const highlightDiff = (
     const styleOf = createStyles(themes);
     const deadline = performance.now() + DIFF_HIGHLIGHT_LIMITS.patchMs;
     let charsLeft: number = DIFF_HIGHLIGHT_LIMITS.patchChars;
+    let tokensLeft: number = DIFF_HIGHLIGHT_LIMITS.patchTokens;
     let language = path === undefined ? undefined : languageOfPath(path);
     let oldLeft = 0;
     let newLeft = 0;
     let oldSide: SideLine[] = [];
     let newSide: SideLine[] = [];
 
-    const highlightSide = (side: ReadonlyArray<SideLine>): void => {
+    /** Colours the lines of a side that start with one of `signs`. */
+    const highlightSide = (side: ReadonlyArray<SideLine>, signs: string): void => {
         const block = safePrefix(side);
         const code = block.map((line) => line.code).join("\n");
 
-        if (language === undefined || code === "" || code.length > charsLeft || performance.now() > deadline) {
+        if (language === undefined || code === "" || code.length > charsLeft || tokensLeft <= 0 || performance.now() > deadline) {
             return;
         }
 
@@ -256,20 +268,23 @@ export const highlightDiff = (
             // The tokens are drawn in place of the line, so they must say exactly what the patch says.
             const isExact = lineTokens?.map((token) => token.value).join("") === line.code;
 
+            const sign = lines[line.index]?.slice(0, 1);
+
             // A context line whose leading space was stripped has no sign to put back.
-            if (isExact && lines[line.index] !== "") {
+            if (tokensLeft > 0 && isExact && sign && signs.includes(sign)) {
                 result[line.index] = lineTokens;
+                tokensLeft -= lineTokens?.filter((token) => token.style !== undefined).length ?? 0;
             }
         }
     };
 
     const finishHunk = (): void => {
-        // The old side first: a context line then takes its tokens from the new side. Without a removed line the new side covers all.
+        // A context line is on both sides and takes its tokens from the new one.
         if (oldSide.some(({ index }) => lines[index]?.startsWith("-"))) {
-            highlightSide(oldSide);
+            highlightSide(oldSide, "-");
         }
 
-        highlightSide(newSide);
+        highlightSide(newSide, "+ ");
         oldSide = [];
         newSide = [];
         oldLeft = 0;

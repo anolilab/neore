@@ -79,6 +79,7 @@ describe(highlightDiff, () => {
         ["a long run of blanks", [" ".repeat(DIFF_HIGHLIGHT_LIMITS.blankRun + 1)]],
         ["a long run of blank lines", "\n".repeat(DIFF_HIGHLIGHT_LIMITS.blankRun).split("\n")],
         ["deep nesting", ["`${".repeat(DIFF_HIGHLIGHT_LIMITS.nesting + 1)]],
+        ["templates nested behind a quoted brace", Array.from({ length: 5 }, () => ["`", "$", '{"}"+'].join("").repeat(50))],
         ["a block that is too large", Array.from({ length: 500 }, () => "x".repeat(100))],
     ])("stops a block at %s", (_name, bad) => {
         const tokens = run(added(["const a = 1;", ...bad, "const b = 2;"]), "a.ts");
@@ -87,12 +88,19 @@ describe(highlightDiff, () => {
         expect(tokens.at(-1)).toBeUndefined();
     });
 
-    it("draws a block that overflows the tokenizer's stack as plain text", () => {
-        const interpolation = ["`", "$", '{"}"+'].join("");
-        const lines = `${interpolation.repeat(50)}\n`.repeat(40).split("\n");
-        const tokens = run(added(lines), "a.ts");
+    it("draws a block that the tokenizer fails on as plain text", () => {
+        const tokens = highlightDiff(added(["const a = 1;"]).join("\n"), "a.ts", THEMES, () => {
+            throw new RangeError("Maximum call stack size exceeded");
+        });
 
-        expect(tokens.every((line) => line === undefined)).toBe(true);
+        expect(tokens).toStrictEqual([undefined, undefined]);
+    });
+
+    it("stops colouring at the most pieces a patch can have", () => {
+        const hunk = added(Array.from({ length: 500 }, (_, index) => `let a${String(index)}`)).join("\n");
+        const tokens = highlightDiff(`${hunk}\n`.repeat(9), "a.ts", THEMES);
+
+        expect(tokens.filter((line) => line !== undefined)).toHaveLength(DIFF_HIGHLIGHT_LIMITS.patchTokens);
     });
 
     it("keeps a line plain when its tokens do not say exactly what the patch says", () => {
@@ -156,7 +164,7 @@ describe(readableOnDiff, () => {
         const backgrounds = [
             ...surfaces[type],
             ...surfaces[type].flatMap((surface) => tints.map((tint) => mix(tint, 0.1, surface))),
-            mix(accent[type], 0.15, card[type]),
+            ...[card[type], ...tints.map((tint) => mix(tint, 0.1, card[type]))].map((row) => mix(accent[type], 0.1, row)),
         ];
 
         for (const color of [theme.foreground, ...Object.values(theme.tokens)]) {

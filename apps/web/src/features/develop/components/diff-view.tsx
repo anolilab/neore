@@ -156,7 +156,8 @@ const DiffView = ({
     return (
         <>
             <pre className="group/diff overflow-x-auto font-mono text-xs leading-5" data-wrap={wrapLines ? "" : undefined}>
-                <code>
+                {/* As wide as the longest line, so a tint does not end where the panel does. */}
+                <code className="block w-max min-w-full group-data-wrap/diff:w-auto">
                     {rows.map((row, index) => {
                         const own = copiedUrl !== undefined && fileLink !== undefined && row.target !== null && diffLineUrl(fileLink, row.target) === copiedUrl;
 

@@ -223,7 +223,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
                     <Trans>Comment on file</Trans>
                 </Button>
             </div>
-            <ul aria-label={t`Lines of ${file.path}`} aria-multiselectable="true" className="overflow-x-auto font-mono text-xs leading-5" role="listbox">
+            <ul aria-label={t`Lines of ${file.path}`} aria-multiselectable="true" className="grid overflow-x-auto font-mono text-xs leading-5" role="listbox">
                 {file.lines.map((line, index) => {
                     if (!line.selectable) {
                         return (
@@ -243,7 +243,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
                             className={cn(
                                 "focus-visible:ring-ring cursor-pointer px-3 whitespace-pre focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
                                 LINE_CLASS[line.kind],
-                                isSelected && "bg-primary/15",
+                                isSelected && "bg-linear-to-r from-primary/10 to-primary/10 shadow-[inset_4px_0_0_var(--primary)]",
                                 commented.has(`${file.path}\u{0}${line.id}`) && "border-l-primary border-l-2",
                             )}
                             data-line={line.id}
@@ -315,7 +315,7 @@ const PlainPatch: FC<{ patch: string }> = ({ patch }) => {
     const tokens = useDiffHighlight(patch);
 
     return (
-        <pre className="overflow-x-auto font-mono text-xs leading-5" data-testid="host-changes-patch">
+        <pre className="grid overflow-x-auto font-mono text-xs leading-5" data-testid="host-changes-patch">
             {classifyPatch(patch).map((line, index) => (
                 <span
                     className={LINE_CLASS[line.kind]}

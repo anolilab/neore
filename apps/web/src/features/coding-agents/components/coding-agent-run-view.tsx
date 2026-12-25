@@ -56,7 +56,7 @@ const DiffViewer: FC<{ diff: string }> = memo(({ diff }) => {
 
     return (
         <div>
-            <pre className="bg-muted/40 max-h-96 overflow-auto rounded-md p-2 font-mono text-xs leading-5">
+            <pre className="bg-muted/40 grid max-h-96 overflow-auto rounded-md p-2 font-mono text-xs leading-5">
                 {visible.map((line, index) => (
                     // Lines have no identity beyond their position in an immutable diff.
                     // eslint-disable-next-line react-x/no-array-index-key
