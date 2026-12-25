@@ -285,6 +285,7 @@ catalogs:
     "@lunora/cli": 1.0.0-alpha.568
     "@lunora/d1": 1.0.0-alpha.253
     "@lunora/errors": 1.0.0-alpha.120
+    "@lunora/flags": 1.0.0-alpha.107
     "@lunora/mail": 1.0.0-alpha.148
     "@lunora/notify": 1.0.0-alpha.128
     "@lunora/payment": 1.0.0-alpha.292
@@ -349,6 +350,9 @@ catalogs:
     "@aws-sdk/client-s3": 3.1195.0
     "@hono/swagger-ui": 0.6.4
     "@hono/zod-openapi": 1.6.5
+    # `@openfeature/server-sdk` needs this exact peer; `backend` declares both.
+    "@openfeature/core": 1.12.0
+    "@openfeature/server-sdk": 1.23.0
     "@visulima/health-check": 6.0.0
     creem: 2.5.0
     cookie-es: 3.1.1

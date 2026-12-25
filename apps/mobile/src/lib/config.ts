@@ -55,8 +55,9 @@ export const loadConfig = (): MobileConfig =>
     });
 
 /**
- * Whether this build shows the screen that signs a coding agent in on a computer. Off unless the build says `true`. The web switches the same rollout
- * with the PostHog flag `agent-sign-in-relay`; the phone's PostHog client reads no remote flags (crash reports only), so here it is a build value.
- * The name is written out literally for Metro. Whether a computer takes the sign-in is still decided by that computer's own switch.
+ * A build's own switch for the screen that signs a coding agent in on a computer: on only when the build says `true`. It is the override for development and
+ * for a build that must show the screen whatever the server says. The account's own switch is the PostHog flag `agent-sign-in-relay`, which the web reads
+ * itself and the phone asks the server for (`useSignInRelay`), since the phone's PostHog client reads no remote flags (crash reports only). The name is written
+ * out literally for Metro. Whether a computer takes the sign-in is still decided by that computer's own switch.
  */
 export const isAgentSignInRelayOn = (): boolean => process.env.EXPO_PUBLIC_AGENT_SIGN_IN_RELAY === "true";
