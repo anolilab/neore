@@ -43,7 +43,7 @@ export const vThreadComment = v.object({
 });
 
 /** The hosts a person connects with an access token of their own (`host-connections.ts`). */
-export const vConnectedHostKind = v.literal("gitlab");
+export const vConnectedHostKind = v.union(v.literal("azure"), v.literal("gitlab"));
 
 /** How the last poll of a watched repository ended: `ok` (including a 304), or what a person can act on. */
 export const vPollStatus = v.union(

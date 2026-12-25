@@ -14,6 +14,7 @@ import { isHostCapabilityAvailable } from "./capabilities";
 import { LOG_EXCERPT_MAX_CHARS } from "./check-log";
 import type { HostDriver } from "./driver";
 import type { HostTokenOutcome } from "./host-token";
+import type { OpenHost } from "./open-host";
 import { openHost } from "./open-host";
 import { stackOrUnreadable } from "./drivers/github-stack";
 import { HostApiError } from "./origin-fetch";
@@ -72,7 +73,8 @@ export interface LinkedPullRequest {
 export interface PullRequestAgentDependencies {
     /** Whether the thread is one the tools may run in at all (`pullRequestToolsAllowed`): asked before anything else. */
     allowed: () => Promise<boolean>;
-    driver: HostDriver;
+    /** The host the pull request is on, and the person's own token for it. Asked only once the pull request is one the tools may touch. */
+    hostOf: (ref: PullRequestRef) => Promise<OpenHost>;
     /** Whether this one pull request is linked to the thread: a keyed read, so a thread with many links is not cut short. */
     isLinked: (ref: PullRequestRef) => Promise<boolean>;
     /** The thread's links, as far as the read goes: `complete` is `false` past its bound. */
@@ -82,20 +84,13 @@ export interface PullRequestAgentDependencies {
         ref: PullRequestRef,
         watching: boolean,
     ) => Promise<{ status: "already" | "capped" | "not_allowed" | "not_linked" | "ok" | "thread_locked" | "thread_unavailable" | "too_many" }>;
-    token: () => Promise<HostTokenOutcome>;
 }
 
 /** The person's own connection and the thread's links, for one tool call. */
-export const agentDependenciesFor = async (
-    ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
-    userId: string,
-    threadId: string,
-): Promise<PullRequestAgentDependencies> => {
-    const { driver, readToken } = await openHost(ctx, userId);
-
+export const agentDependenciesFor = (ctx: Pick<ActionCtx, "runMutation" | "runQuery">, userId: string, threadId: string): PullRequestAgentDependencies => {
     return {
         allowed: async () => await ctx.runQuery(internal.source_control.pr_agent.pullRequestToolsAllowed, { threadId, userId }),
-        driver,
+        hostOf: async (ref) => await openHost(ctx, userId, ref.repository),
         isLinked: async (ref) =>
             await ctx.runQuery(internal.source_control.pr_agent.isPullRequestLinkedToThread, {
                 number: ref.number,
@@ -112,7 +107,6 @@ export const agentDependenciesFor = async (
                 userId,
                 watching,
             }),
-        token: readToken,
     };
 };
 
@@ -230,10 +224,10 @@ export const readPullRequestForAgent = async (dependencies: PullRequestAgentDepe
         return { status: "bad_cursor" as const };
     }
 
-    const { driver } = dependencies;
     const { ref } = picked;
+    const { driver, readToken } = await dependencies.hostOf(ref);
 
-    const outcome = await readFromHost(driver, await dependencies.token(), async (request) => {
+    const outcome = await readFromHost(driver, await readToken(), async (request) => {
         const [detail, reviews, threads, stack] = await Promise.all([
             driver.getPullRequest(request, ref),
             driver.listReviews(request, ref),
@@ -451,10 +445,10 @@ export const readFailingChecksForAgent = async (dependencies: PullRequestAgentDe
         return picked;
     }
 
-    const { driver } = dependencies;
     const { ref } = picked;
+    const { driver, readToken } = await dependencies.hostOf(ref);
 
-    return await readFromHost(driver, await dependencies.token(), async (request) => {
+    return await readFromHost(driver, await readToken(), async (request) => {
         const detail = await driver.getPullRequest(request, ref);
         const summary = await driver.listChecks(request, ref, detail.headSha, AGENT_MAX_CHECK_PAGES);
         const failing = summary.checks.filter((check) => FAILING.has(check.state));
@@ -504,9 +498,9 @@ export const replyForAgent = async (
         return { status: "empty_reply" };
     }
 
-    const { driver } = dependencies;
+    const { driver, readToken } = await dependencies.hostOf(picked.ref);
 
-    return await writeToHost(driver, await dependencies.token(), async (request) => {
+    return await writeToHost(driver, await readToken(), async (request) => {
         const reply = await driver.replyToThread(request, picked.ref, commentId, body.slice(0, AGENT_REPLY_MAX_CHARS));
 
         return { commentId: reply.id };
@@ -538,13 +532,13 @@ export const rerunFailedForAgent = async (
         return picked;
     }
 
-    const { driver } = dependencies;
+    const { driver, readToken } = await dependencies.hostOf(picked.ref);
 
     if (!isHostCapabilityAvailable(driver.view.capabilities, "checks.rerun")) {
         return { status: "unsupported" };
     }
 
-    const token = await dependencies.token();
+    const token = await readToken();
     const listed = await readFromHost(driver, token, async (request) => {
         const detail = await driver.getPullRequest(request, picked.ref);
 
@@ -583,7 +577,7 @@ export const rerunFailedForAgent = async (
     const batch = chosen.slice(0, AGENT_MAX_RERUNS);
     // Unnamed, every failed check is chosen, so a group's failed jobs (a workflow run's) re-run in ONE call: the host
     // refuses a second job of a run once the first runs again. Named checks re-run one by one, exactly as named.
-    const groups = checkIds === undefined ? await rerunGroups(dependencies, token, picked.ref, batch) : new Map<string, typeof batch>();
+    const groups = checkIds === undefined ? await rerunGroups(driver, token, picked.ref, batch) : new Map<string, typeof batch>();
     const grouped = new Set([...groups.values()].flat().map((check) => check.id));
 
     for (const [groupId, members] of groups) {
@@ -621,13 +615,11 @@ export const rerunFailedForAgent = async (
  * without groups, or a read that fails, groups nothing: each check then re-runs on its own.
  */
 const rerunGroups = async <T extends { id: string }>(
-    dependencies: PullRequestAgentDependencies,
+    driver: HostDriver,
     token: HostTokenOutcome,
     ref: PullRequestRef,
     checks: T[],
 ): Promise<Map<string, T[]>> => {
-    const { driver } = dependencies;
-
     if (driver.rerunGroupOf === undefined || driver.rerunFailedOfGroup === undefined || driver.rerunnableOfGroup === undefined || checks.length < 2) {
         return new Map();
     }
@@ -706,13 +698,13 @@ export const editForAgent = async (
         return { status: "revision_missing" };
     }
 
-    const { driver } = dependencies;
+    const { driver, readToken } = await dependencies.hostOf(picked.ref);
 
     if (!isHostCapabilityAvailable(driver.view.capabilities, "pullRequest.edit")) {
         return { status: "unsupported" };
     }
 
-    const token = await dependencies.token();
+    const token = await readToken();
 
     let bodyAtRead: string | undefined;
 
@@ -909,13 +901,13 @@ export const mergeForAgent = async (
         return picked;
     }
 
-    const { driver } = dependencies;
+    const { driver, readToken } = await dependencies.hostOf(picked.ref);
 
     if (!isHostCapabilityAvailable(driver.view.capabilities, "merge.now")) {
         return { status: "unsupported" };
     }
 
-    const token = await dependencies.token();
+    const token = await readToken();
     const state = await readFromHost(driver, token, async (request) => {
         const [detail, merge] = await Promise.all([driver.getPullRequest(request, picked.ref), driver.getMergeStatus(request, picked.ref)]);
 

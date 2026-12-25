@@ -16,12 +16,17 @@ const trimSlashes = (value: string): string => {
     return value.slice(start, end);
 };
 
-/** A repo URL as people read it: `https://github.com/acme/api.git` → `acme/api`. Never throws. */
+/** A repo URL as people read it: `https://github.com/acme/api.git` → `acme/api`, and on any other host with its name in front. Never throws. */
 export const repoLabel = (repoUrl: string): string => {
     try {
-        const path = trimSlashes(new URL(repoUrl).pathname.replace(GIT_SUFFIX, ""));
+        const { host, pathname } = new URL(repoUrl);
+        const path = trimSlashes(pathname.replace(GIT_SUFFIX, ""));
 
-        return path || repoUrl;
+        if (!path) {
+            return repoUrl;
+        }
+
+        return host === "github.com" ? path : `${host}/${path}`;
     } catch {
         return repoUrl;
     }
