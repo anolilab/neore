@@ -171,7 +171,7 @@ describe(lastDraftOf, () => {
 
 describe(buildDraftPrompt, () => {
     it("asks for text only: the agent is told not to run git, and for one json block of the shape that is read back", () => {
-        const prompt = buildDraftPrompt({ _: (value) => (typeof value === "string" ? value : (value as { id: string }).id) });
+        const prompt = buildDraftPrompt({ _: (value) => (typeof value === "string" ? value : (value as { id: string }).id) }, "pull request");
 
         expect(prompt).toContain("Do not run git");
         expect(prompt).toContain('{ "commit": "...", "title": "...", "body": "..." }');

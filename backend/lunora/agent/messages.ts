@@ -63,7 +63,7 @@ import { resolveThreadReadAccess } from "./thread-read-access";
 import { isLockedWithoutProof, isUnlockProofValid } from "./thread-passcode";
 import { getStreamingMessagesWithMetadata } from "./streams";
 import { insertVector, searchVectors } from "./vector/index";
-import { deleteVectorRow, takeThreadRunSeq } from "./table-writes";
+import { deleteVectorRow, setInputNeeded, takeThreadRunSeq } from "./table-writes";
 import { findVectorRow, validateVectorDimension, type VectorTableId, type VectorTableName, vVectorId } from "./vector/tables";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { admittedThreadDb } from "./admitted-thread-db";
@@ -500,6 +500,11 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
         const now = Date.now();
 
         await context.db.patch("threads", threadId, { updatedAt: now, ...(fromUser === true && { lastUserMessageAt: now }) });
+
+        // The owner is back in the chat: a command there no longer has to call them. One that still waits is marked again by its agent.
+        if (fromUser === true && threadDocument.inputNeededUntil !== undefined && args.userId === threadDocument.userId) {
+            await setInputNeeded(context.db, threadId, undefined);
+        }
     }
 
     // Only for a reply that was saved: an empty batch starts nothing.
@@ -1625,6 +1630,25 @@ export const typedTextSearch = internalQuery
         const visible = await withoutLockedThreads(ctx, messages, {});
 
         return { filled: messages.length >= args.limit, messages: visible.map((item) => typedPromptRowOf(item)) };
+    });
+
+/** Rows read from a thread's start to find what its person typed first: past a reply or two, a chat has said what it is about. */
+const OPENING_ROWS_READ = 12;
+
+/**
+ * The words `userId` typed near the start of a thread, oldest first (`vTypedPromptRow`), so a search can say what a chat it
+ * found by another way is about. Raw like `typedPromptRow`: the caller checks the thread. Internal only.
+ */
+export const openingTypedPrompts = internalQuery
+    .input({ threadId: v.id("threads"), userId: v.string().max(MAX_LENGTH.short) })
+    .output(v.from(v.array(vTypedPromptRow)))
+    .query(async ({ args, ctx }) => {
+        const messages = await ctx.db
+            .query("messages")
+            .withIndex("threadId_status_tool_order_stepOrder", (q) => q.eq("threadId", args.threadId).eq("status", "success").eq("tool", false))
+            .take(OPENING_ROWS_READ);
+
+        return messages.filter((message) => message.userId === args.userId && message.typedText !== undefined).map((message) => typedPromptRowOf(message));
     });
 
 /**

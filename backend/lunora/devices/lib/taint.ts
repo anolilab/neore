@@ -13,6 +13,7 @@
 import type { Infer } from "lunorash/server";
 
 import { parseGoalReviewNote } from "../../chat/goals/shared";
+import { messagesCarryAttachedText } from "../../chat/lib/attached-text";
 import { readCompressedHistory } from "../../chat/lib/compressed-history";
 import { isGuestTextPart } from "../../lib/guest-text";
 import { isVoiceTranscriptPart } from "../../lib/voice-transcript";
@@ -45,6 +46,7 @@ const OWN_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
     "updateDocument",
     "updateSlide",
     "videoGeneration",
+    "waitForPerson",
 ]);
 
 const KNOWLEDGE_TOOLS: ReadonlySet<string> = new Set(["forget", "knowledgeSearch", "procedure_read", "remember", "searchMemory", "searchPastChats"]);
@@ -138,14 +140,20 @@ const messageStandInTaint = (message: MessageLike): DeviceTaintSource[] => {
 export const standInTaint = (messages: ReadonlyArray<MessageLike> | undefined): DeviceTaintSource[] =>
     mergeTaint(...(messages ?? []).map((message) => messageStandInTaint(message)));
 
-/** A text part a coding agent on a paired computer wrote (`HOST_TEXT_MARK`); the mark rides as metadata or, once mapped, as options. */
-const isHostText = (part: { providerMetadata?: unknown; providerOptions?: unknown }): boolean =>
-    [part.providerMetadata, part.providerOptions].some((meta) => (meta as { neore?: { runner?: unknown } } | undefined)?.neore?.runner === "host");
+/** The marks the server put on a part: they ride as metadata or, once mapped, as options. */
+const marksOf = (part: { providerMetadata?: unknown; providerOptions?: unknown }): { pageContext?: unknown; runner?: unknown }[] =>
+    [part.providerMetadata, part.providerOptions].flatMap((meta) => (meta as { neore?: { pageContext?: unknown; runner?: unknown } } | undefined)?.neore ?? []);
+
+/** A text part a coding agent on a paired computer wrote (`HOST_TEXT_MARK`). */
+const isHostText = (part: { providerMetadata?: unknown; providerOptions?: unknown }): boolean => marksOf(part).some((marks) => marks.runner === "host");
+
+/** A text part that quotes a web page (`chat/lib/page-context.ts`). */
+const isPagePart = (part: { providerMetadata?: unknown; providerOptions?: unknown }): boolean => marksOf(part).some((marks) => marks.pageContext !== undefined);
 
 /**
  * The sorted, de-duplicated taint of a message list. Reads only `role`,
  * `content[].type`, `content[].toolName`, the own-text mark of a `findTools` result, a host-text mark on an assistant text part,
- * a goal's review note in a user message and the summary row of compressed history, so it takes any model-message shape.
+ * a goal's review note or a quoted page in a user message and the summary row of compressed history, so it takes any model-message shape.
  */
 export const computeTaint = (messages: ReadonlyArray<MessageLike> | undefined): DeviceTaintSource[] => {
     const found = new Set<DeviceTaintSource>();
@@ -176,6 +184,11 @@ export const computeTaint = (messages: ReadonlyArray<MessageLike> | undefined): 
                 found.add("files");
             }
 
+            // A page the browser extension attached, or an issue a chat was started on: text strangers wrote, quoted in the owner's message.
+            if (message.role === "user" && isPagePart(part)) {
+                found.add("web");
+            }
+
             if (message.role === "assistant" && part.type === "text" && isHostText(part)) {
                 // A coding agent's own text, posted from a paired computer: it read files and command output there.
                 found.add("device");
@@ -192,4 +205,32 @@ export const computeTaint = (messages: ReadonlyArray<MessageLike> | undefined): 
     }
 
     return TAINT_ORDER.filter((source) => found.has(source));
+};
+
+const hasNeoreMark = (holder: { providerMetadata?: unknown; providerOptions?: unknown }): boolean =>
+    [holder.providerMetadata, holder.providerOptions].some((meta) => (meta as { neore?: unknown } | undefined)?.neore !== undefined);
+
+/**
+ * The taint of {@link computeTaint} for a machine nobody sits at (`transport: "headless"`), where a call runs without anyone seeing it:
+ * there, only what the owner typed in this chat is their asking. So a user row also taints when any of its text is marked (a draft from a link, a saved prompt, a
+ * suggestion or the browser extension, and an admin's writing: `lib/not-typed-text.ts`; an outside agent's, the app's own), when it was put
+ * in front of the model from elsewhere, when it carries a document's text, and when it stands in for folded history, whose marks are gone.
+ *
+ * Not for a desktop: its person is shown every call that writes or runs something, whatever the taint. There this would only
+ * make a chat that began with a suggestion ask again for each read the person chose to always allow, for as long as the chat lasts.
+ */
+export const computeUnattendedTaint = (messages: ReadonlyArray<MessageLike & { providerOptions?: unknown }> | undefined): DeviceTaintSource[] => {
+    const all = messages ?? [];
+    const rows = all.filter((message) => message.role === "user");
+    const notAsked =
+        // The mark on a message, whoever's: one fetched from another chat (`agent/client/search.ts`).
+        all.some((message) => hasNeoreMark({ providerOptions: message.providerOptions })) ||
+        messagesCarryAttachedText(rows) ||
+        rows.some(
+            (row) =>
+                readCompressedHistory(row) !== null ||
+                (Array.isArray(row.content) && (row.content as ReadonlyArray<Parameters<typeof hasNeoreMark>[0]>).some((part) => hasNeoreMark(part))),
+        );
+
+    return mergeTaint(computeTaint(messages), notAsked ? ["files"] : []);
 };

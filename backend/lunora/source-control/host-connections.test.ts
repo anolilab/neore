@@ -6,7 +6,8 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { decryptKey } from "../lib/encryption";
 import schema from "../schema";
 import { connectHost, listHostConnections, removeHostConnection } from "./host-connections";
-import { MAX_HOST_CONNECTIONS } from "./host-connections-internal";
+import { getDevelopHost } from "./functions";
+import { MAX_HOST_CONNECTIONS } from "./host-drivers";
 
 const { registry, sessionFrom, state } = vi.hoisted(() => {
     const shared = { impersonatedBy: undefined as string | undefined };
@@ -42,6 +43,7 @@ vi.mock("../auth", async (importOriginal) => {
 
 beforeAll(async () => {
     registerModule(registry, "source_control_host_connections_internal", await import("./host-connections-internal"));
+    registerModule(registry, "connectors_store", await import("../connectors/store"));
 });
 
 const USER = "user-a";
@@ -49,15 +51,15 @@ const OTHER = "user-b";
 
 let harness: ReturnType<typeof lunoraTest>;
 let scopes: string[];
-const host = vi.fn<typeof fetch>(async (input) =>
-    String(input).endsWith("/self") ? Response.json({ expires_at: null, scopes }) : Response.json({ username: "ada" }),
-);
+const answerAsGitlab: typeof fetch = async (input) =>
+    String(input).endsWith("/self") ? Response.json({ expires_at: null, scopes }) : Response.json({ username: "ada" });
+const host = vi.fn<typeof fetch>(answerAsGitlab);
 
 beforeEach(() => {
     harness = lunoraTest(schema as never);
     scopes = ["api"];
     state.impersonatedBy = undefined;
-    host.mockClear();
+    host.mockReset().mockImplementation(answerAsGitlab);
     vi.stubGlobal("fetch", host);
 });
 
@@ -87,6 +89,20 @@ describe("connecting a Git server", () => {
 
         expect(listed.connections).toEqual([expect.objectContaining({ basePath: "", kind: "gitlab", login: "ada", origin: "https://gitlab.com" })]);
         expect(JSON.stringify(listed)).not.toContain(row?.encryptedToken);
+    });
+
+    it("tries an Azure DevOps token on the organization the address names, and stores it for that one", async () => {
+        host.mockImplementation(async (input) =>
+            String(input).includes("/connectionData")
+                ? Response.json({ authenticatedUser: { id: "9bce4bd9-86a8-4a80-8f05-4e06f18769d3", properties: { Account: { $value: "ada@acme.test" } } } })
+                : Response.json({ value: [] }),
+        );
+
+        await expect(
+            as(USER).action(connectHost as never, { address: "https://acme.visualstudio.com/app", kind: "azure", token: "pat-one" } as never),
+        ).resolves.toEqual({ login: "ada@acme.test", status: "ok" });
+        expect(host.mock.calls.every(([input]) => String(input).startsWith("https://dev.azure.com/acme/"))).toBe(true);
+        await expect(list(USER)).resolves.toMatchObject({ connections: [{ basePath: "/acme", kind: "azure", origin: "https://dev.azure.com" }] });
     });
 
     it("stores nothing for a token the server does not take", async () => {
@@ -162,8 +178,26 @@ describe("removing a Git server", () => {
             await as(userId).mutation(removeHostConnection as never, { id: connections[0]?.id } as never);
 
         await expect(list(OTHER)).resolves.toMatchObject({ connections: [] });
-        await expect(remove(OTHER)).resolves.toEqual({ removed: false });
-        await expect(remove(USER)).resolves.toEqual({ removed: true });
+        await expect(remove(OTHER)).resolves.toEqual({ ownerId: OTHER, removed: false });
+        await expect(remove(USER)).resolves.toEqual({ ownerId: USER, removed: true });
         await expect(rows()).resolves.toEqual([]);
+    });
+});
+
+describe("the hosts Develop offers", () => {
+    it("lists the connector's host and the caller's own servers, by the address their repositories' names start with", async () => {
+        await connect(USER, "gitlab.com");
+        await connect(USER, "https://example.com/gitlab");
+        await connect(OTHER, "https://other.example.com");
+
+        const offered: any = await as(USER).action(getDevelopHost as never, {} as never);
+
+        expect(offered.hosts.map((entry: any) => [entry.address, entry.connected, entry.host.label, entry.host.requestNoun])).toEqual([
+            [null, false, "GitHub", "pull request"],
+            ["example.com/gitlab", true, "GitLab", "merge request"],
+            ["gitlab.com", true, "GitLab", "merge request"],
+        ]);
+        // What a client from before servers reads.
+        expect(offered).toMatchObject({ connected: false, host: { connectorSlug: "github" } });
     });
 });

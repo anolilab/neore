@@ -5,13 +5,12 @@
  */
 import { describePullRequestFailure, openPullRequestForBranch } from "../../coding-agents/runner";
 import type { PullRequestApi } from "../../coding-agents/runner";
-import { parseRepoUrl } from "../../coding-agents/commands";
 
 export interface CommitPullRequest {
     body: string;
     /** The branch the computer pushed, already checked (`parseCommitDetail`). */
     branch: string;
-    /** `https://github.com/<owner>/<name>.git`, already checked. */
+    /** The repository's address (`source-control/repo-address.ts`). */
     repository: string;
     title: string;
 }
@@ -19,33 +18,18 @@ export interface CommitPullRequest {
 export interface CommitPullRequestDependencies {
     api: PullRequestApi;
     /** The repository's default branch on the host. */
-    defaultBranch: (owner: string, name: string) => Promise<string>;
+    defaultBranch: () => Promise<string>;
     /** Secrets to redact from a failure's text: the token. */
     secrets: string[];
 }
 
 export const openPullRequestForCommit = async (
-    input: CommitPullRequest,
+    { title, ...input }: CommitPullRequest,
     dependencies: CommitPullRequestDependencies,
 ): Promise<{ error: string } | { url: string }> => {
-    let repo: ReturnType<typeof parseRepoUrl>;
-
     try {
-        repo = parseRepoUrl(input.repository);
-    } catch {
-        return { error: "That repository's address could not be read here. The branch is pushed." };
-    }
-
-    if (!repo.github) {
-        return { error: "That host's pull requests cannot be opened from here. The branch is pushed." };
-    }
-
-    try {
-        const baseBranch = await dependencies.defaultBranch(repo.github.owner, repo.github.repo);
-        const { url } = await openPullRequestForBranch(
-            { baseBranch, body: input.body, branch: input.branch, repo, title: input.title.trim() },
-            dependencies.api,
-        );
+        const baseBranch = await dependencies.defaultBranch();
+        const { url } = await openPullRequestForBranch({ ...input, baseBranch, title: title.trim() }, dependencies.api);
 
         return { url };
     } catch (error) {

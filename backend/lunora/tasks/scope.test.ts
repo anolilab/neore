@@ -38,13 +38,15 @@ vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
 });
 
 const USER = "user-a";
+// A bare identity names no sign-in to place, which creating a task refuses: this caller is an API key, which is personal.
+const IDENTITY = { apiKeyId: "key-1", apiKeyScopes: {}, authMethod: "api_key", userId: USER };
 const LEFT_OUT = /secret|salaries/u;
 const NO_FILES = { collectionIds: [], fileIds: [], ruleFileIds: [] };
 
 let harness: ReturnType<typeof lunoraTest>;
 
 const call = async (procedure: unknown, args: Record<string, unknown>): Promise<any> =>
-    await harness.withIdentity({ userId: USER } as never).mutation(procedure as never, args as never);
+    await harness.withIdentity(IDENTITY as never).mutation(procedure as never, args as never);
 const save = async (fields: Record<string, unknown>): Promise<string> => {
     const { taskId } = await call(createTask, { dependsOn: [], instructions: "Read the news", title: "News", ...fields });
 

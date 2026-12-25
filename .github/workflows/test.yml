@@ -85,9 +85,10 @@ jobs:
             matrix:
                 shard: [1, 2, 3]
         env:
-            # Surfaced as env because the `secrets` context is not available in a
-            # step-level `if:` — see the codecov step below.
-            CODECOV_TOKEN: "${{ secrets.CODECOV_TOKEN }}"
+            # The `secrets` context is not available in a step-level `if:`, so the
+            # codecov step reads this flag. It holds only 'true' or 'false', never
+            # the token, which only the upload step receives (through `with:`).
+            HAS_CODECOV_TOKEN: "${{ secrets.CODECOV_TOKEN != '' }}"
         steps:
             - name: "Harden Runner"
               uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
@@ -213,13 +214,13 @@ jobs:
               shell: "bash"
               run: "pnpm exec vitest run --root scripts/vitest"
 
-            # Skipped when CODECOV_TOKEN is unavailable, which is the normal case
+            # Skipped when the token is unavailable, which is the normal case
             # for a pull_request from a fork: secrets are not exposed there, so
             # the upload would fail for a reason that has nothing to do with the
             # code under test. The base report PRs are diffed against comes from
             # `full-test.yml` (push to main).
             - name: "Upload code coverage to codecov"
-              if: "env.CODECOV_TOKEN != ''"
+              if: "env.HAS_CODECOV_TOKEN == 'true'"
               continue-on-error: true
               uses: "codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5" # v7.1.1
               with:
@@ -804,13 +805,15 @@ jobs:
               run: "cargo fmt --manifest-path packages/device-core/Cargo.toml -- --check && cargo fmt --manifest-path packages/device-core-node/Cargo.toml -- --check"
 
             # Linux and macOS have a shell sandbox, so the sandboxed vectors must run there instead of
-            # being skipped when the runner loses it; they also have an sshd, which the SSH tests need.
+            # being skipped when the runner loses it; they also have an sshd, which the SSH tests need. The Mac asks its
+            # real launchd whether a sandboxed command can have a job made: only here, where the machine is thrown away.
             - name: "Run cargo test"
               timeout-minutes: 20
               shell: "bash"
               env:
                   NEORE_REQUIRE_SANDBOX: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
                   NEORE_REQUIRE_SSHD: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
+                  NEORE_TEST_REAL_LAUNCHD: "${{ matrix.os == 'macos-latest' && '1' || '' }}"
               run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-fail-fast"
 
             # A coding agent's `sudo` asks for the person's password in the app (`src/sudo.rs`): the installed sudo and a
@@ -822,11 +825,14 @@ jobs:
               run: "bash .github/scripts/sudo-prompt-test.sh"
 
             # The `headless` feature (a machine that pairs itself by code, `headless/`) is off by default, so the
-            # run above never compiles it. Its tests use an in-memory keychain, so they need no desktop keychain.
+            # run above never compiles it. Its tests use an in-memory keychain, so they need no desktop keychain, and
+            # `headless_service` runs the built program with a file pairing against a backend on the loopback (Unix only).
             - name: "Run the headless feature's tests"
               timeout-minutes: 20
               shell: "bash"
-              run: "cargo test --manifest-path packages/device-core/Cargo.toml --features headless --lib headless::"
+              env:
+                  NEORE_REQUIRE_SANDBOX: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --features headless --lib headless:: && cargo test --manifest-path packages/device-core/Cargo.toml --features headless --test headless_service"
 
             # The `mcp-bridge` feature (`neore-host mcp-bridge`, an MCP server over HTTP) is off by default too.
             - name: "Run the mcp-bridge feature's tests"

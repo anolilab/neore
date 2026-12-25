@@ -11,7 +11,7 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { insertThread } from "../agent/table-writes";
 import schema from "../schema";
 import { GITHUB_WEB_ORIGIN } from "./drivers/github";
-import { attachPullRequests, countsForThreads, listForThread, recordAttachedPullRequests } from "./pr-thread-attach";
+import { attachPullRequests, countsForThreads, linkRevert, listForThread, recordAttachedPullRequests } from "./pr-thread-attach";
 import { listForPullRequest } from "./pr-threads";
 import { deletePullRequestLinksOfThread, setLinksThreadDeleted } from "./pr-thread-links";
 
@@ -415,5 +415,33 @@ describe("the thread list and the sidebar counts", () => {
         await record(threadId, A, [link(7)]);
 
         expect(await as(B).query(listForThread as never, { threadId } as never)).toEqual([]);
+    });
+});
+
+describe("the revert of a pull request", () => {
+    it("is linked to each of the caller's chats that work on the one it takes back, and to no other", async () => {
+        const [first, second, unrelated, theirs] = [await threadOf(A), await threadOf(A), await threadOf(A), await threadOf(B)];
+
+        await record(first, A, [link(7)]);
+        await record(second, A, [link(7), link(9)]);
+        await record(unrelated, A, [link(8)]);
+        await record(theirs, B, [link(7)]);
+
+        const revert = async () =>
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.runMutation(
+                        linkRevert as never,
+                        { revert: { number: 9, repository: "octo/hello" }, reverted: { number: 7, repository: "Octo/Hello" }, userId: A } as never,
+                    ),
+            );
+
+        await expect(revert()).resolves.toEqual({ linked: 1 });
+        // Asked twice (the host answered with the revert it already had), nothing is linked twice.
+        await expect(revert()).resolves.toEqual({ linked: 0 });
+
+        const rows = await links();
+
+        expect(rows.filter((row) => row.number === 9).map((row) => row.threadId)).toEqual([second, first]);
     });
 });

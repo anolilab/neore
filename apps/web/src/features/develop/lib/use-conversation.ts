@@ -13,13 +13,13 @@ const MINUTE_MS = 60_000;
 const READ = { meta: { [LIVE_META_KEY]: false }, retry: false, staleTime: MINUTE_MS };
 
 /** The comments on the pull request as a whole, oldest first. */
-export const useDiscussions = (address: PullRequestAddress) => {
+export const useDiscussions = (address: PullRequestAddress, enabled = true) => {
     const getDiscussions = useAction(api.source_control.conversation_functions.getDiscussions);
     const userId = useDevelopUser();
 
     return useInfiniteQuery({
         ...READ,
-        enabled: userId !== undefined,
+        enabled: enabled && userId !== undefined,
         queryFn: async ({ pageParam }) => await getDiscussions({ ...address, ...(pageParam !== null && { after: pageParam }) }),
         initialPageParam: null as string | null,
         getNextPageParam: (last: Awaited<ReturnType<typeof getDiscussions>>) => (last.status === "ok" && last.hasMore ? last.endCursor : undefined),
@@ -72,7 +72,7 @@ export const useHeldRuns = (address: PullRequestAddress, headSha: string, enable
                 // Gone, or refused for a newer commit: either way what is on screen is behind the host.
                 if (["not_found", "ok", "rejected"].includes(outcome.status)) {
                     await Promise.all(
-                        [queryKey, [DEVELOP_QUERY_ROOT, userId, "checks", address], [DEVELOP_QUERY_ROOT, userId, "pull", address]].map((key) =>
+                        [queryKey, ...["checks", "merge", "pull"].map((kind) => [DEVELOP_QUERY_ROOT, userId, kind, address])].map((key) =>
                             queryClient.invalidateQueries({ queryKey: key }),
                         ),
                     );

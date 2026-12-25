@@ -5,12 +5,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import PullRequestActionsPanel from "./pull-request-actions-panel";
 
-const { available, edit, pending, requestReviewers, revert } = vi.hoisted(() => {
+const { available, edit, labelsAndReviewers, maintainerEdits, options, pending, revert } = vi.hoisted(() => {
     return {
         available: vi.fn((_report: unknown, _key: string) => true),
         edit: vi.fn(),
+        labelsAndReviewers: vi.fn(),
+        maintainerEdits: vi.fn(),
+        options: { labels: [{ color: null, name: "bug" }], people: ["ada", "grace"] },
         pending: { current: false, revert: false },
-        requestReviewers: vi.fn(),
         revert: vi.fn(),
     };
 });
@@ -46,9 +48,27 @@ vi.mock("../lib/use-pull-request-actions", async (importOriginal) => {
         usePullRequestActions: () => {
             return {
                 edit: { isPending: pending.current, mutateAsync: edit },
-                requestReviewers: { isPending: pending.current, mutateAsync: requestReviewers },
+                labelsAndReviewers: { isPending: pending.current, mutateAsync: labelsAndReviewers },
+                maintainerEdits: { isPending: pending.current, mutateAsync: maintainerEdits },
                 revert: { isPending: pending.revert, mutateAsync: revert },
             };
+        },
+    };
+});
+
+// The list opens only where a browser lays it out: the dialog's story drives the real one. Here a field holds the names.
+vi.mock("./chips-combobox", () => {
+    return {
+        default: ({ label, onChange, value }: { label: string; onChange: (value: string[]) => void; value: string[] }) => (
+            <input aria-label={label} onChange={(event) => onChange(event.target.value.split(","))} value={value.join(",")} />
+        ),
+    };
+});
+
+vi.mock("../lib/use-issues", () => {
+    return {
+        useIssueFilterOptions: () => {
+            return { data: options };
         },
     };
 });
@@ -83,6 +103,8 @@ const typeInto = (element: HTMLElement, value: string): void => {
 const ADDRESS = { number: 7, repository: "octo/hello" } as const;
 /** The comparison the page shows: an edit is held to one, and refused without it. */
 const SEEN = { baseBranch: "main", baseSha: "base1", headSha: "head1" };
+/** The labels and reviewers the page shows. */
+const LISTS = { labels: ["old"], reviewers: ["grace"] };
 const CHANGED_ON_HOST = /changed on GitHub while you were editing/;
 const SHORTENED_NOTE = /now shortens this description/;
 const HOST_ERROR_ANSWER = /The host answered host_error/;
@@ -91,7 +113,7 @@ const UNSENT_NOTE = /The description was not saved: GitHub shortened it/;
 const withTitle = (title: string) => (
     <PullRequestActionsPanel
         host={{ capabilities: {} as never, label: "GitHub", maxReviewers: 15, noun: "pull request" }}
-        pull={{ address: ADDRESS as never, body: "The description", bodyTruncated: false, expected: SEEN, stale: false, state: "open", title }}
+        pull={{ address: ADDRESS as never, body: "The description", bodyTruncated: false, expected: SEEN, ...LISTS, stale: false, state: "open", title }}
     />
 );
 
@@ -105,16 +127,17 @@ const panel = (
 ) => (
     <PullRequestActionsPanel
         host={{ capabilities: {} as never, label: "GitHub", maxReviewers, noun }}
-        pull={{ address: ADDRESS as never, body, bodyTruncated, expected: SEEN, stale, state, title: "Old title" }}
+        pull={{ address: ADDRESS as never, body, bodyTruncated, expected: SEEN, ...LISTS, stale, state, title: "Old title" }}
     />
 );
 
 const renderPanel = (...args: Parameters<typeof panel>) => render(panel(...args));
 
-/** Opens the reviewers dialog and types the logins. */
-const typeLogins = async (value: string) => {
-    pressButton(screen.getByRole("button", { name: "Request reviewers" }));
-    typeInto(await screen.findByLabelText("Logins"), value);
+/** Adds `name` in the field called `field`, as picking it from the list does. */
+const pick = async (field: string, name: string) => {
+    const input: HTMLInputElement = await screen.findByRole("textbox", { name: field });
+
+    typeInto(input, `${input.value},${name}`);
 };
 
 /** Opens the edit dialog and types a new title, so Save has a change to send. */
@@ -122,7 +145,7 @@ const typeLogins = async (value: string) => {
 const hostPage = (title: string, body: string, bodyTruncated: boolean) => (
     <PullRequestActionsPanel
         host={{ capabilities: {} as never, label: "GitHub", maxReviewers: 15, noun: "pull request" }}
-        pull={{ address: ADDRESS as never, body, bodyTruncated, expected: SEEN, stale: false, state: "open", title }}
+        pull={{ address: ADDRESS as never, body, bodyTruncated, expected: SEEN, ...LISTS, stale: false, state: "open", title }}
     />
 );
 
@@ -138,7 +161,8 @@ beforeEach(() => {
     available.mockReset();
     available.mockReturnValue(true);
     edit.mockReset();
-    requestReviewers.mockReset();
+    labelsAndReviewers.mockReset();
+    maintainerEdits.mockReset();
     revert.mockReset();
     pending.current = false;
     pending.revert = false;
@@ -177,7 +201,16 @@ describe("PullRequestActionsPanel edit dialog", () => {
         const at = (expected: typeof seen) => (
             <PullRequestActionsPanel
                 host={{ capabilities: {} as never, label: "GitHub", maxReviewers: 15, noun: "pull request" }}
-                pull={{ address: ADDRESS as never, body: "The description", bodyTruncated: false, expected, stale: false, state: "open", title: "Old title" }}
+                pull={{
+                    address: ADDRESS as never,
+                    body: "The description",
+                    bodyTruncated: false,
+                    ...LISTS,
+                    expected,
+                    stale: false,
+                    state: "open",
+                    title: "Old title",
+                }}
             />
         );
         const view = render(at(seen));
@@ -477,7 +510,7 @@ describe("PullRequestActionsPanel edit dialog", () => {
         render(
             <PullRequestActionsPanel
                 host={{ capabilities: {} as never, label: "GitHub", maxReviewers: 15, noun: "pull request" }}
-                pull={{ address: ADDRESS as never, body: "The description", bodyTruncated: false, stale: false, state: "open", title: "Old title" }}
+                pull={{ address: ADDRESS as never, body: "The description", bodyTruncated: false, ...LISTS, stale: false, state: "open", title: "Old title" }}
             />,
         );
 
@@ -495,7 +528,17 @@ describe("PullRequestActionsPanel edit dialog", () => {
         const cut = (title: string) => (
             <PullRequestActionsPanel
                 host={{ capabilities: {} as never, label: "GitHub", maxReviewers: 15, noun: "pull request" }}
-                pull={{ address: ADDRESS as never, body: "Their cut preview", bodyTruncated: true, expected: SEEN, stale: false, state: "open", title }}
+                pull={{
+                    address: ADDRESS as never,
+                    body: "Their cut preview",
+                    bodyTruncated: true,
+                    ...LISTS,
+                    expected: SEEN,
+                    ...LISTS,
+                    stale: false,
+                    state: "open",
+                    title,
+                }}
             />
         );
         const view = render(withTitle("Old title"));
@@ -778,40 +821,41 @@ describe("PullRequestActionsPanel capability", () => {
         expect(screen.queryByRole("button", { name: "Edit title and description" })).toBeNull();
     });
 
-    it("offers reviewers only on an open request and a revert only on a merged one, each by its own capability", () => {
+    it("offers reviewers only on an open request, labels on any, and a revert only on a merged one, each by its own capability", () => {
         const view = renderPanel(false, "d", "pull request", "open");
 
-        expect(screen.getByRole("button", { name: "Request reviewers" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Labels and reviewers" })).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Revert" })).toBeNull();
 
         view.rerender(panel(false, "d", "pull request", "merged"));
-        expect(screen.queryByRole("button", { name: "Request reviewers" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Labels" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Revert" })).toBeTruthy();
 
         available.mockImplementation((_report, key) => key === "pullRequest.edit");
         view.rerender(panel(false, "d", "pull request", "merged"));
         expect(screen.queryByRole("button", { name: "Revert" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Labels" })).toBeNull();
     });
 
-    it("hides the reviewers when only that capability is off", () => {
-        available.mockImplementation((_report, key) => key !== "reviewers.request");
+    it("offers the reviewers alone where the host has no labels to edit", () => {
+        available.mockImplementation((_report, key) => key !== "labels.edit");
         renderPanel();
 
-        expect(screen.queryByRole("button", { name: "Request reviewers" })).toBeNull();
-        expect(screen.getByRole("button", { name: "Edit title and description" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Reviewers" })).toBeTruthy();
     });
 
     it("keeps the panel and its answer when a refetch takes the last capability away", async () => {
-        available.mockImplementation((_report, key) => key === "reviewers.request");
-        requestReviewers.mockResolvedValueOnce({ status: "ok" });
+        available.mockImplementation((_report, key) => key === "labels.edit");
+        labelsAndReviewers.mockResolvedValueOnce({ notApplied: [], status: "ok" });
         const view = renderPanel();
 
-        await typeLogins("octocat");
-        pressButton(screen.getByRole("button", { name: "Request" }));
+        pressButton(screen.getByRole("button", { name: "Labels" }));
+        await pick("Labels", "bug");
+        pressButton(screen.getByRole("button", { name: "Save" }));
         available.mockReturnValue(false);
         view.rerender(panel(false, "d", "pull request", "merged"));
 
-        expect(await screen.findByText("Review requested on GitHub.")).toBeTruthy();
+        expect(await screen.findByText("Saved on GitHub.")).toBeTruthy();
     });
 });
 
@@ -886,110 +930,99 @@ describe("PullRequestActionsPanel validation notes", () => {
     });
 });
 
-describe("PullRequestActionsPanel reviewers", () => {
-    it("keeps the dialog open with the typed logins when the host refuses", async () => {
-        requestReviewers.mockResolvedValueOnce({ reason: "Cannot review", status: "rejected" });
+describe("PullRequestActionsPanel labels and reviewers", () => {
+    const change = async () => {
+        pressButton(screen.getByRole("button", { name: "Labels and reviewers" }));
+        await pick("Labels", "bug");
+        await pick("Reviewers", "ada");
+        pressButton(screen.getByRole("button", { name: "Save" }));
+    };
+
+    it("sends every change of the dialog in one request, and only what differs", async () => {
+        labelsAndReviewers.mockResolvedValueOnce({ labels: ["old", "bug"], notApplied: [], reviewers: ["grace", "ada"], status: "ok" });
         renderPanel();
+        await change();
 
-        await typeLogins("@octocat, hubot");
-        pressButton(screen.getByRole("button", { name: "Request" }));
-
-        expect(await screen.findAllByText("The host answered rejected: Cannot review")).not.toHaveLength(0);
-        expect(requestReviewers).toHaveBeenCalledTimes(1);
-        expect(requestReviewers).toHaveBeenCalledWith(["octocat", "hubot"]);
-        expect((screen.getByLabelText("Logins") as HTMLInputElement).value).toBe("@octocat, hubot");
+        expect(await screen.findByText("Saved on GitHub.")).toBeTruthy();
+        expect(labelsAndReviewers.mock.calls).toEqual([[{ addLabels: ["bug"], addReviewers: ["ada"], removeLabels: [], removeReviewers: [] }]]);
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     });
 
-    it("says the review was requested and closes the dialog when the host took it", async () => {
-        requestReviewers.mockResolvedValueOnce({ status: "ok" });
+    it("names what the host did not take, with its reason, and does not call it unchanged", async () => {
+        labelsAndReviewers.mockResolvedValueOnce({ labels: ["bug"], notApplied: ["ada"], refusal: "Not a member", reviewers: [], status: "ok" });
         renderPanel();
+        await change();
 
-        await typeLogins("octocat");
-        pressButton(screen.getByRole("button", { name: "Request" }));
+        expect(await screen.findByText("GitHub did not take these: ada. It says: Not a member")).toBeTruthy();
+        expect(screen.getByText("Not all of it was changed")).toBeTruthy();
+    });
 
-        expect(await screen.findByText("Review requested on GitHub.")).toBeTruthy();
-        await waitFor(() => {
-            expect(screen.queryByLabelText("Logins")).toBeNull();
-        });
+    it("keeps the dialog open with the new lists when the host refuses", async () => {
+        labelsAndReviewers.mockResolvedValueOnce({ reason: "Cannot review", status: "rejected" });
+        renderPanel();
+        await change();
+
+        expect(await screen.findAllByText("The host answered rejected: Cannot review")).not.toHaveLength(0);
+        expect((screen.getByRole("textbox", { name: "Reviewers" }) as HTMLInputElement).value).toBe("grace,ada");
     });
 
     it("shows the server's own reason when it refuses a login before any host call", async () => {
-        requestReviewers.mockRejectedValueOnce(Object.assign(new Error('"ghost" is not a valid login'), { code: "BAD_REQUEST" }));
+        labelsAndReviewers.mockRejectedValueOnce(Object.assign(new Error('"ghost!" is not a valid login'), { code: "BAD_REQUEST" }));
         renderPanel();
+        await change();
 
-        await typeLogins("ghost");
-        pressButton(screen.getByRole("button", { name: "Request" }));
-
-        expect(await screen.findAllByText('"ghost" is not a valid login')).not.toHaveLength(0);
-        expect((screen.getByLabelText("Logins") as HTMLInputElement).value).toBe("ghost");
+        expect(await screen.findAllByText('"ghost!" is not a valid login')).not.toHaveLength(0);
     });
 
-    it("counts a login named twice once", async () => {
-        requestReviewers.mockResolvedValueOnce({ status: "ok" });
-        renderPanel(false, "d", "pull request", "open", 2);
+    it("has nothing to save until something differs, and no more reviewers than the host takes at once", async () => {
+        renderPanel(false, "The description", "pull request", "open", 0);
+        pressButton(screen.getByRole("button", { name: "Labels and reviewers" }));
 
-        await typeLogins("a, @A, b");
-        pressButton(screen.getByRole("button", { name: "Request" }));
+        const save = await screen.findByRole("button", { name: "Save" });
 
-        await waitFor(() => {
-            expect(requestReviewers).toHaveBeenCalledTimes(1);
-        });
-        expect(requestReviewers).toHaveBeenCalledWith(["A", "b"]);
+        expect(save.getAttribute("aria-disabled")).toBe("true");
+
+        await pick("Reviewers", "ada");
+
+        expect(screen.getByRole("alert").textContent).toBe("Request at most 0 reviewers at a time.");
+        expect(screen.getByRole("button", { name: "Save" }).getAttribute("aria-disabled")).toBe("true");
     });
+});
 
-    it("says it is not confirmed, and not as a success, when the answer never came back", async () => {
-        requestReviewers.mockResolvedValueOnce({ status: "unconfirmed" });
-        renderPanel();
+describe("PullRequestActionsPanel maintainer edits", () => {
+    const forked = (allowed: boolean | undefined) => (
+        <PullRequestActionsPanel
+            host={{ capabilities: {} as never, label: "GitHub", maxReviewers: 15, noun: "pull request" }}
+            pull={{
+                address: ADDRESS as never,
+                body: "",
+                ...LISTS,
+                bodyTruncated: false,
+                ...LISTS,
+                ...(allowed !== undefined && { maintainerEdits: allowed }),
+                state: "open",
+                title: "t",
+            }}
+        />
+    );
 
-        await typeLogins("octocat");
-        pressButton(screen.getByRole("button", { name: "Request" }));
+    it("shows what the host has, offers it for a fork's branch alone, and says why a change was refused", async () => {
+        maintainerEdits.mockResolvedValueOnce({ reason: "Only its author can.", status: "rejected" });
 
-        expect(await screen.findByText("Not confirmed")).toBeTruthy();
-        expect(screen.queryByText("Review requested on GitHub.")).toBeNull();
-    });
+        const view = render(forked(undefined));
 
-    it("announces a login the host would refuse, links it to the field and sends nothing", async () => {
-        renderPanel();
+        expect(screen.queryByRole("switch")).toBeNull();
 
-        await typeLogins("octo--cat");
+        view.rerender(forked(true));
 
-        const field = screen.getByLabelText("Logins");
-        const note = screen.getByRole("alert");
+        const toggle = screen.getByRole("switch", { name: "Let maintainers push to this branch" });
 
-        expect(note.textContent).toContain('"octo--cat" is not a valid login');
-        expect(field.getAttribute("aria-invalid")).toBe("true");
-        expect(field.getAttribute("aria-describedby")).toBe(note.id);
-        expect((screen.getByRole("button", { name: "Request" }) as HTMLButtonElement).disabled).toBe(true);
-        expect(requestReviewers).not.toHaveBeenCalled();
-    });
-
-    it("names a bare @ instead of dropping it", async () => {
-        renderPanel();
-
-        await typeLogins("octocat, @");
-
-        expect(screen.getByRole("alert").textContent).toContain('"@" is not a valid login');
-        expect(requestReviewers).not.toHaveBeenCalled();
-    });
-
-    it("announces more logins than the host takes in one request", async () => {
-        renderPanel(false, "d", "merge request", "open", 2);
-
-        await typeLogins("a b c");
-
-        expect(screen.getByRole("alert").textContent).toBe("Request at most 2 reviewers at a time.");
-        expect((screen.getByRole("button", { name: "Request" }) as HTMLButtonElement).disabled).toBe(true);
-    });
-
-    it("keeps the field read-only and shows the progress cue while the request is pending", async () => {
-        const view = renderPanel();
-
-        await typeLogins("octocat");
-        pending.current = true;
-        view.rerender(panel());
-
-        expect((screen.getByLabelText("Logins") as HTMLInputElement).readOnly).toBe(true);
-        expect(screen.getByRole("button", { name: "Requesting…" })).toBeTruthy();
+        expect(toggle.getAttribute("aria-checked")).toBe("true");
+        pressButton(toggle);
+        expect(await screen.findByText("The host answered rejected: Only its author can.")).toBeTruthy();
+        expect(maintainerEdits).toHaveBeenCalledWith(false);
+        // It moves only when the host says so.
+        expect(toggle.getAttribute("aria-checked")).toBe("true");
     });
 });
 

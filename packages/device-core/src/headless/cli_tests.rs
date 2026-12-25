@@ -22,7 +22,14 @@ fn help_is_asked_for_by_either_spelling_in_any_position() {
 fn each_command_has_its_own_help_with_a_command_to_copy() {
     for (command, example) in [
         ("pair", "neore-host pair --backend https://neore.ai"),
-        ("run", "neore-host run < calls.jsonl"),
+        ("run", "neore-host run"),
+        (
+            "allow",
+            "neore-host allow --folder ~/projects/site --tool fs_list --tool fs_read",
+        ),
+        ("disallow", "neore-host disallow --tool shell_run"),
+        ("rules", "neore-host rules"),
+        ("service", "neore-host service install --now"),
         ("unpair", "neore-host unpair --dry-run"),
     ] {
         let help = help_for(command);
@@ -107,10 +114,21 @@ fn unpair_is_refused_while_a_run_holds_the_pairing_and_nothing_is_asked() {
 
     // The history kept for this pairing goes with it, so a damaged one cannot stop the next pairing's `run`.
     std::fs::write(dir.join(NONCE_FILE), "{ damaged").unwrap();
+    // So do the owner's rules: what this account's owner allowed is not allowed for the next one.
+    rules::change(
+        &vault,
+        true,
+        Change {
+            tools: vec!["fs_read".into()],
+            ..Change::default()
+        },
+    )
+    .unwrap();
 
     assert_eq!(format!("{:?}", unpair(&vault, true)), success);
     assert!(!dir.join("host.json").exists());
     assert!(!dir.join(NONCE_FILE).exists());
+    assert!(!dir.join(RULES_FILE).exists());
     assert!(keychain.entries.borrow().is_empty());
 }
 
@@ -174,12 +192,6 @@ fn unpairing_a_machine_that_is_not_paired_succeeds_and_asks_nothing() {
 }
 
 #[test]
-fn run_compares_signed_expiry_with_the_date_not_the_uptime() {
-    // 2020-01-01 in milliseconds: any date-based clock is past it, a clock counting from process start is not.
-    assert!(wall_now_ms() > 1_577_836_800_000);
-}
-
-#[test]
 fn the_name_shown_is_the_name_the_backend_stores() {
     assert_eq!(stored_name("build-box.local"), "build-box.local");
     assert_eq!(stored_name("Office Mac (2)"), "OfficeMac2");
@@ -195,11 +207,78 @@ fn top_level_help_is_a_success_and_names_every_command() {
         format!("{:?}", ExitCode::SUCCESS)
     );
 
-    for command in ["pair", "run", "unpair", "--stdio"] {
+    for command in COMMANDS.iter().chain(&["--stdio"]) {
         assert!(
             USAGE.contains(&format!("neore-host {command}")),
             "{command}"
         );
     }
     assert!(!USAGE.contains("built without"));
+}
+
+#[test]
+fn a_rule_change_names_what_it_changes_and_nothing_else() {
+    assert_eq!(
+        change_request(&words(&[
+            "--folder",
+            "/srv/a",
+            "--tool",
+            "fs_read",
+            "--folder",
+            "/srv/b",
+            "--network"
+        ])),
+        Some(Change {
+            folders: words(&["/srv/a", "/srv/b"]),
+            network: true,
+            tools: words(&["fs_read"]),
+        })
+    );
+
+    for wrong in [
+        &[][..],
+        &["--folder"],
+        &["--folder", "--network"],
+        &["--tool", ""],
+        &["--all"],
+        &["/srv/a"],
+    ] {
+        assert_eq!(change_request(&words(wrong)), None, "{wrong:?}");
+    }
+}
+
+#[test]
+fn the_service_is_not_installed_for_a_machine_that_is_not_paired() {
+    use super::super::vault::tests::{scratch, FakeKeychain};
+
+    struct NoCommand;
+
+    impl service::Runner for NoCommand {
+        fn run(&self, program: &str, _args: &[&str]) -> io::Result<service::Ran> {
+            panic!("{program} was run")
+        }
+
+        fn pause(&self) {}
+    }
+
+    let keychain = FakeKeychain::default();
+    let dir = scratch("cli-service-unpaired");
+    let home = dir.join("home");
+    let vault = Vault::new(dir.join("pairing"), &keychain);
+
+    for manager in [Manager::Launchd, Manager::Systemd] {
+        let units = Units {
+            home: &home,
+            manager,
+            pairing: vault.dir(),
+            runner: &NoCommand,
+            uid: 501,
+        };
+
+        assert_eq!(
+            service_install(&vault, &units, Path::new("/opt/neore-host"), true),
+            Err(NOT_PAIRED.to_owned())
+        );
+        assert!(!units.file().exists());
+    }
 }

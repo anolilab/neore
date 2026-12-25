@@ -129,7 +129,7 @@ const PIN_FIELDS = ["_id"] as const;
 const ORDER_FIELDS = ["_id", "order"] as const;
 const RELATIONSHIP_FIELDS = ["branchPoint", "branchType", "createdAt", "parentThreadId", "threadId"] as const;
 const TAG_FIELDS = ["_id", "color", "name", "order"] as const;
-const COLLECTION_FIELDS = ["_id", "color", "createdAt", "name", "pinnedAt", "updatedAt"] as const;
+const COLLECTION_FIELDS = ["_id", "color", "createdAt", "icon", "name", "pinnedAt", "tinted", "updatedAt"] as const;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -252,6 +252,7 @@ const FIELD_TYPES: Record<string, (value: unknown) => boolean> = {
     color: (value) => typeof value === "string",
     createdAt: (value) => typeof value === "number",
     expiresAt: (value) => typeof value === "number",
+    icon: (value) => typeof value === "string",
     lastReplyAt: (value) => typeof value === "number",
     lastUserMessageAt: (value) => typeof value === "number",
     lockedAt: (value) => typeof value === "number",
@@ -267,6 +268,7 @@ const FIELD_TYPES: Record<string, (value: unknown) => boolean> = {
     status: (value) => typeof value === "string",
     tagIds: isStringArray,
     threadId: (value) => typeof value === "string",
+    tinted: (value) => typeof value === "boolean",
     title: (value) => typeof value === "string",
     updatedAt: (value) => typeof value === "number",
 };

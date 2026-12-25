@@ -18,6 +18,7 @@ import { noteShardDue } from "../lib/shard-housekeeping";
 import { MAX_LENGTH } from "../lib/validators";
 import { notifyQuietly } from "../notifications/notify";
 import { cachedRequestsOf, enteredRequests, nextPollDelay, POLL_LEASE_MS, REFRESH_MIN_AGE_MS, requestDedupeKey } from "./freshness-logic";
+import { driverForRepo } from "./host-drivers";
 import type { ReadFailure } from "./read-host";
 import { vCachedRequest } from "./validators";
 
@@ -209,11 +210,18 @@ export const recordRepoPoll = internalMutation
 
 export const getWatchForWebhook = internalQuery
     .input({ watchId: v.id("watchedRepositories") })
-    .output(v.union(v.null(), v.object({ webhookSecret: v.string() })))
+    .output(v.union(v.null(), v.object({ scheme: v.union(v.literal("basic"), v.literal("gitlab-token"), v.literal("native")), webhookSecret: v.string() })))
     .query(async ({ args, ctx }) => {
         const row = await ctx.db.get("watchedRepositories", args.watchId);
 
-        return row?.webhookSecret === undefined ? null : { webhookSecret: row.webhookSecret };
+        if (row?.webhookSecret === undefined) {
+            return null;
+        }
+
+        const { webhookScheme } = await driverForRepo(ctx, row.userId, row.repository);
+
+        // A host without a scheme we can verify has no webhook route.
+        return webhookScheme === null ? null : { scheme: webhookScheme, webhookSecret: row.webhookSecret };
     });
 
 /**

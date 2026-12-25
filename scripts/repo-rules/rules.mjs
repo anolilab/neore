@@ -1,0 +1,45 @@
+import { castToId, endlessMutationLoop, isBackend, missingRateLimitTier, nestedRun, unlistedClaimScope, unmaskedToken } from "./backend-rules.mjs";
+import { desktopFetchRedirect, fireEventForInput, hostMatchedAsText, rustWaitWithoutDeadline, unserializedSettingsSwitch } from "./client-rules.mjs";
+import { errorWithoutStatus } from "./error-rules.mjs";
+import {
+    agentsWithoutClaudeLink,
+    anyRejection,
+    cachedRejection,
+    detachedJsdoc,
+    disableWithoutReason,
+    fetchWithoutDeadline,
+    isSource,
+    longAgentsItem,
+    pipeToQuietGrep,
+    privatePlanPath,
+    rawControlCharacter,
+    realDelayInTest,
+} from "./general-rules.mjs";
+
+/** Every rule of this repository. A new one needs a case in `rules.test.mjs`; `check.mjs --update` records what it finds today. */
+export default [
+    agentsWithoutClaudeLink,
+    anyRejection,
+    cachedRejection,
+    castToId,
+    desktopFetchRedirect,
+    detachedJsdoc,
+    disableWithoutReason,
+    endlessMutationLoop,
+    errorWithoutStatus(isBackend),
+    // Components and routes load through the query client, which has its own retries and limits.
+    fetchWithoutDeadline((path) => isSource(path) && !/\.tsx$|(?:^|\/)(?:client|components|e2e|features|pages|routes|scripts|tools)\//u.test(path)),
+    fireEventForInput,
+    hostMatchedAsText,
+    longAgentsItem,
+    missingRateLimitTier,
+    nestedRun,
+    pipeToQuietGrep,
+    privatePlanPath("neore"),
+    rawControlCharacter,
+    realDelayInTest,
+    rustWaitWithoutDeadline,
+    unlistedClaimScope,
+    unmaskedToken,
+    unserializedSettingsSwitch,
+];

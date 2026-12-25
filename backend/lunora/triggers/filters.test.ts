@@ -127,6 +127,10 @@ describe("assertValidFilters", () => {
         }
     });
 
+    it("answers a refusal as a client error, not a server error", () => {
+        expect(() => assertValidFilters([{ op: "equals", path: "a" }])).toThrow(expect.objectContaining({ code: "BAD_REQUEST", status: 400 }));
+    });
+
     it("requires a value exactly for the ops that compare", () => {
         expect(() => assertValidFilters([{ op: "equals", path: "a" }])).toThrow();
         expect(() => assertValidFilters([{ op: "contains", path: "a", value: "x".repeat(501) }])).toThrow();

@@ -17,6 +17,7 @@ import {
     readPullRequestTool,
     replyToReviewCommentTool,
     rerunFailedChecksTool,
+    resolveReviewThreadTool,
 } from "./pull-request";
 
 const builtin = (name: string) => {
@@ -44,6 +45,7 @@ const SET: ToolSet = {
     readPullRequest: readPullRequestTool,
     replyToReviewComment: replyToReviewCommentTool,
     rerunFailedChecks: rerunFailedChecksTool,
+    resolveReviewThread: resolveReviewThreadTool,
 };
 
 describe("pull request tool defaults", () => {
@@ -52,7 +54,9 @@ describe("pull request tool defaults", () => {
         expect(resolveToolPermission(builtin("readFailingChecks"), undefined)).toBe("auto");
         expect(resolveToolPermission(builtin("replyToReviewComment"), undefined)).toBe("ask");
         expect(resolveToolPermission(builtin("rerunFailedChecks"), undefined)).toBe("ask");
+        expect(resolveToolPermission(builtin("resolveReviewThread"), undefined)).toBe("ask");
         expect(resolveToolPermission(builtin("editPullRequest"), undefined)).toBe("ask");
+        expect(resolveToolPermission(builtin("changeLabelsAndReviewers"), undefined)).toBe("ask");
         expect(resolveToolPermission(builtin("mergePullRequest"), undefined)).toBe("ask");
     });
 

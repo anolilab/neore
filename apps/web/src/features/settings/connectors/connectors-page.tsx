@@ -12,6 +12,7 @@ import SettingsCardHeader from "@/components/settings/settings-card-header";
 
 import ConnectorCard from "./connector-card";
 import connectorCategoryLabel from "./connector-category";
+import GitServers from "./git-servers";
 import { useConnectorCatalogForUser } from "./hooks/use-connector-catalog";
 
 const ConnectorsPage: FC = () => {
@@ -90,6 +91,7 @@ const ConnectorsPage: FC = () => {
                     )}
                 </TabsContent>
             </Tabs>
+            <GitServers />
         </Card>
     );
 };

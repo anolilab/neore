@@ -4,7 +4,7 @@ import { HostApiError } from "../../source-control/origin-fetch";
 import type { PullRequestApi } from "../../coding-agents/runner";
 import { openPullRequestForCommit } from "./commit-pr";
 
-const INPUT = { body: "Why.", branch: "feature", repository: "https://github.com/acme/app.git", title: "  Fix a thing  " };
+const INPUT = { body: "Why.", branch: "feature", repository: "acme/app", title: "  Fix a thing  " };
 
 const dependencies = (api: Partial<PullRequestApi> = {}, defaultBranch = "main") => {
     const createPullRequest = vi.fn(async () => await { url: "https://github.com/acme/app/pull/7" });
@@ -24,7 +24,6 @@ describe(openPullRequestForCommit, () => {
         const { createPullRequest, deps: made } = dependencies({}, "trunk");
 
         await expect(openPullRequestForCommit(INPUT, made)).resolves.toEqual({ url: "https://github.com/acme/app/pull/7" });
-        expect(made.defaultBranch).toHaveBeenCalledWith("acme", "app");
         expect(createPullRequest).toHaveBeenCalledWith({ base: "trunk", body: "Why.", head: "feature", repository: "acme/app", title: "Fix a thing" });
     });
 
@@ -32,24 +31,6 @@ describe(openPullRequestForCommit, () => {
         const { createPullRequest, deps: made } = dependencies({ findOpenPullRequest: async () => await { url: "https://github.com/acme/app/pull/3" } });
 
         await expect(openPullRequestForCommit(INPUT, made)).resolves.toEqual({ url: "https://github.com/acme/app/pull/3" });
-        expect(createPullRequest).not.toHaveBeenCalled();
-    });
-
-    it("says a host other than GitHub cannot be opened from here, and the branch is pushed", async () => {
-        const { createPullRequest, deps: made } = dependencies();
-
-        await expect(openPullRequestForCommit({ ...INPUT, repository: "https://gitlab.com/g/app.git" }, made)).resolves.toEqual({
-            error: "That host's pull requests cannot be opened from here. The branch is pushed.",
-        });
-        expect(createPullRequest).not.toHaveBeenCalled();
-    });
-
-    it("answers, and sends nothing, when the pushed address is one the parser does not read", async () => {
-        const { createPullRequest, deps: made } = dependencies();
-
-        await expect(openPullRequestForCommit({ ...INPUT, repository: "https://github.com/acme/_tools.git" }, made)).resolves.toEqual({
-            error: "That repository's address could not be read here. The branch is pushed.",
-        });
         expect(createPullRequest).not.toHaveBeenCalled();
     });
 

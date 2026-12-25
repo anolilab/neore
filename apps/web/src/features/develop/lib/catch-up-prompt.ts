@@ -1,8 +1,18 @@
+import type { PullRequestRead } from "./use-develop";
+
+/** How git reaches a pull request, as the backend's read of it says. */
+export type Checkout = NonNullable<Extract<PullRequestRead, { status: "ok" }>["checkout"]>;
+
 const PLAIN_BRANCH_NAME = /^[\w.][\w./-]*$/u;
 
-const PLAIN_HOST = /^[\w.-]+$/u;
+const PLAIN_HOST = /^\w[\w.-]*$/u;
 
-const PLAIN_REPO = /^[\w.-]+\/[\w.-]+$/u;
+/** A server's address without a scheme: its host, a port, and the folder it is mounted under. */
+const PLAIN_SERVER = /^\w[\w.-]*(?::\d{1,5})?(?:\/\w[\w.-]*)*$/u;
+
+const PLAIN_PATH = /^\w[\w.-]*(?:\/\w[\w.-]*)*$/u;
+
+const PLAIN_REPO = /^[\w.-]+(?::\d{1,5})?(?:\/[\w.-]+)+$/u;
 
 /**
  * A branch name made only of characters that read the same in prose and in a shell command: letters, digits, `.`, `_`, `-` and
@@ -11,32 +21,81 @@ const PLAIN_REPO = /^[\w.-]+\/[\w.-]+$/u;
  */
 export const isPlainBranchName = (name: string): boolean => PLAIN_BRANCH_NAME.test(name) && !name.includes("..");
 
-/**
- * The host of a pull request's web address (`https://<host>/…`), when it is plain enough for a command: the origin check names
- * it, so an origin on another host with the same `owner/name` does not pass. `undefined` otherwise, and then no prompt is made.
- */
-export const hostOfPullRequestUrl = (url: string): string | undefined => {
-    const host = URL.canParse(url) ? new URL(url) : undefined;
-
-    return host?.protocol === "https:" && PLAIN_HOST.test(host.hostname) ? host.hostname.toLowerCase() : undefined;
-};
-
-/** An `owner/name` repository made of the same plain characters, so it reads the same in prose and in a command. */
+/** A repository's address made of the same plain characters, so it reads the same in prose and in a command. */
 export const isPlainRepo = (repo: string): boolean => PLAIN_REPO.test(repo) && !repo.includes("..");
+
+/**
+ * Whether a prompt can be made from what the host says about reaching a pull request. Every name in it stands in a command, so each
+ * has to be plain, like a branch's. A fork's branch is not in this repository: where the host keeps no ref for its head, nothing
+ * here can fetch it.
+ */
+export const canCatchUp = ({ cli, headRef, remotes }: Checkout, headInBaseRepo: boolean): boolean => {
+    const paths = [cli.repository, ...remotes.ssh.map(({ path }) => path), ...(headRef === null ? [] : [headRef])];
+    const servers = [cli.server, ...remotes.https];
+
+    return (
+        (headRef !== null || headInBaseRepo) &&
+        remotes.https.length > 0 &&
+        paths.every((path) => PLAIN_PATH.test(path)) &&
+        servers.every((server) => PLAIN_SERVER.test(server)) &&
+        remotes.ssh.every(({ host }) => PLAIN_HOST.test(host)) &&
+        [...paths, ...servers].every((name) => !name.includes(".."))
+    );
+};
 
 /** A run tag for {@link catchUpPrompt}: eight hex digits, so its refs read short and differ from another control's run. */
 export const catchUpRunId = (): string => crypto.randomUUID().replaceAll("-", "").slice(0, 8);
+
+/** The default port written out, for an address that names none. */
+const withPort = (address: string, port: number): string[] => {
+    const [host = "", ...path] = address.split("/");
+
+    return host.includes(":") ? [address] : [address, [`${host}:${String(port)}`, ...path].join("/")];
+};
 
 /**
  * A command that checks one of origin's URL lists without printing any URL. A URL passes only in one of three forms, so a fetch
  * or push cannot go through another transport or service on the same host: `https://[userinfo@]host[:443]/repository`,
  * `ssh://git@host[:22]/repository` or the scp-like `git@host:repository`, each with an optional `.git` and trailing `/`, and
- * with host and repository compared ignoring case. Another scheme (`http://`, `git://`, `file://`), another port, another ssh
- * user or a path prints `mismatch`, as does a list that does not hold exactly one URL. `host` and `repo` are plain
- * ({@link isPlainRepo}), so they read the same inside the quotes.
+ * with host and repository, one of those the host names, compared ignoring case. Another scheme (`http://`, `git://`, `file://`),
+ * another port, another ssh user or a path prints `mismatch`, as does a list that does not hold exactly one URL. The names are
+ * plain ({@link canCatchUp}), so they read the same inside the quotes.
  */
-const originCheck = (list: string, host: string, repo: string): string =>
-    String.raw`git remote get-url ${list} origin | awk -v h='${host}' -v r='${repo.toLowerCase()}' '{ n++; u = tolower($0); sub(/\/+$/, "", u); sub(/\.git$/, "", u); if (sub(/^https:\/\/([^@\/]*@)?/, "", u)) ok = (u == h "/" r) || (u == h ":443/" r); else if (sub(/^ssh:\/\/git@/, "", u)) ok = (u == h "/" r) || (u == h ":22/" r); else if (sub(/^git@/, "", u)) ok = (u == h ":" r); else ok = 0; if (!ok) bad++ } END { print (n == 1 && !bad) ? "match" : "mismatch" }'`;
+const originCheck = (list: string, { https, ssh }: Checkout["remotes"]): string => {
+    const isOneOf = (addresses: string[]): string => addresses.map((address) => `u == "${address.toLowerCase()}"`).join(" || ");
+    const overHttps = isOneOf(https.flatMap((address) => withPort(address, 443)));
+    const overSsh = isOneOf(ssh.flatMap(({ host, path }) => withPort(`${host}/${path}`, 22)));
+    const likeScp = isOneOf(ssh.map(({ host, path }) => `${host}:${path}`));
+
+    return String.raw`git remote get-url ${list} origin | awk '{ n++; ok = 0; u = tolower($0); sub(/\/+$/, "", u); sub(/\.git$/, "", u); if (sub(/^https:\/\/([^@\/]*@)?/, "", u)) ok = (${overHttps}); else if (sub(/^ssh:\/\/git@/, "", u)) ok = (${overSsh}); else if (sub(/^git@/, "", u)) ok = (${likeScp}); if (!ok) bad++ } END { print (n == 1 && !bad) ? "match" : "mismatch" }'`;
+};
+
+/**
+ * What asks the host whether the request is still open from the same branch onto the same one, through its own command line program.
+ * `signedIn` prints only `signed-in` or `none`, `unchanged` only `same` or `changed`: a missing program, a failed read and an answer
+ * it cannot give all print the second.
+ */
+const hostCli = ({ name, repository, server }: Checkout["cli"], pull: string, headBranch: string, baseBranch: string) => {
+    const quiet = "2>/dev/null || echo changed";
+    const checks: Record<Checkout["cli"]["name"], { signedIn: string; unchanged: string }> = {
+        // It signs in to one organization at a time or to all, so only reading the request itself tells.
+        az: {
+            signedIn: `az repos pr show --id ${pull} --org https://${server} --output none`,
+            unchanged: `[ "$(az repos pr show --id ${pull} --org https://${server} --query "join(' ', [status, targetRefName, sourceRefName])" --output tsv 2>/dev/null)" = "active refs/heads/${baseBranch} refs/heads/${headBranch}" ] && echo same || echo changed`,
+        },
+        gh: {
+            signedIn: `gh auth status --hostname ${server}`,
+            unchanged: `gh pr view ${pull} --repo ${server}/${repository} --json state,baseRefName,headRefName --jq 'if .state == "OPEN" and .baseRefName == "${baseBranch}" and .headRefName == "${headBranch}" then "same" else "changed" end' ${quiet}`,
+        },
+        glab: {
+            signedIn: `glab auth status --hostname ${server.split("/", 1)[0] ?? server}`,
+            unchanged: `glab mr view ${pull} --repo https://${server}/${repository} --output json --jq 'if .state == "opened" and .target_branch == "${baseBranch}" and .source_branch == "${headBranch}" then "same" else "changed" end' ${quiet}`,
+        },
+    };
+    const { signedIn, unchanged } = checks[name];
+
+    return { signedIn: `${signedIn} >/dev/null 2>&1 && echo signed-in || echo none`, unchanged };
+};
 
 /**
  * A command that prints `ready` only when `HEAD` is the branch `branch` (not detached, not another branch) and holds exactly the
@@ -54,10 +113,12 @@ const chooseBranch = (local: string): string =>
 /** The pull request {@link catchUpPrompt} is for, with plain names only. */
 interface CatchUpPromptInput {
     baseBranch: string;
+    /** One that {@link canCatchUp}. */
+    checkout: Checkout;
     headBranch: string;
     headInBaseRepository: boolean;
-    /** From {@link hostOfPullRequestUrl}. */
-    host: string;
+    /** What the prompt, which is in English, calls the change. */
+    noun: string;
     number: number;
     repository: string;
     /** One per mounted control ({@link catchUpRunId}): repeated clicks give the same text, which the composer adds once. */
@@ -85,11 +146,13 @@ interface CatchUpPromptInput {
  * at all (a rebase drops them, and any conflict resolution made in one): the prompt stops and suggests merging the base. A
  * rebase that stops on a conflict is continued or aborted, one that stops for any other reason (a failing hook) is aborted, and
  * an abort counts only once HEAD is back on the commit it started from: a rebase is never left half done, and nothing is pushed unless the build and the tests pass and every fix is
- * committed. Callers pass plain names only ({@link isPlainBranchName}, {@link isPlainRepo}, and a `run` of letters and digits).
+ * committed. Where the host keeps no ref for the head, origin's branch is the head: only a branch of this repository gets a prompt there.
+ * Callers pass plain names only ({@link isPlainBranchName}, {@link isPlainRepo}, {@link canCatchUp}, and a `run` of letters and digits).
  */
-export const catchUpPrompt = ({ baseBranch, headBranch, headInBaseRepository, host, number, repository, run }: CatchUpPromptInput): string => {
+export const catchUpPrompt = ({ baseBranch, checkout, headBranch, headInBaseRepository, noun, number, repository, run }: CatchUpPromptInput): string => {
     const pull = String(number);
     const refPrefix = `refs/worktree/neore/pull-${pull}-${run}`;
+    const headRef = checkout.headRef ?? `refs/heads/${headBranch}`;
     const pullRef = `${refPrefix}-head`;
     const base = `${refPrefix}-base`;
     // A URL can hold the person's credential (`https://<user>:<token>@host/…`), and what a command prints stays in the session's
@@ -98,8 +161,8 @@ export const catchUpPrompt = ({ baseBranch, headBranch, headInBaseRepository, ho
         "Do not print origin's URLs any other way (remote -v, get-url on its own, or the remote's config): they can hold the person's credentials.";
     // Fetch and push URLs can differ (`pushurl`, `pushInsteadOf`, several URLs). A run that pushes needs both to be exactly one
     // URL of this repository; a fork's run never pushes, so only where it fetches from matters there.
-    const checkOriginToPush = `1. Run \`${originCheck("--all", host, repository)}\` and \`${originCheck("--push --all", host, repository)}\`. Each prints only \`match\` or \`mismatch\`; unless both print \`match\`, stop and say so. ${doNotPrintUrls}`;
-    const checkOriginToFetch = `1. Run \`${originCheck("--all", host, repository)}\`. It prints only \`match\` or \`mismatch\`; unless it prints \`match\`, stop and say so. ${doNotPrintUrls}`;
+    const checkOriginToPush = `1. Run \`${originCheck("--all", checkout.remotes)}\` and \`${originCheck("--push --all", checkout.remotes)}\`. Each prints only \`match\` or \`mismatch\`; unless both print \`match\`, stop and say so. ${doNotPrintUrls}`;
+    const checkOriginToFetch = `1. Run \`${originCheck("--all", checkout.remotes)}\`. It prints only \`match\` or \`mismatch\`; unless it prints \`match\`, stop and say so. ${doNotPrintUrls}`;
     // Before any fetch or switch: uncommitted changes would be carried onto the pull request's branch, and the rebase then refuses.
     // The flags override `status.showUntrackedFiles` and `diff.ignoreSubmodules`, which can hide untracked files or a changed
     // submodule; a failed status says nothing, so only a status that succeeds with no output counts as clean.
@@ -109,11 +172,10 @@ export const catchUpPrompt = ({ baseBranch, headBranch, headInBaseRepository, ho
     // One fetch for every ref: it fails as a whole when any of them cannot be fetched, and then nothing after it runs.
     const fetchRefs = (refspecs: string[], then = ""): string =>
         `3. Fetch by name, which also works in a clone of one branch: run \`git fetch origin ${refspecs.join(" ")}\`. If it fails, do step 9, then stop and say so: do not switch branches or rebase with refs a failed fetch left out.${then}`;
-    const baseAndPull = [`+refs/heads/${baseBranch}:${base}`, `+refs/pull/${pull}/head:${pullRef}`];
+    const baseAndPull = [`+refs/heads/${baseBranch}:${base}`, `+${headRef}:${pullRef}`];
     // A delegated coding-agent run clones in a sandbox, has no credential once its agent starts, and turns its result into a
     // new pull request from a diff: it can neither push this branch nor leave commits the person can reach.
-    const whereToRun =
-        "Run these steps yourself, in a checkout where git uses the person's own access to origin (their computer, or a device or server they paired). Do not hand them to a cloud coding agent run: it cannot push, and its result becomes a new pull request instead of updating this one.";
+    const whereToRun = `Run these steps yourself, in a checkout where git uses the person's own access to origin (their computer, or a device or server they paired). Do not hand them to a cloud coding agent run: it cannot push, and its result becomes a new ${noun} instead of updating this one.`;
     // Every stop from the fetch (step 3) on still deletes what it fetched: the refs are this run's alone.
     const stopAfterFetch = "do step 9, then stop and say so";
     // A plain rebase drops merge commits, and with them any conflict resolution made only in one. Rewriting with
@@ -179,9 +241,8 @@ export const catchUpPrompt = ({ baseBranch, headBranch, headInBaseRepository, ho
     // retargeted or closed. The lease only guards origin's branch, so step 8 reads the request's own head ref again (git alone),
     // and its state and base through the host's CLI. Without a signed-in CLI nothing confirms the request is still open on its
     // base, so the run fails closed: no push, the rebase set aside. Each prints only `same`, `changed`, `signed-in` or `none`.
-    const headUnchanged = `if git fetch --quiet origin +refs/pull/${pull}/head:${pullRef} 2>/dev/null && [ "$(git rev-parse --verify -q ${pullRef})" = "${leaseCommit}" ]; then echo same; else echo changed; fi`;
-    const hostCliSignedIn = `gh auth status --hostname ${host} >/dev/null 2>&1 && echo signed-in || echo none`;
-    const requestUnchanged = `gh pr view ${pull} --repo ${host}/${repository} --json state,baseRefName,headRefName --jq 'if .state == "OPEN" and .baseRefName == "${baseBranch}" and .headRefName == "${headBranch}" then "same" else "changed" end' 2>/dev/null || echo changed`;
+    const headUnchanged = `if git fetch --quiet origin +${headRef}:${pullRef} 2>/dev/null && [ "$(git rev-parse --verify -q ${pullRef})" = "${leaseCommit}" ]; then echo same; else echo changed; fi`;
+    const cli = hostCli(checkout.cli, pull, headBranch, baseBranch);
     // Without a signed-in CLI the person pushes the set-aside branch themselves. The rebase rewrote the branch, so a plain push
     // is refused as non-fast-forward; the lease on the commit step 4 recorded refuses it, too, once origin's branch moved on.
     // The command names the remote `origin`, never a URL.
@@ -206,12 +267,12 @@ export const catchUpPrompt = ({ baseBranch, headBranch, headInBaseRepository, ho
             [`+refs/heads/${headBranch}:${head}`, ...baseAndPull],
             ` Then record the commit \`git rev-parse ${base}\` prints and say it: the rebase is built on that base, and step 8 checks the base still holds it.`,
         ),
-        `4. If \`git rev-parse ${head}\` differs from \`git rev-parse ${pullRef}\`, ${stopAfterFetch}: origin's ${headBranch} is not this pull request's head right now. ${checkMerges} Otherwise record the commit \`git rev-parse ${pullRef}\` printed and say it: step 8 leases on that commit. ${checkOtherWorktree} Otherwise, if \`git show-ref --verify --quiet refs/heads/${headBranch}\` succeeds, run \`git switch --no-guess ${headBranch} && git merge --ff-only ${head}\`; if not, run \`git switch -c ${headBranch} ${head}\`. Then run \`${onBranchAt(headBranch, pullRef)}\`. Unless it prints \`ready\`, the switch failed or the local branch has commits origin does not; do not rebase: ${stopAfterFetch}.`,
+        `4. If \`git rev-parse ${head}\` differs from \`git rev-parse ${pullRef}\`, ${stopAfterFetch}: origin's ${headBranch} is not this ${noun}'s head right now. ${checkMerges} Otherwise record the commit \`git rev-parse ${pullRef}\` printed and say it: step 8 leases on that commit. ${checkOtherWorktree} Otherwise, if \`git show-ref --verify --quiet refs/heads/${headBranch}\` succeeds, run \`git switch --no-guess ${headBranch} && git merge --ff-only ${head}\`; if not, run \`git switch -c ${headBranch} ${head}\`. Then run \`${onBranchAt(headBranch, pullRef)}\`. Unless it prints \`ready\`, the switch failed or the local branch has commits origin does not; do not rebase: ${stopAfterFetch}.`,
         ...finish(headBranch, setAside, "and if you came back here from step 8, set the rebase aside as step 7 says"),
         // The base can move during the rebase and the checks: a push onto the base fetched in step 3 would leave the branch behind again.
         // A checkout left dirty by the checks is not pushed, and the rebase is set aside: left on the pull request's branch, the
         // next Catch up's step 4 would stop on a branch origin does not have. The set-aside's switch carries the changes along.
-        `8. Unless ${cleanAfterChecks}, do not push: list what it shows, set the rebase aside as step 7 says, and tell the person to commit what belongs to the change on the branch that now holds the rebase and remove the rest; ${stopAfterFetch}. Otherwise run \`git fetch origin +refs/heads/${baseBranch}:${base}\` again. If that fetch fails, do not push: set the rebase aside as step 7 says; ${stopAfterFetch}. Run \`git merge-base --is-ancestor ${baseCommit} ${base}\`, writing the base commit you recorded in place of ${baseCommit}. If it fails, the base's history was rewritten (force-pushed) and the rebase holds commits the base no longer has: do not push and do not rebase again; set the rebase aside as step 7 says and say that the base's history was rewritten; ${stopAfterFetch}. If \`git merge-base --is-ancestor ${base} HEAD\` fails, the base moved on: record the commit \`git rev-parse ${base}\` prints now as the base commit in place of the one from step 3, and go back to step 5 once. If it has moved again when you are back here, do not push: set the rebase aside as step 7 says and say that another Catch up is needed; ${stopAfterFetch}. Otherwise check the pull request itself before pushing: run \`${headUnchanged}\`, writing the commit you recorded in step 4 in place of ${leaseCommit}. Unless it prints \`same\`, do not push: the pull request's head moved or could not be read; set the rebase aside as step 7 says; ${stopAfterFetch}. Then run \`${hostCliSignedIn}\`. Unless it prints \`signed-in\`, do not push: without a signed-in \`gh\` nothing can confirm the pull request is still open on ${baseBranch}; set the rebase aside as step 7 says, and tell the person in a few lines which local branch now holds the rebase, and that once they have checked the pull request is still open on ${baseBranch} they can push it to ${headBranch} themselves with \`${manualPush}\`, written out with that branch in place of <name> and the commit you recorded in step 4 in place of ${leaseCommit}: a plain push is refused because the rebase rewrote the branch's commits, and the lease refuses this one too if ${headBranch} moved on origin since step 4. They run it, not you. Or they sign in to \`gh\` and run Catch up again; ${stopAfterFetch}. Otherwise run \`${requestUnchanged}\`; unless that prints \`same\`, do not push: the pull request was closed, merged or retargeted, or could not be read; set the rebase aside as step 7 says; ${stopAfterFetch}. Then push only this pull request's branch: \`git push --no-follow-tags --force-with-lease=refs/heads/${headBranch}:${leaseCommit} origin HEAD:refs/heads/${headBranch}\`, writing the commit you recorded in step 4 in place of ${leaseCommit}. If this environment cannot push or the push is refused, set the rebase aside as step 7 says and say so. Do not push to any other branch or remote.`,
+        `8. Unless ${cleanAfterChecks}, do not push: list what it shows, set the rebase aside as step 7 says, and tell the person to commit what belongs to the change on the branch that now holds the rebase and remove the rest; ${stopAfterFetch}. Otherwise run \`git fetch origin +refs/heads/${baseBranch}:${base}\` again. If that fetch fails, do not push: set the rebase aside as step 7 says; ${stopAfterFetch}. Run \`git merge-base --is-ancestor ${baseCommit} ${base}\`, writing the base commit you recorded in place of ${baseCommit}. If it fails, the base's history was rewritten (force-pushed) and the rebase holds commits the base no longer has: do not push and do not rebase again; set the rebase aside as step 7 says and say that the base's history was rewritten; ${stopAfterFetch}. If \`git merge-base --is-ancestor ${base} HEAD\` fails, the base moved on: record the commit \`git rev-parse ${base}\` prints now as the base commit in place of the one from step 3, and go back to step 5 once. If it has moved again when you are back here, do not push: set the rebase aside as step 7 says and say that another Catch up is needed; ${stopAfterFetch}. Otherwise check the ${noun} itself before pushing: run \`${headUnchanged}\`, writing the commit you recorded in step 4 in place of ${leaseCommit}. Unless it prints \`same\`, do not push: the ${noun}'s head moved or could not be read; set the rebase aside as step 7 says; ${stopAfterFetch}. Then run \`${cli.signedIn}\`. Unless it prints \`signed-in\`, do not push: without a signed-in \`${checkout.cli.name}\` nothing can confirm the ${noun} is still open on ${baseBranch}; set the rebase aside as step 7 says, and tell the person in a few lines which local branch now holds the rebase, and that once they have checked the ${noun} is still open on ${baseBranch} they can push it to ${headBranch} themselves with \`${manualPush}\`, written out with that branch in place of <name> and the commit you recorded in step 4 in place of ${leaseCommit}: a plain push is refused because the rebase rewrote the branch's commits, and the lease refuses this one too if ${headBranch} moved on origin since step 4. They run it, not you. Or they sign in to \`${checkout.cli.name}\` and run Catch up again; ${stopAfterFetch}. Otherwise run \`${cli.unchanged}\`; unless that prints \`same\`, do not push: the ${noun} was closed, merged or retargeted, or could not be read; set the rebase aside as step 7 says; ${stopAfterFetch}. Then push only this ${noun}'s branch: \`git push --no-follow-tags --force-with-lease=refs/heads/${headBranch}:${leaseCommit} origin HEAD:refs/heads/${headBranch}\`, writing the commit you recorded in step 4 in place of ${leaseCommit}. If this environment cannot push or the push is refused, set the rebase aside as step 7 says and say so. Do not push to any other branch or remote.`,
         cleanUp([head, base, pullRef]),
     ].join("\n");
 };
