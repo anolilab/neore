@@ -470,7 +470,7 @@ const main = async () => {
             }
         }
 
-        built.push({ id: manifest.id, track: "a", treeSha256: done.contentHash });
+        built.push({ id: manifest.id, track: manifest.track, treeSha256: done.contentHash });
     }
 
     writeFileSync(path.join(out, MARKER), `${JSON.stringify({ schema: 1, tasks: built }, null, 2)}\n`);

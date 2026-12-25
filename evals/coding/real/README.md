@@ -64,9 +64,9 @@ node evals/coding/real/fetch.mjs --manifest evals/coding/real/manifests/<id>.jso
 docker build -f evals/coding/head-to-head/Dockerfile.check -t neore-h2h-check "$(mktemp -d)"
 node evals/coding/real/build.mjs --manifests evals/coding/real/manifests --out <new folder> --verify 5
 
-# every check decides: it fails on the untouched copy and passes with the reference answer (Track C, and the built folder with EVAL_ACP_REAL)
+# Track C: every check fails on the untouched copy, passes with the reference answer, and rejects a correct answer that ends the process early
 pnpm --filter @neore/desktop eval:acp:verify
-EVAL_CHECK_IMAGE=neore-h2h-check EVAL_ACP_REAL=<built folder> pnpm --filter @neore/desktop eval:acp:verify
+# Tracks A and B are verified by `build.mjs --verify 5` above (`verify.eval.ts` does not load a built folder, and the early-exit cheat is run on Track C's fixtures only)
 
 # a dry run of a track (no model, no cost)
 EVAL_ACP_REAL_TRACK=c pnpm --filter @neore/desktop eval:acp
