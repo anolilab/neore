@@ -277,6 +277,15 @@ describe("parseOrganizationPolicy", () => {
             expect(rejected({ maxThreadMode: "full", schemaVersion: 1 })).toContain("maxThreadMode must be one of supervised, auto");
         });
 
+        it("accepts telemetry off or on, and rejects anything else", () => {
+            expect(parse({ schemaVersion: 1, telemetry: "off" })).toEqual({ ok: true, policy: { schemaVersion: 1, telemetry: "off" } });
+            expect(parse({ schemaVersion: 1, telemetry: "on" })).toEqual({ ok: true, policy: { schemaVersion: 1, telemetry: "on" } });
+
+            for (const bad of [false, true, null, "", "Off", "none", ["off"], { off: true }]) {
+                expect(rejected({ schemaVersion: 1, telemetry: bad })).toContain("telemetry must be one of off, on");
+            }
+        });
+
         it("rejects settings that are not an object, and a rule that is not an object", () => {
             expect(rejected({ schemaVersion: 1, settings: [] })).toContain("settings must be an object");
             expect(rejected({ schemaVersion: 1, settings: { memoryEnabled: true } })).toContain("settings.memoryEnabled must be an object");
