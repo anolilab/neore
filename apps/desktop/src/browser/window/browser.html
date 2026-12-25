@@ -9,28 +9,63 @@
         <script src="browser.js" defer></script>
     </head>
     <body>
-        <div id="edge" role="separator" aria-orientation="vertical" aria-label="Browser panel width" tabindex="0"></div>
-        <div id="tab-row">
-            <div id="tabs" role="tablist" aria-label="Browser tabs"></div>
-            <button type="button" id="new-tab" aria-label="New tab" title="New tab">+</button>
-            <button type="button" id="close-panel" aria-label="Close the browser panel" title="Close the browser panel">×</button>
+        <div id="root">
+            <div id="edge" role="separator" aria-orientation="vertical" aria-label="Browser panel width" tabindex="0"></div>
+            <div id="tab-row">
+                <div id="tabs" role="tablist" aria-label="Browser tabs"></div>
+                <button type="button" id="new-tab" aria-label="New tab" title="New tab">+</button>
+                <button type="button" id="close-panel" aria-label="Close the browser panel" title="Close the browser panel">×</button>
+            </div>
+            <form id="address-row" novalidate>
+                <button type="button" id="back" aria-label="Back" title="Back">←</button>
+                <button type="button" id="forward" aria-label="Forward" title="Forward">→</button>
+                <button type="button" id="reload" aria-label="Reload" title="Reload">↻</button>
+                <input
+                    id="address"
+                    type="text"
+                    inputmode="url"
+                    aria-label="Web address"
+                    placeholder="Enter a web address"
+                    autocomplete="off"
+                    spellcheck="false"
+                    maxlength="8192"
+                />
+                <button type="button" id="external" aria-label="Open in system browser" title="Open in system browser">↗</button>
+            </form>
+            <p id="status" role="status" aria-live="polite"></p>
+            <form id="find-bar" role="search" novalidate hidden>
+                <input id="find" type="text" aria-label="Find in page" placeholder="Find in page" autocomplete="off" spellcheck="false" maxlength="500" />
+                <span id="find-count" role="status" aria-live="polite"></span>
+                <button type="button" id="find-previous" aria-label="Previous match" title="Previous match">↑</button>
+                <button type="submit" aria-label="Next match" title="Next match">↓</button>
+                <button type="button" id="find-close" aria-label="Close find" title="Close find">×</button>
+            </form>
+            <p id="agent" role="status" aria-live="polite" hidden><span id="agent-text"></span> <button type="button" id="agent-hold"></button></p>
+        <p id="access" hidden><span id="access-text"></span> <button type="button" id="access-revoke">Stop</button></p>
+            <!-- What a page needs the person for. The heading names the site as the browser knows it; the page's own words are quoted below it. -->
+            <form
+                id="question"
+                role="alertdialog"
+                aria-labelledby="question-heading"
+                aria-describedby="question-detail"
+                aria-live="assertive"
+                novalidate
+                hidden
+            >
+                <h1 id="question-heading"></h1>
+                <p id="question-detail"></p>
+                <div id="question-login" hidden>
+                    <label for="username">User name</label>
+                    <input id="username" type="text" autocomplete="off" spellcheck="false" maxlength="1024" />
+                    <label for="password">Password</label>
+                    <input id="password" type="password" autocomplete="off" maxlength="1024" />
+                    <label class="check" id="remember-row"><input id="remember" type="checkbox" /> Remember until I quit Neore</label>
+                </div>
+                <div class="actions">
+                    <button type="button" id="refuse"></button>
+                    <button type="submit" id="allow" class="primary"></button>
+                </div>
+            </form>
         </div>
-        <form id="address-row" novalidate>
-            <button type="button" id="back" aria-label="Back" title="Back">←</button>
-            <button type="button" id="forward" aria-label="Forward" title="Forward">→</button>
-            <button type="button" id="reload" aria-label="Reload" title="Reload">↻</button>
-            <input
-                id="address"
-                type="text"
-                inputmode="url"
-                aria-label="Web address"
-                placeholder="Enter a web address"
-                autocomplete="off"
-                spellcheck="false"
-                maxlength="8192"
-            />
-            <button type="button" id="external" aria-label="Open in system browser" title="Open in system browser">↗</button>
-        </form>
-        <p id="status" role="status" aria-live="polite"></p>
     </body>
 </html>

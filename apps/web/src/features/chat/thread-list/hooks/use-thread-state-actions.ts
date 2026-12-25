@@ -1,16 +1,15 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import type { SnoozeChoice } from "@neore/client-runtime";
+import { isSnoozed, isSnoozedWithoutEnd, nextSnoozeChoiceAt, snoozeUntil } from "@neore/client-runtime";
 import { useMutation } from "@tanstack/react-query";
 import { useCallback } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError, showSuccess } from "@/lib/toast";
 
-import type { SnoozeChoice } from "../lib/thread-state-rules";
-import { isSnoozed, nextSnoozeChoiceAt, snoozeUntil } from "../lib/thread-state-rules";
-
 interface ThreadStateActions {
-    /** Hides the thread until the choice's time; the toast offers an undo that restores the previous snooze, if any. */
+    /** Hides the thread until the choice's time, or until it is woken; the toast offers an undo that restores the previous snooze, if any. */
     snooze: (threadId: string, choice: SnoozeChoice, previousUntil: number | undefined) => void;
     /** Hides the thread until an exact time (the "Snooze until…" dialog); same toast and undo as `snooze`. */
     snoozeAt: (threadId: string, until: number, previousUntil: number | undefined) => void;
@@ -65,7 +64,9 @@ export const useThreadStateActions = (): ThreadStateActions => {
 
                     const when = new Date(until).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-                    showSuccess(t`Snoozed until ${when}`, { action: { label: t`Undo`, onClick: () => restore(threadId, previousUntil) } });
+                    showSuccess(isSnoozedWithoutEnd(until) ? t`Snoozed until you wake it` : t`Snoozed until ${when}`, {
+                        action: { label: t`Undo`, onClick: () => restore(threadId, previousUntil) },
+                    });
 
                     return undefined;
                 })
