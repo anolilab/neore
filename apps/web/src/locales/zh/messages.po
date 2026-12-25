@@ -147,7 +147,7 @@ msgstr "（仅附件）"
 msgid "(broken link: what it links to could not be found)"
 msgstr "（链接已损坏：找不到其目标）"
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "(default)"
 msgstr "（默认）"
 
@@ -2623,6 +2623,10 @@ msgstr "指向技能文件夹或其 SKILL.md 的 GitHub 链接、skills.sh 链�
 msgid "A goal groups tasks. Its progress follows from how many of them are done."
 msgstr "目标用于归组任务，其进度取决于已完成的任务数量。"
 
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "a goal is pinned"
+msgstr "已置顶目标"
+
 #: src/features/marketing/use-cases/visuals/group-chats-visual.tsx
 msgid "A group chat. A question from the owner is answered by three agents in turn: a security reviewer, a performance reviewer, and a lead who sums up."
 msgstr "群聊。所有者的问题由三个智能体依次回答：安全审查员、性能审查员，以及负责总结的负责人。"
@@ -4952,6 +4956,10 @@ msgstr "回答已就绪"
 msgid "Answer sent — continuing"
 msgstr "已发送回答 — 正在继续"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Answer soon: expires in {time}"
+msgstr "请尽快回答：{time} 后过期"
+
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Answer the supplier"
 msgstr "回复供应商"
@@ -5929,7 +5937,6 @@ msgstr "自动"
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/composer-model-selector.tsx
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
@@ -5944,6 +5951,10 @@ msgstr "自动"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Auto Media Enrichment"
 msgstr "自动媒体补充"
+
+#: src/features/chat/thread/composer-model-selector.tsx
+msgid "Auto model"
+msgstr "自动选择模型"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Auto pricing"
@@ -9383,21 +9394,9 @@ msgstr "需要对视觉输入进行透明思考的复杂视觉推理"
 msgid "Composer"
 msgstr "输入框"
 
-#: src/features/chat/thread/composer-phone-overflow.tsx
+#: src/features/chat/thread/composer-options-overflow.tsx
 msgid "Composer options"
 msgstr "输入框选项"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is filling up"
-msgstr "输入框选项，上下文正在占满"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is full"
-msgstr "输入框选项，上下文已用满"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is nearly full"
-msgstr "输入框选项，上下文即将用满"
 
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Composer status"
@@ -15596,6 +15595,10 @@ msgstr "{expires} 到期"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Expires in {remainingTime}"
 msgstr "{remainingTime} 后过期"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Expires in {time}"
+msgstr "{time} 后过期"
 
 #. placeholder {0}: formatDate(exportStatus.expiresAt, i18n.locale)
 #: src/features/settings/components/privacy/data-export.tsx
@@ -21978,6 +21981,14 @@ msgstr "镜头类型"
 msgid "Less"
 msgstr "少"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than 5 minutes left to answer."
+msgstr "剩余回答时间不足 5 分钟。"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than a minute left to answer."
+msgstr "剩余回答时间不足 1 分钟。"
+
 #. placeholder {0}: target?.name ?? ""
 #: src/features/develop/components/held-runs.tsx
 msgid "Let {0} run?"
@@ -22531,7 +22542,7 @@ msgstr "正在加载记忆…"
 msgid "Loading messenger connections..."
 msgstr "正在加载即时通讯连接..."
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "Loading models…"
 msgstr "正在加载模型…"
 
@@ -24679,6 +24690,10 @@ msgstr "子代理的对话中还有更多请求在等待。"
 msgid "More steps = higher quality, longer generation"
 msgstr "步数越多 = 质量越高，生成越慢"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "More than 5 minutes left to answer."
+msgstr "剩余回答时间超过 5 分钟。"
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "More than one of your MCP servers is named {serverName}. Rename one in Settings first, or decline."
 msgstr "你有不止一个 MCP 服务器名为 {serverName}。请先在设置中重命名其中一个，或拒绝。"
@@ -25214,6 +25229,10 @@ msgstr "反向提示词——要排除的内容"
 #: src/features/workflow/components/nodes/outpaint-node.tsx
 msgid "Negative Prompt (optional)"
 msgstr "反向提示词（可选）"
+
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Neore"
+msgstr "Neore"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
@@ -26220,7 +26239,7 @@ msgstr "未找到麦克风。请连接麦克风后重试。"
 msgid "No model server answered. Start Ollama, LM Studio or llama.cpp and search again, or add an endpoint with its address."
 msgstr "没有模型服务器响应。请启动 Ollama、LM Studio 或 llama.cpp 后重新查找，或使用其地址添加端点。"
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "No models available"
 msgstr "没有可用的模型"
 
@@ -29519,6 +29538,10 @@ msgstr "选择颜色"
 msgid "Pick one from the inbox to read it."
 msgstr "从收件箱中选择一项进行阅读。"
 
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Pick one of your local models to write them on your computer. They are then never sent to a cloud model for it, also when your model cannot be reached."
+msgstr "选择一个本地模型，在你的电脑上撰写。这样就绝不会为此向云端模型发送内容，即使你的模型无法连接也一样。"
+
 #: src/features/chat/host/host-question-card.tsx
 msgid "Pick one option."
 msgstr "请选择一个选项。"
@@ -31802,6 +31825,7 @@ msgid "Regenerate title"
 msgstr "重新生成标题"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
+#: src/features/chat/thread-list/use-regenerate-title.ts
 msgid "Regenerating the title"
 msgstr "正在重新生成标题"
 
@@ -32765,6 +32789,10 @@ msgstr "回复失败——请重试"
 #: src/features/chat/thread/composer-language-selector.tsx
 msgid "Response language: {0}"
 msgstr "回复语言：{0}"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "response language: {languageName}"
+msgstr "回复语言：{languageName}"
 
 #. placeholder {0}: osLabels[key]
 #: src/features/local-models/components/local-setup-guide.tsx
@@ -38320,7 +38348,7 @@ msgstr "系统"
 msgid "System (default)"
 msgstr "系统（默认）"
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "System default"
 msgstr "系统默认"
 
@@ -39658,6 +39686,10 @@ msgstr "聊天已保留"
 msgid "The chat is locked."
 msgstr "该聊天已锁定。"
 
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "The chat kept its title: it has no message to title it from, or it was renamed meanwhile."
+msgstr "聊天保留了原标题：没有可用于生成标题的消息，或期间已被重命名。"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
 msgstr "聊天中会显示一张卡片，包含工具名称、来源服务器，以及一个“显示将发送的内容”部分，其中列出确切的输入。"
@@ -39823,6 +39855,18 @@ msgstr "连接未完成：{reason}"
 #: src/routes/dashboard/settings/connectors/callback.tsx
 msgid "The connection was not completed."
 msgstr "连接未完成。"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is filling up"
+msgstr "上下文正在占满"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is full"
+msgstr "上下文已满"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is nearly full"
+msgstr "上下文快满了"
 
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "The conversation is being condensed. Try again in a moment."
@@ -40424,6 +40468,10 @@ msgstr "模型选择器现已列出 {1} 的 {0} 个模型"
 msgid "The model selection changed while the uploads ran, so the message was not sent. Press send to send it."
 msgstr "上传期间模型选择已更改，因此消息未发送。请按发送按钮发送。"
 
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "The model you chose is no longer one of your local models, so new chats are named after your first message. Pick another one, or let Neore write them."
+msgstr "你选择的模型已不在你的本地模型中，因此新聊天会以你的第一条消息命名。请选择其他模型，或让 Neore 来写。"
+
 #: src/features/chat/core/hooks/use-comparison-parent-submit.ts
 msgid "The models of this comparison are still loading. Try again in a moment."
 msgstr "此对比的模型仍在加载中。请稍后再试。"
@@ -40863,6 +40911,10 @@ msgstr "服务器未接受此策略"
 msgid "The server lists no models yet — pull or load one first"
 msgstr "服务器尚未列出任何模型——请先拉取或加载一个"
 
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "The setting was not saved. Please try again."
+msgstr "设置未保存。请重试。"
+
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "The shard footprint could not be measured."
 msgstr "无法测量分片占用。"
@@ -40989,6 +41041,10 @@ msgstr "正文过长。上限为 {bodyLimit} 字节。"
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
 msgstr "在此之前，该对话会从你的活跃列表中移出。审批、提问或运行失败会让它更早回来。"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "The time to answer is up. You can still send, but the agent may have moved on."
+msgstr "回答时间已到。你仍可发送，但代理可能已继续执行。"
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "The title could not be saved. Try again."
@@ -42869,6 +42925,10 @@ msgstr "标题不能超过 {TITLE_MAX} 个字符"
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Title Slide"
 msgstr "标题幻灯片"
+
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Titles, commit and pull request text"
+msgstr "标题、提交和拉取请求文本"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "To"
@@ -46691,6 +46751,10 @@ msgstr "写下语音要说的内容..."
 msgid "Write what you want to see. Or add up to four pictures of your own and say what to change: cut something out, make it larger, give it another style."
 msgstr "写下你想看到的内容。也可以添加最多四张自己的图片，并说明要改什么：抠出某个部分、放大，或换一种风格。"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Write with my local model"
+msgstr "用我的本地模型撰写"
+
 #: src/features/marketing/components/models-page.tsx
 msgid "Write, draw and film in one chat. Switch whenever you want a second opinion."
 msgstr "写作、绘图、拍视频，都在一个聊天里完成。想听第二种意见时随时切换。"
@@ -47488,6 +47552,22 @@ msgstr "上次导入在完成前已停止。继续导入即可导入剩余的对
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "Your latest changes are not saved yet."
 msgstr "你最新的更改尚未保存。"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Your local model is writing…"
+msgstr "你的本地模型正在撰写…"
+
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "Your local model wrote a new title"
+msgstr "你的本地模型写了新标题"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Your local model's answer could not be used as a commit text. Try again, or pick a larger model in the settings."
+msgstr "本地模型的回答无法用作提交文本。请重试，或在设置中选择更大的模型。"
+
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "Your local model's answer was no title. Try again, or pick a larger model in the settings."
+msgstr "本地模型的回答不是标题。请重试，或在设置中选择更大的模型。"
 
 #: src/features/local-models/lib/local-errors.ts
 msgid "Your local server answered, but refused this site (CORS). Allow this site's origin — for Ollama set OLLAMA_ORIGINS, for LM Studio turn on \"Enable CORS\" — then restart the server."

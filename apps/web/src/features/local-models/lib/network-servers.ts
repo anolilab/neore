@@ -46,3 +46,6 @@ export const offeredNetworkServers = async (): Promise<FoundServer[]> => {
         return { baseUrl: `${String(offered?.origin)}/s/${id}/v1`, models, name };
     });
 };
+
+/** The app's address for work behind a chat (a title, a commit text): on a busy server it waits until the chats have been answered. */
+export const backgroundBaseUrl = (baseUrl: string): string => (isNetworkServer(baseUrl) ? baseUrl.replace("/s/", "/b/") : baseUrl);

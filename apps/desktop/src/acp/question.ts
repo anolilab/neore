@@ -24,6 +24,9 @@ export const QUESTION_LIMITS = {
     textAnswer: 4000,
 } as const;
 
+/** How long the core lets a question wait before it tells the agent the question expired (`WAIT` in `acp_question.rs`). */
+export const QUESTION_WAIT_MS = 30 * 60_000;
+
 /** How much of one key, title or description is searched for a secret's name. */
 const MAX_SCANNED = 20_000;
 

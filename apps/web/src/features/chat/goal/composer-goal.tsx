@@ -15,20 +15,15 @@ import { findLocalModelTarget } from "@/features/settings/lib/custom-models";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { GOAL_ROUND_CHOICES, useGoalComposer } from "./goal-store";
-import PinnedGoal from "./pinned-goal";
 
 interface ComposerGoalProps {
     disabled?: boolean;
-    /** Leave the pin control out: the phone composer lists it in its overflow popover instead. */
-    hidePin?: boolean;
-    /** The chat the pin belongs to. Unset for a chat not yet created, which cannot be pinned. */
-    threadId?: string;
 }
 
 /**
  * Whether the model runs in the browser: a local model never reaches the goal loop, so neither the goal control nor the pin is offered
  * there. A custom model counts as hosted until its provider list says otherwise, so the pin's read (which also feeds the goal
- * indicator) is not held back by that list.
+ * indicator) is not held back by that list. The composer's options menu reads it to leave the pin control out.
  */
 export const useGoalModelTarget = (): { isLocal: boolean } => {
     const crpc = useCRPC();
@@ -38,18 +33,12 @@ export const useGoalModelTarget = (): { isLocal: boolean } => {
     return { isLocal: findLocalModelTarget(providers, currentModel) !== undefined };
 };
 
-/** The pin control for the phone's options popup: mounted only there, so the provider lookup runs only while the toolbar is rendered. */
-export const PhonePinnedGoal: FC<{ disabled?: boolean; threadId: string }> = ({ disabled, threadId }) => {
-    const { isLocal } = useGoalModelTarget();
-
-    return isLocal ? null : <PinnedGoal disabled={disabled} threadId={threadId} />;
-};
-
 /**
  * Makes the next message a goal. The agent keeps working, and after each turn a short review decides whether the goal is met;
  * if not, the review's reason is the next instruction. It stops when the goal is met or after the chosen number of review rounds.
+ * The chat's pinned goal is a separate control, in the composer's options menu.
  */
-const ComposerGoal: FC<ComposerGoalProps> = ({ disabled, hidePin = false, threadId }) => {
+const ComposerGoal: FC<ComposerGoalProps> = ({ disabled }) => {
     const { t } = useLingui();
     const { isLocal: isLocalModel } = useGoalModelTarget();
     const enabled = useGoalComposer((state) => state.enabled);
@@ -115,7 +104,6 @@ const ComposerGoal: FC<ComposerGoalProps> = ({ disabled, hidePin = false, thread
                     </TooltipContent>
                 </Tooltip>
             )}
-            {threadId !== undefined && !hidePin && <PinnedGoal disabled={disabled} threadId={threadId} />}
         </div>
     );
 };

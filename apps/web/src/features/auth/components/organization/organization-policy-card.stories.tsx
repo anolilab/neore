@@ -379,7 +379,7 @@ const openDocument = async (canvas: ReturnType<typeof within>) => {
 
     const dialog = await screen.findByRole("dialog");
 
-    await transitionsEnded(dialog);
+    await animationsEnded(dialog);
 
     return within(dialog);
 };

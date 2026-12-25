@@ -138,7 +138,7 @@ const ComposerModelSelector: FC<ComposerModelSelectorProps> = ({ className }) =>
                     className="flex items-center gap-1.5 max-sm:min-h-11 max-sm:min-w-11 max-sm:justify-center max-sm:px-2.5"
                     role="group"
                 >
-                    <span className="text-muted-foreground text-xs @max-[26rem]/strip:sr-only" id={autoLabelId}>{t`Auto`}</span>
+                    <span className="text-muted-foreground text-xs @max-[26rem]/strip:sr-only" id={autoLabelId}>{t`Auto model`}</span>
                     <Switch
                         aria-labelledby={autoLabelId}
                         // The switch is 14px tall; its hit area (an `after:` box) is a 44px square centred on the track on a phone, filling the 44px box the group reserves.
