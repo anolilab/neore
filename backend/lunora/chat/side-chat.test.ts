@@ -13,7 +13,7 @@ import { addMessagesHandler, cloneMessageBatch } from "../agent/messages";
 import { lastSettledMessageId } from "../agent/branches";
 import { insertContextResetRow, insertThread } from "../agent/table-writes";
 import schema from "../schema";
-import { getFullThreadForExport } from "./functions";
+import { getThreadExportPage } from "./functions";
 import { getLowRiskApprovalContext } from "./tool-permissions";
 import { agentSwitchRowContent } from "../agent/agent-switch-logic";
 import { threadHandoffTaint, threadSummaryTaint } from "../agent/thread-summary-taint";
@@ -628,7 +628,7 @@ describe("createSideChat", () => {
         });
 
         const outcome = (await as(OWNER).action(createSideChat as never, { threadId: parentId } as never)) as { status: string; threadId: string };
-        const exported = (await as(OWNER).query(getFullThreadForExport as never, { model: "openai/gpt-5", threadId: outcome.threadId } as never)) as {
+        const exported = (await as(OWNER).query(getThreadExportPage as never, { threadId: outcome.threadId } as never)) as {
             messages: { message: { content: unknown } }[];
         };
         const texts = exported.messages.map((row) => JSON.stringify(row.message.content));
@@ -637,6 +637,30 @@ describe("createSideChat", () => {
         expect(texts.filter((text) => text.includes("first question"))).toHaveLength(1);
         expect(texts.filter((text) => text.includes("second question"))).toHaveLength(1);
         expect(texts.some((text) => text.includes("still streaming"))).toBe(false);
+    });
+
+    it("exports a branch with the history it copied once, and none of its parent's rows", async () => {
+        const parentId = await parentWith(OWNER);
+
+        await withMessages(parentId, OWNER, ["first question", "second question"]);
+
+        const branchId = await parentWith(OWNER);
+
+        await withMessages(branchId, OWNER, ["first question", "asked in the branch"]);
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("threadRelationships", {
+                branchPoint: 0,
+                branchType: "branch",
+                createdAt: 1,
+                parentThreadId: parentId,
+                threadId: branchId,
+                userId: OWNER,
+            });
+        });
+
+        const exported = (await as(OWNER).query(getThreadExportPage as never, { threadId: branchId } as never)) as { messages: { threadId: string }[] };
+
+        expect(exported.messages.map((row) => row.threadId)).toStrictEqual([branchId, branchId]);
     });
 
     it("ends before an earlier reply that stopped mid tool call, even when a later user message succeeded", async () => {

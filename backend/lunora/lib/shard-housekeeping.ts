@@ -119,6 +119,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "pruneOldNotifications", ref: internal.notifications.functions.pruneOldNotifications },
     { name: "dispatchOutcomeEmails", ref: internal.notifications.task_email.dispatchOutcomeEmails },
     { name: "sweepDeviceCalls", ref: internal.devices.internal.sweepDeviceCalls },
+    // A sign-in of a coding agent that passed its deadline, and rows a week old (`devices/auth.ts`).
+    { name: "sweepAgentSignIns", ref: internal.devices.auth.sweepAgentSignIns },
     // A pairing whose owner was never told (`devices/internal.ts`): the alert does not depend on the caller staying around.
     { name: "sweepPendingDeviceAlerts", ref: internal.devices.internal.sweepPendingDeviceAlerts },
     { name: "sweepKnowledgeFiles", ref: internal.knowledge.housekeeping.sweepKnowledgeFiles },
@@ -136,6 +138,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "sweepPausedReleases", ref: internal.chat.pause_release.sweepPausedReleases },
     // References the agent was never able to spend within their 24 hours (`chat/request-secret.ts`).
     { name: "sweepRequestedSecrets", ref: internal.chat.request_secret.sweepRequestedSecrets },
+    // Secrets the agent handed over, past the 24 hours the person could read them (`chat/sent-secrets.ts`).
+    { name: "sweepSentSecrets", ref: internal.chat.sent_secrets.sweepSentSecrets },
     // OAuth sign-ins about to expire are renewed before a run needs them (`connectors/refresh-sweep.ts`); behind a PostHog flag.
     { name: "sweepConnectorRefresh", ref: internal.connectors.refresh_sweep.sweepConnectorRefresh },
     // Guest links past their 24 hours, with what guests left on them (`chat/guest-links.ts`).

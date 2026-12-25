@@ -227,7 +227,15 @@ describe("date sections", () => {
 
     it("buckets a chat by its last activity, not by when it was created", () => {
         composite.threads.page = [
-            { _id: "a", _creationTime: 1, createdAt: NOW - 90 * DAY, lastReplyAt: NOW - 3_600_000, status: "active", title: "Old but replied" },
+            {
+                _id: "a",
+                _creationTime: 1,
+                createdAt: NOW - 90 * DAY,
+                lastReplyAt: NOW - 3_600_000,
+                lastViewedAt: NOW,
+                status: "active",
+                title: "Old but replied",
+            },
             { _id: "b", _creationTime: 1, createdAt: NOW - 90 * DAY, lastUserMessageAt: NOW - 3 * DAY, status: "active", title: "Touched this week" },
             { _id: "c", _creationTime: 1, createdAt: NOW - 2 * 3_600_000, status: "active", title: "New row, stale update" },
             { _id: "d", _creationTime: 1, createdAt: NOW - 45 * DAY, status: "active", title: "Untouched" },
@@ -316,6 +324,111 @@ describe("derived sections", () => {
         expect(titles(view, "Work")).toEqual([]);
         expect(titles(view, "Today")).toEqual(["Plain"]);
         expect(view.filter((group) => group.isPlaceholder).map((group) => group.title)).toEqual(["Needs you", "Working", "Snoozed"]);
+    });
+
+    it("lists unread replies under To review, between Needs you and Working, project chats included", () => {
+        composite.threads.page = [
+            { _id: "a", _creationTime: NOW, awaitingInput: "question", createdAt: NOW, status: "active", title: "Waiting" },
+            { _id: "b", _creationTime: NOW, createdAt: NOW, projectId: "p1", status: "running", title: "Busy" },
+            { _id: "c", _creationTime: NOW, createdAt: NOW, lastReplyAt: NOW, projectId: "p1", status: "active", title: "Finished" },
+            { _id: "d", _creationTime: NOW, createdAt: NOW, lastReplyAt: NOW, lastViewedAt: NOW + 1, status: "active", title: "Read" },
+        ] as never;
+        const view = groupsFor();
+
+        expect(view.map((group) => group.title)).toEqual(["Needs you", "To review", "Working", "Work", "Today"]);
+        expect(titles(view, "To review")).toEqual(["Finished"]);
+        expect(titles(view, "Today")).toEqual(["Read"]);
+        // Its chats are all listed above, so the project does not read as an empty one.
+        expect(view.find((group) => group.title === "Work")).toMatchObject({ isEmptiedBySections: true, threads: [] });
+    });
+
+    it("asks for no review from the stored copy, which does not know what was read, nor holds the open chat from it", () => {
+        const stored = { _id: "a", _creationTime: NOW, createdAt: NOW, lastReplyAt: NOW, status: "active", title: "Read before" };
+
+        state.isPlaceholderData = true;
+        composite.threads = { ...composite.threads, page: [stored, { ...stored, _id: "b", title: "Not open" }] as never };
+        const { rerender, result } = renderHook(() =>
+            useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined, "a"),
+        );
+
+        expect(titles(result.current.threadGroups, "To review")).toBeUndefined();
+
+        state.isPlaceholderData = false;
+        composite.threads = { ...composite.threads, page: [{ ...stored, lastViewedAt: NOW + 1 }] as never };
+        rerender();
+
+        expect(titles(result.current.threadGroups, "To review")).toBeUndefined();
+        expect(titles(result.current.threadGroups, "Today")).toEqual(["Read before"]);
+    });
+
+    it("holds an unread chat opened by the page load itself, once the live list says it is unread", () => {
+        const chat = { _id: "a", _creationTime: NOW, createdAt: NOW, lastReplyAt: NOW, status: "active", title: "Finished" };
+
+        state.isPlaceholderData = true;
+        composite.threads = { ...composite.threads, page: [chat] as never };
+        const { rerender, result } = renderHook(() =>
+            useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined, "a"),
+        );
+
+        state.isPlaceholderData = false;
+        composite.threads = { ...composite.threads, page: [{ ...chat }] as never };
+        rerender();
+        expect(titles(result.current.threadGroups, "To review")).toEqual(["Finished"]);
+
+        composite.threads = { ...composite.threads, page: [{ ...chat, lastViewedAt: NOW + 1 }] as never };
+        rerender();
+        expect(titles(result.current.threadGroups, "To review")).toEqual(["Finished"]);
+    });
+
+    it("ends the hold when the next chat is one this list does not show, and holds the first again for a new reply", () => {
+        const chat = { _id: "a", _creationTime: NOW, createdAt: NOW, lastReplyAt: NOW, status: "active", title: "Finished" };
+        const show = (fields: object) => {
+            composite.threads = { ...composite.threads, page: [{ ...chat, ...fields }] as never };
+        };
+
+        show({});
+        const { rerender, result } = renderHook(
+            ({ open }: { open: string }) => useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined, open),
+            { initialProps: { open: "a" } },
+        );
+
+        show({ lastViewedAt: NOW + 1 });
+        rerender({ open: "shared-by-someone" });
+        rerender({ open: "a" });
+        expect(titles(result.current.threadGroups, "To review")).toBeUndefined();
+
+        rerender({ open: "shared-by-someone" });
+        show({ lastReplyAt: NOW + 2, lastViewedAt: NOW + 1 });
+        rerender({ open: "shared-by-someone" });
+        rerender({ open: "a" });
+        show({ lastReplyAt: NOW + 2, lastViewedAt: NOW + 3 });
+        rerender({ open: "a" });
+        expect(titles(result.current.threadGroups, "To review")).toEqual(["Finished"]);
+    });
+
+    it("keeps an unread chat in To review while it is open and read, and lets it go when another chat opens", () => {
+        const unread = { _id: "a", _creationTime: NOW, createdAt: NOW, lastReplyAt: NOW, status: "active", title: "Finished" };
+        const other = { _id: "b", _creationTime: NOW, createdAt: NOW, status: "active", title: "Other" };
+
+        composite.threads.page = [unread, other] as never;
+        const { rerender, result } = renderHook(
+            ({ open }: { open: string }) => useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined, open),
+            { initialProps: { open: "b" } },
+        );
+
+        expect(titles(result.current.threadGroups, "To review")).toEqual(["Finished"]);
+
+        rerender({ open: "a" });
+        expect(titles(result.current.threadGroups, "To review")).toEqual(["Finished"]);
+
+        // Opening it marks it read.
+        composite.threads = { ...composite.threads, page: [{ ...unread, lastViewedAt: NOW + 1 }, other] as never };
+        rerender({ open: "a" });
+        expect(titles(result.current.threadGroups, "To review")).toEqual(["Finished"]);
+
+        rerender({ open: "b" });
+        expect(titles(result.current.threadGroups, "To review")).toBeUndefined();
+        expect(titles(result.current.threadGroups, "Today")).toContain("Finished");
     });
 
     it("opens Snoozed collapsed and expands it once the stored state says so", () => {
@@ -624,6 +737,20 @@ describe("search hits linked to a pull request", () => {
         expect(group?.threads.map((thread) => thread.threadId)).toStrictEqual(["child", "parent"]);
         expect(group?.threads[0]?.linkedPullRequest).toStrictEqual({ number: 42, repository: "octo/hello" });
         expect(group?.threads[1]).toMatchObject({ children: [] });
+    });
+});
+
+describe("a search that finds a sub-agent's chat", () => {
+    it("lists it after the person's own, though it is newer and holds more matches", () => {
+        const page = [
+            { _creationTime: NOW, _id: "sub", createdAt: NOW, relevantMessages: [{}, {}], status: "active", tags: ["sub-agent"], title: "Sub-agent: invoice" },
+            { _creationTime: NOW - 1000, _id: "own", createdAt: NOW - 1000, relevantMessages: [{}], status: "active", tags: ["chat"], title: "Invoice" },
+        ];
+        const { result } = renderHook(() =>
+            useThreadGroups(new Set<GroupType>(), new Set<string>(), "invoice", "messages", undefined, [], undefined, { page } as never),
+        );
+
+        expect(result.current.threadGroups[0]?.threads.map((thread) => thread.threadId)).toStrictEqual(["own", "sub"]);
     });
 });
 

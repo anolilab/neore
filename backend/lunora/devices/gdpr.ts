@@ -11,7 +11,7 @@ import type { Doc } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { deleteShardRoute } from "../lib/shard-routes";
 import { MAX_DEVICES_PER_USER } from "./lib/constants";
-import { inputWithoutContext } from "./lib/state";
+import { inputWithoutContext, isAcpAuthTool } from "./lib/state";
 
 const BATCH = 200;
 
@@ -23,15 +23,16 @@ const EXPORT_CALLS_MAX = 5000;
  * cleared when the call ends. Those are exported where they live, so the call keeps its prompt and ids and leaves the copy out:
  * a few queued sends must not push the one step that carries the export past its size limit.
  */
-const exportedInput = (call: Pick<Doc<"deviceCalls">, "input" | "toolName">): string => inputWithoutContext(call) ?? "";
+const exportedInput = (call: Pick<Doc<"deviceCalls">, "input" | "toolName">): string => (isAcpAuthTool(call.toolName) ? "" : (inputWithoutContext(call) ?? ""));
 
 export const collectDevicesForExport = internalQuery
     .input({ userId: v.string() })
-    .output(v.object({ calls: v.array(v.any()), devices: v.array(v.any()) }))
+    .output(v.object({ calls: v.array(v.any()), devices: v.array(v.any()), signIns: v.array(v.any()) }))
     .query(async ({ args: { userId }, ctx }) => {
-        const [devices, calls] = await Promise.all([
+        const [devices, calls, signIns] = await Promise.all([
             ctx.db.devices.findMany({ limit: MAX_DEVICES_PER_USER, where: { userId } }),
             ctx.db.deviceCalls.findMany({ limit: EXPORT_CALLS_MAX, orderBy: [{ createdAt: "desc" }], where: { userId } }),
+            ctx.db.agentSignIns.findMany({ limit: EXPORT_CALLS_MAX, orderBy: [{ startedAt: "desc" }], where: { userId } }),
         ]);
 
         return {
@@ -47,8 +48,8 @@ export const collectDevicesForExport = internalQuery
                     error,
                     exitCode,
                     input: exportedInput(call),
-                    // A restore's output is the list of the person's relative paths, held only until it is acknowledged: never exported.
-                    output: toolName === "acp_restore" || toolName === "acp_move" ? undefined : output,
+                    // A restore's or a move's output is a list of the person's relative paths, held only until it is acknowledged: never exported. A sign-in call keeps none.
+                    output: toolName === "acp_restore" || toolName === "acp_move" || isAcpAuthTool(toolName) ? undefined : output,
                     status,
                     taintedBy,
                     threadId,
@@ -58,6 +59,8 @@ export const collectDevicesForExport = internalQuery
             devices: devices.page.map(
                 ({
                     acpOffers,
+                    acpRemoteSignIn,
+                    agentAuth,
                     appVersion,
                     contextPush,
                     createdAt,
@@ -73,6 +76,8 @@ export const collectDevicesForExport = internalQuery
                 }) => {
                     return {
                         acpOffers,
+                        acpRemoteSignIn,
+                        agentAuth,
                         appVersion,
                         contextPush,
                         createdAt,
@@ -88,6 +93,10 @@ export const collectDevicesForExport = internalQuery
                     };
                 },
             ),
+            // The state and the method's name of each attempt; the link and the agent's words are never in the export (a row holds them only while it waits).
+            signIns: signIns.page.map(({ agentKey, error, methodName, startedAt, state }) => {
+                return { agentKey, error, methodName, startedAt, state };
+            }),
         };
     });
 
@@ -95,13 +104,15 @@ export const deleteUserDevices = internalMutation
     .input({ userId: v.string() })
     .output(v.object({ hasMore: v.boolean() }))
     .mutation(async ({ args: { userId }, ctx }) => {
-        const [devices, calls, revocations] = await Promise.all([
+        const [devices, calls, revocations, signIns] = await Promise.all([
             ctx.db.devices.findMany({ limit: BATCH, where: { userId } }),
             ctx.db.deviceCalls.findMany({ limit: BATCH, where: { userId } }),
             ctx.db.devicePairingRevocations.findMany({ limit: BATCH, where: { userId } }),
+            ctx.db.agentSignIns.findMany({ limit: BATCH, where: { userId } }),
         ]);
 
         await Promise.all([
+            ...signIns.page.map(async (row) => await ctx.db.delete("agentSignIns", row._id)),
             ...devices.page.map(async (row) => await ctx.db.delete("devices", row._id)),
             ...calls.page.map(async (row) => await ctx.db.delete("deviceCalls", row._id)),
             ...revocations.page.map(async (row) => await ctx.db.delete("devicePairingRevocations", row._id)),
@@ -112,5 +123,5 @@ export const deleteUserDevices = internalMutation
             await deleteShardRoute(ctx, "device", device._id as string);
         }
 
-        return { hasMore: devices.page.length >= BATCH || calls.page.length >= BATCH || revocations.page.length >= BATCH };
+        return { hasMore: devices.page.length >= BATCH || calls.page.length >= BATCH || revocations.page.length >= BATCH || signIns.page.length >= BATCH };
     });

@@ -321,12 +321,24 @@ describe("redactSecrets", () => {
     });
 });
 
+const JOINED_VALUES = /opensesame|k9f2|Str0ng|abc123|hunter9z/u;
+
 describe("labels joined on one line", () => {
+    it("hides every value of a joined run, one that is no secret by itself included", () => {
+        for (const run of [
+            "API_KEY=Str0ng!;client_secret:opensesame",
+            "token: opensesame;api_key:k9f2",
+            "token=x1;apiKey:Bearer abc123defgh1&secret: hunter9z",
+        ]) {
+            expect(redactSecrets(run)).not.toMatch(JOINED_VALUES);
+        }
+    });
+
     it("reads each value up to the next label", () => {
         const value = ["Summer", "2024"].join("");
 
         expect(redactSecrets(`api_key: ${value};token: ${value}`)).toBe(`api_key: ${REDACTED};token: ${REDACTED}`);
-        expect(redactSecrets(`api_key=${value},secret=${value}`)).toBe(`api_key=${REDACTED},secret=${REDACTED}`);
+        expect(redactSecrets(`api_key=${value},secret=${value}`)).toBe(`api_key=${REDACTED}`);
         expect(redactSecrets(`token: ${value};x=1`)).toBe(`token: ${REDACTED}`);
     });
 });

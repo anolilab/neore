@@ -11,6 +11,8 @@
             "command": "node scripts/build.mjs",
             "inputs": [
                 "{projectRoot}/src/**/*.rs",
+                "{projectRoot}/vendor/**/*.rs",
+                "{projectRoot}/vendor/**/Cargo.toml",
                 "{projectRoot}/Cargo.toml",
                 "{projectRoot}/Cargo.lock",
                 "{projectRoot}/.cargo/config.toml",
