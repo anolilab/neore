@@ -264,10 +264,11 @@ export const useCollectionControls = ({
         if (current.kind === "snooze") {
             const { collection } = current;
             const labels = threadText();
+            // Decided member by member on the server, so the choice that waits for a pull request is always offered here.
+            const choices: SnoozeChoice[] = [...SNOOZE_CHOICES, UNTIL_PULL_REQUEST_CHANGE];
 
             return {
-                // Decided member by member on the server, so the choice that waits for a pull request is always offered here.
-                options: [...SNOOZE_CHOICES, UNTIL_PULL_REQUEST_CHANGE].map((choice) => {
+                options: choices.map((choice) => {
                     return {
                         key: choice,
                         label: choice === UNTIL_PULL_REQUEST_CHANGE ? labels.pullRequestsOfAll : labels[choice],
