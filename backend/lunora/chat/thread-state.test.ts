@@ -452,6 +452,7 @@ describe("threadModeForApp", () => {
         expect(await readFor(GRANTEE)).toStrictEqual({
             allowed: true,
             connectorAccess: [],
+            disabledServers: [],
             mode: "supervised",
             organizationId: null,
             projectId: null,
@@ -460,6 +461,7 @@ describe("threadModeForApp", () => {
         expect(await readFor(STRANGER)).toStrictEqual({
             allowed: false,
             connectorAccess: [],
+            disabledServers: [],
             mode: null,
             organizationId: null,
             projectId: null,
@@ -474,6 +476,7 @@ describe("threadModeForApp", () => {
         expect(await readFor(GRANTEE)).toStrictEqual({
             allowed: true,
             connectorAccess: [],
+            disabledServers: [],
             mode: null,
             organizationId: null,
             projectId: null,
@@ -487,6 +490,7 @@ describe("threadModeForApp", () => {
         expect(await readFor(OWNER)).toStrictEqual({
             allowed: true,
             connectorAccess: [],
+            disabledServers: [],
             mode: "full",
             organizationId: null,
             projectId: null,
@@ -495,6 +499,7 @@ describe("threadModeForApp", () => {
         expect(await readFor(GRANTEE)).toStrictEqual({
             allowed: false,
             connectorAccess: [],
+            disabledServers: [],
             mode: null,
             organizationId: null,
             projectId: null,
@@ -521,6 +526,36 @@ describe("threadModeForApp", () => {
         });
 
         expect(await readFor(GRANTEE)).toMatchObject({ allowed: true, toolSelection: { ownerId: OWNER, selection: toolSelection } });
+    });
+
+    it("gives a grantee the servers the owner turned off for the chat, and a sub-agent child's those of its lead chat too", async () => {
+        await harness.run(async (context: any) => {
+            await context.db.patch("threads", threadId, { disabledConnectors: ["connector:notion"] });
+            await context.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission: "write", threadId, userId: GRANTEE });
+        });
+
+        expect(await readFor(GRANTEE)).toMatchObject({ allowed: true, disabledServers: ["connector:notion"] });
+
+        const childId: string = await harness.run(async (context: any) => {
+            const id = await context.db.insert("threads", { disabledConnectors: ["server:Docs"], status: "active", title: "Child", userId: OWNER });
+
+            await context.db.insert("subAgentRuns", {
+                childThreadId: id,
+                createdAt: 0,
+                depth: 1,
+                parentThreadId: threadId,
+                status: "running",
+                task: "t",
+                updatedAt: 0,
+                userId: OWNER,
+            });
+
+            return id;
+        });
+
+        const child = await harness.run(async (context: any) => await threadModeForApp(context, childId, OWNER));
+
+        expect(new Set(child.disabledServers)).toEqual(new Set(["connector:notion", "server:Docs"]));
     });
 
     it("names the organization whose cap holds the chat: the one it is filed under, else the one a temporary chat started in", async () => {

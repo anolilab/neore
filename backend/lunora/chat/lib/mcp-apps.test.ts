@@ -33,6 +33,8 @@ const state = vi.hoisted(() => {
         lastKeep: undefined as
             | { connector?: (slug: string) => boolean; server?: (server: { name: string; url: string }, shared: ReadonlySet<string>) => boolean }
             | undefined,
+        /** How many times the proxy resolved the server (and so read or renewed its token). */
+        lookups: 0,
         overrides: {} as Record<string, string>,
         /** The caller's own choice per project (`projects_tool_choice:getProjectToolKeys`): absent = none; `"fail"` throws. */
         projectChoices: {} as Record<string, "fail" | string[]>,
@@ -47,6 +49,8 @@ const state = vi.hoisted(() => {
         thread: { allowed: true, mode: null, organizationId: null } as {
             allowed: boolean;
             connectorAccess?: { connectorSlug: string; level: string }[];
+            /** The servers the owner turned off for the chat, read with the thread. */
+            disabledServers?: string[];
             mode: string | null;
             organizationId?: string | null;
             /** The project the chat is in, read with the thread. */
@@ -56,6 +60,8 @@ const state = vi.hoisted(() => {
         },
         /** The cap of the organization the chat is filed in (its policy); read only for a chat that names one. */
         threadCap: "auto" as "auto" | "ask" | "off",
+        /** Makes the thread read (and so the list of servers turned off, which it carries) throw. */
+        threadFails: false,
         unresolved: undefined as "session" | "unavailable" | undefined,
     };
 });
@@ -90,7 +96,7 @@ vi.mock("../../lib/cross-shard", () => {
         callOnShard: async (_ref: unknown, _args: unknown, options: { shardKey: string }) => {
             state.crossed.push(options.shardKey);
 
-            return { connectorAccess: [], organizationId: null, ...state.thread };
+            return { connectorAccess: [], disabledServers: [], organizationId: null, ...state.thread };
         },
     };
 });
@@ -107,6 +113,7 @@ vi.mock("../../connectors/lib/user-mcp-servers", () => {
     return {
         findUserMcpServer: async (_ctx: unknown, userId: string, name: string, keep?: typeof state.lastKeep) => {
             state.lastKeep = keep;
+            state.lookups += 1;
 
             return userId === "alice" && state.config?.name === name ? state.config : null;
         },
@@ -177,7 +184,11 @@ const context = {
     auth: { getIdentity: async () => null },
     runQuery: async (ref: { __lunoraRef?: string }, args?: { connectorSlug?: string; projectId?: string }) => {
         if (ref.__lunoraRef === "chat_tool_permissions:getThreadPermissionModeForApp") {
-            return { connectorAccess: [], ...state.thread };
+            if (state.threadFails) {
+                throw new Error("thread unavailable");
+            }
+
+            return { connectorAccess: [], disabledServers: [], ...state.thread };
         }
 
         if (ref.__lunoraRef === "auth_organization_policy:getPermissionCapQuery") {
@@ -300,8 +311,17 @@ beforeEach(() => {
     state.projectChoices = {};
     state.savedList = [];
     state.lastKeep = undefined;
+    state.lookups = 0;
+    state.threadFails = false;
     state.grants = [{ name: "Notion", slug: "notion" }];
 });
+
+/** The status of a call that names no chat. */
+const bareStatus = async (): Promise<number> => {
+    const { status } = await callMCPToolFromAppHttpAction(context, bare("search"));
+
+    return status;
+};
 
 /** The status the proxy answered a request with. */
 const proxyStatus = async (request: Request): Promise<number> => {
@@ -717,11 +737,6 @@ describe("MCP Apps proxy with an OAuth grant", () => {
 
             return status;
         };
-        const bareStatus = async (): Promise<number> => {
-            const { status } = await callMCPToolFromAppHttpAction(context, bare("search"));
-
-            return status;
-        };
 
         beforeEach(() => {
             oauthConfig("fresh");
@@ -810,6 +825,85 @@ describe("MCP Apps proxy with an OAuth grant", () => {
             expect(await bareStatus()).toBe(403);
 
             state.projectChoices = {};
+            expect(await bareStatus()).toBe(200);
+        });
+    });
+
+    describe("the servers turned off for the chat", () => {
+        const statusOf = async (extra: object = {}): Promise<number> => {
+            const { status } = await callMCPToolFromAppHttpAction(context, post({ arguments: {}, serverName: "Notion", toolName: "search", ...extra }));
+
+            return status;
+        };
+
+        beforeEach(() => {
+            oauthConfig("fresh");
+        });
+
+        it("refuses a connected app the owner turned off, before its token is read or the server contacted", async () => {
+            state.thread = { allowed: true, disabledServers: ["connector:notion"], mode: null, organizationId: null };
+
+            expect(await statusOf()).toBe(403);
+            expect(state.lookups).toBe(0);
+            expect(state.connects).toBe(0);
+            expect(state.config?.oauth?.refresh).not.toHaveBeenCalled();
+        });
+
+        it("still runs another server and a chat with nothing turned off", async () => {
+            state.thread = { allowed: true, disabledServers: ["connector:slack", "server:Notion"], mode: null, organizationId: null };
+            expect(await statusOf()).toBe(200);
+            expect(state.lastKeep?.connector?.("slack")).toBe(false);
+            expect(state.lastKeep?.connector?.("notion")).toBe(true);
+
+            state.thread = { allowed: true, disabledServers: [], mode: null, organizationId: null };
+            expect(await statusOf()).toBe(200);
+        });
+
+        it("refuses a saved server by its name, and leaves an app of the same name on", async () => {
+            state.savedList = [{ name: "Docs", url: "https://docs.example/mcp" }];
+            state.thread = { allowed: true, disabledServers: ["server:Docs"], mode: null, organizationId: null };
+
+            expect(await statusOf({ serverName: "Docs" })).toBe(403);
+            expect(state.lookups).toBe(0);
+
+            state.thread = { allowed: true, disabledServers: ["connector:docs"], mode: null, organizationId: null };
+            state.config = { ...(state.config as object), name: "Docs" } as typeof state.config;
+            expect(await statusOf({ serverName: "Docs" })).toBe(200);
+        });
+
+        it("is held with the project's choice: either one leaves a server out", async () => {
+            state.projectChoices = { "project-1": ["connector=notion"] };
+            state.thread = { allowed: true, disabledServers: ["connector:notion"], mode: null, organizationId: null, projectId: "project-1" };
+
+            expect(await statusOf()).toBe(403);
+            expect(state.lookups).toBe(0);
+
+            state.thread = { allowed: true, disabledServers: ["connector:slack"], mode: null, organizationId: null, projectId: "project-1" };
+            expect(await statusOf()).toBe(200);
+            expect(state.lastKeep?.connector?.("notion")).toBe(true);
+            expect(state.lastKeep?.connector?.("slack")).toBe(false);
+            expect(state.lastKeep?.connector?.("other")).toBe(false);
+        });
+
+        it("refuses, as unavailable, when the saved servers cannot be read: a failed read never counts a server as kept", async () => {
+            state.thread = { allowed: true, disabledServers: ["connector:slack"], mode: null, organizationId: null };
+            state.savedList = "fail";
+
+            expect(await statusOf()).toBe(503);
+            expect(state.lookups).toBe(0);
+            expect(state.connects).toBe(0);
+        });
+
+        it("denies the chat when its list cannot be read with it", async () => {
+            state.threadFails = true;
+
+            expect(await statusOf()).toBe(403);
+            expect(state.lookups).toBe(0);
+        });
+
+        it("leaves a call that names no chat as it was", async () => {
+            state.thread = { allowed: true, disabledServers: ["connector:notion"], mode: null, organizationId: null };
+
             expect(await bareStatus()).toBe(200);
         });
     });

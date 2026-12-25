@@ -12,6 +12,7 @@ import { callOnShard } from "../../lib/cross-shard";
 import { toolsLogger } from "../../lib/logger";
 import { sharedServerKeys } from "../../projects/tool-choice-rules";
 import { projectToolFilter } from "./project-tool-choice";
+import { threadOffFilter } from "./thread-server-off";
 import { checkRateLimit } from "../../lib/rate-limiter";
 import { threadShardFor } from "../../lib/thread-shard";
 import { renewBearer, retryOnUnauthorized } from "./mcp-auth-retry";
@@ -109,6 +110,8 @@ const descriptorFor = (config: Pick<MCPServerConfig, "connectorSlug" | "name">, 
  */
 interface ThreadAppAccess {
     connectorAccess: { connectorSlug: string; level: ConnectorAccessLevel }[];
+    /** The servers the owner turned off for the chat (`threads.disabledConnectors`), read on the thread's shard: an app's calls to them are refused. */
+    disabledServers: string[];
     mode: ThreadPermissionMode | undefined;
     organizationId: string | null;
     /** The project the chat belongs to, read on the thread's shard: the person's choice of servers for it narrows the app's calls. */
@@ -140,6 +143,7 @@ const threadModeFor = async (context: HttpActionCtx, userId: string, threadId: s
 
     return {
         connectorAccess: found.connectorAccess,
+        disabledServers: found.disabledServers,
         mode: found.mode === "full" ? undefined : (found.mode ?? undefined),
         organizationId: found.organizationId,
         projectId: found.projectId,
@@ -190,8 +194,8 @@ const botKeepsAppTool = async (
     }
 };
 
-/** What the caller's choice for the chat's project says of an app call, and which servers to set up when it narrows. */
-interface ProjectVerdict {
+/** What a narrowing of the servers (the caller's choice for the chat's project, the chat's own list) says of an app call, and which servers to set up when it narrows. */
+interface KeepVerdict {
     keep?: ServerKeep;
     verdict: "kept" | "refused" | "unavailable";
 }
@@ -203,12 +207,7 @@ interface ProjectVerdict {
  * can still read. Every read here THROWS when it fails (`getSavedServerList`, never `getMCPServersQuery`, which answers `[]`), and a
  * failed read refuses as `unavailable`. Never more servers than the person chose.
  */
-const projectKeepsAppServer = async (
-    context: HttpActionCtx,
-    userId: string,
-    thread: ThreadAppAccess | undefined,
-    serverName: string,
-): Promise<ProjectVerdict> => {
+const projectKeepsAppServer = async (context: HttpActionCtx, userId: string, thread: ThreadAppAccess | undefined, serverName: string): Promise<KeepVerdict> => {
     try {
         if (!thread) {
             return { verdict: (await context.runQuery(internal.projects.tool_choice.hasProjectToolChoice, { userId })) ? "refused" : "kept" };
@@ -247,6 +246,54 @@ const projectKeepsAppServer = async (
         return { verdict: "unavailable" };
     }
 };
+
+/**
+ * Whether the owner turned the server off for the chat the app is shown in (`threads.disabledConnectors`, `chat/lib/thread-server-off.ts`).
+ * Decided from the stored list alone, before the server's token is read or renewed, and handing back what to set up: a server turned off
+ * gets no token. A call that names no chat has no list to read and is left as it was. Reads that fail THROW (`getSavedServerList`, never
+ * `getMCPServersQuery`) and refuse as `unavailable`; a list the thread read could not get denies the chat altogether. Only narrows.
+ */
+const threadOffKeepsAppServer = async (
+    context: HttpActionCtx,
+    userId: string,
+    thread: ThreadAppAccess | undefined,
+    serverName: string,
+): Promise<KeepVerdict> => {
+    if (!thread || thread.disabledServers.length === 0) {
+        return { verdict: "kept" };
+    }
+
+    try {
+        const filter = threadOffFilter(thread.disabledServers);
+        const keep: ServerKeep = { connector: filter.keepsConnector, server: filter.keepsServer };
+        const saved = await context.runQuery(internal.projects.tool_choice.getSavedServerList, { userId });
+        // The user's own server wins a name clash, as it does where the server is resolved.
+        const own = saved.find((server) => server.name === serverName);
+
+        if (own) {
+            return { keep, verdict: filter.keepsServer({ name: own.name }) ? "kept" : "refused" };
+        }
+
+        const grants = (await context.runQuery(internal.connectors.store.listConnectorGrants, { userId })) as { name: string; slug: string }[];
+        const grant = grants.find((candidate) => candidate.name === serverName);
+
+        // A name that is none of theirs is left to the 404 the call answers next.
+        return { keep, verdict: grant === undefined || filter.keepsConnector(grant.slug) ? "kept" : "refused" };
+    } catch (error: unknown) {
+        toolsLogger.warn("[MCP] Servers turned off for the chat could not be read for an app call; denied:", error, { userId });
+
+        return { verdict: "unavailable" };
+    }
+};
+
+/** A server must pass both tests: what the project's choice keeps and what the chat leaves on. */
+const bothKeep = (first: ServerKeep | undefined, second: ServerKeep | undefined): ServerKeep | undefined =>
+    first === undefined || second === undefined
+        ? (first ?? second)
+        : {
+              connector: (slug) => (first.connector?.(slug) ?? true) && (second.connector?.(slug) ?? true),
+              server: (server, shared) => (first.server?.(server, shared) ?? true) && (second.server?.(server, shared) ?? true),
+          };
 
 /**
  * The level the call's connection has for its teammate: the thread's, or, for a call that names no thread, the strictest any of the
@@ -569,7 +616,18 @@ export const callMCPToolFromAppHttpAction = async (context: HttpActionCtx, reque
         );
     }
 
-    const serverConfig = await findServerConfig(context, user._id, serverName, keep);
+    // The owner's list of servers turned off for the chat, judged the same way and before the sign-in is read: a server turned off gets no token.
+    const { keep: offKeep, verdict: offVerdict } = await threadOffKeepsAppServer(context, user._id, thread, serverName);
+
+    if (offVerdict === "unavailable") {
+        return Response.json({ error: "This chat's servers could not be checked. Try again in a moment." }, { status: 503 });
+    }
+
+    if (offVerdict === "refused") {
+        return Response.json({ error: `${serverName} is turned off for this chat` }, { status: 403 });
+    }
+
+    const serverConfig = await findServerConfig(context, user._id, serverName, bothKeep(keep, offKeep));
 
     if (!serverConfig) {
         return Response.json({ error: `MCP server "${serverName}" not found` }, { status: 404 });
