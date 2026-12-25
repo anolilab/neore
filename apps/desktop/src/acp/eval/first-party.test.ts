@@ -721,7 +721,7 @@ describe("an arm is declared once, off by default, and carried to the agent as t
 
     it("is chosen by EVAL_ACP_ARM, for the first-party dry run only", async () => {
         await expect(evalCommand({ EVAL_ACP_ARM: "s4a" })).rejects.toThrow("goes with the first-party dry run");
-        await expect(evalCommand({ EVAL_ACP_AGENT_KIND: "first-party", EVAL_ACP_ARM: "nope" })).rejects.toThrow("EVAL_ACP_ARM is s2, s3a, s4a, s4b, s6, s7");
+        await expect(evalCommand({ EVAL_ACP_AGENT_KIND: "first-party", EVAL_ACP_ARM: "nope" })).rejects.toThrow("EVAL_ACP_ARM is s2, s3a, s4a, s4b, s6, s7, s10");
     });
 });
 
