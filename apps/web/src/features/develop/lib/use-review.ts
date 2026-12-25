@@ -58,7 +58,7 @@ export const useReviewThreads = (address: PullRequestAddress | undefined, enable
     });
 };
 
-/** Which files the user marked viewed on the host, read page by page until the host has no more. */
+/** Which files the user marked viewed, read page by page until there are no more. */
 export const useViewedFiles = (address: PullRequestAddress | undefined, enabled: boolean) => {
     const getViewed = useAction(api.source_control.review_functions.getViewedFiles);
     const userId = useDevelopUser();

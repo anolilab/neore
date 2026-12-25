@@ -184,11 +184,8 @@ export const createFileReads = (context: AzureContext) => {
         }
     };
 
-    /** What the pull request changes. Two commits never compare differently, so one requester asks once for a pair. */
-    const changesOf = async (request: HostRequest, repo: string, pull: PullAtHead): Promise<Changes> => {
-        const { head } = pull;
-        const base = pull.lastMergeTargetCommit?.commitId ?? "";
-
+    /** What changes between two commits. They never compare differently, so one requester asks once for a pair. */
+    const changesBetween = async (request: HostRequest, repo: string, base: string, head: string): Promise<Changes> => {
         // Until the host has tried the merge of a new pull request it names neither commit.
         if (base === "" || head === "") {
             throw new HostApiError("The host is still preparing this pull request", 409);
@@ -204,6 +201,10 @@ export const createFileReads = (context: AzureContext) => {
 
         return await reading;
     };
+
+    /** What the pull request changes. */
+    const changesOf = async (request: HostRequest, repo: string, pull: PullAtHead): Promise<Changes> =>
+        await changesBetween(request, repo, pull.lastMergeTargetCommit?.commitId ?? "", pull.head);
 
     /** One version of a file; `null` when it is binary, too large, or no file at all (a submodule). */
     const readBlob = async (request: HostRequest, repo: string, sha: string): Promise<Uint8Array | null> => {
@@ -325,5 +326,23 @@ export const createFileReads = (context: AzureContext) => {
             };
         },
         readBlob,
+        /** The host's own id of each file's content, from the same list of changes the files are read from. */
+        readFileVersions: async (
+            request: HostRequest,
+            ref: PullRequestRef,
+            at: { baseSha: string; headSha: string },
+            paths: ReadonlyArray<string>,
+        ): Promise<ReadonlyMap<string, string>> => {
+            const wanted = new Set(paths);
+            const { files } = await changesBetween(request, ref.repository, at.baseSha, at.headSha);
+
+            return new Map(
+                files.flatMap(({ after, before, path }): [string, string][] => {
+                    const version = after ?? (before === null ? null : `removed:${before}`);
+
+                    return version !== null && wanted.has(path) ? [[path, version]] : [];
+                }),
+            );
+        },
     };
 };

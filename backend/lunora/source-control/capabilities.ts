@@ -70,7 +70,7 @@ export type HostCapabilityGroups = {
         verdictApprove?: Capability;
         verdictComment?: Capability;
         verdictRequestChanges?: Capability;
-        /** Viewed marks the host keeps, so they follow the user to the host's own page. */
+        /** Marks for the files a reviewer has viewed. `synthetic`: Neore keeps them, so the host's own page does not show them. */
         viewedMarks?: Capability;
     };
     reviewers?: {
@@ -97,6 +97,13 @@ export interface HostCapabilityReportInput {
 }
 
 export const hostCapabilityOf = (report: HostCapabilityReportInput | null | undefined, key: HostCapabilityKey): Capability => capabilityIn(report?.groups, key);
+
+/** Whether viewed marks are kept in Neore and not on the host: the page says which, since the host's own page then shows none of them. */
+export const areViewedMarksKeptHere = (report: HostCapabilityReportInput | null | undefined): boolean => {
+    const marks = hostCapabilityOf(report, "review.viewedMarks");
+
+    return marks.supported && marks.degradation === "synthetic";
+};
 
 export const isHostCapabilityAvailable = (report: HostCapabilityReportInput | null | undefined, key: HostCapabilityKey): boolean =>
     isAvailable(hostCapabilityOf(report, key));

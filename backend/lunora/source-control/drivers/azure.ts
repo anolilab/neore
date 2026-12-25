@@ -98,7 +98,7 @@ const AZURE_CAPABILITIES: HostCapabilityReport = {
             verdictComment: NATIVE,
             verdictRequestChanges: divergent("Cast as the vote to wait for the author, not as a rejection."),
             // Its own page remembers what was viewed, through nothing the published API offers.
-            viewedMarks: NOT_OFFERED,
+            viewedMarks: synthetic("Kept in Neore: Azure DevOps has no viewed marks another app can set."),
         },
         reviewers: {
             request: divergent("Finds members of the project's teams by the email address they sign in with, up to 100 teams and 2000 members of each."),
@@ -279,9 +279,6 @@ export const createAzureDriver = (server: AzureServer): HostDriver => {
         listCommits,
         listFiles,
         listInbox,
-        listViewed: async () => {
-            return { endCursor: null, hasMore: false, items: [] };
-        },
         normalizeRepository: context.normalizeRepository,
         pollReviewRequests,
         pullRequestUrl: context.pullRequestUrl,
@@ -290,13 +287,11 @@ export const createAzureDriver = (server: AzureServer): HostDriver => {
 
             return { baseBranch: branchOf(pull.targetRefName), baseSha: pull.lastMergeTargetCommit?.commitId ?? "", headSha: pull.head };
         },
+        readFileVersions: files.readFileVersions,
         readLogin: async (request) => {
             const { login } = await context.readMe(request);
 
             return login;
-        },
-        setViewed: async () => {
-            throw new HostApiError("The host keeps no viewed marks", 422, false, { detail: "Azure DevOps keeps no viewed marks another app can set." });
         },
         submitReview: createSubmitCalls(context).submitReview,
         view: {

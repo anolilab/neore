@@ -11,7 +11,8 @@
  * and the repository webhook secret (encrypted) does not. Deletion wipes both; the webhook's shard route goes with
  * the owner's other routes (`deleteShardRoutesOf`), and its replay claims are tagged with the user.
  *
- * Connected Git servers travel with the export without their token (at most `MAX_HOST_CONNECTIONS` rows) and are erased.
+ * Connected Git servers travel with the export without their token (at most `MAX_HOST_CONNECTIONS` rows) and are erased. So are the
+ * files marked viewed (`viewedFileMarks`), paged by pull request.
  *
  * The pull-request/thread links (`collectPullRequestThreadsForExport`, `deleteUserPullRequestThreads`) are paged in the export and
  * erased in batches. The issue links (`storeIssueLinksExport`, `deleteUserIssueLinks`) are stored for the export as one object and
@@ -200,6 +201,47 @@ export const deleteUserHostConnections = internalMutation
             .take(BATCH);
 
         await Promise.all(rows.map((row) => ctx.db.delete("sourceControlConnections", row._id)));
+
+        return { hasMore: rows.length >= BATCH };
+    });
+
+/** Pull requests per export step: each may hold as many marks as it has files. */
+const VIEWED_MARKS_EXPORT_PAGE = 5;
+
+export const collectViewedMarksForExport = internalQuery
+    .input({ cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())), userId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.object({
+            cursor: v.union(v.string(), v.null()),
+            pullRequests: v.array(
+                v.object({ hostOrigin: v.string(), number: v.number(), repository: v.string(), updatedAt: v.number(), viewedFiles: v.array(v.string()) }),
+            ),
+        }),
+    )
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const page = await ctx.db
+            .query("viewedFileMarks")
+            .withIndex("by_user_and_pull", (q) => q.eq("userId", userId))
+            .paginate({ cursor: cursor ?? null, numItems: VIEWED_MARKS_EXPORT_PAGE });
+
+        return {
+            cursor: page.isDone ? null : page.continueCursor,
+            pullRequests: page.page.map(({ files, hostOrigin, number, repository, updatedAt }) => {
+                return { hostOrigin, number, repository, updatedAt, viewedFiles: files.map((file) => file.path) };
+            }),
+        };
+    });
+
+export const deleteUserViewedMarks = internalMutation
+    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ hasMore: v.boolean() }))
+    .mutation(async ({ args: { userId }, ctx }) => {
+        const rows = await ctx.db
+            .query("viewedFileMarks")
+            .withIndex("by_user_and_pull", (q) => q.eq("userId", userId))
+            .take(BATCH);
+
+        await Promise.all(rows.map((row) => ctx.db.delete("viewedFileMarks", row._id)));
 
         return { hasMore: rows.length >= BATCH };
     });

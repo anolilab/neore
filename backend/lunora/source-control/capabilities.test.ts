@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { HostCapabilityKey, HostCapabilityReportInput } from "./capabilities";
-import { hostCapabilityOf, isHostCapabilityAvailable } from "./capabilities";
+import { areViewedMarksKeptHere, hostCapabilityOf, isHostCapabilityAvailable } from "./capabilities";
 import { GITHUB_CAPABILITIES } from "./drivers/github";
 import { GITLAB_CAPABILITIES } from "./drivers/gitlab";
 
@@ -65,6 +65,12 @@ describe("host capability rules", () => {
         expect(isHostCapabilityAvailable(report, "inbox.drafts")).toBe(false);
     });
 
+    it("tells marks kept in Neore from marks the host keeps", () => {
+        expect(areViewedMarksKeptHere(GITLAB_CAPABILITIES)).toBe(true);
+        expect(areViewedMarksKeptHere(GITHUB_CAPABILITIES)).toBe(false);
+        expect(areViewedMarksKeptHere({ groups: {} })).toBe(false);
+    });
+
     it("words a reply as posted at once, not with the review", () => {
         expect(hostCapabilityOf(GITHUB_CAPABILITIES as never, "review.replies")).toMatchObject({ degradation: "divergent", supported: true });
     });
@@ -75,10 +81,10 @@ describe("host capability rules", () => {
         );
     });
 
-    it("says of every member whether the GitLab driver has it, and names the two it lacks", () => {
+    it("says of every member whether the GitLab driver has it, and names the one it lacks", () => {
         const absent = Object.keys(KEYS).filter((key) => !isHostCapabilityAvailable(GITLAB_CAPABILITIES, key as HostCapabilityKey));
 
-        expect(absent).toEqual(["merge.stack", "review.viewedMarks"]);
+        expect(absent).toEqual(["merge.stack"]);
 
         for (const key of absent) {
             expect(hostCapabilityOf(GITLAB_CAPABILITIES, key as HostCapabilityKey)).toEqual({ reason: "not_offered", supported: false });

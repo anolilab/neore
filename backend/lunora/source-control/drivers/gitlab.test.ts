@@ -1,7 +1,6 @@
 /** The answers are the examples of GitLab's API documentation, cut to the fields read. The cases named as seen come from public gitlab.com projects. */
 import { describe, expect, it } from "vitest";
 
-import { hostCapabilityOf } from "../capabilities";
 import { createBoundRequester, HostApiError } from "../origin-fetch";
 import type { HostRequest } from "../origin-fetch";
 import { createGitlabDriver } from "./gitlab";
@@ -559,13 +558,34 @@ describe("the lists of the signed-in user", () => {
     });
 });
 
-it("says that GitLab keeps no viewed marks, instead of pretending to keep one", async () => {
-    const { calls, request } = fakeHost({});
+it("names what a file holds at the head, a deleted file by what it held, and nothing for what is no file", async () => {
+    const { calls, request } = fakeHost({
+        "/api/graphql": {
+            data: {
+                project: {
+                    repository: {
+                        base: {
+                            nodes: [
+                                { oid: "old-a", path: "a.ts" },
+                                { oid: "old-gone", path: "gone.ts" },
+                            ],
+                        },
+                        head: { nodes: [{ oid: "new-a", path: "a.ts" }] },
+                    },
+                },
+            },
+        },
+        [MR]: mergeRequest(),
+    });
+    const versions = await driver.readFileVersions?.(request, REF, { baseSha: START, headSha: HEAD }, ["a.ts", "gone.ts", "submodule"]);
 
-    expect(hostCapabilityOf(driver.view.capabilities, "review.viewedMarks")).toEqual({ reason: "not_offered", supported: false });
-    await expect(driver.listViewed(request, REF, null)).resolves.toMatchObject({ hasMore: false, items: [] });
-    await expect(driver.setViewed(request, REF, "a.ts", true)).rejects.toMatchObject({ status: 422 });
-    expect(calls).toEqual([]);
+    expect(versions).toEqual(
+        new Map([
+            ["a.ts", "new-a"],
+            ["gone.ts", "removed:old-gone"],
+        ]),
+    );
+    expect(calls.at(-1)?.json).toMatchObject({ variables: { base: START, head: HEAD, project: "group/sub/project" } });
 });
 
 it("lists commits from the oldest on, though the host starts with the newest", async () => {

@@ -1,6 +1,6 @@
 /**
  * The column validators of Develop's tables, declared once: `schema.ts` builds the
- * `reviewDrafts`, `sourceControlConnections` and `watchedRepositories` tables from them and the procedures reuse them for outputs.
+ * `reviewDrafts`, `sourceControlConnections`, `viewedFileMarks` and `watchedRepositories` tables from them and the procedures reuse them for outputs.
  *
  * Inline `v.union(...)` / `v.object({...})` literals only: codegen resolves an
  * inline validator expression, not one built by a call or a spread const.
@@ -30,6 +30,9 @@ export const vCachedRequest = v.object({
     updatedAt: v.number(),
     url: v.string(),
 });
+
+/** A file marked viewed: the head it was marked at, and what names its content there. */
+export const vViewedMark = v.object({ headSha: v.string(), path: v.string(), version: v.string() });
 
 /** One comment as a driver reads it: every key it sends is declared, since `.output()` refuses any other. */
 export const vThreadComment = v.object({

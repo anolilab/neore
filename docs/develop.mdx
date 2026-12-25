@@ -60,11 +60,17 @@ A pull request adds its number, `owner/name#12` or
 | A review is posted | at once | at once, an approval right after | comment by comment, then your vote |
 | Request changes | yes | needs GitLab 19.2 | votes "wait for author" |
 | Merge a stack | yes | no | no |
+| Files you marked viewed | on GitHub | in Neore | in Neore |
 | Issues | issues | issues | the project's work items |
 
 If a review stops half way on Azure DevOps, the comments that arrived
 leave your draft and the rest stay in it, so sending it again repeats
 nothing.
+
+Where Neore keeps the viewed marks, the count says so, and the host's own
+page does not show them. A mark goes back to "changed since" when a push
+changes that file. Marks are deleted two weeks after Neore sees the pull
+request merged or closed, and at the latest 90 days after your last one.
 
 ## Keep an eye on a repository
 

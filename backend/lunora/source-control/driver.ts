@@ -148,8 +148,8 @@ export interface HostDriver {
     listRunsAwaitingApproval?: (request: HostRequest, ref: PullRequestRef, headSha: string) => Promise<RunAwaitingApproval[]>;
     /** The review conversation: threads of line comments, with their replies. */
     listThreads: (request: HostRequest, ref: PullRequestRef, after: string | null) => Promise<CursorPage<ReviewThread>>;
-    /** Which files the reviewer has marked viewed on the host. */
-    listViewed: (request: HostRequest, ref: PullRequestRef, after: string | null) => Promise<CursorPage<ViewedFile>>;
+    /** Which files the reviewer has marked viewed on the host. A host that keeps no marks has {@link HostDriver.readFileVersions} instead. */
+    listViewed?: (request: HostRequest, ref: PullRequestRef, after: string | null) => Promise<CursorPage<ViewedFile>>;
     /**
      * Merges now, in ONE host call that names the head the person saw; the host's rules may refuse it. The call checks only the head, so
      * `beforeWrite` runs immediately before it (after the head is validated): the caller's base check, which narrows the window to the write.
@@ -182,6 +182,16 @@ export interface HostDriver {
     readCheckLog: (request: HostRequest, ref: PullRequestRef, checkId: string, maxChars: number, timeoutMs?: number) => Promise<CheckLog>;
     /** The comparison the pull request is at right now (its head commit and its base branch and commit): what a files read is checked against. */
     readComparison: (request: HostRequest, ref: PullRequestRef) => Promise<PullComparison>;
+    /**
+     * What names the content each of `paths` has at the head: the same id is the same content, and a deleted file has one of its own.
+     * A path the host names nothing for is left out. For a host without viewed marks, which Neore then keeps itself (`viewed-marks.ts`).
+     */
+    readFileVersions?: (
+        request: HostRequest,
+        ref: PullRequestRef,
+        at: { baseSha: string; headSha: string },
+        paths: ReadonlyArray<string>,
+    ) => Promise<ReadonlyMap<string, string>>;
     /** The login the token belongs to; one host call at most for each `request`. */
     readLogin: (request: HostRequest) => Promise<string>;
     /**
@@ -231,8 +241,9 @@ export interface HostDriver {
     /**
      * Marks a file viewed or not. The host's mutation names no revision, so it cannot be held to one host-side: `beforeWrite` runs after
      * every lookup the mutation needs and immediately before it, so a check made there leaves one request's time for the pull request to move.
+     * Declared together with {@link HostDriver.listViewed}.
      */
-    setViewed: (request: HostRequest, ref: PullRequestRef, path: string, viewed: boolean, beforeWrite?: () => Promise<void>) => Promise<void>;
+    setViewed?: (request: HostRequest, ref: PullRequestRef, path: string, viewed: boolean, beforeWrite?: () => Promise<void>) => Promise<void>;
     /**
      * Posts the whole review in ONE host call, and returns it only when the host confirmed it. A host without a batched review
      * (`review.batchedSubmit` is `synthetic`) takes it in parts, the comments first: one that stops after some of them are posted

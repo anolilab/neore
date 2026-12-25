@@ -46107,6 +46107,11 @@ msgstr "Angesehen (seitdem geändert)"
 msgid "Viewed {viewedCount} of {0} files"
 msgstr "{viewedCount} von {0} Dateien angesehen"
 
+#. placeholder {0}: listed.length
+#: src/features/develop/components/files-tab.tsx
+msgid "Viewed {viewedCount} of {0} files, kept in Neore"
+msgstr "{viewedCount} von {0} Dateien angesehen, in Neore gespeichert"
+
 #: src/features/workflow/components/collab/collaborator-facepile.tsx
 msgid "Viewing: {selectedNodeId}"
 msgstr "Angezeigt: {selectedNodeId}"

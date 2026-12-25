@@ -46107,6 +46107,11 @@ msgstr "表示済み（その後変更あり）"
 msgid "Viewed {viewedCount} of {0} files"
 msgstr "{0} 個中 {viewedCount} 個のファイルを表示済み"
 
+#. placeholder {0}: listed.length
+#: src/features/develop/components/files-tab.tsx
+msgid "Viewed {viewedCount} of {0} files, kept in Neore"
+msgstr "{0} 個中 {viewedCount} 個のファイルを表示済み（Neore に保存）"
+
 #: src/features/workflow/components/collab/collaborator-facepile.tsx
 msgid "Viewing: {selectedNodeId}"
 msgstr "表示中: {selectedNodeId}"

@@ -82,6 +82,7 @@ import {
     vGuideStop,
     vPollStatus,
     vReviewVerdict,
+    vViewedMark,
 } from "./source-control/validators";
 import { vSkillConfig } from "./skills/validators";
 import {
@@ -6148,6 +6149,21 @@ export const schema = defineSchema({
         .index("expiresAt", ["expiresAt"])
         .index("identifier", ["identifier"])
         .triggers((t) => auditTriggersFor(t, "verification", AUDIT_TABLES["verification"]!)),
+
+    // Develop mode: the files a person marked viewed on a pull request whose host keeps no such marks (`source-control/viewed-marks.ts`).
+    // One row per user and pull request. `expiresAt` moves out with every mark and in once the pull request is seen merged or closed.
+    viewedFileMarks: defineTable({
+        expiresAt: v.number(),
+        files: v.array(vViewedMark),
+        hostOrigin: v.string(),
+        number: v.number(),
+        repository: v.string(),
+        updatedAt: v.number(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_expiresAt", ["expiresAt"])
+        .index("by_user_and_pull", ["userId", "hostOrigin", "repository", "number"]),
 
     // Develop mode: a repository the user chose to keep fresh (`source-control/freshness.ts`). One row per
     // user and repository holds the list cache (the open, non-draft pull requests that ask the user for a review),
