@@ -865,21 +865,29 @@ folder and set `GIT_CONFIG_GLOBAL` to it and `XDG_CONFIG_HOME` to a place under 
 (`shell::git_config_env`, built on `shell::empty_global_git_env`, which a local MCP server's environment uses too, with `/dev/null` as the global
 file: it only reads). **The machine's system file is kept** (no `GIT_CONFIG_NOSYSTEM`): the sandbox never hid it (Linux lists `/etc` as readable, the
 macOS profile denies reads only under `$HOME`), so its filters, `core.autocrlf`, `safe.directory` and credential helper still apply, and
-`GIT_CONFIG_GLOBAL` alone cures the refusal. This holds on every platform, Windows included: nothing in the code turns `own_git_config` off there,
-and `git` inside the Windows confinement has not been measured. The other way, answering "no such file" for that one path, would mean a hole in the sandbox profile (a rule that treats one
+`GIT_CONFIG_GLOBAL` alone cures the refusal. The code sets it on every platform, Windows included (nothing turns `own_git_config` off there), but
+**on Windows none of this matters today: `git` does not run in the confinement at all** (see the end of this section). The other way, answering "no such file" for that one path, would mean a hole in the sandbox profile (a rule that treats one
 path under the hidden home differently), a different mechanism per OS, and a pinned profile that the chat-side tools share; an environment is the
 same on all three and touches no profile. **What leaks: nothing.** The person's `~/.gitconfig` stays unreadable; the run sees an empty file it
 cannot use to learn anything about them (`git config --global --list` is empty even where their file holds a name, a signing key or a credential
 helper). **What changes:** a commit in the agent's shell has no global identity (it already could not read one), so the model must pass
 `-c user.name=… -c user.email=…`. Setting them in the repository's own config does not work where `.git/config` is protected (macOS, `protect.rs`: exit
-255), and `git config --global` writes the run's own file, which is lost with the temp folder though it exits 0. The tool's description says all
-of this (the person's global settings are not applied; pass the identity with `-c`). A person with a `~/.gitconfig` used to see `git` fail loudly
+255), and `git config --global` writes the run's own file, which is lost with the temp folder though it exits 0. The Unix tool's description says all
+of this (the person's global settings are not applied; pass the identity with `-c`); the PowerShell one makes no such promise (below). A person with a `~/.gitconfig` used to see `git` fail loudly
 and now sees it succeed without their global ignore file, hooks path or signing; the description is how the model learns it. `XDG_CONFIG_HOME` is also the empty place for any other tool the run
 starts (it could not read the person's `~/.config` either). A `git` older than 2.32 ignores `GIT_CONFIG_GLOBAL` and behaves as before. A file that
 cannot be made leaves the run as it was. The tests: the real sandbox runs `git status` in a repository and it works with nothing on its error
 stream, and, where the person's own `~/.gitconfig` exists, the same run with the variables removed fails with "unable to access" (the control);
 a `shell.rs` unit test (macOS) plants a home of its own with a `.gitconfig`, so the control does not depend on the host; the machine's system
 config is read in the confined run as it is outside it; the variables' construction is a unit test on every OS; the chat-side plans carry none of it.
+
+**On Windows `git` does not run in the confinement (measured, not caused by the variables above).** On Windows 11 Pro 26200 and Windows 10 Pro 19045
+(x64, a standard user, Tier B; Tier A is not available on either) every `git` call of the agent's `powershell` tool exits 128 with
+`fatal: could not open '/dev/null' for reading and writing: Permission denied`, with git for Windows 2.56.1 installed; the numbers, the variants
+and the unconfined control are in `windows-confinement-measurements.md`, "Git inside the confinement". It is not diagnosed why the `NUL` device cannot
+be opened there. The PowerShell tool's description therefore says that git does not run in the sandbox and promises nothing about an identity or a
+global configuration; a person who allows commands outside the sandbox gets git as usual. This predates the git variables and affects every Windows
+run of the agent's shell today.
 
 ## The closing check arm
 
