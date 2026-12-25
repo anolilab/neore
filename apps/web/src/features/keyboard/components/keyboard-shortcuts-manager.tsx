@@ -8,11 +8,14 @@ import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { useFocusAreaHotkeys } from "../hooks/use-focus-area-hotkeys";
 import { hasAsideFindTarget } from "../lib/aside-find-target";
 import { hasFindInThreadTarget } from "../lib/find-in-thread-target";
+import { replayAsListArrow } from "../lib/list-keys";
 import { convertRecordedShortcutToHotkeysHook, effortCommandsToRegister } from "../lib/recorded-shortcut-converter";
 import { activeSendAndNextChord } from "../lib/send-and-next-binding";
 import convertShortcutToHotkeysHook from "../lib/shortcut-converter";
+import { isTextEntryKeystroke, isUserTypingInInput } from "../lib/text-entry";
 import { hasThreadSearchTarget } from "../lib/thread-search-target";
 import KeyboardShortcutsSheet from "./keyboard-shortcuts-sheet";
+import RecordedShortcut from "./recorded-shortcut";
 
 // Context for keyboard shortcuts
 interface KeyboardShortcutsContextType {
@@ -21,29 +24,6 @@ interface KeyboardShortcutsContextType {
 }
 
 const KeyboardShortcutsContext = React.createContext<KeyboardShortcutsContextType | undefined>(undefined);
-
-// Helper to check if user is typing in an input - prevents interference with single-letter shortcuts
-const isUserTypingInInput = (event: KeyboardEvent): boolean => {
-    const target = event.target as HTMLElement | null;
-    const activeElement = document.activeElement as HTMLElement | null;
-
-    return (
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        target?.isContentEditable === true ||
-        activeElement instanceof HTMLInputElement ||
-        activeElement instanceof HTMLTextAreaElement ||
-        activeElement?.isContentEditable === true ||
-        !!target?.closest("input, textarea, [contenteditable], [data-composer-input]") ||
-        !!activeElement?.closest("input, textarea, [contenteditable], [data-composer-input]")
-    );
-};
-
-// A key with no ctrl/meta/alt (a bare letter, or shift alone) types a character into an
-// editable target, or picks an option by typeahead in a select. Such a keystroke belongs to
-// the control, so the shortcut must not take it.
-const isTextEntryKeystroke = (event: KeyboardEvent): boolean =>
-    (isUserTypingInInput(event) || event.target instanceof HTMLSelectElement) && !event.ctrlKey && !event.metaKey && !event.altKey;
 
 // The effort commands are bound with modifier chords that work from the composer; a bare key stays with the field.
 const createEffortHandler =
@@ -647,7 +627,31 @@ const KeyboardShortcutsHandler: React.FC<{
         [convertedShortcuts.sidebarRight, handleSidebarRight],
     );
 
-    return null;
+    // Ahead of every other listener: a chord bound here moves the list even where another command has it (Ctrl+N starts a new chat).
+    const { listNext, listPrevious } = shortcuts;
+
+    useEffect(() => {
+        const replay = (event: KeyboardEvent) => {
+            replayAsListArrow(event, { listNext, listPrevious });
+        };
+
+        globalThis.addEventListener("keydown", replay, { capture: true });
+
+        return () => globalThis.removeEventListener("keydown", replay, { capture: true });
+    }, [listNext, listPrevious]);
+
+    return (
+        <>
+            <RecordedShortcut command="nextTurn" description="Go to the next turn" onShortcut={onShortcut} shortcut={shortcuts.nextTurn} />
+            <RecordedShortcut command="previousTurn" description="Go to the previous turn" onShortcut={onShortcut} shortcut={shortcuts.previousTurn} />
+            <RecordedShortcut
+                command="toggleThreadRead"
+                description="Mark the open chat as unread or read"
+                onShortcut={onShortcut}
+                shortcut={shortcuts.toggleThreadRead}
+            />
+        </>
+    );
 };
 
 export const KeyboardShortcutsManager: React.FC<{

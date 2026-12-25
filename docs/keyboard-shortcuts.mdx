@@ -60,6 +60,8 @@ These fire anywhere in the app (except while you are typing in a text field), wi
 | `Ctrl+Shift+M` / `Cmd+Shift+M` | Open the model picker in the composer |
 | Not bound by default | Increase the composer's reasoning effort by one step (`composer.increaseEffort`) |
 | Not bound by default | Decrease the composer's reasoning effort by one step (`composer.decreaseEffort`) |
+| Not bound by default | Go to the previous or the next prompt of the open chat. From inside a long reply, the first press goes to the start of that turn |
+| Not bound by default | Mark the open chat as unread, or as read when it is unread |
 
 The effort commands move through the same five levels as the reasoning effort slider (Low, Medium-Low, Medium, Medium-High, High) and stop at the ends instead of wrapping around. The new level applies to your next message and shows as a short notice. They do nothing for a model without reasoning effort. Bind them at **Settings → App → Keyboard Shortcuts**.
 
@@ -68,6 +70,15 @@ These commands also fire while you type. Pick a chord with `Ctrl`, `Cmd` or `Alt
 :::
 
 **Recent chats** lists up to nine chats: the ones you opened in this window, newest first, then the others by last activity. A quick press and release goes back to the chat you were in before. `Escape` keeps you where you are. The key is the one left of `1` on your keyboard, whatever it types. Browsers keep `Ctrl+Tab` for their own tabs; in the desktop app `Ctrl+Tab` works as well.
+
+### Menus and lists
+
+| Shortcut | Action |
+|---|---|
+| `Arrow Up` / `Arrow Down` | Previous or next item |
+| `Ctrl+P` / `Ctrl+N` (Control on macOS too) | The same, in an open menu, a list of choices, the command palette or the composer's suggestions |
+
+You can record two more keys for this at **Settings → App → Keyboard Shortcuts**, such as `Ctrl+J` and `Ctrl+K`. Chrome and Edge on Windows and Linux keep `Ctrl+N` for a new window, so record another key there.
 
 ### Dialogs
 

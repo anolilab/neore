@@ -193,6 +193,7 @@ export const resolveStartFolder = async (request: WorktreeStartRequest, core: Wo
             id: worktree.id,
             live: siblings.length,
             ...(ownBranch !== undefined && { ownBranch }),
+            ...(worktree.startBranches !== undefined && { startBranches: worktree.startBranches }),
         });
     } catch (error) {
         throw new WorktreeStartFailed(phraseOf(error));

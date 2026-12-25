@@ -29,6 +29,8 @@ const WRITERS_WITHOUT_ORGANIZATION: ReadonlySet<string> = new Set([
     "consumeAsProviderKey",
     // The project's delete (an internal mutation) drops its owner's own choice of servers.
     "eraseProjectToolChoiceOf",
+    // Only takes an allow back, with the server it was for. No policy may hold that up.
+    "forgetCodingAgentServers",
     "pruneExpiredToolPermissionGrants",
     "rememberProjectRunner",
 ]);
@@ -102,6 +104,7 @@ const SIGNED_IN_WRITERS: ReadonlyArray<string> = [
     "deleteCustomProvider",
     "saveComposerSecret",
     "saveCustomProvider",
+    "setCodingAgentServer",
     "setLowRiskTrustedServer",
     "setProjectToolChoice",
     "setTaskEmailEnabled",

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import HostChanges from "./host-changes";
+import { turnDiffChannel } from "./turn-diff-request";
 
 vi.mock("@lingui/react/macro", () => {
     return {
@@ -56,6 +57,23 @@ describe("a host turn's changes", () => {
 
         expect(patch.textContent).toContain("+<img src=x onerror=alert(1)>");
         expect(screen.queryByRole("img")).toBeNull();
+    });
+
+    it("opens at the file a name in its own reply asks for", async () => {
+        const patch =
+            "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/b.md b/b.md\n--- a/b.md\n+++ b/b.md\n@@ -1 +1 @@\n-a\n+b\n";
+        const scrolled = vi.fn();
+
+        Element.prototype.scrollIntoView = scrolled;
+        render(<HostChanges changes={{ files, patch }} messageId="m1" replyId="m1" threadId="t1" />);
+
+        act(() => turnDiffChannel.request({ messageId: "another", path: "b.md" }));
+        expect(screen.queryByTestId("host-changes-patch")).toBeNull();
+
+        act(() => turnDiffChannel.request({ messageId: "m1", path: "b.md" }));
+        expect(screen.getByTestId("host-changes-patch")).toBeTruthy();
+        await waitFor(() => expect(scrolled).toHaveBeenCalled());
+        expect(document.activeElement?.getAttribute("aria-label")).toBe("Changes to b.md");
     });
 
     it("counts one file in the singular", () => {

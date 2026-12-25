@@ -13,7 +13,7 @@ import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { MessageSquarePlusIcon } from "lucide-react";
 import type { FC, KeyboardEvent, MouseEvent } from "react";
-import { memo, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 
 import DiffCommentForm from "@/features/chat/host/diff-comment-form";
 import type { DiffFile, DiffLine } from "@/features/chat/host/diff-comments";
@@ -41,6 +41,8 @@ interface Selection {
 interface HostDiffViewerProps {
     /** Where comments go; without it the patch is shown read-only. */
     comment?: { messageId: string; threadId: string };
+    /** The file to bring to the top first, when the diff was opened for one. */
+    focusPath?: string;
     patch: string;
 }
 
@@ -196,7 +198,12 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
     };
 
     return (
-        <section aria-label={t`Changes to ${file.path}`} className="surface-flat overflow-hidden rounded-xl">
+        <section
+            aria-label={t`Changes to ${file.path}`}
+            className="surface-flat focus-visible:ring-ring overflow-hidden rounded-xl outline-none focus-visible:ring-2"
+            data-diff-file={file.path}
+            tabIndex={-1}
+        >
             <div className="border-border/50 flex items-center justify-between gap-2 border-b px-3 py-1">
                 <h3 className="min-w-0 truncate font-mono text-xs font-medium">{file.path}</h3>
                 <Button
@@ -302,7 +309,12 @@ DiffFileView.displayName = "DiffFileView";
 const PlainPatch: FC<{ patch: string }> = ({ patch }) => (
     <pre className="overflow-x-auto font-mono text-xs leading-5" data-testid="host-changes-patch">
         {classifyPatch(patch).map((line) => (
-            <span className={LINE_CLASS[line.kind]} key={line.id}>
+            <span
+                className={LINE_CLASS[line.kind]}
+                data-diff-file={line.text.startsWith("diff --git ") ? line.text.split(" b/").at(-1) : undefined}
+                key={line.id}
+                tabIndex={line.text.startsWith("diff --git ") ? -1 : undefined}
+            >
                 {line.text}
                 {"\n"}
             </span>
@@ -353,7 +365,30 @@ const CommentableDiff: FC<{ messageId: string; patch: string; threadId: string }
     );
 };
 
-const HostDiffViewer: FC<HostDiffViewerProps> = ({ comment, patch }) =>
-    comment ? <CommentableDiff messageId={comment.messageId} patch={patch} threadId={comment.threadId} /> : <PlainPatch patch={patch} />;
+const HostDiffViewer: FC<HostDiffViewerProps> = ({ comment, focusPath, patch }) => {
+    const root = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (focusPath === undefined) {
+            return undefined;
+        }
+
+        // After the dialog has placed the focus, which scrolls to the first control.
+        const frame = requestAnimationFrame(() => {
+            const file = root.current?.querySelector<HTMLElement>(`[data-diff-file="${CSS.escape(focusPath)}"]`);
+
+            file?.scrollIntoView({ block: "start" });
+            file?.focus({ preventScroll: true });
+        });
+
+        return () => cancelAnimationFrame(frame);
+    }, [focusPath]);
+
+    return (
+        <div ref={root}>
+            {comment ? <CommentableDiff messageId={comment.messageId} patch={patch} threadId={comment.threadId} /> : <PlainPatch patch={patch} />}
+        </div>
+    );
+};
 
 export default HostDiffViewer;

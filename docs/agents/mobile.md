@@ -144,6 +144,7 @@ to `apps/mobile` unless they start with a top-level folder.
   shade, Face ID's own prompt) is no absence. With "Immediately" it locks as the app leaves, so nothing shows on the return.
 - **One prompt per launch and per return** (`isAskOwed`): closing Face ID makes the app active again, so asking on every "active" would loop. While the prompt
   is up, moves are ignored: Android's passcode screen is another activity, which reads as leaving the app.
+- **A prompt that is left** — leaving the app with the setting's prompt up is an absence, recorded once the prompt has failed (`set`).
 - **Hand-offs** — the camera, the pickers and permission prompts send an Android app to the background. `handOff` gives them two minutes (`HAND_OFF_MS`) whatever the
   delay is; wrap any new one.
 - **What can open it** — the owner; a sign-out (offered on the lock, it empties the phone first); and a phone whose screen lock was removed, since removing it took the

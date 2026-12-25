@@ -11,6 +11,7 @@ import type { ToolCtx as ToolContext } from "../../agent/client";
 import { createTool } from "../../agent/client";
 import { toolsLogger } from "../../lib/logger";
 import { checkRateLimit } from "../../lib/rate-limiter";
+import { toolLimitKey } from "./tool-limits";
 
 const videoGenerationTool = createTool<
     {
@@ -35,7 +36,7 @@ Modes:
 - Text-to-video: omit startFrameUrl. Default model: fal-ai/ltx-video. Frontier options: fal-ai/veo3, fal-ai/veo3/fast, fal-ai/veo2.
 - Image-to-video: pass a publicly reachable startFrameUrl and pick an I2V model (e.g. fal-ai/veo3/image-to-video, fal-ai/veo3/fast/image-to-video, fal-ai/veo2/image-to-video, fal-ai/kling-video/v1.5/pro/image-to-video, fal-ai/bytedance/seedance/v1.5/pro/image-to-video, fal-ai/luma-dream-machine/image-to-video, fal-ai/minimax/video-01-live/image-to-video).
 
-Note: Video generation takes 60-120 seconds to complete.`,
+Note: Video generation takes 60-120 seconds to complete. Before several, checkLimits says how many are left today, if you have it.`,
     execute: async (context, input) => {
         const { aspectRatio = "16:9", duration = 5, model = MEDIA_DEFAULT_MODELS.textToVideo, prompt, startFrameUrl } = input;
 
@@ -45,8 +46,7 @@ Note: Video generation takes 60-120 seconds to complete.`,
 
         // Charge the daily video bucket (same as the chat http path) so the
         // tool cannot be invoked in a loop to bypass the per-day cap.
-        const tier = context.userTier === "premium" || context.userTier === "ultra" ? "premium" : "free";
-        const limited = await checkRateLimit(context, `chat/dailyVideo:${tier}`, {
+        const limited = await checkRateLimit(context, toolLimitKey("chat/dailyVideo", context.userTier), {
             count: 1,
             key: context.userId,
             throws: false,

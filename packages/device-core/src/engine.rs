@@ -330,6 +330,15 @@ impl DeviceState {
             .map_err(|error| format!("{UNAVAILABLE}: {error}"))
     }
 
+    /// The program a coding agent starts to reach the app's own MCP server on this computer (`neore-host mcp-bridge`): the
+    /// shipped host binary, by the path that was hashed.
+    pub fn mcp_bridge_program(&self) -> Result<String, String> {
+        self.host_binary_for_computer()?
+            .into_os_string()
+            .into_string()
+            .map_err(|_| "the program's path is not valid text".to_owned())
+    }
+
     /// The folder `device.json` lives in: what else the device keeps on disk (agent installs) goes beside it.
     pub(crate) fn data_dir(&self) -> PathBuf {
         self.settings_path

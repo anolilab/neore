@@ -32,6 +32,8 @@ pub(super) struct Session {
     pub(super) instruction_note: String,
     pub(super) history: Vec<Message>,
     pub(super) models: Arc<Vec<ModelEntry>>,
+    /// The agent's own tools and those of the person's MCP servers this session was opened with (`connected.rs`).
+    pub(super) tools: Tools,
     pub(super) cost: f64,
     /// What the arm `s3a` folded and when it gave up (empty without the arm).
     pub(super) fold: FoldState,
@@ -51,6 +53,7 @@ impl Session {
         cwd: &str,
         context: String,
         models: Arc<Vec<ModelEntry>>,
+        tools: Tools,
         saving: Saving,
     ) -> Session {
         Session {
@@ -63,6 +66,7 @@ impl Session {
             instruction_note: String::new(),
             history: Vec::new(),
             models,
+            tools,
             cost: 0.0,
             fold: FoldState::default(),
             saving,
@@ -369,7 +373,13 @@ impl Agent {
         };
         // The stamp is taken before the files are read, so a file written in between counts as changed at the next turn.
         let stamp = self.instruction_stamp(cwd);
-        let mut session = Session::new(cwd, self.session_context(cwd), models, saving);
+        let mut session = Session::new(
+            cwd,
+            self.session_context(cwd),
+            models,
+            self.session_tools(params),
+            saving,
+        );
 
         session.instruction_stamp = stamp;
 
@@ -379,6 +389,15 @@ impl Agent {
 
         self.sessions.insert(session_id, session);
         self.out.send(json!({ "id": id, "result": result }));
+    }
+
+    /// The tools of a session: the agent's own first, then those of the servers `params` names.
+    pub(super) fn session_tools(&self, params: &Value) -> Tools {
+        let mut tools = self.cfg.tools.clone();
+
+        tools.extend(connected::tools_of(params, &self.cfg.tools));
+
+        tools
     }
 
     /// What a session is told besides the agent's own prompt, from the folder it opens in.

@@ -26,7 +26,7 @@ export interface AppLockState {
     status: "loading" | "locked" | "open";
 }
 
-/** What another app or a system screen opened from here (the camera, a picker, a share sheet) may take before the app asks again, whatever the delay is. */
+/** What another app or a system screen opened from here (the camera, a picker, a permission prompt) may take before the app asks again, whatever the delay is. */
 export const HAND_OFF_MS = 2 * 60_000;
 
 const MINUTE_MS = 60_000;
@@ -41,6 +41,7 @@ export const createAppLock = ({ ask, now = Date.now, store }: AppLockOptions) =>
     const listeners = new Set<() => void>();
     let state: AppLockState = { isAsking: false, isCovered: false, setting: undefined, status: "loading" };
     let isInFront = true;
+    let isInBackground = false;
     // When the app went out of sight, while it was open.
     let leftAt: number | undefined;
     // The app asks by itself once a launch and once a return. A prompt that was closed is opened again by the person.
@@ -68,6 +69,17 @@ export const createAppLock = ({ ask, now = Date.now, store }: AppLockOptions) =>
         if (away < 0 || away >= (wasHandedOff ? Math.max(delay, HAND_OFF_MS) : delay)) {
             leftAt = undefined;
             write({ status: "locked" });
+        }
+    };
+
+    const leave = (): void => {
+        leftAt ??= now();
+        isAskOwed = true;
+        wasHandedOff = handOffs > 0;
+
+        // At once when it asks every time, not on the return: the screen would show for a moment before the lock.
+        if (!wasHandedOff) {
+            settleAbsence();
         }
     };
 
@@ -144,6 +156,7 @@ export const createAppLock = ({ ask, now = Date.now, store }: AppLockOptions) =>
         /** The app's place on the phone, as React Native reports it. Resolves once a prompt it opened has been answered. */
         moved: async (next: string): Promise<void> => {
             isInFront = next === "active";
+            isInBackground = next === "background";
 
             // The passcode screen of an Android phone is another app's: neither a leaving nor a return.
             if (state.isAsking) {
@@ -153,14 +166,7 @@ export const createAppLock = ({ ask, now = Date.now, store }: AppLockOptions) =>
             const isOn = state.setting?.isOn === true;
 
             if (next === "background") {
-                leftAt ??= now();
-                isAskOwed = true;
-                wasHandedOff = handOffs > 0;
-
-                // At once when it asks every time, not on the return: the screen would show for a moment before the lock.
-                if (!wasHandedOff) {
-                    settleAbsence();
-                }
+                leave();
             }
 
             write({ isCovered: isOn && !isInFront });
@@ -190,6 +196,12 @@ export const createAppLock = ({ ask, now = Date.now, store }: AppLockOptions) =>
             }
 
             const outcome = await askOnce("change");
+
+            // The person left the app with the prompt up, which `moved` took for the prompt's own doing.
+            if (outcome === "failed" && isInBackground) {
+                leave();
+                write({ isCovered: state.setting?.isOn === true });
+            }
 
             // A lock nothing can open must not be turned on; turning one off that nothing guards any more is fine.
             if (outcome === "failed" || (outcome === "noScreenLock" && setting.isOn)) {

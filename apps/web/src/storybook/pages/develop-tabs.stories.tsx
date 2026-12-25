@@ -342,7 +342,7 @@ export const ReadinessBlocked: Story = {
         msw: {
             handlers: handlers({
                 merge: { ...MERGE_BLOCKED, autoMergeEnabled: false, state: "conflicting" },
-                standing: { approvals: 0, changesRequested: 1, complete: true, earlierApprovals: 1, status: "ok", undatedApprovals: 0 },
+                standing: { approvals: 0, changesRequested: 1, complete: true, earlierApprovals: 1, status: "ok", undatedApprovals: 0, viewer: null },
             }),
         },
     },

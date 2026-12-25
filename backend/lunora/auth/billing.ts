@@ -360,6 +360,23 @@ export const setMemberCreditOverride = adminMutation
         context.log.event("billing.set_member_credit_override", { cleared: creditOverride === null, organizationId: orgId, userId });
     });
 
+/** A member's credits in an organization as a charge sees them, or `null` when they have no record: no record is not charged. */
+export const readChargedCredits = async (
+    context: Parameters<typeof getUserEffectiveSettings>[0],
+    orgId: string,
+    userId: string,
+): Promise<{ limit: number; resetsAt?: number; used: number } | null> => {
+    const record = await context.db.memberCredits.findFirst({ where: { organizationId: orgId, userId } });
+
+    if (!record) {
+        return null;
+    }
+
+    const { credits } = await getUserEffectiveSettings(context, userId, orgId);
+
+    return { limit: credits, used: record.usedCredits ?? 0, ...(record.resetAt != null && { resetsAt: record.resetAt }) };
+};
+
 /**
  * The credits a member has left for an organization, or `null` when they have no record. No record is
  * not charged (`applyGatewayDeduction`), so there is no balance to refuse on. Read by the workflow's video
@@ -369,15 +386,9 @@ export const creditsLeftQuery = internalQuery
     .input({ orgId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
     .output(v.object({ creditsLeft: v.union(v.number(), v.null()) }))
     .query(async ({ args: { orgId, userId }, ctx: context }) => {
-        const record = await context.db.memberCredits.findFirst({ where: { organizationId: orgId, userId } });
+        const credits = await readChargedCredits(context, orgId, userId);
 
-        if (!record) {
-            return { creditsLeft: null };
-        }
-
-        const settings = await getUserEffectiveSettings(context, userId, orgId);
-
-        return { creditsLeft: settings.credits - (record.usedCredits ?? 0) };
+        return { creditsLeft: credits && credits.limit - credits.used };
     });
 
 /**

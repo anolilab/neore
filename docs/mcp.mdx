@@ -40,6 +40,12 @@ To add a server:
 > the browser. All requests to your MCP servers are proxied through Neore's
 > backend, so your credentials stay server-side at all times.
 
+### Using a server in coding agents
+
+Coding agents on your own computers can use a server once you switch on
+**Use in coding agents on my computers** for it. See
+[Devices](/docs/devices#use-your-connected-apps-and-mcp-servers).
+
 ### Editing and removing servers
 
 - Click any server row to open the edit form. Change any field and click
@@ -97,6 +103,9 @@ whole address. An app that tries to load another page in its place is closed. In
 inside the app — such as clicking a button that triggers another tool call —
 are proxied through Neore's backend using the same credential-protection model
 as regular tool calls.
+
+An app that has nothing to show takes no space: its card collapses to the tool call's row, and opens again if
+the app draws something later.
 
 No configuration is required. If an MCP server supports MCP Apps, the UI
 appears automatically when the AI calls a compatible tool.

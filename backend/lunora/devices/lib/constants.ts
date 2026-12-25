@@ -219,6 +219,13 @@ export const MIN_COMPUTER_SKILLS_PROTOCOL = 12;
  */
 export const MIN_HANDOFF_PROTOCOL = 13;
 
+/**
+ * The first protocol whose desktop takes a start's `worktree.startBranches`. An older build refuses a start with a key it does not know, so the
+ * branches are left out for one below this, or one that reports none, and its worktree starts from the folder's own commit as before.
+ * `constants.test.ts` pins it at or below the Rust constant.
+ */
+export const MIN_START_BRANCH_PROTOCOL = 14;
+
 /** A sign-in attempt's row is ended by the reaper this long after it started: the desktop's own deadline (10 minutes) and a margin for the last wait. */
 export const AGENT_SIGN_IN_DEADLINE_MS = 11 * 60_000;
 
