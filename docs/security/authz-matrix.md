@@ -405,7 +405,7 @@ for a schema table that is neither policed nor listed:
 | `chat_functions.getThreadTemporaryStatus` | query | liteAuthQuery | threads | row.userId == caller | ok |
 | `chat_functions.getThreadUIMessages` | query | liteAuthQuery | threads | thread access (owner/grant, or an organization share (read only)) | ok |
 | `chat_functions.getToolOutput` | query | liteAuthQuery | threads | full access only (owner/grant, or an organization share (read only), not redacted or locked); row must belong to the thread | ok |
-| `chat_functions.listMCPToolsMeta` | action | authAction + RL | — | caller-scoped (ctx.user) | **fixed** (medium) — SSRF guard on saved server URLs |
+| `chat_functions.listMCPToolsMeta` | action | authAction + RL | — | caller-scoped (ctx.user) | **fixed** (medium) — SSRF guard on saved server URLs; the caller's own project choice (read from the optional `threadId` server-side) leaves servers out before any is connected |
 | `chat_functions.makeThreadTemporary` | mutation | authMutation + RL | threads | row.userId == caller | ok |
 | `chat_functions.pinThread` | mutation | authMutation + RL | threads | row.userId == caller | ok |
 | `chat_functions.revokeExtension` | mutation | authMutation + RL | — | caller-scoped (ctx.user) | ok |

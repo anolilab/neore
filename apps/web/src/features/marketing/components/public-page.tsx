@@ -16,9 +16,12 @@ const INK_TEXT = "[--foreground:var(--brand-ink)]";
 
 /** One colour for each kind of page, so a visitor sees where they are. White stands only on blue. */
 export const GROUNDS = {
+    compare: "dark bg-background text-foreground",
     download: cn(ON_COLOUR, INK_TEXT, "[--background:var(--spectrum-green)]"),
     gateway: cn(ON_COLOUR, INK_TEXT, "[--background:var(--spectrum-cyan)]"),
     models: cn(ON_COLOUR, "[--background:var(--spectrum-blue)] [--foreground:var(--brand-white)]"),
+    pricing: "bg-background text-foreground",
+    switch: cn(ON_COLOUR, INK_TEXT, "[--background:var(--spectrum-red)]"),
     tutorials: cn(ON_COLOUR, INK_TEXT, "[--background:var(--spectrum-orange)]"),
     useCases: cn(ON_COLOUR, INK_TEXT, "[--background:var(--spectrum-yellow)]"),
 } as const;

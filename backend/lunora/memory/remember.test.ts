@@ -170,10 +170,10 @@ const setUp = async (setup: Setup = {}) =>
         return { botId, pendingId, promptMessageId: promptId as string, text, threadId };
     });
 
-const remember = async (ids: { promptMessageId: string; threadId: string }) =>
+const remember = async (ids: { promptMessageId: string; threadId: string }, extra: { organizationId?: string; sessionOrganizationUnknown?: boolean } = {}) =>
     await harness.action(
         async (ctx: any) =>
-            await rememberFactFor(ctx, { promptMessageId: ids.promptMessageId, replyKey: REPLY, threadId: ids.threadId as never, userId: USER }),
+            await rememberFactFor(ctx, { promptMessageId: ids.promptMessageId, replyKey: REPLY, threadId: ids.threadId as never, userId: USER, ...extra }),
     );
 
 const memories = async (): Promise<Record<string, any>[]> => await harness.run(async (ctx: any) => await ctx.db.query("memories").collect());
@@ -235,6 +235,39 @@ afterEach(() => {
     } else {
         process.env.STORAGE_SIGNING_SECRET = previousSecret;
     }
+});
+
+describe("remember in an organization", () => {
+    it("saves nothing, and takes no claim, when the run's organization is unknown and the chat is filed in none", async () => {
+        answer([{ memory: "User is vegan", quote: "I'm vegan" }]);
+
+        const ids = await setUp();
+
+        await expect(remember(ids, { sessionOrganizationUnknown: true })).resolves.toStrictEqual({ facts: [], status: "unavailable" });
+        expect(generateText).not.toHaveBeenCalled();
+        expect(await memories()).toEqual([]);
+        expect(await harness.run(async (ctx: any) => await rememberClaimOf(ctx, ids.promptMessageId))).toBeNull();
+    });
+
+    it("still saves when the chat names its own organization, whatever the run could confirm", async () => {
+        answer([{ memory: "User is vegan", quote: "I'm vegan" }]);
+
+        const ids = await setUp({ thread: { organizationId: "org-a" } });
+
+        await harness.run(async (ctx: any) => await ctx.db.insert("member", { createdAt: 0, organizationId: "org-a", role: "member", userId: USER }));
+        await expect(remember(ids, { sessionOrganizationUnknown: true })).resolves.toMatchObject({ status: "saved" });
+    });
+
+    it("saves nothing for a person who is no longer a member of the chat's organization, and takes no claim", async () => {
+        answer([{ memory: "User is vegan", quote: "I'm vegan" }]);
+
+        const ids = await setUp({ thread: { organizationId: "org-a" } });
+
+        await expect(remember(ids)).resolves.toStrictEqual({ facts: [], status: "unavailable" });
+        expect(generateText).not.toHaveBeenCalled();
+        expect(await memories()).toEqual([]);
+        expect(await harness.run(async (ctx: any) => await rememberClaimOf(ctx, ids.promptMessageId))).toBeNull();
+    });
 });
 
 describe(rememberFactFor, () => {
