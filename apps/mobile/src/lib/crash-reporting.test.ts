@@ -95,7 +95,7 @@ describe("changing the choice", () => {
         const events: string[] = [];
         const crash = await load();
 
-        crash.startCrashReporting(() => fakeClient(events), memoryFlag());
+        crash.startCrashReporting(() => fakeClient(events), memoryFlag(), memoryFlag(true));
 
         await crash.changeCrashReports(memoryStore(events, null), true, returningInstall);
 
@@ -107,7 +107,7 @@ describe("changing the choice", () => {
         const events: string[] = [];
         const crash = await load();
 
-        crash.startCrashReporting(() => fakeClient(events), memoryFlag());
+        crash.startCrashReporting(() => fakeClient(events), memoryFlag(), memoryFlag(true));
         await crash.applyStoredCrashReportChoice(memoryStore(events, "on"), returningInstall);
         events.length = 0;
 
@@ -125,7 +125,7 @@ describe("changing the choice", () => {
         client.optIn.mockImplementation(async () => {
             throw new Error("sdk refused");
         });
-        crash.startCrashReporting(() => client, memoryFlag());
+        crash.startCrashReporting(() => client, memoryFlag(), memoryFlag(true));
         const store = memoryStore(events, null);
 
         await expect(crash.changeCrashReports(store, true, returningInstall)).rejects.toThrow("sdk refused");
@@ -135,12 +135,64 @@ describe("changing the choice", () => {
     });
 });
 
+describe("an organization that turned telemetry off", () => {
+    it("holds reports back without changing the saved choice, and lets it apply again afterwards", async () => {
+        const events: string[] = [];
+        const crash = await load();
+        const clearance = memoryFlag(true);
+        const store = memoryStore(events, "on");
+
+        crash.startCrashReporting(() => fakeClient(events), memoryFlag(), clearance);
+        await crash.applyStoredCrashReportChoice(store, returningInstall);
+        await crash.holdCrashReports(store, true);
+
+        expect(await crash.crashReportsOn()).toBe(false);
+        expect(await crash.crashReportsBlocked()).toBe(true);
+        expect(clearance.exists()).toBe(false);
+        expect(store.value).toBe("on");
+
+        await crash.holdCrashReports(store, false);
+
+        expect(events).toEqual(["optIn", "optOut", "optIn"]);
+        expect(await crash.crashReportsOn()).toBe(true);
+        expect(clearance.exists()).toBe(true);
+    });
+
+    it("sends nothing at a launch without a clearance before the server has answered, a held crash included", async () => {
+        const events: string[] = [];
+        const crash = await load();
+        const client = fakeClient(events);
+
+        crash.installGlobalErrorReporting();
+        handlers.installed?.(new Error("before the choice"));
+        crash.startCrashReporting(() => client, memoryFlag(), memoryFlag());
+        await crash.applyStoredCrashReportChoice(memoryStore(events, "on"), returningInstall);
+        handlers.installed?.(new Error("after the choice"));
+
+        expect(events).toEqual([]);
+        expect(client.captureException).not.toHaveBeenCalled();
+    });
+
+    it("does not turn reports on for a person who never chose them", async () => {
+        const events: string[] = [];
+        const crash = await load();
+        const store = memoryStore(events, null);
+
+        crash.startCrashReporting(() => fakeClient(events), memoryFlag(), memoryFlag(true));
+        await crash.applyStoredCrashReportChoice(store, returningInstall);
+        await crash.holdCrashReports(store, false);
+
+        expect(events).toEqual([]);
+        expect(await crash.crashReportsOn()).toBe(false);
+    });
+});
+
 describe("applying the saved choice at startup", () => {
     it("opts the client in when the saved choice is on", async () => {
         const events: string[] = [];
         const crash = await load();
 
-        crash.startCrashReporting(() => fakeClient(events), memoryFlag());
+        crash.startCrashReporting(() => fakeClient(events), memoryFlag(), memoryFlag(true));
 
         await crash.applyStoredCrashReportChoice(memoryStore(events, "on"), returningInstall);
 
@@ -152,7 +204,7 @@ describe("applying the saved choice at startup", () => {
         const events: string[] = [];
         const crash = await load();
 
-        crash.startCrashReporting(() => fakeClient(events), memoryFlag());
+        crash.startCrashReporting(() => fakeClient(events), memoryFlag(), memoryFlag(true));
 
         await crash.applyStoredCrashReportChoice(memoryStore(events, null), returningInstall);
 
@@ -168,7 +220,7 @@ describe("applying the saved choice at startup", () => {
         client.optIn.mockImplementation(async () => {
             throw new Error("sdk refused");
         });
-        crash.startCrashReporting(() => client, memoryFlag());
+        crash.startCrashReporting(() => client, memoryFlag(), memoryFlag(true));
         const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
         await expect(crash.applyStoredCrashReportChoice(memoryStore(events, "on"), returningInstall)).resolves.toBeUndefined();
@@ -184,7 +236,7 @@ describe("a saved opt-out that did not persist", () => {
         const crash = await load();
         const flag = memoryFlag();
 
-        crash.startCrashReporting(() => fakeClient(events), flag);
+        crash.startCrashReporting(() => fakeClient(events), flag, memoryFlag(true));
         await crash.applyStoredCrashReportChoice(memoryStore(events, "on"), returningInstall);
         await expect(crash.changeCrashReports(memoryStore(events, "on", true), false, returningInstall)).rejects.toThrow("keychain is unavailable");
 
@@ -200,7 +252,7 @@ describe("a saved opt-out that did not persist", () => {
         const crash = await load();
         const flag = memoryFlag();
 
-        crash.startCrashReporting(() => fakeClient(events), flag);
+        crash.startCrashReporting(() => fakeClient(events), flag, memoryFlag(true));
         await crash.changeCrashReports(memoryStore(events, "on"), false, returningInstall);
 
         expect(flag.exists()).toBe(false);
@@ -211,7 +263,7 @@ describe("a saved opt-out that did not persist", () => {
         const crash = await load();
         const store = memoryStore(events, "on");
 
-        crash.startCrashReporting(() => fakeClient(events), memoryFlag(true));
+        crash.startCrashReporting(() => fakeClient(events), memoryFlag(true), memoryFlag(true));
         await crash.applyStoredCrashReportChoice(store, returningInstall);
 
         expect(await crash.crashReportsOn()).toBe(false);
@@ -227,7 +279,7 @@ describe("changing the choice when a step fails", () => {
         const store = memoryStore(events, "on");
 
         client.optOut.mockRejectedValue(new Error("sdk refused the opt-out"));
-        crash.startCrashReporting(() => client, memoryFlag());
+        crash.startCrashReporting(() => client, memoryFlag(), memoryFlag(true));
         await crash.applyStoredCrashReportChoice(memoryStore(events, "on"), returningInstall);
 
         await expect(crash.changeCrashReports(store, false, returningInstall)).rejects.toThrow("sdk refused the opt-out");
@@ -247,7 +299,7 @@ describe("changing the choice when a step fails", () => {
             }),
         };
 
-        crash.startCrashReporting(() => client, flag);
+        crash.startCrashReporting(() => client, flag, memoryFlag(true));
 
         await expect(crash.changeCrashReports(memoryStore(events, null), true, returningInstall)).rejects.toThrow("file is locked");
 
@@ -260,7 +312,7 @@ describe("changing the choice when a step fails", () => {
         const crash = await load();
         const client = fakeClient(events);
 
-        crash.startCrashReporting(() => client, memoryFlag());
+        crash.startCrashReporting(() => client, memoryFlag(), memoryFlag(true));
         await crash.applyStoredCrashReportChoice(memoryStore(events, "off"), returningInstall);
 
         await expect(crash.changeCrashReports(memoryStore(events, null, true), true, returningInstall)).rejects.toThrow("keychain is unavailable");
@@ -276,7 +328,7 @@ describe("changing the choice when a step fails", () => {
             throw new Error("disk full");
         }) };
 
-        crash.startCrashReporting(() => fakeClient(events), flag);
+        crash.startCrashReporting(() => fakeClient(events), flag, memoryFlag(true));
         await crash.applyStoredCrashReportChoice(memoryStore(events, "on"), returningInstall);
 
         await expect(crash.changeCrashReports(memoryStore(events, "on", true), false, returningInstall)).rejects.toBeInstanceOf(crash.UnsavedOptOutError);
@@ -289,7 +341,7 @@ describe("a new install", () => {
         const crash = await load();
         const create = vi.fn(() => fakeClient(events));
 
-        crash.startCrashReporting(create, memoryFlag());
+        crash.startCrashReporting(create, memoryFlag(), memoryFlag(true));
         const unreadable = {
             create: (): void => undefined,
             exists: (): boolean => {
@@ -307,7 +359,7 @@ describe("a new install", () => {
         const events: string[] = [];
         const crash = await load();
 
-        crash.startCrashReporting(() => fakeClient(events), memoryFlag());
+        crash.startCrashReporting(() => fakeClient(events), memoryFlag(), memoryFlag(true));
         const marker = newInstall();
 
         await crash.changeCrashReports(memoryStore(events, null), true, marker);
@@ -320,7 +372,7 @@ describe("a new install", () => {
         const crash = await load();
         const create = vi.fn(() => fakeClient(events));
 
-        crash.startCrashReporting(create, memoryFlag());
+        crash.startCrashReporting(create, memoryFlag(), memoryFlag(true));
         const store = memoryStore(events, "on");
         const marker = newInstall();
 
@@ -337,7 +389,7 @@ describe("a new install", () => {
         const crash = await load();
         const create = vi.fn(() => fakeClient(events));
 
-        crash.startCrashReporting(create, memoryFlag());
+        crash.startCrashReporting(create, memoryFlag(), memoryFlag(true));
         const marker = newInstall();
         const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
@@ -355,7 +407,7 @@ describe("making the client", () => {
         const crash = await load();
         const create = vi.fn(() => fakeClient(events));
 
-        crash.startCrashReporting(create, memoryFlag());
+        crash.startCrashReporting(create, memoryFlag(), memoryFlag(true));
 
         await crash.applyStoredCrashReportChoice(memoryStore(events, null), returningInstall);
 
@@ -367,7 +419,7 @@ describe("making the client", () => {
         const crash = await load();
         const create = vi.fn(() => fakeClient(events));
 
-        crash.startCrashReporting(create, memoryFlag());
+        crash.startCrashReporting(create, memoryFlag(), memoryFlag(true));
 
         await crash.applyStoredCrashReportChoice(memoryStore(events, "on"), returningInstall);
 
@@ -381,7 +433,7 @@ describe("the global error handler", () => {
         const crash = await load();
         const client = fakeClient(events);
 
-        crash.startCrashReporting(() => client, memoryFlag());
+        crash.startCrashReporting(() => client, memoryFlag(), memoryFlag(true));
         crash.installGlobalErrorReporting();
         // The saved choice is still being read when the error arrives.
         const startup = crash.applyStoredCrashReportChoice(memoryStore(events, "on"), returningInstall);
@@ -410,7 +462,7 @@ describe("the global error handler", () => {
                     setTimeout(resolve, 10);
                 }),
         );
-        crash.startCrashReporting(() => client, memoryFlag());
+        crash.startCrashReporting(() => client, memoryFlag(), memoryFlag(true));
         crash.installGlobalErrorReporting();
         await crash.applyStoredCrashReportChoice(memoryStore(events, "on"), returningInstall);
         const error = new Error("boom");
@@ -429,7 +481,7 @@ describe("the global error handler", () => {
         const crash = await load();
         const client = fakeClient(events);
 
-        crash.startCrashReporting(() => client, memoryFlag());
+        crash.startCrashReporting(() => client, memoryFlag(), memoryFlag(true));
         crash.installGlobalErrorReporting();
         const startup = crash.applyStoredCrashReportChoice(memoryStore(events, "on"), returningInstall);
 
@@ -467,7 +519,7 @@ describe("the global error handler", () => {
                         // A flush that never settles.
                     }),
             );
-            crash.startCrashReporting(() => client, memoryFlag());
+            crash.startCrashReporting(() => client, memoryFlag(), memoryFlag(true));
             crash.installGlobalErrorReporting();
             const startup = crash.applyStoredCrashReportChoice(slowStore, returningInstall);
             const error = new Error("boom");
@@ -500,7 +552,7 @@ describe("the global error handler", () => {
                         // A flush that never settles.
                     }),
             );
-            crash.startCrashReporting(() => client, memoryFlag());
+            crash.startCrashReporting(() => client, memoryFlag(), memoryFlag(true));
             crash.installGlobalErrorReporting();
             await crash.applyStoredCrashReportChoice(memoryStore(events, "on"), returningInstall);
             const error = new Error("boom");
@@ -519,7 +571,7 @@ describe("the global error handler", () => {
         const crash = await load();
         const client = fakeClient(events);
 
-        crash.startCrashReporting(() => client, memoryFlag());
+        crash.startCrashReporting(() => client, memoryFlag(), memoryFlag(true));
         crash.installGlobalErrorReporting();
 
         handlers.installed?.(new Error("during startup"), true);
@@ -537,7 +589,7 @@ describe("the global error handler", () => {
         const crash = await load();
         const client = fakeClient(events);
 
-        crash.startCrashReporting(() => client, memoryFlag());
+        crash.startCrashReporting(() => client, memoryFlag(), memoryFlag(true));
         crash.installGlobalErrorReporting();
 
         handlers.installed?.(new Error("during startup"), false);
@@ -551,7 +603,7 @@ describe("the global error handler", () => {
         const crash = await load();
         const client = fakeClient(events);
 
-        crash.startCrashReporting(() => client, memoryFlag());
+        crash.startCrashReporting(() => client, memoryFlag(), memoryFlag(true));
         crash.installGlobalErrorReporting();
         const error = new TypeError("the reply said: buy milk");
 
@@ -566,7 +618,7 @@ describe("the global error handler", () => {
         const crash = await load();
         const client = fakeClient(events);
 
-        crash.startCrashReporting(() => client, memoryFlag());
+        crash.startCrashReporting(() => client, memoryFlag(), memoryFlag(true));
         crash.installGlobalErrorReporting();
         await crash.changeCrashReports(memoryStore(events, null), true, returningInstall);
         const error = new TypeError("the reply said: buy milk");
@@ -590,7 +642,7 @@ describe("the global error handler", () => {
         const crash = await load();
         const client = fakeClient(events);
 
-        crash.startCrashReporting(() => client, memoryFlag());
+        crash.startCrashReporting(() => client, memoryFlag(), memoryFlag(true));
         crash.installGlobalErrorReporting();
         await crash.applyStoredCrashReportChoice(memoryStore(events, "on"), returningInstall);
         const release: { finish?: () => void } = {};
@@ -625,7 +677,7 @@ describe("the global error handler", () => {
         client.captureException.mockImplementation(() => {
             throw new Error("sdk failed");
         });
-        crash.startCrashReporting(() => client, memoryFlag());
+        crash.startCrashReporting(() => client, memoryFlag(), memoryFlag(true));
         crash.installGlobalErrorReporting();
         await crash.changeCrashReports(memoryStore(events, null), true, returningInstall);
         const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);

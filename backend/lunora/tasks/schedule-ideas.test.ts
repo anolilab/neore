@@ -211,6 +211,27 @@ describe("what the model is sent", () => {
         expect(JSON.stringify(generateText.mock.calls[0]![0].system)).not.toContain("ASSISTANT-REPLY-TEXT");
     });
 
+    it("names UTC for a person with no zone saved", async () => {
+        await settings();
+        await row(await thread(), "user", "every monday I need a summary of my notes");
+        await run();
+
+        expect(promptSent()).toContain("every cronExpression: UTC");
+
+        const [stored] = await suggestions();
+
+        expect(stored.timezone).toBeUndefined();
+    });
+
+    it("names the person's own zone, which the proposal then keeps", async () => {
+        await settings({ timezone: "Europe/Berlin" });
+        await row(await thread(), "user", "every monday I need a summary of my notes");
+        await run();
+
+        expect(promptSent()).toContain("every cronExpression: Europe/Berlin");
+        expect(await suggestions()).toMatchObject([{ cronExpression: "0 9 * * 1", timezone: "Europe/Berlin" }]);
+    });
+
     it("leaves out chats a job or another person wrote in: task, trigger, eval, sub-agent, messenger, host, bot and untagged threads", async () => {
         await settings();
 

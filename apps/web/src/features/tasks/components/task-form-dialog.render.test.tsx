@@ -4,7 +4,7 @@
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { INSTRUCTIONS_MAX } from "../lib/task-board";
 import TaskFormDialog from "./task-form-dialog";
@@ -14,7 +14,7 @@ vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
             return {
-                i18n: { _: (message: { id: string }) => message.id },
+                i18n: { _: (message: { id: string }) => message.id, locale: "en-US" },
                 t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values),
             };
         },
@@ -67,6 +67,13 @@ vi.mock("../hooks/use-task-projects", () => {
         },
     };
 });
+const person = vi.hoisted(() => {
+    return { ensureSaved: vi.fn(async () => {}), zone: "Europe/Berlin" };
+});
+
+vi.mock("@/features/time-zone/hooks/use-person-zone", () => {
+    return { usePersonZone: () => person };
+});
 const catalog = vi.hoisted(() => {
     return { models: [] as { filterCapabilities?: string[]; id: string; name: string }[] };
 });
@@ -105,6 +112,8 @@ vi.mock("@/features/settings/components/chat/deliver-to-select", () => {
     };
 });
 
+const FOLLOW_ZONE = /My time zone, wherever I am/u;
+const NEXT_RUN = /Next run/u;
 const LIMIT_NOTE = /These instructions are/u;
 const NOTICE = "That project could not be read, so the task opens without it.";
 
@@ -183,6 +192,65 @@ describe("task form from a draft", () => {
     });
 });
 
+describe("the time zone of a repeating task", () => {
+    beforeEach(() => {
+        // A Wednesday, 13:00 in Berlin.
+        vi.useFakeTimers({ now: Date.UTC(2026, 11, 2, 12, 0), toFake: ["Date"] });
+        person.ensureSaved.mockClear();
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    const mountRepeating = (onSubmit: (payload: Record<string, unknown>) => Promise<void> = async () => {}) =>
+        render(
+            <TaskFormDialog
+                goals={[]}
+                onClose={() => {}}
+                onSubmit={onSubmit}
+                open
+                prefill={{ cronExpression: "0 9 * * 1-5", instructions: "Read the news", title: "News" }}
+                tasks={[]}
+            />,
+        );
+
+    it("shows the next run in the zone the schedule is read in, and in another one once it is typed", async () => {
+        mountRepeating();
+
+        expect(await screen.findByText("Next run: Thursday, December 3, 2026 at 9:00:00 AM GMT+1")).toBeTruthy();
+
+        fireEvent.change(screen.getByLabelText("Name of the time zone"), { target: { value: "America/New_York" } });
+        expect(screen.getByText("Next run: Wednesday, December 2, 2026 at 9:00:00 AM EST")).toBeTruthy();
+
+        const zone = screen.getByLabelText("Name of the time zone");
+
+        fireEvent.change(zone, { target: { value: "Mars/Base" } });
+        expect(zone.getAttribute("aria-invalid")).toBe("true");
+        expect(screen.queryByText(NEXT_RUN)).toBeNull();
+    });
+
+    it("saves a schedule that follows the person's zone, once that zone is saved", async () => {
+        const user = userEvent.setup();
+        const onSubmit = vi.fn(async (_payload: Record<string, unknown>) => {
+            expect(person.ensureSaved).toHaveBeenCalledOnce();
+        });
+
+        mountRepeating(onSubmit);
+
+        await user.click(await screen.findByRole("combobox", { name: "Time zone" }));
+        await user.click(await screen.findByRole("option", { name: FOLLOW_ZONE }));
+
+        expect(screen.queryByLabelText("Name of the time zone")).toBeNull();
+
+        await user.click(screen.getByRole("button", { name: "Create task" }));
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+
+        expect(onSubmit.mock.lastCall?.[0]).toMatchObject({ cronExpression: "0 9 * * 1-5", timezoneMode: "follow" });
+        expect(onSubmit.mock.lastCall?.[0]).not.toHaveProperty("timezone");
+    });
+});
+
 describe("the messenger destination of a task", () => {
     const editing = (overrides: Record<string, unknown>) => {
         return {
@@ -212,6 +280,8 @@ describe("the messenger destination of a task", () => {
             skillId: null,
             status: "todo",
             successCriteria: null,
+            timezone: null,
+            timezoneMode: null,
             title: "Weekly report",
             updatedAt: 1,
             ...overrides,

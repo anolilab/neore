@@ -16,6 +16,7 @@ const TAB_BY_SETTINGS_PATH: Readonly<Record<string, SettingsTab>> = {
     "auth/security": "auth-security",
     "auth/teams": "auth-teams",
     "chat/agent": "chat-agent",
+    "chat/archived": "chat-archived",
     "chat/bots": "chat-bots",
     "chat/devices": "chat-devices",
     "chat/knowledge": "chat-knowledge",

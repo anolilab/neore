@@ -169,7 +169,7 @@ interface SelectorListProps {
 }
 
 /** One list of selectors: a field to add one (with the known names offered) and a remove button per entry. */
-const SelectorList: FC<SelectorListProps> = ({ catalog, description, disabled, label, onChange, onPendingChange, removedServerWarning, values }) => {
+export const SelectorList: FC<SelectorListProps> = ({ catalog, description, disabled, label, onChange, onPendingChange, removedServerWarning, values }) => {
     const { t } = useLingui();
     const inputId = useId();
     const descriptionId = useId();

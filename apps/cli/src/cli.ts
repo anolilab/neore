@@ -28,6 +28,7 @@ import {
     threadStart,
     whoami,
 } from "./commands";
+import usage from "./usage";
 
 export const VERSION = "0.1.0";
 
@@ -42,6 +43,10 @@ Account
   logout                              Forget the saved key
   whoami                              Show the key's user and scopes
   doctor                              Check config, connectivity and the key
+  usage [--days N] [--by day|model|project|skill]
+                                      Replies, tokens and cost of the last 30 days (or N: up
+                                      to 365, 90 by model), and what is left of today's
+                                      limits. The key needs usage:read
 
 Chat
   chat [prompt]                       Send a prompt and stream the reply;
@@ -81,7 +86,12 @@ Skills
 
 Tasks
   tasks ls
-  tasks create --title T --instructions I [--criteria C] [--cron EXPR] [--skill ID] [-m MODEL]
+  tasks create --title T --instructions I [--criteria C] [--cron EXPR [--timezone ZONE|follow]]
+               [--skill ID] [-m MODEL]
+               [--tools A,B] [--files ID,..] [--collections ID,..] [--rule-files ID,..]
+               [--skills ID,..]       Limit what its runs may use; "" allows none. --files,
+                                      --collections and --rule-files (the project's) are one
+                                      limit: naming one leaves out the rest, team notes too.
   tasks run <task-id>
   tasks status <task-id>
 
@@ -140,6 +150,7 @@ const HANDLERS: Record<string, Handler> = {
     "threads rm": threadsRm,
     "threads show": threadsShow,
     "thread start": threadStart,
+    usage,
     whoami,
 };
 
