@@ -7122,6 +7122,10 @@ msgstr "Kanada"
 msgid "Cancel"
 msgstr "Anuluj"
 
+#: src/features/chat/thread/composer-voice-input.tsx
+msgid "Cancel and remove what was heard"
+msgstr "Anuluj i usuń to, co usłyszano"
+
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 msgid "Cancel deep work"
 msgstr "Anuluj głęboką pracę"
@@ -7157,6 +7161,10 @@ msgstr "Anuluj zaznaczenie"
 #: src/features/chat/host/host-clone.tsx
 msgid "Cancel the clone"
 msgstr "Anuluj klonowanie"
+
+#: src/features/chat/thread/composer-voice-input.tsx
+msgid "Cancel voice input"
+msgstr "Anuluj wprowadzanie głosowe"
 
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/chat/thread/widgets/flight-widget.tsx
@@ -23717,6 +23725,10 @@ msgstr "Mikrofon {shortId}"
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
 msgid "Microphone access denied. Please allow microphone access in your browser settings."
 msgstr "Odmówiono dostępu do mikrofonu. Zezwól na dostęp do mikrofonu w ustawieniach przeglądarki."
+
+#: src/features/chat/thread/dictation/use-voice-input-block.ts
+msgid "Microphone access is blocked. Allow it in your browser settings to use voice input."
+msgstr "Dostęp do mikrofonu jest zablokowany. Zezwól na niego w ustawieniach przeglądarki, aby używać wprowadzania głosowego."
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Microsoft App ID of your Azure Bot"
@@ -40607,6 +40619,10 @@ msgstr "Ta gałąź została w międzyczasie zmieniona. Sprawdź ją i zapisz po
 msgid "This browser cannot receive push notifications here."
 msgstr "Ta przeglądarka nie może tu odbierać powiadomień push."
 
+#: src/features/chat/thread/dictation/use-voice-input-block.ts
+msgid "This browser does not support voice input."
+msgstr "Ta przeglądarka nie obsługuje wprowadzania głosowego."
+
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "This bundle came from someone else"
 msgstr "Ten pakiet pochodzi od kogoś innego"
@@ -44626,6 +44642,10 @@ msgstr "Przycisk głosowy"
 msgid "Voice input"
 msgstr "Wprowadzanie głosowe"
 
+#: src/features/chat/thread/composer-voice-input.tsx
+msgid "Voice input cancelled"
+msgstr "Anulowano wprowadzanie głosowe"
+
 #: ../../packages/ui/src/components/elevenlabs/voice-button.tsx
 msgid "Voice input complete"
 msgstr "Wejście głosowe zakończone"
@@ -44633,6 +44653,10 @@ msgstr "Wejście głosowe zakończone"
 #: ../../packages/ui/src/components/elevenlabs/voice-button.tsx
 msgid "Voice input failed"
 msgstr "Wejście głosowe nie powiodło się"
+
+#: src/features/chat/thread/dictation/use-voice-input-block.ts
+msgid "Voice input is off while the message box is locked."
+msgstr "Wprowadzanie głosowe jest wyłączone, gdy pole wiadomości jest zablokowane."
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Voice must be {SKILL_VOICE_MAX} characters or less"

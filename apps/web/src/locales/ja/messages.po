@@ -7122,6 +7122,10 @@ msgstr "カナダ"
 msgid "Cancel"
 msgstr "キャンセル"
 
+#: src/features/chat/thread/composer-voice-input.tsx
+msgid "Cancel and remove what was heard"
+msgstr "キャンセルして聞き取った内容を削除"
+
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 msgid "Cancel deep work"
 msgstr "ディープワークをキャンセル"
@@ -7157,6 +7161,10 @@ msgstr "選択をキャンセル"
 #: src/features/chat/host/host-clone.tsx
 msgid "Cancel the clone"
 msgstr "クローンをキャンセル"
+
+#: src/features/chat/thread/composer-voice-input.tsx
+msgid "Cancel voice input"
+msgstr "音声入力をキャンセル"
 
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/chat/thread/widgets/flight-widget.tsx
@@ -23717,6 +23725,10 @@ msgstr "マイク {shortId}"
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
 msgid "Microphone access denied. Please allow microphone access in your browser settings."
 msgstr "マイクへのアクセスが拒否されました。ブラウザーの設定でマイクへのアクセスを許可してください。"
+
+#: src/features/chat/thread/dictation/use-voice-input-block.ts
+msgid "Microphone access is blocked. Allow it in your browser settings to use voice input."
+msgstr "マイクへのアクセスがブロックされています。音声入力を使うには、ブラウザーの設定で許可してください。"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Microsoft App ID of your Azure Bot"
@@ -40607,6 +40619,10 @@ msgstr "このブランチはその間に変更されました。確認してか
 msgid "This browser cannot receive push notifications here."
 msgstr "このブラウザーではここでプッシュ通知を受信できません。"
 
+#: src/features/chat/thread/dictation/use-voice-input-block.ts
+msgid "This browser does not support voice input."
+msgstr "このブラウザーは音声入力に対応していません。"
+
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "This bundle came from someone else"
 msgstr "このバンドルは他の人から提供されたものです"
@@ -44626,6 +44642,10 @@ msgstr "音声ボタン"
 msgid "Voice input"
 msgstr "音声入力"
 
+#: src/features/chat/thread/composer-voice-input.tsx
+msgid "Voice input cancelled"
+msgstr "音声入力をキャンセルしました"
+
 #: ../../packages/ui/src/components/elevenlabs/voice-button.tsx
 msgid "Voice input complete"
 msgstr "音声入力が完了しました"
@@ -44633,6 +44653,10 @@ msgstr "音声入力が完了しました"
 #: ../../packages/ui/src/components/elevenlabs/voice-button.tsx
 msgid "Voice input failed"
 msgstr "音声入力に失敗しました"
+
+#: src/features/chat/thread/dictation/use-voice-input-block.ts
+msgid "Voice input is off while the message box is locked."
+msgstr "メッセージ入力欄がロックされている間、音声入力はオフです。"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Voice must be {SKILL_VOICE_MAX} characters or less"
