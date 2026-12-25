@@ -8,6 +8,7 @@ import { AccessibilityInfo, findNodeHandle, Pressable, Text, TextInput, useColor
 
 import { fill } from "../collections/text";
 import type { LiveHostQuestion } from "./api";
+import { HostQuestionCountdown } from "./host-question-countdown";
 import type { HostQuestionText } from "./text";
 import type { CardState } from "./use-host-questions";
 import { EMPTY_FIELD } from "./use-host-questions";
@@ -254,13 +255,15 @@ interface HostQuestionCardProps {
     onSubmit: () => void;
     question: LiveHostQuestion;
     text: HostQuestionText;
+    /** When the computer stops waiting, on this phone's clock. */
+    until: number;
 }
 
 /**
  * One waiting question: the agent's words as plain text (never Markdown or a link), a native control per field, "Send answer" and "Decline".
  * Its draft belongs to the list (`useHostQuestions`), so it outlives the live query running again and the app going to the background.
  */
-export const HostQuestionCard = ({ agent, canWrite, card, onChange, onDecline, onReveal, onSubmit, question, text }: HostQuestionCardProps) => {
+export const HostQuestionCard = ({ agent, canWrite, card, onChange, onDecline, onReveal, onSubmit, question, text, until }: HostQuestionCardProps) => {
     const colors = useColorScheme() === "dark" ? DARK : LIGHT;
     const nodes = useRef(new Map<string, unknown>());
     const { attempts, problems, send } = card;
@@ -326,6 +329,7 @@ export const HostQuestionCard = ({ agent, canWrite, card, onChange, onDecline, o
             <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, fontSize: 12 }}>
                 {status}
             </Text>
+            <HostQuestionCountdown colors={colors} text={text} until={until} />
             {question.fields.map((field) => {
                 const code = problems[field.id];
 

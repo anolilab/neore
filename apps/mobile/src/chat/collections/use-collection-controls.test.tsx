@@ -71,7 +71,7 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-const mount = (props: { canWrite?: boolean; selection?: string[] } = {}) => {
+const mount = (props: { canWrite?: boolean; selection?: string[]; threads?: ThreadRow[] } = {}) => {
     const onChange = vi.fn<(change: CollectionChange) => void>();
     const notify = vi.fn<(message: string) => void>();
     const latest: { controls?: Controls } = {};
@@ -82,7 +82,7 @@ const mount = (props: { canWrite?: boolean; selection?: string[] } = {}) => {
             notify,
             onChange,
             selection: new Set(props.selection),
-            threads: members,
+            threads: props.threads ?? members,
         });
 
         useEffect(() => {
@@ -113,6 +113,38 @@ const confirmAlert = async () => {
 };
 
 describe(useCollectionControls, () => {
+    it("wakes every snoozed chat of a collection with one online-only call, and offers it only while one is snoozed", async () => {
+        // A snooze that ended, and an archived chat's, leave nothing to wake.
+        const asleep = members.map((thread, index) => {
+            return { ...thread, snoozedUntil: index === 0 ? Date.now() - 1 : Date.now() + 1000, status: index === 0 ? "finish" : "archived" };
+        });
+        const plain = mount({ threads: asleep });
+
+        act(() => {
+            plain.latest.controls?.openMenu?.(release);
+        });
+
+        expect(plain.container.textContent).not.toContain("Wake all");
+
+        const snoozed = members.map((thread) => {
+            return { ...thread, snoozedUntil: Date.now() + 1000 };
+        });
+        const { container, latest, notify, onChange } = mount({ threads: snoozed });
+
+        mutation.mockResolvedValue({ unsnoozed: ["a"] });
+        act(() => {
+            latest.controls?.openMenu?.(release);
+        });
+        await act(async () => {
+            [...container.querySelectorAll("button")].find((button) => button.textContent === "Wake all")?.click();
+            await Promise.resolve();
+        });
+
+        expect(mutation).toHaveBeenCalledExactlyOnceWith(expect.anything(), { chosenAt: expect.any(Number) as number, collectionId: "c1" }, { onlineOnly: true });
+        expect(onChange).toHaveBeenCalledWith({ kind: "reread" });
+        expect(notify).toHaveBeenCalledWith("Snooze ended");
+    });
+
     it("asks before it archives, and sends nothing until the person confirms", () => {
         const { container, latest } = mount();
 

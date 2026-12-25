@@ -8,6 +8,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import schema from "../schema";
+import { asksForOtherModel } from "./delegation-model";
 import { admitSubAgentRun, resolveRunRole } from "./functions";
 import { getRoleCatalogForRun } from "./role-settings";
 import { isRoleModelAllowed } from "./roles";
@@ -330,5 +331,54 @@ describe("a role in an organization with a model list", () => {
 
         expect(catalog).toContain("- test (prefer):");
         expect(catalog).not.toContain("- review");
+    });
+});
+
+describe("asksForOtherModel", () => {
+    const OTHER = MODEL_REGISTRY.map((model) => model.id).find((id) => id !== DEFAULT_CHAT_MODEL && isRoleModelAllowed(id)) ?? "";
+    const asks = async (args: Record<string, unknown>) =>
+        (await harness.query(async (ctx: any) => await ctx.runQuery(asksForOtherModel, { userId, ...args }))) as boolean;
+    const insertSkill = async (preferredModel?: string) => {
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("skills", {
+                    config: { ...(preferredModel && { preferredModel }) },
+                    createdAt: 0,
+                    description: "d",
+                    instructions: "i",
+                    name: "S",
+                    slug: "helper",
+                    source: { type: "editor" },
+                    updatedAt: 0,
+                    userId,
+                }),
+        );
+    };
+
+    it("asks when the role's or the skill's model is not the reply's, and not when it is", async () => {
+        await setUserRoles({ review: { model: OTHER } });
+        await insertSkill(OTHER);
+
+        const threadId = await insertThread();
+
+        expect(await asks({ parentModel: DEFAULT_CHAT_MODEL, role: "review", threadId })).toBe(true);
+        expect(await asks({ parentModel: DEFAULT_CHAT_MODEL, skill: "helper", threadId })).toBe(true);
+        expect(await asks({ parentModel: OTHER, role: "review", threadId })).toBe(false);
+        expect(await asks({ parentModel: DEFAULT_CHAT_MODEL, threadId })).toBe(false);
+    });
+
+    it("asks when the reply's own model cannot run a sub-agent, so the default one would", async () => {
+        const threadId = await insertThread();
+
+        expect(await asks({ parentModel: "vendor/image-only", threadId })).toBe(true);
+        expect(await asks({ threadId })).toBe(true);
+    });
+
+    it("does not ask once the person switched the question off", async () => {
+        await harness.run(
+            async (ctx: any) => await ctx.db.insert("userSettings", { askBeforeOtherModel: false, subAgentRoles: { review: { model: OTHER } }, userId }),
+        );
+
+        expect(await asks({ parentModel: DEFAULT_CHAT_MODEL, role: "review", threadId: await insertThread() })).toBe(false);
     });
 });

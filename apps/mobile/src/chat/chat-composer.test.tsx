@@ -34,6 +34,9 @@ const keyboard = vi.hoisted(() => {
     return { props: undefined as KeyboardInputProps | undefined };
 });
 
+// eslint-disable-next-line no-restricted-syntax -- native module
+vi.mock(import("expo-crypto"), () => ({ getRandomValues: (values: Uint32Array) => values } as never));
+
 // eslint-disable-next-line no-restricted-syntax -- the keyboard wrapper is a native view; the box is a plain textarea here, and the wrapper's own events are called by the tests
 vi.mock(import("react-native-external-keyboard"), () => ({
     K: {
@@ -87,6 +90,10 @@ const keepStore = (store: DraftStore) => {
 /** Stands in for the message list. */
 const MessageList = () => <ul />;
 
+const noClient = () => {
+    throw new Error("No secret is saved in these tests.");
+};
+
 /** The chat screen's wiring: it owns the draft store, the composer subscribes to it. */
 const ChatScreen = ({ isSendBlocked = false, onSend, onStop, suggestion }: { isSendBlocked?: boolean; onSend: () => void; onStop?: () => void; suggestion?: Suggestion }) => {
     const [draft] = useState(createDraftStore);
@@ -100,7 +107,7 @@ const ChatScreen = ({ isSendBlocked = false, onSend, onStop, suggestion }: { isS
             <Profiler id="message-list" onRender={countListRender}>
                 <MessageList />
             </Profiler>
-            <ChatComposer control={{ disabled: false, reason: undefined }} draft={draft} isSendBlocked={isSendBlocked} onSend={onSend} safeBottom={0} sendReason={undefined} stop={onStop && { control: { disabled: false, reason: undefined }, isStopping: false, onStop }} suggestion={suggestion} />
+            <ChatComposer client={noClient} control={{ disabled: false, reason: undefined }} draft={draft} isSendBlocked={isSendBlocked} isShown onSend={onSend} safeBottom={0} sendReason={undefined} stop={onStop && { control: { disabled: false, reason: undefined }, isStopping: false, onStop }} suggestion={suggestion} />
         </>
     );
 };
@@ -186,7 +193,7 @@ describe(ChatComposer, () => {
         mount(onSend);
         typeInto(messageBox(), "Hi");
         act(() => {
-            mounted.container?.querySelector("button")?.click();
+            [...mounted.container?.querySelectorAll("button") ?? []].find((button) => button.textContent === "Send")?.click();
         });
 
         expect(onSend).toHaveBeenCalledOnce();
@@ -219,7 +226,7 @@ describe("while a reply runs", () => {
         });
     });
 
-    const buttons = (): string[] => [...mounted.container?.querySelectorAll("button") ?? []].map((button) => button.textContent ?? "");
+    const buttons = (): string[] => [...mounted.container?.querySelectorAll("button:not([aria-label='Add a secret'])") ?? []].map((button) => button.textContent ?? "");
 
     it("shows Stop where Send is, and Send beside it only while it could send the typed text", () => {
         const onStop = vi.fn();

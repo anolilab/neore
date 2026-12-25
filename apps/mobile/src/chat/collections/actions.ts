@@ -103,6 +103,17 @@ export const snoozeAll = async (client: CollectionClient, collectionId: string, 
     return answer.snoozed;
 };
 
+/** One call, one charge: ends the snooze of every member that has one. A newer choice made on a chat elsewhere wins. */
+export const wakeAll = async (client: CollectionClient, collectionId: string, chosenAt: number): Promise<string[]> => {
+    const answer = await client.mutation(
+        api.chat.collections.functions.unsnoozeCollectionThreads,
+        { chosenAt, collectionId: collection(collectionId) },
+        { onlineOnly: true },
+    );
+
+    return answer.unsnoozed;
+};
+
 /** The members the backend left as they were, by why. `already_archived` and `gone` are not ones the call left: nobody is told of them. */
 export type SkipCode = "gone" | "already_archived" | "guest_link" | "locked" | "running" | "waiting";
 

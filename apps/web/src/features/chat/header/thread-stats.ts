@@ -12,6 +12,8 @@
 /** The fields of a UI message the totals read. Structural, so tests need no full message. */
 export type StatsMessage = {
     cost?: { byok: boolean; microdollars: number; pricingAvailable: boolean };
+    /** The reply ran on the person's own computer: free, whatever it counted. */
+    localReply?: boolean;
     role: string;
     usage?: { completionTokens?: number; durationMs?: number; promptTokens?: number };
 };
@@ -98,7 +100,7 @@ export const summarizeThreadStats = (messages: ReadonlyArray<StatsMessage>): Thr
         inputTokens += usage?.promptTokens ?? 0;
         outputTokens += completionTokens;
 
-        if (!reply.cost && (completionTokens > 0 || (usage?.promptTokens ?? 0) > 0)) {
+        if (!reply.cost && !reply.localReply && (completionTokens > 0 || (usage?.promptTokens ?? 0) > 0)) {
             unpricedReplies += 1;
         }
 

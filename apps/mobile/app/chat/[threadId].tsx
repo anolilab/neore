@@ -69,6 +69,7 @@ import type { StreamDelta } from "@/chat/stream";
 import { relayReply } from "@/chat/stream";
 import { SubAgentQuestions } from "@/chat/sub-agent-questions/sub-agent-questions";
 import { suggestibleReplyId, useSuggestedPrompt } from "@/chat/suggested-prompt/use-suggested-prompt";
+import { ChatHeader } from "@/chat/thread-menu/chat-header";
 import type { SendStage } from "@/chat/unsent-send";
 import {
     failedSendAnnouncement,
@@ -234,6 +235,15 @@ const newestSyncedAt = (rows: Row[]): number | undefined => {
     return newest;
 };
 
+/** Back to where the chat was opened from; a chat opened by an alert or a link has the list to go to. */
+const backToList = (router: Pick<ReturnType<typeof useRouter>, "back" | "canGoBack" | "replace">): void => {
+    if (router.canGoBack()) {
+        router.back();
+    } else {
+        router.replace("/");
+    }
+};
+
 /** A steer starts a new row. The row before it stays unless it has no text yet: then it is not part of the reply. */
 const withSteeredRow = (rows: Row[], previousId: string, steered: Row): Row[] => [
     ...rows.filter((row) => row.id !== previousId || row.text !== ""),
@@ -308,6 +318,7 @@ const Chat = () => {
     const sendControl = useWriteControl("send");
     const cancelControl = useWriteControl("cancel");
     const answerControl = useWriteControl("approve");
+    const manageControl = useWriteControl("manage");
     // Once live rows are in, a late read of the cache must not touch the thread.
     const hasLiveRows = useRef(false);
     // Set when the server refused this chat (locked, gone): a late read of the cache must not paint it again.
@@ -1371,8 +1382,27 @@ const Chat = () => {
     // The composer's press passes an event, so it gets its own wrapper: only a returned prompt's Resend sends one.
     const sendComposed = () => sendWithAttachments({ announce: announceWhenShown, attachments, draft, isBlocked: isSendBlocked, send });
 
+    // A chat put away from its title is done with: back to the list, and the next launch does not reopen it.
+    const leavePutAway = () => {
+        settleQuietly(accountId && threadId ? forgetLastThread({ threadId, userId: accountId }) : undefined);
+
+        // The answer can come after the person left: then the screen in front is another one, and nothing closes it.
+        if (!isFocusedRef.current) {
+            return;
+        }
+
+        backToList(router);
+    };
+
     return (
         <View onLayout={measureTopOffset} ref={rootRef} style={{ flex: 1 }}>
+            <ChatHeader
+                accountId={accountId}
+                canWrite={!manageControl.disabled}
+                client={getClient}
+                onPutAway={leavePutAway}
+                threadId={readableThreadId}
+            />
             <OfflineBanner syncedAt={syncedAt} />
             {/* Keyed by the account too: another account's sign-in starts the link afresh, with none of the last one's answers. */}
             {threadId === undefined ? null : <BrowserLink key={`${accountId ?? "none"}:${threadId}`} threadId={threadId} />}
@@ -1482,9 +1512,11 @@ const Chat = () => {
                 />
                 <AttachmentChips attachments={attachments} />
                 <ChatComposer
+                    client={getClient}
                     control={composerControl}
                     draft={draft}
                     isSendBlocked={isSendBlocked}
+                    isShown={isFocused}
                     onSend={sendComposed}
                     safeBottom={safeBottom}
                     sendReason={sendReason}
