@@ -43901,6 +43901,10 @@ msgstr "A política inteira em um único documento, para guardar em um arquivo o
 msgid "The window goes past midnight into the next day."
 msgstr "O intervalo passa da meia-noite para o dia seguinte."
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "The window goes past midnight. \"Weekdays\" is about the day each run falls on: it runs on Monday from midnight, and stops on Friday at midnight."
+msgstr "O intervalo passa da meia-noite. «Dias úteis» refere-se ao dia de cada execução: à segunda-feira começa à meia-noite e à sexta-feira termina à meia-noite."
+
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is busy. Your message runs after the earlier ones."
 msgstr "O worker está ocupado. Sua mensagem é executada depois das anteriores."

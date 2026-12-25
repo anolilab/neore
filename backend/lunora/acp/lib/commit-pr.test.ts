@@ -27,6 +27,27 @@ describe(openPullRequestForCommit, () => {
         expect(createPullRequest).toHaveBeenCalledWith({ base: "trunk", body: "Why.", head: "feature", repository: "acme/app", title: "Fix a thing" });
     });
 
+    it("goes into the project's branch, and into the repository's default when the host does not take that one", async () => {
+        const { createPullRequest, deps: made } = dependencies();
+
+        await openPullRequestForCommit({ ...INPUT, baseBranch: "develop" }, made);
+        expect(createPullRequest).toHaveBeenLastCalledWith(expect.objectContaining({ base: "develop" }));
+        expect(made.defaultBranch).not.toHaveBeenCalled();
+
+        createPullRequest.mockRejectedValueOnce(new HostApiError("base is invalid", 422));
+        await expect(openPullRequestForCommit({ ...INPUT, baseBranch: "gone" }, made)).resolves.toHaveProperty("url");
+        expect(createPullRequest).toHaveBeenLastCalledWith(expect.objectContaining({ base: "main" }));
+    });
+
+    it("opens no second one after an answer that never came", async () => {
+        const { createPullRequest, deps: made } = dependencies();
+
+        createPullRequest.mockRejectedValueOnce(new HostApiError("bad gateway", 502));
+
+        await expect(openPullRequestForCommit({ ...INPUT, baseBranch: "develop" }, made)).resolves.toHaveProperty("error");
+        expect(createPullRequest).toHaveBeenCalledTimes(1);
+    });
+
     it("returns the pull request already open from that branch, and opens no second", async () => {
         const { createPullRequest, deps: made } = dependencies({ findOpenPullRequest: async () => await { url: "https://github.com/acme/app/pull/3" } });
 

@@ -43901,6 +43901,10 @@ msgstr "ポリシー全体を1つのドキュメントとして表示します�
 msgid "The window goes past midnight into the next day."
 msgstr "時間帯は深夜 0 時をまたいで翌日に続きます。"
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "The window goes past midnight. \"Weekdays\" is about the day each run falls on: it runs on Monday from midnight, and stops on Friday at midnight."
+msgstr "時間帯は深夜 0 時をまたぎます。「平日」は各実行の日付で判断します。月曜日は 0 時から実行され、金曜日は 24 時で終わります。"
+
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is busy. Your message runs after the earlier ones."
 msgstr "ワーカーはビジー状態です。メッセージは先のメッセージの後に実行されます。"

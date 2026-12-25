@@ -16,6 +16,8 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
+const WEEKDAYS_NOTE = /stops on Friday at midnight/u;
+
 const Form = ({ start }: { start: string }) => {
     const [cron, setCron] = useState(start);
 
@@ -65,6 +67,8 @@ describe("ScheduleFields", () => {
         expect(screen.getByText("The window goes past midnight into the next day.")).toBeTruthy();
         await userEvent.setup().click(screen.getByRole("switch", { name: "Weekdays only" }));
         expect(cron()).toBe("0 22-23,0-6 * * 1-5");
+        // One expression cannot shift the days with the window, so the form says what the days mean.
+        expect(screen.getByText(WEEKDAYS_NOTE)).toBeTruthy();
         unmount();
 
         render(<Form start="0 9 * * 1" />);

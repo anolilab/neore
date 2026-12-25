@@ -77,7 +77,7 @@ import { activeMove, moveHandoffOf, movingError } from "./lib/move-marker";
 import { openHostSession } from "./lib/start-session";
 import type { WorktreeAsk } from "./lib/worktree";
 import { worktreeOptionFor } from "./lib/worktree-option";
-import { projectStartBranches, readableProject } from "../projects/functions";
+import { readableProject } from "../projects/functions";
 import { liveHostStream } from "./lib/waiting-requests";
 import { moveWorkCheckpoint, workStateOfSession } from "./lib/work-checkpoint";
 import { isWorkerThread } from "../sub-agents/worker-thread";
@@ -839,8 +839,7 @@ export const writeSwitch = async (ctx: MutationCtx, args: WriteArgs): Promise<Sw
             taintedBy,
             threadId: forkId,
             userId,
-            ...(project !== null &&
-                (await worktreeOptionFor(ctx, project, userId)) && { worktree: { startBranches: await projectStartBranches(ctx, project._id) } }),
+            ...(project !== null && (await worktreeOptionFor(ctx, project, userId)) && { worktree: {} }),
         });
     }
 
