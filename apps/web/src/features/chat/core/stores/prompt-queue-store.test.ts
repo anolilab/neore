@@ -20,6 +20,30 @@ const reload = async ({ confirmed = true }: { confirmed?: boolean } = {}) => {
 };
 
 describe("prompt queue across a reload", () => {
+    it("keeps a voice note's words with it, and reads back nothing that is no transcript", async () => {
+        const before = await reload();
+        const note: PendingAttachment = { ...uploaded("file-note", "voice-note.wav"), type: "file", voiceNote: { isCut: true, transcript: "Move the review" } };
+
+        before.getState().enqueue("thread-note", { attachments: [note], id: "q1", text: "" });
+
+        const after = await reload();
+
+        after.getState().hydrate("thread-note");
+
+        expect(after.getState().queues["thread-note"]?.items[0]?.attachments[0]?.voiceNote).toStrictEqual({ isCut: true, transcript: "Move the review" });
+
+        const stored = sessionStorage.getItem("neore:prompt-queue:thread-note") ?? "";
+
+        sessionStorage.setItem("neore:prompt-queue:thread-note", stored.replace('"transcript":"Move the review"', '"transcript":7'));
+
+        const tampered = await reload();
+
+        tampered.getState().hydrate("thread-note");
+
+        expect(tampered.getState().queues["thread-note"]?.items[0]?.attachments[0]).toMatchObject({ fileId: "file-note" });
+        expect(tampered.getState().queues["thread-note"]?.items[0]?.attachments[0]).not.toHaveProperty("voiceNote");
+    });
+
     it("keeps a queued prompt that quotes lines of a file in memory only: its text never reaches sessionStorage", async () => {
         const before = await reload();
         const quote = "> `src/lib/a.ts`, lines 12-13, as viewed at 14:32:\n> const hidden = 1;\n> const rows = 2;\n\nwhy two rows?";
