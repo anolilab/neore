@@ -152,3 +152,9 @@ describe("the public share page of a shared thread", () => {
         expect(seen).toContain(LABEL);
     });
 });
+
+it("shows nothing on the public page of a chat that is being deleted for good, whose pages go one by one", async () => {
+    await expect(publicPage()).resolves.toContain("m");
+    await harness.run((async (ctx: any) => await ctx.db.patch("threads", threadId, { deletingAt: Date.now() })) as never);
+    await expect(publicPage()).resolves.toBe("null");
+});

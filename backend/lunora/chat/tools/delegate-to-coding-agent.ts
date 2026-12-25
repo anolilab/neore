@@ -28,7 +28,7 @@ Use it when the user asks to have code in a repository changed, fixed, refactore
 - repository: an https:// git URL or GitHub "owner/repo". A private repository works when the user connected its host: GitHub, a GitLab server or an Azure DevOps organization.
 - agent: "claude_code" (uses the user's Anthropic key) or "codex" (uses the user's OpenAI key). Pick the one the user asked for; default to claude_code.
 - openPullRequest: true ONLY if the user explicitly asked for a pull request.
-The run happens in the background (up to 20 minutes): this tool returns as soon as it has started, the user follows the live log, and the result is posted to the conversation when it finishes. Only one run per user at a time.`,
+The run happens in the background (up to 20 minutes): this tool returns as soon as it has started, the user follows the live log, and the result is posted to the conversation when it finishes. Only one run per user at a time; checkLimits, if you have it, says whether one may start now.`,
     execute: async (context, input, options) =>
         await delegateToCodingAgent(
             input,

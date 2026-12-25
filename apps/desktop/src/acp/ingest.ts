@@ -25,9 +25,10 @@
  * with the reason `interrupted`, at the `seq` the backend says is next.
  */
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { writeFileAtomic } from "../atomic-file";
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
 import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, QuestionRefusedEvent, QuestionRequestEvent, QuestionResolvedEvent, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
@@ -240,6 +241,9 @@ export class HostPoster implements SessionObserver {
     /** What each running turn's calls last posted as their output (`tool_output`), by turn and call id. */
     private readonly postedOutput = new Map<string, string>();
 
+    /** The state of each call (`<turn>\0<call id>`) as last queued, so a report that changes nothing is not posted. */
+    private readonly postedTool = new Map<string, string>();
+
     /** The change-only fields (options, legacy states, command list) of a report that was dropped: the next report carries them. */
     private readonly heldOptions = new Map<string, SessionStatePatch>();
 
@@ -267,9 +271,11 @@ export class HostPoster implements SessionObserver {
                 this.channels.delete(channel.turnId);
                 this.texts.delete(channel.turnId);
 
-                for (const key of this.postedOutput.keys()) {
-                    if (key.startsWith(`${channel.turnId}\u{0}`)) {
-                        this.postedOutput.delete(key);
+                for (const posted of [this.postedOutput, this.postedTool]) {
+                    for (const key of posted.keys()) {
+                        if (key.startsWith(`${channel.turnId}\u{0}`)) {
+                            posted.delete(key);
+                        }
                     }
                 }
 
@@ -578,7 +584,15 @@ export class HostPoster implements SessionObserver {
 
         const id = boundedCallId(tool.id);
 
-        channel.enqueue({ id, kind: "tool", status: tool.status, title: tool.title.slice(0, 500), toolKind: tool.kind.slice(0, 64) });
+        const key = `${turnId}\u{0}${id}`;
+        const state = { id, kind: "tool" as const, status: tool.status, title: tool.title.slice(0, 500), toolKind: tool.kind.slice(0, 64) };
+        const stateSignature = JSON.stringify(state);
+
+        // Every report of a call (each chunk of its output moves it) comes here, and a row is written per event. The state the backend has is not
+        // posted again; one that moved away and back is, since it is compared to the last one queued. Only a refused (not queued) event is retried.
+        if (this.postedTool.get(key) !== stateSignature && channel.enqueue(state)) {
+            this.postedTool.set(key, stateSignature);
+        }
 
         if (tool.output === undefined && tool.exit === undefined) {
             return;
@@ -590,7 +604,6 @@ export class HostPoster implements SessionObserver {
             output: (tool.output ?? "").slice(-MAX_TOOL_OUTPUT_CHARS),
             ...tool.exit !== undefined && { exit: capExit(tool.exit) },
         };
-        const key = `${turnId}\u{0}${id}`;
         const signature = JSON.stringify(printed);
 
         // An empty output with nothing posted before it and no exit has nothing to clear.
@@ -722,6 +735,13 @@ export class HostPoster implements SessionObserver {
 
         for (const link of this.sessions.values()) {
             link.stop();
+        }
+    }
+
+    /** The computer woke from sleep: every turn still posting speaks to the backend now (`TurnChannel.wake`). */
+    public wake(): void {
+        for (const channel of this.channels.values()) {
+            channel.wake();
         }
     }
 
@@ -1366,8 +1386,7 @@ export class HostPoster implements SessionObserver {
 
         try {
             await mkdir(path.dirname(this.options.stateFile), { recursive: true });
-            await writeFile(`${this.options.stateFile}.tmp`, JSON.stringify({ turns }), { mode: 0o600 });
-            await rename(`${this.options.stateFile}.tmp`, this.options.stateFile);
+            await writeFileAtomic(this.options.stateFile, JSON.stringify({ turns }), { mode: 0o600 });
         } catch (error) {
             this.options.log?.(`[acp-host] could not record the running turns: ${(error as Error).message}`);
         }

@@ -639,7 +639,8 @@ export const getThreadInvite = internalQuery
             v.null(),
         ),
     )
-    .query(async ({ args, ctx }) => storedRow(await ctx.db.threadInvites.findFirst({ where: { inviteToken: args.inviteToken } })));
+    // Primary: an invite its owner has revoked must not be redeemed from a replica that still shows it pending.
+    .query(async ({ args, ctx }) => storedRow(await ctx.db.threadInvites.findFirst({ consistency: "primary", where: { inviteToken: args.inviteToken } })));
 
 export const getThreadInviteById = internalQuery
     .input({

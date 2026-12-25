@@ -88,10 +88,11 @@ describe(originalImageRefusal, () => {
         await expect(originalImageRefusal(opaquePngOf(9000, 9000, heavy))).resolves.toMatchObject({ resizable: false });
     });
 
-    it("says resizing cannot fix a wide image that is under the weight it re-encodes from", async () => {
+    it("says resizing fixes a wide image however little it weighs, and cannot fix a GIF", async () => {
         vi.stubGlobal("createImageBitmap", vi.fn());
 
-        await expect(originalImageRefusal(opaquePngOf(ORIGINAL_IMAGE_MAX_EDGE + 1, 200, 1024))).resolves.toMatchObject({ limit: "edge", resizable: false });
+        await expect(originalImageRefusal(opaquePngOf(ORIGINAL_IMAGE_MAX_EDGE + 1, 200, 1024))).resolves.toMatchObject({ limit: "edge", resizable: true });
+        await expect(originalImageRefusal(gifOf(ORIGINAL_IMAGE_MAX_EDGE + 1, 10))).resolves.toMatchObject({ limit: "edge", resizable: false });
         await expect(originalImageRefusal(opaquePngOf(ORIGINAL_IMAGE_MAX_EDGE + 1, 2000, ORIGINAL_IMAGE_MAX_BYTES))).resolves.toMatchObject({
             limit: "edge",
             resizable: true,

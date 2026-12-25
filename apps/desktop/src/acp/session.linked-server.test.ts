@@ -134,14 +134,15 @@ describe("a turn on a linked server", () => {
         await expect.poll(() => prompts().length).toBe(2);
     });
 
-    it("still ends the session for an error that is the agent's own", async () => {
-        const { answer, prompts, readiness, session } = await setup();
+    it("ends the turn alone for an error that is the agent's own, with its words", async () => {
+        const { answer, prompts, readiness, session, turnEnded } = await setup();
 
         readiness.resolve(undefined);
         session.send("say hi", "turn-1");
         await expect.poll(() => prompts().length).toBe(1);
         answer({ error: { code: -32_603, message: "crashed" } });
 
-        await expect.poll(() => session.snapshot().status).toBe("ended");
+        await expect.poll(() => session.snapshot().status).toBe("idle");
+        expect(turnEnded.mock.calls[0]?.slice(1, 4)).toStrictEqual(["turn-1", "failed", "crashed"]);
     });
 });

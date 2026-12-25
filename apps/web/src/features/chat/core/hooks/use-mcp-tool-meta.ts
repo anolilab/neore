@@ -15,6 +15,7 @@
  */
 
 import { api } from "@neore/backend/api";
+import { mcpBaseToolName } from "@neore/backend/chat/mcp-tool-name";
 import { mcpToolMetaKey } from "@neore/chat-ui/utils/mcp-tool-name";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -52,8 +53,6 @@ const useMCPToolMeta = (enabled: boolean): Map<string, MCPToolMeta> => {
         const servers = data?.servers ?? [];
 
         for (const server of servers) {
-            const prefix = `mcp_${server.name.replaceAll(/[^a-z0-9]/gi, "_")}`;
-
             for (const tool of server.tools) {
                 if (!tool.resourceUri) {
                     continue;
@@ -62,7 +61,7 @@ const useMCPToolMeta = (enabled: boolean): Map<string, MCPToolMeta> => {
                 const meta = { resourceUri: tool.resourceUri, serverName: server.name };
 
                 map.set(mcpToolMetaKey(server.name, tool.name), meta);
-                map.set(`${prefix}__${tool.name}`, meta);
+                map.set(mcpBaseToolName(server.name, tool.name), meta);
             }
         }
 
