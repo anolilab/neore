@@ -540,6 +540,18 @@ export const compressContextMessages = (messages: ModelMessage[], contextLimit: 
     return elideToolOutputs(compressed, threshold);
 };
 
+/** Whether a model prompt went out with parts left out by {@link compressContextMessages}: the notes it puts in their place are found in it. */
+export const wasCompressed = (messages: ReadonlyArray<{ content: unknown; role: string }>): boolean =>
+    messages.some(({ content, role }) => {
+        const parts = Array.isArray(content) ? (content as { output?: { value?: unknown }; text?: unknown }[]) : [{ text: content }];
+
+        return parts.some(({ output, text }) =>
+            role === "tool"
+                ? output?.value === ELIDED_TOOL_OUTPUT
+                : typeof text === "string" && (text.startsWith(SUMMARY_HEADER) || text.startsWith(DROPPED_SUMMARY_NOTE)),
+        );
+    });
+
 // ─── Auto-Continue Configuration ────────────────────────────────────────────
 
 export interface AutoContinueConfig {

@@ -75,6 +75,8 @@ beforeAll(async () => {
     registerModule(registry, "sub_agents_functions", await import("./functions"));
     registerModule(registry, "tasks_internal", await import("../tasks/internal"));
     registerModule(registry, "agent_messages", await import("../agent/messages"));
+    registerModule(registry, "skills_executor", await import("../skills/executor"));
+    registerModule(registry, "tasks_scope", await import("../tasks/scope"));
 });
 
 beforeEach(async () => {
@@ -216,6 +218,52 @@ describe("whether a child may pause for its owner", () => {
             origin: "trigger",
             pauseForApproval: { subAgentRunId: expect.any(String) },
         });
+    });
+
+    it("runs as a skill only when its task allows it, as the task says now, and carries the task's round", async () => {
+        const skillId = (await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("skills", {
+                    createdAt: 1,
+                    description: "d",
+                    instructions: "Research well",
+                    isPublic: false,
+                    name: "Research",
+                    slug: "research",
+                    source: { type: "editor" },
+                    updatedAt: 1,
+                    userId,
+                }),
+        )) as string;
+        const taskId = (await harness.run(async (ctx: any) => {
+            await ctx.db.insert("userSkills", { addedAt: 1, enabled: true, skillId, userId });
+
+            return await ctx.db.insert("tasks", {
+                attemptCount: 0,
+                createdAt: 1,
+                dependsOn: [],
+                instructions: "x",
+                maxRepairRounds: 0,
+                recurring: false,
+                scope: { skillIds: [skillId] },
+                status: "running",
+                title: "t",
+                updatedAt: 1,
+                userId,
+            });
+        })) as string;
+        const child = { chainSource: `task:${taskId}`, chainTaskRunId: "round-1", dispatchedBy: "trigger", skillSlug: "research" };
+
+        expect(await oneShot(child)).toMatchObject({ chainTaskRunId: "round-1", skill: { instructions: expect.stringContaining("Research well") } });
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("tasks", taskId, { scope: { skillIds: [] } }));
+        runs.length = 0;
+        await oneShot(child);
+
+        const rows = (await harness.run(async (ctx: any) => await ctx.db.query("subAgentRuns").collect())) as { error?: string; status: string }[];
+
+        expect(runs).toHaveLength(0);
+        expect(rows.at(-1)).toMatchObject({ error: 'This task does not allow the skill "research".', status: "failed" });
     });
 
     it("never pauses a child of an eval's chain: its `ask` tools are refused as in any headless run", async () => {

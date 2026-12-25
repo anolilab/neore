@@ -18,7 +18,7 @@ import {
 } from "@neore/ai/organization-policy";
 
 import type { Flags, ParsedCommand } from "./args";
-import { effortFlag, limitFlag, requireArgument, UsageError } from "./args";
+import { effortFlag, limitFlag, requireArgument, scopeFlags, UsageError } from "./args";
 import { ApiError, hintFor, NeoreClient, stripTrailingSlashes } from "./client";
 import type { CodeHost } from "./code/process";
 import { deleteConfig, insecurePermissions, readConfig, resolveCredentials, writeConfig } from "./config";
@@ -80,7 +80,7 @@ interface ChatCompleted {
     threadId: string;
 }
 
-const clientFor = async (context: Context, flags: Flags): Promise<NeoreClient> => {
+export const clientFor = async (context: Context, flags: Flags): Promise<NeoreClient> => {
     const file = await readConfig(context.configFile);
     const credentials = resolveCredentials(file, context.io.env);
     const apiKey = flags["api-key"] ?? credentials.apiKey;
@@ -743,8 +743,19 @@ interface Task {
     resultSummary: string | null;
     runs?: { finalAnswer: string | null; round: number; startedAt: number; status: string }[];
     status: string;
+    timezone: string | null;
+    timezoneMode: "fixed" | "follow" | null;
     title: string;
 }
+
+/** A task's cron with the zone it is read in. */
+const scheduleOf = ({ cronExpression, timezone, timezoneMode }: Task): string => {
+    if (!cronExpression) {
+        return "-";
+    }
+
+    return `${cronExpression} (${timezone ?? "UTC"}${timezoneMode === "follow" ? ", follows you" : ""})`;
+};
 
 export const tasksList = async (context: Context, { flags }: ParsedCommand): Promise<void> => {
     const page = await list<Task>(await clientFor(context, flags), "/tasks", flags);
@@ -756,7 +767,7 @@ export const tasksList = async (context: Context, { flags }: ParsedCommand): Pro
     }
 
     context.io.stdout.write(
-        formatTable([["ID", "STATUS", "SCHEDULE", "TITLE"], ...page.data.map((task) => [task.id, task.status, task.cronExpression ?? "-", task.title])]),
+        formatTable([["ID", "STATUS", "SCHEDULE", "TITLE"], ...page.data.map((task) => [task.id, task.status, scheduleOf(task), task.title])]),
     );
     printNextCursor(context, page);
 };
@@ -779,8 +790,10 @@ export const tasksCreate = async (context: Context, { args, flags }: ParsedComma
             cronExpression: flags.cron,
             instructions: instructions.trim(),
             model: flags.model,
+            scope: scopeFlags(flags),
             skillId: flags.skill,
             successCriteria: flags.criteria,
+            ...(flags.timezone === "follow" ? { timezoneMode: "follow" } : { timezone: flags.timezone }),
             title: title.trim(),
         },
     });
@@ -817,7 +830,7 @@ export const tasksStatus = async (context: Context, { args, flags }: ParsedComma
 
     const lines = [
         `${task.title}  (${task.status})`,
-        task.cronExpression ? `schedule  ${task.cronExpression}, next ${formatDate(task.nextRunAt)}` : undefined,
+        task.cronExpression ? `schedule  ${scheduleOf(task)}, next ${formatDate(task.nextRunAt)}` : undefined,
         task.lastRunThreadId ? `thread    ${task.lastRunThreadId}` : undefined,
         task.lastError ? `error     ${task.lastError}` : undefined,
         task.resultSummary ? `\n${task.resultSummary}` : undefined,
@@ -946,6 +959,8 @@ const policyLines = (entry: PolicyEntry): string[] => {
         `providers:     ${policy.providers ? policy.providers.allowed.join(", ") : "any"}`,
         `permissionCap: ${policy.permissionCap ?? "none"}`,
         `maxThreadMode: ${policy.maxThreadMode ?? "none"}`,
+        `retention:     ${policy.retention ? `archived chats are deleted after ${String(policy.retention.archivedDays)} days` : "none"}`,
+        `telemetry:     ${policy.telemetry === "off" ? "off for every member" : "each member's own choice"}`,
     ];
 
     const settings = Object.entries(policy.settings ?? {});
