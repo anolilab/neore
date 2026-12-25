@@ -9,13 +9,13 @@ import type { FC } from "react";
 import { useMemo } from "react";
 
 import { toUIMessages } from "@/lib/agent";
-import { useCRPC } from "@/lib/lunora/crpc";
+import { useCRPC, useLunora } from "@/lib/lunora/crpc";
 
+import { loadThreadExport } from "../core/utils/thread-export";
 import { formatCostUsd } from "../thread/format-cost";
 import { countReplies, distinctModels, summarizeThreadStats } from "./thread-stats";
 
 interface ThreadStatsDialogProps {
-    model: string;
     onOpenChange: (open: boolean) => void;
     open: boolean;
     /** Where focus goes when it closes: opened from a menu item, the item is gone by then. */
@@ -28,25 +28,26 @@ interface ThreadStatsDialogProps {
  * export query the download menu uses, so it covers every reply on every branch
  * rather than the messages currently paged in. Loads only while open.
  */
-const ThreadStatsDialog: FC<ThreadStatsDialogProps> = ({ model, onOpenChange, open, returnFocus, threadId }) => {
+const ThreadStatsDialog: FC<ThreadStatsDialogProps> = ({ onOpenChange, open, returnFocus, threadId }) => {
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
+    const client = useLunora();
 
-    const { data, isError, isPending } = useQuery(
-        crpc.chat.functions.getFullThreadForExport.queryOptions(open ? { model, threadId: threadId as Id<"threads"> } : skipToken, { live: false }),
-    );
+    const { data, isError, isPending } = useQuery({
+        // The key is the read's own, so a relock drops the rows with the chat's other reads.
+        ...crpc.chat.functions.getThreadExportPage.queryOptions(open ? { threadId: threadId as Id<"threads"> } : skipToken, { live: false }),
+        queryFn: open ? async () => await loadThreadExport(client, threadId) : skipToken,
+    });
 
     const stats = useMemo(() => {
         if (!data) {
             return undefined;
         }
 
-        // A child thread's rows include its parent's prefix; those belong to the parent.
         const rows = data.messages as unknown as Parameters<typeof toUIMessages>[0];
-        const own = rows.filter((row) => String(row.threadId) === threadId);
 
-        return { ...summarizeThreadStats(toUIMessages(own)), models: distinctModels(own), replies: countReplies(own) };
-    }, [data, threadId]);
+        return { ...summarizeThreadStats(toUIMessages(rows)), models: distinctModels(rows), replies: countReplies(rows) };
+    }, [data]);
 
     const { locale } = i18n;
     const none = "—";

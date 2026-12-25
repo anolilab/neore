@@ -182,7 +182,8 @@ impl NonceSet {
 /// The backend<->desktop protocol this build reports in its signed manifest. It moves when the backend must treat an
 /// older app as outdated; it is NOT the desktop<->SSH-host wire version (`host::PROTOCOL_VERSION`).
 /// 10: `acp_move` (a plan and an apply) ships in this protocol, the backend's `MIN_MOVE_PROTOCOL`; nothing more is claimed for it here.
-pub const BACKEND_PROTOCOL_VERSION: u32 = 10;
+/// 11: the sign-in calls (`acp_auth_status`, `acp_auth_start`, `acp_auth_step`), the backend's `MIN_AUTH_PROTOCOL`.
+pub const BACKEND_PROTOCOL_VERSION: u32 = 11;
 
 /// How far ahead of this computer's clock the backend's signing time must be before the clock is blamed.
 const CLOCK_SKEW_NOTICE_MS: u64 = 2 * 60 * 1000;

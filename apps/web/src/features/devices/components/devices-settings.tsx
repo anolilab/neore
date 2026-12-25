@@ -35,6 +35,7 @@ import { buildDeviceDiagnostics, routeOf } from "../lib/device-diagnostics";
 import { DEVICE_PAIRED_EVENT } from "../lib/device-events";
 import { isDeviceOnline } from "../lib/device-relay";
 import type { DeviceLoad } from "../lib/load-warnings";
+import AgentSignIn from "./agent-sign-in";
 import DeviceLoadWarnings from "./device-load-warnings";
 import DeviceScope from "./device-scope";
 
@@ -412,6 +413,7 @@ export const DeviceRow: FC<{
             </div>
             <DeviceLoadWarnings device={device} restorable />
             <StartAgents device={device} online={online} />
+            {device.viaDeviceId === undefined && device.transport === undefined && <AgentSignIn device={device} online={online} />}
             <DeviceScope deviceId={device._id} projectIds={device.projectIds} />
             <ConfirmDialog
                 confirmLabel={t`Remove`}

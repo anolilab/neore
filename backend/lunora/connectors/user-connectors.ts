@@ -13,7 +13,7 @@ import { authAction, authQuery, rateLimit } from "../lib/crpc";
 import { MAX_CONNECTORS } from "../lib/read-limits";
 import { backsDevelop } from "./lib/backs-develop";
 import { isConnectorConfigured } from "./lib/client-config";
-import { revokeStoredGrant } from "./lib/grant-runtime";
+import { removeConnectorGrant } from "./lib/grant-runtime";
 import { vConnectorStatus } from "./lib/validators";
 import { storedPage } from "../lib/stored-row";
 
@@ -127,9 +127,7 @@ export const disconnectConnector = authAction
             throw new LunoraError("NOT_FOUND", "Connector not found");
         }
 
-        const revoked = grant.encryptedTokens && grant.oauthClient ? await revokeStoredGrant(grant.encryptedTokens, grant.oauthClient) : false;
-
-        await ctx.runMutation(internal.connectors.store.clearConnectorGrant, { connectorId, userId: ctx.user.userId });
+        const revoked = await removeConnectorGrant(ctx, { connectorId, userId: ctx.user.userId }, grant);
 
         ctx.log.event("connectors.disconnect_connector", { revoked });
 

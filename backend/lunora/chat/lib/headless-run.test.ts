@@ -20,8 +20,22 @@ vi.mock("./policy-space", async (importOriginal) => {
         jobPolicySpace: async () => {
             return { organizationId: null };
         },
+        // A continued chat's own organization, when a test gives it one (`seen.threadOrganization`).
         threadPolicySpace: async () => {
-            return { organizationId: null };
+            return { organizationId: seen.threadOrganization };
+        },
+    };
+});
+// The memory read is spied on: what the run asks it for is the question, not what it finds.
+vi.mock("./agent-run", async (importOriginal) => {
+    const original = await importOriginal<typeof import("./agent-run")>();
+
+    return {
+        ...original,
+        retrieveMemoryContext: async (...args: Parameters<typeof original.retrieveMemoryContext>) => {
+            seen.memoryReads.push(args);
+
+            return undefined;
         },
     };
 });
@@ -41,6 +55,8 @@ const seen = vi.hoisted(() => {
         failAt: undefined as "generate" | "keys" | "round" | "thread" | undefined,
         filterRules: undefined as Record<string, string[]> | undefined,
         filters: [] as unknown[],
+        /** The arguments each memory read was made with. */
+        memoryReads: [] as unknown[][],
         met: [] as boolean[],
         /** The owner has left the run's organization. */
         notMember: false,
@@ -62,6 +78,8 @@ const seen = vi.hoisted(() => {
         reviewFails: false,
         saved: [] as unknown[][],
         system: [] as string[],
+        /** The organization of the chat a run continues, which its models and its memory are judged in. */
+        threadOrganization: null as string | null,
         tools: [] as string[][],
         unattended: [] as string[],
     };
@@ -228,6 +246,11 @@ const fakeCtx = (prefs: typeof PREFS = PREFS) =>
 
             if (reference === "auth_functions:getAgentModulePreferencesQuery") {
                 return { modelFilterRules: seen.filterRules };
+            }
+
+            // The chat is the owner's alone: memory may be read.
+            if (reference === "chat_memory_chat:getMemoryChatRefusal") {
+                return null;
             }
 
             if (reference === "auth_organization_policy:isOrganizationMemberQuery") {
@@ -1283,6 +1306,47 @@ describe("runHeadlessAgent with a goal and memory", () => {
         const extraction = runAfter.mock.calls.find((call) => (call[2] as { assistantResponse?: string } | undefined)?.assistantResponse);
 
         expect(extraction?.[2]).toMatchObject({ messageAt: savedAt });
+    });
+});
+
+describe("runHeadlessAgent memory in an organization", () => {
+    beforeEach(() => {
+        seen.memoryReads = [];
+    });
+
+    afterEach(() => {
+        seen.memoryReads = [];
+        seen.threadOrganization = null;
+    });
+
+    const run = async (options: { organizationId: string | null; thread: { threadId: string } | { title: string } }) => {
+        await runHeadlessAgent(fakeCtx({ ...PREFS, memoryEnabled: true }), {
+            memory: true,
+            model: "test-model",
+            origin: "lead",
+            personalization: "none",
+            prompt: "What do I like to drink with the team",
+            tools: "none",
+            userId: "owner",
+            ...options,
+        });
+
+        // The organization the memory was asked for (`retrieveMemoryContext`'s sixth argument).
+        return seen.memoryReads.map((read) => read[5]);
+    };
+
+    it("reads the memory in the organization of the chat it continues, before the one the run started in", async () => {
+        seen.threadOrganization = "org-a";
+
+        expect(await run({ organizationId: null, thread: { threadId: "thread-1" } })).toEqual(["org-a"]);
+    });
+
+    it("reads the memory in the organization a new chat is started in", async () => {
+        expect(await run({ organizationId: "org-b", thread: { title: "t" } })).toEqual(["org-b"]);
+    });
+
+    it("reads only the person's own memory in a personal run", async () => {
+        expect(await run({ organizationId: null, thread: { title: "t" } })).toEqual([null]);
     });
 });
 

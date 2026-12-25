@@ -120,6 +120,17 @@ export const makeWorld = (options: WorldOptions = {}): World => {
             looks.set(relativePath, call + 1);
             set.beforeStat?.(relativePath, call);
 
+            const segments = relativePath.split("/");
+
+            // As the real writer: a link or a file where a folder must be is refused, which is not the same as "nothing there".
+            for (let depth = 1; depth < segments.length; depth += 1) {
+                const parent = stampOfSync(abs(segments.slice(0, depth).join("/")));
+
+                if (parent !== null && parent.kind !== "dir") {
+                    throw new WriteRefused("outside_folder");
+                }
+            }
+
             return stampOfSync(abs(relativePath));
         },
         writeFile: (relativePath, bytes, executable, expect) => {

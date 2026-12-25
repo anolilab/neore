@@ -82,6 +82,25 @@ describe(applyDragEnd, () => {
         expect(saved.updateThreadOrder).not.toHaveBeenCalled();
     });
 
+    it("reads the project of a chat in To review from the chat, since the section lists project chats apart from their project", async () => {
+        const saved = mutations();
+        const review = {
+            canDragOut: true,
+            groupType: "toReview",
+            threads: [{ projectId: "pA", threadId: "r1" }],
+            title: "To review",
+        } as unknown as ThreadGroup;
+
+        // Its own project, by the container and by a chat in it: nothing to move.
+        await applyDragEnd({ id: "r1" }, { id: "project-pA" }, [review, ...groups], saved);
+        await applyDragEnd({ id: "r1" }, { id: "a1" }, [review, ...groups], saved);
+        expect(saved.moveThreadToProject).not.toHaveBeenCalled();
+
+        await applyDragEnd({ id: "r1" }, { id: "b1" }, [review, ...groups], saved);
+        await applyDragEnd({ id: "r1" }, { id: "t1" }, [review, ...groups], saved);
+        expect(saved.moveThreadToProject.mock.calls).toEqual([[{ projectId: "pB", threadId: "r1" }], [{ projectId: undefined, threadId: "r1" }]]);
+    });
+
     it("reorders threads within one group", async () => {
         const saved = mutations();
 

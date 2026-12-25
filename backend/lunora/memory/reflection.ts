@@ -44,7 +44,8 @@ import { getUtilityModel } from "../lib/utility-model";
 import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { runBeliefRevision } from "./extract";
 import { reembedRewordedMemory, supersedeMemory } from "./functions";
-import { threadsOfLimitedOrganizations } from "./organization-threads";
+import { sameOrganization } from "./organization-scope";
+import { threadsOfOrganizations } from "./organization-threads";
 import { type MemoryRetiredReason, reflectionRetiredReason } from "./retired";
 import {
     buildReflectionPrompt,
@@ -242,7 +243,7 @@ const vReflectionRow = v.object({
     createdAt: v.number(),
     eventEnd: v.optional(v.string()),
     eventStart: v.optional(v.string()),
-    /** Learned in a chat of an organization that limits models (`threadsOfLimitedOrganizations`): never sent to the model, merged or promoted. */
+    /** Learned in an organization (`organization-scope.ts`): used only inside it, so never sent to the model, merged or promoted here. */
     held: v.optional(v.literal(true)),
     id: v.string(),
     importance: v.number(),
@@ -300,10 +301,18 @@ export const loadReflectionInputs = internalQuery
             .take(REFLECTION_READ_CAP);
         // A row the person brought back recently is not reflection's to plan at all: not merged, revised, decayed or promoted,
         // and never a merge's survivor either (`RESTORED_PROTECTION_MS`).
-        const planned = rows.filter((m) => !m.supersededBy && !recentlyRestored(m, now)).map((m) => toReflectionRow(m));
-        // What an organization that limits models owns stays out of the model's input: those rows are marked, and their chats' titles dropped.
-        const withheld = await threadsOfLimitedOrganizations(ctx, userId, [...new Set(planned.flatMap((m) => (m.threadId ? [m.threadId] : [])))]);
-        const memories = planned.map((m) => (m.threadId && withheld.has(m.threadId) ? { ...m, held: true as const } : m));
+        const live = rows.filter((m) => !m.supersededBy && !recentlyRestored(m, now));
+        // What an organization owns stays out of the model's input, its merges and promotions: a memory is used only inside the
+        // organization it was learned in. Those rows are marked (they still expire and decay), and their chats' titles dropped. A row
+        // names its organization; one saved before that is placed by the chat it was learned in.
+        const unplaced = [...new Set(live.flatMap((m) => (!m.organizationId && m.threadId ? [m.threadId as string] : [])))];
+        const placedByChat = await threadsOfOrganizations(ctx, userId, unplaced);
+        const withheld = new Set([...placedByChat, ...live.flatMap((m) => (m.organizationId && m.threadId ? [m.threadId as string] : []))]);
+        const memories = live.map((m) => {
+            const row = toReflectionRow(m);
+
+            return m.organizationId || (row.threadId !== undefined && placedByChat.has(row.threadId)) ? { ...row, held: true as const } : row;
+        });
 
         // "The day's threads": the ones that produced a memory in the last day.
         const since = now - DAY_MS;
@@ -506,8 +515,10 @@ export const applyReflectionOps = internalMutation
                 case "promote": {
                     const rows = await Promise.all(op.sourceIds.map(async (id) => active(id)));
                     const read = new Map(op.sourceTexts?.map((source) => [source.id, source.memory]));
+                    // An organization's row is never promoted: the promoted habit would be the person's own, usable everywhere.
                     const sources = rows.filter(
-                        (row): row is Doc<"memories"> => row !== null && row.pinned !== true && (read.get(row._id as string) ?? row.memory) === row.memory,
+                        (row): row is Doc<"memories"> =>
+                            row !== null && row.pinned !== true && sameOrganization(row, null) && (read.get(row._id as string) ?? row.memory) === row.memory,
                     );
                     // A promotion that is nothing but a secret is not made, and its sources stay.
                     const memory = redactMemoryText(op.memory);
@@ -560,6 +571,8 @@ export const applyReflectionOps = internalMutation
                     if (
                         !row ||
                         !by ||
+                        // Never folded into a row of another organization (a retirement by itself always passes).
+                        !sameOrganization(row, by.organizationId) ||
                         row.pinned === true ||
                         (op.expiredOn !== undefined && !isExpired(row, op.expiredOn)) ||
                         // Confirmed, pinned, edited or brought back since the plan: it is no longer an unconfirmed one-off.

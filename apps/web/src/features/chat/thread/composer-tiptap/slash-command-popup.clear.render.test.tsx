@@ -105,6 +105,7 @@ const popup = (
             match={match}
             models={[]}
             onDismiss={handlers.onDismiss}
+            onPrepend={() => {}}
             onReplace={handlers.onReplace}
             readDraft={handlers.readDraft}
         />

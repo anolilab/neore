@@ -104,7 +104,8 @@ export const addressToUrl = (text: string): URL | undefined => {
         return url;
     }
 
-    return url.hostname.includes(".") ? parsePageUrl(`https://${typed}`) : undefined;
+    // A name needs a dot; an address in brackets is one by itself.
+    return url.hostname.includes(".") || url.hostname.startsWith("[") ? parsePageUrl(`https://${typed}`) : undefined;
 };
 
 /** Endings kept for private networks: no page on the internet has such a name. */

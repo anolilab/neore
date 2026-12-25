@@ -20,7 +20,7 @@ import { LunoraError, v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import { authAction, authQuery, rateLimit } from "../lib/crpc";
 import { beginOAuthFlow } from "./lib/begin-flow";
-import { revokeStoredGrant } from "./lib/grant-runtime";
+import { removeMcpServerGrant } from "./lib/grant-runtime";
 
 const vServerName = v.string().check((value) => value.length > 0 && value.length <= 200, { message: "Invalid server name" });
 
@@ -85,13 +85,15 @@ export const signOutMcpServer = authAction
     .input({ serverName: vServerName })
     .output(v.object({ revoked: v.boolean(), signedOut: v.boolean() }))
     .action(async ({ args: { serverName }, ctx }) => {
-        const removed = await ctx.runMutation(internal.connectors.store.deleteMcpServerGrant, { serverName, userId: ctx.user.userId });
+        const owner = { serverName, userId: ctx.user.userId };
+        const grants = await ctx.runQuery(internal.connectors.store.listMcpServerGrants, { userId: owner.userId });
+        const grant = grants.find((candidate) => candidate.serverName === serverName);
 
-        if (!removed) {
+        if (!grant) {
             return { revoked: false, signedOut: false };
         }
 
-        const revoked = await revokeStoredGrant(removed.encryptedTokens, removed.oauthClient);
+        const { revoked } = await removeMcpServerGrant(ctx, owner, grant);
 
         ctx.log.event("connectors.sign_out_mcp_server", { revoked, signedOut: true });
 

@@ -76,10 +76,8 @@ export const secretSpans = (text: string): SecretSpan[] => {
     return [{ end: text.length, start: 0 }];
 };
 
-const QUOTED = /^(["'`])[\s\S]+\1$/u;
 /** A quoted value that a list or an object goes on after: `"hunter22","api_key":…`. An escaped quote is part of the value. */
 const QUOTED_MEMBER = /^(["'])((?:\\.|(?!\1)[^\\\n])+)\1\s*[,}\]]/u;
-const TRAILING_MARK = /[,;]$/u;
 const CLOSERS: ReadonlyArray<readonly [opener: string, closer: string]> = [
     ['"', '"'],
     ["'", "'"],
@@ -89,34 +87,57 @@ const CLOSERS: ReadonlyArray<readonly [opener: string, closer: string]> = [
     ["{", "}"],
 ];
 
-const count = (text: string, char: string): number => text.split(char).length - 1;
+const QUOTES = new Set(['"', "'", "`"]);
+const DELIMITERS = new Set(CLOSERS.flat());
 
-/** Whether the last character of `value` closes something that was opened before the value: the quote of a `-H "…"`, the brace of an object. */
-const endsInStrayCloser = (value: string): boolean =>
+/** How often each quote and bracket stands in `value`. */
+const delimiterCounts = (value: string): Map<string, number> => {
+    const counts = new Map<string, number>();
+
+    for (const char of value) {
+        if (DELIMITERS.has(char)) {
+            counts.set(char, (counts.get(char) ?? 0) + 1);
+        }
+    }
+
+    return counts;
+};
+
+/**
+ * Whether `last`, the end of a value with these `counts`, closes something that was opened before the value: the quote of a `-H "…"`,
+ * the brace of an object.
+ */
+const isStrayCloser = (last: string, counts: ReadonlyMap<string, number>): boolean =>
     CLOSERS.some(([opener, closer]) => {
-        if (!value.endsWith(closer)) {
+        if (last !== closer) {
             return false;
         }
 
-        return opener === closer ? count(value, closer) % 2 === 1 : count(value, closer) > count(value, opener);
+        const closers = counts.get(closer) ?? 0;
+
+        return opener === closer ? closers % 2 === 1 : closers > (counts.get(opener) ?? 0);
     });
 
 /** `span` without what belongs to the text around the value: its quotes, a comma or a closing quote or bracket after it. */
 const valueOnly = (text: string, span: SecretSpan): SecretSpan => {
     const { start } = span;
+    // Counted once and kept up as the end moves: a value can end in thousands of brackets.
+    const counts = delimiterCounts(text.slice(start, span.end));
+    const first = text[start] ?? "";
     let { end } = span;
 
     for (;;) {
-        const value = text.slice(start, end);
+        const last = text[end - 1] ?? "";
 
-        if (QUOTED.test(value)) {
+        if (end - start > 2 && first === last && QUOTES.has(first)) {
             return { end: end - 1, start: start + 1 };
         }
 
-        if (value.length < 2 || !(TRAILING_MARK.test(value) || endsInStrayCloser(value))) {
+        if (end - start < 2 || !(last === "," || last === ";" || isStrayCloser(last, counts))) {
             return { end, start };
         }
 
+        counts.set(last, (counts.get(last) ?? 0) - 1);
         end -= 1;
     }
 };

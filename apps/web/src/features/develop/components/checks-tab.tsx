@@ -20,6 +20,7 @@ import { useChecksAndMergeActions } from "../lib/use-merge";
 import { useReviewMessages } from "../lib/use-review-messages";
 import CopyLinkButton from "./copy-link-button";
 import FailureNotice from "./failure-notice";
+import HeldRuns from "./held-runs";
 
 type State = "cancelled" | "failure" | "neutral" | "pending" | "skipped" | "success";
 
@@ -232,10 +233,12 @@ const ChecksPanel = ({
 
 /** The panel stays while a refresh replaces its list with a placeholder or a notice, so a copy control that held focus has somewhere to hand it to. */
 const ChecksTab = (props: Omit<Parameters<typeof ChecksPanel>[0], "focusPanel">) => {
+    const { address, capabilities, headSha, hostLabel } = props;
     const panel = useRef<HTMLDivElement>(null);
 
     return (
-        <div ref={panel} tabIndex={-1}>
+        <div className="space-y-3" ref={panel} tabIndex={-1}>
+            {isHostCapabilityAvailable(capabilities, "checks.approveRuns") && <HeldRuns address={address} headSha={headSha} hostLabel={hostLabel} />}
             <ChecksPanel {...props} focusPanel={() => panel.current?.focus()} />
         </div>
     );
