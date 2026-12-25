@@ -85,6 +85,7 @@ const wrangler = readJsonc(join(HERE, "wrangler.jsonc")) as {
         }[];
         producers?: { binding: string; queue: string }[];
     };
+    services?: { binding: string; service: string }[];
     triggers?: { crons: string[] };
     workflows?: unknown[];
 };
@@ -119,6 +120,15 @@ describe("deploy bindings", () => {
         expect(fromWrangler).toStrictEqual(fromManifest);
         // The legacy array is gone; a stale entry there would bind a name nothing reads.
         expect(wrangler.workflows).toBeUndefined();
+    });
+
+    it("declares the same services in both files", () => {
+        const fromWrangler = (wrangler.services ?? []).map((service) => `${service.binding}:${service.service}`).toSorted(compareStrings);
+        const fromManifest = ofType("service")
+            .map((binding) => `${binding.binding}:${binding.resource ?? "?"}`)
+            .toSorted(compareStrings);
+
+        expect(fromWrangler).toStrictEqual(fromManifest);
     });
 
     /*
