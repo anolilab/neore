@@ -73,6 +73,7 @@ import { compareByStateRank, parseStateQuery } from "@/features/chat/thread-list
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import { isThreadLocked } from "@/features/chat/thread-list/thread-lock";
 import { buildMatchSnippet } from "@/features/chat/thread-list/utilities";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import convertShortcutToHotkeysHook from "@/features/keyboard/lib/shortcut-converter";
 import { useKeyboardShortcuts } from "@/features/layout/hooks/use-ui-state";
 import { useProjectList } from "@/features/projects/hooks/use-projects";
@@ -246,6 +247,7 @@ interface GlobalCommandPaletteContentProps {
 
 const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isMounted }) => {
     const { t } = useLingui();
+    const { requestNoun } = useRequestWords();
     const crpc = useCRPC();
     const navigate = useNavigate({ from: "/chat/$threadId" as "/chat/$threadId" | "/dashboard" });
     const { keyboardShortcuts } = useKeyboardShortcuts();
@@ -716,7 +718,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         const issueRows = linkedRows.filter((hit) => hit.issue !== undefined);
 
         if (pullRequestRows.length > 0) {
-            groups.push({ items: pullRequestRows.map((hit) => linkedItem(hit)), value: t`Linked to the pull request` });
+            groups.push({ items: pullRequestRows.map((hit) => linkedItem(hit)), value: t`Linked to the ${requestNoun}` });
         }
 
         if (issueRows.length > 0) {

@@ -895,8 +895,10 @@ describe("policy show", () => {
             models: { allowed: ["gpt-5"] },
             permissionCap: "ask",
             providers: { allowed: ["openrouter", "cloudflare"] },
+            retention: { archivedDays: 90 },
             schemaVersion: 1,
             settings: { memoryEnabled: { locked: true, value: false } },
+            telemetry: "off",
         },
         revision: 3,
         role: "owner",
@@ -930,7 +932,9 @@ describe("policy show", () => {
         expect(out).toContain("Acme Research (org_acme) - owner, can edit; revision 3");
         expect(out).toContain("models:        gpt-5");
         expect(out).toContain("providers:     openrouter, cloudflare");
+        expect(out).toContain("retention:     archived chats are deleted after 90 days");
         expect(out).toContain("setting memoryEnabled: locked off");
+        expect(out).toContain("telemetry:     off for every member");
         expect(out).toContain('"bge-m3"');
     });
 

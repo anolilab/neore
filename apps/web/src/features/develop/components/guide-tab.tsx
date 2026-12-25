@@ -4,7 +4,6 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
-import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { Textarea } from "@neore/ui/components/textarea";
 import { Link } from "@tanstack/react-router";
@@ -12,11 +11,11 @@ import { useId, useMemo, useState } from "react";
 
 import type { HostOffer } from "../lib/guide";
 import { hostOffersFor, offerKey } from "../lib/guide";
+import { useComputerRefusals } from "../lib/use-computer-refusals";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useGuide, useGuideActions, useGuideDevices, useNow, useRefreshPullForOtherGuideHead } from "../lib/use-guide";
 import { GuideProposals, GuideStops } from "./guide-view";
-
-const CLOUD = "cloud";
+import RunnerChoice, { CLOUD_RUNNER } from "./runner-choice";
 
 type Notice = { kind: "error" | "info"; text: string };
 
@@ -50,9 +49,10 @@ const GuideTab = ({
     const devices = useGuideDevices(true);
     const now = useNow();
     const actions = useGuideActions(address);
+    const computerRefusals = useComputerRefusals();
     // What is being typed, or `null` while the box shows the instructions the shown guide was written under.
     const [typed, setTyped] = useState<string | null>(null);
-    const [target, setTarget] = useState<string>(CLOUD);
+    const [target, setTarget] = useState<string>(CLOUD_RUNNER);
     const [notice, setNotice] = useState<Notice | null>(null);
     const offers = useMemo(() => hostOffersFor(devices.data ?? [], address.repository, now), [address.repository, devices.data, now]);
 
@@ -89,38 +89,25 @@ const GuideTab = ({
                     ? await actions.generate.mutateAsync({ instructions })
                     : await actions.startHost.mutateAsync({ agentKey: chosen.agentKey, deviceId: chosen.deviceId, folderId: chosen.folderId, instructions });
 
-            const rateLimited = t`Too many requests. Try again in a few minutes.`;
-            const tooLarge = t`This change, or your instructions, are too large for that computer to take in one message.`;
             const refusals: Record<string, string> = {
-                folder_mismatch: t`That folder is not offered for this repository on that computer.`,
+                ...computerRefusals,
                 forbidden: t`${hostLabel} refused this request.`,
                 guest: t`Sign in to an account to write a guide.`,
                 host_error: t`${hostLabel} could not be reached. Try again in a moment.`,
                 needs_reconnect: t`Your ${hostLabel} sign-in has expired. Connect it again.`,
                 not_connected: t`${hostLabel} is not connected.`,
-                not_allowed: t`Your organization does not allow agents on your computer.`,
                 not_found: t`It does not exist, or your ${hostLabel} account cannot see it.`,
                 quota: t`Your daily limit for AI requests is used up.`,
-                rate_limited: rateLimited,
                 running: t`A guide for this ${requestNoun} is already being written.`,
-                too_large: tooLarge,
-            };
-            const unavailable = {
-                busy: t`That computer is busy. Try again in a moment.`,
-                offline: t`That computer is not online.`,
-                out_of_scope: t`That computer may only be used in some projects, and none of them lists this repository. Add the repository to one of them, or change where the computer is offered in its settings.`,
-                outdated: t`The Neore app on that computer is out of date. Update it, then try again.`,
-                rate_limited: rateLimited,
-                session_ended: t`That agent session has ended.`,
-                too_large: tooLarge,
+                too_large: t`This change, or your instructions, are too large for that computer to take in one message.`,
             };
 
             if (outcome.status === "started") {
                 setTyped(null);
-            } else if (outcome.status === "unavailable") {
-                setNotice({ kind: "error", text: unavailable[outcome.reason] });
             } else {
-                setNotice({ kind: "error", text: refusals[outcome.status] ?? t`The guide could not be started.` });
+                const reason = outcome.status === "unavailable" ? outcome.reason : outcome.status;
+
+                setNotice({ kind: "error", text: refusals[reason] ?? t`The guide could not be started.` });
             }
         } catch {
             setNotice({ kind: "error", text: t`The guide could not be started.` });
@@ -166,26 +153,14 @@ const GuideTab = ({
                     value={instructions}
                 />
                 {offers.length > 0 && (
-                    <RadioGroup
-                        aria-label={t`Where the guide is written`}
-                        className="space-y-1"
+                    <RunnerChoice
+                        cloudLabel={t`Neore, from the diff`}
                         disabled={pending}
-                        onValueChange={(value) => setTarget(String(value))}
+                        label={t`Where the guide is written`}
+                        offers={offers}
+                        onChange={setTarget}
                         value={target}
-                    >
-                        <div className="flex items-center gap-2 text-sm">
-                            <RadioGroupItem id={`${instructionsId}-cloud`} value={CLOUD} />
-                            <label htmlFor={`${instructionsId}-cloud`}>{t`Neore, from the diff`}</label>
-                        </div>
-                        {offers.map((offer) => (
-                            <div className="flex items-center gap-2 text-sm" key={offerKey(offer)}>
-                                <RadioGroupItem id={`${instructionsId}-${offerKey(offer)}`} value={offerKey(offer)} />
-                                <label
-                                    htmlFor={`${instructionsId}-${offerKey(offer)}`}
-                                >{t`${offer.agentLabel} on ${offer.deviceName}, in ${offer.folderLabel}`}</label>
-                            </div>
-                        ))}
-                    </RadioGroup>
+                    />
                 )}
                 <Button disabled={pending} onClick={write} type="button">
                     {current === undefined ? t`Write the guide` : t`Write it again`}

@@ -357,6 +357,115 @@ export const SavesAChange: Story = {
     },
 };
 
+const telemetry = organizationPolicyFixtures({ canEdit: true, policy: POLICY });
+
+/** The telemetry switch is part of the policy: it is saved with it and stays on. */
+export const TurnsTelemetryOff: Story = {
+    parameters: { msw: { handlers: handlersFor(telemetry.fixtures) } },
+    play: async ({ canvasElement }) => {
+        const canvas = await loaded(canvasElement);
+        const name = { name: "Turn telemetry off for members" };
+
+        await userEvent.click(await canvas.findByRole("switch", name, WAIT));
+        await userEvent.click(await pressable(canvas, "Save policy"));
+        await screen.findByText("Organization policy saved", {}, WAIT);
+
+        await waitFor(() => expect(canvas.getByRole("button", { name: "Save policy" })).toBeDisabled(), WAIT);
+        await expect(canvas.getByRole("switch", name)).toBeChecked();
+    },
+};
+
+const openDocument = async (canvas: ReturnType<typeof within>) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Edit as JSON" }, WAIT));
+
+    const dialog = await screen.findByRole("dialog");
+
+    await animationsEnded(dialog);
+
+    return within(dialog);
+};
+
+const documented = organizationPolicyFixtures({ canEdit: true, policy: POLICY });
+
+/** A document fills the form and is saved from there; one the server would refuse cannot be used. */
+export const EditsAsJson: Story = {
+    parameters: { msw: { handlers: handlersFor(documented.fixtures) } },
+    play: async ({ canvasElement }) => {
+        const canvas = await loaded(canvasElement);
+        const dialog = await openDocument(canvas);
+        const text = dialog.getByRole("textbox", { name: "Policy document" });
+
+        await expect(JSON.parse((text as HTMLTextAreaElement).value)).toEqual(POLICY);
+
+        await userEvent.clear(text);
+        await userEvent.paste('{"schemaVersion":1,"permissionCap":"never"}');
+        await expect(await dialog.findByText(/permissionCap must be one of/u)).toBeVisible();
+        await expect(dialog.getByRole("button", { name: "Use this document" })).toBeDisabled();
+
+        // A setting that was removed is named, not dropped without a word.
+        await userEvent.clear(text);
+        await userEvent.paste('{"schemaVersion":1,"settings":{"dailyBriefEnabled":{"locked":true,"value":false}}}');
+        await expect(await dialog.findByText(/left out of the policy: dailyBriefEnabled/u)).toBeVisible();
+
+        await userEvent.clear(text);
+        await userEvent.paste('{"schemaVersion":1,"permissionCap":"off","telemetry":"off"}');
+        await userEvent.click(dialog.getByRole("button", { name: "Use this document" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), WAIT);
+
+        // The whole policy was replaced in the form, and nothing is saved yet.
+        await expect(canvas.getByRole("combobox", { name: "Tool permission cap" })).toHaveTextContent("Off: no tool calls");
+        await expect(canvas.getByRole("switch", { name: "Allowed models" })).not.toBeChecked();
+        await expect(canvas.getByText("You have unsaved changes.")).toBeVisible();
+
+        await userEvent.click(await pressable(canvas, "Save policy"));
+        await screen.findByText("Organization policy saved", {}, WAIT);
+    },
+};
+
+const editedElsewhere = organizationPolicyFixtures({ canEdit: true, policy: POLICY });
+
+/** Another owner saves while the document is open: what is typed stays, and the form says the policy changed. */
+export const KeepsAnOpenDocument: Story = {
+    parameters: { msw: { handlers: handlersFor(editedElsewhere.fixtures) } },
+    play: async ({ canvasElement }) => {
+        const canvas = await loaded(canvasElement);
+        const dialog = await openDocument(canvas);
+        const text = dialog.getByRole("textbox", { name: "Policy document" });
+
+        await userEvent.clear(text);
+        await userEvent.paste('{"schemaVersion":1,"permissionCap":"off"}');
+        editedElsewhere.writeElsewhere({ ...POLICY, permissionCap: "auto" });
+        // The page reads the policy again when it gets the focus back.
+        globalThis.dispatchEvent(new Event("visibilitychange"));
+        await lunoraAnswered(api.auth.organization_policy.getOrganizationPolicy);
+
+        await userEvent.click(dialog.getByRole("button", { name: "Use this document" }));
+
+        await expect(await canvas.findByText("The policy changed since you opened it", {}, WAIT)).toBeVisible();
+        await expect(canvas.getByRole("combobox", { name: "Tool permission cap" })).toHaveTextContent("Off: no tool calls");
+    },
+};
+
+const fromFile = organizationPolicyFixtures({ canEdit: true });
+
+/** A file from disk, checked before it can be used. */
+export const LoadsAPolicyFile: Story = {
+    parameters: { msw: { handlers: handlersFor(fromFile.fixtures) } },
+    play: async ({ canvasElement }) => {
+        const canvas = await loaded(canvasElement);
+        const dialog = await openDocument(canvas);
+
+        await userEvent.upload(
+            dialog.getByLabelText("Load from a file"),
+            new File(['{"schemaVersion":1,"maxThreadMode":"supervised"}'], "policy.json", { type: "application/json" }),
+        );
+        await waitFor(() => expect(dialog.getByRole("textbox", { name: "Policy document" })).toHaveValue('{"schemaVersion":1,"maxThreadMode":"supervised"}'));
+        await userEvent.click(dialog.getByRole("button", { name: "Use this document" }));
+
+        await expect(await canvas.findByRole("combobox", { name: "Chat mode ceiling" })).toHaveTextContent("Supervised");
+    },
+};
+
 /** Opens the policy, edits the cap and lets `elsewhere` change the stored policy before the save, which is then refused. */
 const refusedSave = async (canvasElement: HTMLElement, elsewhere: () => void) => {
     const canvas = await loaded(canvasElement);

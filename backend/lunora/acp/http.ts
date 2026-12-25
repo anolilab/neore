@@ -406,6 +406,16 @@ export interface DevicePost {
     signature: string;
 }
 
+interface SignedPost {
+    deviceId: string;
+    now: number;
+    payload: string;
+    signature: string;
+}
+
+const verifyTurnPost = async (ownerId: string, post: SignedPost): Promise<{ userId: string } | null> =>
+    await systemRunners(ownerId).runQuery(internal.acp.ingest.verifyHostPost, post);
+
 /**
  * What every signed post of a paired computer starts with, in this order: the per-address flood guard, the body cap, the `{ payload,
  * signature }` shape (a signature that is not 64 hex characters can belong to no device, so it is refused before any lookup and its answer cannot
@@ -448,8 +458,16 @@ export const readDevicePost = async (context: HttpActionCtx, request: Request, m
 /** A signed post of a paired computer, as far as every route that takes one checks it. */
 export type VerifiedDevicePost = Pick<DevicePost, "claimed" | "deviceId" | "ownerId" | "payload">;
 
-/** The checks of {@link readDevicePost}, then the signature under the `turn` domain on the owner's shard. */
-export const verifyDevicePost = async (context: HttpActionCtx, request: Request, maxBytes: number): Promise<Response | VerifiedDevicePost> => {
+/**
+ * The checks of {@link readDevicePost}, then the signature under the `turn` domain on the owner's shard. A route with a signing domain of its own passes the
+ * query that checks it as `verify`.
+ */
+export const verifyDevicePost = async (
+    context: HttpActionCtx,
+    request: Request,
+    maxBytes: number,
+    verify: (ownerId: string, post: SignedPost) => Promise<{ userId: string } | null> = verifyTurnPost,
+): Promise<Response | VerifiedDevicePost> => {
     const post = await readDevicePost(context, request, maxBytes);
 
     if (post instanceof Response) {
@@ -460,7 +478,7 @@ export const verifyDevicePost = async (context: HttpActionCtx, request: Request,
 
     // The route said whose device this is; the shard's own device row must agree. This is the only call made
     // before the signature is known good: a fixed query that returns the owner or null, never data.
-    const verified = await systemRunners(ownerId).runQuery(internal.acp.ingest.verifyHostPost, { deviceId, now: Date.now(), payload, signature });
+    const verified = await verify(ownerId, { deviceId, now: Date.now(), payload, signature });
 
     return verified?.userId === ownerId ? { claimed, deviceId, ownerId, payload } : unauthorized();
 };

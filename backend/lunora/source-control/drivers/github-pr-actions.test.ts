@@ -290,3 +290,86 @@ describe("revertPullRequest", () => {
         await expect(githubDriver.revertPullRequest(request, REF, {})).rejects.toMatchObject({ unconfirmed: true });
     });
 });
+
+const LABEL_VARIABLE = /^l\d/u;
+
+describe("changeLabelsAndReviewers", () => {
+    const PULL = "/repos/octo/hello/pulls/7";
+    const change = { addLabels: ["bug"], addReviewers: ["ada"], removeLabels: ["gone"], removeReviewers: ["bob"] };
+    /** A repository with the label `bug`, where a review request is answered by `onRequest`. */
+    const hostWith = (
+        onRequest: () => unknown = () => {
+            return { data: { requestReviewsByLogin: { pullRequest: { id: "PR_node" } } } };
+        },
+    ) => {
+        const writes: string[] = [];
+        const request: HostRequest = async (path, options = {}) => {
+            const { query = "", variables = {} } = (options.json ?? {}) as Partial<GraphqlBody>;
+
+            if (path === PULL) {
+                return Response.json({
+                    additions: 1,
+                    base: { ref: "main" },
+                    body: "",
+                    changed_files: 1,
+                    commits: 1,
+                    created_at: "2026-01-01T00:00:00Z",
+                    deletions: 0,
+                    head: { ref: "topic", sha: "a".repeat(40) },
+                    html_url: "https://github.com/octo/hello/pull/7",
+                    labels: [{ name: "bug" }],
+                    number: 7,
+                    requested_reviewers: [{ login: "ada" }],
+                    state: "open",
+                    title: "t",
+                    updated_at: "2026-01-01T00:00:00Z",
+                    user: null,
+                });
+            }
+
+            if (query.startsWith("query")) {
+                const named = Object.entries(variables).filter(([key]) => LABEL_VARIABLE.test(key));
+                const labels = Object.fromEntries(named.map(([key, name]) => [key, name === "bug" ? { id: "L_bug" } : null]));
+
+                return Response.json({ data: { repository: { pullRequest: { id: "PR_node" }, ...labels } } });
+            }
+
+            writes.push(query.includes("requestReviewsByLogin") ? "request" : `${options.method ?? "GET"} ${path} ${JSON.stringify(options.json ?? null)}`);
+
+            return Response.json(query.includes("requestReviewsByLogin") ? onRequest() : { data: {} });
+        };
+
+        return { request, writes };
+    };
+
+    it("sends the labels in one call by their ids, then the requests, and answers what the host has", async () => {
+        const { request, writes } = hostWith();
+
+        await expect(githubDriver.changeLabelsAndReviewers?.(request, REF, change)).resolves.toEqual({ labels: ["bug"], reviewers: ["ada"] });
+        expect(writes).toHaveLength(3);
+        expect(JSON.parse(writes[0]?.replace("POST /graphql ", "") ?? "")).toMatchObject({
+            variables: { add: ["L_bug"], adds: true, pullRequestId: "PR_node", remove: [], removes: false },
+        });
+        expect(writes.slice(1)).toEqual(["request", `DELETE ${PULL}/requested_reviewers {"reviewers":["bob"]}`]);
+    });
+
+    it("does not make up a label the repository does not have", async () => {
+        const { request, writes } = hostWith();
+
+        await expect(githubDriver.changeLabelsAndReviewers?.(request, REF, { ...change, addLabels: ["bgu"] })).rejects.toMatchObject({
+            detail: 'This repository has no label "bgu".',
+        });
+        expect(writes).toEqual([]);
+    });
+
+    it("keeps the labels it changed when the host then refuses a reviewer, and hands on why", async () => {
+        const { request } = hostWith(() => {
+            return { errors: [{ message: "Could not resolve to a User", type: "NOT_FOUND" }] };
+        });
+
+        await expect(githubDriver.changeLabelsAndReviewers?.(request, REF, change)).resolves.toMatchObject({
+            labels: ["bug"],
+            refusal: "Could not resolve to a User",
+        });
+    });
+});

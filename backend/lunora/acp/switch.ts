@@ -20,6 +20,7 @@
  * Everything is checked before the first write, and a refused `acp_start` throws, which takes the thread, the session
  * and the divider with it.
  */
+import { taintOfSession } from "./lib/session-taint";
 import { resolveRetiredModelId } from "@neore/ai/models";
 import { CHARACTERS_PER_TOKEN } from "@neore/ai/models";
 import { LunoraError, v } from "lunorash/server";
@@ -615,7 +616,9 @@ const takeoverTaint = async (
     ctx: MutationCtx,
     args: { current: { session?: Session }; fromHost: boolean; leaf: Doc<"messages">; thread: Doc<"threads"> },
 ): Promise<DeviceTaintSource[]> =>
-    args.fromHost ? mergeTaint(args.current.session?.taintedBy, HOST_HANDOFF_TAINT) : await threadPathTaint(ctx, args.thread._id, args.leaf);
+    args.fromHost
+        ? mergeTaint(args.current.session && taintOfSession(args.current.session), HOST_HANDOFF_TAINT)
+        : await threadPathTaint(ctx, args.thread._id, args.leaf);
 
 export interface WriteArgs {
     clientId: string;
@@ -859,7 +862,7 @@ export const switchForMove = async (
         now,
         // What the agent being left read on the computer is in the rows the new agent is handed, so its session is marked as for any host to host switch:
         // only when something is carried. A chat with nothing to hand over (no turn yet, or right after `/clear`) is not marked.
-        taintedBy: carried === "" ? mergeTaint(session.taintedBy) : mergeTaint(session.taintedBy, HOST_HANDOFF_TAINT),
+        taintedBy: carried === "" ? taintOfSession(session) : mergeTaint(taintOfSession(session), HOST_HANDOFF_TAINT),
         target,
         thread,
         to: hostRefOf(device._id as string, offer),

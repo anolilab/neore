@@ -1,0 +1,60 @@
+"use client";
+
+import { useLingui } from "@lingui/react/macro";
+import { Button } from "@neore/ui/components/button";
+import { ButtonGroup } from "@neore/ui/components/button-group";
+import {
+    DropdownMenu,
+    DropdownMenuCheckboxItem,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "@neore/ui/components/dropdown-menu";
+import { ChevronsDownUp, Settings2, WrapText } from "lucide-react";
+
+import { useDiffViewStore } from "../lib/diff-view-store";
+
+/** How the diffs below are shown: one group with the choices made often, and a menu with all of them by name. */
+const DiffToolbar = ({ canHideViewed, onCollapseAll }: { canHideViewed: boolean; onCollapseAll: () => void }) => {
+    const { t } = useLingui();
+    const { hideViewed, setHideViewed, setWrapLines, wrapLines } = useDiffViewStore();
+
+    return (
+        <ButtonGroup aria-label={t`Diff view`}>
+            <Button
+                aria-label={t`Wrap long lines`}
+                aria-pressed={wrapLines}
+                className="aria-pressed:bg-muted"
+                onClick={() => setWrapLines(!wrapLines)}
+                size="icon"
+                title={t`Wrap long lines`}
+                variant="outline"
+            >
+                <WrapText aria-hidden />
+            </Button>
+            <Button aria-label={t`Collapse all files`} onClick={onCollapseAll} size="icon" title={t`Collapse all files`} variant="outline">
+                <ChevronsDownUp aria-hidden />
+            </Button>
+            <DropdownMenu>
+                <DropdownMenuTrigger render={<Button aria-label={t`View options`} size="icon" title={t`View options`} variant="outline" />}>
+                    <Settings2 aria-hidden />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                    <DropdownMenuCheckboxItem checked={wrapLines} onCheckedChange={setWrapLines}>
+                        {t`Wrap long lines`}
+                    </DropdownMenuCheckboxItem>
+                    {canHideViewed && (
+                        <DropdownMenuCheckboxItem checked={hideViewed} onCheckedChange={setHideViewed}>
+                            {t`Hide viewed files`}
+                        </DropdownMenuCheckboxItem>
+                    )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={onCollapseAll}>{t`Collapse all files`}</DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </ButtonGroup>
+    );
+};
+
+export default DiffToolbar;

@@ -7,12 +7,15 @@ import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { Link } from "@tanstack/react-router";
 import { ExternalLink, GitPullRequest } from "lucide-react";
+import { useMemo } from "react";
 
 import { formatWhen, safeExternalUrl } from "../lib/format";
 import { isPassing, issueFailure, useIssue, useMoreIssueComments } from "../lib/use-issues";
+import { HostTextContext } from "../lib/use-media";
 import FailureNotice from "./failure-notice";
 import HostMarkdown from "./host-markdown";
 import { IssueLabels, useIssueState } from "./issue-parts";
+import WorkOnIssue from "./work-on-issue";
 
 const Comment = ({ comment }: { comment: IssueComment }) => {
     const { i18n, t } = useLingui();
@@ -98,12 +101,15 @@ const Comments = ({
 };
 
 /** One issue: what it says, what is already being done about it, and the conversation. */
-const IssueView = ({ address, hostLabel }: { address: IssueRef; hostLabel: string }) => {
+const IssueView = ({ address, hostLabel, requestNoun }: { address: IssueRef; hostLabel: string; requestNoun: string }) => {
     const { i18n, t } = useLingui();
     const issue = useIssue(address);
     const failure = issue.isError ? issueFailure(issue.error) : undefined;
     const answer = failure === undefined || isPassing(failure.status) ? issue.data : undefined;
     const state = useIssueState(answer?.detail ?? { closedAs: null, state: "open" });
+
+    const rules = answer?.text;
+    const hostText = useMemo(() => (rules === undefined ? null : { rules }), [rules]);
 
     const notice = failure !== undefined && (
         <div className="space-y-2">
@@ -130,47 +136,50 @@ const IssueView = ({ address, hostLabel }: { address: IssueRef; hostLabel: strin
     const href = safeExternalUrl(detail.url);
 
     return (
-        <article aria-labelledby="develop-issue-title" className="space-y-5">
-            {notice}
-            <header className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={detail.state === "open" ? "default" : "secondary"}>{state}</Badge>
-                    <span className="text-muted-foreground font-mono text-xs">
-                        {detail.repository}#{detail.number}
-                    </span>
-                    {href && (
-                        <a
-                            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs hover:underline"
-                            href={href}
-                            rel="noopener noreferrer"
-                            target="_blank"
-                        >
-                            {t`Open on ${hostLabel}`}
-                            <ExternalLink aria-hidden className="size-3" />
-                        </a>
+        <HostTextContext value={hostText}>
+            <article aria-labelledby="develop-issue-title" className="space-y-5">
+                {notice}
+                <header className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant={detail.state === "open" ? "default" : "secondary"}>{state}</Badge>
+                        <span className="text-muted-foreground font-mono text-xs">
+                            {detail.repository}#{detail.number}
+                        </span>
+                        {href && (
+                            <a
+                                className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs hover:underline"
+                                href={href}
+                                rel="noopener noreferrer"
+                                target="_blank"
+                            >
+                                {t`Open on ${hostLabel}`}
+                                <ExternalLink aria-hidden className="size-3" />
+                            </a>
+                        )}
+                    </div>
+                    <h2 className="text-lg font-semibold wrap-anywhere" id="develop-issue-title">
+                        {detail.title}
+                    </h2>
+                    <p className="text-muted-foreground text-sm">
+                        {t`Opened by ${detail.authorLogin}, ${formatWhen(detail.createdAt, i18n.locale)}`}
+                        {detail.assignees.length > 0 && <span className="block">{t`Assigned to ${detail.assignees.join(", ")}`}</span>}
+                        {detail.milestone !== null && <span className="block">{t`Milestone: ${detail.milestone}`}</span>}
+                    </p>
+                    {detail.labels.length > 0 && <IssueLabels labels={detail.labels} />}
+                </header>
+                <div className="surface-raised rounded-xl p-4">
+                    {detail.body.trim() === "" ? (
+                        <p className="text-muted-foreground text-sm">{t`No description provided.`}</p>
+                    ) : (
+                        <HostMarkdown text={detail.body} />
                     )}
+                    {detail.bodyTruncated && <p className="text-muted-foreground mt-2 text-xs">{t`The description is cut short.`}</p>}
                 </div>
-                <h2 className="text-lg font-semibold wrap-anywhere" id="develop-issue-title">
-                    {detail.title}
-                </h2>
-                <p className="text-muted-foreground text-sm">
-                    {t`Opened by ${detail.authorLogin}, ${formatWhen(detail.createdAt, i18n.locale)}`}
-                    {detail.assignees.length > 0 && <span className="block">{t`Assigned to ${detail.assignees.join(", ")}`}</span>}
-                    {detail.milestone !== null && <span className="block">{t`Milestone: ${detail.milestone}`}</span>}
-                </p>
-                {detail.labels.length > 0 && <IssueLabels labels={detail.labels} />}
-            </header>
-            <div className="surface-raised rounded-xl p-4">
-                {detail.body.trim() === "" ? (
-                    <p className="text-muted-foreground text-sm">{t`No description provided.`}</p>
-                ) : (
-                    <HostMarkdown text={detail.body} />
-                )}
-                {detail.bodyTruncated && <p className="text-muted-foreground mt-2 text-xs">{t`The description is cut short.`}</p>}
-            </div>
-            {detail.pullRequests.length > 0 && <LinkedPullRequests pulls={detail.pullRequests} />}
-            <Comments address={address} first={comments} hostLabel={hostLabel} total={detail.commentCount} />
-        </article>
+                <WorkOnIssue address={address} canStart={detail.state === "open"} hostLabel={hostLabel} requestNoun={requestNoun} url={detail.url} />
+                {detail.pullRequests.length > 0 && <LinkedPullRequests pulls={detail.pullRequests} />}
+                <Comments address={address} first={comments} hostLabel={hostLabel} total={detail.commentCount} />
+            </article>
+        </HostTextContext>
     );
 };
 

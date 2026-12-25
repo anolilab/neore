@@ -19,6 +19,13 @@ const env = createEnv({
         // PostHog Configuration
         VITE_POSTHOG_API_KEY: z.string().optional(),
         VITE_POSTHOG_HOST: z.url().optional(),
+        /** The domain shared previews are shown on (`docs/agents/desktop-preview.md`): the deploy's `PREVIEW_DOMAIN`. Unset, there are none. */
+        VITE_PREVIEW_DOMAIN: z
+            .string()
+            .trim()
+            .toLowerCase()
+            .regex(/^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z]{2,}$/u)
+            .optional(),
         VITE_PRIVACY_POLICY_URL: z.url().optional(),
 
         VITE_SITE_URL: z.url(),

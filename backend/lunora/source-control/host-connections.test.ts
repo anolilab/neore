@@ -178,8 +178,8 @@ describe("removing a Git server", () => {
             await as(userId).mutation(removeHostConnection as never, { id: connections[0]?.id } as never);
 
         await expect(list(OTHER)).resolves.toMatchObject({ connections: [] });
-        await expect(remove(OTHER)).resolves.toEqual({ removed: false });
-        await expect(remove(USER)).resolves.toEqual({ removed: true });
+        await expect(remove(OTHER)).resolves.toEqual({ ownerId: OTHER, removed: false });
+        await expect(remove(USER)).resolves.toEqual({ ownerId: USER, removed: true });
         await expect(rows()).resolves.toEqual([]);
     });
 });

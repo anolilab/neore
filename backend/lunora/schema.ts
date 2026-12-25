@@ -25,6 +25,7 @@ import {
     vHostState,
     vLastRestore,
     vMoveMarker,
+    vPreviewShare,
     vStartFailure,
     vWorktreeState,
 } from "./acp/validators";
@@ -82,6 +83,7 @@ import {
     vGuideStop,
     vPollStatus,
     vReviewVerdict,
+    vViewedMark,
 } from "./source-control/validators";
 import { vSkillConfig } from "./skills/validators";
 import {
@@ -366,6 +368,11 @@ export const schema = defineSchema({
         openFailed: v.optional(v.boolean()),
         // How the agent answered the last change of one of its options made from the app (`acp_set_config`). Unset until one was made.
         optionResult: v.optional(vAcpOptionResult),
+        // The dev server the computer shares with its owner's other devices (`acp/lib/preview.ts`), only while it does: its port, the computer's and the
+        // relay's random names for the share, when it began and when the computer was last heard of. Never an address, a path or a title.
+        preview: v.optional(vPreviewShare),
+        // When the share ends at the latest. Apart from it for the index: only a session that shares carries it.
+        previewUntil: v.optional(v.number()),
         // Marks a session that never opened for a reopen that runs in the folder itself, not in this row's worktree: the reopened session asks for none, and
         // every later session of the thread follows it. Written only by a later change that moves a thread; unset: the reopen goes where any later session would.
         reopenInFolder: v.optional(v.boolean()),
@@ -382,6 +389,8 @@ export const schema = defineSchema({
         // The untrusted content the agent was handed when it took over (`agent/thread-summary-taint.ts`), signed onto every
         // prompt it is sent. Unset: it was handed none.
         taintedBy: v.optional(v.array(vDeviceTaintSource)),
+        // Which sources `taintedBy` could name when the session was opened (`TAINT_VERSION`). Absent on rows from before it was kept.
+        taintVersion: v.optional(v.number()),
         threadId: v.id("threads"),
         updatedAt: v.number(),
         userId: v.string(),
@@ -399,6 +408,8 @@ export const schema = defineSchema({
         // The forks of a chat that are still waiting for their agent's report: only those rows carry the field.
         .index("by_forkSourceThreadId", ["forkSourceThreadId"])
         .index("by_userId_status", ["userId", "status"])
+        // The sessions of one person that share a dev server now (`acp/preview.ts`).
+        .index("by_userId_previewUntil", ["userId", "previewUntil"])
         // Also serves "every session of a device" (a revoke reads the prefix).
         .index("by_deviceId_hostSessionId", ["deviceId", "hostSessionId"])
         // The sessions of one worktree on one computer, by the id the computer names (`acp/worktree-state.ts`): only rows that carry a worktree.
@@ -595,6 +606,27 @@ export const schema = defineSchema({
         .index("configId", ["configId"])
         .index("key", ["key"])
         .index("referenceId", ["referenceId"]),
+
+    /**
+     * An archived chat on its way to deletion, or kept from it (`chat/archive-retention.ts`). At most one row a chat, on its owner's shard.
+     * `announced`: the notice that says it will go was written, in the same transaction as this row; it may be deleted a week after
+     * `noticeAt`, if every rule still says so. No row, no deletion. `kept`: the person said keep, and nothing deletes it until they take
+     * that back. The row holds no title, and goes with the chat.
+     */
+    archivedChatRetention: defineTable({
+        // When a sweep last handed the chat to a delete job: the ones tried longest ago go first, so one that keeps failing holds up no other.
+        deleteTriedAt: v.optional(v.number()),
+        noticeAt: v.optional(v.number()),
+        notificationId: v.optional(v.id("notifications")),
+        // Since when the chat was archived and untouched when it was announced: any other value now voids the notice.
+        quietSince: v.optional(v.number()),
+        state: v.union(v.literal("announced"), v.literal("kept")),
+        threadId: v.id("threads"),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_threadId", ["threadId"])
+        .index("by_user_state_noticeAt", ["userId", "state", "noticeAt"]),
 
     auditLog: defineTable({
         action: v.string(),
@@ -2799,6 +2831,8 @@ export const schema = defineSchema({
         // accepted it. Text, not a typed object, so the parser stays the one place that knows its shape.
         document: v.string(),
         organizationId: v.string(),
+        // When the document's `retention` last changed: a notice a member got before it was about another window (`chat/archive-retention.ts`).
+        retentionChangedAt: v.optional(v.number()),
         // Moves on every write, so a reader can tell a newer policy from the one it holds.
         revision: v.number(),
         schemaVersion: v.number(),
@@ -3740,7 +3774,9 @@ export const schema = defineSchema({
                 headSha: v.optional(v.string()),
                 lastWakeAt: v.optional(v.number()),
                 merged: v.optional(v.boolean()),
+                noteAt: v.optional(v.number()),
                 passedHeadSha: v.optional(v.string()),
+                rebaseHeadSha: v.optional(v.string()),
                 reviewId: v.optional(v.string()),
                 settledHeadSha: v.optional(v.string()),
                 startedAt: v.number(),
@@ -3765,7 +3801,9 @@ export const schema = defineSchema({
                     v.literal("checks"),
                     v.literal("conflict"),
                     v.literal("merged"),
+                    v.literal("note"),
                     v.literal("passed"),
+                    v.literal("rebase"),
                     v.literal("review"),
                     v.literal("settled"),
                 ),
@@ -3804,7 +3842,9 @@ export const schema = defineSchema({
                     checks: v.optional(v.string()),
                     conflict: v.optional(v.string()),
                     merged: v.optional(v.string()),
+                    note: v.optional(v.string()),
                     passed: v.optional(v.string()),
+                    rebase: v.optional(v.string()),
                     review: v.optional(v.string()),
                     settled: v.optional(v.string()),
                 }),
@@ -3821,7 +3861,9 @@ export const schema = defineSchema({
                         v.literal("checks"),
                         v.literal("conflict"),
                         v.literal("merged"),
+                        v.literal("note"),
                         v.literal("passed"),
+                        v.literal("rebase"),
                         v.literal("review"),
                         v.literal("settled"),
                     ),
@@ -4913,6 +4955,8 @@ export const schema = defineSchema({
          * once, then lost to the window, still makes the call ask. Empty = clean.
          */
         taintedBy: v.array(vDeviceTaintSource),
+        /** Which sources `taintedBy` could name when it was written (`TAINT_VERSION`). Absent on rows from before it was kept. */
+        taintVersion: v.optional(v.number()),
         threadId: v.id("threads"),
         /** The thread's owner, whose shard this row lives on and whose account erases it. */
         userId: v.string(),
@@ -5052,6 +5096,8 @@ export const schema = defineSchema({
         key: v.string(),
         // The issue number on GitHub, GitLab and Azure DevOps, so `#12` finds it.
         number: v.optional(v.number()),
+        // Set on the link of a chat that was opened to work on the issue (`source-control/issue-work.ts`), not on one that only names it.
+        startedWork: v.optional(v.literal(true)),
         threadId: v.id("threads"),
         tracker: v.union(v.literal("azure"), v.literal("github"), v.literal("gitlab"), v.literal("jira"), v.literal("linear")),
         // Built from the parsed parts of the pasted link, never the pasted text.
@@ -5994,6 +6040,11 @@ export const schema = defineSchema({
         dailyBriefOfferDismissedAt: v.optional(v.number()),
         // The permission mode a new chat starts with (`chat/lib/thread-permission-mode.ts`). Absent = auto.
         defaultPermissionMode: v.optional(v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"))),
+        // Delete archived chats for good after this many days (`chat/archive-retention.ts`): 30, 90 or 365. Absent, 0 or any other value
+        // deletes nothing. Written only by `setArchivedRetention`, never by `updateUserSettings`.
+        deleteArchivedAfterDays: v.optional(v.number()),
+        // When the person last changed it (server time). A notice from before it announced another window and no longer counts.
+        deleteArchivedChangedAt: v.optional(v.number()),
         // Appearance: UI spacing preset (accepted values: `auth/fields.ts`).
         density: v.optional(v.string()),
         dictationLanguage: v.optional(v.string()),
@@ -6054,6 +6105,8 @@ export const schema = defineSchema({
         pushFailedEnabled: v.optional(v.boolean()),
         pushFinishedEnabled: v.optional(v.boolean()),
         pushInputEnabled: v.optional(v.boolean()),
+        // What the web app calls a change on a Git host (accepted values: `auth/fields.ts`). Absent or `host` = the host's own word.
+        requestNoun: v.optional(v.string()),
         // A reply paused by a provider's usage limit resumes by itself when the limit resets. Absent = on (`chat/lib/usage-limit-settings.ts`).
         resumeAfterUsageLimit: v.optional(v.boolean()),
         // A run whose worker died resumes from its last saved row, up to 3 times per reply (`chat/streaming/persistent/interrupted.ts`). Absent = on.
@@ -6148,6 +6201,21 @@ export const schema = defineSchema({
         .index("expiresAt", ["expiresAt"])
         .index("identifier", ["identifier"])
         .triggers((t) => auditTriggersFor(t, "verification", AUDIT_TABLES["verification"]!)),
+
+    // Develop mode: the files a person marked viewed on a pull request whose host keeps no such marks (`source-control/viewed-marks.ts`).
+    // One row per user and pull request. `expiresAt` moves out with every mark and in once the pull request is seen merged or closed.
+    viewedFileMarks: defineTable({
+        expiresAt: v.number(),
+        files: v.array(vViewedMark),
+        hostOrigin: v.string(),
+        number: v.number(),
+        repository: v.string(),
+        updatedAt: v.number(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_expiresAt", ["expiresAt"])
+        .index("by_user_and_pull", ["userId", "hostOrigin", "repository", "number"]),
 
     // Develop mode: a repository the user chose to keep fresh (`source-control/freshness.ts`). One row per
     // user and repository holds the list cache (the open, non-draft pull requests that ask the user for a review),

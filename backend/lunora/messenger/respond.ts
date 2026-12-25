@@ -204,6 +204,7 @@ const generateReply = async (
     // Only the file or media/tool model can move under the owner's rules (`chooseReplyModel`); the text model is the chat default.
     const rules = media !== "none" || tools ? await loadModelFilterRules(ctx, userId, await threadPolicySpace(ctx, threadId)) : undefined;
     const result = await runHeadlessAgent(ctx, {
+        feature: "messenger",
         maxSteps: replyTools ? MESSENGER_TOOL_REPLY_MAX_STEPS : MESSENGER_TEXT_REPLY_MAX_STEPS,
         memory: false,
         model: chooseReplyModel({ media, rules, tools }),

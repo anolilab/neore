@@ -30,8 +30,7 @@ import { modelListOf, readRunPolicy } from "../auth/lib/run-settings";
 import { patchById, patchRow } from "../lib/patch";
 import { createRatelimit } from "../lib/rate-limiter";
 import { notifyQuietly } from "../notifications/notify";
-import { serverOf, serversOf } from "../source-control/host-drivers";
-import { serverHostOf } from "../source-control/repo-address";
+import { pullRequestAccessOf, serversOf } from "../source-control/host-drivers";
 import { loadTaskAccount } from "../tasks/account";
 import type { CommitAuthor } from "./commands";
 import {
@@ -105,13 +104,9 @@ const vRunView = v.object({
  * known to the action), or a server they connected.
  */
 const isOnReachableHost = async (ctx: Pick<QueryCtx, "db">, { repoUrl, userId }: Pick<RunDoc, "repoUrl" | "userId">): Promise<boolean> => {
-    const { repository } = parseRepoUrl(repoUrl);
+    const { status } = pullRequestAccessOf(await serversOf(ctx, userId), repoUrl);
 
-    if (repository === undefined || serverHostOf(repository) === null) {
-        return repository !== undefined;
-    }
-
-    return serverOf(await serversOf(ctx, userId), repository) !== undefined;
+    return status === "ready";
 };
 
 /** Whether the run has a change to open a pull request with. Its host is the action's to judge, which says what to connect. */

@@ -4,7 +4,7 @@
  * Three steps, each its own procedure so the person confirms between them: `commitAndPush` asks the computer (a signed `acp_commit`
  * call, `devices/lib/acp-call.ts`) to commit the named files of the chat and push that branch; `getHostCommit` reads how it stands and,
  * once it is made, the branch, the commit id and the address the computer pushed to; `openCommitPullRequest` opens the pull request
- * from the backend through the host driver with the person's own GitHub sign-in. The token never goes to the computer or the page, and
+ * from the backend through the driver of the host it was pushed to, with the person's own sign-in there. The token never goes to the computer or the page, and
  * the pull request's title and text never go to the computer at all.
  *
  * What the computer does is fixed on its side (`apps/desktop/src/acp/commit.ts`): which branch, which files and where it is pushed are
@@ -12,12 +12,10 @@
  * as the computer's), and reads the computer's signed answer as untrusted text.
  */
 import { LunoraError, v } from "lunorash/server";
-import { z } from "zod";
 
 import { internal } from "../_generated/internal";
 import { internalQuery } from "../_generated/server";
 import { pullRequestApiFromDriver } from "../coding-agents/runner";
-import { resolveGithubToken } from "../connectors/lib/github-token";
 import { createAcpCall, createAcpCancelCall } from "../devices/lib/acp-call";
 import { patchDeviceCall } from "../devices/lib/call-writes";
 import { ACP_CLAIM_WINDOW_MS } from "../devices/lib/constants";
@@ -26,10 +24,12 @@ import { countOpenCalls } from "../devices/lib/state";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
-import { DEVELOP_DRIVER } from "../source-control/develop-driver";
+import { isHostCapabilityAvailable } from "../source-control/capabilities";
+import { hostNameOf, pullRequestAccessOf, serversOf } from "../source-control/host-drivers";
+import { openHost } from "../source-control/open-host";
 import { createBoundRequester } from "../source-control/origin-fetch";
 import { recordOpenedPullRequestWithRetry } from "../source-control/pr-link-retry";
-import { readJson } from "../source-control/response";
+import { repoOfUrl } from "../source-control/repo-url";
 import { openPullRequestForCommit } from "./lib/commit-pr";
 import { ACP_CLEARED } from "./lib/constants";
 import { onAcpCallEnded } from "./lib/calls";
@@ -191,6 +191,8 @@ export const getHostCommit = authQuery
         v.object({
             branch: v.optional(v.string()),
             canOpenPullRequest: v.optional(v.boolean()),
+            // The server to connect before a pull request can be opened there; left out when none is missing, or none would help.
+            connectHost: v.optional(v.string()),
             reason: v.optional(v.string()),
             repository: v.optional(v.string()),
             sha: v.optional(v.string()),
@@ -216,15 +218,18 @@ export const getHostCommit = authQuery
                 return { state: "unknown" as const };
             }
 
-            return detail
-                ? {
-                      branch: detail.branch,
-                      canOpenPullRequest: detail.canOpenPullRequest,
-                      repository: detail.repository,
-                      sha: detail.sha,
-                      state: "done" as const,
-                  }
-                : { reason: "The computer's answer was not one this app can read.", state: "failed" as const };
+            if (!detail) {
+                return { reason: "The computer's answer was not one this app can read.", state: "failed" as const };
+            }
+
+            const access = pullRequestAccessOf(await serversOf(ctx, ctx.user.userId), detail.repository);
+
+            return {
+                ...detail,
+                canOpenPullRequest: access.status === "ready",
+                ...(access.status === "connect" && { connectHost: access.host }),
+                state: "done" as const,
+            };
         }
 
         if (call.status === "pending" || call.status === "claimed") {
@@ -329,34 +334,29 @@ export const readCommitForPullRequest = internalQuery
               })
             : null;
         const detail = call ? parseCommitDetail(call.output) : undefined;
-        // The chat can have been locked or deleted since the commit: its text is then not sent to GitHub, nor is it linked.
+        // The chat can have been locked or deleted since the commit: its text is then not sent to the host, nor is it linked.
         const thread = detail ? await ctx.db.threads.findFirst({ where: { _id: args.threadId, userId: args.userId } }) : null;
 
         if (!thread || thread.deleted === true || thread.deletingAt !== undefined || isThreadLocked(thread)) {
             return null;
         }
 
-        return detail?.canOpenPullRequest ? { branch: detail.branch, repository: detail.repository } : null;
+        if (!detail || pullRequestAccessOf(await serversOf(ctx, args.userId), detail.repository).status === "unsupported") {
+            return null;
+        }
+
+        return { branch: detail.branch, repository: detail.repository };
     });
 
-const repoInfoSchema = z.object({ default_branch: z.string().min(1).max(250) });
-
-/** The repository's default branch: the base a pull request is opened against. */
-const defaultBranchOf = async (token: string, owner: string, name: string): Promise<string> => {
-    const request = createBoundRequester({ headers: DEVELOP_DRIVER.headers, origin: DEVELOP_DRIVER.apiOrigin, token });
-    const body = repoInfoSchema.parse(await readJson(await request(`/repos/${owner}/${name}`)));
-
-    return body.default_branch;
-};
-
-const PULL_REQUEST_REFUSALS = {
-    expired: "GitHub needs to be connected again to open the pull request. The branch is pushed.",
-    not_connected: "Connect GitHub in Settings to open the pull request. The branch is pushed.",
-    unavailable: "GitHub could not be reached to open the pull request. The branch is pushed.",
+/** The message for an older web client, which shows it as it comes; a newer one words `problem` and `host` itself. */
+const REFUSALS = {
+    expired: (host: string) => `${host} needs to be connected again to open the pull request. The branch is pushed.`,
+    not_connected: (host: string) => `Connect ${host} in Settings to open the pull request. The branch is pushed.`,
+    unavailable: (host: string) => `${host} could not be reached to open the pull request. The branch is pushed.`,
 } as const;
 
 /**
- * Opens the pull request for a branch the computer pushed, from the backend, with the caller's own GitHub sign-in. The commit is read
+ * Opens the pull request for a branch the computer pushed, from the backend, with the caller's own sign-in on the host it was pushed to. The commit is read
  * from the caller's own completed `acp_commit` call (never from the request), so the address and branch are the ones the computer signed
  * and this side re-checked; the title and text are the person's, confirmed in the web. A pull request from that branch that is already
  * open is returned, not opened again. A host with no pull-request adapter is not worked around: the branch stays pushed and this says so.
@@ -369,7 +369,17 @@ export const openCommitPullRequest = authAction
         threadId: v.id("threads"),
         title: v.sensitive(v.string().min(1).max(256)),
     })
-    .output(v.union(v.object({ url: v.string() }), v.object({ error: v.string() })))
+    .output(
+        v.union(
+            v.object({ url: v.string() }),
+            v.object({
+                error: v.string(),
+                // Set when the sign-in is what is missing: the host it is for, and what is wrong with it.
+                host: v.optional(v.string()),
+                problem: v.optional(v.union(v.literal("expired"), v.literal("not_connected"), v.literal("unavailable"))),
+            }),
+        ),
+    )
     .action(async ({ args, ctx }) => {
         const { impersonatedBy, userId } = ctx.user;
 
@@ -387,18 +397,34 @@ export const openCommitPullRequest = authAction
             return { error: "That commit is not one a pull request can be opened for from here." };
         }
 
-        const outcome = await resolveGithubToken(ctx, userId);
+        const repo = repoOfUrl(commit.repository);
 
-        if (!("accessToken" in outcome)) {
-            return { error: PULL_REQUEST_REFUSALS[outcome.problem] };
+        if (repo === undefined) {
+            return { error: "That repository's address could not be read here. The branch is pushed." };
         }
 
-        const { accessToken } = outcome;
+        const { driver, readToken } = await openHost(ctx, userId, repo);
+
+        if (!isHostCapabilityAvailable(driver.view.capabilities, "pullRequest.create")) {
+            return { error: "That host's pull requests cannot be opened from here. The branch is pushed." };
+        }
+
+        const token = await readToken();
+
+        if ("problem" in token) {
+            const { problem } = token;
+            const host = hostNameOf(driver);
+
+            return { error: REFUSALS[problem](host), host, problem };
+        }
+
+        const { accessToken } = token;
+        const request = createBoundRequester({ authorization: driver.authorization, headers: driver.headers, origin: driver.apiOrigin, token: accessToken });
         const result = await openPullRequestForCommit(
-            { body: args.body, branch: commit.branch, repository: commit.repository, title: args.title },
+            { body: args.body, branch: commit.branch, repository: repo, title: args.title },
             {
-                api: pullRequestApiFromDriver(DEVELOP_DRIVER, accessToken),
-                defaultBranch: async (owner, name) => await defaultBranchOf(accessToken, owner, name),
+                api: pullRequestApiFromDriver(driver, accessToken),
+                defaultBranch: async () => await driver.getDefaultBranch(request, repo),
                 secrets: [accessToken],
             },
         );

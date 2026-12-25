@@ -53,7 +53,7 @@ const HOST_BODY_MAX_CHARS = 3000;
 /** One string as a JSON string literal: the prompt optimizer's `toJson` rendering, not a copy of it. */
 const QUOTE = "{{#helpers.toJson}}{{{value}}}{{/helpers.toJson}}";
 
-const quote = (value: string): string => render(QUOTE, { value });
+export const quote = (value: string): string => render(QUOTE, { value });
 
 const FORMAT = `Answer with ONE JSON object and nothing else:
 {
