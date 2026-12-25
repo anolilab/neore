@@ -229,7 +229,7 @@ The app has three steps: the canvas, a raised panel, and a pressed-in well for c
 ## Shapes
 
 - Controls have 8px corners, panels 14px. An inner corner is the outer one minus the gap between them.
-- The spectrum has hard edges and no round corners. Its slats lean at the slope of the N in the logo, about 57 degrees.
+- The spectrum has hard edges and no round corners, except in the sunrise. Its slats lean at the slope of the N in the logo, about 57 degrees.
 - Posters and full-width sections have square corners.
 
 ## Motion & Micro-interaction
@@ -256,9 +256,13 @@ Motion answers something the person did. Nothing loops and nothing slides in whi
 - **Focus:** a 2px ring in ink or paper, never a colour. A filled control has a gap between its fill and the ring.
 - **Selected row:** a step of grey and ink text, not a colour.
 
-The spectrum comes in five patterns. Each one has to mean something:
+The spectrum comes in six patterns. Each one has to mean something:
 
-- **Beam:** seven slats side by side. It leads the eye down a page and can split, one slat per line.
+- **Beam:** seven slats side by side. It leads the eye down a page and can split, one slat per line. On the main page it
+  comes out of the composer's side, under the sunrise, so the light in the sky and the beam beside the page are one.
+- **Sunrise:** the whole spectrum as light over a horizon, red at the ground and violet at the night. Only behind the first
+  composer of the main page: work asked for in the evening is done in the morning. It is the one place where the colours run
+  into each other. Words on it are paper and end where the blue begins, as cyan and warmer are too light for them.
 - **Rows:** one band per item, for things of equal rank such as model makers. In the main page's picker the chosen row is open
   and the others are hairlines. Under "What can it make?" on the main page the bands stand upright and are filled, with
   the text on them: ink on every colour, white on violet and blue.
@@ -267,17 +271,18 @@ The spectrum comes in five patterns. Each one has to mean something:
   and opens when they come back.
 - **Wing:** slats that open as they climb. For a cover or a last call to action.
 
-`docs/brand/spectrum.js` draws them, except the gate, which is `gate.tsx` in `apps/web/src/features/auth`.
+`docs/brand/spectrum.js` draws them, except the gate, which is `gate.tsx` in `apps/web/src/features/auth`,
+and the sunrise, which is `sunrise.tsx` in `apps/web/src/features/marketing/landing-chat`.
 
 ## Do's and Don'ts
 
 - Do keep the app black and white. Colour there means a state, a chart or the person's own content.
-- Do set text on plain ground or on a solid panel, beside the light.
+- Do set text on plain ground or on a solid panel, beside the light. The sunrise is the exception.
 - Do use one spectrum per section.
 - Do put the `dark` class with `bg-background text-foreground` on a section that is always ink. White text on a ground that
   follows the visitor's theme disappears in the light one.
 - Do check both themes, and 4.5:1 for text and 3:1 for control edges.
 - Don't put the spectrum on a control, or use it as a text gradient.
-- Don't blur it, round it, animate its grain or change its lean.
+- Don't animate its grain or change its lean. Don't blur or round it outside the sunrise.
 - Don't write `text-black` or `text-white` on a `--primary` fill. Use `--primary-label` or `--primary-foreground`.
 - Don't add a new grey, shadow or radius. Use a token, or change the token.
