@@ -100,6 +100,8 @@ export const getChunksByEmbeddingIds = internalQuery
                 fileId: v.string(),
                 fileName: v.string(),
                 pageNumber: v.optional(v.number()),
+                pageTo: v.optional(v.number()),
+                sectionHeading: v.optional(v.string()),
             }),
         ),
     )
@@ -113,6 +115,8 @@ export const getChunksByEmbeddingIds = internalQuery
             fileId: string;
             fileName: string;
             pageNumber?: number;
+            pageTo?: number;
+            sectionHeading?: string;
         }[] = [];
 
         // Lookups run together, and each file is read once however many of its chunks match.
@@ -136,7 +140,8 @@ export const getChunksByEmbeddingIds = internalQuery
                 continue;
             }
 
-            const pageNumber = chunk.metadata?.pageNumber;
+            const { pageNumber, sectionHeading } = chunk.metadata ?? {};
+            const { pageTo } = chunk;
 
             results.push({
                 chunkId: chunk._id as string,
@@ -146,6 +151,8 @@ export const getChunksByEmbeddingIds = internalQuery
                 fileId: chunk.fileId as string,
                 fileName: file.name,
                 ...(pageNumber !== undefined && { pageNumber }),
+                ...(pageTo !== undefined && { pageTo }),
+                ...(sectionHeading && { sectionHeading }),
             });
         }
 
@@ -179,7 +186,9 @@ export const keywordSearchChunks = internalQuery
                 fileId: v.string(),
                 fileName: v.string(),
                 pageNumber: v.optional(v.number()),
+                pageTo: v.optional(v.number()),
                 score: v.number(),
+                sectionHeading: v.optional(v.string()),
             }),
         ),
     )
@@ -214,7 +223,17 @@ export const keywordSearchChunks = internalQuery
 
         const fileIdSet = new Set(knowledgeFileIds);
         const fileNames = new Map<string, string>(indexedFiles.map((file) => [file._id as string, file.name]));
-        const results: { chunkId: string; chunkIndex: number; content: string; fileId: string; fileName: string; pageNumber?: number; score: number }[] = [];
+        const results: {
+            chunkId: string;
+            chunkIndex: number;
+            content: string;
+            fileId: string;
+            fileName: string;
+            pageNumber?: number;
+            pageTo?: number;
+            score: number;
+            sectionHeading?: string;
+        }[] = [];
 
         for (const { candidate, score } of scoreKeywordCandidates(termHits, corpusSize)) {
             if (results.length >= limit) {
@@ -241,7 +260,8 @@ export const keywordSearchChunks = internalQuery
                 fileNames.set(fileId, fileName);
             }
 
-            const pageNumber = candidate.chunk.metadata?.pageNumber;
+            const { pageNumber, sectionHeading } = candidate.chunk.metadata ?? {};
+            const { pageTo } = candidate.chunk;
 
             results.push({
                 chunkId: candidate.id,
@@ -250,7 +270,9 @@ export const keywordSearchChunks = internalQuery
                 fileId,
                 fileName,
                 ...(pageNumber !== undefined && { pageNumber }),
+                ...(pageTo !== undefined && { pageTo }),
                 score,
+                ...(sectionHeading && { sectionHeading }),
             });
         }
 
@@ -280,6 +302,7 @@ export const updateFileStatus = internalMutation
         chunkCount: v.optional(v.number()),
         error: v.optional(v.string()),
         fileId: v.id("knowledgeFiles"),
+        ingestDigest: v.optional(v.string()),
         // A URL source learns its title and size only once fetched.
         name: v.optional(v.string()),
         size: v.optional(v.number()),
@@ -289,7 +312,7 @@ export const updateFileStatus = internalMutation
     // `false` = not applied: the file is gone or being removed, and an ingest
     // still running for it must not bring it back to life.
     .output(v.boolean())
-    .mutation(async ({ args: { chunkCount, error, fileId, name, size, status, summary }, ctx }) => {
+    .mutation(async ({ args: { chunkCount, error, fileId, ingestDigest, name, size, status, summary }, ctx }) => {
         const file = await ctx.db.knowledgeFiles.findFirst({ where: { _id: fileId } });
 
         if (!file || file.status === DELETING_STATUS) {
@@ -304,6 +327,8 @@ export const updateFileStatus = internalMutation
         if (chunkCount !== undefined) patch.chunkCount = chunkCount;
 
         if (summary !== undefined) patch.summary = summary;
+
+        if (ingestDigest !== undefined) patch.ingestDigest = ingestDigest;
 
         if (error !== undefined) patch.error = error;
 
@@ -334,6 +359,7 @@ export const saveChunks = internalMutation
                 content: v.string(),
                 embeddingId: v.optional(v.string()),
                 pageNumber: v.optional(v.number()),
+                pageTo: v.optional(v.number()),
                 // A literal bound (the value of `MAX_LENGTH.short`): with an imported one codegen drops this procedure's compiled argument validator.
                 sectionHeading: v.optional(v.string().max(500)),
                 tokenCount: v.optional(v.number()),
@@ -359,6 +385,7 @@ export const saveChunks = internalMutation
                 embeddingId: chunk.embeddingId,
                 fileId,
                 metadata: chunkMetadata(chunk),
+                pageTo: chunk.pageTo,
                 tokenCount: chunk.tokenCount,
                 userId,
             }),

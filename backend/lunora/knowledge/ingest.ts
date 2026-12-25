@@ -25,9 +25,11 @@ import { organizationAllowsEmbeddingsOrThrow } from "../chat/lib/embedding-polic
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { knowledgeFileSpace } from "./file-space";
 import { gatewayFetch, isServiceBound, serviceFetch, type ServicesContext } from "../lib/services";
+import { sha256Hex } from "../lib/crypto";
 import { readStoredObject } from "../lib/storage-read";
 import {
     type ChunkOptions,
+    CHUNK_TARGET_TOKENS,
     chunkText,
     EMBEDDING_INPUT_BUDGET,
     embeddingInput,
@@ -41,6 +43,17 @@ import { documentToText, fetchUrlDocument, hasMarkdownStructure, isPagedMimeType
 ("use node");
 
 const EMBEDDING_MODEL_NAME = "bge-m3";
+
+/** Bump when what the parser asks for or how the text is chunked changes: every file is then ingested again the next time. */
+export const INGEST_PARSER_VERSION = 2;
+
+/** What an ingest read: the source, how it is parsed, and how it is cut. The same digest with its chunks in place means nothing to redo. */
+export const ingestDigest = async (source: ArrayBuffer | string, chunking: ChunkOptions): Promise<string> =>
+    await sha256Hex(
+        `${String(INGEST_PARSER_VERSION)}\u{0}${JSON.stringify([chunking.headings ?? false, chunking.pages ?? false, CHUNK_TARGET_TOKENS])}\u{0}${await sha256Hex(
+            typeof source === "string" ? source : new Uint8Array(source),
+        )}`,
+    );
 /**
  * A knowledge file is a document sent to extraction, so it shares the parser's
  * cap (`lib/document-limits.ts` — which carries the TODO for larger files).
@@ -217,7 +230,11 @@ const chunkingFor = (name: string, mimeType: string): ChunkOptions => {
  * in the vault (`vaultFileId`). Read through `ctx.storage`, never over HTTP —
  * see `lib/storage-read.ts`. A URL also reports the page title.
  */
-const loadSourceText = async (ctx: ActionCtx, file: Doc<"knowledgeFiles">): Promise<{ chunking: ChunkOptions; text: string; title?: string }> => {
+const loadSourceText = async (
+    ctx: ActionCtx,
+    file: Doc<"knowledgeFiles">,
+    unchanged: (digest: string) => Promise<boolean>,
+): Promise<{ chunking: ChunkOptions; digest: string; text: string; title?: string } | { digest: string; unchanged: true }> => {
     const parse = documentParser(ctx);
 
     if (file.sourceUrl) {
@@ -227,12 +244,10 @@ const loadSourceText = async (ctx: ActionCtx, file: Doc<"knowledgeFiles">): Prom
             parse,
             render: pageRenderer(ctx),
         });
+        const chunking = chunkingFor(new URL(fetched.url).pathname, fetched.mimeType);
+        const digest = await ingestDigest(fetched.text, chunking);
 
-        return {
-            chunking: chunkingFor(new URL(fetched.url).pathname, fetched.mimeType),
-            text: fetched.text,
-            title: fetched.title,
-        };
+        return (await unchanged(digest)) ? { digest, unchanged: true } : { chunking, digest, text: fetched.text, title: fetched.title };
     }
 
     let key = file.storageKey;
@@ -248,8 +263,11 @@ const loadSourceText = async (ctx: ActionCtx, file: Doc<"knowledgeFiles">): Prom
     }
 
     const { bytes } = await readStoredObject(ctx.storage, key, { maxBytes: MAX_FILE_SIZE });
+    const chunking = chunkingFor(file.name, file.mimeType);
+    // Hashed before parsing: the same bytes need no parse, no chunking and no embedding call.
+    const digest = await ingestDigest(bytes, chunking);
 
-    return { chunking: chunkingFor(file.name, file.mimeType), text: await documentToText(bytes, file.mimeType, parse) };
+    return (await unchanged(digest)) ? { digest, unchanged: true } : { chunking, digest, text: await documentToText(bytes, file.mimeType, parse) };
 };
 
 // ============================================================================
@@ -288,7 +306,23 @@ export const ingestFile = internalAction
             }
 
             // 3. The text, from an upload, a stored document or a URL.
-            const { chunking, text: extractedText, title } = await loadSourceText(ctx, file);
+            const loaded = await loadSourceText(ctx, file, async (digest) => {
+                if (file.ingestDigest !== digest) {
+                    return false;
+                }
+
+                const existing = await ctx.runQuery(internal.knowledge.functions.getFileChunks, { fileId: args.knowledgeFileId, limit: 1 });
+
+                return existing.length > 0;
+            });
+
+            if ("unchanged" in loaded) {
+                await ctx.runMutation(internal.knowledge.functions.updateFileStatus, { fileId: args.knowledgeFileId, status: "indexed" });
+
+                return;
+            }
+
+            const { chunking, digest, text: extractedText, title } = loaded;
 
             if (!extractedText.trim()) {
                 throw new LunoraError("UNPROCESSABLE", "No text content could be extracted from the file");
@@ -362,6 +396,7 @@ export const ingestFile = internalAction
                             content: chunk.content,
                             embeddingId: (embeddingIds[i] as string) ?? undefined,
                             pageNumber: chunk.pageNumber,
+                            pageTo: chunk.pageTo,
                             sectionHeading: chunk.sectionHeading,
                             tokenCount: estimateTokens(chunk.content),
                         };
@@ -414,6 +449,7 @@ Content (first 3000 chars): ${withoutPageLines(extractedText).slice(0, 3000)}`,
             await ctx.runMutation(internal.knowledge.functions.updateFileStatus, {
                 chunkCount: chunks.length,
                 fileId: args.knowledgeFileId,
+                ingestDigest: digest,
                 // A page is named by its title and sized by its text once fetched.
                 ...(file.sourceUrl && { name: title?.slice(0, 200) || file.name, size: extractedText.length }),
                 status: "indexed",

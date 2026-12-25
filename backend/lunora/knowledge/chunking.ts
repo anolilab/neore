@@ -24,6 +24,17 @@ const PAGE_LINE_RE = /^PAGE (\d+)$/u;
 
 export const CHUNK_TARGET_TOKENS = 500;
 const CHUNK_OVERLAP_TOKENS = 50;
+
+/** A paragraph over the target is cut at sentence ends; each piece starts with this share of the target from the piece before. */
+export const OVERSIZE_OVERLAP_RATIO = 0.12;
+/** A table of more rows than this is not kept whole: a summary chunk, then row ranges. */
+export const TABLE_WHOLE_MAX_ROWS = 100;
+/** Rows of a big table shown in its summary chunk, and rows in each range chunk after it. */
+export const TABLE_SAMPLE_ROWS = 20;
+export const TABLE_RANGE_ROWS = 50;
+const SENTENCE_END_RE = /(?<=[.!?。！？])\s+/u;
+const TABLE_LINE_RE = /^ {0,3}\|.*\|[ \t]*$/;
+const TABLE_SEPARATOR_RE = /^ {0,3}\|[\t :|]*-[-\t :|]*\|[ \t]*$/;
 /** A heading path longer than this is cut: it is stored on every chunk of the section. */
 const MAX_HEADING_PATH_LENGTH = 300;
 
@@ -39,6 +50,8 @@ export interface TextChunk {
     index: number;
     /** The page the chunk starts on, from the parser's page lines (see {@link markPage}). Absent when the text has none. */
     pageNumber?: number;
+    /** The page the chunk ends on; with `pageNumber`, the range a citation names. */
+    pageTo?: number;
     /** `"Guide > Limits"` — the Markdown headings above the chunk. Absent before the first heading and in text without any. */
     sectionHeading?: string;
 }
@@ -96,10 +109,128 @@ export const estimateTokens = (text: string): number => Math.ceil(text.length / 
 interface PackedChunk {
     content: string;
     pageNumber?: number;
+    pageTo?: number;
 }
+
+interface Table {
+    header: string[];
+    rows: string[];
+}
+
+/** A paragraph that is a Markdown table: a header row, a separator row, then rows, and nothing else. */
+const parseTable = (paragraph: string): Table | null => {
+    const lines = paragraph.split("\n");
+
+    if (lines.length < 2 || lines.some((line) => !TABLE_LINE_RE.test(line)) || !TABLE_SEPARATOR_RE.test(lines[1] ?? "")) {
+        return null;
+    }
+
+    return { header: lines.slice(0, 2), rows: lines.slice(2) };
+};
+
+/**
+ * A table too long to keep whole, as chunks that cut only between rows: first its header, its shape and its first
+ * rows, then ranges of rows that each repeat the header.
+ */
+const splitBigTable = ({ header, rows }: Table): string[] => {
+    const head = header.join("\n");
+    const columns = (header[0] ?? "").split("|").length - 2;
+    const pieces = [
+        `${head}\n${rows.slice(0, TABLE_SAMPLE_ROWS).join("\n")}\n\nTable of ${String(rows.length)} rows × ${String(columns)} columns; the first ${String(TABLE_SAMPLE_ROWS)} rows are shown above.`,
+    ];
+
+    for (let start = 0; start < rows.length; start += TABLE_RANGE_ROWS) {
+        const end = Math.min(start + TABLE_RANGE_ROWS, rows.length);
+
+        pieces.push(`${head}\n${rows.slice(start, end).join("\n")}\n\nRows ${String(start + 1)}-${String(end)} of ${String(rows.length)}.`);
+    }
+
+    return pieces;
+};
+
+/** Cuts one over-long run of words at the target, for text with no sentence ends to cut at. */
+const cutWords = (text: string, maxChars: number): string[] => {
+    const pieces: string[] = [];
+    let current = "";
+
+    for (const word of text.split(WHITESPACE_RE)) {
+        const next = current ? `${current} ${word}` : word;
+
+        if (current && next.length > maxChars) {
+            pieces.push(current);
+            current = word;
+        } else {
+            current = next;
+        }
+    }
+
+    return current ? [...pieces, current] : pieces;
+};
+
+/**
+ * A paragraph over the target as pieces within it, cut at sentence ends. Each piece after the first begins with the end
+ * of the one before (about {@link OVERSIZE_OVERLAP_RATIO} of the target), so a sentence cut off at a boundary is whole in one of them.
+ */
+const splitOversize = (text: string): string[] => {
+    const maxChars = CHUNK_TARGET_TOKENS * 4;
+    const overlapChars = Math.floor(maxChars * OVERSIZE_OVERLAP_RATIO);
+    const sentences = text.split(SENTENCE_END_RE).flatMap((sentence) => (sentence.length > maxChars ? cutWords(sentence, maxChars) : [sentence]));
+    const pieces: string[] = [];
+    let current: string[] = [];
+    let length = 0;
+
+    for (const sentence of sentences) {
+        if (current.length > 0 && length + sentence.length + 1 > maxChars) {
+            pieces.push(current.join(" "));
+
+            const carried: string[] = [];
+            let carriedLength = 0;
+
+            for (const previous of current.toReversed()) {
+                if (carriedLength + previous.length > overlapChars) {
+                    break;
+                }
+
+                carried.unshift(previous);
+                carriedLength += previous.length + 1;
+            }
+
+            current = carried;
+            length = carriedLength;
+        }
+
+        current.push(sentence);
+        length += sentence.length + 1;
+    }
+
+    if (current.length > 0) {
+        pieces.push(current.join(" "));
+    }
+
+    return pieces;
+};
 
 /** A paragraph's text and page marker. Outside Markdown a page-marker-looking line is just text. */
 const bodyOf = (paragraph: string, markdown: boolean): { body: string; marker?: number } => (markdown ? stripPageMarkers(paragraph) : { body: paragraph });
+
+/**
+ * The chunks a block must be on its own, or `undefined` when it may be grouped with its neighbours. A table is never cut
+ * mid-row (Markdown only: outside it a `|` line is text); one over the row limit becomes a summary and row ranges, one
+ * that fits the target is grouped like a paragraph, and a longer one stays whole. A paragraph over the target is cut at sentences.
+ */
+const standalonePieces = (block: string, tokens: number, markdown: boolean): string[] | undefined => {
+    const table = markdown && block.trimStart().startsWith("|") ? parseTable(block) : null;
+
+    if (table) {
+        if (table.rows.length > TABLE_WHOLE_MAX_ROWS) {
+            return splitBigTable(table);
+        }
+
+        return tokens > CHUNK_TARGET_TOKENS ? [block] : undefined;
+    }
+
+    return tokens > CHUNK_TARGET_TOKENS ? splitOversize(block) : undefined;
+};
 
 /**
  * Packs paragraphs into strings of ~CHUNK_TARGET_TOKENS with overlap.
@@ -132,10 +263,34 @@ const packParagraphs = (text: string, startPage: number | undefined, markdown: b
 
         const currentTokens = estimateTokens(currentChunk);
         const paragraphTokens = estimateTokens(trimmed);
+        const standalone = standalonePieces(trimmed, paragraphTokens, markdown);
+
+        // A table or a paragraph over the target stands on its own: what was gathered closes, and nothing carries into or out of it.
+        if (standalone) {
+            const gathered = currentChunk.trim();
+            // A heading that only introduces the table stays with it instead of closing as a chunk of one line.
+            const introduces = gathered !== "" && !gathered.includes("\n") && parseHeading(gathered) !== null;
+
+            if (gathered && !introduces) {
+                chunks.push({ content: gathered, pageNumber: chunkPage, pageTo: lastPage });
+            }
+
+            for (const [position, piece] of standalone.entries()) {
+                chunks.push(
+                    introduces && position === 0
+                        ? { content: `${gathered}\n\n${piece}`, pageNumber: chunkPage, pageTo: page }
+                        : { content: piece, pageNumber: page, pageTo: page },
+                );
+            }
+
+            currentChunk = "";
+            lastPage = page;
+            continue;
+        }
 
         // If adding this paragraph would exceed the target, save current chunk
         if (currentTokens > 0 && currentTokens + paragraphTokens > CHUNK_TARGET_TOKENS) {
-            chunks.push({ content: currentChunk.trim(), pageNumber: chunkPage });
+            chunks.push({ content: currentChunk.trim(), pageNumber: chunkPage, pageTo: lastPage });
 
             // Keep overlap from the end of the current chunk
             const words = currentChunk.trim().split(WHITESPACE_RE);
@@ -158,7 +313,7 @@ const packParagraphs = (text: string, startPage: number | undefined, markdown: b
 
     // Don't forget the last chunk
     if (currentChunk.trim()) {
-        chunks.push({ content: currentChunk.trim(), pageNumber: chunkPage });
+        chunks.push({ content: currentChunk.trim(), pageNumber: chunkPage, pageTo: lastPage });
     }
 
     return { chunks, page };
@@ -419,6 +574,7 @@ export const chunkText = (text: string, { markdown = false, headings = markdown,
                 content: chunk.content,
                 index: chunks.length,
                 ...(chunk.pageNumber !== undefined && { pageNumber: chunk.pageNumber }),
+                ...(chunk.pageNumber !== undefined && chunk.pageTo !== undefined && { pageTo: Math.max(chunk.pageNumber, chunk.pageTo) }),
                 ...(section.heading && { sectionHeading: section.heading }),
             });
         }

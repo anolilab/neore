@@ -14123,6 +14123,12 @@
             }
           }
         },
+        "pageTo": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "tokenCount": {
           "kind": "number",
           "nullable": false,
@@ -14309,6 +14315,12 @@
           "unique": false
         },
         "error": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "ingestDigest": {
           "kind": "string",
           "nullable": false,
           "optional": true,

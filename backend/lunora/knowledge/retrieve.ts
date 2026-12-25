@@ -42,6 +42,8 @@ interface RankedChunk {
     fileName: string;
     /** The page the chunk starts on, for PDF and PPTX; absent for other formats and older chunks. */
     pageNumber?: number;
+    pageTo?: number;
+    sectionHeading?: string;
 }
 
 /**
@@ -160,10 +162,22 @@ const vHit = v.object({
     fileId: v.string(),
     fileName: v.string(),
     pageNumber: v.optional(v.number()),
+    pageTo: v.optional(v.number()),
     score: v.number(),
+    sectionHeading: v.optional(v.string()),
 });
 
-type Hit = { chunkId: string; chunkIndex: number; content: string; fileId: string; fileName: string; pageNumber?: number; score: number };
+type Hit = {
+    chunkId: string;
+    chunkIndex: number;
+    content: string;
+    fileId: string;
+    fileName: string;
+    pageNumber?: number;
+    pageTo?: number;
+    score: number;
+    sectionHeading?: string;
+};
 
 /**
  * Fuses the two legs by rank (deduplicated by chunk id) into the rows callers
@@ -181,7 +195,9 @@ export const fuseSearchLegs = (vectorHits: ReadonlyArray<RankedChunk>, keywordHi
                 fileId: item.fileId,
                 fileName: item.fileName,
                 ...(item.pageNumber !== undefined && { pageNumber: item.pageNumber }),
+                ...(item.pageTo !== undefined && { pageTo: item.pageTo }),
                 score,
+                ...(item.sectionHeading && { sectionHeading: item.sectionHeading }),
             };
         });
 
