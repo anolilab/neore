@@ -16,6 +16,7 @@ import {
     consumeOAuthState,
     createOAuthState,
     deleteMcpServerGrant,
+    dropGrantsOfUser,
     getOwnedConnectorGrant,
     listGrantsForRevocation,
     listMcpServerGrants,
@@ -23,6 +24,14 @@ import {
     saveMcpServerGrant,
     storeRefreshedTokens,
 } from "./store";
+
+const { enqueueJob } = vi.hoisted(() => {
+    return { enqueueJob: vi.fn(async () => {}) };
+});
+
+vi.mock("../lib/job-queue", () => {
+    return { enqueueJob };
+});
 
 type Harness = ReturnType<typeof lunoraTest>;
 
@@ -44,6 +53,7 @@ const oauthClient = {
 let harness: Harness;
 
 beforeEach(() => {
+    enqueueJob.mockClear();
     harness = lunoraTest(schema as never);
 });
 
@@ -187,21 +197,19 @@ describe("grant lifecycle", () => {
         expect(grant.connectorSlug).toBeUndefined();
         // The failure is logged with the account and connector, not swallowed.
         expect(event).toHaveBeenCalledExactlyOnceWith("connectors.grant_definition_read_failed", { connectorId, userId: "alice" });
-        await expect(mutate(harness, clearConnectorGrant, { connectorId, userId: "alice" })).resolves.not.toBeNull();
+        await expect(mutate(harness, clearConnectorGrant, { connectorId, userId: "alice" })).resolves.toBe(true);
         await expect(rowOf(connectorId)).resolves.toMatchObject({ status: "disconnected" });
     });
 
     it("disconnect drops every secret, and only for the owner", async () => {
         const connectorId = await seedGrant();
 
-        await expect(mutate(harness, clearConnectorGrant, { connectorId, userId: "mallory" })).resolves.toBeNull();
+        await expect(mutate(harness, clearConnectorGrant, { connectorId, userId: "mallory" })).resolves.toBe(false);
         await expect(read(harness, getOwnedConnectorGrant, { connectorId, userId: "mallory" })).resolves.toBeNull();
         await expect(read(harness, getOwnedConnectorGrant, { connectorId, userId: "alice" })).resolves.toMatchObject({ encryptedTokens: "c1:first" });
-        // What it dropped, for the caller to revoke.
-        await expect(mutate(harness, clearConnectorGrant, { connectorId, userId: "alice" })).resolves.toStrictEqual({
-            encryptedTokens: "c1:first",
-            oauthClient,
-        });
+        await expect(mutate(harness, clearConnectorGrant, { connectorId, revokedTokens: "c1:first", userId: "alice" })).resolves.toBe(true);
+        // The caller revoked the pair that was dropped: nothing is left to revoke.
+        expect(enqueueJob).not.toHaveBeenCalled();
 
         const row = await rowOf(connectorId);
 
@@ -210,6 +218,35 @@ describe("grant lifecycle", () => {
         expect(row.oauthClient).toBeUndefined();
         expect(row.tokenExpiresAt).toBeUndefined();
         await expect(read(harness, listGrantsForRevocation, { userId: "alice" })).resolves.toStrictEqual([]);
+    });
+
+    it("queues the revocation of a pair it drops that was renewed after the caller read it", async () => {
+        const connectorId = await seedGrant();
+
+        await mutate(harness, clearConnectorGrant, { connectorId, revokedTokens: "c1:before-the-refresh", userId: "alice" });
+
+        expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(expect.anything(), { attempt: 0, encryptedTokens: "c1:first", oauthClient });
+    });
+
+    it("drops every credential of an erased account at once, and queues the revocation of what was renewed since", async () => {
+        const connectorId = await seedGrant();
+
+        await mutate(harness, saveMcpServerGrant, {
+            encryptedTokens: "c1:linear",
+            hasRefreshToken: true,
+            oauthClient,
+            scopes: [],
+            serverName: "Linear",
+            serverUrl: "https://mcp.linear.app",
+            userId: "alice",
+        });
+        await mutate(harness, dropGrantsOfUser, { revokedTokens: ["c1:first", "c1:linear-before-the-refresh"], userId: "alice" });
+
+        const row = await rowOf(connectorId);
+
+        expect(row.encryptedTokens).toBeUndefined();
+        await expect(read(harness, listGrantsForRevocation, { userId: "alice" })).resolves.toStrictEqual([]);
+        expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(expect.anything(), { attempt: 0, encryptedTokens: "c1:linear", oauthClient });
     });
 
     it("lists grants for GDPR revocation per user", async () => {

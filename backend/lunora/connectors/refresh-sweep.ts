@@ -38,12 +38,12 @@ import { toolsLogger } from "../lib/logger";
 import { patchRow } from "../lib/patch";
 import { currentUserShard } from "../lib/shard-context";
 import type { GrantRecord } from "./lib/grant-runtime";
-import { needsRefresh, obtainAccessToken, saveRenewedPair } from "./lib/grant-runtime";
+import { needsRefresh, obtainAccessToken, retryLater, revokePair, saveRenewedPair } from "./lib/grant-runtime";
 import type { OAuthFetch } from "./lib/mcp-oauth";
 import { defaultOAuthFetch } from "./lib/mcp-oauth";
 import { deferredAttemptAt, isDueForBackgroundRefresh, isRefreshableStatus, REFRESH_AHEAD_MS, REFRESH_BATCH } from "./lib/refresh-timing";
 import type { GrantRef } from "./lib/validators";
-import { vConnectorStatus, vGrantRef, vOAuthClientRecord } from "./lib/validators";
+import { vConnectorStatus, vGrantRef, vGrantServer, vOAuthClientRecord } from "./lib/validators";
 
 export const CONNECTOR_REFRESH_FLAG = "connector-refresh-sweep";
 
@@ -193,20 +193,38 @@ export const markGrantSignedOut = internalMutation
     });
 
 /**
- * Saves a renewed pair whose save failed where it was renewed (`lib/grant-runtime.ts#keepRefreshed`). A throw makes the queue deliver it
- * again; a second delivery finds the pair stored and changes nothing. Carries ciphertext only.
+ * Saves a renewed pair whose save failed where it was renewed (`lib/grant-runtime.ts#keepRefreshed`), and queues the next try itself: the queue's own
+ * few redeliveries end too soon. A second delivery finds the pair stored and changes nothing. Carries ciphertext only.
  */
 export const saveRenewedPairLater = internalAction
     .input({
+        attempt: v.number(),
         encryptedTokens: v.string(),
         expectedEncryptedTokens: v.string(),
         grant: vGrantRef,
         oauthClient: vOAuthClientRecord,
+        server: v.optional(vGrantServer),
         tokenExpiresAt: v.optional(v.number()),
     })
     .output(v.null())
-    .action(async ({ args: { oauthClient, ...pair }, ctx }) => {
-        await saveRenewedPair(ctx, pair, oauthClient);
+    .action(async ({ args: { attempt, ...pair }, ctx }) => {
+        try {
+            await saveRenewedPair(ctx, pair);
+        } catch {
+            await retryLater(attempt, "a renewed pair could not be saved", async (next, delayMs) => {
+                await enqueueJob(internal.connectors.refresh_sweep.saveRenewedPairLater, { ...pair, attempt: next }, { delayMs });
+            });
+        }
+
+        return null;
+    });
+
+/** Revokes a pair that was dropped without being revoked, and queues the next try when the provider did not take it. Carries ciphertext only. */
+export const revokePairLater = internalAction
+    .input({ attempt: v.number(), encryptedTokens: v.string(), oauthClient: vOAuthClientRecord })
+    .output(v.null())
+    .action(async ({ args: { attempt, ...pair } }) => {
+        await revokePair(pair, attempt);
 
         return null;
     });

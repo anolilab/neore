@@ -7,7 +7,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Id } from "../../_generated/dataModel";
 import type { ConnectorGrant } from "./grant-runtime";
-import { needsRefresh, oauthHooksFor, obtainAccessToken, REFRESH_SKEW_MS, removeConnectorGrant, withMcpServerGrants } from "./grant-runtime";
+import { needsRefresh, oauthHooksFor, obtainAccessToken, REFRESH_SKEW_MS, removeConnectorGrant, revokePair, withMcpServerGrants } from "./grant-runtime";
+import { LATE_RETRY_MS, REFRESH_LEASE_MS, SAVE_RETRY_MS } from "./refresh-timing";
 import type { OAuthFetch } from "./mcp-oauth";
 import { decryptConnectorSecret, decryptConnectorTokens, encryptConnectorSecret, encryptConnectorTokens } from "./token-crypto";
 
@@ -345,7 +346,7 @@ describe("a renewed pair the provider gave once", () => {
         expect(enqueueJob).not.toHaveBeenCalled();
     });
 
-    it("goes to the queue when no try saves it, the run goes on, and the lease is not handed to a caller with the spent token", async () => {
+    it("goes to the queue when no try saves it, before the lease can end, and the lease is not handed to a caller with the spent token", async () => {
         const grant = await expiring();
         const { ctx, seen } = flakyCtx({ current: grant.encryptedTokens }, Infinity);
 
@@ -357,42 +358,64 @@ describe("a renewed pair the provider gave once", () => {
 
         expect(job.expectedEncryptedTokens).toBe(grant.encryptedTokens);
         await expect(decryptConnectorTokens(job.encryptedTokens)).resolves.toStrictEqual({ accessToken: "new", refreshToken: "rt2" });
+
+        // The slowest exchange (20 s), the tries made here and the queued ones up to a minute apart all end inside the lease.
+        const queued = LATE_RETRY_MS.filter((delay) => delay <= 60_000);
+
+        expect(20_000 + [...SAVE_RETRY_MS, ...queued].reduce((sum, delay) => sum + delay, 0)).toBeLessThan(REFRESH_LEASE_MS);
     });
+
+    /** A store that finds the grant gone when the renewed pair arrives. */
+    const goneCtx = (grant: ConnectorGrant, gone: Record<string, unknown> = {}) => {
+        return {
+            runMutation: vi.fn(async (reference: unknown) =>
+                (reference as { __lunoraRef: string }).__lunoraRef.endsWith(":claimRefreshLease")
+                    ? { claimed: true, current: grant.encryptedTokens }
+                    : { applied: false, current: null, ...gone },
+            ),
+            runQuery: vi.fn(async () => null),
+        };
+    };
 
     it("is revoked, not used, when the connection was removed during the exchange", async () => {
         const grant = await expiring();
         const { fetchImpl, revoked } = provider();
-        const ctx = {
-            runMutation: vi.fn(async (reference: unknown) =>
-                (reference as { __lunoraRef: string }).__lunoraRef.endsWith(":claimRefreshLease")
-                    ? { claimed: true, current: grant.encryptedTokens }
-                    : { applied: false, current: null },
-            ),
-            runQuery: vi.fn(async () => null),
-        };
 
-        await expect(obtainAccessToken(ctx, grant, fetchImpl)).resolves.toStrictEqual({ error: "This connection was removed", expired: false });
+        await expect(obtainAccessToken(goneCtx(grant), grant, fetchImpl)).resolves.toStrictEqual({ error: "This connection was removed", expired: false });
         expect(revoked).toStrictEqual(["rt2"]);
     });
 
-    it("is revoked too when it was stored between a disconnect's read and its drop", async () => {
+    it("is left alone when the person has signed in again since, whose tokens a revocation could end too", async () => {
         const grant = await expiring();
-        const renewed = await encryptConnectorTokens({ accessToken: "new", refreshToken: "rt2" });
         const { fetchImpl, revoked } = provider();
-        const dropping = (encryptedTokens: string) => {
-            return {
-                runMutation: vi.fn(async () => {
-                    return { encryptedTokens, oauthClient: grant.oauthClient };
-                }),
-            };
-        };
+
+        await expect(obtainAccessToken(goneCtx(grant, { superseded: true }), grant, fetchImpl)).resolves.toMatchObject({ expired: false });
+        expect(revoked).toStrictEqual([]);
+    });
+
+    it("has its revocation tried again when the provider does not take it, and only where there is one", async () => {
+        const grant = await expiring();
+        const down: OAuthFetch = async () => new Response(null, { status: 503 });
+        const pair = { encryptedTokens: grant.encryptedTokens, oauthClient: grant.oauthClient };
+
+        await revokePair(pair, 0, down);
+        expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(expect.anything(), { ...pair, attempt: 1 }, { delayMs: LATE_RETRY_MS[0] });
+
+        // No try is left, and a provider with no way to revoke is not asked again.
+        await revokePair(pair, LATE_RETRY_MS.length, down);
+        await revokePair({ ...pair, oauthClient: { ...grant.oauthClient, revocationEndpoint: undefined } }, 0, down);
+        expect(enqueueJob).toHaveBeenCalledTimes(1);
+    });
+
+    it("tells the drop of a disconnect which pair was revoked", async () => {
+        const grant = await expiring();
+        const { fetchImpl, revoked } = provider();
+        const ctx = { runMutation: vi.fn(async () => true) };
         const owner = { connectorId: "c1" as Id<"userConnectors">, userId: "alice" };
 
-        await expect(removeConnectorGrant(dropping(renewed), owner, grant, fetchImpl)).resolves.toBe(true);
-        expect(revoked).toStrictEqual(["rt1", "rt2"]);
-
-        await removeConnectorGrant(dropping(grant.encryptedTokens), owner, grant, fetchImpl);
-        expect(revoked).toStrictEqual(["rt1", "rt2", "rt1"]);
+        await expect(removeConnectorGrant(ctx, owner, grant, fetchImpl)).resolves.toBe(true);
+        expect(revoked).toStrictEqual(["rt1"]);
+        expect(ctx.runMutation).toHaveBeenCalledExactlyOnceWith(expect.anything(), { ...owner, revokedTokens: grant.encryptedTokens });
     });
 });
 

@@ -704,6 +704,7 @@ describe("the refresh lease", () => {
             claimed: true,
             current: "c1:first",
             leaseUntil: expect.any(Number),
+            server: { serverName: expect.any(String), userId: expect.any(String) },
         });
         await expect(mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef(id) })).resolves.toStrictEqual({
             claimed: false,
@@ -722,6 +723,18 @@ describe("the refresh lease", () => {
             claimed: false,
             current: "c1:second",
         });
+    });
+
+    it("tells a late save that the person has signed in to the server again, and not when they only signed out", async () => {
+        const id = await insertServerGrant({ serverName: "Linear" });
+        const { server } = await mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef(id) });
+        const late = { encryptedTokens: "c1:second", expectedEncryptedTokens: "c1:first", grant: grantRef(id), hasRefreshToken: true, server };
+
+        await harness.run(async (context: any) => await context.db.delete("mcpServerGrants", id));
+        await expect(mutate(storeRefreshedTokens, late)).resolves.toStrictEqual({ applied: false, current: null });
+
+        await insertServerGrant({ encryptedTokens: "c1:new-sign-in", serverName: "Linear" });
+        await expect(mutate(storeRefreshedTokens, late)).resolves.toStrictEqual({ applied: false, current: null, superseded: true });
     });
 
     it("lapses by itself when its holder died, and is given back when the exchange failed", async () => {

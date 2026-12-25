@@ -9,14 +9,17 @@
 import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
+import { internal } from "../_generated/internal";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { enqueueJob } from "../lib/job-queue";
+import { toolsLogger } from "../lib/logger";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { checkOAuthState } from "./lib/oauth-state";
 import { LAST_USED_WRITE_INTERVAL_MS, REFRESH_LEASE_MS } from "./lib/refresh-timing";
 import { needsSignInAgain } from "./lib/grant-status";
-import type { GrantRef, OAuthTarget } from "./lib/validators";
-import { vConnectorStatus, vGrantRef, vOAuthClientRecord, vOAuthFlow, vOAuthTarget } from "./lib/validators";
+import type { GrantRef, OAuthTarget, StoredOAuthClient } from "./lib/validators";
+import { vConnectorStatus, vGrantRef, vGrantServer, vOAuthClientRecord, vOAuthFlow, vOAuthTarget } from "./lib/validators";
 
 /** Open flows one user may hold at once; starting more evicts the oldest. */
 const MAX_OPEN_FLOWS_PER_USER = 10;
@@ -531,14 +534,24 @@ export const storeRefreshedTokens = internalMutation
         expectedEncryptedTokens: v.string(),
         grant: vGrantRef,
         hasRefreshToken: v.boolean(),
+        server: v.optional(vGrantServer),
         tokenExpiresAt: v.optional(v.number()),
     })
-    .output(v.object({ applied: v.boolean(), current: v.union(v.string(), v.null()) }))
+    // `superseded`: the grant is gone and the person has signed in to the same server again, under another row.
+    .output(v.object({ applied: v.boolean(), current: v.union(v.string(), v.null()), superseded: v.optional(v.boolean()) }))
     .mutation(async ({ args, ctx }) => {
         const row = await getGrantRow(ctx, args.grant);
 
         if (!row) {
-            return { applied: false, current: null };
+            const { server } = args;
+            const next = server
+                ? await ctx.db
+                      .query("mcpServerGrants")
+                      .withIndex("by_user_and_server", (q) => q.eq("userId", server.userId).eq("serverName", server.serverName))
+                      .first()
+                : null;
+
+            return { applied: false, current: null, ...(next && { superseded: true }) };
         }
 
         if (row.encryptedTokens !== args.expectedEncryptedTokens) {
@@ -564,7 +577,14 @@ export const storeRefreshedTokens = internalMutation
  */
 export const claimRefreshLease = internalMutation
     .input({ expectedEncryptedTokens: v.string(), grant: vGrantRef })
-    .output(v.object({ claimed: v.boolean(), current: v.union(v.string(), v.null()), leaseUntil: v.optional(v.number()) }))
+    .output(
+        v.object({
+            claimed: v.boolean(),
+            current: v.union(v.string(), v.null()),
+            leaseUntil: v.optional(v.number()),
+            server: v.optional(vGrantServer),
+        }),
+    )
     .mutation(async ({ args: { expectedEncryptedTokens, grant }, ctx }) => {
         const row = await getGrantRow(ctx, grant);
 
@@ -583,7 +603,7 @@ export const claimRefreshLease = internalMutation
 
         await patchRow(ctx.db, grant.table, row, { refreshLeaseUntil: leaseUntil });
 
-        return { claimed: true, current, leaseUntil };
+        return { claimed: true, current, leaseUntil, ...("serverName" in row && { server: { serverName: row.serverName, userId: row.userId } }) };
     });
 
 /**
@@ -634,32 +654,86 @@ export const touchGrantUsed = internalMutation
         return null;
     });
 
-/** Disconnect: drop every secret, keep the row (and its stats) as history. Returns what was dropped, which a refresh may have renewed since the caller read it. */
+/** Queues the revocation of a pair a mutation is dropping and nobody has revoked: from the mutation itself, so no answer has to come back for it. */
+const queueRevocation = async (row: { encryptedTokens?: string; oauthClient?: StoredOAuthClient }, revokedTokens: ReadonlyArray<string>): Promise<void> => {
+    const { encryptedTokens, oauthClient } = row;
+
+    if (encryptedTokens === undefined || oauthClient === undefined || revokedTokens.includes(encryptedTokens)) {
+        return;
+    }
+
+    try {
+        await enqueueJob(internal.connectors.refresh_sweep.revokePairLater, { attempt: 0, encryptedTokens, oauthClient });
+    } catch {
+        // The person asked for the credentials to go from here: that never waits on the queue.
+        toolsLogger.error("[connectors] a dropped pair was not revoked, and its revocation could not be queued");
+    }
+};
+
+/** What a grant of the catalogue loses when it is disconnected. */
+const NO_CREDENTIALS = {
+    encryptedTokens: undefined,
+    hasRefreshToken: undefined,
+    kvTokenKey: undefined,
+    lastError: undefined,
+    oauthClient: undefined,
+    refreshLeaseUntil: undefined,
+    status: "disconnected" as const,
+    tokenExpiresAt: undefined,
+};
+
+/**
+ * Disconnect: drop every secret, keep the row (and its stats) as history. `revokedTokens` is the pair the caller has revoked: another one, renewed
+ * since the caller read it, is revoked by a queued job.
+ */
 export const clearConnectorGrant = internalMutation
-    .input({ connectorId: v.id("userConnectors"), userId: v.string() })
-    .output(v.union(v.object({ encryptedTokens: v.optional(v.string()), oauthClient: v.optional(vOAuthClientRecord) }), v.null()))
-    .mutation(async ({ args: { connectorId, userId }, ctx }) => {
+    .input({ connectorId: v.id("userConnectors"), revokedTokens: v.optional(v.string()), userId: v.string() })
+    .output(v.boolean())
+    .mutation(async ({ args: { connectorId, revokedTokens, userId }, ctx }) => {
         const row = await ctx.db.get("userConnectors", connectorId);
 
         if (!row || row.userId !== userId) {
-            return null;
+            return false;
         }
 
-        const dropped = {
-            ...(row.encryptedTokens && { encryptedTokens: row.encryptedTokens }),
-            ...(row.oauthClient && { oauthClient: row.oauthClient }),
-        };
+        await queueRevocation(row, revokedTokens === undefined ? [] : [revokedTokens]);
+        await patchRow(ctx.db, "userConnectors", row, NO_CREDENTIALS);
 
-        await patchRow(ctx.db, "userConnectors", row, {
-            encryptedTokens: undefined,
-            hasRefreshToken: undefined,
-            kvTokenKey: undefined,
-            lastError: undefined,
-            oauthClient: undefined,
-            refreshLeaseUntil: undefined,
-            status: "disconnected",
-            tokenExpiresAt: undefined,
-        });
+        return true;
+    });
 
-        return dropped;
+/**
+ * Account erasure, right after the provider was asked to revoke every grant (`revokedTokens`): the credentials go now, not with the rows many steps
+ * later, so a refresh that ends meanwhile finds nothing to store in and revokes its own pair. One that stored in between is revoked by a queued job.
+ */
+export const dropGrantsOfUser = internalMutation
+    .input({ revokedTokens: v.array(v.string()), userId: v.string() })
+    .output(v.null())
+    .mutation(async ({ args: { revokedTokens, userId }, ctx }) => {
+        const [connectors, servers] = await Promise.all([
+            ctx.db
+                .query("userConnectors")
+                .withIndex("by_user_and_definition", (q) => q.eq("userId", userId))
+                .collect(),
+            ctx.db
+                .query("mcpServerGrants")
+                .withIndex("by_user_and_server", (q) => q.eq("userId", userId))
+                .collect(),
+        ]);
+
+        for (const row of connectors) {
+            if (row.encryptedTokens === undefined) {
+                continue;
+            }
+
+            await queueRevocation(row, revokedTokens);
+            await patchRow(ctx.db, "userConnectors", row, NO_CREDENTIALS);
+        }
+
+        for (const row of servers) {
+            await queueRevocation(row, revokedTokens);
+            await ctx.db.delete("mcpServerGrants", row._id);
+        }
+
+        return null;
     });
