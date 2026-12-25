@@ -30,6 +30,8 @@ import { isUploadId } from "../lib/chat-upload-staging";
 import { inSystemShard, systemRunners } from "../lib/http-shard";
 import { threadShardFor } from "../lib/thread-shard";
 import { MAX_LENGTH } from "../lib/validators";
+import type { AccessVerdict } from "../organization-security/access-reader";
+import { AccessUnavailableError } from "../organization-security/access-reader";
 import { credentialAccess } from "../organization-security/access-worker";
 import { refusalOf } from "../organization-security/refused-caller";
 import { readHandoffFlag } from "./lib/handoff-flag";
@@ -464,7 +466,19 @@ export const readDevicePost = async (context: HttpActionCtx, request: Request, m
  * good. A 403, never the 401 above: the computer reads that one as "unpaired" and forgets its secret, and this may be over in a minute.
  */
 export const deviceAccessRefusal = async (ownerId: string): Promise<Response | null> => {
-    const refusal = refusalOf(await credentialAccess(ownerId));
+    let verdict: AccessVerdict;
+
+    try {
+        verdict = await credentialAccess(ownerId);
+    } catch (error) {
+        if (error instanceof AccessUnavailableError) {
+            return json({ error: "unavailable" }, error.status);
+        }
+
+        throw error;
+    }
+
+    const refusal = refusalOf(verdict);
 
     return refusal && json({ error: "access_refused", message: refusal.message }, 403);
 };

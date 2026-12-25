@@ -3,6 +3,7 @@ import { LunoraError, v } from "lunorash/server";
 
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
+import { scheduleOrganizationHostTokenCheck } from "../acp/gateway-token-eligibility";
 import { getMemberByOrganizationAndUser, getOrganization } from "../auth/lib/better-auth-queries";
 import { signInStanding } from "../auth/lib/sign-in-standing";
 import { isUniqueViolation } from "../lib/error-helpers";
@@ -88,6 +89,9 @@ export const saveRules = internalMutation
                 throw isUniqueViolation(error) ? conflict() : error;
             }
         }
+
+        // A computer's gateway token outlives the sign-in that got it: those of members the rule shuts out end now.
+        await scheduleOrganizationHostTokenCheck(ctx, organizationId);
 
         ctx.log.event("organization.set_security", { organizationId, revision });
 

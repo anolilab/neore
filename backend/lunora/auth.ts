@@ -54,7 +54,7 @@ import { inviteOnly } from "@lunora/auth/plugins";
 import { ac, roles } from "./auth/permissions";
 import type { SignInMethods } from "./auth/sign-in-methods";
 import { signInMethods } from "./auth/sign-in-methods";
-import { sendEmailVerification, sendMagicLink, sendOrganizationInvite, sendOTPVerification, sendResetPassword } from "./email/functions";
+import { sendEmailVerification, sendMagicLink, sendOrganizationInvite, sendOTPVerification, sendResetPassword, sendTwoFactorChanged } from "./email/functions";
 import { deliversMail } from "./email/mailer";
 import {
     AUTH_GITHUB_CLIENT_ID,
@@ -575,7 +575,17 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
             // What the password would have protected is held by the guard below.
             twoFactor({ allowPasswordless: true }),
             // Records how each session was made, and closes the account to one an organization refuses.
-            organizationAccessGuard(hooks.accessReader),
+            organizationAccessGuard({
+                ...(hooks.accessReader && { read: hooks.accessReader }),
+                onTwoFactorChanged: async ({ email, enabled }) => {
+                    try {
+                        await sendTwoFactorChanged({ enabled, to: email });
+                    } catch (error) {
+                        // The change is made; a mail that could not be queued must not turn its answer into a failure.
+                        authLogger.error("[auth] the mail about a two-factor change could not be queued", { error });
+                    }
+                },
+            }),
             // Lunora resolves identity in the worker, so only the JWT/JWKS half is
             // needed — better-auth ships that as `jwt()`.
             jwt({

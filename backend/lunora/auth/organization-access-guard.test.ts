@@ -62,6 +62,7 @@ const createWorld = () => {
     };
     const rule: { current?: SignInRule } = {};
     const links: string[] = [];
+    const changes: boolean[] = [];
     let cookies = new Map<string, string>();
 
     const read: AccessReader = async (subject) => {
@@ -97,7 +98,12 @@ const createWorld = () => {
             organization(),
             twoFactor({ allowPasswordless: true }),
             passkeyRoute,
-            organizationAccessGuard(read),
+            organizationAccessGuard({
+                onTwoFactorChanged: async ({ enabled }) => {
+                    changes.push(enabled);
+                },
+                read,
+            }),
         ],
         rateLimit: { enabled: false },
         secret: "test-secret-test-secret-test-secret-00",
@@ -135,6 +141,7 @@ const createWorld = () => {
     const get = async (url: string) => await send(new Request(url.startsWith("http") ? url : `${BASE}/api/auth${url}`, { headers: headers() }));
 
     return {
+        changes,
         database,
         forgetCookies: () => {
             cookies = new Map();
@@ -315,6 +322,32 @@ describe("the organization access guard", () => {
         const answers = await Promise.all(Array.from({ length: 30 }, async () => await world.post("/two-factor/verify-totp", { code: "000000" })));
 
         expect(answers.filter((answer) => answer.status === 401).length).toBeLessThanOrEqual(10);
+    });
+
+    it("counts parallel codes one by one also right after a lock ran out", async () => {
+        await world.signUp();
+        await enableTwoFactor(world, PASSWORD);
+        world.forgetCookies();
+        await world.signInByLink();
+        Object.assign(world.database.twoFactor![0]!, { failedVerificationCount: 11, lockedUntil: new Date(Date.now() - 1000) });
+
+        const answers = await Promise.all(Array.from({ length: 30 }, async () => await world.post("/two-factor/verify-totp", { code: "000000" })));
+
+        expect(answers.filter((answer) => answer.status === 401).length).toBeLessThanOrEqual(10);
+        expect(answers.some((answer) => answer.status === 429)).toBe(true);
+    });
+
+    it("tells the account's address when two-factor is turned on or off, and not of a code", async () => {
+        await world.signUp();
+
+        const code = await enableTwoFactor(world, PASSWORD);
+
+        expect(world.changes).toStrictEqual([true]);
+        await world.post("/two-factor/verify-totp", { code: code() });
+        await world.post("/two-factor/disable", { password: "wrong password" });
+        expect(world.changes).toStrictEqual([true]);
+        await world.post("/two-factor/disable", { password: PASSWORD });
+        expect(world.changes).toStrictEqual([true, false]);
     });
 
     describe("an account without a password", () => {

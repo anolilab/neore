@@ -68,7 +68,7 @@ interface RulesRow {
     signInRule: string | null;
 }
 
-interface Facts {
+export interface Facts {
     account: { banExpires?: number; banned: boolean; banReason?: string; twoFactorEnabled: boolean };
     /** Unset for a credential, whose own store checked its lifetime. */
     expiresAt?: number;
@@ -96,7 +96,7 @@ const accountOf = (row: AccountRow): Facts["account"] => {
     };
 };
 
-const ruleOf = (stored: string | null): OrganizationRules["signInRule"] => {
+export const ruleOf = (stored: string | null): OrganizationRules["signInRule"] => {
     if (stored === null) {
         return undefined;
     }
@@ -149,7 +149,7 @@ const isLive = (expiresAt: number | undefined, now: number): boolean => expiresA
 /** A suspension without an end, or with one that cannot be read, holds. */
 const hasEnded = (end: number | undefined, now: number): boolean => end !== undefined && end < now;
 
-const judge = (facts: Facts | null, now: number): AccessVerdict => {
+export const judgeFacts = (facts: Facts | null, now: number): AccessVerdict => {
     if (facts === null || !isLive(facts.expiresAt, now)) {
         return { status: "gone" };
     }
@@ -177,7 +177,7 @@ export const createAccessReader = (database: AccessDatabase, now: () => number =
         const hit = supposed ? undefined : cache.get(key);
 
         if (hit !== undefined && hit.readAt + FACTS_TTL_MS > now()) {
-            const verdict = judge(hit.facts, now());
+            const verdict = judgeFacts(hit.facts, now());
 
             if (verdict.status === "ok") {
                 return verdict;
@@ -193,10 +193,10 @@ export const createAccessReader = (database: AccessDatabase, now: () => number =
         }
 
         if (supposed) {
-            return judge(facts && { ...facts, account: { ...facts.account, twoFactorEnabled: false } }, now());
+            return judgeFacts(facts && { ...facts, account: { ...facts.account, twoFactorEnabled: false } }, now());
         }
 
-        const verdict = judge(facts, now());
+        const verdict = judgeFacts(facts, now());
 
         cache.delete(key);
 

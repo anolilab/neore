@@ -10,6 +10,8 @@ What an organization's owner asks of its members' sign-ins, and where it is enfo
 - **Three doors, and every way in passes one**: `src/server.ts#judged` (RPC, batch, socket upgrade and re-authentication, ticket mint, API keys, and every
   HTTP route through `resolveIdentity`); `auth/organization-access-guard.ts` (better-auth's own `/api/auth/*`); `acp/http.ts#deviceAccessRefusal` (a paired
   computer's signed posts, asked after the signature). A new entry point that resolves a person itself asks one of them.
+- Work for a person who is not there asks `access-rows.ts#judgeAccount` (over `ctx.db`, the same judge): messenger messages (`messenger/webhooks.ts`, dropped like a
+  paused connection's) and a computer's gateway tokens (`acp/gateway-token-eligibility.ts`, re-checked when a rule is saved). Scheduled runs do not: nobody signs in for them.
 - It also ends what a bearer outlives: a JWT whose session row is gone, or an account that is suspended, stops within the reader's memory.
 - **The rules hold for the whole account**, not only in the organization's space: a member's own chats of the organization sit among the others.
 - An unreadable table answers 503 (`AccessUnavailableError`), never a pass and never a refusal. A stored rule this build does not know is judged as `strong`.

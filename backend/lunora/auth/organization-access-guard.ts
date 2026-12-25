@@ -177,13 +177,19 @@ interface TwoFactorRow {
     verified?: boolean | null;
 }
 
+interface Condition {
+    field: string;
+    operator?: "lte";
+    value: unknown;
+}
+
 interface GuardAdapter {
-    findOne: (input: { model: string; where: { field: string; value: unknown }[] }) => Promise<unknown>;
+    findOne: (input: { model: string; where: Condition[] }) => Promise<unknown>;
     incrementOne: (input: {
         increment: Record<string, number>;
         model: string;
         set?: Record<string, unknown>;
-        where: { field: string; value: unknown }[];
+        where: Condition[];
     }) => Promise<unknown>;
 }
 
@@ -205,14 +211,18 @@ export const rememberPasskeyVerification = ({
     }
 };
 
-const hasPassword = async (adapter: GuardAdapter, userId: string): Promise<boolean> =>
-    (await adapter.findOne({
+/** better-auth's own test (`shouldRequirePassword`): a credential row without a password asks for none, so it counts as none here too. */
+const hasPassword = async (adapter: GuardAdapter, userId: string): Promise<boolean> => {
+    const account = (await adapter.findOne({
         model: "account",
         where: [
             { field: "userId", value: userId },
             { field: "providerId", value: "credential" },
         ],
-    })) !== null;
+    })) as { password?: string | null } | null;
+
+    return Boolean(account?.password);
+};
 
 const twoFactorOf = async (adapter: GuardAdapter, userId: string): Promise<TwoFactorRow | null> =>
     (await adapter.findOne({ model: "twoFactor", where: [{ field: "userId", value: userId }] })) as TwoFactorRow | null;
@@ -231,12 +241,20 @@ const countStepUpAttempt = async (adapter: GuardAdapter, row: TwoFactorRow, now:
 
     const where = [{ field: "id", value: row.id }];
 
-    // A lock that ran out starts a new count.
-    const counted = (await adapter.incrementOne(
-        lockedUntil > 0
-            ? { increment: {}, model: "twoFactor", set: { failedVerificationCount: 1, lockedUntil: null }, where }
-            : { increment: { failedVerificationCount: 1 }, model: "twoFactor", where },
-    )) as { failedVerificationCount?: number | null } | null;
+    // A lock that ran out starts a new count, once: the condition is on the lock itself, so of several attempts that all read the old
+    // one only the first clears it, and every one of them is counted by the increment below.
+    if (lockedUntil > 0) {
+        await adapter.incrementOne({
+            increment: {},
+            model: "twoFactor",
+            set: { failedVerificationCount: 0, lockedUntil: null },
+            where: [...where, { field: "lockedUntil", operator: "lte", value: new Date(now) }],
+        });
+    }
+
+    const counted = (await adapter.incrementOne({ increment: { failedVerificationCount: 1 }, model: "twoFactor", where })) as {
+        failedVerificationCount?: number | null;
+    } | null;
 
     if ((counted?.failedVerificationCount ?? 0) > MAX_FAILED_CODES) {
         await adapter.incrementOne({ increment: {}, model: "twoFactor", set: { lockedUntil: new Date(now + LOCKOUT_MS) }, where });
@@ -245,13 +263,16 @@ const countStepUpAttempt = async (adapter: GuardAdapter, row: TwoFactorRow, now:
     }
 };
 
-/**
- * `read` is the Worker's reader (`organization-security/access-reader.ts`). Without it (options built with no database, in tests)
- * sessions still record their proof and nothing is refused.
- */
-export const organizationAccessGuard = (read?: AccessReader) => {
+export interface AccessGuardOptions {
+    /** Tells the account's address that two-factor was turned on or off. Whoever did it may not be the person it belongs to. */
+    onTwoFactorChanged?: (change: { email: string; enabled: boolean }) => Promise<void>;
+    /** The Worker's reader (`organization-security/access-reader.ts`). Without it (options built with no database, in tests) sessions still record their proof and nothing is refused. */
+    read?: AccessReader;
+}
+
+export const organizationAccessGuard = ({ onTwoFactorChanged, read }: AccessGuardOptions = {}) => {
     /** The session a step-up was asked in, by request: after the handler ran, a replaced session is no longer the one asked. */
-    const stepUps = new WeakMap<Request, SessionData>();
+    const stepUps = new WeakMap<Request, { isSetup: boolean; session: SessionData }>();
 
     const sessionOf = async (ctx: Parameters<typeof getSessionFromCtx>[0]): Promise<SessionData | null> =>
         (await getSessionFromCtx(ctx, { disableCookieCache: true })) as unknown as SessionData | null;
@@ -268,7 +289,8 @@ export const organizationAccessGuard = (read?: AccessReader) => {
                         }
 
                         const adapter = ctx.context.adapter as unknown as GuardAdapter;
-                        const row = await twoFactorOf(adapter, stepUp.user.id);
+                        const { isSetup, session } = stepUp;
+                        const row = await twoFactorOf(adapter, session.user.id);
 
                         if (row) {
                             await adapter.incrementOne({
@@ -280,9 +302,23 @@ export const organizationAccessGuard = (read?: AccessReader) => {
                         }
 
                         // First-time setup replaces the session, whose create hook recorded the factor: this row is then gone.
-                        await ctx.context.internalAdapter.updateSession(stepUp.session.token, { secondFactorAt: Date.now(), secondFactorKind: "totp" });
+                        await ctx.context.internalAdapter.updateSession(session.session.token, { secondFactorAt: Date.now(), secondFactorKind: "totp" });
+
+                        if (isSetup) {
+                            await onTwoFactorChanged?.({ email: String(session.user.email), enabled: true });
+                        }
                     }),
                     matcher: (ctx) => SECOND_FACTOR_PATHS.has(ctx.path ?? ""),
+                },
+                {
+                    handler: createAuthMiddleware(async (ctx) => {
+                        const email = ctx.context.session?.user.email;
+
+                        if (email && !(ctx.context.returned instanceof APIError)) {
+                            await onTwoFactorChanged?.({ email, enabled: false });
+                        }
+                    }),
+                    matcher: (ctx) => ctx.path === "/two-factor/disable",
                 },
             ],
             before: [
@@ -301,7 +337,7 @@ export const organizationAccessGuard = (read?: AccessReader) => {
                             await countStepUpAttempt(adapter, row, Date.now());
                         }
 
-                        stepUps.set(ctx.request, session);
+                        stepUps.set(ctx.request, { isSetup: row?.verified === false, session });
                     }),
                     matcher: (ctx) => SECOND_FACTOR_PATHS.has(ctx.path ?? ""),
                 },

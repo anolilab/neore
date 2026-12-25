@@ -49,7 +49,7 @@ export const getMySignInStanding = authQuery
 
         return {
             email: ctx.user.email,
-            hasPassword: account !== null,
+            hasPassword: Boolean(account?.password),
             refusals: refusalsOf(await ctx.auth.getIdentity()).map(({ organizationId, organizationName, reason }) => {
                 return { organizationId, organizationName, reason };
             }),

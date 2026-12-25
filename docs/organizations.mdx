@@ -250,7 +250,9 @@ If you do not see it, the feature is not available for your organization yet.
   also for members who are already signed in.
 - **What a member sees**: one page that asks for a code, or helps them set up an authenticator app. They can also leave the organization
   there. Nothing else opens until the sign-in is accepted.
-- **API keys and paired computers** work while their owner has a second factor on their account, and stop when they do not.
+- **API keys, paired computers and messenger bots** work while their owner has a second factor on their account, and stop when they do not.
+- **Scheduled tasks and triggers** a member set up earlier keep running: nobody signs in for them.
+- Neore sends an email when two-factor is turned on or off, so a member notices a change someone else made.
 - **Before you turn it on**, you see which members have no second factor yet. Your own sign-in must meet the rule first, so you cannot lock
   yourself out. Keep your backup codes: if an organization's only owner loses the authenticator app and the backup codes, support has to reset the rule.
 - A member cannot turn two-factor off while an organization requires it.
