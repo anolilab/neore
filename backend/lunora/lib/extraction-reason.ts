@@ -74,7 +74,8 @@ const wordingOf = (body: unknown): string =>
  */
 export const classifyParserAnswer = (status: number, body: unknown): ExtractionReason => {
     if (status === 413) {
-        return "too_large";
+        // A text file within the size cap, but not once it is decoded: "larger than 25 MB" would be false.
+        return field(body, "reason") === "text_too_large" ? "failed" : "too_large";
     }
 
     if (status === 422 && field(body, "reason") === "too_many_pages") {

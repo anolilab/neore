@@ -11,9 +11,10 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
+import { editableTextOf, splitAttachedParts } from "@neore/backend/attached-parts";
 import type { Id } from "@neore/backend/dataModel";
 import { VOICE_NOTE_MIME_TYPE } from "@neore/backend/document-limits";
-import { getTypedUserText } from "@neore/chat-ui/utils/voice-transcript";
+import { isVoiceTranscript } from "@neore/chat-ui/utils/voice-transcript";
 import { MAX_HOST_PROMPT_CHARS } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Separator } from "@neore/ui/components/separator";
@@ -66,12 +67,15 @@ const TextEditComposer: FC<EditComposerProps & { isHostPrompt: boolean }> = ({ i
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
     // Local state for the text being edited (initialized from message)
-    const [editText, setEditText] = useState(message.role === "user" ? getTypedUserText(message) : message.text || "");
+    const [editText, setEditText] = useState(message.role === "user" ? editableTextOf(message) : message.text || "");
+    const { attached } = splitAttachedParts<(typeof message.parts)[number]>(message.role === "user" ? message.parts : []);
+    // A recording and what it says, with nothing else beside them.
+    const isVoiceNoteOnly =
+        attached.length > 0 && attached.every((part) => isVoiceTranscript(part) || (part.type === "file" && part.mediaType === VOICE_NOTE_MIME_TYPE));
 
     // The cap is for what a person sends; an assistant reply is stored text, so a long one stays editable.
     const isOverCap = message.role === "user" && editText.length > (isHostPrompt ? MAX_HOST_PROMPT_CHARS : MAX_PROMPT_CHARS);
     const lengthNoticeId = useId();
-    const hasVoiceNote = message.role === "user" && message.parts.some((part) => part.type === "file" && part.mediaType === VOICE_NOTE_MIME_TYPE);
 
     // Focus textarea on mount and move cursor to end
     useEffect(() => {
@@ -201,7 +205,11 @@ const TextEditComposer: FC<EditComposerProps & { isHostPrompt: boolean }> = ({ i
                 </div>
             </div>
 
-            {hasVoiceNote && <p className="text-muted-foreground px-3 pt-1.5 text-xs">{t`The voice note stays with this message.`}</p>}
+            {attached.length > 0 && (
+                <p className="text-muted-foreground px-3 pt-1.5 text-xs">
+                    {isVoiceNoteOnly ? t`The voice note stays with this message.` : t`What is attached stays with this message.`}
+                </p>
+            )}
 
             {message.role === "user" && !isHostPrompt && <ComposerLengthNotice chars={editText.length} id={lengthNoticeId} />}
             {isHostPrompt && (

@@ -905,7 +905,8 @@ asks the person in the device window and runs `sudo` itself. The agent's command
   that the agent decides what is written.
 - **Keeping it.** The app keeps the password when the person ticks that, for one agent process: until it ends, the switch goes off,
   the pairing changes, `sudo` refuses it, or 8 hours pass on either clock. A question goes from the window when its command or agent
-  ends. A stopped command gets a TERM through `sudo`, since only root may signal it.
+  ends. A stopped command gets a TERM through `sudo`, since only root may signal it. That `sudo` passes on no signal sent by a
+  process of its own group, so the one that sends it (`sudo -n /bin/kill`) runs in a group of its own (`sudo_client.rs#wait`).
 - **What it does not protect from.** A program of the same user that reads the app's memory or replaces the app's own files, which
   could as well read a password typed in a terminal. (The two programs that touch the password refuse a debugger and leave no core
   file.) And the command itself: it runs as root, and a script it names can change between the question and the run.
@@ -921,3 +922,88 @@ asks the person in the device window and runs `sudo` itself. The agent's command
 - **Tests.** `tests/sudo.rs` goes the whole way with the built host and a stand-in for `sudo`; CI also runs the installed one with a
   throwaway user (`.github/scripts/sudo-prompt-test.sh`). Never point a test at the `sudo` of the computer you work on: a wrong
   password there is logged and can alert its administrator.
+
+## The headless service
+
+`neore-host run` on a machine that paired itself by code (`src/headless/work.rs`, `client.rs`, `rules.rs`; backend:
+`devices/service-http.ts`, `devices/service.ts`; user docs: `docs/devices.mdx`).
+
+**Why it speaks for itself.** A desktop's calls are relayed by its page over the person's session. A headless machine has
+no session, only its device secret, so every request is signed with it under a domain of its own (`service`), which no
+other route takes and which verifies nothing else. The payload names the device, the operation, the time and a one-time
+nonce, and the signature of the document sent beside it (`inner`), so a captured request is worth nothing later, for
+another operation or with another document. The secret is never sent. The documents themselves (manifest, progress,
+result) are the ones a desktop's page relays and go through the same functions (`storeSignedManifest`,
+`recordSignedProgress`, `recordSignedResult`), so there is one set of rules for them. Only a `transport: "headless"`
+device is served: a desktop's secret must not open a second way to its calls that skips the page.
+
+**One mutation per request.** Signature, nonce, limit and work commit together on the owner's shard. A revoke that lands
+first refuses everything, a replay takes no call, and the nonce comes before the limit so that a replay spends nothing.
+The shard is crossed by the same runners as every other host route (`lib/http-shard.ts`), which is what the pairing uses,
+so pairing, serving and the chat meet the same row (see issue #1207 for machines paired while they did not).
+
+**Polling, not a held connection.** The machine asks every 2 s while a chat used it in the last two minutes, else every
+5 s; the backend says which, so it can be changed without a release. That is inside the 20 s a call waits to be claimed.
+`lastSeenAt` is written every 25 s only, because each write re-runs the owner's device list. Each poll writes one nonce row,
+kept 21 minutes.
+
+**At most once.** A call is claimed when it is handed over, and handed over again while the machine does not name it as
+running: the answer may have been lost. The nonce is on disk before the call runs, so the second copy is refused, and the
+machine gives it back saying that it may or may not have run. Without that the chat would wait for the deadline.
+
+**Rules instead of a prompt.** A desktop asks about `shell_run` and `fs_write` every time and never offers "Always allow".
+Here the owner's own `neore-host allow`, on the machine, is that answer, given beforehand. Two things stay as they are on a
+desktop: the sandbox is always required (there is no rule to go without), and taint lifts every allowance. A device
+result is itself outside content (`taintOfTool`), so a chat gets one step with the machine; the tool description tells the
+model to ask for everything at once. The rules are read for every call and never cached. A shared folder may not hold, or lie in, the
+pairing folder, the program or the service folder: a call that could write one of those could change its own rules. A shell command
+is also refused when the pairing folder is not hidden from it: the sandbox hides only the home folder, less its toolchains, and a
+file pairing keeps the secret there. Both are compared by their real paths, since a link in the home folder can lead out of it.
+
+**A shared folder is that folder, not its name.** On macOS a command could remove the shared folder and leave a link to a private
+one under its name; the next call resolved the stored path again and followed it. Three things close it. The rules store
+the folder's device and inode and use it only while the path is real and leads to that very folder (`rules.rs#Folder`); a
+later `allow` never resolves an earlier folder anew. The checked paths go to the runner as they are (`host.rs#run_request_owned`).
+And no sandboxed command may remove or rename a shared folder itself, or a folder between one and another it lies in
+(`sandbox::Policy::pinned`; Landlock refuses it anyway, because the parent is not writable). **The desktop had the
+hole too:** a person sees each prompt with the resolved path, but an "Always allow" for reads asks nothing. The pin is in
+every policy, so it covers the desktop, its servers and the first-party agent. Where one shared folder lies in another, Landlock cannot pin
+the inner one, so `actions.rs#shareable_roots` drops an inner folder that is now a link (`swapped_inside`). The desktop does
+not compare inodes: a folder its person moved and linked themselves, outside every shared folder, keeps working there as before.
+
+**No local service acts for a command** (`Policy::isolate_ipc`, only here). On a desktop a person approves each command, and the
+prompt says that local services are not isolated. Here nobody does, and a service that starts programs starts
+them outside the sandbox (`systemd-run --user`, Docker, `launchctl submit`).
+- *Linux:* `seccomp.rs` refuses `socket(AF_UNIX)` with the network on as well, where only `AF_INET`, `AF_INET6` and `AF_NETLINK` are left.
+  `socketpair` stays for the connected kinds, which programs use to talk to their children; a datagram end is refused because
+  it can be sent to another address. A process of another architecture (32-bit, x32) is ended, and `io_uring` is refused, since each makes
+  sockets by another number. A processor without a filter runs no command.
+- *macOS:* the profile denies making launchd jobs, talking to launchd, mounting (a mount would stay after the command), opening through LaunchServices, every Mach service but a short list
+  (`MACH_SERVICES`), Unix sockets but the name resolver's, and signals to or control of outside processes. The denied program names are not
+  enough, because a copy of `launchctl` has another name. CI asks the real launchd (`NEORE_TEST_REAL_LAUNCHD`).
+- *What stays:* with `--network`, a service on this machine's own TCP ports is reachable like any other host's.
+
+**Only the owner's own words reach it.** A desktop's person decides on each call, so its tools are offered to any turn of theirs. Here the
+turn itself is the asking. Tools are offered and calls created only for a run recorded as `impersonated: false` (an admin acting as the
+owner, a browser extension's grant and a run that does not say are refused: `devices/internal.ts#mayRunReach`). And
+`computeUnattendedTaint` counts every marked text of a user row (`lib/not-typed-text.ts`, an outside agent's, the app's own), a
+document's text, a message fetched from another chat, and folded or handed-over history, whose marks are lost. The desktop keeps
+`computeTaint`: there the wider rule would only make a chat that began with a suggestion ask again for every read the
+person chose to always allow. What it does not judge is the system prompt: a project's instruction files and skills steer a
+turn here as anywhere, so the projects the owner picks for the machine are part of what they trust.
+
+**Told apart: a wrong clock and a removed device.** Both are the same 401, which carries the server's time. More than nine
+minutes away it is the clock, and the machine keeps trying; otherwise four refusals in a row end it (exit 3).
+
+**The service files** (`service.rs`). A systemd user unit or a launchd agent of the user, for the absolute path of the program
+that installs it; refused in a temporary folder or below one that everybody can write. `NEORE_HOST_DIR` is written out,
+because a service manager has not the person's shell variables. An agent file in `~/Library/LaunchAgents` is loaded at the
+next login by itself, so it carries `Disabled`, which `launchctl enable` (`--now`) overrides, and an uninstall
+disables the label again because that override outlives the file. systemd limits restarts (5 in 10 minutes); launchd cannot, so
+`run --service` counts its own starts there (`starts.json`). `--service` also takes the login shell's `PATH`
+(`login_path.rs`) and makes endings that a restart cannot change a success. `KillMode=mixed`: systemd's SIGTERM must reach the program
+alone, or it would end the command the program is about to finish. `$` is not escaped in `ExecStart`'s program path:
+systemd puts no variable there.
+
+**What it logs**: fixed sentences, and for a call its id, tool and outcome. Never a path, an input, an output or an address of a
+call. An error before it starts may name the pairing folder.

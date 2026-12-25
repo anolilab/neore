@@ -244,7 +244,7 @@ const DiffLineRow = memo(
             rowActs
                 ? {
                       label: `${copyLabel}: ${line.text}`,
-                      onActivate: () => onCopy(diffLineUrl(fileLink, target.side, target.line)),
+                      onActivate: () => onCopy(diffLineUrl(fileLink, target)),
                       onFocusLost: onLinkFocusLost,
                       onStop: () => onStop(index),
                       tabStop,
@@ -502,7 +502,7 @@ const ReviewDiff = ({
             {lines.map((line, index) => {
                 const target = diffLineTarget(line);
                 const key = target === null ? null : lineKey(target.side, target.line);
-                const url = target === null || fileLink === undefined ? undefined : diffLineUrl(fileLink, target.side, target.line);
+                const url = target === null || fileLink === undefined ? undefined : diffLineUrl(fileLink, target);
 
                 return (
                     // The patch is static text, so the line's position is its stable key.

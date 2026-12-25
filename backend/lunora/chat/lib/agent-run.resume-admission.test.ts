@@ -79,6 +79,23 @@ describe(resumeApprovedRun, () => {
         expect(buildAgentTools).toHaveBeenCalledWith(ctx, expect.objectContaining({ admittedRun: true, deviceThreadId: "thread-1" }));
     });
 
+    it("tells the rebuilt tools who started the turn, and nothing when the paused run did not record it", async () => {
+        for (const impersonated of [true, false, undefined]) {
+            vi.mocked(buildAgentTools).mockClear();
+
+            await resumeApprovedRun(ctx as never, {
+                approvalId: "approval-1",
+                approved: true,
+                config: { ...(CONFIG as object), ...(impersonated !== undefined && { impersonated }) } as never,
+                streamId: "stream-1",
+                threadId: "thread-1",
+                userId: "owner-1",
+            }).catch(() => undefined);
+
+            expect(buildAgentTools).toHaveBeenCalledWith(ctx, expect.objectContaining({ impersonated }));
+        }
+    });
+
     it("builds the rebuilt tools without an admission when none is given, so the fail-closed search stays", async () => {
         vi.mocked(buildAgentTools).mockClear();
 

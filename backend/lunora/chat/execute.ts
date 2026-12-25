@@ -618,6 +618,7 @@ export const runStreamingAgent = internalAction
                               autoMediaEnrichment: agentModulePrefs.autoMediaEnrichment,
                               // Interactive: the user's devices, if this thread may reach them.
                               deviceThreadId: threadId,
+                              impersonated,
                               // Offered as a candidate like any built-in, only to a model that calls tools. A failed context read
                               // fails the run through `runContextPromise` below, and makes `buildAgentTools` close what it connected.
                               ...(modelSupportsTools(model) && { instructions: projectInstructions }),

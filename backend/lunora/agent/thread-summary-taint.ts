@@ -23,7 +23,8 @@ const summaryRowsOf = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">)
         .withIndex("by_threadId", (q) => q.eq("threadId", threadId))
         .take(SUMMARIES_KEPT_PER_THREAD + 2);
 
-export const threadSummaryTaint = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">): Promise<DeviceTaintSource[]> => {
+/** The summaries the model may be shown in this thread. */
+const shownSummariesOf = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">) => {
     const rows = await summaryRowsOf(ctx, threadId);
 
     // A side chat copies its parent's history but not the parent's summaries, which the model was also shown. The parent's
@@ -34,8 +35,24 @@ export const threadSummaryTaint = async (ctx: Pick<QueryCtx, "db">, threadId: Id
         .take(1);
     const parentRows = link?.branchType === "side" ? await summaryRowsOf(ctx, link.parentThreadId as Id<"threads">) : [];
 
+    return [...rows, ...parentRows];
+};
+
+export const threadSummaryTaint = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">): Promise<DeviceTaintSource[]> => {
+    const rows = await shownSummariesOf(ctx, threadId);
+
     // A row with no usable record of what it folded cannot be vouched for: it counts as having read a page, never as clean.
-    return mergeTaint(...[...rows, ...parentRows].map((row) => (Array.isArray(row.taintedBy) ? row.taintedBy : (["web"] as DeviceTaintSource[]))));
+    return mergeTaint(...rows.map((row) => (Array.isArray(row.taintedBy) ? row.taintedBy : (["web"] as DeviceTaintSource[]))));
+};
+
+/**
+ * What a thread carries beside its messages into a call for a machine nobody sits at (`computeUnattendedTaint`): notes in the system
+ * prompt written from rows that are no longer read, whose marks of who wrote them the notes do not keep, or a handoff.
+ */
+export const threadUnattendedTaint = async (ctx: Pick<QueryCtx, "db">, thread: Pick<Doc<"threads">, "_id" | "hasHandoff">): Promise<DeviceTaintSource[]> => {
+    const summaries = await shownSummariesOf(ctx, thread._id);
+
+    return summaries.length > 0 || thread.hasHandoff === true ? ["files"] : [];
 };
 
 /**

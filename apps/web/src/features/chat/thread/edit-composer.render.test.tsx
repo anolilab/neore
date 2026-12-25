@@ -174,6 +174,27 @@ describe("EditComposer in a coding-agent chat", () => {
     });
 });
 
+describe("EditComposer with attachments", () => {
+    it("opens with what was typed, not a document's text, and says that what is attached stays", () => {
+        const document = "[Document: prices.pdf]\n\nRooms cost 90 euros";
+        const message = {
+            id: "m2",
+            parts: [
+                { text: document, type: "text" },
+                { text: "which is cheapest?", type: "text" },
+                { mediaType: "image/png", type: "file", url: "https://files.test/room.png" },
+            ],
+            role: "user",
+            text: `${document} which is cheapest?`,
+        } as never;
+
+        render(<EditComposer message={message} />);
+
+        expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("which is cheapest?");
+        expect(screen.getByText("What is attached stays with this message.")).toBeTruthy();
+    });
+});
+
 describe("EditComposer submit", () => {
     const openOn = (role: "assistant" | "user") => {
         const view = render(<EditComposer message={{ id: "m1", parts: [], role, text: "before" } as never} />);

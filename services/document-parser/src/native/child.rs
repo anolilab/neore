@@ -290,9 +290,9 @@ pub fn run() -> ExitCode {
             )
         }
         Err(failure) => {
-            // xberg's own wording can quote the document: it stays in this log.
-            if let Some(details) = failure.details() {
-                eprintln!("extraction failed: {details}");
+            // Never xberg's own wording: it can quote the document.
+            if let Some(label) = failure.log_label() {
+                eprintln!("extraction failed: {label}");
             }
 
             let mut event = ErrorEvent::from_failure(&failure, args.max_pages);

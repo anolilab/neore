@@ -687,6 +687,8 @@ export const setActiveLeafHandler = async (
 export const saveEditedSibling = internalMutation
     .input({
         fileIds: v.optional(v.array(v.id("chatFiles"))),
+        /** Whose terms the placeholders in `message` stand for, when it is stored masked (`chat/lib/shared-thread-mask.ts`). */
+        maskOwner: v.optional(v.string()),
         message: vMessage,
         originalMessageId: v.id("messages"),
         userId: v.string(),
@@ -711,10 +713,12 @@ export const saveEditedSiblingHandler = async (
     await endActiveGoals(ctx, threadId, "superseded");
 
     const parent = await parentOf(ctx, threadId, original);
+    // What the edit keeps of a masked row holds its placeholders, also once the chat is private again.
+    const maskOwner = args.maskOwner ?? original.maskOwner;
     const { messages } = await addMessagesHandler(ctx, {
         editedFrom: extractText(original.message as Message) ?? "",
         fromUser: true,
-        ...(args.maskOwner !== undefined && { maskOwner: args.maskOwner }),
+        ...(maskOwner !== undefined && { maskOwner }),
         messages: [{ fileIds: args.fileIds, message: args.message, status: "success" }],
         parentMessageId: parent?._id ?? BRANCH_ROOT,
         threadId,

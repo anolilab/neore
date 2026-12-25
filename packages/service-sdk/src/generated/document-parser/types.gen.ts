@@ -64,7 +64,7 @@ export type ErrorResponse = {
      */
     maxBytes?: number;
     /**
-     * A snake_case code to branch on, e.g. `no_text` or `too_many_pages` on a 422
+     * A snake_case code to branch on, e.g. `no_text` or `too_many_pages` on a 422, `text_too_large` on a 413
      */
     reason?: string;
     /**
@@ -105,7 +105,7 @@ export type ExtractDocumentErrors = {
      */
     405: ErrorResponse;
     /**
-     * Payload too large (max 25 MB), by Content-Length or by the streamed byte count
+     * Payload too large: over 25 MB, by Content-Length or by the streamed byte count, or a text file over 32 MB once decoded to UTF-8
      */
     413: ErrorResponse;
     /**

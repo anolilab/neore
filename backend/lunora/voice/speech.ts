@@ -22,8 +22,8 @@ import { LunoraError, v } from "lunorash/server";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { isPlatformAdmin } from "../chat/lib/daily-limit";
-import { assertOrganizationAllowsModel } from "../chat/lib/organization-model-list";
-import { sessionPolicySpace } from "../chat/lib/session-space";
+import { assertOrganizationAllowsModel, ORGANIZATION_MODEL_POLICY_MESSAGE, OrganizationModelPolicyError } from "../chat/lib/organization-model-list";
+import { readerPolicySpace } from "../chat/lib/session-space";
 import { mediaMaskFor } from "../chat/lib/sensitive-terms-read";
 import { authAction, rateLimit } from "../lib/crpc";
 import { bytesToBase64 } from "../lib/crypto";
@@ -84,19 +84,14 @@ export const synthesizeSpeech = authAction
         const mediaMask = await mediaMaskFor(ctx, { threadId: thread?.userId === userId ? args.threadId : undefined, userId });
 
         // The speech model reaches its provider without the gateway's chat filter: an organization's model list names it or refuses it.
-        // The chat the reply is read in, whoever owns it: its organization's model list holds, judged by the owner's membership. A chat the
-        // caller may not read is ignored, so naming one cannot pick another space.
-        let readable = thread !== null && thread.userId === userId;
-
-        if (thread !== null && !readable) {
-            const gate = await ctx.runQuery(internal.chat.functions.gateThreadAction, { level: "read", threadId: args.threadId as Id<"threads">, userId });
-
-            readable = gate.outcome === "ok";
-        }
-
+        // The chat the reply is read in, whoever owns it and however it reaches the caller (a grant, an organization share): its organization's
+        // model list holds, judged by the owner's membership (`readerPolicySpace`, as translating a reply). A chat the caller may not read is
+        // ignored, so naming one cannot pick another space.
         await assertOrganizationAllowsModel(ctx, {
             modelId: DEFAULT_SPEECH_MODEL,
-            space: await sessionPolicySpace(ctx, userId, readable ? args.threadId : undefined, true),
+            space: await readerPolicySpace(ctx, userId, args.threadId).catch((error: unknown) => {
+                throw error instanceof OrganizationModelPolicyError ? new LunoraError("BAD_REQUEST", ORGANIZATION_MODEL_POLICY_MESSAGE) : error;
+            }),
             userId,
         });
         const spoken = mediaMask?.mask(text) ?? text;

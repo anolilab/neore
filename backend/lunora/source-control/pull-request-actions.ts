@@ -80,7 +80,7 @@ export const editPullRequest = authAction
     })
     .output(v.union(vOk, vChanged, vWriteFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
 
         requireCapability(driver, "pullRequest.edit");
 
@@ -171,7 +171,7 @@ export const requestReviewers = authAction
     .input({ ...vRef, logins: v.array(v.string().max(MAX_LENGTH.short)).check((value) => value.length <= 100, { message: "Too many logins" }) })
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
 
         requireCapability(driver, "reviewers.request");
 
@@ -206,7 +206,7 @@ export const revertPullRequest = authAction
     .input({ ...vRef, body: v.optional(vBody), title: v.optional(vTitle) })
     .output(v.union(v.object({ number: v.number(), repository: v.string(), status: v.literal("ok"), url: v.string() }), vWriteFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
 
         requireCapability(driver, "pullRequest.revert");
 

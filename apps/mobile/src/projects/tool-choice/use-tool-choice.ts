@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/auth/auth-state";
 import { withCatch, withFinally } from "@/lib/guarded";
@@ -54,6 +54,10 @@ export const useToolChoice = (projectId: string): ToolChoiceState => {
     const [attempt, setAttempt] = useState(0);
     const [target, setTarget] = useState<{ keys: string[] | undefined } | undefined>(undefined);
     const [failure, setFailure] = useState<SaveFailure | undefined>(undefined);
+    // Set at the press itself: `target` is state, so two presses in one frame would both read it unset and send two saves from the same list.
+    const isSaving = useRef(false);
+    // Saves that have ended. A read that began before one ended, or while one was out, may hold the list from before it: it paints nothing.
+    const savesEnded = useRef(0);
 
     useEffect(() => {
         if (scope === undefined) {
@@ -62,9 +66,20 @@ export const useToolChoice = (projectId: string): ToolChoiceState => {
 
         let isCancelled = false;
         const load = async () => {
+            const endedAtStart = savesEnded.current;
+            const wasSaving = isSaving.current;
             const next = await readView(projectId, scope);
 
             if (isCancelled) {
+                return;
+            }
+
+            // The read answered, so the connection is proven even when its list is not used.
+            if (wasSaving || isSaving.current || savesEnded.current !== endedAtStart) {
+                if (next.kind === "ready") {
+                    reportRead("succeeded");
+                }
+
                 return;
             }
 
@@ -95,12 +110,13 @@ export const useToolChoice = (projectId: string): ToolChoiceState => {
     const options = current?.kind === "ready" ? serverOptionsOf(current.read.catalog) : [];
 
     const save = async (keys: string[] | undefined) => {
-        if (target !== undefined || current?.kind !== "ready" || control.disabled) {
+        if (target !== undefined || control.disabled || isSaving.current || current?.kind !== "ready") {
             return;
         }
 
         const savedScope = current.scope;
 
+        isSaving.current = true;
         setTarget({ keys });
         setFailure(undefined);
 
@@ -120,7 +136,11 @@ export const useToolChoice = (projectId: string): ToolChoiceState => {
                     (error) => setFailure(saveFailureOf(error)),
                 );
             },
-            () => setTarget(undefined),
+            () => {
+                isSaving.current = false;
+                savesEnded.current += 1;
+                setTarget(undefined);
+            },
         );
     };
 
