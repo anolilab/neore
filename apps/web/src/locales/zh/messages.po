@@ -11465,6 +11465,10 @@ msgstr "无法压缩对话，请重试。"
 msgid "Could not confirm that {0} was started again. Check on {hostLabel} before you try again."
 msgstr "无法确认 {0} 是否已重新启动。请先在 {hostLabel} 上确认，再重试。"
 
+#: src/features/develop/components/approve-action.tsx
+msgid "Could not confirm that the approval was posted. Check on {hostLabel} before you try again."
+msgstr "无法确认批准是否已发布。请先在 {hostLabel} 上检查再重试。"
+
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Could not confirm that the bot's tools were saved. Check them and try again."
 msgstr "无法确认机器人的工具是否已保存。请检查后重试。"
@@ -28851,6 +28855,10 @@ msgstr "无需停止：该运行已结束。"
 #: src/features/chat/collections/collection-dialogs.tsx
 msgid "Nothing was archived. Try again."
 msgstr "没有任何对话被归档，请重试。"
+
+#: src/features/develop/components/approve-action.tsx
+msgid "Nothing was posted. Try again in a moment."
+msgstr "未发布任何内容。请稍后重试。"
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Nothing. The import is in the free plan, which has 20 messages a day. Pro has 1,000 and every model, for $20 a month."
@@ -50206,6 +50214,10 @@ msgstr "运行完成、需要你审阅或失败时，你会收到通知。已完
 msgid "You handed the browser back to the agent."
 msgstr "你已将浏览器交还给智能体。"
 
+#: src/features/develop/components/approve-action.tsx
+msgid "You have a review of this change under way. Finish or discard it first. Nothing was posted."
+msgstr "你对此更改的审查正在进行中。请先完成或放弃它。未发布任何内容。"
+
 #: src/features/projects/lib/team-note-messages.ts
 msgid "You have as many suggestions waiting as you can. Withdraw one first."
 msgstr "你的待审核建议已达上限。请先撤回一条。"
@@ -51011,6 +51023,10 @@ msgstr ""
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Your side question"
 msgstr "你的旁支问题"
+
+#: src/features/develop/components/approve-action.tsx
+msgid "Your sign-in changed before the approval was sent. Nothing was posted."
+msgstr "在发送批准之前你的登录状态已更改。未发布任何内容。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your sign-in to {host} has expired. Connect it again in Settings."

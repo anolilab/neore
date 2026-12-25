@@ -92,6 +92,7 @@ export const useViewedFiles = (address: PullRequestAddress | undefined, enabled:
 export const useReviewActions = (address: PullRequestAddress) => {
     const queryClient = useQueryClient();
     const userId = useDevelopUser();
+    const approve = useAction(api.source_control.review_functions.approvePullRequest);
     const reply = useAction(api.source_control.review_functions.replyToReviewThread);
     const resolve = useAction(api.source_control.review_functions.setReviewThreadResolved);
     const setViewed = useAction(api.source_control.review_functions.setFileViewed);
@@ -101,7 +102,42 @@ export const useReviewActions = (address: PullRequestAddress) => {
     const refreshMerge = async () => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "merge", address] });
     const refreshViewed = async () => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "viewed", address] });
 
+    /** What a verdict on the host changes on the page: where the reviews stand, and what the host says of merging. */
+    const refreshVerdict = async () =>
+        await Promise.all(
+            ["merge", "standing"].map(async (kind) => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, kind, address] })),
+        );
+
     return {
+        // An approval on its own, from the header. It waits for nothing (`networkMode`): one paused offline would go out long after it was confirmed.
+        approve: useMutation({
+            mutationFn: async ({
+                confirmedBy,
+                expected,
+                grant,
+            }: {
+                confirmedBy: string;
+                expected: { baseBranch: string; baseSha: string; headSha: string };
+                grant: number;
+            }) => {
+                if (!isSessionUnder(confirmedBy, grant)) {
+                    return isSessionAccount(confirmedBy)
+                        ? { reason: "The grant ended since the approval was confirmed", status: "grant_ended" as const }
+                        : { reason: "The session changed account since the approval was confirmed", status: "account_changed" as const };
+                }
+
+                return await approve({ ...address, confirmedBy, expected });
+            },
+            networkMode: "always",
+            onSuccess: async (outcome) => {
+                if (outcome.status === "ok") {
+                    await refreshVerdict();
+                } else if (outcome.status === "rejected") {
+                    // The change may have moved on: the page is read again.
+                    void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+                }
+            },
+        }),
         reply: useMutation({
             mutationFn: async (input: { body: string; commentId: string }) => await reply({ ...address, ...input }),
             onSuccess: async (outcome) => {
@@ -182,9 +218,7 @@ export const useReviewActions = (address: PullRequestAddress) => {
                         // Some hosts file the review's text as a comment on the whole pull request.
                         refreshDiscussions(),
                         // The verdict just posted counts in where the reviews stand, and can change what the host says of merging.
-                        ...["merge", "standing"].map(
-                            async (kind) => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, kind, address] }),
-                        ),
+                        refreshVerdict(),
                     ]);
                 } else if (outcome.status === "rejected") {
                     // A post the host refused because the pull request moved leaves the header behind: read it again.
