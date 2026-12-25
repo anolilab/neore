@@ -39052,8 +39052,8 @@ msgid "The command could not be stopped. Try again."
 msgstr "コマンドを停止できませんでした。もう一度お試しください。"
 
 #: src/features/auth/components/device-approval.tsx
-msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge and memories through the API. It gets its own API key, which you can revoke in Settings."
-msgstr "以下のコンピューターのコマンドラインは {email} としてサインインされ、API を通じてチャット、スキル、タスク、ナレッジ、メモリへの読み取り専用アクセスが可能になります。専用の API キーが発行され、設定から取り消せます。"
+msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge, memories and usage through the API. It gets its own API key, which you can revoke in Settings."
+msgstr "以下のコンピューターのコマンドラインは {email} としてサインインされ、API を通じてチャット、スキル、タスク、ナレッジ、メモリ、使用状況への読み取り専用アクセスが可能になります。専用の API キーが発行され、設定から取り消せます。"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line was not signed in. You can close this tab."
