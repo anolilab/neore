@@ -2403,6 +2403,11 @@ msgstr "Une discussion d'agent de code s'exécute sur votre ordinateur et ne peu
 msgid "A collection holds at most 25 chats."
 msgstr "Une collection contient au plus 25 chats."
 
+#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A command on your computer needs you"
+msgstr "Une commande sur votre ordinateur a besoin de vous"
+
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."
 msgstr "Un commit a besoin d'un message."
@@ -20109,6 +20114,10 @@ msgstr "Image d’entrée"
 #: src/features/evals/components/case-fields.tsx
 msgid "Input is required"
 msgstr "L’entrée est obligatoire"
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Input needed"
+msgstr "Intervention requise"
 
 #: src/features/workflow/types/index.ts
 msgid "Input or generate images"
