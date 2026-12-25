@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { DeviceRelayPorts, RelayClock } from "./device-relay";
-import { createDeviceRelay, DEVICE_ONLINE_WINDOW_MS, isDeviceOnline, relayDeviceCall, viaDeviceFor } from "./device-relay";
+import { createDeviceRelay, relayDeviceCall, viaDeviceFor } from "./device-relay";
 
 const CALL = { callId: "c1", deviceId: "dev1", envelope: "{}", signature: "s" };
 const RESULT = { payload: '{"kind":"result"}', signature: "r" };
@@ -222,13 +222,5 @@ describe("viaDeviceFor", () => {
     it("names the desktop only for a server it holds", () => {
         expect(viaDeviceFor("desktop", "desktop")).toBeUndefined();
         expect(viaDeviceFor("desktop", "host-1")).toBe("desktop");
-    });
-});
-
-describe("isDeviceOnline", () => {
-    it("is online within the heartbeat window only", () => {
-        expect(isDeviceOnline(1000, 1000 + DEVICE_ONLINE_WINDOW_MS)).toBe(true);
-        expect(isDeviceOnline(1000, 1001 + DEVICE_ONLINE_WINDOW_MS)).toBe(false);
-        expect(isDeviceOnline(undefined, 0)).toBe(false);
     });
 });

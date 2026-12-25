@@ -360,6 +360,27 @@ describe("/chat/edit of a message with a voice note", () => {
         expect(JSON.stringify(state.saved)).toMatch(NOTE_AFTER_TEXT);
     });
 
+    it("keeps the note itself when the edit names no files, and lets an edit that names none on purpose drop it", async () => {
+        state.row = {
+            content: [
+                { data: "https://files.test/note", mediaType: "audio/wav", type: "file" },
+                { providerOptions: { neore: { voiceTranscript: true } }, text: "Book the room", type: "text" },
+            ],
+            role: "user",
+        } as never;
+
+        await edit("new question");
+
+        expect(JSON.stringify(state.saved)).toMatch(NOTE_AFTER_TEXT);
+        expect(JSON.stringify(state.saved)).toContain("audio/wav");
+        expect(JSON.stringify(state.saved)).toContain(NOTE);
+
+        state.saved.length = 0;
+        await edit("new question", { fileIds: [] });
+
+        expect(JSON.stringify(state.saved)).not.toContain("audio/wav");
+    });
+
     it("never gives another recording the words of the one it replaces", async () => {
         state.fileIds = ["n57a1b2c3d4e5f6g7h8i9j0k1l2m3n4o"];
 

@@ -1486,6 +1486,10 @@ msgstr "{label} removido dos favoritos"
 msgid "{label}, {count}"
 msgstr "{label}, {count}"
 
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "{LAST_SECONDS} seconds left"
+msgstr "Faltam {LAST_SECONDS} segundos"
+
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "mais {left}"
@@ -1534,6 +1538,22 @@ msgstr "há {minutes} min"
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "{minutes}m remaining"
 msgstr "{minutes}min restantes"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "{model} cannot hear recordings, and this note has no transcript. Type what you said, or pick a model that hears."
+msgstr "{model} não consegue ouvir gravações, e esta nota não tem transcrição. Escreva o que você disse ou escolha um modelo que consiga ouvir."
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "{model} cannot hear recordings. It gets the transcript instead, so check it before you send."
+msgstr "{model} não consegue ouvir gravações. Ele recebe a transcrição no lugar, então confira-a antes de enviar."
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "{model} hears the recording and reads the transcript."
+msgstr "{model} ouve a gravação e lê a transcrição."
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "{model} hears the recording. It has no transcript yet; add one for people who cannot listen."
+msgstr "{model} ouve a gravação. Ela ainda não tem transcrição; adicione uma para quem não pode ouvir."
 
 #: src/features/chat/thread/thread.tsx
 msgid "{modelCount, plural, one {Ask # model anything...} other {Ask # models anything...}}"
@@ -2159,6 +2179,10 @@ msgstr "1080p"
 msgid "12 seconds"
 msgstr "12 segundos"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "14 tickets, 3 things to fix"
+msgstr "14 chamados, 3 coisas para corrigir"
+
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "16:9 (Landscape)"
 msgstr "16:9 (Paisagem)"
@@ -2284,6 +2308,10 @@ msgstr "MoE com 400B de parâmetros e 13B ativos por token"
 #: src/features/marketing/data/models-data.ts
 msgid "4K"
 msgstr "4K"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "5 articles, 1 worth reading"
+msgstr "5 artigos, 1 vale a leitura"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "50,000 requests/day"
@@ -2587,6 +2615,7 @@ msgstr "Há uma chave salva. Deixe em branco para mantê-la. Alterar o endpoint,
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "Uma ferramenta integrada da lista já não existe. Remova-a antes de salvar."
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "A loaf coming out of the oven"
 msgstr "Um pão saindo do forno"
@@ -2622,6 +2651,14 @@ msgstr "um modo é alterado no computador, não aqui"
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "A model list must include <0>{EMBEDDING_MODEL_ID}</0> and <1>{RERANK_MODEL_ID}</1>, and a provider list must include <2>{WORKERS_AI_PROVIDER}</2>, or memory and knowledge search falls back to keywords. Claude models come through the <3>{CLAUDE_PROVIDER}</3> provider."
 msgstr "Uma lista de modelos deve incluir <0>{EMBEDDING_MODEL_ID}</0> e <1>{RERANK_MODEL_ID}</1>, e uma lista de provedores deve incluir <2>{WORKERS_AI_PROVIDER}</2>; caso contrário, a pesquisa na memória e no conhecimento volta às palavras-chave. Os modelos Claude passam pelo provedor <3>{CLAUDE_PROVIDER}</3>."
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "A model that cannot hear recordings gets the transcript instead, and this note has none. Type what you said."
+msgstr "Um modelo que não consegue ouvir gravações recebe a transcrição no lugar, e esta nota não tem uma. Escreva o que você disse."
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "A model that cannot hear recordings gets the transcript instead."
+msgstr "Um modelo que não consegue ouvir gravações recebe a transcrição no lugar."
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "A model with a system prompt"
@@ -2885,6 +2922,14 @@ msgstr "Uma tag, #id, .class, tag.class ou tag#id. Deixe vazio para monitorar a 
 msgid "A task is stuck"
 msgstr "Uma tarefa está travada"
 
+#: src/features/tasks/components/tasks-page.tsx
+msgid "A task needs an account."
+msgstr "Uma tarefa precisa de uma conta."
+
+#: src/features/marketing/components/landing-chat-provider.tsx
+msgid "A task needs words and cannot take files. Pick “Now” to send a file."
+msgstr "Uma tarefa precisa de texto e não aceita arquivos. Escolha “Agora” para enviar um arquivo."
+
 #: src/features/projects/components/team-note-entry.tsx
 msgid "A teammate"
 msgstr "Alguém da equipe"
@@ -2957,6 +3002,11 @@ msgstr "Um valor não tem o formato que esta solicitação pede, então nada foi
 msgid "A verifier model judges the answer. A pass counts as done. A failed check is retried automatically while repair rounds remain, then goes to your review. If the verifier cannot run, the run goes to your review."
 msgstr "Um modelo verificador avalia a resposta. Uma aprovação conta como concluída. Uma verificação reprovada é repetida automaticamente enquanto houver rodadas de correção, depois vai para sua revisão. Se o verificador não puder rodar, a execução vai para sua revisão."
 
+#: src/features/chat/thread/composer-input.tsx
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "A voice note cannot go with this request. Use a text chat with a cloud model, or remove the note."
+msgstr "Uma nota de voz não pode acompanhar esta solicitação. Use um chat de texto com um modelo na nuvem ou remova a nota."
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "A webhook only tells Neore to look again sooner. Polling keeps working without one."
 msgstr "Um webhook apenas avisa o Neore para verificar de novo mais cedo. A verificação periódica continua funcionando sem ele."
@@ -2973,6 +3023,7 @@ msgstr "Já existe uma pasta de worktree com este nome."
 msgid "A worktree for each thread"
 msgstr "Um worktree para cada thread"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "A yellow poster for our bakery"
 msgstr "Um cartaz amarelo para a nossa padaria"
@@ -4434,6 +4485,10 @@ msgstr "Permitir por hoje"
 msgid "Allow once"
 msgstr "Permitir uma vez"
 
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Allow the microphone if your browser asks."
+msgstr "Permita o microfone se o navegador pedir."
+
 #. placeholder {0}: osLabels[key]
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Allow this site ({0})"
@@ -4645,6 +4700,10 @@ msgstr "Ocorreu um erro ao carregar a página {routeName}."
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "An event cannot end before it starts."
 msgstr "Um evento não pode terminar antes de começar."
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "An example. A second model checks each result."
+msgstr "Um exemplo. Um segundo modelo confere cada resultado."
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "An excluded server was removed or its address changed. Until you remove it here, the bot gets none of your own servers' tools."
@@ -5471,8 +5530,8 @@ msgid "Ask"
 msgstr "Peça"
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
-msgid "Ask a question, <0>make images</0> and <1>video</1>, or <2>change code</2>. You pick who does it."
-msgstr "Faça uma pergunta, <0>crie imagens</0> e <1>vídeos</1>, ou <2>altere código</2>. Você escolhe quem faz."
+#~ msgid "Ask a question, <0>make images</0> and <1>video</1>, or <2>change code</2>. You pick who does it."
+#~ msgstr "Faça uma pergunta, <0>crie imagens</0> e <1>vídeos</1>, ou <2>altere código</2>. Você escolhe quem faz."
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Ask a quick question…"
@@ -6178,6 +6237,14 @@ msgstr "Tamanho do lote"
 msgid "Batch size must be between 1 and 1000"
 msgstr "O tamanho do lote deve estar entre 1 e 1000"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Becomes a task once you have a free account."
+msgstr "Vira uma tarefa assim que você tiver uma conta gratuita."
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Becomes a task once you sign in."
+msgstr "Vira uma tarefa assim que você entrar."
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "bedrock"
 msgstr "bedrock"
@@ -6205,6 +6272,10 @@ msgstr "Antes de uma ferramenta conectada definida como Perguntar pausar o chat,
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Before each reply, the memories most relevant to the message are added to the prompt, weighted by relevance, confidence, importance and recency."
 msgstr "Antes de cada resposta, as memórias mais relevantes para a mensagem são adicionadas ao prompt, ponderadas por relevância, confiança, importância e recência."
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Before work"
+msgstr "Antes do trabalho"
 
 #: src/features/workflow/templates/index.ts
 msgid "beginner"
@@ -8349,6 +8420,7 @@ msgstr "Seu computador está clonando. Isso pode levar um minuto."
 #: src/features/chat/host/host-clone.tsx
 #: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/evals/components/save-eval-case-action.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
@@ -9830,6 +9902,10 @@ msgstr "Continuar com o Google"
 msgid "Continue without it"
 msgstr "Continuar sem ele"
 
+#: src/features/tasks/components/tasks-page.tsx
+msgid "Continue, and it opens here ready to save"
+msgstr "Continue, e ela abre aqui pronta para salvar"
+
 #: src/features/chat/thread/parent-chat-breadcrumb.tsx
 msgid "Continued from {title}"
 msgstr "Continuação de {title}"
@@ -10527,6 +10603,10 @@ msgstr "Não foi possível detectar o provedor do chat. Verifique se você envio
 msgid "Could not do this. Try again."
 msgstr "Não foi possível fazer isto. Tente novamente."
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Could not end the snooze. Please try again."
+msgstr "Não foi possível encerrar o adiamento. Tente novamente."
+
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "Could not export the workflow"
 msgstr "Não foi possível exportar o fluxo de trabalho"
@@ -11035,6 +11115,10 @@ msgstr "Não foi possível atualizar o comentário"
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Could not update the participants"
 msgstr "Não foi possível atualizar os participantes"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "Could not upload the voice note"
+msgstr "Não foi possível enviar a nota de voz"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Couldn't load follow state"
@@ -12949,6 +13033,10 @@ msgstr "Descartar alterações"
 msgid "Discard comments"
 msgstr "Descartar comentários"
 
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Discard recording"
+msgstr "Descartar gravação"
+
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Discard rule file changes?"
 msgstr "Descartar as alterações nos arquivos de regras?"
@@ -13177,6 +13265,7 @@ msgstr "Não usar suas instruções padrão neste projeto"
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread/host-activity.tsx
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
 #: src/features/code/components/git-host-step.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -14981,6 +15070,14 @@ msgstr "Todos os modelos e ferramentas"
 msgid "Every model returns to its default on or off setting."
 msgstr "Todos os modelos voltam à configuração padrão de ativado ou desativado."
 
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "Every Monday at {monday}"
+msgstr "Toda segunda às {monday}"
+
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "Every night at {night}"
+msgstr "Toda noite às {night}"
+
 #: src/features/chat/group/group-mode.ts
 msgid "Every participant answers on its own, without seeing the others; a synthesizer can merge the answers."
 msgstr "Cada participante responde sozinho, sem ver os outros; um sintetizador pode combinar as respostas."
@@ -15050,6 +15147,10 @@ msgstr "Correspondência exata"
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Exactly what it will be told to do, with nobody present"
 msgstr ""
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Examples"
+msgstr "Exemplos"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Examples for"
@@ -17084,6 +17185,10 @@ msgstr "Encontre os melhores restaurantes italianos perto de mim"
 msgid "Find tutorials on how to learn Python programming"
 msgstr "Encontre tutoriais para aprender a programar em Python"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Find what was written about our trade since yesterday"
+msgstr "Encontre o que foi escrito sobre o nosso setor desde ontem"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Finding, reading and comparing sources."
 msgstr "Encontrar, ler e comparar fontes."
@@ -17096,6 +17201,10 @@ msgstr "Ajuste fino da escala CFG, do sampler, do scheduler e da seed"
 #: src/features/skills/components/skill-builder-setup.tsx
 msgid "Finish setting up \"{0}\""
 msgstr "Conclua a configuração de \"{0}\""
+
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Finishing the transcript…"
+msgstr "Finalizando a transcrição…"
 
 #: src/features/chat/thread/composer-voice-input.tsx
 msgid "Finishing transcription…"
@@ -17124,6 +17233,10 @@ msgstr "Dispara quando uma mensagem chega nela de um subagente, de um modelo ou 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "First of each month at 9 AM"
 msgstr "Todo dia 1º do mês às 9h"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
+msgstr "Primeira execução: {nextRun}, no seu horário. A programação continua em UTC quando o relógio muda."
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "First slide"
@@ -17206,6 +17319,10 @@ msgstr "Espelhar horizontalmente"
 #: src/features/canvas/canvas-panel.tsx
 msgid "Flip Vertical"
 msgstr "Espelhar verticalmente"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Flour gets cheaper in spring. The other four articles repeat one press release."
+msgstr "A farinha fica mais barata na primavera. Os outros quatro artigos repetem um comunicado de imprensa."
 
 #: src/features/marketing/data/models-data.ts
 msgid "fluid motion"
@@ -17541,8 +17658,8 @@ msgid "Free tier to start. Scale as you grow. Provider costs passed through at c
 msgstr "Plano gratuito para começar. Escale conforme cresce. Os custos dos provedores são repassados a preço de custo — você só paga pelo gateway."
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
-msgid "Free to start, with 20 messages a day. No credit card."
-msgstr "Grátis para começar, com 20 mensagens por dia. Sem cartão de crédito."
+#~ msgid "Free to start, with 20 messages a day. No credit card."
+#~ msgstr "Grátis para começar, com 20 mensagens por dia. Sem cartão de crédito."
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Freehand Draw"
@@ -18186,6 +18303,11 @@ msgstr "Voltar"
 msgid "Go Back"
 msgstr "Voltar"
 
+#: src/features/marketing/landing-chat/hero.tsx
+#: src/routes/(public)/index.tsx
+msgid "Go to bed. It’s done."
+msgstr "Vá dormir. Está feito."
+
 #: src/features/marketing/landing-chat/header-parts.tsx
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Go to chat"
@@ -18339,6 +18461,7 @@ msgstr "Boa qualidade de código a um custo reduzido"
 msgid "Good for"
 msgstr "Bom para"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "Good morning, we are open"
 msgstr "Bom dia, estamos abertos"
@@ -18797,6 +18920,10 @@ msgstr "Voz do modo mãos-livres atualizada"
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Happens on"
 msgstr "Acontece em"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Harbour Bakery now asks $5.20 for a loaf, up from $4.80. The other two did not change."
+msgstr "A Padaria do Porto agora cobra US$ 5,20 por um pão, antes US$ 4,80. As outras duas não mudaram."
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Has a computer"
@@ -19978,6 +20105,10 @@ msgstr "em {0}ms"
 msgid "In a debate, the pro and contra roles argue for up to three rounds, and a synthesizer role writes the outcome."
 msgstr "Em um debate, os papéis a favor e contra argumentam por até três rodadas, e um papel sintetizador redige o resultado."
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "In a moment"
+msgstr "Daqui a pouco"
+
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -20004,6 +20135,14 @@ msgstr "Em Configurações > Chaves de API, adicione o App ID, o App Secret, o V
 msgid "In Settings > API Keys add the AppID, AppSecret, Token and EncodingAESKey under \"Messenger Bot Keys\"."
 msgstr "Em Configurações > Chaves de API, adicione o AppID, o AppSecret, o Token e a EncodingAESKey em \"Chaves de bots de mensageiros\"."
 
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "In stateless mode models get the transcript only, and this note has none. Type what you said."
+msgstr "No modo sem estado, os modelos recebem apenas a transcrição, e esta nota não tem uma. Escreva o que você disse."
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "In stateless mode models get the transcript only."
+msgstr "No modo sem estado, os modelos recebem apenas a transcrição."
+
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "In stock"
 msgstr "Em estoque"
@@ -20029,6 +20168,10 @@ msgstr "No arquivo: {skillCount} de {0} habilidades, {1} de {2} agendamentos e w
 #: src/features/chat/thread/review-secrets-dialog.tsx
 msgid "In the message, as it was typed"
 msgstr "Na mensagem, tal como foi escrito"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "In the morning"
+msgstr "De manhã"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "In the server settings, turn on \"Enable CORS\"."
@@ -22660,6 +22803,10 @@ msgstr "Programação e trabalho intelectual de longa duração que pedem o Opus
 msgid "Longest the answer may take, in milliseconds"
 msgstr "Tempo máximo que a resposta pode levar, em milissegundos"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Look at the prices of three other bakeries and tell me what changed"
+msgstr "Veja os preços de outras três padarias e me diga o que mudou"
+
 #: src/features/develop/lib/fix-prompts.ts
 msgid "Look at the reviews that requested changes on pull request {address}. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review, what you changed."
 msgstr "Analise as revisões que solicitaram alterações no pull request {address}. Compare cada alteração solicitada com o código e com o objetivo do pull request; faça as que se sustentam e faça push. Não faça uma alteração só porque uma revisão a pede: liste as que você deixou de fora e por quê, para eu confirmar. Execute os testes localmente e mostre que passam; depois do push, confirme que as verificações estão verdes no pull request. Em seguida, resuma, para cada revisão, o que você alterou."
@@ -23049,12 +23196,12 @@ msgid "Many models in one chat. Ask a question, make images and video, or change
 msgstr "Muitos modelos em um só chat. Faça uma pergunta, crie imagens e vídeos ou altere código, e escolha o modelo que faz isso. Começar é grátis."
 
 #: src/routes/(public)/index.tsx
-msgid "Many models. One chat."
-msgstr "Muitos modelos. Um chat."
+#~ msgid "Many models. One chat."
+#~ msgstr "Muitos modelos. Um chat."
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
-msgid "Many models.<0/>One chat."
-msgstr "Muitos modelos.<0/>Um chat."
+#~ msgid "Many models.<0/>One chat."
+#~ msgstr "Muitos modelos.<0/>Um chat."
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Many quick tries"
@@ -23794,6 +23941,10 @@ msgstr "Microfone {shortId}"
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
 msgid "Microphone access denied. Please allow microphone access in your browser settings."
 msgstr "Acesso ao microfone negado. Permita o acesso ao microfone nas configurações do navegador."
+
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Microphone access is blocked. Allow the microphone for this site in your browser's site settings, then try again."
+msgstr "O acesso ao microfone está bloqueado. Permita o microfone para este site nas configurações do site no navegador e tente novamente."
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Microsoft App ID of your Azure Bot"
@@ -25261,6 +25412,10 @@ msgstr "Mais recentes"
 msgid "newest"
 msgstr "mais novo"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "News"
+msgstr "Notícias"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Newsletter hero"
 msgstr "Destaque de newsletter"
@@ -25832,6 +25987,10 @@ msgstr "Nenhum microfone"
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
 msgid "No microphone found."
 msgstr "Nenhum microfone encontrado."
+
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "No microphone found. Connect one, then try again."
+msgstr "Nenhum microfone encontrado. Conecte um e tente novamente."
 
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "No models available"
@@ -26589,6 +26748,10 @@ msgstr "Nada em {repo} corresponde a estes filtros."
 msgid "Nothing in this collection could be snoozed."
 msgstr "Nada nesta coleção pôde ser adiado."
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Nothing in this collection is snoozed."
+msgstr "Nada nesta coleção está adiado."
+
 #: src/features/local-models/lib/local-errors.ts
 msgid "Nothing is listening at that address. Start Ollama or LM Studio's server, check the port, and make sure the URL ends in /v1."
 msgstr "Nada está respondendo nesse endereço. Inicie o servidor do Ollama ou do LM Studio, confira a porta e verifique se a URL termina em /v1."
@@ -26683,6 +26846,10 @@ msgstr "Arquitetura inovadora de modelo de linguagem baseada em difusão"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "now"
 msgstr "agora"
+
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "Now"
+msgstr "Agora"
 
 #. placeholder {0}: memory.successor
 #: src/features/settings/components/personalization/retired-memories.tsx
@@ -26916,9 +27083,17 @@ msgstr "Ativado por padrão"
 msgid "On disk, but in no saved state"
 msgstr "No disco, mas em nenhum estado salvo"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "On Monday"
+msgstr "Na segunda"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "On this computer"
 msgstr "Neste computador"
+
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "On weekdays at {weekdays}"
+msgstr "Em dias úteis às {weekdays}"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "On WhatsApp a reply is sent only while the 24-hour service window from the contact's last message is open."
@@ -27043,6 +27218,10 @@ msgstr "Um ID de modelo ou de perfil de inferência por linha, ex.: us.anthropic
 #: src/features/evals/components/case-fields.tsx
 msgid "One per line, matched by file name — for files not in your knowledge base yet."
 msgstr "Um por linha, identificado pelo nome do arquivo — para arquivos que ainda não estão na sua base de conhecimento."
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "One price went up"
+msgstr "Um preço subiu"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "One workspace for chat, images, video, documents, and code. 30+ AI models, one subscription."
@@ -27963,6 +28142,10 @@ msgstr "Abrindo a página compartilhada…"
 #: src/features/chat/thread/connector-sign-in-row.tsx
 msgid "Opening…"
 msgstr "Abrindo…"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Opens as a task. You check it before it is saved."
+msgstr "Abre como tarefa. Você confere antes de salvar."
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Operating system"
@@ -29291,6 +29474,7 @@ msgstr "Plano"
 msgid "Plan my week"
 msgstr "Planejar minha semana"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "Plan two days in Lisbon"
 msgstr "Planeje dois dias em Lisboa"
@@ -29884,6 +30068,10 @@ msgstr "Preço: do maior para o menor"
 #: src/components/model-picker/model-picker.tsx
 msgid "Price: low to high"
 msgstr "Preço: do menor para o maior"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Prices"
+msgstr "Preços"
 
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
@@ -30952,6 +31140,7 @@ msgstr "Leia o guia"
 msgid "Read the list again"
 msgstr "Ler a lista novamente"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/schedule-answer.tsx
 msgid "Read the new support tickets and write a summary"
 msgstr "Leia os novos tickets de suporte e escreva um resumo"
@@ -31209,6 +31398,14 @@ msgstr "Gravar {0}"
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Record audio"
 msgstr "Gravar áudio"
+
+#: src/features/chat/thread/composer-input-area.tsx
+msgid "Record voice note"
+msgstr "Gravar nota de voz"
+
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Recording"
+msgstr "Gravando"
 
 #: ../../packages/ui/src/components/elevenlabs/voice-button.tsx
 msgid "Recording voice input"
@@ -31879,6 +32076,10 @@ msgstr "Remover usuário"
 #: src/features/prompts/components/variable-definitions.tsx
 msgid "Remove variable {0}"
 msgstr "Remover variável {0}"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Remove voice note"
+msgstr "Remover nota de voz"
 
 #: src/features/chat/host/diff-comments-draft.tsx
 #: src/features/chat/thread/host-diff-viewer.tsx
@@ -32573,6 +32774,7 @@ msgid "Retry the device check"
 msgstr "Tentar a verificação do dispositivo novamente"
 
 #: src/features/chat/thread/composer-input.tsx
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
 msgid "Retry upload"
 msgstr "Tentar o envio novamente"
 
@@ -33508,6 +33710,10 @@ msgstr "Salvando…"
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Say it in plain words. Claude Code or Codex starts on a fresh copy of your repository, once you approve."
 msgstr "Diga em palavras simples. O Claude Code ou o Codex começa em uma cópia nova do seu repositório assim que você aprova."
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Say what should be done, and when. Neore does it with the model you pick, and a second one checks the result."
+msgstr "Diga o que deve ser feito e quando. O Neore faz com o modelo que você escolher, e um segundo confere o resultado."
 
 #: src/features/projects/lib/team-note-messages.ts
 msgid "Say why it was decided."
@@ -35584,6 +35790,10 @@ msgstr "Logins de sites"
 msgid "Site logins can't be saved, changed or deleted while impersonating."
 msgstr "Não é possível salvar, alterar ou excluir logins de sites enquanto representa um usuário."
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Six people cannot open their invoice, two orders went to the old address, and the return form fails on phones."
+msgstr "Seis pessoas não conseguem abrir a fatura, dois pedidos foram para o endereço antigo e o formulário de devolução falha no celular."
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/devices/components/device-tool-call.tsx
 #: src/features/workflow/components/nodes/mask-editor.tsx
@@ -35918,7 +36128,7 @@ msgid "Snooze"
 msgstr "Adiar"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze 1 hour"
 msgstr "Adiar por 1 hora"
 
@@ -35930,6 +36140,10 @@ msgstr "Adiar tudo"
 msgid "Snooze chats until the limit resets"
 msgstr "Adiar conversas até o limite ser redefinido"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snooze ended"
+msgstr "Adiamento encerrado"
+
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Snooze thread"
 msgstr "Adiar conversa"
@@ -35938,18 +36152,26 @@ msgstr "Adiar conversa"
 msgid "Snooze until"
 msgstr "Adiar até"
 
+#: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until I wake it"
+msgstr "Adiar até eu reativar"
+
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snooze until I wake them"
+msgstr "Adiar até eu reativá-los"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until next week"
 msgstr "Adiar até a próxima semana"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until tomorrow 09:00"
 msgstr "Adiar até amanhã às 09:00"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until…"
 msgstr "Adiar até…"
 
@@ -35963,6 +36185,15 @@ msgstr "Adiado"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Snoozed until {when}"
 msgstr "Adiado até {when}"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snoozed until you wake it"
+msgstr "Adiado até você reativar"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snoozed until you wake them"
+msgstr "Adiados até você reativá-los"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Social Announcement"
@@ -36727,6 +36958,14 @@ msgstr "Iniciar o trabalho aguarda o estado mais recente deste {requestNoun}."
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "Starting…"
 msgstr "Iniciando…"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Starts a chat."
+msgstr "Inicia um chat."
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Starts a chat. 20 messages a day are free with an account."
+msgstr "Inicia um chat. Com uma conta, 20 mensagens por dia são grátis."
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Starts in {onlyProject}, the one project this computer may be used in."
@@ -37682,6 +37921,10 @@ msgstr "Supervisionado"
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Supervised: a person at every step"
 msgstr "Supervisionado: uma pessoa em cada etapa"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Support tickets"
+msgstr "Chamados de suporte"
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Supported formats: ChatGPT export (conversations.json), Google Gemini (Takeout ZIP), Claude.ai export, a Neore data export (.json), Claude Code or Codex CLI session files (.jsonl)."
@@ -39840,6 +40083,14 @@ msgstr "Não foi possível enviar a mensagem. Verifique sua conexão e tente nov
 msgid "The message or the file names are not ones the computer will take."
 msgstr "A mensagem ou os nomes dos arquivos não são do tipo que o computador aceita."
 
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "The microphone could not be opened. Another app may be using it."
+msgstr "Não foi possível abrir o microfone. Outro aplicativo pode estar usando-o."
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The microphone was disconnected. What was recorded until then is kept."
+msgstr "O microfone foi desconectado. O que foi gravado até então foi mantido."
+
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "The mode each new chat with this bot starts in. You can still change it per chat. Scheduled runs use it only when it asks more."
 msgstr "O modo em que cada novo chat com este bot começa. Você ainda pode alterá-lo em cada chat. As execuções agendadas o usam apenas quando ele pede mais confirmações."
@@ -39859,6 +40110,10 @@ msgstr "A lista de modelos não inclui {EMBEDDING_MODEL_ID}, o modelo de embeddi
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The model list does not include {RERANK_MODEL_ID}, the search reranker. Search results are not reranked."
 msgstr "A lista de modelos não inclui {RERANK_MODEL_ID}, o reordenador da pesquisa. Os resultados da pesquisa não são reordenados."
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "The model may not hear this recording, and it has no transcript. Type what you said, then send."
+msgstr "O modelo pode não ouvir esta gravação, e ela não tem transcrição. Escreva o que você disse e depois envie."
 
 #. placeholder {0}: modelIds.length
 #. placeholder {1}: provider.name
@@ -40117,6 +40372,23 @@ msgstr "A citação fica oculta enquanto você não puder abrir o chat dela."
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The reason is too long. The limit is {whyLimit} bytes."
 msgstr "O motivo é longo demais. O limite é de {whyLimit} bytes."
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The recorder could not load. Check your connection and try again."
+msgstr "Não foi possível carregar o gravador. Verifique sua conexão e tente novamente."
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "The recording could not start. Try again."
+msgstr "Não foi possível iniciar a gravação. Tente novamente."
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The recording stopped at the longest length for a voice note."
+msgstr "A gravação parou na duração máxima de uma nota de voz."
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The recording was too short to keep."
+msgstr "A gravação era curta demais para ser mantida."
 
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "The refinement did not change any field."
@@ -40438,6 +40710,10 @@ msgstr "O Token que você informou na configuração do servidor"
 msgid "The tool does not run. The agent is told, and goes on without it."
 msgstr "A ferramenta não é executada. O agente é avisado e continua sem ela."
 
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "The transcript stopped early, so words may be missing."
+msgstr "A transcrição parou antes do fim, então podem faltar palavras."
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "The trigger stops running and its execution history is removed. This cannot be undone."
 msgstr "O gatilho deixa de executar e seu histórico de execuções é removido. Isso não pode ser desfeito."
@@ -40474,6 +40750,14 @@ msgstr "O verificador só aprova o resultado se todos os critérios forem atendi
 #: src/features/settings/components/account/account-settings.tsx
 msgid "The voice hands-free mode reads replies in. A skill with its own voice uses that instead. Spoken replies count against a daily allowance; after it, your browser's voice takes over."
 msgstr "A voz com que o modo mãos-livres lê as respostas. Uma habilidade com voz própria usa a sua. As respostas faladas contam para uma cota diária; depois dela, a voz do seu navegador assume."
+
+#: src/features/chat/thread/edit-composer.tsx
+msgid "The voice note stays with this message."
+msgstr "A nota de voz permanece com esta mensagem."
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The voice note was discarded because you left the chat."
+msgstr "A nota de voz foi descartada porque você saiu do chat."
 
 #: src/features/evals/components/case-fields.tsx
 msgid "The whole answer, exactly"
@@ -41569,6 +41853,10 @@ msgstr "Esta mensagem é longa demais para copiar como link de prompt."
 #: ../../packages/ui/src/components/countdown-toast-card.tsx
 msgid "This message will close in {value, plural, one {# second} other {# seconds}}"
 msgstr "Esta mensagem será fechada em {value, plural, one {# segundo} other {# segundos}}"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "This model"
+msgstr "Este modelo"
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "This model cannot run for you, so the role is not offered to the assistant. Pick another one."
@@ -42698,6 +42986,11 @@ msgstr "Treinado com RL em rastros de raciocínio"
 msgid "Transcribe an audio file, summarize the text with AI, then convert back to speech"
 msgstr "Transcreva um arquivo de áudio, resuma o texto com IA e depois converta de volta em fala"
 
+#: ../../packages/chat-ui/src/chat/voice-transcript.tsx
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Transcript"
+msgstr "Transcrição"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "transcription"
 msgstr "transcrição"
@@ -42921,6 +43214,7 @@ msgstr "Tente ajustar os termos da pesquisa."
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
 #: src/features/connection/components/offline-screen.tsx
 #: src/features/develop/components/commits-tab.tsx
 #: src/features/develop/components/files-tab.tsx
@@ -43181,6 +43475,10 @@ msgstr "Digite para pesquisar"
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "Type to search the prompts you have sent."
 msgstr "Digite para pesquisar nos prompts enviados."
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Type what you said"
+msgstr "Escreva o que você disse"
 
 #: src/features/chat/thread/ask-user-prompt.tsx
 #: src/features/chat/thread/ask-user-questions.tsx
@@ -43541,9 +43839,13 @@ msgstr "Comentários não guardados em ficheiros cujo diff esta lista não mostr
 msgid "Unsent draft"
 msgstr "Rascunho não enviado"
 
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Unsnooze"
 msgstr "Reativar"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Unsnooze all"
+msgstr "Reativar todas"
 
 #: src/features/settings/components/privacy/chat-import/parsers/index.ts
 msgid "Unsupported file format. Please upload a .json, .jsonl or .zip file."
@@ -43834,6 +44136,7 @@ msgid "Upload documents to your knowledge base and group them into collections. 
 msgstr "Envie documentos para sua base de conhecimento e agrupe-os em coleções. A IA pesquisa neles o contexto relevante e cita os trechos que usou."
 
 #: src/features/chat/thread/composer-input.tsx
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
 msgid "Upload failed"
 msgstr "Falha no envio"
 
@@ -43890,6 +44193,10 @@ msgstr "{fileName} enviado"
 #: src/features/chat/thread/composer-input.tsx
 msgid "Uploading {attachmentName}"
 msgstr "Enviando {attachmentName}"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Uploading {percent}%"
+msgstr "Enviando: {percent}%"
 
 #. placeholder {0}: PROVIDER_LABELS[state.provider]
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
@@ -44917,6 +45224,14 @@ msgstr "Falha na entrada de voz"
 msgid "Voice must be {SKILL_VOICE_MAX} characters or less"
 msgstr "A voz deve ter no máximo {SKILL_VOICE_MAX} caracteres"
 
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Voice note"
+msgstr "Nota de voz"
+
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Voice note recording"
+msgstr "Gravação da nota de voz"
+
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "Volume"
 msgstr "Volume"
@@ -45579,6 +45894,11 @@ msgstr "Quando usar"
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "When to use: {0}"
 msgstr "Quando usar: {0}"
+
+#. placeholder {0}: labels[value]
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "When: {0}"
+msgstr "Quando: {0}"
 
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Where a sub-agent or side chat opens"
@@ -46960,6 +47280,14 @@ msgstr "Não foi possível carregar seus servidores MCP salvos, então isto aind
 msgid "Your sensitive terms"
 msgstr "Os seus termos sensíveis"
 
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Your sensitive terms cannot be taken out of a recording, so models get the transcript only, and this note has none. Type what you said."
+msgstr "Seus termos sensíveis não podem ser retirados de uma gravação, então os modelos recebem apenas a transcrição, e esta nota não tem uma. Escreva o que você disse."
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Your sensitive terms cannot be taken out of a recording, so models get the transcript only."
+msgstr "Seus termos sensíveis não podem ser retirados de uma gravação, então os modelos recebem apenas a transcrição."
+
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Your sensitive terms could not be loaded, so they cannot be changed yet."
 msgstr "Não foi possível carregar os seus termos sensíveis, por isso ainda não podem ser alterados."
@@ -47022,6 +47350,10 @@ msgstr "Seu sistema pode capturar esta combinação de teclas antes que o Neore 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"
 msgstr "Suas tags"
+
+#: src/features/tasks/components/tasks-page.tsx
+msgid "Your task is waiting"
+msgstr "Sua tarefa está esperando"
 
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Your team note is still saving."

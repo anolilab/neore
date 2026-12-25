@@ -68,6 +68,7 @@
         "./guest-text": "./lunora/lib/guest-text.ts",
         "./not-typed-text": "./lunora/lib/not-typed-text.ts",
         "./request-bearer": "./lunora/lib/request-bearer.ts",
+        "./upload-file-types": "./lunora/vault/lib/file-constants.ts",
         "./url-login": "./lunora/lib/url-login.ts",
         "./ask-user-limits": "./lunora/chat/tools/ask-user-constants.ts",
         "./sent-secret-limits": "./lunora/chat/tools/send-secret-constants.ts",

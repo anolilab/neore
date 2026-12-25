@@ -4,6 +4,7 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { MAX_RULE_FILES } from "@neore/backend/rule-file-limits";
+import { isDeviceOnline } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { Label } from "@neore/ui/components/label";
@@ -14,7 +15,6 @@ import { Laptop } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
-import { isDeviceOnline } from "@/features/devices/lib/device-relay";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { importRuleTexts } from "../lib/rule-file-import";

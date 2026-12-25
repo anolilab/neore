@@ -1486,6 +1486,10 @@ msgstr "已将 {label} 移出星标"
 msgid "{label}, {count}"
 msgstr "{label}，{count}"
 
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "{LAST_SECONDS} seconds left"
+msgstr "还剩 {LAST_SECONDS} 秒"
+
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "还有 {left} 个"
@@ -1534,6 +1538,22 @@ msgstr "{minutes} 分钟前"
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "{minutes}m remaining"
 msgstr "剩余 {minutes} 分钟"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "{model} cannot hear recordings, and this note has no transcript. Type what you said, or pick a model that hears."
+msgstr "{model} 无法听取录音，而且这条语音没有转写文本。请输入你说的内容，或选择能听取录音的模型。"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "{model} cannot hear recordings. It gets the transcript instead, so check it before you send."
+msgstr "{model} 无法听取录音，会改为接收转写文本，请在发送前检查。"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "{model} hears the recording and reads the transcript."
+msgstr "{model} 会听取录音并阅读转写文本。"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "{model} hears the recording. It has no transcript yet; add one for people who cannot listen."
+msgstr "{model} 会听取录音。录音还没有转写文本，请为无法收听的人添加。"
 
 #: src/features/chat/thread/thread.tsx
 msgid "{modelCount, plural, one {Ask # model anything...} other {Ask # models anything...}}"
@@ -2159,6 +2179,10 @@ msgstr "1080p"
 msgid "12 seconds"
 msgstr "12 秒"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "14 tickets, 3 things to fix"
+msgstr "14 个工单，3 处要修"
+
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "16:9 (Landscape)"
 msgstr "16:9（横屏）"
@@ -2284,6 +2308,10 @@ msgstr "4000 亿参数 MoE，每个 token 激活 130 亿参数"
 #: src/features/marketing/data/models-data.ts
 msgid "4K"
 msgstr "4K"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "5 articles, 1 worth reading"
+msgstr "5 篇文章，1 篇值得读"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "50,000 requests/day"
@@ -2587,6 +2615,7 @@ msgstr "已保存密钥。留空即可保留。更改端点、区域或访问密
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "列表中的某个内置工具已不存在。请在保存前将其移除。"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "A loaf coming out of the oven"
 msgstr "刚出炉的面包"
@@ -2622,6 +2651,14 @@ msgstr "模式在电脑上更改，而非在此处"
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "A model list must include <0>{EMBEDDING_MODEL_ID}</0> and <1>{RERANK_MODEL_ID}</1>, and a provider list must include <2>{WORKERS_AI_PROVIDER}</2>, or memory and knowledge search falls back to keywords. Claude models come through the <3>{CLAUDE_PROVIDER}</3> provider."
 msgstr "模型列表必须包含 <0>{EMBEDDING_MODEL_ID}</0> 和 <1>{RERANK_MODEL_ID}</1>，提供商列表必须包含 <2>{WORKERS_AI_PROVIDER}</2>，否则记忆和知识搜索会退回到关键词搜索。Claude 模型通过 <3>{CLAUDE_PROVIDER}</3> 提供商使用。"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "A model that cannot hear recordings gets the transcript instead, and this note has none. Type what you said."
+msgstr "无法听取录音的模型会改为接收转写文本，而这条语音没有转写文本。请输入你说的内容。"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "A model that cannot hear recordings gets the transcript instead."
+msgstr "无法听取录音的模型会改为接收转写文本。"
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "A model with a system prompt"
@@ -2885,6 +2922,14 @@ msgstr "标签、#id、.class、tag.class 或 tag#id。留空则监视整个页�
 msgid "A task is stuck"
 msgstr "任务卡住了"
 
+#: src/features/tasks/components/tasks-page.tsx
+msgid "A task needs an account."
+msgstr "任务需要账户。"
+
+#: src/features/marketing/components/landing-chat-provider.tsx
+msgid "A task needs words and cannot take files. Pick “Now” to send a file."
+msgstr "任务需要文字，且不能带文件。要发送文件，请选择“现在”。"
+
 #: src/features/projects/components/team-note-entry.tsx
 msgid "A teammate"
 msgstr "团队成员"
@@ -2957,6 +3002,11 @@ msgstr "有一个值不符合此请求要求的格式，因此未保存任何内
 msgid "A verifier model judges the answer. A pass counts as done. A failed check is retried automatically while repair rounds remain, then goes to your review. If the verifier cannot run, the run goes to your review."
 msgstr "由验证模型评判答案。通过即视为完成。在仍有修复轮次时，未通过的检查会自动重试，之后交由你审阅。若验证模型无法运行，运行将交由你审阅。"
 
+#: src/features/chat/thread/composer-input.tsx
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "A voice note cannot go with this request. Use a text chat with a cloud model, or remove the note."
+msgstr "此请求不能附带语音留言。请使用云端模型的文字聊天，或移除该留言。"
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "A webhook only tells Neore to look again sooner. Polling keeps working without one."
 msgstr "webhook 只会让 Neore 更早地再次查看。没有它，轮询仍会正常工作。"
@@ -2973,6 +3023,7 @@ msgstr "已存在同名的工作树文件夹。"
 msgid "A worktree for each thread"
 msgstr "每个对话一个工作树"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "A yellow poster for our bakery"
 msgstr "面包店的黄色海报"
@@ -4434,6 +4485,10 @@ msgstr "允许今天"
 msgid "Allow once"
 msgstr "允许一次"
 
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Allow the microphone if your browser asks."
+msgstr "如果浏览器询问，请允许使用麦克风。"
+
 #. placeholder {0}: osLabels[key]
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Allow this site ({0})"
@@ -4645,6 +4700,10 @@ msgstr "加载 {routeName} 页面时出错。"
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "An event cannot end before it starts."
 msgstr "活动的结束日期不能早于开始日期。"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "An example. A second model checks each result."
+msgstr "这是一个示例。每个结果都由第二个模型检查。"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "An excluded server was removed or its address changed. Until you remove it here, the bot gets none of your own servers' tools."
@@ -5471,8 +5530,8 @@ msgid "Ask"
 msgstr "提出"
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
-msgid "Ask a question, <0>make images</0> and <1>video</1>, or <2>change code</2>. You pick who does it."
-msgstr "提问、<0>生成图片</0>和<1>视频</1>，或<2>修改代码</2>。由谁来做，你说了算。"
+#~ msgid "Ask a question, <0>make images</0> and <1>video</1>, or <2>change code</2>. You pick who does it."
+#~ msgstr "提问、<0>生成图片</0>和<1>视频</1>，或<2>修改代码</2>。由谁来做，你说了算。"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Ask a quick question…"
@@ -6178,6 +6237,14 @@ msgstr "批次大小"
 msgid "Batch size must be between 1 and 1000"
 msgstr "批次大小必须在 1 到 1000 之间"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Becomes a task once you have a free account."
+msgstr "注册免费账户后就会成为任务。"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Becomes a task once you sign in."
+msgstr "登录后就会成为任务。"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "bedrock"
 msgstr "bedrock"
@@ -6205,6 +6272,10 @@ msgstr "在设为“询问”的已连接工具暂停聊天之前，会由一个
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Before each reply, the memories most relevant to the message are added to the prompt, weighted by relevance, confidence, importance and recency."
 msgstr "每次回复前，与该消息最相关的记忆会被加入提示词，并按相关性、置信度、重要性和时效性加权。"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Before work"
+msgstr "上班之前"
 
 #: src/features/workflow/templates/index.ts
 msgid "beginner"
@@ -8349,6 +8420,7 @@ msgstr "你的电脑正在克隆，可能需要一分钟。"
 #: src/features/chat/host/host-clone.tsx
 #: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/evals/components/save-eval-case-action.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
@@ -9830,6 +9902,10 @@ msgstr "使用 Google 继续"
 msgid "Continue without it"
 msgstr "不使用它，继续"
 
+#: src/features/tasks/components/tasks-page.tsx
+msgid "Continue, and it opens here ready to save"
+msgstr "继续后，它会在这里打开，随时可保存"
+
 #: src/features/chat/thread/parent-chat-breadcrumb.tsx
 msgid "Continued from {title}"
 msgstr "接续自 {title}"
@@ -10527,6 +10603,10 @@ msgstr "无法识别聊天来源。请确认你上传的是来自 ChatGPT、Gemi
 msgid "Could not do this. Try again."
 msgstr "无法完成此操作。请重试。"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Could not end the snooze. Please try again."
+msgstr "无法取消搁置，请重试。"
+
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "Could not export the workflow"
 msgstr "无法导出工作流"
@@ -11035,6 +11115,10 @@ msgstr "无法更新评论"
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Could not update the participants"
 msgstr "无法更新参与者"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "Could not upload the voice note"
+msgstr "无法上传语音留言"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Couldn't load follow state"
@@ -12949,6 +13033,10 @@ msgstr "放弃更改"
 msgid "Discard comments"
 msgstr "放弃评论"
 
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Discard recording"
+msgstr "放弃录音"
+
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Discard rule file changes?"
 msgstr "要放弃规则文件的更改吗？"
@@ -13177,6 +13265,7 @@ msgstr "在此项目中不使用你的默认指令"
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread/host-activity.tsx
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
 #: src/features/code/components/git-host-step.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -14981,6 +15070,14 @@ msgstr "所有模型和工具"
 msgid "Every model returns to its default on or off setting."
 msgstr "每个模型都会恢复为其默认的开启或关闭设置。"
 
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "Every Monday at {monday}"
+msgstr "每周一 {monday}"
+
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "Every night at {night}"
+msgstr "每晚 {night}"
+
 #: src/features/chat/group/group-mode.ts
 msgid "Every participant answers on its own, without seeing the others; a synthesizer can merge the answers."
 msgstr "每位参与者独立回答，互不可见；汇总者可以合并这些回答。"
@@ -15050,6 +15147,10 @@ msgstr "完全匹配"
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Exactly what it will be told to do, with nobody present"
 msgstr ""
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Examples"
+msgstr "示例"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Examples for"
@@ -17084,6 +17185,10 @@ msgstr "帮我找附近最好的意大利餐厅"
 msgid "Find tutorials on how to learn Python programming"
 msgstr "查找学习 Python 编程的教程"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Find what was written about our trade since yesterday"
+msgstr "查找从昨天起关于我们行业的报道"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Finding, reading and comparing sources."
 msgstr "查找、阅读和比较资料来源。"
@@ -17096,6 +17201,10 @@ msgstr "微调 CFG scale、采样器、调度器和种子"
 #: src/features/skills/components/skill-builder-setup.tsx
 msgid "Finish setting up \"{0}\""
 msgstr "完成“{0}”的设置"
+
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Finishing the transcript…"
+msgstr "正在完成转写…"
 
 #: src/features/chat/thread/composer-voice-input.tsx
 msgid "Finishing transcription…"
@@ -17124,6 +17233,10 @@ msgstr "当子智能体、模型或其他人向其发送消息时触发。你自
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "First of each month at 9 AM"
 msgstr "每月 1 日上午 9 点"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
+msgstr "首次运行：{nextRun}（你的当地时间）。时钟调整时，计划仍按 UTC 执行。"
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "First slide"
@@ -17206,6 +17319,10 @@ msgstr "水平翻转"
 #: src/features/canvas/canvas-panel.tsx
 msgid "Flip Vertical"
 msgstr "垂直翻转"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Flour gets cheaper in spring. The other four articles repeat one press release."
+msgstr "面粉春天会降价。另外四篇都在重复同一份新闻稿。"
 
 #: src/features/marketing/data/models-data.ts
 msgid "fluid motion"
@@ -17541,8 +17658,8 @@ msgid "Free tier to start. Scale as you grow. Provider costs passed through at c
 msgstr "从免费版开始，随业务增长扩展。提供商费用按成本转嫁——你只需为网关付费。"
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
-msgid "Free to start, with 20 messages a day. No credit card."
-msgstr "免费开始，每天 20 条消息。无需信用卡。"
+#~ msgid "Free to start, with 20 messages a day. No credit card."
+#~ msgstr "免费开始，每天 20 条消息。无需信用卡。"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Freehand Draw"
@@ -18186,6 +18303,11 @@ msgstr "返回"
 msgid "Go Back"
 msgstr "返回"
 
+#: src/features/marketing/landing-chat/hero.tsx
+#: src/routes/(public)/index.tsx
+msgid "Go to bed. It’s done."
+msgstr "去睡吧。都办好了。"
+
 #: src/features/marketing/landing-chat/header-parts.tsx
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Go to chat"
@@ -18339,6 +18461,7 @@ msgstr "以更低成本获得良好的编程质量"
 msgid "Good for"
 msgstr "擅长"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "Good morning, we are open"
 msgstr "早上好，我们开门了"
@@ -18797,6 +18920,10 @@ msgstr "免提模式语音已更新"
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Happens on"
 msgstr "发生于"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Harbour Bakery now asks $5.20 for a loaf, up from $4.80. The other two did not change."
+msgstr "海港面包店的一条面包从 $4.80 涨到了 $5.20。另外两家没有变化。"
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Has a computer"
@@ -19978,6 +20105,10 @@ msgstr "耗时 {0}ms"
 msgid "In a debate, the pro and contra roles argue for up to three rounds, and a synthesizer role writes the outcome."
 msgstr "辩论中，正方和反方角色最多进行三轮论证，由综合角色撰写结论。"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "In a moment"
+msgstr "马上"
+
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -20004,6 +20135,14 @@ msgstr "在“设置 > API 密钥”的“消息机器人密钥”下添加 App 
 msgid "In Settings > API Keys add the AppID, AppSecret, Token and EncodingAESKey under \"Messenger Bot Keys\"."
 msgstr "在“设置 > API 密钥”的“消息机器人密钥”下添加 AppID、AppSecret、Token 和 EncodingAESKey。"
 
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "In stateless mode models get the transcript only, and this note has none. Type what you said."
+msgstr "在无状态模式下，模型只会收到转写文本，而这条语音没有转写文本。请输入你说的内容。"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "In stateless mode models get the transcript only."
+msgstr "在无状态模式下，模型只会收到转写文本。"
+
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "In stock"
 msgstr "有库存"
@@ -20029,6 +20168,10 @@ msgstr "文件中包含：{skillCount}/{0} 个技能，{1}/{2} 个计划任务�
 #: src/features/chat/thread/review-secrets-dialog.tsx
 msgid "In the message, as it was typed"
 msgstr "按输入原样放入消息"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "In the morning"
+msgstr "早上"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "In the server settings, turn on \"Enable CORS\"."
@@ -22660,6 +22803,10 @@ msgstr "需要 Anthropic 旗舰 Opus 的长时间编程和知识工作"
 msgid "Longest the answer may take, in milliseconds"
 msgstr "答案允许的最长耗时，单位为毫秒"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Look at the prices of three other bakeries and tell me what changed"
+msgstr "看看另外三家面包店的价格，告诉我有什么变化"
+
 #: src/features/develop/lib/fix-prompts.ts
 msgid "Look at the reviews that requested changes on pull request {address}. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review, what you changed."
 msgstr "查看拉取请求 {address} 中请求更改的审查。将每项请求的更改与代码及拉取请求的目的进行核对；只做站得住脚的更改并推送。不要仅因为审查要求就做某项更改：列出你没有采纳的更改及原因，供我确认。在本地运行测试并证明它们已通过；推送之后，确认拉取请求上的检查项均为绿色。然后针对每条审查，总结你做了哪些更改。"
@@ -23049,12 +23196,12 @@ msgid "Many models in one chat. Ask a question, make images and video, or change
 msgstr "多种模型，一个聊天。提问、制作图片和视频，或修改代码，由你选择用哪个模型来完成。免费开始使用。"
 
 #: src/routes/(public)/index.tsx
-msgid "Many models. One chat."
-msgstr "众多模型。一个聊天。"
+#~ msgid "Many models. One chat."
+#~ msgstr "众多模型。一个聊天。"
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
-msgid "Many models.<0/>One chat."
-msgstr "众多模型。<0/>一个聊天。"
+#~ msgid "Many models.<0/>One chat."
+#~ msgstr "众多模型。<0/>一个聊天。"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Many quick tries"
@@ -23794,6 +23941,10 @@ msgstr "麦克风 {shortId}"
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
 msgid "Microphone access denied. Please allow microphone access in your browser settings."
 msgstr "麦克风访问被拒绝。请在浏览器设置中允许访问麦克风。"
+
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Microphone access is blocked. Allow the microphone for this site in your browser's site settings, then try again."
+msgstr "麦克风访问被阻止。请在浏览器的网站设置中允许此网站使用麦克风，然后重试。"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Microsoft App ID of your Azure Bot"
@@ -25261,6 +25412,10 @@ msgstr "较新"
 msgid "newest"
 msgstr "最新"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "News"
+msgstr "新闻"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Newsletter hero"
 msgstr "新闻简报头图"
@@ -25832,6 +25987,10 @@ msgstr "无麦克风"
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
 msgid "No microphone found."
 msgstr "未找到麦克风。"
+
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "No microphone found. Connect one, then try again."
+msgstr "未找到麦克风。请连接麦克风后重试。"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "No models available"
@@ -26589,6 +26748,10 @@ msgstr "{repo} 中没有符合这些筛选条件的内容。"
 msgid "Nothing in this collection could be snoozed."
 msgstr "此集合中没有可搁置的内容。"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Nothing in this collection is snoozed."
+msgstr "此合集中没有被搁置的对话。"
+
 #: src/features/local-models/lib/local-errors.ts
 msgid "Nothing is listening at that address. Start Ollama or LM Studio's server, check the port, and make sure the URL ends in /v1."
 msgstr "该地址上没有服务在监听。请启动 Ollama 或 LM Studio 的服务器，检查端口，并确保 URL 以 /v1 结尾。"
@@ -26683,6 +26846,10 @@ msgstr "新颖的基于扩散的语言模型架构"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "now"
 msgstr "刚刚"
+
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "Now"
+msgstr "现在"
 
 #. placeholder {0}: memory.successor
 #: src/features/settings/components/personalization/retired-memories.tsx
@@ -26916,9 +27083,17 @@ msgstr "默认开启"
 msgid "On disk, but in no saved state"
 msgstr "在磁盘上，但不在任何已保存的状态中"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "On Monday"
+msgstr "周一"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "On this computer"
 msgstr "在此电脑上"
+
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "On weekdays at {weekdays}"
+msgstr "工作日 {weekdays}"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "On WhatsApp a reply is sent only while the 24-hour service window from the contact's last message is open."
@@ -27043,6 +27218,10 @@ msgstr "每行一个模型或推理配置文件 ID，例如 us.anthropic.claude-
 #: src/features/evals/components/case-fields.tsx
 msgid "One per line, matched by file name — for files not in your knowledge base yet."
 msgstr "每行一个，按文件名匹配——用于尚未加入知识库的文件。"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "One price went up"
+msgstr "一个价格上涨"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "One workspace for chat, images, video, documents, and code. 30+ AI models, one subscription."
@@ -27963,6 +28142,10 @@ msgstr "正在打开共享页面…"
 #: src/features/chat/thread/connector-sign-in-row.tsx
 msgid "Opening…"
 msgstr "正在打开…"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Opens as a task. You check it before it is saved."
+msgstr "会作为任务打开，保存前由你检查。"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Operating system"
@@ -29291,6 +29474,7 @@ msgstr "计划"
 msgid "Plan my week"
 msgstr "规划我的一周"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "Plan two days in Lisbon"
 msgstr "规划里斯本两日游"
@@ -29884,6 +30068,10 @@ msgstr "价格：从高到低"
 #: src/components/model-picker/model-picker.tsx
 msgid "Price: low to high"
 msgstr "价格：从低到高"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Prices"
+msgstr "价格"
 
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
@@ -30952,6 +31140,7 @@ msgstr "阅读指南"
 msgid "Read the list again"
 msgstr "重新读取列表"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/schedule-answer.tsx
 msgid "Read the new support tickets and write a summary"
 msgstr "阅读新的支持工单并撰写摘要"
@@ -31209,6 +31398,14 @@ msgstr "录制{0}"
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Record audio"
 msgstr "录音"
+
+#: src/features/chat/thread/composer-input-area.tsx
+msgid "Record voice note"
+msgstr "录制语音留言"
+
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Recording"
+msgstr "正在录音"
 
 #: ../../packages/ui/src/components/elevenlabs/voice-button.tsx
 msgid "Recording voice input"
@@ -31879,6 +32076,10 @@ msgstr "移除用户"
 #: src/features/prompts/components/variable-definitions.tsx
 msgid "Remove variable {0}"
 msgstr "移除变量 {0}"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Remove voice note"
+msgstr "移除语音留言"
 
 #: src/features/chat/host/diff-comments-draft.tsx
 #: src/features/chat/thread/host-diff-viewer.tsx
@@ -32573,6 +32774,7 @@ msgid "Retry the device check"
 msgstr "重新检查设备"
 
 #: src/features/chat/thread/composer-input.tsx
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
 msgid "Retry upload"
 msgstr "重试上传"
 
@@ -33508,6 +33710,10 @@ msgstr "正在保存…"
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Say it in plain words. Claude Code or Codex starts on a fresh copy of your repository, once you approve."
 msgstr "用平常的话说出来。你批准后，Claude Code 或 Codex 会在仓库的全新副本上开始。"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Say what should be done, and when. Neore does it with the model you pick, and a second one checks the result."
+msgstr "说出要做什么、什么时候做。Neore 用你选的模型完成，再由第二个模型检查结果。"
 
 #: src/features/projects/lib/team-note-messages.ts
 msgid "Say why it was decided."
@@ -35584,6 +35790,10 @@ msgstr "网站登录信息"
 msgid "Site logins can't be saved, changed or deleted while impersonating."
 msgstr "模拟用户期间无法保存、更改或删除网站登录信息。"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Six people cannot open their invoice, two orders went to the old address, and the return form fails on phones."
+msgstr "六个人打不开发票，两个订单寄到了旧地址，退货表单在手机上无法使用。"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/devices/components/device-tool-call.tsx
 #: src/features/workflow/components/nodes/mask-editor.tsx
@@ -35918,7 +36128,7 @@ msgid "Snooze"
 msgstr "暂时搁置"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze 1 hour"
 msgstr "暂时搁置 1 小时"
 
@@ -35930,6 +36140,10 @@ msgstr "全部搁置"
 msgid "Snooze chats until the limit resets"
 msgstr "在上限重置前暂时搁置对话"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snooze ended"
+msgstr "已取消搁置"
+
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Snooze thread"
 msgstr "暂时搁置对话"
@@ -35938,18 +36152,26 @@ msgstr "暂时搁置对话"
 msgid "Snooze until"
 msgstr "暂时搁置至"
 
+#: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until I wake it"
+msgstr "暂时搁置，直到我取消"
+
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snooze until I wake them"
+msgstr "全部暂时搁置，直到我取消"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until next week"
 msgstr "暂时搁置至下周"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until tomorrow 09:00"
 msgstr "暂时搁置至明天 09:00"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until…"
 msgstr "暂时搁置至…"
 
@@ -35963,6 +36185,15 @@ msgstr "已暂时搁置"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Snoozed until {when}"
 msgstr "已暂时搁置至 {when}"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snoozed until you wake it"
+msgstr "已暂时搁置，直到你取消"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snoozed until you wake them"
+msgstr "已全部暂时搁置，直到你取消"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Social Announcement"
@@ -36727,6 +36958,14 @@ msgstr "开始工作正在等待此 {requestNoun} 的最新状态。"
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "Starting…"
 msgstr "正在启动…"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Starts a chat."
+msgstr "开始聊天。"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Starts a chat. 20 messages a day are free with an account."
+msgstr "开始聊天。注册账户后每天 20 条消息免费。"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Starts in {onlyProject}, the one project this computer may be used in."
@@ -37682,6 +37921,10 @@ msgstr "监督模式"
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Supervised: a person at every step"
 msgstr "受监督：每一步都有人参与"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Support tickets"
+msgstr "支持工单"
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Supported formats: ChatGPT export (conversations.json), Google Gemini (Takeout ZIP), Claude.ai export, a Neore data export (.json), Claude Code or Codex CLI session files (.jsonl)."
@@ -39840,6 +40083,14 @@ msgstr "消息无法发送。请检查网络连接后重试。"
 msgid "The message or the file names are not ones the computer will take."
 msgstr "该消息或文件名不是电脑能接受的。"
 
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "The microphone could not be opened. Another app may be using it."
+msgstr "无法打开麦克风。可能有其他应用正在使用它。"
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The microphone was disconnected. What was recorded until then is kept."
+msgstr "麦克风已断开。此前录制的内容已保留。"
+
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "The mode each new chat with this bot starts in. You can still change it per chat. Scheduled runs use it only when it asks more."
 msgstr "与此机器人的每个新聊天开始时使用的模式。你仍可以在每个聊天中更改它。计划运行仅在它要求更多确认时才使用它。"
@@ -39859,6 +40110,10 @@ msgstr "模型列表未包含搜索的嵌入模型 {EMBEDDING_MODEL_ID}。记忆
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The model list does not include {RERANK_MODEL_ID}, the search reranker. Search results are not reranked."
 msgstr "模型列表未包含搜索的重排序模型 {RERANK_MODEL_ID}。搜索结果不会被重新排序。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "The model may not hear this recording, and it has no transcript. Type what you said, then send."
+msgstr "模型可能无法听取此录音，而且它没有转写文本。请输入你说的内容后再发送。"
 
 #. placeholder {0}: modelIds.length
 #. placeholder {1}: provider.name
@@ -40117,6 +40372,23 @@ msgstr "在你无法打开其聊天期间，引用将保持隐藏。"
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The reason is too long. The limit is {whyLimit} bytes."
 msgstr "原因过长。上限为 {whyLimit} 字节。"
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The recorder could not load. Check your connection and try again."
+msgstr "无法加载录音功能。请检查网络连接后重试。"
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "The recording could not start. Try again."
+msgstr "无法开始录音。请重试。"
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The recording stopped at the longest length for a voice note."
+msgstr "录音已达到语音留言的最长时长并停止。"
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The recording was too short to keep."
+msgstr "录音太短，未保留。"
 
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "The refinement did not change any field."
@@ -40438,6 +40710,10 @@ msgstr "你在服务器配置中输入的 Token"
 msgid "The tool does not run. The agent is told, and goes on without it."
 msgstr "该工具不会运行。智能体会得知这一点，并在没有它的情况下继续。"
 
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "The transcript stopped early, so words may be missing."
+msgstr "转写提前停止，可能有遗漏。"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "The trigger stops running and its execution history is removed. This cannot be undone."
 msgstr "触发器将停止运行，其执行历史也会被删除。此操作无法撤销。"
@@ -40474,6 +40750,14 @@ msgstr "只有满足所有标准，验证器才会通过结果。"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "The voice hands-free mode reads replies in. A skill with its own voice uses that instead. Spoken replies count against a daily allowance; after it, your browser's voice takes over."
 msgstr "免提模式朗读回复时使用的语音。带有自有语音的技能会改用其语音。朗读的回复计入每日额度，用完后由浏览器的语音接替。"
+
+#: src/features/chat/thread/edit-composer.tsx
+msgid "The voice note stays with this message."
+msgstr "语音留言会保留在此消息中。"
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The voice note was discarded because you left the chat."
+msgstr "你离开了聊天，语音留言已放弃。"
 
 #: src/features/evals/components/case-fields.tsx
 msgid "The whole answer, exactly"
@@ -41569,6 +41853,10 @@ msgstr "此消息过长，无法复制为提示词链接。"
 #: ../../packages/ui/src/components/countdown-toast-card.tsx
 msgid "This message will close in {value, plural, one {# second} other {# seconds}}"
 msgstr "此消息将在 {value, plural, other {# 秒}} 后关闭"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "This model"
+msgstr "此模型"
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "This model cannot run for you, so the role is not offered to the assistant. Pick another one."
@@ -42698,6 +42986,11 @@ msgstr "基于推理轨迹进行强化学习训练"
 msgid "Transcribe an audio file, summarize the text with AI, then convert back to speech"
 msgstr "转写音频文件，用 AI 总结文本，然后再转换为语音"
 
+#: ../../packages/chat-ui/src/chat/voice-transcript.tsx
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Transcript"
+msgstr "转写文本"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "transcription"
 msgstr "转录"
@@ -42921,6 +43214,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
 #: src/features/connection/components/offline-screen.tsx
 #: src/features/develop/components/commits-tab.tsx
 #: src/features/develop/components/files-tab.tsx
@@ -43181,6 +43475,10 @@ msgstr "输入以搜索"
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "Type to search the prompts you have sent."
 msgstr "输入以搜索已发送的提示词。"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Type what you said"
+msgstr "输入你说的内容"
 
 #: src/features/chat/thread/ask-user-prompt.tsx
 #: src/features/chat/thread/ask-user-questions.tsx
@@ -43541,9 +43839,13 @@ msgstr "针对此列表不显示差异的文件的未保存评论"
 msgid "Unsent draft"
 msgstr "未发送的草稿"
 
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Unsnooze"
 msgstr "取消暂时搁置"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Unsnooze all"
+msgstr "全部取消搁置"
 
 #: src/features/settings/components/privacy/chat-import/parsers/index.ts
 msgid "Unsupported file format. Please upload a .json, .jsonl or .zip file."
@@ -43834,6 +44136,7 @@ msgid "Upload documents to your knowledge base and group them into collections. 
 msgstr "将文档上传到知识库并分组为集合。AI 会从中搜索相关上下文，并引用所用的段落。"
 
 #: src/features/chat/thread/composer-input.tsx
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
 msgid "Upload failed"
 msgstr "上传失败"
 
@@ -43890,6 +44193,10 @@ msgstr "已上传 {fileName}"
 #: src/features/chat/thread/composer-input.tsx
 msgid "Uploading {attachmentName}"
 msgstr "正在上传 {attachmentName}"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Uploading {percent}%"
+msgstr "正在上传 {percent}%"
 
 #. placeholder {0}: PROVIDER_LABELS[state.provider]
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
@@ -44917,6 +45224,14 @@ msgstr "语音输入失败"
 msgid "Voice must be {SKILL_VOICE_MAX} characters or less"
 msgstr "声音不能超过 {SKILL_VOICE_MAX} 个字符"
 
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Voice note"
+msgstr "语音留言"
+
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Voice note recording"
+msgstr "语音留言录制"
+
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "Volume"
 msgstr "成交量"
@@ -45579,6 +45894,11 @@ msgstr "何时使用"
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "When to use: {0}"
 msgstr "何时使用：{0}"
+
+#. placeholder {0}: labels[value]
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "When: {0}"
+msgstr "时间：{0}"
 
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Where a sub-agent or side chat opens"
@@ -46960,6 +47280,14 @@ msgstr "无法加载你已保存的 MCP 服务器，因此暂时无法保存。"
 msgid "Your sensitive terms"
 msgstr "你的敏感词"
 
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Your sensitive terms cannot be taken out of a recording, so models get the transcript only, and this note has none. Type what you said."
+msgstr "无法从录音中去除你的敏感词，因此模型只会收到转写文本，而这条语音没有转写文本。请输入你说的内容。"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Your sensitive terms cannot be taken out of a recording, so models get the transcript only."
+msgstr "无法从录音中去除你的敏感词，因此模型只会收到转写文本。"
+
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Your sensitive terms could not be loaded, so they cannot be changed yet."
 msgstr "无法加载你的敏感词，因此暂时无法修改。"
@@ -47022,6 +47350,10 @@ msgstr "你的系统可能会在 Neore 收到之前先处理此组合键，因�
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"
 msgstr "你的标签"
+
+#: src/features/tasks/components/tasks-page.tsx
+msgid "Your task is waiting"
+msgstr "你的任务在等你"
 
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Your team note is still saving."

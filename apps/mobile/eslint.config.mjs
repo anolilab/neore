@@ -52,6 +52,14 @@ export default [
         },
     },
     {
+        // The names of iOS plist keys and Android intents are long enough to read as secrets.
+        files: ["app.json", "plugins/**/*.ts"],
+        name: "neore/mobile/native-names",
+        rules: {
+            "no-secrets/no-secrets": "off",
+        },
+    },
+    {
         // Key order in package.json is `sort-package-json`'s (the root `sort-package-json` script writes it), which
         // puts `android` before `build`. `jsonc/sort-keys` wants `build` first. Both cannot hold, so the formatter wins.
         files: ["package.json"],

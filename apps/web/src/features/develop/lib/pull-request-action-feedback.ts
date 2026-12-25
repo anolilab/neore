@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
+import { isPreHostRefusal } from "@neore/client-runtime";
 import { useRef } from "react";
 
-import { isPreHostRefusal } from "./use-pull-request-actions";
 import type { WriteResult } from "./use-review-messages";
 import { useReviewMessages } from "./use-review-messages";
 

@@ -6,6 +6,7 @@
     "scripts": {
         "android": "expo run:android",
         "build": "expo export --platform ios --platform android --output-dir dist",
+        "eas-build-post-install": "pnpm --filter @neore/ai run build && pnpm --filter @neore/backend run codegen",
         "ios": "expo run:ios",
         "lint:eslint": "eslint . --cache --cache-location .eslint.cache.json",
         "lint:types": "tsc --noEmit",
@@ -28,11 +29,13 @@
         "expo-crypto": "~58.0.9",
         "expo-file-system": "~58.0.18",
         "expo-font": "~58.0.12",
+        "expo-image-manipulator": "~58.0.16",
         "expo-linking": "~58.0.17",
         "expo-network": "~58.0.6",
         "expo-notifications": "~58.1.12",
         "expo-router": "~58.1.1",
         "expo-secure-store": "~58.0.4",
+        "expo-sharing": "~58.0.25",
         "expo-speech-recognition": "58.2.0",
         "expo-splash-screen": "~58.0.15",
         "expo-sqlite": "~58.0.19",
@@ -69,5 +72,14 @@
     },
     "engines": {
         "node": ">=22.x"
+    },
+    "expo": {
+        "autolinking": {
+            "android": {
+                "buildFromSource": [
+                    "expo-sharing"
+                ]
+            }
+        }
     }
 }

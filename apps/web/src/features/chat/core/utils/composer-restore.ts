@@ -8,8 +8,9 @@
  * channel (`core/stores/request-channel-store.ts`).
  */
 
+import { VOICE_NOTE_MIME_TYPE } from "@neore/backend/document-limits";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
-import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
+import { getTypedUserText, getVoiceTranscript } from "@neore/chat-ui/utils/voice-transcript";
 
 import { createRequestChannel } from "@/features/chat/core/stores/request-channel-store";
 import type { FileQuoteSource } from "@/features/chat/files/file-quote";
@@ -18,6 +19,8 @@ export interface ComposerRestoreFile {
     filename?: string;
     mediaType: string;
     url: string;
+    /** What a voice note says, so the recording comes back with its words. */
+    voiceTranscript?: string;
 }
 
 export interface ComposerRestorePayload {
@@ -61,16 +64,30 @@ const DATA_URL_PATTERN = /^data:([^;,]*)(?:;[^;,]*)*?(;base64)?,(.*)$/s;
 
 export const extractComposerRestorePayload = (message: RestorableMessage): ComposerRestorePayload => {
     const files: ComposerRestoreFile[] = [];
+    // Empty for a note without one, which is a note all the same.
+    let voiceTranscript = getVoiceTranscript(message.parts) ?? "";
 
     for (const part of message.parts) {
-        if (part.type === "file" && part.url) {
-            files.push({ filename: part.filename, mediaType: part.mediaType || "application/octet-stream", url: part.url });
+        if (part.type !== "file" || !part.url) {
+            continue;
         }
+
+        const isNote = part.mediaType === VOICE_NOTE_MIME_TYPE;
+
+        files.push({
+            filename: part.filename,
+            mediaType: part.mediaType || "application/octet-stream",
+            url: part.url,
+            ...(isNote && { voiceTranscript }),
+        });
+
+        // One text holds the words of all of a message's notes, so only the first brings it back.
+        voiceTranscript = isNote ? "" : voiceTranscript;
     }
 
     // Only what the user typed: an attached web page (a marked text part) is
     // not composer text, and pasting its wrapped JSON back would be wrong.
-    return { files, text: getVisibleUserText({ parts: [...message.parts], text: message.text }) };
+    return { files, text: getTypedUserText({ parts: [...message.parts], text: message.text }) };
 };
 
 const EXTENSION_BY_MEDIA_TYPE: Record<string, string> = {

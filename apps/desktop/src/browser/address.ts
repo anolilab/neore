@@ -3,6 +3,8 @@
  * address field, the navigation guards and the session's request hook all answer from the same rules.
  */
 
+import { DENIED_PORTS } from "../acp/preview/eligibility.js";
+
 /** A web page's own transports. Anything else (`file:`, `neore:`, a mail or call link) never leaves the panel. */
 const NETWORK_PROTOCOLS: ReadonlySet<string> = new Set(["http:", "https:", "ws:", "wss:"]);
 
@@ -119,8 +121,14 @@ const hostOf = (hostname: string): string => hostname.toLowerCase().replace(TRAI
 const isPrivateName = (host: string): boolean => PRIVATE_ENDINGS.some((ending) => host.endsWith(ending));
 
 /** What a page from the internet must not reach. Wider than `isLocalHost`, which decides how a typed address is opened: one typed word is no site. */
-const isPrivateTarget = (host: string): boolean =>
-    isLocalHost(host) || isPrivateName(host) || (!host.startsWith("[") && !host.includes(".")) || OVERLAY_ENDINGS.some((ending) => host.endsWith(ending));
+export const isPrivateTarget = (hostname: string): boolean => {
+    const host = hostOf(hostname);
+
+    return isLocalHost(host) || isPrivateName(host) || (!host.startsWith("[") && !host.includes(".")) || OVERLAY_ENDINGS.some((ending) => host.endsWith(ending));
+};
+
+/** A debugger's, a database's or another service's port on a private address: no page is served there, and what it is told it may do. */
+export const isServicePort = (url: URL): boolean => DENIED_PORTS.has(Number(url.port)) && isPrivateTarget(url.hostname);
 
 /**
  * Whether a page reaches from the internet into this computer or its network. A page with no address of its own counts as the internet,
@@ -150,12 +158,15 @@ export const isPdfViewer = (raw: string): boolean => raw === PDF_VIEWER || raw.s
 export const allowsNavigation = (page: string, raw: string, mayEnterLocal: boolean): boolean => {
     const url = parsePageUrl(raw);
 
-    return url !== undefined && (mayEnterLocal || !reachesIn(page, url));
+    return url !== undefined && (mayEnterLocal || (!reachesIn(page, url) && !isServicePort(url)));
 };
 
 /** Where a frame inside a page may go: inline content of the page itself, or another web page, never into this computer from the internet. */
-export const allowsFrameNavigation = (page: string, raw: string): boolean =>
-    INLINE_PROTOCOLS.has(URL.parse(raw)?.protocol ?? "") || isPdfViewer(raw) || allowsNavigation(page, raw, false);
+export const allowsFrameNavigation = (page: string, raw: string): boolean => {
+    const url = parsePageUrl(raw);
+
+    return INLINE_PROTOCOLS.has(URL.parse(raw)?.protocol ?? "") || isPdfViewer(raw) || (url !== undefined && !reachesIn(page, url));
+};
 
 /** What a page may load. One from the internet reaches nothing on this computer or its network. */
 export const allowsRequest = (page: string, raw: string): boolean => {
@@ -165,5 +176,10 @@ export const allowsRequest = (page: string, raw: string): boolean => {
         return false;
     }
 
-    return INLINE_PROTOCOLS.has(url.protocol) || isPdfViewer(raw) || raw.startsWith("chrome://resources/") || (NETWORK_PROTOCOLS.has(url.protocol) && !reachesIn(page, url));
+    return (
+        INLINE_PROTOCOLS.has(url.protocol) ||
+        isPdfViewer(raw) ||
+        raw.startsWith("chrome://resources/") ||
+        (NETWORK_PROTOCOLS.has(url.protocol) && !reachesIn(page, url))
+    );
 };

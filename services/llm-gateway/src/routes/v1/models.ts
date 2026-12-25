@@ -225,6 +225,7 @@ const enrichModel = async (model: GatewayModelDefinition, pricingService: Pricin
         supportsFileInput: model.supportsFileInput,
         supportsMultimodal: model.supportsMultimodal,
         supportsTools: model.supportsTools,
+        ...(model.supportsAudioInput && { supportsAudioInput: true }),
 
         // Image/video capabilities (only included when present)
         ...(model.aspectRatios?.length && { aspectRatios: model.aspectRatios }),

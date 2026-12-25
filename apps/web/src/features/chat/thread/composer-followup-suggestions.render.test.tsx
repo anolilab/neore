@@ -38,8 +38,8 @@ vi.mock("@/lib/lunora/crpc", () => {
     };
 });
 
-vi.mock("@neore/client-runtime", () => {
-    return { useUnlockProof: () => undefined };
+vi.mock("@neore/client-runtime", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("@neore/client-runtime")>()), useUnlockProof: () => undefined };
 });
 
 // One stable object: a fresh one per render would make the panel's effect set new suggestions on every render.
