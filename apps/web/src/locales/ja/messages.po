@@ -3045,6 +3045,10 @@ msgstr "1 つのログインに指定できるボットは最大 {MAX_TEAMMATES}
 msgid "A maintainer hid this comment."
 msgstr "このコメントはメンテナーによって非表示にされました。"
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "A menu or a list of choices is open"
+msgstr "メニューまたは選択肢のリストが開いているとき"
+
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx
 msgid "A message arrives from a chat app, a dot travels down to the agent, and the reply appears in the same chat."
 msgstr "チャットアプリからメッセージが届くと、点がエージェントまで移動し、返信が同じチャットに表示されます。"
@@ -8423,6 +8427,14 @@ msgstr "チャットを非公開にしました"
 msgid "Chat made public"
 msgstr "チャットを公開しました"
 
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Chat marked as read"
+msgstr "チャットを既読にしました"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Chat marked as unread"
+msgstr "チャットを未読にしました"
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Chat mode ceiling"
 msgstr "チャットモードの上限"
@@ -11039,6 +11051,10 @@ msgstr "自分のチャットにコピーしました"
 msgid "Copied!"
 msgstr "コピーしました！"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "copy"
+msgstr "コピー"
+
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-context-menu.tsx
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx
@@ -11769,6 +11785,14 @@ msgstr "{shown} を含むプロジェクトを検索できませんでした。�
 #: src/features/projects/components/project-repo-picker.tsx
 msgid "Could not look up this repository's project."
 msgstr "このリポジトリのプロジェクトを取得できませんでした。"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Could not mark the chat as read. Please try again."
+msgstr "チャットを既読にできませんでした。もう一度お試しください。"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Could not mark the chat as unread. Please try again."
+msgstr "チャットを未読にできませんでした。もう一度お試しください。"
 
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Could not move the page"
@@ -19733,6 +19757,14 @@ msgstr "スライド {slideNumber} へ移動"
 msgid "Go to step {0}"
 msgstr "ステップ {0} へ移動"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Go to the next prompt"
+msgstr "次のプロンプトに移動"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Go to the previous prompt"
+msgstr "前のプロンプトに移動"
+
 #: src/features/chat/requests/request-card.tsx
 msgid "Go to the request"
 msgstr "リクエストへ移動"
@@ -24926,9 +24958,25 @@ msgstr "すべて既読にする"
 msgid "Mark as favorite"
 msgstr "お気に入りにする"
 
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Mark as read"
+msgstr "既読にする"
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Mark as unread"
+msgstr "未読にする"
+
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Mark done"
 msgstr "完了にする"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Mark open chat as unread or read"
+msgstr "開いているチャットを未読または既読にする"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Mark Open Chat as Unread or Read"
+msgstr "開いているチャットを未読または既読にする"
 
 #: src/features/workflow/components/nodes/object-editor-node.tsx
 msgid "Mark the area to edit in white"
@@ -24937,6 +24985,10 @@ msgstr "編集する領域を白でマークしてください"
 #: src/features/workflow/components/nodes/object-editor-node.tsx
 msgid "Mark the object to remove in white"
 msgstr "削除するオブジェクトを白でマークしてください"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Mark the open chat as unread, or as read when it is unread. Not bound by default."
+msgstr "開いているチャットを未読にします。未読の場合は既読にします。デフォルトでは割り当てられていません。"
 
 #: src/features/workflow/components/nodes/output-node.tsx
 msgid "Markdown"
@@ -26307,6 +26359,10 @@ msgstr "{name} を上へ移動"
 msgid "Move down"
 msgstr "下へ移動"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Move down in an open menu or list. Arrow Down and Control+N always work. Not bound by default."
+msgstr "開いているメニューやリストで下に移動します。下矢印キーと Control+N は常に使えます。デフォルトでは割り当てられていません。"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move down one page"
 msgstr "1 ページ下へ移動"
@@ -26390,6 +26446,10 @@ msgstr "プロジェクトへ移動"
 #: src/features/pages/components/page-tree-item.tsx
 msgid "Move up"
 msgstr "上へ移動"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Move up in an open menu or list. Arrow Up and Control+P always work. Not bound by default."
+msgstr "開いているメニューやリストで上に移動します。上矢印キーと Control+P は常に使えます。デフォルトでは割り当てられていません。"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move up one page"
@@ -27270,6 +27330,14 @@ msgstr "次の画像"
 msgid "Next item"
 msgstr "次の項目"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Next item in a menu"
+msgstr "メニューの次の項目"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Next Item in Menus"
+msgstr "メニューの次の項目"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
@@ -27288,6 +27356,10 @@ msgstr "次のページ"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "next prompt"
+msgstr "次のプロンプト"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Next Prompt"
 msgstr "次のプロンプト"
 
 #: src/features/settings/lib/settings-keywords.ts
@@ -31414,6 +31486,10 @@ msgstr "Pika Labs 2.2 — ストーリー重視の生成"
 msgid "Pika Labs 2.2 — narrative-focused video model with strong storytelling and motion control"
 msgstr "Pika Labs 2.2 — 優れたストーリーテリングとモーション制御を備えた物語重視の動画モデル"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "pin"
+msgstr "ピン留め"
+
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/group-header.tsx
@@ -32105,6 +32181,14 @@ msgstr "前の画像"
 msgid "Previous item"
 msgstr "前の項目"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Previous item in a menu"
+msgstr "メニューの前の項目"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Previous Item in Menus"
+msgstr "メニューの前の項目"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
@@ -32124,6 +32208,10 @@ msgstr "長時間のコーディングや知的作業向けの前世代Opus"
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Previous page"
 msgstr "前のページ"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Previous Prompt"
+msgstr "前のプロンプト"
 
 #: ../../packages/ui/src/components/carousel.tsx
 #: ../../packages/ui/src/components/file-renderers/pptx-preview.tsx
@@ -33009,6 +33097,10 @@ msgstr "ByteDance の Seedance 1.5 ファミリーによる、手軽で手頃な
 #: src/features/marketing/data/models-data.ts
 msgid "Quick, affordable video generation using Alibaba's Wan model at a fast, lower-quality tier"
 msgstr "Alibaba の Wan モデルを使った、高速・低品質ティアでの手軽で手頃な動画生成"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "quote"
+msgstr "引用"
 
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 #: ../../packages/ui/src/components/tiptap-editor.tsx
@@ -36160,6 +36252,14 @@ msgstr "列を 1 ページ左にスクロール"
 msgid "Scroll right one page of columns"
 msgstr "列を 1 ページ右にスクロール"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Scroll the open chat to your next prompt. Not bound by default."
+msgstr "開いているチャットを次のプロンプトまでスクロールします。デフォルトでは割り当てられていません。"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Scroll the open chat to your previous prompt. Not bound by default."
+msgstr "開いているチャットを前のプロンプトまでスクロールします。デフォルトでは割り当てられていません。"
+
 #: src/features/chat/thread/thread.tsx
 msgid "Scroll to bottom"
 msgstr "一番下までスクロール"
@@ -36858,6 +36958,14 @@ msgstr "選択した参照"
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Selecting or moving through the chat list"
 msgstr "チャット一覧で選択中または移動中"
+
+#: src/features/settings/components/account/selection-toolbar-setting.tsx
+msgid "Selecting text in a message shows a small toolbar to pin, quote or copy it. Turn this off to select text without it. Saved in this browser only."
+msgstr "メッセージ内のテキストを選択すると、ピン留め、引用、コピーのための小さなツールバーが表示されます。オフにすると表示されません。このブラウザーにのみ保存されます。"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "selection"
+msgstr "選択"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Selection"
@@ -37664,6 +37772,11 @@ msgstr "チャットの返信が完了したときにアプリ内でメッセー
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Show a message in the app when a chat waits for your answer or your approval."
 msgstr "チャットがあなたの返答または承認を待っているときにアプリ内でメッセージを表示します。"
+
+#: src/features/settings/components/account/selection-toolbar-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Show actions for selected text"
+msgstr "選択したテキストの操作を表示"
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
@@ -45909,6 +46022,10 @@ msgstr "ツールプロバイダーキー"
 msgid "Tool results of 64 KB or more, in chats idle at least {0} days"
 msgstr "{0} 日以上非アクティブなチャット内の 64 KB 以上のツール結果"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "toolbar"
+msgstr "ツールバー"
+
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
@@ -50736,6 +50853,10 @@ msgstr "自分用"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Your own Anthropic key. Required to delegate work to Claude Code."
 msgstr "ご自身の Anthropic キー。Claude Code に作業を任せるために必要です。"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Your own chat is open"
+msgstr "自分のチャットを開いているとき"
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Your own chat is open, not typing in a field"

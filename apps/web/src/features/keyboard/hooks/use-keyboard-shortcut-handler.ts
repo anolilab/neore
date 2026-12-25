@@ -126,6 +126,11 @@ const useKeyboardShortcutHandler = (): ((action: keyof KeyboardShortcuts, event:
                     items.at(-1)?.focus();
                     break;
                 }
+                // Replayed as arrow keys by the manager itself, before any listener (`list-keys.ts`).
+                case "listNext":
+                case "listPrevious": {
+                    break;
+                }
                 case "newChat": {
                     navigate({ from: "/chat/$threadId" as "/chat/$threadId" | "/dashboard", search: {}, to: "/chat" });
                     break;
@@ -148,6 +153,13 @@ const useKeyboardShortcutHandler = (): ((action: keyof KeyboardShortcuts, event:
                     break;
                 }
 
+                case "nextTurn":
+                case "previousTurn":
+                case "toggleThreadRead": {
+                    // The open chat listens: `thread-minimap.tsx` for the turns, `thread-shortcuts-listener.tsx` for the read mark.
+                    globalThis.dispatchEvent(new CustomEvent(action));
+                    break;
+                }
                 case "openModelPicker": {
                     // The composer's model picker listens (`model-picker-button.tsx`) and owns the model change.
                     globalThis.dispatchEvent(new CustomEvent("openModelPicker"));

@@ -789,6 +789,8 @@ const ComposerTiptapEditor = ({
         };
     }, [emojiOpen]);
 
+    const steersList = Boolean(slashMatch || fileMentionMatch || variableMatch);
+
     // The editor reads its attributes once, at creation: push a changed description, validity or open list to the live element.
     useEffect(() => {
         if (editor && !editor.isDestroyed) {
@@ -800,11 +802,12 @@ const ComposerTiptapEditor = ({
                         invalid,
                         label: t`Message`,
                         popup: emojiOpen ? { activeOptionId: emojiActiveOptionId, listboxId: emojiListboxId } : undefined,
+                        steersList,
                     }),
                 },
             });
         }
-    }, [editor, describedBy, invalid, t, emojiOpen, emojiActiveOptionId, emojiListboxId]);
+    }, [editor, describedBy, invalid, t, emojiOpen, emojiActiveOptionId, emojiListboxId, steersList]);
 
     // ---- Ghost-text autocomplete -------------------------------------------
     const [ghostAnnouncement, setGhostAnnouncement] = useState("");
@@ -819,7 +822,7 @@ const ComposerTiptapEditor = ({
     // A shortcode being typed counts as a popup, open or not yet, so the ghost does not finish it while it is typed. A bare
     // colon, or the colon that closes a finished `:dog:`, has an empty query and is not typing one.
     const emojiTyping = suggestions && emojiMatchState !== null && emojiMatchState.query !== "";
-    const isPopupOpen = Boolean(slashMatch || fileMentionMatch || variableMatch || emojiOpen || emojiTyping);
+    const isPopupOpen = steersList || emojiOpen || emojiTyping;
     const ghostAnnouncementText = t`Suggestion available, press Right Arrow to accept`;
 
     useEffect(() => {

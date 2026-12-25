@@ -762,7 +762,7 @@ export const vThreadDocFields = {
     lastReplyAt: v.optional(v.number()),
     // Written only by `agent/messages.ts#addMessagesHandler`, never by a client.
     lastUserMessageAt: v.optional(v.number()),
-    // Written only by `chat/thread-state.ts#markThreadViewed`, which checks the caller owns the thread.
+    // Written only by `chat/thread-state.ts` (`markThreadViewed`, `markThreadUnread`), which checks the caller owns the thread.
     lastViewedAt: v.optional(v.number()),
     // Written only by `agent/thread-passcode.ts` (set on lock, cleared on removal).
     lockedAt: v.optional(v.number()),

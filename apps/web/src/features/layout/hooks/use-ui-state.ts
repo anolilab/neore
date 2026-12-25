@@ -335,8 +335,16 @@ export const useUserPreferences = (): UserPreferencesHookReturn => {
                 clientSide.openAtLastMessage = prefs.openAtLastMessage;
             }
 
+            if ("selectionToolbar" in prefs) {
+                clientSide.selectionToolbar = prefs.selectionToolbar;
+            }
+
             if ("showTimestamps" in prefs) {
                 clientSide.showTimestamps = prefs.showTimestamps;
+            }
+
+            if ("sidePanelSize" in prefs) {
+                clientSide.sidePanelSize = prefs.sidePanelSize;
             }
 
             if ("soundEffects" in prefs) {

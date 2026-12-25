@@ -9,7 +9,7 @@ import { getThread, updateThread } from "../agent/threads";
 import schema from "../schema";
 import { isSnoozeInRange, SNOOZE_MAX_MS, SNOOZE_NO_END } from "./lib/thread-state-logic";
 import { COMPARISON_COLUMN_MODE_CODE } from "./lib/thread-permission-mode";
-import { getEffectivePermissionMode, markThreadViewed, setThreadPermissionMode, snoozeThread, unsnoozeThread } from "./thread-state";
+import { getEffectivePermissionMode, markThreadUnread, markThreadViewed, setThreadPermissionMode, snoozeThread, unsnoozeThread } from "./thread-state";
 import { threadModeForApp } from "./tool-permissions";
 
 const OWNER = "user-owner";
@@ -192,6 +192,33 @@ describe("markThreadViewed", () => {
         const rowAfter142 = await read();
 
         expect(rowAfter142.lastViewedAt).toBeUndefined();
+    });
+});
+
+describe("markThreadUnread", () => {
+    it("puts a seen reply back to unseen without touching updatedAt, and lets it be seen again", async () => {
+        await as(OWNER).mutation(markThreadViewed as never, { threadId } as never);
+
+        expect(await as(OWNER).mutation(markThreadUnread as never, { threadId } as never)).toStrictEqual({ updated: true });
+
+        const unread = await read();
+
+        expect(unread.lastViewedAt).toBeLessThan(unread.lastReplyAt);
+        expect(unread.updatedAt).toBe(111);
+        expect(await as(OWNER).mutation(markThreadUnread as never, { threadId } as never)).toStrictEqual({ updated: false });
+        expect(await as(OWNER).mutation(markThreadViewed as never, { threadId } as never)).toStrictEqual({ updated: true });
+    });
+
+    it("is a no-op for a thread that never replied", async () => {
+        await harness.run(async (context: any) => {
+            await context.db.replace("threads", threadId, { status: "active", userId: OWNER });
+        });
+
+        expect(await as(OWNER).mutation(markThreadUnread as never, { threadId } as never)).toStrictEqual({ updated: false });
+    });
+
+    it("refuses anyone but the owner", async () => {
+        await expect(as(STRANGER).mutation(markThreadUnread as never, { threadId } as never)).rejects.toThrow(NOT_FOUND_PATTERN);
     });
 });
 
