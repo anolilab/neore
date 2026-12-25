@@ -8,6 +8,7 @@ import { collectMcpOAuthClientsForExport } from "../connectors/gdpr";
 import { readStoredText } from "../lib/storage-read";
 import { projectNotesExportKey } from "../project-notes/limits";
 import { contentProposalsExportKey } from "../content-proposals/gdpr";
+import { capWorkflowsToFile, EMPTY_WORKFLOWS_EXPORT, type WorkflowsExport, workflowsExportKey } from "../workflow/export";
 import { issueLinksExportKey } from "../source-control/gdpr";
 import { learnedSkillsExportKey } from "../skills/gdpr";
 import {
@@ -1085,6 +1086,8 @@ export const generateExportFile = internalAction
         userId: v.string(),
         // The user's watched repositories (`source-control/gdpr.ts`). Optional for the same in-flight-replay reason.
         watchedRepositories: v.optional(v.any()),
+        // The workflow stored the runs of the user's workflows under `browserPrefix` (`workflow/export.ts`): read here.
+        workflowsStored: v.optional(v.boolean()),
     })
     .action(async ({ args, ctx: context }) => {
         const activity = args.activity as { knowledgeCollections?: unknown[]; subAgentRuns?: unknown[]; usageDaily?: unknown[] } | undefined;
@@ -1295,6 +1298,16 @@ export const generateExportFile = internalAction
                 ? (JSON.parse(await readStoredText(context.storage, projectNotesExportKey(browserPrefix), { maxBytes: MAX_EXPORT_BYTES })) as unknown[])
                 : [];
 
+        // The runs of the user's workflows, from the object the export stored.
+        if (args.workflowsStored === true && browserPrefix === undefined) {
+            throw new Error("The workflow runs were stored without a prefix to read them from");
+        }
+
+        const workflows =
+            args.workflowsStored === true && browserPrefix !== undefined
+                ? (JSON.parse(await readStoredText(context.storage, workflowsExportKey(browserPrefix), { maxBytes: MAX_EXPORT_BYTES })) as WorkflowsExport)
+                : EMPTY_WORKFLOWS_EXPORT;
+
         // The issues pasted into the user's chats, from the object the workflow stored, never through this action's arguments.
         if (args.threadIssueLinksStored === true && browserPrefix === undefined) {
             throw new Error("The issue links were stored without a prefix to read them from");
@@ -1427,9 +1440,17 @@ export const generateExportFile = internalAction
             // A usage JSON stored before the ledger was in it holds the rows alone: the ledger is then empty, and nothing was cut.
             ...(usageJson?.startsWith("[") && { organizationReplies: [], organizationRepliesCut: false }),
             watchedRepositories: args.watchedRepositories ?? { watched: [] },
+            workflows: EMPTY_WORKFLOWS_EXPORT,
         };
 
         const usageBytes = usageJson === undefined ? 0 : textBytes(usageJson);
+
+        // The workflow runs take what the other sections leave, the plugin rows' own included: a long history is cut, never the export.
+        exportData.workflows = capWorkflowsToFile(
+            workflows,
+            MAX_EXPORT_BYTES - textBytes(JSON.stringify(exportData, null, 2)) - usageBytes - PLUGINS_SPLICE_SLACK_BYTES,
+        );
+
         // The plugin rows take what the other sections leave under the file's size limit (usage JSON included), before the suggestions and the
         // chat files do: past it they are cut and the section says so, so the file is still written.
         const withoutPlugins =
