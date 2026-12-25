@@ -38,7 +38,7 @@ vi.mock("@tanstack/react-query", () => {
             return { mutateAsync: state.mutateAsync };
         },
         useQuery: () => {
-            return { data: state.questions, isError: state.isError, isFetching: false, refetch: state.refetch };
+            return { data: state.questions, dataUpdatedAt: Date.now(), isError: state.isError, isFetching: false, refetch: state.refetch };
         },
     };
 });
@@ -81,7 +81,16 @@ const answered = async (result: { reason?: string; sent: boolean }) => {
 const isDisabled = (card = 0) => (screen.getAllByRole("button", { name: "Send answer" })[card] as HTMLButtonElement).disabled;
 
 const question = (requestId: string) => {
-    return { fields: [{ id: "f0", kind: "text", label: "Branch", required: false }], message: `Which ${requestId}?`, requestId };
+    // The server's clock is an hour ahead of this one, and the question ends ten minutes after it was read.
+    const now = Date.now() + 60 * 60_000;
+
+    return {
+        expiresAt: now + 10 * 60_000,
+        fields: [{ id: "f0", kind: "text", label: "Branch", required: false }],
+        message: `Which ${requestId}?`,
+        now,
+        requestId,
+    };
 };
 
 beforeEach(() => {
@@ -109,6 +118,12 @@ afterEach(() => {
 });
 
 describe("HostQuestions", () => {
+    it("counts the time left on this device's clock, whatever the server's says", () => {
+        mount("q1");
+
+        expect(screen.getByText("Expires in 10:00")).toBeTruthy();
+    });
+
     it("says that the questions could not be loaded, and reads them again on request", () => {
         state.questions = undefined;
         state.isError = true;

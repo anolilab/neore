@@ -8,11 +8,16 @@ import type { FC } from "react";
 
 import useOpenAside from "./open-aside";
 
+interface ComposerAskAsideProps {
+    /** Called once the panel is opening, so a menu holding this button can close. */
+    onOpened?: () => void;
+}
+
 /**
  * Composer button for a side question: opens the panel beside the thread. It
  * stays enabled while a reply streams, which is the point of it.
  */
-const ComposerAskAside: FC = () => {
+const ComposerAskAside: FC<ComposerAskAsideProps> = ({ onOpened }) => {
     const { t } = useLingui();
     const openAside = useOpenAside();
 
@@ -23,7 +28,10 @@ const ComposerAskAside: FC = () => {
                     <Button
                         aria-label={t`Ask a side question`}
                         className="bg-surface-row border-border/50 hover:bg-surface-row-hover text-foreground h-7 gap-1 px-2"
-                        onClick={openAside}
+                        onClick={() => {
+                            openAside();
+                            onOpened?.();
+                        }}
                         size="sm"
                         type="button"
                         variant="outline"
