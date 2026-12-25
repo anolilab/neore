@@ -196,19 +196,23 @@ describe("TaskSuggestions", () => {
         state.rows = [
             row("s1", "Weekly notes"),
             row("s2", "Morning plants", "30 8 * * 1-5"),
-            row("s3", "Odd one", "0 9 1,15 * *"),
+            row("s3", "Odd one", "0 9 1 6 *"),
             row("s4", "Mid month", "0 9 15 * *"),
             row("s5", "Month end", "0 9 31 * *"),
+            row("s6", "Twice a month", "0 9 1,15 * *"),
+            row("s7", "Office hours", "0 9-17 * * 1-5"),
         ];
         mountList();
 
         expect(await screen.findByRole("button", { name: 'Accept "Weekly notes"' })).toBeTruthy();
         expect(screen.getByRole("button", { name: 'Dismiss "Weekly notes"' })).toBeTruthy();
         expect(screen.getByRole("button", { name: 'Accept "Morning plants"' })).toBeTruthy();
-        expect(screen.getAllByRole("listitem")).toHaveLength(5);
+        expect(screen.getAllByRole("listitem")).toHaveLength(7);
+        expect(screen.getByText("On days 1 and 15 of the month at 09:00 (UTC)")).toBeTruthy();
+        expect(screen.getByText("Every hour from 09:00 to 17:00 on weekdays (UTC)")).toBeTruthy();
         expect(screen.getByText("Every Monday at 09:00 (UTC)")).toBeTruthy();
         expect(screen.getByText("Weekdays at 08:30 (UTC)")).toBeTruthy();
-        expect(screen.getByText("Repeats (0 9 1,15 * *, UTC)")).toBeTruthy();
+        expect(screen.getByText("Repeats (0 9 1 6 *, UTC)")).toBeTruthy();
         expect(screen.getByText("Day 15 of every month at 09:00 (UTC)")).toBeTruthy();
         // The scheduler skips a month without the date: the words do not promise a run every month.
         expect(screen.getByText("Day 31 of the months that have one, at 09:00 (UTC)")).toBeTruthy();

@@ -3094,6 +3094,10 @@ msgstr "Chega um momento"
 msgid "a month"
 msgstr "por mês"
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "A month that does not have a chosen day is skipped for that day."
+msgstr "Um mês que não tem um dia escolhido é ignorado para esse dia."
+
 #: src/features/chat/thread/create-agent-details.tsx
 msgid "A new agent is waiting for the chat owner to approve."
 msgstr "Um novo agente aguarda a aprovação do dono do chat."
@@ -13004,6 +13008,10 @@ msgstr "Data e hora"
 msgid "Day"
 msgstr "Dia"
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Day {day}"
+msgstr "Dia {day}"
+
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Day {monthDay} of every month at {time} ({zone})"
 msgstr "No dia {monthDay} de cada mês às {time} ({zone})"
@@ -13016,6 +13024,10 @@ msgstr "No dia {monthDay} dos meses que o têm, às {time} ({zone})"
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "days"
 msgstr "dias"
+
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Days of the month"
+msgstr "Dias do mês"
 
 #: src/features/chat/group/group-mode.ts
 msgid "Debate"
@@ -16301,6 +16313,18 @@ msgstr "A cada hora"
 msgid "Every hour at minute {minute}"
 msgstr "A cada hora, no minuto {minute}"
 
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Every hour from {from} to {to} ({zone})"
+msgstr "A cada hora das {from} às {to} ({zone})"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Every hour from {from} to {to} on weekdays ({zone})"
+msgstr "A cada hora das {from} às {to} nos dias úteis ({zone})"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Every hour in a time window"
+msgstr "A cada hora num intervalo de tempo"
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Every maker’s models"
 msgstr "Os modelos de todos os criadores"
@@ -18577,6 +18601,10 @@ msgstr "Dispara quando uma mensagem chega nela de um subagente, de um modelo ou 
 msgid "First of each month at 9 AM"
 msgstr "Todo dia 1º do mês às 9h"
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "First run"
+msgstr "Primeira execução"
+
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "First slide"
 msgstr "Primeiro slide"
@@ -20771,6 +20799,10 @@ msgstr "Hora"
 #: src/features/marketing/landing-chat/schedule-answer.tsx
 msgid "Hour of the day"
 msgstr "Hora do dia"
+
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "Hourly from 9 AM to 5 PM on weekdays"
+msgstr "A cada hora das 9h às 17h nos dias úteis"
 
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "hours"
@@ -23062,6 +23094,7 @@ msgstr "Última mensagem: {lastMessageAt}"
 msgid "Last month"
 msgstr "Mês passado"
 
+#: src/features/tasks/components/schedule-fields.tsx
 #: src/features/tasks/components/task-run-notice.tsx
 msgid "Last run"
 msgstr "Última execução"
@@ -29156,6 +29189,14 @@ msgstr "Em {0}"
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "On by default"
 msgstr "Ativado por padrão"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "On days {days} of the month at {time} ({zone})"
+msgstr "Nos dias {days} do mês às {time} ({zone})"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "On days of the month"
+msgstr "Em dias do mês"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "On disk, but in no saved state"
@@ -43830,6 +43871,10 @@ msgstr "A resposta inteira, exatamente"
 msgid "The whole policy as one document, to keep in a file or copy to another organization. Nothing changes until you save the policy."
 msgstr "A política inteira em um único documento, para guardar em um arquivo ou copiar para outra organização. Nada muda até você salvar a política."
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "The window goes past midnight into the next day."
+msgstr "O intervalo passa da meia-noite para o dia seguinte."
+
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is busy. Your message runs after the earlier ones."
 msgstr "O worker está ocupado. Sua mensagem é executada depois das anteriores."
@@ -45631,6 +45676,10 @@ msgstr "Vídeo do TikTok"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Tilt-Shift"
 msgstr "Tilt-Shift"
+
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Time"
+msgstr "Hora"
 
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "Time to wait"
@@ -48949,6 +48998,10 @@ msgstr "De segunda a sexta às 09:00"
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Weekdays at 8 AM"
 msgstr "Dias úteis às 8h"
+
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Weekdays only"
+msgstr "Apenas dias úteis"
 
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "Weekly Growth"
