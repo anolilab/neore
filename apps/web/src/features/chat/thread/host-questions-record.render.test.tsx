@@ -31,6 +31,7 @@ describe("HostQuestionsRecord", () => {
                             { question: "Mode", selected: ["Safe"] },
                             { question: "Ratio", selected: [], value: 1.5 },
                             { question: "Port", selected: [], value: 8080 },
+                            { format: "date", note: "2026-12-24", question: "Release date", selected: [] },
                         ],
                         message: "Which branch?",
                         requestId: "q1",
@@ -46,6 +47,7 @@ describe("HostQuestionsRecord", () => {
         expect(screen.getByText("Not answered")).toBeTruthy();
         expect(screen.getByText("No answer recorded")).toBeTruthy();
         expect(screen.getByText("Ratio").parentElement?.textContent).toContain("1,5");
+        expect(screen.getByText("Release date").parentElement?.textContent).toContain("24.12.2026");
         expect(screen.getByText("Port").parentElement?.textContent).toContain("8080");
         expect(screen.getByText(RUN_TESTS).parentElement?.textContent).toContain("No");
         expect(screen.getByText(BRANCH_NAME).parentElement?.textContent).toContain("feature/x");

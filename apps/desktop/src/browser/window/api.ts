@@ -12,6 +12,8 @@ export interface BrowserControlsApi {
     /** Searches the page; an empty text ends the search. */
     find: (id: string, text: string, forward: boolean) => Promise<void>;
     go: (id: string, action: GoAction) => Promise<void>;
+    /** Takes an agent's tab over, or gives it back. */
+    hold: (id: string, isHeld: boolean) => Promise<void>;
     /** Opens what was typed. `false` when it is not a web address; nothing is sent anywhere then. */
     navigate: (id: string, text: string) => Promise<boolean>;
     newTab: () => Promise<void>;

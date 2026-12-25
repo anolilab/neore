@@ -530,6 +530,17 @@ const localReplyOf = (group: ReadonlyArray<MessageDoc>): { localReply?: true } =
     return isLocal ? { localReply: true } : {};
 };
 
+/** The token counts and times a browser reported for its local reply, in the shape a gateway step stores in `usage`. */
+const localUsageOf = (row: MessageDoc): StepUsage | undefined => {
+    const neore = (row.providerMetadata as { neore?: { runtime?: unknown; usage?: StepUsage } } | undefined)?.neore;
+
+    if (neore?.runtime !== "local-browser" || !neore.usage) {
+        return undefined;
+    }
+
+    return { ...neore.usage, totalTokens: (neore.usage.promptTokens ?? 0) + (neore.usage.completionTokens ?? 0) };
+};
+
 const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDataTypes, TOOLS extends UITools = UITools>(
     groupUnordered: (ExtraFields<METADATA> & MessageDoc)[],
 ): UIMessage<METADATA, DATA_PARTS, TOOLS> => {
@@ -921,7 +932,7 @@ const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataT
 
     // Summed over every step, tool-calling ones included, so tokens describe the
     // same model calls the summed cost does.
-    const usage: MessageUsage | undefined = sumStepUsage(group.map((m) => m.usage as StepUsage | undefined));
+    const usage: MessageUsage | undefined = sumStepUsage(group.map((m) => (m.usage as StepUsage | undefined) ?? localUsageOf(m)));
     // Every step, tool-calling ones included: each was a billed model call. Tool-RESULT
     // rows carry no `providerMetadata`, so they add nothing.
     const cost = sumMessageCosts(group.map((m) => m.providerMetadata));

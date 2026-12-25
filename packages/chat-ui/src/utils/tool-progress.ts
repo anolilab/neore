@@ -1,5 +1,5 @@
 /**
- * What the chat knows of the MCP tool calls that are running right now: the newest report per
+ * What the chat knows of the tool calls that are being written or running right now: the newest report per
  * call, from the stream's `toolProgress` chunks (`stream-line.ts`). Not stored anywhere — a call
  * leaves when its `ended` marker arrives, and the whole set when the reply restarts.
  */
@@ -8,6 +8,8 @@ import { readToolProgress } from "./stream-line";
 
 export interface ToolProgressEntry {
     message?: string;
+    /** Absent for an MCP call that reports its own progress. */
+    phase?: "running" | "writing";
     progress: number;
     serverName: string;
     toolCallId: string;
@@ -28,8 +30,16 @@ export const applyToolProgress = (state: ToolProgressState, event: ToolProgressE
         return index === -1 ? state : state.toSpliced(index, 1);
     }
 
+    // The server's own report is not replaced by "it runs", which can arrive a moment later.
+    const current = state.at(index);
+
+    if (index !== -1 && event.phase && current?.phase === undefined) {
+        return state;
+    }
+
     const entry: ToolProgressEntry = {
         ...(event.message && { message: event.message }),
+        ...(event.phase && { phase: event.phase }),
         progress: event.progress,
         serverName: event.serverName,
         toolCallId: event.toolCallId,

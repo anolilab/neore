@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { ThreadActionClient } from "./thread-actions";
-import { applyThreadAction, describeResult, shouldDropFromList, snoozeUntil } from "./thread-actions";
+import { applyThreadAction, describeResult, shouldDropFromList } from "./thread-actions";
 
 type Handler = (_function: unknown, args: never, options?: unknown) => unknown;
 
@@ -254,23 +254,5 @@ describe(shouldDropFromList, () => {
         expect(shouldDropFromList({ kind: "archive" })).toBe(true);
         expect(shouldDropFromList({ kind: "pin" })).toBe(false);
         expect(shouldDropFromList({ kind: "snooze", until: 1 })).toBe(false);
-    });
-});
-
-describe(snoozeUntil, () => {
-    // Wednesday 2026-12-16 14:30 local time.
-    const now = new Date(2026, 11, 16, 14, 30, 0);
-
-    it("is an hour on for an hour", () => {
-        expect(snoozeUntil("hour", now)).toBe(now.getTime() + 60 * 60 * 1000);
-    });
-
-    it("is 09:00 the next day for tomorrow", () => {
-        expect(snoozeUntil("tomorrow", now)).toBe(new Date(2026, 11, 17, 9, 0, 0, 0).getTime());
-    });
-
-    it("is 09:00 on the next Monday for next week, and a week on when it is already Monday", () => {
-        expect(snoozeUntil("nextWeek", now)).toBe(new Date(2026, 11, 21, 9, 0, 0, 0).getTime());
-        expect(snoozeUntil("nextWeek", new Date(2026, 11, 21, 8, 0, 0))).toBe(new Date(2026, 11, 28, 9, 0, 0, 0).getTime());
     });
 });

@@ -24,6 +24,8 @@ import {
     takePendingSettingsFor,
 } from "@/features/chat/split/pane-state";
 import type useLocalModelTurn from "@/features/local-models/hooks/use-local-model-turn";
+import type { AttachedImages } from "@/features/local-models/lib/prompt-images";
+import { attachedImages } from "@/features/local-models/lib/prompt-images";
 import type { UIMessage } from "@/lib/agent";
 import { trackEvent } from "@/lib/analytics";
 import { AppError } from "@/lib/errors";
@@ -100,7 +102,8 @@ export interface SendMessageTexts {
     guestNoteNotLocal: () => string;
     guestNoteNotSendable: () => string;
     guestNoteSessionNotReady: () => string;
-    localTextOnly: () => string;
+    /** A file that is not an image, or that cannot be read any more: a local model takes text and images only. */
+    localImagesOnly: () => string;
     /** A media run started from the preview dialog did not start (no session in time, or a local turn): nothing was sent and the dialog keeps its edits. */
     mediaRunNotSent: () => string;
     /** The owner has a request open that only they can answer (`OWNER_REQUEST_OPEN`): the message stays in the composer. */
@@ -428,10 +431,30 @@ const runSendMessageBody = async (
             }
         };
 
-        if (attachments && attachments.length > 0) {
-            restoreComposer(texts.localTextOnly());
+        let attached: AttachedImages | undefined;
 
-            return;
+        if (attachments && attachments.length > 0) {
+            try {
+                const unlockProof = threadId ? currentUnlockProof(threadId) : undefined;
+
+                attached = await attachedImages(
+                    attachments,
+                    async (fileId) =>
+                        await lunora.query(api.file.getChatFileImageUrl, {
+                            fileId: fileId as Id<"chatFiles">,
+                            ...(threadId && { threadId: threadId as Id<"threads"> }),
+                            ...(unlockProof && { unlockProof }),
+                        }),
+                );
+            } catch (error) {
+                providerLogger.error("[ChatProvider] Could not read the attached images", error);
+            }
+
+            if (!attached) {
+                restoreComposer(texts.localImagesOnly());
+
+                return;
+            }
         }
 
         const pendingSettings = isCreatingNewThread ? takePendingSettingsFor(owner, getPendingSettingsFromStore) : null;
@@ -459,9 +482,15 @@ const runSendMessageBody = async (
 
         clearSentDraft(owner, text, focusAtStart);
         useChatUIStore.getState().setIsSubmitting(false);
-        trackEvent("message_sent", { attachment_count: 0, has_attachments: false, model: chatModel, thread_mode: "text" });
+        trackEvent("message_sent", {
+            attachment_count: attached?.images.length ?? 0,
+            has_attachments: attached !== undefined,
+            model: chatModel,
+            thread_mode: "text",
+        });
 
         await sendLocalTurn({
+            ...attached,
             history: afterLastContextReset(messagesRef.current.filter((m) => m.id !== optimisticId)),
             language: isCreatingNewThread ? pendingSettings?.language || defaultLanguage : undefined,
             onNotSaved: (message) => {
