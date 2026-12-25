@@ -33,6 +33,14 @@ const MAX_BODY_BYTES = 64 * 1024 * 1024;
 const MAX_GUESTS = 96;
 /** How often a waiting page is told again, so it knows the wait is alive. */
 const WAIT_BEAT_MS = 10_000;
+/** An agent's client gives up on a request that stays silent for minutes: from here on it is sent an empty comment at each beat. */
+const SILENT_MS = 20_000;
+
+/**
+ * What an agent is told of a server that did not take or finish its request. Its client sends again after a 5xx, and that is
+ * not its to decide: the wait was the retry, and a request that broke off may have run.
+ */
+const NOT_AGAIN = 424;
 const LOOPBACK = "127.0.0.1";
 
 /** How long a question that runs no prompt may take. */
@@ -49,8 +57,22 @@ const QUESTION_ROUTES: ReadonlySet<string> = new Set([
     "POST /v1/messages/count_tokens",
 ]);
 
+/** The coding agent session a request belongs to (`links.ts`). */
+export interface AgentCaller {
+    /** The one model it is linked to: an agent asks for others too, as for a title, and the server has only its own. */
+    model: string;
+    /** Why a request got no whole answer. Not told of one the server refused itself. */
+    onEnd: (cause: FailureCause) => void;
+    /** Whether a request of it waits for the server. */
+    onWait: (isWaiting: boolean) => void;
+    /** Why nothing more is sent for it in this turn. */
+    refusal: () => string | undefined;
+}
+
 /** Where a request goes, or `undefined` for an address the door does not know. */
 export interface Target {
+    /** Set at the agents' door. */
+    agent?: AgentCaller;
     /** The rest of the address: `/v1/chat/completions` or `/props`. */
     path: string;
     priority: Priority;
@@ -61,11 +83,11 @@ export interface DoorOptions {
     endpointOf: (serverId: string) => ServerEndpoint | undefined;
     log: (entry: RequestEntry) => void;
     now?: () => number;
-    /** What the request waits for; `undefined` once it is on its way. */
-    onWait?: (wait: Wait | undefined) => void;
     /** The one site whose pages may enter; without it no page may. */
     origin?: string;
     router: Router;
+    /** How long an agent hears nothing before it is sent an empty comment, and between two. */
+    silentMs?: number;
     targetOf: (pathname: string) => Target | undefined;
 }
 
@@ -136,11 +158,55 @@ const errorBody = (message: string, cause?: FailureCause | LocalRefusal): string
     // `error.message` is where every client of these APIs looks; `cause` is for Neore's own page.
     JSON.stringify({ error: { ...(cause !== undefined && { cause }), message, type: "neore_gateway_error" } });
 
-const readsStream = (body: Buffer | undefined): boolean => {
+/** An empty comment, which every reader of such a stream skips. */
+const sayNothing = (response: ServerResponse): void => {
+    if (!response.headersSent) {
+        response.writeHead(200, { "cache-control": "no-store", "content-type": "text/event-stream" });
+    }
+
+    response.write(": waiting\n\n");
+};
+
+interface Refusal {
+    agent: AgentCaller | undefined;
+    error: unknown;
+    hasLeft: boolean;
+    /** All that was sent, if anything, is a stream with word of the wait: the reason can follow in it. */
+    isTold: boolean;
+    response: ServerResponse;
+}
+
+/** Tells the guest why there is no answer, or no whole one, and says the cause. */
+const refuse = ({ agent, error, hasLeft, isTold, response }: Refusal): FailureCause => {
+    const { cause, message: reason, status } = failureOf(error, hasLeft);
+
+    agent?.onEnd(cause);
+
+    // An agent repeats what it is told in its reply, which leaves this computer: never the server's name.
+    const message = errorBody(agent?.refusal() ?? reason, cause);
+
+    if (isTold && response.headersSent) {
+        response.end(`data: ${message}\n\n`);
+    } else if (response.headersSent) {
+        // An answer that breaks off must look like one: a clean end would pass for a whole reply.
+        response.destroy();
+    } else {
+        response.writeHead(agent && status >= 500 ? NOT_AGAIN : status, { "content-type": "application/json" }).end(message);
+    }
+
+    return cause;
+};
+
+/** Whether the guest reads the answer as it comes, and the body, for an agent with its one model in it. */
+const readPrompt = (body: Buffer | undefined, model: string | undefined): { body: Buffer | undefined; isStream: boolean } => {
     try {
-        return (JSON.parse(body?.toString("utf8") ?? "") as { stream?: unknown }).stream === true;
+        const parsed = JSON.parse(body?.toString("utf8") ?? "") as { model?: unknown; stream?: unknown };
+        const isAsAsked = model === undefined || parsed.model === model;
+
+        return { body: isAsAsked ? body : Buffer.from(JSON.stringify({ ...parsed, model })), isStream: parsed.stream === true };
     } catch {
-        return false;
+        // No JSON: the server says what is wrong with it.
+        return { body, isStream: false };
     }
 };
 
@@ -319,14 +385,25 @@ export class Door {
         }
     }
 
-    async #prompt({ body, headers, method, response, target }: Guest): Promise<void> {
-        const { log, now = Date.now, onWait, origin, router } = this.#options;
+    async #prompt({ body: asked, headers, method, response, target }: Guest): Promise<void> {
+        const { log, now = Date.now, origin, router, silentMs = SILENT_MS } = this.#options;
+        const { agent } = target;
+        const refusal = agent?.refusal();
+
+        if (refusal !== undefined) {
+            response.writeHead(NOT_AGAIN, { "content-type": "application/json" }).end(errorBody(refusal));
+
+            return;
+        }
+
+        const { body, isStream } = readPrompt(asked, agent?.model);
         const askedAt = now();
         const gone = new AbortController();
         // A page that reads a stream can be told of a wait in it; one that waits for a whole answer (a title) just waits. An agent gets
         // the server's own status and headers, once they are known.
-        const isTold = origin !== undefined && target.path === "/v1/chat/completions" && readsStream(body);
+        const isTold = isStream && origin !== undefined && target.path === "/v1/chat/completions";
         const waiting: { beat?: ReturnType<typeof setInterval>; last?: Wait } = {};
+        const silence = agent && isStream ? setInterval(sayNothing, silentMs, response) : undefined;
         const usage = createUsageReader();
         const entry: RequestEntry = { at: askedAt, durationMs: 0, serverId: target.serverId, source: target.priority, waitedMs: 0 };
         const tell = (): void => {
@@ -341,7 +418,7 @@ export class Door {
 
             if (waiting.last !== undefined) {
                 waiting.last = undefined;
-                onWait?.(undefined);
+                agent?.onWait(false);
 
                 if (isTold && !response.destroyed) {
                     response.write('data: {"neoreWait":{"over":true}}\n\n');
@@ -362,8 +439,11 @@ export class Door {
                 headers,
                 method,
                 onWait: (wait) => {
+                    if (waiting.last === undefined) {
+                        agent?.onWait(true);
+                    }
+
                     waiting.last = wait;
-                    onWait?.(wait);
 
                     if (isTold) {
                         tell();
@@ -377,6 +457,7 @@ export class Door {
             });
 
             endWait();
+            clearInterval(silence);
             entry.waitedMs = sent.sentAt - askedAt;
             Object.assign(entry, sent.fallbackId !== undefined && { fallbackId: sent.fallbackId }, sent.model !== undefined && { model: sent.model });
 
@@ -387,19 +468,9 @@ export class Door {
             }
         } catch (error) {
             endWait();
+            clearInterval(silence);
 
-            const { cause, message, status } = failureOf(error, gone.signal.aborted);
-
-            entry.cause = cause;
-
-            if (!response.headersSent) {
-                response.writeHead(status, { "content-type": "application/json" }).end(errorBody(message, cause));
-            } else if (isTold) {
-                response.end(`data: ${errorBody(message, cause)}\n\n`);
-            } else {
-                // An answer that breaks off must look like one: a clean end would pass for a whole reply.
-                response.destroy();
-            }
+            entry.cause = refuse({ agent, error, hasLeft: gone.signal.aborted, isTold: isTold || (agent !== undefined && entry.status === undefined), response });
         }
 
         entry.durationMs = now() - askedAt - entry.waitedMs;

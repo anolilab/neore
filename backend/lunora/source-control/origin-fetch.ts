@@ -48,13 +48,36 @@ export class HostApiError extends Error {
     }
 }
 
-/** The host's words in a JSON error body: `message`, OAuth's `error_description`, else the first of GraphQL's `errors`. */
+/** The first text in what a host sends as its reason: text, a list of them, or lists by field (`{ title: ["can't be blank"] }`). */
+const firstText = (reason: unknown): string | undefined => {
+    if (typeof reason === "string") {
+        return reason;
+    }
+
+    if (typeof reason !== "object" || reason === null) {
+        return undefined;
+    }
+
+    for (const [field, value] of Object.entries(reason)) {
+        const text = firstText(value);
+
+        if (text !== undefined) {
+            // `base` is the change as a whole, and a list has no field names.
+            return Array.isArray(reason) || field === "base" ? text : `${field} ${text}`;
+        }
+    }
+
+    return undefined;
+};
+
+/** The host's words in a JSON error body: `message`, OAuth's `error_description`, the first of GraphQL's `errors`, else `error`. */
 const messageOf = (body: string | undefined): string | undefined => {
     try {
-        const parsed = JSON.parse(body ?? "") as { error_description?: unknown; errors?: unknown; message?: unknown };
+        const parsed = JSON.parse(body ?? "") as { error?: unknown; error_description?: unknown; errors?: unknown; message?: unknown };
+        const message = firstText(parsed.message);
 
-        if (typeof parsed.message === "string") {
-            return parsed.message;
+        if (message !== undefined) {
+            return message;
         }
 
         if (typeof parsed.error_description === "string") {
@@ -69,7 +92,11 @@ const messageOf = (body: string | undefined): string | undefined => {
 
         const nested = (first as { message?: unknown } | null | undefined)?.message;
 
-        return typeof nested === "string" ? nested : undefined;
+        if (typeof nested === "string") {
+            return nested;
+        }
+
+        return typeof parsed.error === "string" ? parsed.error : undefined;
     } catch {
         return undefined;
     }

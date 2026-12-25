@@ -48,7 +48,8 @@ const CAMEL_BOUNDARY_RE = /([a-z\d])([A-Z])/g;
 const PROVIDER_NAME_RE = new RegExp(`(?<![a-z])(?:${PROVIDER_NAMES.join("|")})`, "gi");
 const CAPABILITIES_IMPORT_RE = /from\s+["']@neore\/ai\/capabilities(?:\/[^"']*)?["']/;
 const SOURCE_FILE_RE = /\.tsx?$/;
-const TEST_FILE_RE = /\.(?:test|spec)\.tsx?$/;
+/** Tests and stories name models as sample data; neither decides what a runner can do. */
+const TEST_FILE_RE = /\.(?:spec|stories|test)\.tsx?$/;
 
 /**
  * The provider names a source text uses, in an identifier (`isClaudeCode`, `OpenAIAdapter`), a

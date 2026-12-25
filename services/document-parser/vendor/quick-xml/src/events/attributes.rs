@@ -893,17 +893,44 @@ thread_local! {
     static ATTRIBUTE_COST_LEFT: Cell<u64> = const { Cell::new(ATTRIBUTE_COST_POOL) };
 }
 
-/// How many times, on this thread, an attribute iterator stopped early because of a cap while
-/// the start tag held more. It only goes up: a caller reads it before and after the code that
-/// reads tags, and a difference means a tag was cut short, so the document must be refused and
-/// not used. Interleaved callers cannot hide each other's truncations.
+/// The same counters for the whole process, used once [`use_process_wide_attribute_counters`]
+/// was called. `LAST_CHARGED_TAG` stays per thread: it only avoids charging a tag twice, and a tag
+/// read again on another thread is charged again, which is the safe side.
+static PROCESS_WIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static PROCESS_TRUNCATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static PROCESS_COST_LEFT: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(ATTRIBUTE_COST_POOL);
+
+fn process_wide() -> bool {
+    PROCESS_WIDE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Makes the truncation count and the cost pool belong to the whole process and not to a thread,
+/// from now on. A server whose parses run on a pool of threads (xberg on tokio moves a parse to
+/// another thread, so the thread that checks the count is not the one that raised it) calls it
+/// once at start, in a process that handles one job. The default stays per thread, which is
+/// right on a single-threaded Worker and on a test harness that runs tests on threads of its own.
+pub fn use_process_wide_attribute_counters() {
+    PROCESS_WIDE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// How many times an attribute iterator stopped early because of a cap while the start tag held
+/// more: on this thread, or in this process after [`use_process_wide_attribute_counters`]. It
+/// only goes up: a caller reads it before and after the code that reads tags, and a difference
+/// means a tag was cut short, so the document must be refused and not used. Interleaved callers
+/// cannot hide each other's truncations.
 pub fn attribute_truncations() -> u64 {
+    if process_wide() {
+        return PROCESS_TRUNCATIONS.load(std::sync::atomic::Ordering::Relaxed);
+    }
+
     ATTRIBUTE_TRUNCATIONS.with(Cell::get)
 }
 
 /// Refills the pool of [`ATTRIBUTE_COST_POOL`] for this thread, once per request. (A request
 /// that starts while another is parked refills it for both: they may spend a little more.)
 pub fn reset_attribute_budget() {
+    PROCESS_COST_LEFT.store(ATTRIBUTE_COST_POOL, std::sync::atomic::Ordering::Relaxed);
     ATTRIBUTE_COST_LEFT.with(|left| left.set(ATTRIBUTE_COST_POOL));
     LAST_CHARGED_TAG.with(|last| last.set(((0, 0), 0)));
 }
@@ -1178,6 +1205,7 @@ impl IterState {
             // Fuse: `None`, not a repeated `Err`, because callers read with `.flatten()`.
             self.state = State::Done;
             ATTRIBUTE_TRUNCATIONS.with(|count| count.set(count.get() + 1));
+            PROCESS_TRUNCATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 
             return None;
         }
@@ -1207,14 +1235,40 @@ impl IterState {
                 return true;
             }
 
-            ATTRIBUTE_COST_LEFT.with(|left| match left.get().checked_sub(index as u64 + 1) {
-                Some(rest) => {
-                    left.set(rest);
-                    last.set((tag, index + 1));
-                    true
+            let cost = index as u64 + 1;
+            let paid = if process_wide() {
+                let mut left = PROCESS_COST_LEFT.load(std::sync::atomic::Ordering::Relaxed);
+
+                loop {
+                    let Some(rest) = left.checked_sub(cost) else {
+                        break false;
+                    };
+
+                    match PROCESS_COST_LEFT.compare_exchange_weak(
+                        left,
+                        rest,
+                        std::sync::atomic::Ordering::Relaxed,
+                        std::sync::atomic::Ordering::Relaxed,
+                    ) {
+                        Ok(_) => break true,
+                        Err(now) => left = now,
+                    }
                 }
-                None => false,
-            })
+            } else {
+                ATTRIBUTE_COST_LEFT.with(|left| match left.get().checked_sub(cost) {
+                    Some(rest) => {
+                        left.set(rest);
+                        true
+                    }
+                    None => false,
+                })
+            };
+
+            if paid {
+                last.set((tag, index + 1));
+            }
+
+            paid
         })
     }
 

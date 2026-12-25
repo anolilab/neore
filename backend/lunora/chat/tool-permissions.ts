@@ -47,7 +47,7 @@ import { clampThreadMode, maxThreadModeOf } from "../auth/lib/thread-mode-ceilin
 import { patchThread } from "../agent/table-writes";
 import { isDeviceEligibleThread } from "../devices/internal";
 import { getConnectorMcpServers, withMcpServerGrants } from "../connectors/lib/grant-runtime";
-import { isConnectorSignedIn } from "../connectors/signed-out";
+import { isConnectorSignedIn, isOwnServerSignedIn } from "../connectors/signed-out";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { notifyQuietly } from "../notifications/notify";
@@ -838,6 +838,8 @@ export const recordPendingToolApprovals = internalMutation
         run: v.optional(vRunHold),
         // The subset that are `requestSecret` cards: answered with a value, not approved, so they notify as their own thing.
         secretApprovalIds: v.optional(v.array(v.string().max(MAX_LENGTH.id))),
+        // The same for the person's own MCP servers: the name each is saved under.
+        serverSignIns: v.optional(v.sensitive(v.array(v.object({ approvalId: v.string().max(MAX_LENGTH.id), name: v.string().max(MAX_LENGTH.short) })))),
         // The paused run's stream: read for its latch in this transaction, whatever the run knows of a take it lost the answer to.
         streamId: v.optional(v.id("persistentStreams")),
         // A sub-agent's pause: the resume it runs under (`continuingRun`), 0 for the run's first pause. Its wait is bound to it.
@@ -857,6 +859,7 @@ export const recordPendingToolApprovals = internalMutation
                 questionPreviews,
                 run,
                 secretApprovalIds,
+                serverSignIns,
                 streamId,
                 subAgentResumedWith,
                 threadId,
@@ -885,14 +888,19 @@ export const recordPendingToolApprovals = internalMutation
             const signInSlugs = new Map((connectorSignIns ?? []).map((entry) => [entry.approvalId, entry.slug]));
             const questionIds = new Set(askUserApprovalIds);
             const previews = new Map((questionPreviews ?? []).map((entry) => [entry.approvalId, entry.preview]));
+            const signInServers = new Map((serverSignIns ?? []).map((entry) => [entry.approvalId, entry.name]));
             // Every row of this pause carries the same id, so the reminder can tell this pause from another in the same millisecond.
             const [pauseId] = uniqueIds;
             const recordedIds: Id<"toolApprovalRuns">[] = [];
 
             for (const approvalId of uniqueIds) {
                 const signInSlug = signInSlugs.get(approvalId);
+                const signInServer = signInServers.get(approvalId);
                 // Only a plain question carries one: never an approval, a secret card or a sign-in, whatever the caller names.
-                const preview = signInSlug === undefined && questionIds.has(approvalId) && !secretIds.has(approvalId) ? previews.get(approvalId) : undefined;
+                const preview =
+                    signInSlug === undefined && signInServer === undefined && questionIds.has(approvalId) && !secretIds.has(approvalId)
+                        ? previews.get(approvalId)
+                        : undefined;
                 const recordedId = await ctx.db.insert("toolApprovalRuns", {
                     approvalId,
                     config: snapshot,
@@ -903,6 +911,7 @@ export const recordPendingToolApprovals = internalMutation
                     // The same key `replyKeyOfStream` resolves: a first run's snapshot is stamped with it.
                     ...(config.replyKey !== undefined && { replyKey: config.replyKey }),
                     secretRequest: secretIds.has(approvalId),
+                    ...(signInServer !== undefined && { serverSignIn: { name: signInServer } }),
                     status: "pending",
                     threadId,
                     userId: ownerId,
@@ -1108,18 +1117,21 @@ export const respondToToolApproval = authMutation
             return { alreadyResolved: true, streamId: claim.streamId };
         }
 
-        const { config, connectorSignIn, ownerId, runId, toolName } = claim;
+        const { config, ownerId, runId, signIn, toolName } = claim;
 
-        // A request that waits for a connector's sign-in is answered with the sign-in, never as a standing allow, and an approval is
-        // taken only once the connector is signed in: the call it resumes would otherwise fail on the same refusal. The throws roll
+        // A request that waits for a sign-in is answered with the sign-in, never as a standing allow, and an approval is
+        // taken only once the connector or server is signed in: the call it resumes would otherwise fail on the same refusal. The throws roll
         // the claim back, so the request stays open. Denying is always accepted.
-        if (connectorSignIn !== undefined && decision !== "deny") {
+        if (signIn !== undefined && decision !== "deny") {
             if (decision !== "approve") {
                 throw new LunoraError("BAD_REQUEST", "This request is answered once: sign in, then continue, or continue without it");
             }
 
-            if (!(await isConnectorSignedIn(ctx, ownerId, connectorSignIn.slug))) {
-                throw new LunoraError("CONFLICT", "Sign in to this connector first, then continue", { data: { code: CONNECTOR_STILL_SIGNED_OUT } });
+            const isSignedIn =
+                signIn.source === "connector" ? await isConnectorSignedIn(ctx, ownerId, signIn.slug) : await isOwnServerSignedIn(ctx, ownerId, signIn.name);
+
+            if (!isSignedIn) {
+                throw new LunoraError("CONFLICT", "Sign in first, then continue", { data: { code: CONNECTOR_STILL_SIGNED_OUT } });
             }
         }
 
@@ -1153,7 +1165,7 @@ export const respondToToolApproval = authMutation
             approvalId,
             approved: decision !== "deny",
             config,
-            ...(connectorSignIn !== undefined && decision === "deny" && { denyReason: CONNECTOR_SIGN_IN_DECLINED }),
+            ...(signIn !== undefined && decision === "deny" && { denyReason: CONNECTOR_SIGN_IN_DECLINED }),
             ownerId,
             runId,
             threadId,

@@ -275,6 +275,31 @@ const SEARCH_MODE_TOOLS: Record<SearchMode, ToolName[]> = {
 };
 
 /**
+ * What a lean run is offered up front (`tool-discovery.ts#deferToCore`): what each search mode is for, reading a page, the
+ * person's own files, one way to compute and one to write, and asking. The rest is found with `findTools`.
+ */
+export const LEAN_CORE_TOOLS: ReadonlySet<string> = new Set([
+    ToolName.AcademicSearch,
+    ToolName.AskUser,
+    ToolName.CodeExecution,
+    ToolName.CodeSearch,
+    ToolName.CoinData,
+    ToolName.CreateDocument,
+    ToolName.DateTime,
+    ToolName.GithubSearch,
+    ToolName.KnowledgeSearch,
+    ToolName.RedditSearch,
+    ToolName.Retrieve,
+    ToolName.SpotifySearch,
+    ToolName.StockChart,
+    ToolName.TextTranslate,
+    ToolName.WebSearch,
+    ToolName.WolframAlpha,
+    ToolName.XSearch,
+    ToolName.YoutubeSearch,
+]);
+
+/**
  * Tool configuration options
  */
 export interface ToolBuilderOptions {

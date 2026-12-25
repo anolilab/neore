@@ -3,6 +3,8 @@
  * Neore's chats. Built once by the device module; nothing runs, listens or asks while the person has the feature off.
  */
 import { Door, pageTargetOf } from "./door";
+import type { AgentLinksOptions, AgentLinksView } from "./links";
+import { AgentLinks } from "./links";
 import type { RequestLog, ServerStats } from "./log";
 import type { InferenceServers, InferenceView, ServerView } from "./registry";
 import { Router } from "./router";
@@ -21,10 +23,13 @@ export interface ServerUse extends ServerView {
 }
 
 export interface InferenceUseView extends InferenceView {
+    /** The coding agents of this computer and the servers they are linked to. */
+    agentLinks: AgentLinksView;
     servers: ServerUse[];
 }
 
 export interface InferenceHostOptions {
+    links: Pick<AgentLinksOptions, "agents" | "file" | "piFolder">;
     log: RequestLog;
     servers: InferenceServers;
     /** The site's origin: the only pages the chat door lets in. */
@@ -39,11 +44,14 @@ export class InferenceHost {
 
     readonly #options: InferenceHostOptions;
 
+    public readonly links: AgentLinks;
+
     public readonly router: Router;
 
     public constructor(options: InferenceHostOptions) {
         this.#options = options;
         this.router = new Router({ servers: options.servers });
+        this.links = new AgentLinks({ ...options.links, log: options.log, router: this.router, servers: options.servers });
     }
 
     public view(): InferenceUseView {
@@ -52,6 +60,7 @@ export class InferenceHost {
 
         return {
             ...view,
+            agentLinks: this.links.view(),
             servers: view.servers.map((server) => {
                 return { ...server, line: this.router.lineOf(server.id), stats: log.statsOf(server.id) };
             }),
@@ -68,7 +77,7 @@ export class InferenceHost {
         if (this.#options.servers.areChatsOffered) {
             await this.#openDoor();
         } else {
-            this.close();
+            this.#closeDoor();
         }
     }
 
@@ -92,8 +101,14 @@ export class InferenceHost {
         return { origin: `http://127.0.0.1:${String(port)}`, servers: listed };
     }
 
-    /** Ends every chat request under way. The app is quitting, or the person took the servers back. */
+    /** The app is quitting. */
     public close(): void {
+        this.#closeDoor();
+        this.links.close();
+    }
+
+    /** Ends every chat request under way. */
+    #closeDoor(): void {
         this.#door?.close();
         this.#door = undefined;
         this.#opening = undefined;
@@ -128,7 +143,7 @@ export class InferenceHost {
 
                 // The next caller tries again. Another door may be here already, opened after this one was closed.
                 if (this.#door === door) {
-                    this.close();
+                    this.#closeDoor();
                 }
 
                 throw error;

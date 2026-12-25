@@ -9,8 +9,11 @@ vi.mock("../../_generated/internal", async (importOriginal) => mappedReferences(
 vi.mock("./tool-builder", () => {
     return {
         getToolsForModelAndMode: () => {
-            return { dateTime: { description: "d", execute: async () => "d", inputSchema: {} } as unknown as ToolSet[string] };
+            const tool = { description: "d", execute: async () => "d", inputSchema: {} } as unknown as ToolSet[string];
+
+            return { createImage: tool, createVideo: tool, dateTime: tool, flashcards: tool };
         },
+        LEAN_CORE_TOOLS: new Set(["dateTime"]),
         listBuiltInTools: () => [],
         PULL_REQUEST_TOOLS: [],
     };
@@ -107,6 +110,13 @@ describe("readDocument in buildAgentTools", () => {
 
         probe = "fail";
         expect(await offeredBy({ threadId: "thread-1" })).toBe(false);
+    });
+
+    it("stays in sight in a run with few tools: a cut document names it", async () => {
+        const { deferred, tools } = await buildAgentTools(ctx(), { ...base, lean: true, threadId: "thread-1" });
+
+        expect(Object.hasOwn(tools, "readDocument")).toBe(true);
+        expect(deferred?.map(({ name }) => name)).toStrictEqual(["createImage", "createVideo", "flashcards"]);
     });
 
     it("is removed by a skill that disables it", async () => {
