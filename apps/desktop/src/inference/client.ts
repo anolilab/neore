@@ -57,7 +57,9 @@ export const lanRequest = async (
 
         // Node looks up names only. A literal was checked when it was typed, but the file it is kept in can be edited.
         if (isLiteralOutsideLan(target.hostname)) {
-            reject(new UnreachableError(Object.assign(new Error(NOT_LAN_MESSAGE), { code: NOT_LAN })));
+            const refusal = Object.assign(new Error(NOT_LAN_MESSAGE), { code: NOT_LAN });
+
+            reject(new UnreachableError(refusal));
 
             return;
         }

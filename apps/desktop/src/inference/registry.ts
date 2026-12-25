@@ -324,7 +324,7 @@ export class InferenceServers {
         const { baseUrl: oldUrl, key: keptKey, name } = this.#require(id);
         const hasMoved = baseUrl !== undefined && baseUrl !== oldUrl;
 
-        if (hasMoved && change.key === undefined && keptKey !== undefined) {
+        if (hasMoved && keptKey !== undefined && change.key === undefined) {
             const hasAgreed = await this.#options.confirm({
                 accept: "Use this address",
                 detail: `The key kept for ${name} will be sent to ${baseUrl} from now on.`,
@@ -538,7 +538,7 @@ export class InferenceServers {
             throw new Error("that server is already in the list");
         }
 
-        if (typeof fallbackId === "string" && !others.some((other) => other.id === fallbackId)) {
+        if (typeof fallbackId === "string" && others.every((other) => other.id !== fallbackId)) {
             throw new Error("the fallback must be another server in the list");
         }
     }
