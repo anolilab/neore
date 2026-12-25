@@ -49,10 +49,15 @@ ingestion.
   document that is corrupt or refused, `422` with `reason: "no_text"` when the
   document reads but holds no text (a PDF with pages adds `scanned: true`), and
   `500` only for what was not expected. xberg's `processing_warnings` come back
-  as `warnings: [{ source, message }]`, absent when empty.
-- A `text/*` body is decoded before xberg sees it: by byte-order mark (UTF-8,
-  UTF-16LE, UTF-16BE), else as UTF-8 when valid, else as Windows-1252
-  (`shape::decode_text`).
+  as `warnings: [{ source, message }]`, absent when empty. `message` is fixed wording
+  per source, never xberg's text (that goes to the log).
+- Plain text is decoded before xberg sees it (`shape::decode_text`), for `text/plain`
+  and for a `text/*` type xberg has no reader for (read as plain text): by
+  byte-order mark (UTF-8, UTF-16LE, UTF-16BE), else Windows-1252 when the bytes are
+  mostly not UTF-8 (invalid bytes over 2 %, or no valid multi-byte sequence). A
+  mostly-UTF-8 body with a stray byte is left to xberg's lossy decode, which keeps
+  the text and adds a warning. HTML, XML and CSV keep their bytes: xberg reads their
+  own charset (`<meta charset>`, `encoding=`, Shift_JIS/GB18030/Big5 probes).
 - The 25 MB cap is one number in three places: `MAX_DOCUMENT_BYTES` in
   `src/shape.rs`, and `backend/lunora/lib/document-limits.ts` (also used by the
   composer through `@neore/backend/document-limits`).

@@ -37,7 +37,7 @@ export type ExtractResponse = {
         [key: string]: unknown;
     };
     /**
-     * Stages that degraded without failing the extraction, from the extractor's processing warnings. Absent when there are none.
+     * Stages that degraded without failing the extraction. Absent when there are none. `source` is the stage; `message` is fixed wording per source, never the parser's own text.
      */
     warnings?: Array<{
         /**

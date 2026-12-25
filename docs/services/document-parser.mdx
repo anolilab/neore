@@ -101,7 +101,7 @@ A paged document in Markdown adds `pages` and empties `content`:
 
 A response carries `warnings: [{ "source": string, "message": string }]` when extraction
 degraded without failing (for example a structured file read as plain text). It is absent
-when there are none.
+when there are none. `message` is fixed wording per `source`, not the parser's own text.
 
 **Error responses** carry `{ "error": string, "details"?: string, "reason"?: string, "scanned"?: boolean }`:
 

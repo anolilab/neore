@@ -298,6 +298,15 @@ describe("document-parser Worker", () => {
         expect(body.content.trim()).toBe("Grüße aus Köln");
     });
 
+    it("leaves a Shift_JIS CSV to the parser's own charset detection", async () => {
+        const csv = new Uint8Array([0x96, 0xbc, 0x91, 0x4f, 0x2c, 0x94, 0x4e, 0x97, 0xee, 0x0a, 0x8e, 0x52, 0x93, 0x63, 0x2c, 0x34, 0x32, 0x0a]);
+        const response = await extract(csv, "text/csv");
+        const body = (await response.json()) as ExtractBody;
+
+        expect(response.status).toBe(200);
+        expect(body.content).toContain("名前");
+    });
+
     it("returns xberg's warnings, and none when there are none", async () => {
         const warnedResponse = await extract('{"a": ', "application/json");
         const cleanResponse = await extract(fixture("sample.pdf"), "application/pdf");
@@ -305,6 +314,8 @@ describe("document-parser Worker", () => {
         const clean = (await cleanResponse.json()) as ExtractBody;
 
         expect(warned.warnings?.[0]?.source).toBe("parse-fallback");
+        // A fixed message, not the parser's own wording.
+        expect(warned.warnings?.[0]?.message).not.toContain("EOF");
         expect(clean).not.toHaveProperty("warnings");
     });
 

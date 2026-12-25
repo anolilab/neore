@@ -17,7 +17,7 @@ mod test_fixtures;
 
 use futures_util::{Stream, StreamExt};
 use serde::Serialize;
-use worker::{Context, Env, Method, Request, Response, Result, console_error, event};
+use worker::{Context, Env, Method, Request, Response, Result, console_error, console_log, event};
 
 use xberg::{
     ExtractInput, ExtractionConfig, ExtractionErrorItem, OutputFormat, PageConfig, SecurityLimits,
@@ -28,7 +28,7 @@ use crate::shape::{
     MAX_DOCUMENT_BYTES, append_diagram_text, body_capacity, declared_length,
     declared_length_exceeds, decode_text, is_docx, is_paged, is_slides, may_be_slides,
     normalize_mime, parse_format, prune_nulls, retry_as_plain_text, strip_heading_attributes,
-    too_large,
+    too_large, warning_message,
 };
 
 /// Linear memory size in bytes. Wasm memory only grows, so this is the isolate's
@@ -138,6 +138,8 @@ impl ExtractFailure {
                 .map_or(FailureKind::Unexpected, |item| readable(&item.error_type)),
             Self::Xberg(error) => match error {
                 xberg::XbergError::UnsupportedFormat(_) => FailureKind::Unsupported,
+                // `Validation` is also xberg's error for a bad config; this assumes ours is
+                // valid, so here it means the document broke a rule it checks.
                 xberg::XbergError::Parsing { .. }
                 | xberg::XbergError::Validation { .. }
                 | xberg::XbergError::Security { .. } => FailureKind::Unreadable,
@@ -204,6 +206,15 @@ async fn run_xberg(
 ) -> xberg::Result<xberg::ExtractionResult> {
     let config = config(format, &mime_type);
 
+    if mime_type == "text/plain" {
+        // xberg reads text as UTF-8; hand it that (`decode_text`).
+        return xberg::extract(
+            ExtractInput::from_bytes(decode_text(body), mime_type, None),
+            &config,
+        )
+        .await;
+    }
+
     if !retry_as_plain_text(&mime_type) {
         return xberg::extract(ExtractInput::from_bytes(body, mime_type, None), &config).await;
     }
@@ -216,7 +227,13 @@ async fn run_xberg(
     .await
     {
         Err(xberg::XbergError::UnsupportedFormat(_)) => {
-            xberg::extract(ExtractInput::from_bytes(body, "text/plain", None), &config).await
+            // A type xberg has no reader for: decoded only now, so the types it does read
+            // (HTML, XML, CSV) keep their bytes and detect their own charset.
+            xberg::extract(
+                ExtractInput::from_bytes(decode_text(body), "text/plain", None),
+                &config,
+            )
+            .await
         }
         other => other,
     }
@@ -228,13 +245,6 @@ pub async fn extract_document(
     mime_type: String,
     format: ContentFormat,
 ) -> core::result::Result<ExtractResponse, ExtractFailure> {
-    // xberg reads a text body as UTF-8; hand it one.
-    let body = if mime_type.starts_with("text/") {
-        decode_text(body)
-    } else {
-        body
-    };
-
     // Read before xberg takes the body, so a 25 MB document is never copied.
     let diagrams = if is_docx(&mime_type) {
         diagrams::docx_diagram_text(&body, security_limits().max_files_in_archive)
@@ -320,8 +330,9 @@ pub async fn extract_document(
             .processing_warnings
             .into_iter()
             .map(|warning| ExtractWarning {
+                message: warning_message(&warning.source).to_owned(),
                 source: warning.source.into_owned(),
-                message: warning.message.into_owned(),
+                detail: warning.message.into_owned(),
             })
             .collect(),
     })
@@ -394,7 +405,18 @@ async fn handle_extract(mut req: Request) -> Result<Response> {
     }
 
     match extract_document(body, mime_type, format).await {
-        Ok(response) => json(200, &response),
+        Ok(response) => {
+            // xberg's wording stays in the log: it can quote the document.
+            for warning in &response.warnings {
+                console_log!(
+                    "extraction warning [{}]: {}",
+                    warning.source,
+                    warning.detail
+                );
+            }
+
+            json(200, &response)
+        }
         Err(failure) => {
             if let Some(details) = failure.details() {
                 console_error!("extraction failed: {details}");
@@ -848,6 +870,87 @@ mod tests {
         let response = extract_bytes(bytes.into_owned(), "text/x-python", ContentFormat::Plain);
 
         assert_eq!(response.content.trim(), "Grüße aus Köln");
+    }
+
+    fn encode(label: &str, text: &str) -> Vec<u8> {
+        let encoding = encoding_rs::Encoding::for_label(label.as_bytes()).unwrap();
+
+        encoding.encode(text).0.into_owned()
+    }
+
+    #[test]
+    fn leaves_a_csv_to_xbergs_own_charset_detection() {
+        let response = extract_bytes(
+            encode("shift_jis", "名前,年齢\n山田,42\n"),
+            "text/csv",
+            ContentFormat::Plain,
+        );
+
+        assert!(response.content.contains("名前"), "{}", response.content);
+        assert!(response.content.contains("山田"), "{}", response.content);
+    }
+
+    #[test]
+    fn leaves_xml_to_its_declared_encoding() {
+        let mut xml = b"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a>".to_vec();
+
+        xml.extend(encode("iso-8859-1", "Grüße"));
+        xml.extend(b"</a>");
+
+        let response = extract_bytes(xml, "text/xml", ContentFormat::Plain);
+
+        assert!(response.content.contains("Grüße"), "{}", response.content);
+    }
+
+    #[test]
+    fn leaves_html_to_its_meta_charset() {
+        let mut html = b"<html><head><meta charset=\"windows-1251\"></head><body>".to_vec();
+
+        html.extend(encode("windows-1251", "Привет мир"));
+        html.extend(b"</body></html>");
+
+        let response = extract_bytes(html, "text/html", ContentFormat::Plain);
+
+        assert!(
+            response.content.contains("Привет мир"),
+            "{}",
+            response.content
+        );
+    }
+
+    #[test]
+    fn keeps_the_good_text_of_utf_8_with_one_stray_byte_and_says_so() {
+        let mut bytes = "Grüße aus Köln, ".repeat(20).into_bytes();
+
+        bytes.push(0xFF);
+
+        let response = extract_bytes(bytes, "text/plain", ContentFormat::Plain);
+
+        assert!(
+            response.content.contains("Grüße aus Köln"),
+            "{}",
+            response.content
+        );
+        assert!(!response.content.contains("Ã"), "{}", response.content);
+        assert!(
+            response
+                .warnings
+                .iter()
+                .any(|warning| warning.source == "text"),
+            "{:?}",
+            response.warnings
+        );
+    }
+
+    #[test]
+    fn reads_an_unsupported_text_type_in_latin_1() {
+        let response = extract_bytes(
+            encode("windows-1252", "# Grüße"),
+            "text/x-python",
+            ContentFormat::Plain,
+        );
+
+        assert_eq!(response.content.trim(), "# Grüße");
     }
 
     #[test]
