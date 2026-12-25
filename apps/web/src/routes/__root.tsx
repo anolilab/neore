@@ -37,6 +37,7 @@ import { clearPromptQueues, clearTabQueues } from "@/features/chat/core/stores/p
 import { clearClones } from "@/features/chat/host/host-clone-memory";
 import { clearComposerDrafts, clearDraftsForSessionSwitch } from "@/features/chat/split/composer-drafts";
 import { useDraftTaskStore } from "@/features/chat/thread/draft-task-store";
+import PendingAnswerSenderHost from "@/features/chat/thread-list/components/pending-answer-sender-host";
 import ConnectionProvider from "@/features/connection/components/connection-provider";
 import OfflineBanner from "@/features/connection/components/offline-banner";
 import RequestNounSync from "@/features/develop/components/request-noun-sync";
@@ -528,6 +529,10 @@ const RootComponent = () => {
                                                     <PostHogBearerPageGuard />
                                                     <Suspense fallback={null}>
                                                         <ImpersonationBannerGate />
+                                                    </Suspense>
+                                                    {/* Sends the answers given from the chat sidebar once their few seconds are over, on any page. */}
+                                                    <Suspense fallback={null}>
+                                                        <PendingAnswerSenderHost />
                                                     </Suspense>
                                                     <ConnectionProvider>
                                                         {isNative && (

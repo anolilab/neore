@@ -2,8 +2,9 @@ import type { ReturnOf } from "@lunora/react";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
+import { clearAnswers } from "@/features/chat/thread-list/lib/pending-answers";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { Route as ThreadRoute } from "@/routes/(chat)/chat/$threadId";
@@ -84,6 +85,9 @@ const meta = {
     // The section choice is saved in this browser; every story starts from the full list.
     beforeEach: () => {
         useThreadListUIStore.setState({ isSelectionMode: false, searchQuery: "", sectionFilter: ["active"] });
+
+        // An answer given in a story waits in the tab's memory: it ends with the story, so no later one shows it or its error.
+        return clearAnswers;
     },
     component: StoryPage,
     parameters: {
@@ -483,6 +487,98 @@ export const WaitingChats: Story = {
         await expect(root.getAllByText("Waiting for your approval")).toHaveLength(2);
         await expect(root.getAllByText(LONG_QUESTION).length).toBeGreaterThan(0);
         await expect(root.getAllByText("Waiting for your answer").length).toBeGreaterThanOrEqual(3);
+    },
+};
+
+/** What the Review popover reads for the approval chat: two tool calls of one turn, the first with arguments long enough to scroll. */
+const REVIEW_REQUESTS = {
+    complete: true,
+    requests: [
+        {
+            answerable: true,
+            approvalId: "approval-notion",
+            input: JSON.stringify(
+                {
+                    content: Array.from({ length: 14 }, (_, index) => `Migration step ${String(index + 1)}: copy the invoices table and check its row counts`),
+                    database: "Billing",
+                    title: "Billing migration runbook",
+                },
+                null,
+                2,
+            ),
+            server: "Notion",
+            tool: "create_page",
+        },
+        { answerable: true, approvalId: "approval-files", input: JSON.stringify({ path: "notes/migration.md" }, null, 2), server: null, tool: "write_file" },
+    ],
+    status: "ok",
+} as ReturnOf<typeof api.chat.open_approvals.getOpenApprovals>;
+
+// A name that ends in a visually hidden part is read with a space before it in the browser.
+const REVIEW_DEPLOY = /^Review\s*,\s*Deploy the billing migration$/;
+const UNDO_DEPLOY = /^Undo\s*,\s*Deploy the billing migration$/;
+
+const reviewParameters = {
+    msw: {
+        handlers: {
+            lunora: lunoraHandlers(
+                ...userFixtures(),
+                ...shellFixtures(),
+                ...chatFixtures({ threads: WAITING_THREADS, waiting: WAITING_DETAILS }),
+                lunora(api.chat.open_approvals.getOpenApprovals, REVIEW_REQUESTS),
+            ),
+        },
+    },
+};
+
+/** The one row that waits for an approval offers Review; a row that waits for an answer to a question offers nothing of the kind. */
+export const ReviewApprovalRow: Story = {
+    parameters: reviewParameters,
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        await expect(await root.findByRole("button", { name: REVIEW_DEPLOY }, PAGE_WAIT)).toBeEnabled();
+        await expect(root.getAllByRole("button", { name: /^Review/ })).toHaveLength(1);
+    },
+};
+
+/** Review opens the chat's open requests: each shows its tool, where it comes from and its arguments, with Approve and Deny for that one call. */
+export const ReviewApprovalOpen: Story = {
+    parameters: reviewParameters,
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        await userEvent.click(await root.findByRole("button", { name: REVIEW_DEPLOY }, PAGE_WAIT));
+
+        const dialog = within(await screen.findByRole("dialog", { name: "Review the open requests of this chat" }, PAGE_WAIT));
+
+        await expect(await dialog.findByText('Allow "create_page" from Notion?', undefined, PAGE_WAIT)).toBeVisible();
+        await expect(dialog.getByText('Allow "write_file"?')).toBeVisible();
+        await expect(dialog.getByText("Your first answer continues the chat. After that, you may not be able to answer the other requests.")).toBeVisible();
+        await expect(await dialog.findByRole("button", { name: "Approve create_page once" })).toBeEnabled();
+        await expect(dialog.getByRole("button", { name: "Deny write_file" })).toBeEnabled();
+        await expect(dialog.queryByRole("button", { name: /Always allow|Allow for/ })).toBeNull();
+        await expect(dialog.getByRole("link", { name: "Open chat" })).toBeVisible();
+    },
+};
+
+/** After Approve the answer waits: the row says so with an Undo, and nothing has been sent. */
+export const ReviewApprovalWaiting: Story = {
+    parameters: reviewParameters,
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        await userEvent.click(await root.findByRole("button", { name: REVIEW_DEPLOY }, PAGE_WAIT));
+
+        const dialog = within(await screen.findByRole("dialog", { name: "Review the open requests of this chat" }, PAGE_WAIT));
+
+        await userEvent.click(await dialog.findByRole("button", { name: "Approve write_file once" }, PAGE_WAIT));
+
+        // The row says it twice: a status for a screen reader and the text beside Undo.
+        const saying = await root.findAllByText("Approving…");
+
+        await expect(saying.length).toBeGreaterThan(0);
+        await expect(await root.findByRole("button", { name: UNDO_DEPLOY })).toBeEnabled();
     },
 };
 
