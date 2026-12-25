@@ -112,6 +112,7 @@ export const runAgentStep = async (ctx: ActionCtx, node: WorkflowNode, context: 
     const model = data.model ?? DEFAULT_CHAT_MODEL;
     const tools = toolsOfStep(data.tools);
     const shared = {
+        feature: "workflow",
         learn: false,
         memory: false,
         model,
