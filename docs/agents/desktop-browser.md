@@ -75,6 +75,23 @@ Code: `apps/desktop/src/browser/`. The rules are in its `AGENTS.md`; this is the
 - **Local addresses.** An agent may open one itself (the person sees that it is local), but never a debugger's, a database's or another
   service's port, and a page from the internet cannot send it there.
 
+## Recordings
+
+- **Pictures after each step, not a film of the page.** A film would hold every moment between two looks at where the secret fields are. One picture can be
+  checked: the fields are looked up, the picture is made, they are looked up again, and it counts only if both agree. The player moves the pointer
+  between clicks and shows each step in words, so it still reads as one.
+- **What is covered.** Password, one-time-code and card fields as the site marks them, also after "show password" turned one into a text field; every field and
+  editable part once the person worked in the page; frames of other sites too. **What cannot be:** a field the site does not mark, a secret that the page itself
+  writes as text, and what the person typed when a later page shows it again. The device window says so.
+- **What a review got past the first version**, each a case in `e2e/agent-recording.spec.ts`: fields kept out of the accessibility tree (`aria-hidden`, another
+  role), the 31st frame, a page at 150 %, a scaled frame, text put in without a key, and text running out of its editor. Places come from an observer, as for
+  clicks: a page that shows a field elsewhere only while it is drawn is seen where it was drawn.
+- **Two seconds** for a picture, and none more in a call after one that failed: the agent's time is not the page's to use up.
+- **The uncovered picture** is only in memory, between the protocol's answer and `develop`.
+- **Kept**: 50 recordings, 30 days, 120 pictures or 40 MB each. A recording ends after two minutes of nothing, or with its tab.
+- **The video** is made in the player's window by Chromium's encoder (VP8) and put in a WebM file of our own making (`webm.ts`): a media recorder would take as
+  long as the video lasts and leave out its length, and the player could not jump in it. It leaves the app only where the person saves it.
+
 ## Checked in a real Electron
 
 `pnpm --filter @neore/desktop exec playwright test e2e/browser.spec.ts` (not part of CI, like the other desktop e2e tests): the menu
@@ -86,3 +103,6 @@ still work under a page that keeps changing its title.
 `e2e/agent-browser.spec.ts`: an agent reads a page and a frame of another site in it, fills in both, and the person's own field keeps the
 keyboard; it works under the person's tab, its link opens in its own profile, steps after a page change are not done, and it gets nothing
 while the person holds the tab. The core's side of it (signature, prompt, switch) is stood in for there and tested in Rust.
+
+`e2e/agent-recording.spec.ts`: the colours of a recording's pictures where secrets were, in a frame of another site as well; the player; the saved video, read back by
+Chromium with its length and a jump in it.
