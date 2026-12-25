@@ -36,6 +36,7 @@ interface DiffCommentStore {
     focusDue: Record<string, true>;
     focused: (threadId: string) => void;
     remove: (threadId: string, id: string) => void;
+
     /**
      * Opens a sent review message as the draft again, before the comments drafted since and in place of another review opened before.
      * False, and nothing changes, when the draft cannot hold them all.

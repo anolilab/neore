@@ -367,10 +367,39 @@ whose digest is the one the person was shown (`Ctx::approved`).
 
 **All or none** (`fs/batch.rs`). After the checks, files are written in order; when one write fails, the earlier ones are put back
 and a file made by this patch is removed, through the confined walk (a folder swapped for a link in between fails the walk, so a
-name in another folder is never removed). A name taken since the check is not removed. What it does not cover: a process killed
-in the middle leaves the files written so far (no journal); a file is emptied before it is written, so a disk that also fails the
-restore can lose it (the reply then names the files that could not be put back); a file another process changes between the check
-and the write is overwritten; planning a patch (up to 50 files) runs on the thread that serves the protocol, so a cancel waits for it.
+name in another folder is never removed). A name taken since the check is not removed. A file saved by someone
+else since the check fails the batch, and neither the write nor the undo goes over it (the reply names the files that could not be
+put back). What it does not cover: a process killed in the middle leaves the files written so far (no journal), each of them whole;
+planning a patch (up to 50 files) runs on the thread that serves the protocol, so a cancel waits for it.
+
+**Replacing a file** (`fs/replace.rs`, `replace/unix.rs`, `replace/windows.rs`; used by `fs_write`, `write_file`, `edit_file` and
+`apply_patch`). The new text goes to `.neore-write-…` beside the file, private until it has the old file's owner, mode, access list
+and extended attributes, no more and no less (a folder can hand new files an access list that lets others in; on macOS and Windows an account on that list could open the still empty file before it is taken off); then it is flushed
+and the two change names in one step (`RENAME_SWAP` on macOS, `RENAME_EXCHANGE` on Linux, `ReplaceFileW` with a backup name on
+Windows). What came out is looked at only then: a file that is not the one that was judged is someone's save and goes back, as
+often as saves come in (`settle`), and the write is refused (`fs::CHANGED`). One that cannot go back stays beside the file and the
+refusal names it. A Linux file system without the exchange (and ExFAT on macOS) gets a last look and a plain rename, which leaves a
+moment between the two.
+
+Writes through here take turns from the exchange to the last look (a lock in the process, and on Unix `flock` on the folder for
+Neore's own agent and `neore-host`, which are processes of their own): two at once would take each other's text for a save. On
+Windows two processes that write the same file in the same moment are not kept apart.
+
+A process killed in the middle can leave a `.neore-write-…` file, never a cut original, and a macOS folder whose access list
+denies `delete_child` keeps an empty one after every write. Nothing sweeps those: between the exchange
+and the look, that file may be the only copy of what the person just saved.
+
+Written in place instead, over the old text and cut last: a file with another hard link, one that may not be renamed (a closed
+folder, an access list, a file mounted into a container on its own), one whose owner or attributes cannot be carried over, and on
+Windows a cloud placeholder or a file another program holds open. It is judged again first. A write that fails there puts the old
+bytes back; only a crash or a power cut in the middle of it can mix the two texts.
+
+**Held to what was read** (`reads.rs`). A write carries what the file must still be (`Action::Write::expected`): as it was when the
+call was planned. On this computer that is before the person is asked, so a save during the question is kept. A server plans only
+after the answer, so there a save during the question is kept only when the chat had read the file. The engine, and the host for a
+server (`RunParams.chat`), also remember a fingerprint of every file each chat read or wrote (in memory, 4,096 of them; calls that
+ran at once keep all theirs) and refuse an `fs_write` from an older reading. A chat that never read the file may still replace it:
+the person is shown the whole write.
 
 ## The `search` and `find_files` tools
 
@@ -751,6 +780,10 @@ mode (nothing is changed or run there). With the arm off the prompt is byte for 
 checks left an unstated case untested in most of the failing runs, but the cases that decided those runs were recalled wording, which a paragraph
 may not touch. **How the eval judges it.** On success, not on turns: the exercises where agents differ, with repeats and an interval, and whole-set
 success no lower (`arms.ts#ARMS.s7.judgedAs`). Turns and tokens are only reported. It is kept only by the owner's decision.
+
+## The instruction refresh arm
+
+`s10` adds no tool (`NEORE_AGENT_ARMS`; `Config::instruction_stamp`, set in `equip`, off unless named). Without it a session reads the `AGENTS.md`/`CLAUDE.md` chain once, when it opens (`context.rs`), so an instruction file the person or the agent edits later is never seen. With it, the start of each turn (`turn.rs#prompt`, through `acp/refresh.rs#refresh_instructions`) takes a stamp of the chain with `stat` alone (`context.rs#instruction_stamp`: each file's name relative to the approved folder, its size and its time of last change, for `AGENTS.md` and `CLAUDE.md` in every folder from the approved one down to the working folder; nothing is opened or read, so a turn with no change costs a few `stat` calls and sends no byte more). Same stamp as at open: nothing else happens. A different stamp (a file edited, added or removed, including one the reader would not use): the context is made again by the same function as at open, so the 32 KiB and 64 KiB limits, the confinement to the approved folders (a link out is not followed), the refusal of a file that holds or links to secrets and the "too large or unreadable behaves as at open" rule are the open's own. If the rebuilt text differs from the old one, the system prompt gets one line after the context (`Note: the project's instruction files changed since this session opened (AGENTS.md edited, pkg/CLAUDE.md added); the instructions in this prompt are the current ones.`, at most five names, each one line, cut at 80 characters), which stays until the next change so the prompt is stable between turns; if only the stamp changed (a `CLAUDE.md` beside an `AGENTS.md`, a file nothing reads) nothing is said. The stamp is taken before the files are read, so a write in between shows at the next turn. A saved session's load takes its stamp as it opens; the note is not saved (it is derived from the files, like the context). It uses only `std::fs::metadata`, so it is the same on Windows. **Known limit:** an edit that keeps the size and lands inside one timestamp tick of the earlier write is not seen until the next change; the git branch line of the context is still read once, at open. **Why an arm:** it changes what the model is told mid-session, and nothing measures yet whether that helps; judged on success (`arms.ts#ARMS.s10.judgedAs`), kept only by the owner's decision. With it off the prompt is byte for byte what it was (`tests/agent_instructions.rs`).
 
 ## A standalone start of the first-party agent
 

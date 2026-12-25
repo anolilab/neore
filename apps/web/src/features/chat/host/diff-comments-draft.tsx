@@ -41,10 +41,12 @@ const DiffCommentsDraft: FC<{ takesFocus?: boolean; threadId: string }> = ({ tak
 
     // Opened from a message further up: the person is taken to the comments they asked to change, once for each time they ask.
     useEffect(() => {
-        if (isFocusDue) {
-            section.current?.focus();
-            useDiffCommentStore.getState().focused(threadId);
+        if (!isFocusDue) {
+            return;
         }
+
+        section.current?.focus();
+        useDiffCommentStore.getState().focused(threadId);
     }, [isFocusDue, threadId]);
 
     return (
