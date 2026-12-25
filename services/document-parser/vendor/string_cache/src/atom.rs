@@ -7,7 +7,7 @@
 // option. This file may not be copied, modified, or distributed
 // except according to those terms.
 
-use crate::dynamic_set::{self, Entry, dynamic_set};
+use crate::dynamic_set::{Entry, dynamic_set};
 use crate::static_sets::StaticAtomSet;
 use debug_unreachable::debug_unreachable;
 
@@ -104,15 +104,6 @@ const STATIC_SHIFT_BITS: usize = 32;
 pub struct Atom<Static> {
     unsafe_data: NonZeroU64,
     phantom: PhantomData<Static>,
-}
-
-/// Static and inline atoms don’t have any allocated space. Dynamic atoms do but
-/// are accounted for by [`malloc_size_of_dynamic_set`][crate::malloc_size_of_dynamic_set].
-#[cfg(feature = "malloc_size_of")]
-impl<Static: StaticAtomSet> malloc_size_of::MallocSizeOf for Atom<Static> {
-    fn size_of(&self, _ops: &mut malloc_size_of::MallocSizeOfOps) -> usize {
-        0
-    }
 }
 
 // FIXME: bound removed from the struct definition before of this error for pack_static:
@@ -212,24 +203,6 @@ impl<Static: StaticAtomSet> Atom<Static> {
 
     pub fn try_static(string_to_add: &str) -> Option<Self> {
         Self::try_static_internal(string_to_add).ok()
-    }
-
-    /// The hash the dynamic set gets for `string` before the seed (see `set_hash_seed`) is mixed
-    /// in, or `None` for a string that is inline or static. For tests that craft colliding names.
-    pub fn unseeded_hash(string: &str) -> Option<u64> {
-        if string.len() <= MAX_INLINE_LEN {
-            return None;
-        }
-
-        Self::try_static_internal(string)
-            .err()
-            .map(|hash| (hash.g as u64) << 32 | (hash.f1 as u64))
-    }
-
-    /// The bucket the dynamic set puts a name with `hash` (from `unseeded_hash`) in, under the
-    /// seed in force. For tests.
-    pub fn bucket_of(hash: u64) -> usize {
-        dynamic_set::bucket_index(hash)
     }
 
     fn try_static_internal(string_to_add: &str) -> Result<Self, phf_shared::Hashes> {

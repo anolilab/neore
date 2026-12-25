@@ -70,12 +70,13 @@ ingestion.
   custom element (`<foo-x>`) is repaired with html5ever, whose tokenizer scanned all earlier
   attributes for each new one (65,000: 1.1 s, 200,000: 13 s); the vendored html5ever
   (`vendor/html5ever/`) uses a set past 16 attributes and reads the page exactly as before.
-  Names over 7 bytes (attribute or element) are interned in string_cache's global table of 4,096
-  buckets under a public hash, and names crafted into one bucket were quadratic (40,000: 2.2 s;
-  50,000: 3.3 s; a 25 MB page: far past the CPU limit). The vendored string_cache
-  (`vendor/string_cache/`) mixes a per-isolate random seed into the bucket hash
-  (`seed_name_interning`, once, before the first document is parsed), so colliding names cannot be
-  crafted and a request cannot slow the next ones. Nothing is refused or cut.
+  Names over 7 bytes (attribute or element) are interned in string_cache's global table, which was
+  4,096 linked-list buckets under a public hash: N distinct names made chains of N/4096 that each
+  insert walked (800,000 plain elements, a 19 MB page: 47.6 s; 800,000 attributes: 28.9 s), and names
+  crafted into one bucket were worse (50,000: 3.3 s). The vendored string_cache
+  (`vendor/string_cache/`) keeps the table in a growable hash set under a per-isolate seeded hasher
+  (`seed_name_interning`), so the cost is linear in the page whatever the names are, and a request
+  leaves nothing behind for the next. Nothing is refused or cut.
   `test:rust` runs the vendored crates' own tests. An xberg bump must re-apply all three `PATCHES.md`.
   quick-xml 0.41, which only xberg's citation reader (biblib) uses, is not patched: its
   attribute check is already hashed, and an EndNote record of 65,000 attributes reads in 6 ms.

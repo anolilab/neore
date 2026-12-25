@@ -7,53 +7,72 @@
 // option. This file may not be copied, modified, or distributed
 // except according to those terms.
 
-use parking_lot::Mutex;
-use std::borrow::Cow;
-use std::cell::UnsafeCell;
+//! The table of dynamic (long, non-static) atoms.
+//!
+//! Upstream keeps 4,096 linked-list buckets under a public hash: N distinct names make chains of
+//! N/4096 that every insert walks, so it is quadratic in the names, and names crafted into one
+//! bucket make it worse (see `PATCHES.md`). Here the table is a growable hash set keyed by the
+//! string under a hasher seeded per process, so an insert is constant time on average whatever
+//! the names are. The entry's own `hash` (the static set's hash, what `Atom::get_hash` and
+//! `precomputed_hash` expose) is unchanged.
+
+use std::borrow::{Borrow, Cow};
+use std::collections::HashSet;
+use std::hash::{BuildHasher, Hash, Hasher};
 use std::ptr::NonNull;
-use std::sync::OnceLock;
 use std::sync::atomic::AtomicIsize;
 use std::sync::atomic::Ordering::SeqCst;
+use std::sync::{Mutex, OnceLock};
 
-const NB_BUCKETS: usize = 1 << 12; // 4096
-const BUCKET_MASK: u64 = (1 << 12) - 1;
+static HASH_SEED: OnceLock<[u64; 2]> = OnceLock::new();
 
-static HASH_SEED: OnceLock<u64> = OnceLock::new();
-
-/// Mixes a per-process secret into the hash that picks a bucket, so names cannot be crafted to
-/// share one: the unkeyed hash (the key of the static set is public) puts any 4,096th name in the
-/// same bucket, and a chain of 40,000 costs seconds. Returns `false` and changes nothing when the
-/// seed was already fixed, by an earlier call or by the first dynamic atom made: entries made
-/// under another seed would not be found again. `0` (the default) is the unmixed hash.
+/// Sets the per-process secret the table hashes names under. Returns `false` and changes nothing
+/// if a seed is already fixed, by an earlier call or by the first dynamic atom made: the table is
+/// built under one seed for the life of the process.
 pub fn set_hash_seed(seed: u64) -> bool {
-    HASH_SEED.set(seed).is_ok()
+    HASH_SEED.set(expand(seed)).is_ok()
 }
 
-/// `hash` as the dynamic set stores it, under the seed in force (fixed to `0` by the first use).
-fn seeded(hash: u64) -> u64 {
-    mix(hash, *HASH_SEED.get_or_init(|| 0))
+/// splitmix64, twice: one 64-bit seed into the two words the hasher takes.
+fn expand(seed: u64) -> [u64; 2] {
+    let mut x = seed;
+    let mut next = || {
+        x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = x;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    };
+
+    [next(), next()]
 }
 
-fn mix(hash: u64, seed: u64) -> u64 {
-    if seed == 0 {
-        return hash;
+/// The seed used when none was set: std's random state where the platform has one, mixed with
+/// addresses (which differ per process under ASLR). A caller on a platform without a randomness
+/// source (wasm32) should set a seed itself.
+fn fallback_seed() -> [u64; 2] {
+    let local = 0_u8;
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    hasher.write_usize(&local as *const u8 as usize);
+    hasher.write_usize(fallback_seed as fn() -> [u64; 2] as usize);
+
+    expand(hasher.finish())
+}
+
+/// SipHash (std's, unkeyed) over the two seed words and then the string: the output depends on
+/// the seed in a way a caller who does not have it cannot predict.
+#[derive(Clone)]
+struct SeededState([u64; 2]);
+
+impl BuildHasher for SeededState {
+    type Hasher = std::hash::DefaultHasher;
+
+    fn build_hasher(&self) -> Self::Hasher {
+        let mut hasher = std::hash::DefaultHasher::new();
+        hasher.write_u64(self.0[0]);
+        hasher.write_u64(self.0[1]);
+        hasher
     }
-
-    // splitmix64 finaliser over the seeded hash: the bucket bits depend on every input bit and on
-    // the seed non-linearly.
-    let mut x = hash ^ seed;
-    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    x ^ (x >> 31)
-}
-
-/// The bucket a name with this unseeded hash lands in.
-pub(crate) fn bucket_index(hash: u64) -> usize {
-    (mix(hash, HASH_SEED.get().copied().unwrap_or(0)) & BUCKET_MASK) as usize
-}
-
-pub(crate) struct Set {
-    buckets: Box<[Mutex<Option<NonNull<Entry>>>]>,
 }
 
 pub(crate) struct Entry {
@@ -61,172 +80,165 @@ pub(crate) struct Entry {
     pub(crate) string: Box<str>,
     pub(crate) hash: u64,
     pub(crate) ref_count: AtomicIsize,
-    // This field is protected by a `Mutex` in `Set`
-    next_in_bucket: UnsafeCell<Option<NonNull<Entry>>>,
 }
 
-// SAFETY: Access to the global linked list is strictly guarded by a Mutex,
-// and the reference counts are atomic. Even though `NonNull` is strictly
-// `!Send` and `!Sync`, the surrounding architecture makes it safe to share.
+/// An `Entry` in the set, looked up by its string.
+struct Key(NonNull<Entry>);
+
+impl Key {
+    fn string(&self) -> &str {
+        // SAFETY: an entry stays allocated while it is in the set (`remove` takes it out first).
+        unsafe { &self.0.as_ref().string }
+    }
+}
+
+impl Borrow<str> for Key {
+    fn borrow(&self) -> &str {
+        self.string()
+    }
+}
+
+impl Hash for Key {
+    // Must hash like `str`, for `Borrow<str>` lookups.
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.string().hash(state);
+    }
+}
+
+impl PartialEq for Key {
+    fn eq(&self, other: &Self) -> bool {
+        self.string() == other.string()
+    }
+}
+
+impl Eq for Key {}
+
+// SAFETY: access to the set is strictly guarded by a Mutex, and the reference counts are atomic.
+// Even though `NonNull` is strictly `!Send` and `!Sync`, the surrounding architecture makes it
+// safe to share.
 unsafe impl Send for Entry {}
 unsafe impl Sync for Entry {}
+unsafe impl Send for Key {}
 
-unsafe impl Send for Set {}
-unsafe impl Sync for Set {}
+pub(crate) struct Set {
+    entries: Mutex<HashSet<Key, SeededState>>,
+}
 
 pub(crate) fn dynamic_set() -> &'static Set {
-    // NOTE: Using const initialization for buckets breaks the small-stack test.
+    // NOTE: Using const initialization breaks the small-stack test.
     static DYNAMIC_SET: OnceLock<Set> = OnceLock::new();
 
     DYNAMIC_SET.get_or_init(|| {
-        let buckets = (0..NB_BUCKETS).map(|_| Mutex::new(None)).collect();
-        Set { buckets }
+        let seed = *HASH_SEED.get_or_init(fallback_seed);
+
+        Set {
+            entries: Mutex::new(HashSet::with_hasher(SeededState(seed))),
+        }
     })
 }
 
 impl Set {
     pub(crate) fn insert(&self, string: Cow<str>, hash: u64) -> NonNull<Entry> {
-        let hash = seeded(hash);
-        let bucket_index = (hash & BUCKET_MASK) as usize;
-        let mut linked_list = self.buckets[bucket_index].lock();
+        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
 
-        {
-            let mut ptr: Option<NonNull<Entry>> = *linked_list;
-
-            while let Some(entry_ptr) = ptr {
-                // SAFETY: We hold the Mutex lock for this bucket, so no other thread can mutate
-                // the linked list. The `NonNull` pointer is guaranteed to point to a valid Entry.
-                let entry = unsafe { entry_ptr.as_ref() };
-                if entry.hash == hash && *entry.string == *string {
-                    let old_size = entry.ref_count.fetch_add(1, SeqCst);
-                    if old_size > 0 {
-                        if old_size == isize::MAX {
-                            std::process::abort();
-                        }
-                        return entry_ptr;
-                    }
-                    // Uh-oh. The pointer's reference count was zero, which means someone may try
-                    // to free it. (Naive attempts to defend against this, for example having the
-                    // destructor check to see whether the reference count is indeed zero, don't
-                    // work due to ABA.) Thus we need to temporarily add a duplicate string to the
-                    // list.
-                    entry.ref_count.fetch_sub(1, SeqCst);
-                    break;
+        if let Some(found) = entries.get(&*string) {
+            // SAFETY: the entry is in the set, so it is allocated.
+            let entry = unsafe { found.0.as_ref() };
+            let old_size = entry.ref_count.fetch_add(1, SeqCst);
+            if old_size > 0 {
+                if old_size == isize::MAX {
+                    std::process::abort();
                 }
-                // SAFETY: We hold the Mutex lock for this bucket, so no other thread can mutate
-                // the linked list.
-                ptr = unsafe { entry.next_in_bucket.get().read() };
+                return found.0;
             }
+            // The count was zero: another thread is about to free this entry (it is waiting on
+            // the lock in `remove`). Undo and put a fresh entry in its place; `remove` sees that
+            // the set no longer holds its pointer and only frees it.
+            entry.ref_count.fetch_sub(1, SeqCst);
         }
-        let string = string.into_owned();
+
         let entry = Box::new(Entry {
-            next_in_bucket: UnsafeCell::new(linked_list.take()),
             hash,
             ref_count: AtomicIsize::new(1),
-            string: string.into_boxed_str(),
+            string: string.into_owned().into_boxed_str(),
         });
         let ptr = NonNull::from(Box::leak(entry));
-        *linked_list = Some(ptr);
+        entries.replace(Key(ptr));
         ptr
     }
 
     pub(crate) fn remove(&self, ptr: *mut Entry) {
-        // SAFETY: The caller provides a pointer derived from a valid Atom. We hold the lock
-        // below, and `ptr` is guaranteed to be valid until we drop the `Box` later in this function.
+        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        // SAFETY: the caller provides a pointer derived from a valid Atom, valid until freed below.
         let value: &Entry = unsafe { &*ptr };
-        let bucket_index = (value.hash & BUCKET_MASK) as usize;
-
-        let mut lock_guard = self.buckets[bucket_index].lock();
         debug_assert!(value.ref_count.load(SeqCst) == 0);
-        let mut current: &mut Option<NonNull<Entry>> = &mut lock_guard;
 
-        while let Some(entry_ptr) = *current {
-            if entry_ptr.as_ptr() == ptr {
-                // SAFETY: The reference count has reached 0, and we hold the bucket lock.
-                // We have exclusive access to recreate the Box and deallocate the memory.
-                let unlinked_entry = unsafe { Box::from_raw(entry_ptr.as_ptr()) };
-                *current = unlinked_entry.next_in_bucket.into_inner();
-                // We’re done accessing data protected by the mutex
-                drop(lock_guard);
-                // The `Box` is deallocated here after releasing the lock
-                break;
-            }
-            // SAFETY: We hold the bucket lock, so the pointer remains valid and unaliased here.
-            // Still, don’t create `&mut Entry` here because `Atom` methods may have a `&Entry`.
-            let entry = unsafe { entry_ptr.as_ref() };
-            // SAFETY: The `UnsafeCell` is safe to access here because we hold the `Mutex`
-            current = unsafe { &mut *entry.next_in_bucket.get() };
+        if entries
+            .get(&*value.string)
+            .is_some_and(|found| found.0.as_ptr() == ptr)
+        {
+            entries.take(&*value.string);
         }
+        drop(entries);
+        // SAFETY: the count is zero and the entry is out of the set: nobody else can reach it.
+        drop(unsafe { Box::from_raw(ptr) });
     }
-}
-
-#[cfg(feature = "malloc_size_of")]
-pub fn malloc_size_of_dynamic_set(ops: &mut malloc_size_of::MallocSizeOfOps) -> usize {
-    let mut sum = 0;
-    for bucket in &dynamic_set().buckets {
-        let guard = bucket.lock();
-        let mut next: Option<NonNull<Entry>> = *guard;
-        while let Some(ptr) = next {
-            // We would use `<Box<Entry> as malloc_size_of::MallocSizeOf>` here,
-            // but we don’t have `&Box<Entry>` only `NonNull<Entry>`.
-            // SAFETY: `ptr` is a valid heap-allocated pointer
-            sum += unsafe { ops.malloc_size_of::<Entry>(ptr.as_ptr()) };
-
-            // SAFETY: `ptr` is a valid pointer
-            let entry = unsafe { ptr.as_ref() };
-            sum += <Box<str> as malloc_size_of::MallocSizeOf>::size_of(&entry.string, ops);
-
-            // SAFETY: `UnsafeCell` is safe to access since we’re holding the `Mutex`
-            next = unsafe { *entry.next_in_bucket.get() };
-        }
-    }
-    sum
 }
 
 #[cfg(test)]
 mod tests {
     use crate::DefaultAtom;
+    use std::hash::{BuildHasher, Hasher};
 
-    /// One test: the seed is process-wide and fixed by the first dynamic atom.
     #[test]
-    fn a_seed_spreads_names_that_collide_without_one() {
-        const WANT: usize = 300;
+    fn many_distinct_names_stay_linear() {
+        // 20,000 names under the unseeded-bucket scheme cost seconds when they collide; here
+        // 400,000 distinct names take a fraction of a second in a debug build too.
+        let started = std::time::Instant::now();
+        let atoms: Vec<DefaultAtom> = (0..400_000)
+            .map(|n| DefaultAtom::from(format!("data-name-{n}").as_str()))
+            .collect();
+        let again: Vec<DefaultAtom> = (0..400_000)
+            .map(|n| DefaultAtom::from(format!("data-name-{n}").as_str()))
+            .collect();
 
-        // Names the unseeded set puts in bucket 0: one in 4,096 candidates.
-        let mut names = Vec::new();
-        let mut n = 0_u64;
-        while names.len() < WANT {
-            let name = format!("collide-name-{n}");
-            if DefaultAtom::unseeded_hash(&name).is_some_and(|h| h & 0xFFF == 0) {
-                names.push(name);
-            }
-            n += 1;
-        }
-        let spread = |names: &[String]| {
-            let mut buckets = std::collections::HashSet::new();
-            for name in names {
-                buckets.insert(DefaultAtom::bucket_of(DefaultAtom::unseeded_hash(name).unwrap()));
-            }
-            buckets.len()
+        assert!(atoms.iter().zip(&again).all(|(a, b)| a == b));
+        assert!(started.elapsed() < std::time::Duration::from_secs(20));
+    }
+
+    #[test]
+    fn atoms_dedupe_compare_hash_and_free() {
+        let a = DefaultAtom::from("a-long-dynamic-name");
+        let b = DefaultAtom::from(String::from("a-long-dynamic-name"));
+
+        assert_eq!(a, b);
+        assert_eq!(&*a, "a-long-dynamic-name");
+        assert!(a.is_dynamic());
+        // The same string has the same hash for the life of the process, and inline and static
+        // atoms are untouched.
+        assert_eq!(precomputed_hash::PrecomputedHash::precomputed_hash(&a), precomputed_hash::PrecomputedHash::precomputed_hash(&b));
+        assert!(DefaultAtom::from("short").is_inline());
+
+        let hash = a.get_hash();
+        drop(a);
+        drop(b);
+        // Freed with the last atom, and made again under the same hash.
+        let c = DefaultAtom::from("a-long-dynamic-name");
+        assert_eq!(c.get_hash(), hash);
+    }
+
+    #[test]
+    fn the_seed_is_fixed_once() {
+        // Another test may already have made a dynamic atom, which fixes it.
+        let _ = DefaultAtom::from("some-long-dynamic-name");
+        assert!(!super::set_hash_seed(7));
+
+        let state = super::SeededState([1, 2]);
+        let hash = |s: &super::SeededState| {
+            let mut h = s.build_hasher();
+            h.write(b"name");
+            h.finish()
         };
-
-        // Before any seed: every name in one bucket, as upstream.
-        assert_eq!(spread(&names), 1);
-
-        assert!(super::set_hash_seed(0x1234_5678_9ABC_DEF1));
-        assert!(!super::set_hash_seed(7), "the seed is fixed once");
-
-        // 300 names over 4,096 buckets: a handful at most share one.
-        assert!(spread(&names) > 200, "{}", spread(&names));
-
-        // Atoms made under the seed still dedupe, compare and are freed.
-        let first: Vec<DefaultAtom> = names.iter().map(|n| DefaultAtom::from(n.as_str())).collect();
-        let again: Vec<DefaultAtom> = names.iter().map(|n| DefaultAtom::from(n.as_str())).collect();
-        assert!(first.iter().zip(&again).all(|(a, b)| a == b));
-        assert_eq!(&*first[5], names[5].as_str());
-        drop(first);
-        drop(again);
-        let fresh = DefaultAtom::from(names[5].as_str());
-        assert_eq!(&*fresh, names[5].as_str());
+        assert_ne!(hash(&state), hash(&super::SeededState([3, 4])));
     }
 }

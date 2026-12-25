@@ -105,8 +105,6 @@ mod trivial_impls;
 
 pub use atom::Atom;
 pub use dynamic_set::set_hash_seed;
-#[cfg(feature = "malloc_size_of")]
-pub use dynamic_set::malloc_size_of_dynamic_set;
 pub use static_sets::{EmptyStaticAtomSet, PhfStrSet, StaticAtomSet};
 
 /// Use this if you don’t care about static atoms.

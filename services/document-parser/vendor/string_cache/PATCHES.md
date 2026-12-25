@@ -1,40 +1,44 @@
 # Patches to string_cache 0.11.0
 
 Copied from crates.io `string_cache 0.11.0` (MIT OR Apache-2.0, licences alongside). Dropped:
-`tests/`, `examples/`, `Cargo.lock` and `Cargo.toml.orig`; `Cargo.toml` lost its `[[example]]` and
-`[[test]]` tables. Kept: `src/`, `Cargo.toml`, `README.md` and both licences.
-Wired in by `[patch.crates-io]` in `../../Cargo.toml`. Code changes are in `src/dynamic_set.rs`
-(plus two small test hooks in `src/atom.rs` and one re-export in `src/lib.rs`); the test is at the
-end of `src/dynamic_set.rs` (`cargo test --manifest-path vendor/string_cache/Cargo.toml --lib`,
-which `test:rust` runs).
+`tests/` (`small-stack.rs`), `examples/` (`simple.rs`), `Cargo.lock` and `Cargo.toml.orig`;
+`Cargo.toml` lost its `[[example]]` and `[[test]]` tables, and the `malloc_size_of` and
+`parking_lot` dependencies (the first only fed `malloc_size_of_dynamic_set`, removed with the
+bucket array; the second only guarded the buckets). Kept: `src/`, `Cargo.toml`, `README.md` and
+both licences. Wired in by `[patch.crates-io]` in `../../Cargo.toml`. Code changes are in
+`src/dynamic_set.rs` (rewritten), a one-line re-export in `src/lib.rs`, and the removal of the
+`malloc_size_of` impl in `src/atom.rs`; the tests are at the end of `src/dynamic_set.rs`
+(`cargo test --manifest-path vendor/string_cache/Cargo.toml --lib`, which `test:rust` runs).
 
 Why: html5ever and markup5ever (`LocalName`, `QualName`) intern every attribute and element name
-over 7 bytes in this crate's global table: 4,096 buckets, each a linked list, picked by a hash
-whose key is a public constant of the static set. Names crafted to share a bucket (one in 4,096
-candidates does, so about 20,000 are found in 9 s) make the chain as long as the names are many,
-and each insert walks it: quadratic. Measured through `extract_document` in a release build:
-10,000 names 137 ms, 20,000 578 ms, 40,000 2.2 s; 50,000 4 s. A 25 MB page holds millions of
-names. Capping attributes per tag would not stop it (the chain is global, so many small tags grow
-it the same, and so do element names), which is why the fix is at the table.
+over 7 bytes in this crate's global table. Upstream's table is 4,096 linked-list buckets picked by
+a hash whose key is a public constant. Two costs follow, both quadratic in the names:
 
-1. **`set_hash_seed(seed)`** (new, public). The hash the set uses to pick a bucket is mixed with a
-   per-process secret (a splitmix64 finaliser over `hash ^ seed`), so which names collide is
-   unknowable without the seed. It is set once; it returns `false` and changes nothing if a seed
-   or the first dynamic atom came first, because entries made under another seed would not be
-   found again. Seed `0` (the default) is the unmixed upstream hash, so every other consumer of
-   the crate behaves as before. The `Entry` stores the mixed hash, which is what `Atom::get_hash`
-   (and so `Hash`) returns for a dynamic atom: still one value per string for the life of the
-   process, and equality is by pointer or string, so nothing observable changes.
-2. **`Atom::unseeded_hash` and `Atom::bucket_of`** (new, public, for tests): the hash a name
-   would have without the seed, and the bucket a hash lands in under the seed in force. They let
-   `src/xml_attacks.rs` search for colliding names.
+- N distinct names make chains of about N/4096 that every insert walks, with nothing crafted:
+  through `extract_document` in a release build, 800,000 plain elements (a 19 MB page) took 47.6 s
+  and 800,000 plain attributes (12.8 MB) took 28.9 s.
+- Names crafted into one bucket (one candidate in 4,096 collides) make it worse: 40,000 took 2.2 s
+  and 50,000 took 3.3 s.
 
-`document-parser` calls `set_hash_seed` with a random value (`getrandom` on wasm32, std's
-`RandomState` on a host) at the start of every `extract_document` (`seed_name_interning`, once per
-isolate). The seed lives as long as the isolate, so names crafted for one request cannot collide
-in the next. The table itself persists across requests on a warm isolate, but an entry is removed
-when its last atom is dropped (`Atom::drop` calls `Set::remove` at a reference count of zero), and
-nothing in a request outlives it, so chains do not accumulate.
+A cap per tag cannot bound either, because the table is global and element names have no tag.
 
-An xberg, html5ever or string_cache bump must re-apply this file. The seed is the same fix
-upstream would need (a keyed or larger table).
+1. **The table is a growable `HashSet` behind one `Mutex`**, looked up by the string, under a
+   SipHash keyed with a per-process seed. An insert is constant time on average whatever the
+   number of names, and which names collide is unknowable without the seed. Refcounted removal
+   (an entry is freed with its last atom), pointer-equality atoms, the static-first lookup, and
+   `Atom::get_hash` / `precomputed_hash` (still the static set's hash, one value per string for
+   the life of the process) are as upstream. The upstream race where an entry at count zero is
+   found while another thread waits to free it is handled by replacing it in the set; `remove`
+   frees the old entry without touching the new one.
+2. **`set_hash_seed(seed)`** (new, public). It must come before the first dynamic atom; it
+   returns `false` and changes nothing otherwise (the table is built under one seed). Without a
+   call the table seeds itself from std's `RandomState` and two addresses, which is OS-random on a
+   host and weak on wasm32, where the caller should set a seed.
+
+`document-parser` calls `set_hash_seed` with `getrandom` (wasm32) or std's `RandomState` (host) at
+the start of every `extract_document` (`seed_name_interning`, once per isolate), and logs when the
+random source fails or the seed came too late. The table persists across requests on a warm
+isolate, but an entry is removed when its last atom is dropped, so a request leaves nothing
+behind and cannot slow the next.
+
+An xberg, html5ever or string_cache bump must re-apply this file.

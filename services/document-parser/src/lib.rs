@@ -337,30 +337,49 @@ impl AttributeCap {
 }
 
 /// A secret for this process's table of interned names. html5ever and markup5ever intern every
-/// attribute and element name over 7 bytes in one global table whose hash is public, so names
-/// crafted to share a bucket make a chain with a quadratic cost (`vendor/string_cache/PATCHES.md`).
-/// The patched string_cache mixes this seed in; it is fixed by the first request, before any
-/// document is parsed, and lives as long as the isolate, so names crafted for one request do not
-/// collide in the next.
+/// attribute and element name over 7 bytes in one global table; the patched string_cache keeps it
+/// in a growable hash set under a hasher keyed with this seed, so neither the number of names nor
+/// their choice makes an insert slow (`vendor/string_cache/PATCHES.md`). Set once, before the
+/// first document is parsed, and kept for the life of the isolate.
 fn seed_name_interning() {
     static SEEDED: std::sync::Once = std::sync::Once::new();
 
     SEEDED.call_once(|| {
-        #[cfg(target_arch = "wasm32")]
-        let seed = getrandom::u64().unwrap_or(0);
-        // std's `RandomState` is seeded by the OS on a host; on wasm32 it has no source.
+        // std's `RandomState` is seeded by the OS on a host; wasm32 has no such source.
         #[cfg(not(target_arch = "wasm32"))]
-        let seed = {
-            use std::hash::{BuildHasher, Hasher};
+        let seed = weak_seed();
+        #[cfg(target_arch = "wasm32")]
+        let seed = getrandom::u64().unwrap_or_else(|error| {
+            worker::console_error!(
+                "document-parser: no random seed for the name table ({error}); using a weaker one"
+            );
 
-            std::collections::hash_map::RandomState::new()
-                .build_hasher()
-                .finish()
-        };
+            weak_seed()
+        });
 
-        // `0` would leave the table unkeyed; a failed source must not do that silently.
-        string_cache::set_hash_seed(seed | 1);
+        if !string_cache::set_hash_seed(seed) {
+            // Something made an interned name first: the table keeps the seed it started with.
+            #[cfg(target_arch = "wasm32")]
+            worker::console_error!(
+                "document-parser: the name table was seeded before the first request"
+            );
+            #[cfg(not(target_arch = "wasm32"))]
+            eprintln!("document-parser: the name table was seeded before the first request");
+        }
     });
+}
+
+/// A seed without a randomness source: std's random state (OS-seeded on a host, fixed on wasm32)
+/// mixed with two addresses, which differ per process under ASLR. Weaker, but not a constant.
+fn weak_seed() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+
+    let local = 0_u8;
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    hasher.write_usize(&raw const local as usize);
+    hasher.write_usize(weak_seed as fn() -> u64 as usize);
+
+    hasher.finish()
 }
 
 /// Extracts one document and shapes it into the `/extract` response.

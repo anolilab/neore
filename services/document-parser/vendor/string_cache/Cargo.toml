@@ -35,16 +35,8 @@ serde_support = ["serde"]
 name = "string_cache"
 path = "src/lib.rs"
 
-[dependencies.malloc_size_of]
-version = "0.1"
-optional = true
-default-features = false
-
 [dependencies.new_debug_unreachable]
 version = "1.0.2"
-
-[dependencies.parking_lot]
-version = "0.12"
 
 [dependencies.phf_shared]
 version = "0.14"
