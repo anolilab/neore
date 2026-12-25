@@ -147,7 +147,7 @@ msgstr "（添付ファイルのみ）"
 msgid "(broken link: what it links to could not be found)"
 msgstr "（壊れたリンク：リンク先が見つかりません）"
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "(default)"
 msgstr "（既定）"
 
@@ -388,6 +388,8 @@ msgid "{0, plural, one {# message} other {# messages}}"
 msgstr "{0, plural, other {# 件のメッセージ}}"
 
 #. placeholder {0}: provider.models.length
+#. placeholder {0}: server.models.length
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "{0, plural, one {# model} other {# models}}"
@@ -743,6 +745,8 @@ msgid "{0} items were created. Skills, schedules and webhooks are switched off; 
 msgstr "{0} 件のアイテムを作成しました。スキル、スケジュール、Webhook はオフになっています。準備ができたら、それぞれオンにしてください。"
 
 #. placeholder {0}: formatNumber(Math.max(1, Math.ceil(bytes / 1024)), i18n.locale)
+#. placeholder {0}: formatNumber(Math.max(1, Math.round(bytes / 1024)), i18n.locale)
+#: src/features/chat/host/host-guidance.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{0} KB"
 msgstr "{0} KB"
@@ -986,6 +990,14 @@ msgstr "{computer} の {folderLabel} の {agentLabel}"
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "{agentLabel} on {repo}"
 msgstr "{repo} の {agentLabel}"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed in on {computerName}. Your next message starts it."
+msgstr "{agentName} は {computerName} でサインイン済みです。次のメッセージで起動します。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed out on {computerName}."
+msgstr "{agentName} は {computerName} でサインアウトしています。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
@@ -1559,6 +1571,10 @@ msgstr "{model}は録音を聞きます。文字起こしはまだありませ�
 msgid "{modelCount, plural, one {Ask # model anything...} other {Ask # models anything...}}"
 msgstr "{modelCount, plural, other {# 個のモデルに何でも質問...}}"
 
+#: src/features/local-models/components/local-composer-notice.tsx
+msgid "{modelId} cannot read images. Remove them, or pick a model that can."
+msgstr "{modelId} は画像を読み取れません。画像を削除するか、対応するモデルを選んでください。"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "{months}mo ago"
 msgstr "{months} か月前"
@@ -1784,6 +1800,14 @@ msgstr "{providerName} · ご自身の Bedrock アカウント（{region}）"
 #: src/features/chat/thread/secret-destination.tsx
 msgid "{providerName} API key"
 msgstr "{providerName} の API キー"
+
+#: src/features/local-models/components/local-model-gone-notice.tsx
+msgid "{providerName} no longer serves {modelId}, and lists no other chat model."
+msgstr "{providerName} は {modelId} を提供しなくなり、他のチャットモデルもありません。"
+
+#: src/features/local-models/components/local-model-gone-notice.tsx
+msgid "{providerName} no longer serves {modelId}. Pick a model it serves now:"
+msgstr "{providerName} は {modelId} を提供しなくなりました。現在使えるモデルを選んでください:"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{refusedCount, plural, one {# link could not be followed to a file the repository listed.} other {# links could not be followed to a file the repository listed.}} Not read: {refusedNames}."
@@ -2439,6 +2463,10 @@ msgstr "お使いのコンピューターで実行されているチャットで
 msgid "A coding agent needs a repository to work on"
 msgstr "コーディングエージェントには作業対象のリポジトリが必要です"
 
+#: src/features/projects/components/project-rule-files.tsx
+msgid "A coding agent on your computer gets them too, if you let Neore share them there."
+msgstr "コンピューター側で Neore に共有を許可すると、そのコーディングエージェントにも渡されます。"
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A coding-agent chat runs on your computer and cannot be shared."
 msgstr "コーディングエージェントのチャットはお使いのコンピューターで実行されるため、共有できません。"
@@ -2574,6 +2602,10 @@ msgstr "スキルフォルダまたはその SKILL.md への GitHub リンク、
 #: src/features/tasks/components/goal-form-dialog.tsx
 msgid "A goal groups tasks. Its progress follows from how many of them are done."
 msgstr "目標はタスクをまとめるものです。進捗は完了したタスクの数で決まります。"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "a goal is pinned"
+msgstr "目標がピン留めされています"
 
 #: src/features/marketing/use-cases/visuals/group-chats-visual.tsx
 msgid "A group chat. A question from the owner is answered by three agents in turn: a security reviewer, a performance reviewer, and a lead who sums up."
@@ -2905,6 +2937,10 @@ msgstr "ソフトウェアチーム"
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "ステートレスなチャットは組織と共有できません。"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "A sub-agent that would run on a different model than the reply that starts it waits for your approval, also when you let the assistant start sub-agents on its own."
+msgstr "起動元の返信とは別のモデルで実行されるサブエージェントは、アシスタントによる自動起動を許可している場合でも、承認を待ちます。"
 
 #: src/features/chat/move/move-copy.ts
 msgid "A submodule"
@@ -3273,6 +3309,7 @@ msgid "Activity per month"
 msgstr "月別アクティビティ"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/settings/components/chat/bot-tool-selection.tsx
@@ -3523,7 +3560,7 @@ msgid "Add picked frame as image node"
 msgstr "選択したフレームを画像ノードとして追加"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/thread-list-dock.tsx
+#: src/features/chat/thread-list/thread-list-tools.tsx
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Add project"
 msgstr "プロジェクトを追加"
@@ -3673,6 +3710,7 @@ msgid "added"
 msgstr "追加"
 
 #: src/features/develop/components/files-tab.tsx
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 msgid "Added"
 msgstr "追加済み"
@@ -4469,6 +4507,10 @@ msgid "Allow \"{tool}\" from {server}?"
 msgstr "{server} の「{tool}」を許可しますか？"
 
 #: src/features/chat/thread/tool-approval.tsx
+msgid "Allow \"{tool}\" to run on {modelName}?"
+msgstr "「{tool}」を {modelName} で実行することを許可しますか？"
+
+#: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Allow \"{tool}\"?"
 msgstr "「{tool}」を許可しますか？"
@@ -4661,6 +4703,10 @@ msgstr "外部（MCP）サーバーへの承認済みの呼び出しは、承認
 msgid "An archived chat cannot start a side chat."
 msgstr "アーカイブ済みのチャットではサイドチャットを開始できません。"
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "An attached image could not be read. Remove it, or attach it again as a PNG or JPEG."
+msgstr "添付画像を読み取れませんでした。削除するか、PNG または JPEG で添付し直してください。"
+
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "An attached image was not accepted. Remove it or attach a PNG, JPEG, WebP or GIF image."
 msgstr "添付された画像は受け付けられませんでした。削除するか、PNG、JPEG、WebP、GIF の画像を添付してください。"
@@ -4833,6 +4879,10 @@ msgstr "このフォルダーの別のチャットが作業中です。終了し
 msgid "Another chat in this folder was working."
 msgstr "このフォルダーの別のチャットが作業中でした。"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "another model"
+msgstr "別のモデル"
+
 #: src/features/chat/move/move-copy.ts
 msgid "Another move was already under way."
 msgstr "別の移動がすでに進行中でした。"
@@ -4873,6 +4923,10 @@ msgstr "回答の準備ができました"
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Answer sent — continuing"
 msgstr "回答を送信しました — 続行中"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Answer soon: expires in {time}"
+msgstr "お早めに回答してください: 残り {time}"
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Answer the supplier"
@@ -5533,10 +5587,6 @@ msgctxt "step with a coding agent"
 msgid "Ask"
 msgstr "頼む"
 
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Ask a question, <0>make images</0> and <1>video</1>, or <2>change code</2>. You pick who does it."
-#~ msgstr "質問する、<0>画像</0>や<1>動画</1>を作る、<2>コードを変更する</2>。誰に任せるかはあなたが選びます。"
-
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Ask a quick question…"
 msgstr "簡単な質問をする…"
@@ -5560,6 +5610,14 @@ msgstr "すべてのモデルに何でも質問..."
 #: src/features/home/components/home-page.tsx
 msgid "Ask anything to start a new chat…"
 msgstr "何でも質問して新しいチャットを始めましょう…"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Ask before using another model"
+msgstr "別のモデルを使う前に確認する"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "ask first"
+msgstr "先に確認"
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "Ask me again"
@@ -5829,7 +5887,6 @@ msgstr "自動"
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/composer-model-selector.tsx
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
@@ -5844,6 +5901,10 @@ msgstr "自動"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Auto Media Enrichment"
 msgstr "自動メディア補強"
+
+#: src/features/chat/thread/composer-model-selector.tsx
+msgid "Auto model"
+msgstr "モデルの自動選択"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Auto pricing"
@@ -7514,6 +7575,10 @@ msgstr "管理者が変更しました"
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Changed on {hostLabel}"
 msgstr "{hostLabel} で変更されました"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Changed since it was last sent ({deliveredAt}). The agent gets the new version with your next message."
+msgstr "前回の送信（{deliveredAt}）から変更されています。次のメッセージで新しい内容がエージェントに渡されます。"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Changed since this turn"
@@ -9274,21 +9339,9 @@ msgstr "視覚入力に対する透明な思考を必要とする複雑な視覚
 msgid "Composer"
 msgstr "コンポーザー"
 
-#: src/features/chat/thread/composer-phone-overflow.tsx
+#: src/features/chat/thread/composer-options-overflow.tsx
 msgid "Composer options"
 msgstr "コンポーザーのオプション"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is filling up"
-msgstr "コンポーザーのオプション、コンテキストが埋まりつつあります"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is full"
-msgstr "コンポーザーのオプション、コンテキストが満杯です"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is nearly full"
-msgstr "コンポーザーのオプション、コンテキストがほぼ満杯です"
 
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Composer status"
@@ -10456,6 +10509,7 @@ msgid "Could not change the bot's permission mode."
 msgstr "ボットの権限モードを変更できませんでした。"
 
 #: src/features/chat/model-settings/use-model-combobox.ts
+#: src/features/local-models/components/local-model-gone-notice.tsx
 msgid "Could not change the model. Please try again."
 msgstr "モデルを変更できませんでした。もう一度お試しください。"
 
@@ -10743,6 +10797,10 @@ msgstr "この設定を読み込めませんでした。ページを再読み込
 msgid "Could not load tools: {error}"
 msgstr "ツールを読み込めませんでした：{error}"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Could not load what the agent was told."
+msgstr "エージェントに伝えた内容を読み込めませんでした。"
+
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Could not load where this memory came from."
 msgstr "このメモリの取得元を読み込めませんでした。"
@@ -10989,6 +11047,10 @@ msgstr "ページを保存できませんでした"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Could not save the role"
 msgstr "ロールを保存できませんでした"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Could not save the setting"
+msgstr "設定を保存できませんでした"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Could not save the summary, so nothing was submitted. Try again."
@@ -15445,6 +15507,10 @@ msgstr "{expires} に期限切れ"
 msgid "Expires in {remainingTime}"
 msgstr "{remainingTime} 後に期限切れ"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Expires in {time}"
+msgstr "残り {time}"
+
 #. placeholder {0}: formatDate(exportStatus.expiresAt, i18n.locale)
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Expires on {0}"
@@ -16353,6 +16419,7 @@ msgstr "設定を更新できませんでした"
 msgid "Failed to update connection"
 msgstr "接続を更新できませんでした"
 
+#: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Failed to update default model"
 msgstr "既定のモデルを更新できませんでした"
@@ -17196,6 +17263,10 @@ msgstr "スレッド内を検索"
 msgid "Find in Thread"
 msgstr "スレッド内を検索"
 
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Find servers on this computer"
+msgstr "このコンピューターのサーバーを探す"
+
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Find the best restaurants near me for Italian cuisine"
 msgstr "近くのおすすめイタリアンレストランを探す"
@@ -17675,10 +17746,6 @@ msgstr "無料アカウントで作成できるスキルは 5 個までです。
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Free tier to start. Scale as you grow. Provider costs passed through at cost — you only pay for the gateway."
 msgstr "まずは無料プランから。成長に合わせてスケールできます。プロバイダーのコストは原価のまま。お支払いはゲートウェイ分のみです。"
-
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Free to start, with 20 messages a day. No credit card."
-#~ msgstr "1 日 20 メッセージまで無料で始められます。クレジットカードは不要です。"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Freehand Draw"
@@ -18455,6 +18522,10 @@ msgstr "目標: 完了するまで実行"
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Goals"
 msgstr "目標"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Goes to the agent with your next message."
+msgstr "次のメッセージと一緒にエージェントに渡されます。"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Good balance of cost and capability"
@@ -21773,6 +21844,14 @@ msgstr "空欄の場合は今日になります。"
 msgid "Left organization successfully"
 msgstr "組織から退出しました"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "left out: its file pattern looks like a secret"
+msgstr "除外：ファイルパターンがシークレットのように見えます"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "left out: too large to send"
+msgstr "除外：大きすぎて送信できません"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Left to Right (LTR)"
 msgstr "左から右（LTR）"
@@ -21801,6 +21880,14 @@ msgstr "レンズの種類"
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Less"
 msgstr "少ない"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than 5 minutes left to answer."
+msgstr "回答の残り時間は 5 分未満です。"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than a minute left to answer."
+msgstr "回答の残り時間は 1 分未満です。"
 
 #. placeholder {0}: target?.name ?? ""
 #: src/features/develop/components/held-runs.tsx
@@ -22347,7 +22434,7 @@ msgstr "メモリを読み込み中…"
 msgid "Loading messenger connections..."
 msgstr "メッセンジャー接続を読み込んでいます..."
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "Loading models…"
 msgstr "モデルを読み込み中…"
 
@@ -22575,6 +22662,7 @@ msgstr "読み込んでいます..."
 #: src/features/auth/components/device-approval.tsx
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/files/files-tree.tsx
+#: src/features/chat/host/host-guidance.tsx
 #: src/features/chat/thread/memory-usage-action.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
@@ -22594,9 +22682,14 @@ msgstr "読み込んでいます…"
 msgid "local"
 msgstr "ローカル"
 
+#: src/features/chat/thread/message-item.tsx
+msgid "Local"
+msgstr "ローカル"
+
 #: src/features/chat/core/context/chat-context.tsx
-msgid "Local models are text only. Remove the attachments to send."
-msgstr "ローカルモデルはテキストのみに対応しています。送信するには添付ファイルを削除してください。"
+#: src/features/local-models/components/local-composer-notice.tsx
+msgid "Local models take text and images only. Remove the other files to send."
+msgstr "ローカルモデルはテキストと画像のみ対応しています。送信するには他のファイルを削除してください。"
 
 #. placeholder {0}: info.detail
 #: src/features/local-models/lib/local-errors.ts
@@ -23218,14 +23311,6 @@ msgstr "手動編集"
 #: src/routes/(public)/index.tsx
 msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
 msgstr "ひとつのチャットに、たくさんのモデル。質問する、画像や動画を作る、コードを変える。どのモデルに任せるかは自分で選べます。無料で始められます。"
-
-#: src/routes/(public)/index.tsx
-#~ msgid "Many models. One chat."
-#~ msgstr "多くのモデル。チャットは 1 つ。"
-
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Many models.<0/>One chat."
-#~ msgstr "多くのモデル。<0/>チャットは 1 つ。"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Many quick tries"
@@ -24254,6 +24339,11 @@ msgstr "モデルフィルター"
 msgid "Model info"
 msgstr "モデル情報"
 
+#. placeholder {0}: server.name
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Model on {0}"
+msgstr "{0} のモデル"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Model per kind of work"
 msgstr "作業の種類ごとのモデル"
@@ -24490,6 +24580,10 @@ msgstr "サブエージェントのスレッドで、ほかのリクエストが
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "More steps = higher quality, longer generation"
 msgstr "ステップ数が多い = 高品質、生成に時間がかかる"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "More than 5 minutes left to answer."
+msgstr "回答の残り時間は 5 分以上です。"
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "More than one of your MCP servers is named {serverName}. Rename one in Settings first, or decline."
@@ -25012,7 +25106,6 @@ msgstr "このコンピュータが必要です：このアドレスにはこの
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
-#: src/features/chat/thread-list/section-bar.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Needs you"
@@ -25031,6 +25124,10 @@ msgstr "ネガティブプロンプト — 除外したい要素"
 #: src/features/workflow/components/nodes/outpaint-node.tsx
 msgid "Negative Prompt (optional)"
 msgstr "ネガティブプロンプト (任意)"
+
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Neore"
+msgstr "Neore"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
@@ -25264,6 +25361,10 @@ msgstr "新しいチャット: 新規チャット画面を開き、送信する�
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 msgid "New chats are deleted automatically after the retention period above. You can make one permanent from its menu."
 msgstr "新しいチャットは、上記の保持期間の後に自動的に削除されます。メニューから永続化できます。"
+
+#: src/features/settings/components/chat/custom-providers-settings.tsx
+msgid "New chats now start on {modelId}"
+msgstr "新しいチャットは {modelId} で始まります"
 
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
 msgid "New chats start in this permission mode. A chat that already exists keeps its own mode, and you can still change a chat's mode in its composer."
@@ -26024,7 +26125,11 @@ msgstr "マイクが見つかりません。"
 msgid "No microphone found. Connect one, then try again."
 msgstr "マイクが見つかりません。接続してから、もう一度お試しください。"
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "No model server answered. Start Ollama, LM Studio or llama.cpp and search again, or add an endpoint with its address."
+msgstr "応答したモデルサーバーはありません。Ollama、LM Studio、llama.cpp のいずれかを起動して再検索するか、アドレスを指定してエンドポイントを追加してください。"
+
+#: src/features/settings/components/chat/model-select.tsx
 msgid "No models available"
 msgstr "利用可能なモデルがありません"
 
@@ -26590,6 +26695,10 @@ msgstr "このコンピューターでは承認されていません。"
 msgid "Not attached:"
 msgstr "添付されなかったファイル："
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Not available for this chat."
+msgstr "このチャットでは利用できません。"
+
 #: src/features/tasks/components/task-unavailable-tools.tsx
 msgid "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
 msgstr "この実行では使用できませんでした: {list}。これらのツールは送信や支払いができるため承認が必要ですが、承認できる人がいませんでした。"
@@ -26820,6 +26929,10 @@ msgstr "返信、タスク、ルーティン、メッセンジャーの応答な
 #: src/features/marketing/landing-chat/site-links.ts
 msgid "Nothing to install"
 msgstr "インストール不要"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Nothing to send: you have no enabled skills of your own, and no rule files or team notes of yours apply to this chat."
+msgstr "送信するものはありません。有効な自分のスキルがなく、このチャットに適用される自分のルールファイルやチームメモもありません。"
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Nothing to start, and no credit card. Pro is $20 a month for every model."
@@ -27152,6 +27265,10 @@ msgstr "パソコン（macOS または Linux）では、エージェントに直
 #: src/features/marketing/landing-chat/places-answer.tsx
 msgid "On your desktop"
 msgstr "デスクトップで"
+
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "On your network, through this app"
+msgstr "ネットワーク上 (このアプリ経由)"
 
 #: src/features/marketing/landing-chat/places-answer.tsx
 msgid "On your phone"
@@ -27592,10 +27709,6 @@ msgstr "コネクタを開く"
 msgid "Open current URL"
 msgstr "現在の URL を開く"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Develop"
-msgstr "Develop を開く"
-
 #: src/features/chat/thread/host-changes.tsx
 msgid "Open diff"
 msgstr "差分を開く"
@@ -27603,10 +27716,6 @@ msgstr "差分を開く"
 #: src/features/chat/pins/document-pin-body.tsx
 msgid "Open document"
 msgstr "ドキュメントを開く"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Evals"
-msgstr "評価を開く"
 
 #: src/features/chat/host/host-folder-chip.tsx
 msgid "Open folder {folderLabel}"
@@ -27622,10 +27731,6 @@ msgstr "Open Graph 画像"
 
 #: src/features/notifications/components/notification-bell.tsx
 msgid "Open home"
-msgstr "ホームを開く"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Home"
 msgstr "ホームを開く"
 
 #: src/features/slides/components/presentation-slide-card.tsx
@@ -27663,10 +27768,6 @@ msgstr "メニューを開く"
 msgid "Open message"
 msgstr "メッセージを開く"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open messages"
-msgstr "メッセージを開く"
-
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Open model picker"
 msgstr "モデルピッカーを開く"
@@ -27693,10 +27794,6 @@ msgstr "{0} で開く"
 msgid "Open on {hostLabel}"
 msgstr "{hostLabel} で開く"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Pages"
-msgstr "ページを開く"
-
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "Open PDF"
 msgstr "PDF を開く"
@@ -27708,10 +27805,6 @@ msgstr "印刷するには PDF を新しいタブで開く"
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Open preview in new tab"
 msgstr "新しいタブでプレビューを開く"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Prompts"
-msgstr "プロンプトを開く"
 
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open revert"
@@ -27735,10 +27828,6 @@ msgstr "設定を開く"
 msgid "Open Settings"
 msgstr "設定を開く"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Skills"
-msgstr "スキルを開く"
-
 #: src/features/slides/components/presentation-slide-card.tsx
 msgid "Open slide {slideNumber} in full screen"
 msgstr "スライド {slideNumber} を全画面で開く"
@@ -27758,10 +27847,6 @@ msgstr "幅広いコミュニティに支えられたオープンソース基盤
 #: src/features/code/components/code-workspace.tsx
 msgid "Open tabs"
 msgstr "開いているタブ"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Tasks"
-msgstr "タスクを開く"
 
 #: src/features/code/components/host-details.tsx
 msgid "Open terminal"
@@ -27874,10 +27959,6 @@ msgstr "最大 3 つのチャットを並べて開きます。このブラウザ
 msgid "Open user menu"
 msgstr "ユーザーメニューを開く"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Vault"
-msgstr "ボールトを開く"
-
 #: src/features/marketing/data/models-data.ts
 msgid "Open weights available for private deployment"
 msgstr "プライベートデプロイ向けにオープンウェイトを提供"
@@ -27889,10 +27970,6 @@ msgstr "柔軟なデプロイのためのオープンウェイト"
 #: src/features/marketing/data/models-data.ts
 msgid "Open weights for flexible deployment options"
 msgstr "柔軟なデプロイオプションのためのオープンウェイト"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Workflows"
-msgstr "ワークフローを開く"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Open-source access to state-of-the-art Alibaba AI"
@@ -27971,8 +28048,8 @@ msgid "OpenAI reliability at smallest model scale"
 msgstr "最小規模のモデルで OpenAI の信頼性"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
-msgid "OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose \"On this computer\": your browser then talks to it directly — text only, not billed, and only in this browser."
-msgstr "OpenAI および Anthropic 互換のエンドポイントは当社のサーバーから呼び出されるため、公開された HTTPS URL である必要があります。このコンピューター上の Ollama や LM Studio を使う場合は「このコンピューター上」を選択してください。ブラウザーが直接通信します（テキストのみ、課金なし、このブラウザーのみ）。"
+msgid "OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose \"On this computer\": your browser then talks to it directly — no tools, not billed, and only in this browser."
+msgstr "OpenAI および Anthropic 互換のエンドポイントは当社のサーバーから呼び出されるため、公開 HTTPS URL である必要があります。このコンピューター上の Ollama や LM Studio には「このコンピューター」を選んでください。ブラウザーが直接通信し、ツールなし、課金なしで、このブラウザーでのみ使えます。"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "OpenAI-compatible"
@@ -29350,6 +29427,10 @@ msgstr "色を選択"
 #: src/features/develop/components/develop-page.tsx
 msgid "Pick one from the inbox to read it."
 msgstr "受信トレイから 1 つ選ぶと、内容を読めます。"
+
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Pick one of your local models to write them on your computer. They are then never sent to a cloud model for it, also when your model cannot be reached."
+msgstr "ローカルモデルを選ぶと、あなたのコンピューター上で作成されます。モデルに接続できないときも、このためにクラウドモデルへ送信されることはありません。"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "Pick one option."
@@ -31629,6 +31710,7 @@ msgid "Regenerate title"
 msgstr "タイトルを再生成"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
+#: src/features/chat/thread-list/use-regenerate-title.ts
 msgid "Regenerating the title"
 msgstr "タイトルを再生成中"
 
@@ -32596,6 +32678,10 @@ msgstr "応答に失敗しました - もう一度お試しください"
 msgid "Response language: {0}"
 msgstr "応答言語: {0}"
 
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "response language: {languageName}"
+msgstr "応答言語: {languageName}"
+
 #. placeholder {0}: osLabels[key]
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Restart Ollama ({0})"
@@ -33170,10 +33256,18 @@ msgstr "rtl"
 msgid "Rubric"
 msgstr "ルーブリック"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Rule file"
+msgstr "ルールファイル"
+
 #. placeholder {0}: index + 1
 #: src/features/projects/components/project-rule-files.tsx
 msgid "Rule file {0}"
 msgstr "ルールファイル {0}"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Rule file, name only"
+msgstr "ルールファイル（名前のみ）"
 
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/sharing-history/components/history-filters.tsx
@@ -33302,6 +33396,10 @@ msgstr "ワークフローを実行すると、ここに実行履歴が表示さ
 msgid "Running"
 msgstr "実行中"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running {toolName}"
+msgstr "{toolName} を実行中"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Running code..."
 msgstr "コードを実行しています..."
@@ -33316,6 +33414,10 @@ msgstr "{device} で実行中…"
 #: src/features/workflow/components/nodes/base-node.tsx
 msgid "Running..."
 msgstr "実行しています..."
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running…"
+msgstr "実行中…"
 
 #. placeholder {0}: String(runs.length)
 #: src/features/evals/components/dataset-panel.tsx
@@ -34893,6 +34995,10 @@ msgstr "サーバー"
 msgid "Servers and apps for this project"
 msgstr "このプロジェクトのサーバーとアプリ"
 
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Servers found on this computer"
+msgstr "このコンピューターで見つかったサーバー"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Servers from this computer"
 msgstr "このコンピュータのサーバー"
@@ -35864,6 +35970,7 @@ msgid "Sizes of the largest shards"
 msgstr "最大のシャードのサイズ"
 
 #: src/features/chat/forward/forward-dialog.tsx
+#: src/features/chat/host/host-guidance.tsx
 #: src/features/evals/components/run-dialog.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Skill"
@@ -35961,6 +36068,10 @@ msgstr "{0} のスキル"
 #: src/features/skills/components/skills-page.tsx
 msgid "Skills views"
 msgstr "スキルの表示"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Skills, rules and notes"
+msgstr "スキル、ルール、メモ"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
@@ -38128,7 +38239,7 @@ msgstr "システム"
 msgid "System (default)"
 msgstr "システム（既定）"
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "System default"
 msgstr "システムの既定"
 
@@ -38426,6 +38537,10 @@ msgstr "チーム名"
 msgid "Team name is required"
 msgstr "チーム名は必須です"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Team note"
+msgstr "チームメモ"
+
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Team notes"
 msgstr "チームメモ"
@@ -38679,6 +38794,10 @@ msgstr "テキストと AI"
 msgid "Text alignment"
 msgstr "テキストの配置"
 
+#: src/features/local-models/components/local-setup-guide.tsx
+msgid "Text and images, when the model reads images. No web search, tools or other files."
+msgstr "テキストと、モデルが対応していれば画像。ウェブ検索、ツール、その他のファイルは使えません。"
+
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "Text color"
@@ -38712,10 +38831,6 @@ msgstr "テキスト生成モデル"
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Text generation with streaming support"
 msgstr "ストリーミング対応のテキスト生成"
-
-#: src/features/local-models/components/local-setup-guide.tsx
-msgid "Text only: no web search, tools, or file and image input."
-msgstr "テキストのみ：Web 検索、ツール、ファイルや画像の入力には対応していません。"
 
 #: src/features/workflow/templates/index.ts
 msgid "text processing"
@@ -39131,6 +39246,14 @@ msgstr "エージェントがセッションを開いていませんでした。
 msgid "The agent has not opened its session, or it has ended. Wait until it is ready, then try again."
 msgstr "エージェントがセッションを開いていないか、セッションが終了しています。準備ができるまで待ってから、もう一度お試しください。"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "The agent has this."
+msgstr "エージェントはこれを受け取っています。"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "The agent has this. Last sent {deliveredAt}."
+msgstr "エージェントはこれを受け取っています。前回の送信：{deliveredAt}"
+
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "エージェントがブラウザー操作を終えるところです。1 分以上かかることがあります。少ししてからもう一度お試しください。"
@@ -39206,6 +39329,10 @@ msgstr "エージェントは、このチャットの要約を添えて新しい
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "エージェントは、その後のターンを含め会話全体を引き続き覚えています。次のメッセージで、ファイルが復元されたことが伝えられます。"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "The agent was told that earlier skills and rules no longer apply. They are withdrawn, not removed from its memory, until its session ends."
+msgstr "以前のスキルとルールはもう適用されないとエージェントに伝えました。取り消し済みですが、セッションが終わるまで記憶からは消えません。"
 
 #: src/features/chat/move/move-copy.ts
 msgid "The agent was working on a message."
@@ -39442,6 +39569,10 @@ msgstr "チャットはアーカイブされています。"
 msgid "The chat is locked."
 msgstr "チャットはロックされています。"
 
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "The chat kept its title: it has no message to title it from, or it was renamed meanwhile."
+msgstr "チャットのタイトルは変わっていません。元になるメッセージがないか、その間に名前が変更されました。"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
 msgstr "チャットには、ツール名、提供元のサーバー、および正確な入力を含む「送信内容を表示」セクションを持つカードが表示されます。"
@@ -39603,6 +39734,18 @@ msgstr "接続は完了しませんでした：{reason}"
 #: src/routes/dashboard/settings/connectors/callback.tsx
 msgid "The connection was not completed."
 msgstr "接続は完了しませんでした。"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is filling up"
+msgstr "コンテキストが埋まりつつあります"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is full"
+msgstr "コンテキストがいっぱいです"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is nearly full"
+msgstr "コンテキストがほぼいっぱいです"
 
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "The conversation is being condensed. Try again in a moment."
@@ -39813,8 +39956,8 @@ msgid "The filters and the signature come from the event. Only the provider's ow
 msgstr "フィルターと署名はイベントから取得されます。そのプロバイダ自身の配信のみが実行されます。"
 
 #: src/features/local-models/components/local-setup-guide.tsx
-msgid "The finished text of each turn is saved to your chat history, like any other chat."
-msgstr "各ターンの完成したテキストは、通常のチャットと同様にチャット履歴に保存されます。"
+msgid "The finished text of each turn, and the images you attach, are saved to your chat history, like any other chat."
+msgstr "各ターンの完成したテキストと添付した画像は、他のチャットと同様にチャット履歴に保存されます。"
 
 #: src/features/chat/group/group-mode-options.tsx
 msgid "The first two other participants debate, for and against, in list order."
@@ -40066,6 +40209,10 @@ msgstr "ライブビューを開けませんでした。"
 msgid "The live view is not available right now."
 msgstr "現在ライブビューは利用できません。"
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local model ended without an answer. The chat may be longer than it can take: start a new chat, or try again."
+msgstr "ローカルモデルは回答せずに終了しました。チャットが長すぎる可能性があります。新しいチャットを始めるか、もう一度お試しください。"
+
 #. placeholder {0}: info.detail
 #: src/features/local-models/lib/local-errors.ts
 msgid "The local model reported an error: {0}"
@@ -40087,6 +40234,10 @@ msgstr "ローカルモデルが停止しました：{IDLE_SECONDS}秒間、何�
 msgid "The local model stopped: its reasoning ran too long. Continue to ask again."
 msgstr "ローカルモデルが停止しました：推論が長すぎました。「続行」で再度質問します。"
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local model tried to use a tool instead of answering. Local chats have no tools: rephrase the prompt, or pick another model."
+msgstr "ローカルモデルは回答する代わりにツールを使おうとしました。ローカルチャットではツールを使えません。プロンプトを言い換えるか、別のモデルを選んでください。"
+
 #. placeholder {0}: info.status ?? 0
 #. placeholder {1}: info.detail
 #: src/features/local-models/lib/local-errors.ts
@@ -40099,12 +40250,20 @@ msgid "The local server answered HTTP {0}."
 msgstr "ローカルサーバーが HTTP {0} を返しました。"
 
 #: src/features/local-models/lib/local-errors.ts
+msgid "The local server asks for a key. Local chats send none: turn the key off for this computer in your server's settings."
+msgstr "ローカルサーバーがキーを要求しています。ローカルチャットはキーを送信しません。サーバーの設定で、このコンピューターのキーを無効にしてください。"
+
+#: src/features/local-models/lib/local-errors.ts
 msgid "The local server did not answer in time. Is it still loading the model?"
 msgstr "ローカルサーバーが時間内に応答しませんでした。まだモデルを読み込み中ですか？"
 
 #: src/features/local-models/lib/local-errors.ts
 msgid "The local server does not have this model. Pull it first (Ollama: ollama pull <model>) or pick another one."
 msgstr "ローカルサーバーにこのモデルがありません。先に取得するか（Ollama：ollama pull <model>）、別のモデルを選択してください。"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local server refused part of the request. Update the server, then try again."
+msgstr "ローカルサーバーがリクエストの一部を拒否しました。サーバーを更新してからもう一度お試しください。"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The machine below will become a device of {email}. Until you revoke it in Settings, the assistant can run tools on it in the chats of the projects you choose for it there, and you can start coding agents on it yourself. The assistant won't use it in any chat until you choose projects. Its device secret goes only to that machine, never to this page."
@@ -40175,6 +40334,10 @@ msgstr "モデル選択に {1} の {0} 個のモデルが表示されるよう�
 #: src/features/chat/thread/composer-input.tsx
 msgid "The model selection changed while the uploads ran, so the message was not sent. Press send to send it."
 msgstr "アップロード中にモデルの選択が変更されたため、メッセージは送信されませんでした。送信ボタンを押して送信してください。"
+
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "The model you chose is no longer one of your local models, so new chats are named after your first message. Pick another one, or let Neore write them."
+msgstr "選択したモデルはローカルモデルにもうありません。新しいチャットには最初のメッセージの冒頭が名前として付きます。別のモデルを選ぶか、Neore に任せてください。"
 
 #: src/features/chat/core/hooks/use-comparison-parent-submit.ts
 msgid "The models of this comparison are still loading. Try again in a moment."
@@ -40606,9 +40769,14 @@ msgstr "シークレットを保存できませんでした。もう一度入力
 msgid "The server did not accept this policy"
 msgstr "サーバーがこのポリシーを受け付けませんでした"
 
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "The server lists no models yet — pull or load one first"
 msgstr "サーバーにはまだモデルがありません — 先にモデルを取得または読み込んでください"
+
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "The setting was not saved. Please try again."
+msgstr "設定を保存できませんでした。もう一度お試しください。"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "The shard footprint could not be measured."
@@ -40736,6 +40904,10 @@ msgstr "本文が長すぎます。上限は {bodyLimit} バイトです。"
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
 msgstr "それまでの間、スレッドはアクティブなリストから外れます。承認、質問、失敗した実行があると、より早く戻ってきます。"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "The time to answer is up. You can still send, but the agent may have moved on."
+msgstr "回答の時間が過ぎました。まだ送信できますが、エージェントは先に進んでいる可能性があります。"
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "The title could not be saved. Try again."
@@ -41275,6 +41447,10 @@ msgstr "このチャットはロックされています。送信するにはロ
 msgid "This chat is locked. Unlock it, then try again."
 msgstr "このチャットはロックされています。ロックを解除してから、もう一度お試しください。"
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "This chat is longer than the local model can take. Start a new chat, or give the model a larger context window in your server (Ollama: OLLAMA_CONTEXT_LENGTH, llama.cpp: --ctx-size)."
+msgstr "このチャットはローカルモデルが扱える長さを超えています。新しいチャットを始めるか、サーバーでモデルのコンテキストウィンドウを広げてください (Ollama: OLLAMA_CONTEXT_LENGTH、llama.cpp: --ctx-size)。"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/fork/use-fork-chat.ts
@@ -41443,6 +41619,10 @@ msgstr "このコンピュータはその設定を読み取れませんでした
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "このコンピュータは自身のセッションを再開しなかったため、会話を引き継ぎました"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "This computer does not share your skills and rule files with its agents. To change that, open the Neore app there, go to This computer, and turn on “Let Neore send my skills and project rules to coding agents on this computer”."
+msgstr "このコンピューターは、スキルとルールファイルをエージェントと共有していません。変更するには、そのコンピューターで Neore アプリを開き、「This computer」で「Let Neore send my skills and project rules to coding agents on this computer」をオンにしてください。"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "This computer has no settings file for the agents you picked."
 msgstr "このコンピュータには、選んだエージェントの設定ファイルがありません。"
@@ -41503,6 +41683,10 @@ msgstr "このコンピューターは一部のプロジェクトでのみ使用
 #: src/features/devices/components/devices-settings.tsx
 msgid "This computer may only be used in some projects. Choose the project to start the agent in."
 msgstr "このコンピューターは一部のプロジェクトでのみ使用できます。エージェントを開始するプロジェクトを選択してください。"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "This computer may only work on other projects, so its agent is told nothing here."
+msgstr "このコンピューターは他のプロジェクトでのみ作業できるため、ここではエージェントに何も伝えません。"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This computer must be paired first."
@@ -41826,6 +42010,10 @@ msgstr "このリンクは現在メッセージを受け付けていません。
 msgid "This list is full: remove a tool before adding another."
 msgstr "このリストは上限に達しています。別のツールを追加する前に、ツールを1つ削除してください。"
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "This local model cannot read images. Remove them, or pick a model that can."
+msgstr "このローカルモデルは画像を読み取れません。画像を削除するか、対応するモデルを選んでください。"
+
 #: src/features/vault/components/site-logins.tsx
 msgid "This login was changed elsewhere and has been reloaded. Your username, label and sign-in page edits are kept; check its bots, type the password again if you were changing it, and save again."
 msgstr "このログインは別の場所で変更されたため、再読み込みしました。ユーザー名、ラベル、サインインページの編集はそのまま残っています。ボットを確認し、パスワードを変更していた場合はもう一度入力してから、再度保存してください。"
@@ -41920,6 +42108,10 @@ msgstr "このモデルは利用できないため、このロールはアシス
 #: src/features/chat/thread/composer-effort-shortcuts.tsx
 msgid "This model has no reasoning effort"
 msgstr "このモデルには推論の強度がありません"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "This model server is reached through the Neore app on your computer. Open the chat there, and check in its window that your servers are offered to your chats."
+msgstr "このモデルサーバーには、コンピューター上の Neore アプリを通じて接続します。アプリでチャットを開き、ウィンドウでサーバーがチャットに提供されていることを確認してください。"
 
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "This needs memory, which is off."
@@ -42597,6 +42789,10 @@ msgstr "タイトルは {TITLE_MAX} 文字以内で入力してください"
 msgid "Title Slide"
 msgstr "タイトルスライド"
 
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Titles, commit and pull request text"
+msgstr "タイトル、コミットとプルリクエストの文章"
+
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "To"
 msgstr "終了日"
@@ -42619,7 +42815,7 @@ msgstr "iPhone や iPad に Neore をインストールするには、Safari で
 
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 msgid "To review"
-msgstr ""
+msgstr "要レビュー"
 
 #. placeholder {0}: device.name
 #: src/features/devices/components/agent-sign-in.tsx
@@ -42744,6 +42940,10 @@ msgstr "独自のエンドポイントで使用したトークンはクレジッ
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Tokyo"
 msgstr "東京"
+
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Told to the agent"
+msgstr "エージェントに伝えた内容"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "tone"
@@ -44406,6 +44606,10 @@ msgstr "描画を使用"
 msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
 msgstr "5 つの cron フィールドを使用します。例：「0 9 * * 1」は毎週月曜日 09:00 UTC"
 
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Use for new chats"
+msgstr "新しいチャットで使う"
+
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Chat"
 msgstr "チャットで使用"
@@ -45335,6 +45539,11 @@ msgstr "返信が終わるまで待ってから、もう一度お試しくださ
 msgid "Waiting"
 msgstr "保留中"
 
+#. placeholder {0}: localWait.serverDown
+#: src/features/chat/thread/composer-status-line.tsx
+msgid "Waiting for {0} to come back"
+msgstr "{0} の復帰を待っています"
+
 #. placeholder {0}: rollup.waiting.join(", ")
 #: src/features/develop/components/checks-tab.tsx
 msgid "Waiting for {0}."
@@ -45442,6 +45651,11 @@ msgstr "{0} であなたの回答を待っています"
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Waiting for your approval"
 msgstr "あなたの承認を待っています"
+
+#. placeholder {0}: localWait.position
+#: src/features/chat/thread/composer-status-line.tsx
+msgid "Waiting for your model server, place {0} in line"
+msgstr "モデルサーバーの順番待ち: {0} 番目"
 
 #. placeholder {0}: dependencyTitles.join(", ")
 #: src/features/tasks/components/task-card.tsx
@@ -46377,6 +46591,10 @@ msgstr "音声に読ませる文を書いてください..."
 msgid "Write what you want to see. Or add up to four pictures of your own and say what to change: cut something out, make it larger, give it another style."
 msgstr "見たいものを書いてください。自分の画像を 4 枚まで渡し、切り抜く、大きくする、別のスタイルにするなど、変えたい点を伝えることもできます。"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Write with my local model"
+msgstr "ローカルモデルで作成"
+
 #: src/features/marketing/components/models-page.tsx
 msgid "Write, draw and film in one chat. Switch whenever you want a second opinion."
 msgstr "文章も、絵も、動画も、ひとつのチャットで。別の意見がほしいときは、いつでも切り替えられます。"
@@ -46390,6 +46608,10 @@ msgstr "入力するか、「/」でコマンドを表示…"
 msgid "Writing"
 msgstr "ライティング"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing a call to {toolName}"
+msgstr "{toolName} の呼び出しを作成中"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing or changing code, configuration or scripts."
 msgstr "コード、設定、スクリプトを書いたり変更したりします。"
@@ -46397,6 +46619,14 @@ msgstr "コード、設定、スクリプトを書いたり変更したりしま
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing tests and checking that a change works."
 msgstr "テストを書き、変更が動作することを確認します。"
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call…"
+msgstr "呼び出しを作成中…"
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call… {written} characters"
+msgstr "呼び出しを作成中… {written} 文字"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Writing the guide…"
@@ -47104,6 +47334,10 @@ msgstr "ダウンロードの準備ができました。開かない場合は、
 msgid "Your draft is kept. The prompt from the link was not added."
 msgstr "下書きは保持されています。リンクのプロンプトは追加されませんでした。"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Your enabled skills are too large to send. Turn some off, and the rest go with your next message."
+msgstr "有効なスキルが大きすぎて送信できません。いくつかオフにすると、残りは次のメッセージで送信されます。"
+
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Your export will include: profile, settings, conversations, files metadata, prompts, and usage history. The download link expires in 7 days."
 msgstr "エクスポートには、プロフィール、設定、会話、ファイルのメタデータ、プロンプト、利用履歴が含まれます。ダウンロードリンクの有効期限は 7 日間です。"
@@ -47155,6 +47389,22 @@ msgstr "前回のインポートは完了する前に停止しました。再開
 msgid "Your latest changes are not saved yet."
 msgstr "最新の変更はまだ保存されていません。"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Your local model is writing…"
+msgstr "ローカルモデルが作成中…"
+
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "Your local model wrote a new title"
+msgstr "ローカルモデルが新しいタイトルを作成しました"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Your local model's answer could not be used as a commit text. Try again, or pick a larger model in the settings."
+msgstr "ローカルモデルの回答をコミットの文章として使用できませんでした。もう一度試すか、設定でより大きなモデルを選んでください。"
+
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "Your local model's answer was no title. Try again, or pick a larger model in the settings."
+msgstr "ローカルモデルの回答はタイトルではありませんでした。もう一度試すか、設定でより大きなモデルを選んでください。"
+
 #: src/features/local-models/lib/local-errors.ts
 msgid "Your local server answered, but refused this site (CORS). Allow this site's origin — for Ollama set OLLAMA_ORIGINS, for LM Studio turn on \"Enable CORS\" — then restart the server."
 msgstr "ローカルサーバーは応答しましたが、このサイトを拒否しました（CORS）。このサイトのオリジンを許可してください。Ollama の場合は OLLAMA_ORIGINS を設定し、LM Studio の場合は「Enable CORS」をオンにしてから、サーバーを再起動してください。"
@@ -47195,6 +47445,14 @@ msgstr "あなたのメッセージ:"
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your messages"
 msgstr "あなたのメッセージ"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "Your model server cannot be reached. Check that it is on and on this network, or pick another model."
+msgstr "モデルサーバーに接続できません。電源が入っていて同じネットワークにあることを確認するか、別のモデルを選んでください。"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "Your model server had no free place in time. Try again, or let it take more requests at once in the Neore window of this computer."
+msgstr "モデルサーバーに時間内の空きがありませんでした。もう一度試すか、このコンピューターの Neore ウィンドウで同時リクエスト数を増やしてください。"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Your next chat is temporary. Turn this off in Settings to keep it."

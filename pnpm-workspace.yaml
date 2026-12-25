@@ -584,6 +584,9 @@ overrides:
   # Babel 7 plugins read the node types from `@babel/core`. With the 8.x copy, block-scoping 7.29.20 hands
   # traverse@7 a visitor for `StructDeclaration`, which only Babel 8 knows, and Metro fails on every file.
   "@babel/core@7>@babel/types": 7.29.20
+  # Its Babel plugin copies nodes with these types and prints them with generator@7: the 8.x copy drops a function type's
+  # `parameters`, and Metro fails on every file with a worklet (all of `react-native-reanimated`).
+  "react-native-worklets>@babel/types": 7.29.20
   # `@babel/types` is a peer of `@lingui/react`, and two copies of it split
   # lingui into two peer-hashed instances — which means TWO React contexts.
   # `apps/web` mounts `I18nProvider` on one and `packages/ui` calls `useLingui()`

@@ -4,6 +4,7 @@
  */
 import { randomUUID } from "node:crypto";
 
+import type { AgentMark } from "./agent/agent-browser.js";
 import type { Box, Size } from "./layout.js";
 import { clampPanelWidth, panelLayout } from "./layout.js";
 import type { PageShortcut, PageState, PageView } from "./page-view.js";
@@ -21,14 +22,20 @@ export interface PanelWindow {
     /** Opens the find bar. */
     focusFind: () => void;
     hide: () => void;
-    /** Puts the controls and a page (or none) on screen, and tells the site how much room is left. */
-    show: (layout: { controls: Box; page: Box; site: Size }, page: PageView | undefined) => void;
+
+    /**
+     * Puts the controls and a page (or none) on screen, and tells the site how much room is left. The pages agents work in lie under it, out of
+     * sight: Chromium takes input only for a page that is in a window.
+     */
+    show: (layout: { controls: Box; page: Box; site: Size }, page: PageView | undefined, beneath: PageView[]) => void;
     size: () => Size;
 }
 
 export interface PanelOptions {
     now: () => number;
     onChange: () => void;
+    /** A tab is gone, and nothing will be there under its id again. */
+    onTabClosed: (id: string) => void;
     openPage: (profile: string) => PageView;
     /** Takes the camera and microphone back from a site. */
     revokeAccess: (profile: string, origin: string) => void;
@@ -40,6 +47,8 @@ export interface PanelOptions {
 
 export interface TabView extends PageState {
     active: boolean;
+    /** Set for a tab an agent works in. */
+    agent?: AgentMark;
     id: string;
     profile: string;
 }
@@ -50,6 +59,7 @@ export interface PanelView {
 }
 
 interface Tab {
+    agent?: AgentMark;
     id: string;
     /** What the tab showed when its page was put away. */
     last: PageState;
@@ -91,7 +101,13 @@ export class BrowserPanel {
         return {
             open: this.isOpen,
             tabs: this.tabs.map((tab) => {
-                return { ...(tab.page?.state() ?? tab.last), active: tab.id === this.activeId, id: tab.id, profile: tab.profile };
+                return {
+                    ...(tab.page?.state() ?? tab.last),
+                    active: tab.id === this.activeId,
+                    ...(tab.agent !== undefined && { agent: tab.agent }),
+                    id: tab.id,
+                    profile: tab.profile,
+                };
             }),
         };
     }
@@ -140,6 +156,75 @@ export class BrowserPanel {
         }
 
         return tab.id;
+    }
+
+    /**
+     * The tab an agent works in: the one it had, or a new one of its profile. It comes on screen only when nothing else is there, the
+     * person's own tab stays where it is, and the keyboard is not moved. Undefined when there is no room for another tab.
+     */
+    public agentTab(id: string | undefined, profile: string): { id: string; page: PageView } | undefined {
+        let tab = id === undefined ? undefined : this.tabs.find((candidate) => candidate.id === id && candidate.profile === profile);
+
+        if (tab === undefined) {
+            if (this.tabs.length >= MAX_TABS) {
+                return undefined;
+            }
+
+            tab = { id: randomUUID(), last: EMPTY, profile, seenAt: this.options.now() };
+            this.tabs.push(tab);
+        }
+
+        tab.agent ??= { busy: false, held: false };
+        tab.seenAt = this.options.now();
+
+        if (tab.page === undefined) {
+            const { url } = tab.last;
+
+            this.attach(tab, this.options.openPage(tab.profile));
+
+            // It was put away meanwhile: the agent finds the page it left.
+            if (url !== "") {
+                this.load(tab, new URL(url));
+            }
+        }
+
+        if (!this.isOpen || this.active() === undefined) {
+            this.isOpen = true;
+            this.touch();
+            this.activeId = tab.id;
+        }
+
+        this.refresh();
+
+        return tab.page === undefined ? undefined : { id: tab.id, page: tab.page };
+    }
+
+    /** The page of a tab, if it has one now. Changes nothing. */
+    public peek(id: string): PageView | undefined {
+        return this.find(id)?.page;
+    }
+
+    /** Closes the tabs agents work in: their account is no longer this computer's. */
+    public closeAgentTabs(): void {
+        // A copy: closing a tab takes it out of the list.
+        const tabs = [...this.tabs];
+
+        for (const tab of tabs) {
+            // Not only those marked as an agent's now: a page opened from one is signed in with the same logins.
+            if (tab.profile !== PERSON_PROFILE) {
+                this.closeTab(tab.id);
+            }
+        }
+    }
+
+    /** What an agent does in its tab now. */
+    public markAgent(id: string, mark: AgentMark): void {
+        const tab = this.find(id);
+
+        if (tab !== undefined) {
+            tab.agent = mark;
+            this.refresh();
+        }
     }
 
     public activate(id: string): void {
@@ -228,6 +313,7 @@ export class BrowserPanel {
         const { page } = tab;
 
         tab.page = undefined;
+        this.options.onTabClosed(id);
 
         if (this.activeId === id) {
             this.activeId = undefined;
@@ -269,7 +355,7 @@ export class BrowserPanel {
         const window = this.options.window();
 
         if (window !== undefined && this.isOpen) {
-            window.show(panelLayout(window.size(), this.dragged ?? this.options.width(), this.controlsHeight), this.active()?.page);
+            window.show(panelLayout(window.size(), this.dragged ?? this.options.width(), this.controlsHeight), this.active()?.page, this.agentPages());
         }
 
         this.options.onChange();
@@ -304,9 +390,15 @@ export class BrowserPanel {
 
     /** Closes every page: the panel was switched off, or the window is gone. */
     public closeAll(): void {
-        const pages = this.tabs.flatMap((tab) => tab.page ?? []);
+        const tabs = [...this.tabs];
 
         this.tabs.length = 0;
+
+        const pages = tabs.flatMap((tab) => tab.page ?? []);
+
+        for (const tab of tabs) {
+            this.options.onTabClosed(tab.id);
+        }
 
         this.activeId = undefined;
 
@@ -317,6 +409,10 @@ export class BrowserPanel {
         for (const page of pages) {
             page.close();
         }
+    }
+
+    private agentPages(): PageView[] {
+        return this.tabs.flatMap((tab) => (tab.agent === undefined || tab.page === undefined || tab.id === this.activeId ? [] : [tab.page]));
     }
 
     private active(): Tab | undefined {
@@ -350,7 +446,14 @@ export class BrowserPanel {
         // eslint-disable-next-line no-param-reassign -- the tab is the panel's own record
         tab.page = page;
         page.listen({
-            mayOpen: () => this.isOpen && tab.id === this.activeId && this.tabs.length < MAX_TABS,
+            mayOpen: () => {
+                // While the agent has the tab, a link that wants a window of its own opens in the one tab it works in.
+                if (tab.agent !== undefined && !tab.agent.held) {
+                    return "here";
+                }
+
+                return this.isOpen && tab.id === this.activeId && this.tabs.length < MAX_TABS;
+            },
             onChange: () => this.options.onChange(),
             onClosed: () => {
                 // Not for a page the panel closed itself: that one is no longer the tab's.

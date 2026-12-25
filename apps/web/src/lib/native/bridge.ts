@@ -27,7 +27,7 @@ export interface NativeBridge {
     device?: NativeDeviceRelay;
     /** The OS accent colour as `#rrggbb`, or `null` when the OS has none. Only with the `system-accent` capability. */
     getSystemAccentColor?: () => Promise<string | null>;
-    /** The page's own questions to this computer, apart from the signed device relay. Each member only with its own capability (`mcp-import`, `host-files`). */
+    /** The page's own questions to this computer, apart from the signed device relay. Each member only with its own capability (`mcp-import`, `host-files`, `inference-servers`). */
     hostLocal?: NativeHostLocal;
     /** Which targets can open a folder of this computer. Only with the `open-folder` capability. */
     listOpenTargets?: (request: { deviceId: string }) => Promise<unknown>;
@@ -116,6 +116,7 @@ export interface NativeHostFilesReply {
 /** `apps/desktop/src/preload.ts#hostLocal`. */
 export interface NativeHostLocal {
     hostFiles?: (request: NativeHostFilesRequest) => Promise<NativeHostFilesReply>;
+    inferenceServers?: () => Promise<unknown>;
     mcpImport?: (request: NativeMcpImportRequest) => Promise<unknown>;
 }
 

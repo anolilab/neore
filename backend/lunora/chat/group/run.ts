@@ -76,6 +76,7 @@ import { getMaxSteps } from "../lib/auto-continue";
 import getAgent from "../lib/get-agent";
 import { closeMCPClients } from "../lib/mcp-tools";
 import { type LoopFinding, type RepeatedCallGuard, repeatedCallGuard } from "../lib/repeated-call-guard";
+import { createLiveToolCalls } from "../lib/live-tool-calls";
 import { pipeToPersistentChunks, type PipedStream, stopWhenStopped, toolProgressSink } from "../lib/persist-stream";
 import { writeLoopStopNotice } from "../loop-stop";
 import type { SearchMode } from "../lib/tool-builder";
@@ -480,7 +481,9 @@ const runSpeaker = async (
         let piped: PipedStream;
 
         try {
-            piped = await pipeToPersistentChunks(ctx, turn.streamId, result.fullStream);
+            piped = await pipeToPersistentChunks(ctx, turn.streamId, result.fullStream, {
+                liveCalls: createLiveToolCalls(toolProgressSink(ctx, turn.streamId), { labels: toolResult.mcpLabels }),
+            });
         } catch (error) {
             return await stoppedAt(error);
         }

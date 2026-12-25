@@ -101,6 +101,8 @@ export const beginHostGuide = internalMutation
         deviceId: v.id("devices"),
         folderId: v.string().max(MAX_LENGTH.id),
         headSha: v.string().max(MAX_LENGTH.short),
+        // An admin acting as the person: the computer is sent no account guidance with the prompt.
+        impersonated: v.optional(v.boolean()),
         instructions: v.string().max(MAX_LENGTH.long),
         number: v.number(),
         // The caller's verified active organization: the agent is started under its cap, and the thread is filed there.
@@ -190,6 +192,7 @@ export const beginHostGuide = internalMutation
         // app built it, so it is saved as no typing of the person's.
         const sent = await sendToHostFor(ctx, {
             appWritten: true,
+            hostContext: args.impersonated !== true,
             organizationId: args.organizationId,
             plan: args.plan,
             requestId: ctx.newId(),
@@ -303,6 +306,7 @@ export const startHostGuide = authAction
                 deviceId: args.deviceId,
                 folderId: args.folderId,
                 headSha: read.headSha,
+                ...(ctx.user.impersonatedBy && { impersonated: true }),
                 instructions,
                 number: args.number,
                 organizationId: ctx.user.activeOrganization?.id,

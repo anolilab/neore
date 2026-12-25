@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-/** A value that clears itself `ms` after it was last set, and not after the screen is gone. */
-export const useExpiring = <T>(ms: number): [T | undefined, (value: T | undefined) => void] => {
-    const [value, setValue] = useState<T | undefined>();
+/** A value that clears itself `ms` after it was last set, or the time it was set with, and not after the screen is gone. */
+export const useExpiring = <T>(ms: number): [T | undefined, (value: T | undefined, forMs?: number) => void] => {
+    const [{ forMs, value }, setHeld] = useState<{ forMs: number; value: T | undefined }>({ forMs: ms, value: undefined });
+    const setValue = useCallback((next: T | undefined, nextMs: number = ms) => setHeld({ forMs: nextMs, value: next }), [ms]);
 
     useEffect(() => {
         if (value === undefined) {
@@ -11,12 +12,12 @@ export const useExpiring = <T>(ms: number): [T | undefined, (value: T | undefine
 
         const timer = setTimeout(() => {
             setValue(undefined);
-        }, ms);
+        }, forMs);
 
         return () => {
             clearTimeout(timer);
         };
-    }, [ms, value]);
+    }, [forMs, setValue, value]);
 
     return [value, setValue];
 };
