@@ -160,6 +160,15 @@
                 </label>
                 <p id="browser-error" class="error" role="alert"></p>
                 <div id="browser-more" hidden>
+                    <p id="browser-agents-help" class="muted">
+                        Off by default. When on, an agent in a chat of yours can open pages here, read them, and click and type in them. Every action is shown to you first, in words, and runs only
+                        if you allow it. Each agent has a browser profile of its own, and you can take its page over at any time. What it reads goes to the model of that chat.
+                    </p>
+                    <label class="check touch">
+                        <input type="checkbox" id="browser-agents" aria-describedby="browser-agents-help" disabled />
+                        Let agents use the browser panel, asking me each time
+                    </label>
+                    <p id="browser-agents-error" class="error" hidden></p>
                     <h3 id="browser-profiles-heading">Browser profiles</h3>
                     <p class="muted">Each keeps its own logins. Yours is used by the tabs you open; each agent has one of its own and cannot use yours.</p>
                     <ul id="browser-profiles" aria-labelledby="browser-profiles-heading"></ul>

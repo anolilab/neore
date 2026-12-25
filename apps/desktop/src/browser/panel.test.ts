@@ -58,11 +58,13 @@ const createPage = (): FakePage => {
 
 const profiles: string[] = [];
 const revoked = vi.fn();
+const closedTabs = vi.fn();
 const order: string[] = [];
 const createPanel = () =>
     new BrowserPanel({
         now: () => clock.now,
         onChange: () => {},
+        onTabClosed: closedTabs,
         openPage: (profile) => {
             profiles.push(profile);
 
@@ -180,6 +182,39 @@ describe("the browser panel", () => {
         expect(pages.map((page) => vi.mocked(page.restart).mock.calls.length)).toEqual([1, 1, 0, 0]);
         // Tabs can share a process: none is ended before all are ready to come back.
         expect(order).toEqual(["ready", "ready", "ended", "ended"]);
+    });
+
+    it("gives an agent a tab beneath the person's, keeps it at work there, and opens its links in place", () => {
+        const panel = createPanel();
+
+        panel.newTab(new URL("https://mine.example/"));
+        window.focusAddress.mockClear();
+
+        const agent = panel.agentTab(undefined, "agent-a1");
+
+        // The person's page stays on screen, the agent's lies under it, and the keyboard is where it was.
+        expect(onScreen()).toBe(pages[0]);
+        expect(window.show.mock.calls.at(-1)?.[2]).toEqual([pages[1]]);
+        expect(window.focusAddress).not.toHaveBeenCalled();
+        expect(pages[1]?.events.mayOpen()).toBe("here");
+
+        expect(panel.agentTab(agent?.id, "agent-a1")?.id).toBe(agent?.id);
+        // Another agent does not get that tab, whatever it names.
+        expect(panel.agentTab(agent?.id, "agent-b2")?.id).not.toBe(agent?.id);
+
+        panel.markAgent(agent?.id ?? "", { busy: false, held: true });
+        expect(pages[1]?.events.mayOpen()).toBe(false);
+        panel.closeTab(agent?.id ?? "");
+        expect(closedTabs).toHaveBeenCalledWith(agent?.id);
+    });
+
+    it("opens for an agent when it was closed, and shows its tab", () => {
+        const panel = createPanel();
+
+        panel.agentTab(undefined, "agent-a1");
+        expect(panel.view().open).toBe(true);
+        expect(onScreen()).toBe(pages[0]);
+        expect(window.focusAddress).not.toHaveBeenCalled();
     });
 
     it("gives a popup a tab of its opener's profile, only for the tab on screen and only while there is room", () => {
