@@ -219,13 +219,13 @@ describe("buildDeviceTools", () => {
             const { descriptors, tools } = await buildDeviceTools(ctx as never, { threadId: "t", userId: "u" });
             const { execute, toModelOutput } = tools[[...descriptors.keys()][0]!] as {
                 execute: (input: unknown, options: unknown) => Promise<unknown>;
-                toModelOutput: (options: { output: unknown }) => unknown;
+                toModelOutput: (options: { input: unknown; output: unknown; toolCallId: string }) => unknown;
             };
             const result = await execute({}, { messages: [], toolCallId: "1" });
 
             return {
                 dropped: ctx.runMutation.mock.calls.filter(([ref]) => ref === internal.devices.internal.dropDeviceCallPicture).map(([, args]) => args),
-                model: toModelOutput({ output: result }),
+                model: toModelOutput({ input: {}, output: result, toolCallId: "1" }),
                 result,
             };
         };
