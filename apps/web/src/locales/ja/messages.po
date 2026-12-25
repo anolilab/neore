@@ -1720,6 +1720,10 @@ msgstr "{prefixed}、選択中"
 msgid "{project}: {spendShare} of spend"
 msgstr "{project}: 支出の {spendShare}"
 
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "{provider} API key"
+msgstr "{provider} の API キー"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "{providerId} API key removed"
 msgstr "{providerId} の API キーを削除しました"
@@ -1740,7 +1744,7 @@ msgstr "{providerName} · ご自身の API キー"
 msgid "{providerName} · your own Bedrock account ({region})"
 msgstr "{providerName} · ご自身の Bedrock アカウント（{region}）"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "{providerName} API key"
 msgstr "{providerName} の API キー"
 
@@ -2538,7 +2542,7 @@ msgstr "ゲストのメッセージはホスト型モデルでのみ送信され
 msgid "A guide for this {requestNoun} is already being written."
 msgstr "この{requestNoun}のガイドはすでに作成中です。"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "A header on an MCP server"
 msgstr "MCP サーバーのヘッダー"
 
@@ -2770,6 +2774,10 @@ msgstr "実行のスレッドはこのプロジェクトに保存されます。
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "A sandbox the bot keeps between chats. Paused when idle, not billed while paused."
 msgstr "チャット間でボットが保持するサンドボックス。アイドル時は一時停止され、一時停止中は課金されません。"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "A saved secret is stored encrypted in your settings and used from your next message. The message carries a short note, never the secret."
+msgstr "保存したシークレットは設定に暗号化して保管され、次のメッセージから使われます。メッセージには短い説明だけが入り、シークレットは入りません。"
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "a seat, a month"
@@ -4740,6 +4748,10 @@ msgstr "別の移動がすでに進行中でした。"
 #: src/features/chat/move/move-copy.ts
 msgid "Another repository"
 msgstr "別のリポジトリ"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Another secret here already goes to that place."
+msgstr "ここにある別のシークレットがすでにその保存先を使っています。"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Another session of this folder is running. Stop it, then try again."
@@ -7043,6 +7055,7 @@ msgstr "カナダ"
 #: src/features/chat/thread/edit-composer.tsx
 #: src/features/chat/thread/fork-branch-dialog.tsx
 #: src/features/chat/thread/generation-model-menu.tsx
+#: src/features/chat/thread/review-secrets-dialog.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 #: src/features/develop/components/comment-composer.tsx
@@ -7807,7 +7820,7 @@ msgstr "クラウドモデルを選択…"
 msgid "Choose a day that is not in the future."
 msgstr "未来ではない日付を選んでください。"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "Choose a destination"
 msgstr "保存先を選択"
 
@@ -7823,7 +7836,7 @@ msgstr "アシスタントがサブエージェントに任せる作業の種類
 msgid "Choose a project"
 msgstr "プロジェクトを選択"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "Choose a server"
 msgstr "サーバーを選択"
 
@@ -9738,9 +9751,14 @@ msgstr "元の画像を保つ、コンテキストを考慮した編集"
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/review-secrets-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "Continue"
 msgstr "続行"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Continue and send"
+msgstr "続けて送信"
 
 #: src/features/chat/thread/composer-stub.tsx
 msgid "Continue in this chat"
@@ -18719,7 +18737,7 @@ msgstr "ホームプロジェクトあり"
 msgid "HD — sharp & detailed"
 msgstr "HD — 鮮明で精細"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
 msgid "Header name"
 msgstr "ヘッダー名"
@@ -18861,7 +18879,7 @@ msgstr "元データを隠す"
 msgid "Hide run history"
 msgstr "実行履歴を非表示"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Hide the secret"
 msgstr "シークレットを隠す"
@@ -19256,11 +19274,11 @@ msgstr "リポジトリの新しいコピーで Codex を始められます。�
 msgid "I live in Berlin."
 msgstr "ベルリンに住んでいます。"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "I saved my {providerName} API key."
 msgstr "{providerName} の API キーを保存しました。"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "I saved the {headerName} header for my {server} MCP server."
 msgstr "MCP サーバー {server} のヘッダー {headerName} を保存しました。"
 
@@ -19933,6 +19951,10 @@ msgstr "クラウドで"
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "In the file: {skillCount} of {0} skills, {1} of {2} schedules and webhooks, {3} of {4} group chats."
 msgstr "ファイル内: スキル {skillCount} / {0} 件、スケジュールと Webhook {1} / {2} 件、グループチャット {3} / {4} 件。"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "In the message, as it was typed"
+msgstr "入力どおりメッセージに入れる"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "In the server settings, turn on \"Enable CORS\"."
@@ -20846,6 +20868,10 @@ msgstr "動画の一部を残します。残した部分はこのブラウザー
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Keep Permanently"
 msgstr "永続的に保持"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Keep secrets out of the message"
+msgstr "シークレットをメッセージに入れない"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
@@ -23106,7 +23132,7 @@ msgstr "MCP"
 msgid "MCP Registry"
 msgstr "MCP レジストリ"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "MCP server"
 msgstr "MCP サーバー"
@@ -26562,6 +26588,10 @@ msgstr "今"
 #: src/features/settings/components/personalization/retired-memories.tsx
 msgid "Now remembered as: {0}"
 msgstr "現在の記憶: {0}"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Nowhere, leave it out"
+msgstr "どこにも保存せず、取り除く"
 
 #: src/features/admin/components/nsfw-review-page.tsx
 msgid "NSFW Content Review"
@@ -32502,6 +32532,10 @@ msgstr "タスクを確認：{0}"
 msgid "Review the optimized prompt below. You can apply it to update your prompt or reject it to try again."
 msgstr "以下の最適化されたプロンプトを確認してください。適用してプロンプトを更新するか、拒否してやり直すことができます。"
 
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "Review the secret"
+msgstr "シークレットを確認"
+
 #: src/features/chat/sharing/snapshot-review.tsx
 msgid "Review the snapshot"
 msgstr "スナップショットを確認"
@@ -33790,11 +33824,17 @@ msgstr "検索しています…"
 msgid "secret"
 msgstr "シークレット"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Secret"
 msgstr "シークレット"
+
+#. placeholder {0}: row.id
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Secret {0}"
+msgstr "シークレット {0}"
 
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Secret access key"
@@ -33803,6 +33843,10 @@ msgstr "シークレットアクセスキー"
 #: src/features/auth/components/device-code-parts.tsx
 msgid "Secret kept in"
 msgstr "シークレットの保存先"
+
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "Secret no longer held"
+msgstr "保持されていないシークレット"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Secret rotated"
@@ -34985,7 +35029,7 @@ msgstr "ソースを表示"
 msgid "Show the new version"
 msgstr "新しいバージョンを表示"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Show the secret"
 msgstr "シークレットを表示"
@@ -39148,6 +39192,10 @@ msgstr "ダウンロードを準備できませんでした。しばらくして
 msgid "The draft is full. Send or remove some comments before adding more."
 msgstr "下書きがいっぱいです。コメントをさらに追加する前に、いくつか送信または削除してください。"
 
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "The draft names a secret this page no longer holds, because it was reloaded. It is left out; paste the secret again if you need it."
+msgstr "下書きにあるシークレットは、ページが再読み込みされたため保持されていません。取り除かれます。必要な場合はもう一度貼り付けてください。"
+
 #: src/features/canvas/canvas-panel.tsx
 msgid "The edited image is too large to save (>1 MB). Try cropping, downscaling, or applying fewer effects."
 msgstr "編集した画像が大きすぎて保存できません（1 MB 超）。トリミング、縮小、またはエフェクトを減らしてみてください。"
@@ -40003,6 +40051,10 @@ msgstr "スクリーンショットを保存できませんでした。"
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "The search failed. Try again."
 msgstr "検索に失敗しました。もう一度お試しください。"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "The secret could not be saved. Try again."
+msgstr "シークレットを保存できませんでした。もう一度お試しください。"
 
 #: src/features/chat/thread/attach-secret-dialog.tsx
 msgid "The secret could not be saved. Type it again and retry."
@@ -41424,6 +41476,10 @@ msgstr "この実行は利用できなくなりました。"
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
 msgstr ""
 
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "This secret has several lines or is too long, so it cannot be saved as a key or a header."
+msgstr "このシークレットは複数行であるか長すぎるため、キーやヘッダーとして保存できません。"
+
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "This selection is too large to import at once. Import fewer files at a time."
 msgstr "この選択はサイズが大きすぎて一度にインポートできません。一度にインポートするファイルを減らしてください。"
@@ -41441,6 +41497,7 @@ msgid "This server's address changed. Check the address below and save again."
 msgstr "このサーバーのアドレスが変更されました。以下のアドレスを確認して、もう一度保存してください。"
 
 #: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/review-secrets-dialog.tsx
 msgid "This server's address changed. Check the server and try again."
 msgstr "このサーバーのアドレスが変わりました。サーバーを確認してもう一度お試しください。"
 
@@ -41539,6 +41596,14 @@ msgstr "このタスクはまだ実行されていません。"
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."
 msgstr "このテキストは非表示の文字だけなので、保存する内容がありません。"
+
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "This text is too long to check for secrets, so it was not inserted."
+msgstr "このテキストは長すぎてシークレットを確認できないため、挿入されませんでした。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "This text is too long to check for secrets. Look through the file before you send it."
+msgstr "このテキストは長すぎるため、シークレットの確認ができません。送信する前にファイルを確認してください。"
 
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
 msgid "This thread"
@@ -45209,7 +45274,7 @@ msgstr "各実行の保存先"
 msgid "Where is the project?"
 msgstr "プロジェクトはどこにありますか？"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "Where it goes"
 msgstr "保存先"
 

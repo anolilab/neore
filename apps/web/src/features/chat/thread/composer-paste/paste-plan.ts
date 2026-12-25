@@ -745,3 +745,20 @@ export const planText = async (plan: Exclude<PastePlan, { kind: "default" }>): P
         return asCopied(plan);
     }
 };
+
+/**
+ * The plan for a paste that holds a secret, `undefined` for any other. It goes in as text and never as Markdown: converted, a key reads
+ * otherwise (`sk\\_live\\_…`, or one with a part in bold), and neither the detector nor the place it is saved in would know it. As
+ * copied when that text holds it, else as the page shows it. `holds` says whether a text has a secret.
+ */
+export const planSecretPaste = (data: Pick<DataTransfer, "getData">, holds: (text: string) => boolean): Exclude<PastePlan, { kind: "default" }> | undefined => {
+    const plain = data.getData("text/plain");
+
+    if (holds(plain)) {
+        return { kind: "text", text: plain };
+    }
+
+    const html = data.getData("text/html");
+
+    return html !== "" && holds(stripTags(html)) ? { html, kind: "html", plain: "", textOnly: true } : undefined;
+};
