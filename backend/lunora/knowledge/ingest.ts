@@ -119,6 +119,11 @@ export const documentParser = (ctx: ServicesContext): ParseDocument | undefined 
             );
         }
 
+        // A document that reads but holds no text: the same verdict as an empty extraction below.
+        if (response?.status === 422 && error?.reason === "no_text") {
+            throw new LunoraError("UNPROCESSABLE", "No text content could be extracted from the file");
+        }
+
         if (error || !response?.ok || !data) {
             throw new LunoraError("INTERNAL", `Parser returned ${response?.status ?? "no response"}: ${JSON.stringify(error)}`);
         }

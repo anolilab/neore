@@ -689,6 +689,7 @@ mod tests {
             }],
             acp_context: false,
             address: "build.example.com".into(),
+            alternates: Vec::new(),
             allow_shell_network: false,
             allow_unsandboxed_shell: false,
             device_id: device_id.into(),

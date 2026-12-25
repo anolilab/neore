@@ -10,6 +10,7 @@ import { ErrorUtilities } from "@/lib/errors";
 
 import { toAppError } from "../context/chat-action-shared";
 import { GatewayError } from "../context/chat-gateway";
+import type { ComparisonSendOutcome } from "./use-comparison-chat";
 
 const SENTENCE_END = /[.!?。！？]$/u;
 
@@ -17,10 +18,8 @@ const SENTENCE_END = /[.!?。！？]$/u;
 const asSentence = (text: string): string => (SENTENCE_END.test(text) ? text : `${text}.`);
 
 /** What became of one child's copy of a comparison message: `error` is why the child does not have it, absent when it does. */
-interface RefusalOutcome {
-    error?: Error;
-    model: string;
-}
+/** `notAdded` marks a column whose thread or link could not be made: it never joined the comparison, so a resend cannot reach it. */
+type RefusalOutcome = Pick<ComparisonSendOutcome, "error" | "model"> & { notAdded?: boolean };
 
 /**
  * The words that tell which models of a comparison did not get a message, and why. Shared by the first send and a follow-up.
@@ -32,7 +31,8 @@ const useComparisonRefusalMessage = () => {
     const models = useFeatureFlaggedModels();
 
     // The words a plain send uses for the same refusal (`chat-context.tsx`, `chat-error.tsx`), never the server's raw text.
-    const reasonOf = (error: Error): string => {
+    // A reason the gateway named; absent for any other error, whose words are generic.
+    const specificReasonOf = (error: Error): string | undefined => {
         const code = error instanceof GatewayError ? error.gatewayCode : undefined;
 
         if (code === OWNER_REQUEST_OPEN_CODE) {
@@ -47,25 +47,46 @@ const useComparisonRefusalMessage = () => {
             return t`Your message contains inappropriate content that cannot be sent.`;
         }
 
-        return ErrorUtilities.getUserMessage(toAppError(error), i18n);
+        return undefined;
     };
+    const reasonOf = (error: Error): string => specificReasonOf(error) ?? ErrorUtilities.getUserMessage(toAppError(error), i18n);
 
     return (outcomes: RefusalOutcome[]): string | undefined => {
-        const refused = outcomes.flatMap(({ error, model }) => (error === undefined ? [] : [{ error, model }]));
+        const failed = outcomes.flatMap(({ error, model, notAdded }) => (error === undefined ? [] : [{ error, model, notAdded: notAdded === true }]));
 
-        if (refused.length === 0) {
+        if (failed.length === 0) {
             return undefined;
         }
 
         // The names the columns show (`comparison-view.tsx`).
-        const names = new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(
-            refused.map(({ model }) => userSettings?.modelNicknames?.[model] || models.find((candidate) => candidate.id === model)?.name || model),
-        );
-        const reasons = [...new Set(refused.map(({ error }) => asSentence(reasonOf(error))))];
-        const parts = [t`Not sent to ${names}.`, ...reasons];
+        const namesOf = (group: typeof failed): string =>
+            new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(
+                group.map(({ model }) => userSettings?.modelNicknames?.[model] || models.find((candidate) => candidate.id === model)?.name || model),
+            );
+        const reasonsOf = (group: typeof failed): string[] => [...new Set(group.map(({ error }) => asSentence(reasonOf(error))))];
+        const refused = failed.filter(({ notAdded }) => !notAdded);
+        const notAdded = failed.filter(({ notAdded: isNotAdded }) => isNotAdded);
+        const parts: string[] = [];
 
-        if (refused.length < outcomes.length) {
-            parts.push(t`Sending again also repeats the message for the models that already got it.`);
+        if (refused.length > 0) {
+            const names = namesOf(refused);
+
+            parts.push(t`Not sent to ${names}.`, ...reasonsOf(refused));
+
+            // Only the columns that joined can be sent to again: those are the ones the note is about.
+            if (refused.length < outcomes.length - notAdded.length) {
+                parts.push(t`Sending again also repeats the message for the models that already got it.`);
+            }
+        }
+
+        if (notAdded.length > 0) {
+            const names = namesOf(notAdded);
+
+            // Only a reason the gateway named: the generic "try again later" would invite a resend that repeats the message for the
+            // columns that got it, and the composer is cleared when only these failed.
+            const specific = notAdded.flatMap(({ error }) => specificReasonOf(error) ?? []);
+
+            parts.push(t`${names} could not be added to the comparison.`, ...new Set(specific.map((reason) => asSentence(reason))));
         }
 
         return parts.join(" ");

@@ -36,14 +36,46 @@ ingestion.
 - A presentation is checked before xberg sees it (`src/slides.rs`), because
   xberg reads a chart or SmartArt part again for every frame that shows it, and
   a notes part for every slide that names it. It is refused like any other
-  unreadable document (a 500) with more than 4,096 chart and SmartArt frames,
+  unreadable document (a 422) with more than 4,096 chart and SmartArt frames,
   with frames and notes that together reread more than xberg's archive limit
   (48 MB of parts, compressed plus inflated, counted once per reference), with a
   slide listed twice, with zip entries that share bytes, or with XML namespace
   declarations the check cannot follow (PowerPoint writes none such).
+- XML is read with a patched roxmltree (`vendor/roxmltree/`, changes in its `PATCHES.md`),
+  because the cost is in the parser: the duplicate-attribute check was quadratic, every
+  element that declares a namespace copied all those in scope, and entity expansion was
+  unbounded. `ParsingOptions` has budgets, with defaults, because xberg only ever builds
+  its options as `ParsingOptions { allow_dtd: true, ..Default::default() }` or calls
+  `Document::parse`: 4,096 attributes (and namespace declarations) per element,
+  4 M namespace steps per document (the parts of one request share 4 M,
+  with 64,000 left for each part after that) and 1 MiB of entity expansion per document
+  (an expanded byte costs about 40 bytes of tree). A part over a budget is refused, not
+  truncated. The cases are in `src/xml_attacks.rs`; they need optimised code
+  (`cargo test --profile attack-test`, which `test:rust` runs). The shared namespace budget
+  is thread-local, which is right on the single-threaded Worker; a multi-threaded native
+  server must pass `namespace_copies` per request (a `spawn_blocking` parse would fall back
+  to 4 M per document, and a task resumed on another thread would draw on another
+  request's pool), or use a process-wide counter with one job per instance. An xberg or roxmltree bump must re-apply `PATCHES.md`.
+  Not covered, because the cost is outside roxmltree: xberg copies a JATS or DocBook
+  formula's start tag with a quadratic scan of its own (65,000 attributes: 3.4 s), and its
+  HTML reader takes 0.7 s for a custom element of 65,000 attributes.
 - Nothing inside a document is extracted (`max_archive_depth: 0`): no embedded
   file, no PDF attachment, and of an archive only its file list and text
   entries. The response never held what xberg found in them.
+- A failure carries a status a caller can branch on, never xberg's own wording
+  (that stays in the Worker log): `415` for a format it cannot read, `422` for a
+  document that is corrupt or refused, `422` with `reason: "no_text"` when the
+  document reads but holds no text (a PDF with pages adds `scanned: true`), and
+  `500` only for what was not expected. xberg's `processing_warnings` come back
+  as `warnings: [{ source, message }]`, absent when empty. `message` is fixed wording
+  per source, never xberg's text (that goes to the log).
+- Plain text is decoded before xberg sees it (`shape::decode_text`), for `text/plain`
+  and for a `text/*` type xberg has no reader for (read as plain text): by
+  byte-order mark (UTF-8, UTF-16LE, UTF-16BE), else Windows-1252 when the bytes are
+  mostly not UTF-8 (invalid bytes over 2 %, or no valid multi-byte sequence). A
+  mostly-UTF-8 body with a stray byte is left to xberg's lossy decode, which keeps
+  the text and adds a warning. HTML, XML and CSV keep their bytes: xberg reads their
+  own charset (`<meta charset>`, `encoding=`, Shift_JIS/GB18030/Big5 probes).
 - The 25 MB cap is one number in three places: `MAX_DOCUMENT_BYTES` in
   `src/shape.rs`, and `backend/lunora/lib/document-limits.ts` (also used by the
   composer through `@neore/backend/document-limits`).

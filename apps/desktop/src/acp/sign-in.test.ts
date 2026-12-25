@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoginLaunch, LoginTerminal } from "../terminal/index";
 import { AcpManager } from "./manager";
 import { spawnAgent } from "./process";
+import { RemoteAuth } from "./remote-auth";
 import type { SignInAttempt } from "./sign-in";
 import { AgentSignIn } from "./sign-in";
 import { expectGone, Scratch } from "./testing/harness";
@@ -583,5 +584,285 @@ describe("signing in with the agent's own login command", { timeout: 30_000 }, (
         await expect.poll(stateOf(signIn), POLL).toBe("failed");
         expect(attemptOf(signIn)?.error).toContain("approval changed");
         expect(opened).toHaveLength(0);
+    });
+});
+
+// ─── Signing in from another device ─────────────────────────────────────────
+
+const ATTEMPT_ID = /^[\da-f]{16}$/u;
+
+/** The fake agent's own table of what another device may start: its link method, and nothing else. */
+const REMOTE = { remoteMethods: new Map([["fake-agent", new Set(["device"])]]) };
+
+describe("signing in from another device", { timeout: 30_000 }, () => {
+    it("marks the methods another device may start, from the table and nothing the agent says", async () => {
+        const { signIn } = setUp({ FAKE_AGENT_AUTH: "1", FAKE_AGENT_METHODS: "link,browser" }, REMOTE);
+        const status = await signIn.status("fake");
+
+        expect(status.methods).toStrictEqual([
+            { id: "device", kind: "agent", name: "Device code", remote: true },
+            { id: "browser", kind: "agent", name: "Browser" },
+        ]);
+
+        // Another agent's method of the same id is not on the table.
+        const other = setUp({ FAKE_AGENT_AUTH: "1", FAKE_AGENT_METHODS: "link" }, { remoteMethods: new Map([["another-agent", new Set(["device"])]]) });
+
+        const unmarked = await other.signIn.status("fake");
+
+        expect(unmarked.methods).toStrictEqual([{ id: "device", kind: "agent", name: "Device code" }]);
+    });
+
+    it("starts a listed method and shows its link, never opening it, and a fresh check decides success", async () => {
+        const { gate, open } = signedOutSetup();
+        const opened: string[] = [];
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_GATE: gate }, {
+                ...REMOTE,
+                openLink: (url) => {
+                    opened.push(url);
+                },
+            });
+        const started = signIn.start("fake", "device", { remote: true });
+
+        expect(started).toMatchObject({ revision: 0, state: "starting" });
+        expect(started.id).toMatch(ATTEMPT_ID);
+        await expect.poll(stateOf(signIn), POLL).toBe("waiting");
+
+        const waiting = attemptOf(signIn);
+
+        expect(waiting).toMatchObject({ id: started.id, link: { host: "login.example.com" }, message: "Open the page and enter this code: ABCD-1234" });
+        expect(waiting?.revision).toBeGreaterThan(0);
+        expect(opened).toStrictEqual([]);
+        open();
+        await expect.poll(stateOf(signIn), POLL).toBe("signed_in");
+        expect(attemptOf(signIn)).not.toHaveProperty("link");
+        expect(opened).toStrictEqual([]);
+    });
+
+    it("refuses a method that is not on the table before `authenticate` runs, and a terminal login, but starts the same method on this computer", async () => {
+        signedOutSetup();
+
+        const { signIn } = setUp({ FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_METHODS: "link,browser,terminal" }, { ...REMOTE, terminal: fakeTerminal().terminal });
+
+        for (const methodId of ["browser", "login"]) {
+            signIn.start("fake", methodId, { remote: true });
+            // eslint-disable-next-line no-await-in-loop -- one attempt at a time
+            await expect.poll(stateOf(signIn), POLL).toBe("failed");
+            expect(attemptOf(signIn)).toMatchObject({ error: "this sign-in method is finished on this computer", reason: "not_remote" });
+        }
+
+        expect(scratch.methods()).not.toContain("authenticate");
+        expect(logged("authChild")).toStrictEqual([]);
+    });
+
+    it("lets this computer start a method that is not on the table", async () => {
+        const { gate, open } = signedOutSetup();
+        const { signIn } = setUp({ FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_AUTHENTICATE: "browser", FAKE_AGENT_GATE: gate, FAKE_AGENT_METHODS: "browser" }, REMOTE);
+
+        signIn.start("fake", "browser");
+        await expect.poll(() => logged("authChild").length, POLL).toBe(1);
+        open();
+        await expect.poll(stateOf(signIn), POLL).toBe("signed_in");
+    });
+
+    it("stops a sign-in another device started that shows no link in time, ending the agent", async () => {
+        const { gate } = signedOutSetup();
+        const { signIn } = setUp(
+            { FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_AUTHENTICATE: "browser", FAKE_AGENT_GATE: gate, FAKE_AGENT_METHODS: "browser" },
+            { linkWaitMs: 1500, remoteMethods: new Map([["fake-agent", new Set(["browser"])]]) },
+        );
+
+        signIn.start("fake", "browser", { remote: true });
+        await expect.poll(stateOf(signIn), POLL).toBe("failed");
+        expect(attemptOf(signIn)).toMatchObject({ reason: "no_link" });
+        // The login had started before the wait ran out (else there would be nothing to end): an empty record is a failure, not a pass.
+        expect(logged("authAgent")).not.toHaveLength(0);
+
+        for (const agent of logged("authAgent")) {
+            // eslint-disable-next-line no-await-in-loop -- one agent
+            await expectGone(agent as number);
+        }
+    });
+
+    it("sends no `authenticate` for a sign-in cancelled while the agent was still starting", async () => {
+        signedOutSetup();
+
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_GATE: path.join(scratch.dir, "never") }, REMOTE);
+
+        signIn.start("fake", "device", { remote: true });
+        signIn.cancel("fake");
+        await expect.poll(stateOf(signIn), POLL).toBe("cancelled");
+        // The agent still finishes its handshake; it is then stopped without being asked to log in.
+        await expect.poll(() => scratch.methods().includes("initialize"), POLL).toBe(true);
+        await new Promise((resolve) => {
+            setTimeout(resolve, 200);
+        });
+        expect(scratch.methods()).not.toContain("authenticate");
+    });
+
+    it("says a sign-in is running from its start to its end, for the quit question", async () => {
+        signedOutSetup();
+
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_GATE: path.join(scratch.dir, "never") }, REMOTE);
+
+        expect(signIn.hasRunning()).toBe(false);
+        signIn.start("fake", "device", { remote: true });
+        expect(signIn.hasRunning()).toBe(true);
+        await expect.poll(stateOf(signIn), POLL).toBe("waiting");
+        expect(signIn.hasRunning()).toBe(true);
+        signIn.cancel("fake");
+        await expect.poll(stateOf(signIn), POLL).toBe("cancelled");
+        expect(signIn.hasRunning()).toBe(false);
+    });
+
+    it("does not hand a sign-in started on this computer to another device", async () => {
+        signedOutSetup();
+
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_GATE: path.join(scratch.dir, "never") }, REMOTE);
+        const local = signIn.start("fake", "device");
+
+        expect(() => signIn.start("fake", "device", { remote: true })).toThrow("running on this computer");
+        expect(signIn.start("fake", "device")).toBe(local);
+        signIn.cancel("fake");
+        await expect.poll(stateOf(signIn), POLL).toBe("cancelled");
+    });
+
+    it("answers a wait when the attempt changes, and with where it is when nothing does", async () => {
+        const { gate, open } = signedOutSetup();
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_GATE: gate }, REMOTE);
+        const { id } = signIn.start("fake", "device", { remote: true });
+
+        await expect.poll(stateOf(signIn), POLL).toBe("waiting");
+
+        const waiting = attemptOf(signIn) as SignInAttempt;
+
+        // Already past what the caller saw: at once.
+        await expect(signIn.changedSince("fake", id, 0, 5000)).resolves.toMatchObject({ revision: waiting.revision, state: "waiting" });
+        // Nothing new: where it is, after the time.
+        const quiet = await signIn.changedSince("fake", id, waiting.revision, 150);
+
+        expect(quiet).toMatchObject({ revision: waiting.revision, state: "waiting" });
+
+        const next = signIn.changedSince("fake", id, waiting.revision, 8000);
+
+        open();
+        await expect(next).resolves.toMatchObject({ state: "signed_in" });
+        // Another attempt's id, or none: nothing.
+        await expect(signIn.changedSince("fake", "0000", 0, 50)).resolves.toBeUndefined();
+        expect(signIn.attemptOf("fake", "0000")).toBeUndefined();
+    });
+
+    it("ends the sign-ins other devices started when told, and leaves one started here", async () => {
+        signedOutSetup();
+
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_GATE: path.join(scratch.dir, "never") }, REMOTE);
+
+        signIn.start("fake", "device", { remote: true });
+        await expect.poll(stateOf(signIn), POLL).toBe("waiting");
+        signIn.cancelRemote();
+        await expect.poll(stateOf(signIn), POLL).toBe("cancelled");
+
+        // Started here, it is not another device's to end.
+        signIn.start("fake", "device");
+        await expect.poll(stateOf(signIn), POLL).toBe("waiting");
+        signIn.cancelRemote();
+        await new Promise((resolve) => {
+            setTimeout(resolve, 150);
+        });
+        expect(attemptOf(signIn)?.state).toBe("waiting");
+        signIn.cancel("fake");
+        await expect.poll(stateOf(signIn), POLL).toBe("cancelled");
+    });
+});
+
+// ─── The calls another device sends ─────────────────────────────────────────
+
+describe("the calls another device sends", { timeout: 30_000 }, () => {
+    const remote = (signIn: AgentSignIn): RemoteAuth => new RemoteAuth(() => signIn);
+    const parse = (document: string): Record<string, unknown> => JSON.parse(document) as Record<string, unknown>;
+
+    it("answers a status with the state and the methods, and refuses to start a second process while a sign-in runs", async () => {
+        const { gate } = signedOutSetup();
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_GATE: gate }, REMOTE);
+        const calls = remote(signIn);
+
+        expect(parse(await calls.answer({ agentKey: "fake", kind: "authStatus" }))).toStrictEqual({
+            canSignOut: false,
+            kind: "status",
+            methods: [{ id: "device", kind: "agent", name: "Device code", remote: true }],
+            state: "signed_out",
+        });
+
+        const started = parse(await calls.answer({ agentKey: "fake", kind: "authStart", methodId: "device" }));
+
+        expect(started).toMatchObject({ kind: "attempt", link: "https://login.example.com/device?state=s3cret", state: "waiting" });
+        // While it runs, a status is the sign-in itself.
+        expect(parse(await calls.answer({ agentKey: "fake", kind: "authStatus" }))).toMatchObject({ attemptId: started.attemptId, state: "waiting" });
+        signIn.cancel("fake");
+        await expect.poll(stateOf(signIn), POLL).toBe("cancelled");
+    });
+
+    it("does not hand a sign-in started on this computer to another device through a status", async () => {
+        signedOutSetup();
+
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_GATE: path.join(scratch.dir, "never") }, REMOTE);
+
+        signIn.start("fake", "device");
+        await expect.poll(stateOf(signIn), POLL).toBe("waiting");
+        await expect(remote(signIn).answer({ agentKey: "fake", kind: "authStatus" })).rejects.toThrow("sign_in_busy");
+        signIn.cancel("fake");
+        await expect.poll(stateOf(signIn), POLL).toBe("cancelled");
+    });
+
+    it("waits for the end of a sign-in and reports it signed in, with no link left in the answer", async () => {
+        const { gate, open } = signedOutSetup();
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_GATE: gate }, REMOTE);
+        const calls = remote(signIn);
+        const started = parse(await calls.answer({ agentKey: "fake", kind: "authStart", methodId: "device" }));
+        const waiting = calls.answer({ action: "wait", agentKey: "fake", attemptId: started.attemptId as string, kind: "authStep", seen: started.revision as number });
+
+        open();
+
+        const done = parse(await waiting);
+
+        expect(done).toMatchObject({ attemptId: started.attemptId, state: "signed_in" });
+        expect(done).not.toHaveProperty("link");
+        expect(done).not.toHaveProperty("message");
+        expect(done.revision).toBeGreaterThan(started.revision as number);
+    });
+
+    it("cancels the sign-in it names, and answers a stale or unknown attempt with a fixed word", async () => {
+        signedOutSetup();
+
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_GATE: path.join(scratch.dir, "never") }, REMOTE);
+        const calls = remote(signIn);
+        const started = parse(await calls.answer({ agentKey: "fake", kind: "authStart", methodId: "device" }));
+
+        await expect(calls.answer({ action: "cancel", agentKey: "fake", attemptId: "0000", kind: "authStep", seen: 0 })).rejects.toThrow("no_such_attempt");
+
+        const cancelled = parse(await calls.answer({ action: "cancel", agentKey: "fake", attemptId: started.attemptId as string, kind: "authStep", seen: 0 }));
+
+        expect(cancelled).toMatchObject({ reason: "cancelled", state: "cancelled" });
+        expect(cancelled).not.toHaveProperty("link");
+        await expect(calls.answer({ action: "wait", agentKey: "fake", attemptId: "0000", kind: "authStep", seen: 0 })).rejects.toThrow("no_such_attempt");
+    });
+
+    it("refuses a method that is not on the table with the attempt's own fixed reason, before `authenticate`", async () => {
+        signedOutSetup();
+
+        const { signIn } = setUp({ FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_METHODS: "link,browser" }, REMOTE);
+        const document = parse(await remote(signIn).answer({ agentKey: "fake", kind: "authStart", methodId: "browser" }));
+
+        expect(document).toMatchObject({ reason: "not_remote", state: "failed" });
+        expect(scratch.methods()).not.toContain("authenticate");
+    });
+
+    it("signs the agent out and says so in the words of a status; an agent without a sign-out is refused with a word", async () => {
+        const { signIn } = setUp({ FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_LOGOUT: "1" }, REMOTE);
+
+        expect(parse(await remote(signIn).answer({ action: "sign_out", agentKey: "fake", kind: "authStep", seen: 0 }))).toMatchObject({ kind: "status", state: "signed_out" });
+
+        const { signIn: without } = setUp({ FAKE_AGENT_AUTH_FILE: authFile }, REMOTE);
+
+        await expect(remote(without).answer({ action: "sign_out", agentKey: "fake", kind: "authStep", seen: 0 })).rejects.toThrow("cannot_sign_out");
     });
 });

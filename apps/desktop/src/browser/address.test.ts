@@ -12,6 +12,7 @@ describe("the address field", () => {
         ["localhost:3000", "http://localhost:3000/"],
         ["192.168.1.4:8080/x", "http://192.168.1.4:8080/x"],
         ["[::1]:5173", "http://[::1]:5173/"],
+        ["[2606:4700:4700::1111]", "https://[2606:4700:4700::1111]/"],
     ])("opens %s as %s", (typed, url) => {
         expect(addressToUrl(typed)?.href).toBe(url);
     });

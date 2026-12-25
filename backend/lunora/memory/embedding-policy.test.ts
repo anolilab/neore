@@ -181,6 +181,40 @@ describe("regenerateMemoryEmbedding", () => {
             expect(embedMany).not.toHaveBeenCalled();
         });
 
+        it("holds a row that names its organization to that organization's list, whatever its chat (or none) says", async () => {
+            const regenerateStamped = async (extra: Record<string, unknown>) => {
+                const memoryId = await harness.run(
+                    async (ctx: any) =>
+                        await ctx.db.insert("memories", {
+                            memory: "likes tea",
+                            organizationId: ORG,
+                            source: "auto",
+                            type: "preference",
+                            updatedAt: 1,
+                            userId: USER,
+                            ...extra,
+                        }),
+                );
+
+                await harness.action(async (ctx: any) => await ctx.runAction(regenerateMemoryEmbedding, { memoryId, userId: USER }));
+            };
+            const personalChat = await harness.run(
+                async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "T", updatedAt: 1, userId: USER }),
+            );
+
+            organizationList.mockResolvedValue(PROVIDERS_WITHOUT_CLOUDFLARE);
+            await regenerateStamped({});
+            await regenerateStamped({ threadId: personalChat });
+
+            expect(embedMany).not.toHaveBeenCalled();
+            expect(organizationList).toHaveBeenCalledWith(expect.anything(), { organizationId: ORG, policyUserId: USER }, USER);
+
+            organizationList.mockResolvedValue(WITH_THE_EMBEDDER);
+            await regenerateStamped({});
+
+            expect(embedMany).toHaveBeenCalledTimes(1);
+        });
+
         it("embeds a row learned in a personal chat, or one whose chat is gone, reading no policy", async () => {
             await regenerateFromChat({});
             await regenerateFromChat(null);
@@ -245,6 +279,8 @@ describe("a revision's re-embed", () => {
                     confidence: 0.5,
                     lastConfirmedAt: 1,
                     memory: "likes tea",
+                    // A revision reaches only a row of its own run's organization.
+                    ...(organizationId && { organizationId }),
                     source: "auto",
                     type: "preference",
                     updatedAt: 1,

@@ -41,6 +41,8 @@ export const SHORTCUT_ENTRIES: ReadonlyArray<ShortcutEntry> = [
     { fixed: "control+alt+pageup", group: "chat", id: "previousTab" },
     { fixed: "control+alt+w", group: "chat", id: "closeTab" },
     { fixed: "control+alt+1", group: "chat", id: "goToTab" },
+    // Fixed (`features/chat/recent/recent-chats.ts`): held, each press of the key left of 1 steps to an older chat.
+    { fixed: "control+`", group: "chat", id: "recentChat" },
     { action: "audioRecord", group: "composer", id: "audioRecord" },
     { action: "increaseEffort", group: "composer", id: "increaseEffort" },
     { action: "decreaseEffort", group: "composer", id: "decreaseEffort" },

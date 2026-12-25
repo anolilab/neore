@@ -13,7 +13,7 @@
  * - `applyHostRestore` names the plan's token and the ticked rows. Its answer is reduced to a phrase and two counts on the checkpoint (`lastRestore`).
  * - The conversation goes back through the send path, not through a procedure here: `sendToHost` takes `fromMessageId` and saves the new prompt beside the
  *   chosen one (`lib/edit-target.ts`), so it becomes the thread's leaf and the later turns stay on their own branch. A stored leaf cannot be pointed at an
- *   earlier message to hide what follows, because every read descends from it by latest child (`agent/branch-rows.ts#descendFrom`).
+ *   earlier message to hide what follows, because every read descends from it by latest child (`agent/branch-rows.ts#resolveLeafRow`).
  *   Switching branches never touches files.
  *
  * Nothing starts while a turn is live, a commit is open or another restore is open (the same exclusions, read in the same mutation), and a send and a commit

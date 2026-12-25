@@ -6,3 +6,5 @@ node_modules/
 # cargo + worker-build output
 /target/
 /build/
+/vendor/roxmltree/target/
+/vendor/roxmltree/Cargo.lock

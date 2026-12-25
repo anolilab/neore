@@ -41,6 +41,7 @@ const LazyMcpAppView = lazy(() => import("@/features/chat/thread/mcp-app-view"))
 const LazyToolApproval = lazy(() => import("@/features/chat/thread/tool-approval"));
 const LazyAskUserPrompt = lazy(() => import("@/features/chat/thread/ask-user-prompt"));
 const LazyRequestSecretPrompt = lazy(() => import("@/features/chat/thread/request-secret-prompt"));
+const LazySentSecretCard = lazy(() => import("@/features/chat/thread/sent-secret-card"));
 const LazySubAgentToolView = lazy(() => import("@/features/sub-agents/components/sub-agent-tool-view"));
 const LazySandboxFiles = lazy(() => import("@/features/chat/thread/sandbox-files"));
 const LazyCodingAgentToolView = lazy(() => import("@/features/coding-agents/components/coding-agent-tool-view"));
@@ -74,6 +75,12 @@ const AskUserPrompt: FC<{ part: ToolPart }> = (props) => (
 const RequestSecretPrompt: FC<{ part: ToolPart }> = (props) => (
     <Suspense fallback={null}>
         <LazyRequestSecretPrompt {...props} />
+    </Suspense>
+);
+
+const SentSecretCard: FC<{ part: ToolPart }> = (props) => (
+    <Suspense fallback={null}>
+        <LazySentSecretCard {...props} />
     </Suspense>
 );
 
@@ -139,6 +146,7 @@ const TOOL_VIEWS: Record<string, FC<{ part: ToolPart }>> = {
     delegateToSubAgent: SubAgentToolView,
     messageWorker: SubAgentToolView,
     requestSecret: RequestSecretPrompt,
+    sendSecret: SentSecretCard,
 };
 
 interface MessageContentProps {

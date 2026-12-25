@@ -1,3 +1,5 @@
+import { phrasesOf } from "@neore/backend/chat/search-phrases";
+
 import { lastActivityAt } from "./lib/elapsed";
 import type { BranchNode, GroupType, ThreadGroup } from "./types";
 
@@ -101,7 +103,8 @@ export const selectedPinnedThreadIds = (
  */
 export const buildMatchSnippet = (text: string, query: string, radius: number = 40): string => {
     const flat = text.replaceAll(/\s+/g, " ").trim();
-    const needle = query.trim().toLowerCase();
+    // A quoted phrase is what matched: the excerpt is around its words, not around the quotation marks.
+    const needle = (phrasesOf(query)[0]?.text ?? query.trim()).toLowerCase();
     const at = needle ? flat.toLowerCase().indexOf(needle) : -1;
     const start = at > radius ? at - radius : 0;
     const end = Math.min(flat.length, (at === -1 ? 0 : at + needle.length) + radius + (at === -1 ? radius : 0));

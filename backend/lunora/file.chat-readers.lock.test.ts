@@ -5,13 +5,14 @@
  * carries its valid proof. Each refusal has a positive twin.
  */
 import { lunoraTest } from "@lunora/testing";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mintUnlockProof, newPasscodeEpoch } from "./lib/thread-lock";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { changeMessageFiles } from "./agent/files";
-import { getChatFileExtraction, getChatFileImageUrl } from "./file";
+import { getChatFileExtraction, getChatFileImageUrl, retryChatFileExtraction, startReadingAgain } from "./file";
+import { STALE_PENDING_MS } from "./lib/extraction-reason";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -164,5 +165,126 @@ describe("getChatFileImageUrl and a locked chat's file", () => {
         const args = { fileId: secretFileId, threadId: lockedId, unlockProof: await proofFor(lockedId) };
 
         await expect(as(OWNER).query(getChatFileImageUrl as never, args as never)).rejects.toThrow(STORAGE_UNAVAILABLE);
+    });
+});
+
+const failWith = async (fileId: string, extractionReason: string) =>
+    await run(async (ctx) => {
+        await ctx.db.patch("chatFiles", fileId, { extractionError: "worded", extractionReason, extractionStatus: "failed" });
+    });
+const statusOf = async (fileId: string) => {
+    const row = await run(async (ctx) => await ctx.db.chatFiles.findFirst({ where: { _id: fileId } }));
+
+    return row.extractionStatus;
+};
+
+describe("a failed extraction's reason and its retry", () => {
+    it("tells the holder why a document failed, and reads a failure from before reasons existed as a plain failure", async () => {
+        await failWith(openFileId, "scanned");
+        await expect(as(OWNER).query(getChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toEqual({
+            reason: "scanned",
+            status: "failed",
+        });
+
+        await run(async (ctx) => {
+            await ctx.db.patch("chatFiles", openFileId, { extractionReason: null });
+        });
+        await expect(as(OWNER).query(getChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toEqual({ reason: "failed", status: "failed" });
+    });
+
+    it("reads a failed reading again once for a reason that was the reader's, however often it is asked", async () => {
+        await failWith(openFileId, "timeout");
+
+        await expect(as(OWNER).mutation(retryChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toBe(true);
+        expect(await statusOf(openFileId)).toBe("pending");
+        await expect(as(OWNER).mutation(retryChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toBe(false);
+    });
+
+    it("does not retry a failure that is the file's (negative)", async () => {
+        await failWith(openFileId, "unreadable");
+
+        await expect(as(OWNER).mutation(retryChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toBe(false);
+        expect(await statusOf(openFileId)).toBe("failed");
+    });
+
+    it("does not retry for someone with no grant on the file (negative)", async () => {
+        await failWith(openFileId, "unavailable");
+
+        await expect(as("someone-else").mutation(retryChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toBe(false);
+        expect(await statusOf(openFileId)).toBe("failed");
+    });
+
+    it("does not retry a file on a locked chat without that chat's proof (negative), and does with it (positive)", async () => {
+        await failWith(secretFileId, "timeout");
+
+        await expect(as(OWNER).mutation(retryChatFileExtraction as never, { fileId: secretFileId } as never)).resolves.toBe(false);
+
+        const args = { fileId: secretFileId, threadId: lockedId, unlockProof: await proofFor(lockedId) };
+
+        await expect(as(OWNER).mutation(retryChatFileExtraction as never, args as never)).resolves.toBe(true);
+    });
+
+    it("puts the failure back when the scheduler refuses, so the chip is not left reading", async () => {
+        await failWith(openFileId, "unavailable");
+
+        const refusing = async (ctx: any) => {
+            const row = await ctx.db.chatFiles.findFirst({ where: { _id: openFileId } });
+
+            return await startReadingAgain(
+                {
+                    db: ctx.db,
+                    scheduler: {
+                        runAfter: () => {
+                            throw new Error("queue down");
+                        },
+                    },
+                } as never,
+                row,
+                Date.now(),
+            );
+        };
+
+        await expect(run(refusing)).rejects.toThrow("queue down");
+        expect(await statusOf(openFileId)).toBe("failed");
+    });
+
+    describe("a run that was never scheduled", () => {
+        const pendingSince = async (fileId: string, at: number) =>
+            await run(async (ctx) => {
+                await ctx.db.patch("chatFiles", fileId, { extractionPendingAt: at, extractionStatus: "pending" });
+            });
+
+        beforeEach(() => {
+            vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it("reads as pending for five minutes, then as an unavailable reader", async () => {
+            await pendingSince(openFileId, Date.now());
+
+            await expect(as(OWNER).query(getChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toEqual({ status: "pending" });
+
+            vi.setSystemTime(Date.now() + STALE_PENDING_MS + 1);
+
+            await expect(as(OWNER).query(getChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toEqual({
+                reason: "unavailable",
+                status: "failed",
+            });
+        });
+
+        it("never calls a pending row with no stamp stale, and offers Try again for a stale one", async () => {
+            vi.setSystemTime(Date.now() + 10 * STALE_PENDING_MS);
+            await expect(as(OWNER).query(getChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toEqual({ status: "pending" });
+
+            await pendingSince(openFileId, Date.now() - STALE_PENDING_MS - 1);
+            await expect(as(OWNER).mutation(retryChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toBe(true);
+
+            const row = await run(async (ctx) => await ctx.db.chatFiles.findFirst({ where: { _id: openFileId } }));
+
+            expect(row.extractionPendingAt).toBe(Date.now());
+        });
     });
 });

@@ -254,6 +254,13 @@ export type BackgroundMerge =
     | { state: "enqueued" }
     | { state: "pending"; uuid: string };
 
+/** A run the host holds back until someone with rights on the repository lets it start. */
+export interface RunAwaitingApproval {
+    id: string;
+    name: string;
+    url: string | null;
+}
+
 /** Longest title the host accepts once trimmed. */
 export const PULL_REQUEST_TITLE_MAX_CHARS = 256;
 /** Longest description the host accepts (GitHub's limit). */
@@ -261,6 +268,9 @@ export const PULL_REQUEST_BODY_MAX_CHARS = 65_536;
 
 /** The reason of a refused edit (409) whose description changed since the caller read it: ours, not the host's, so callers can tell it apart. */
 export const DESCRIPTION_CHANGED_REASON = "The description changed on the host since you opened it.";
+
+/** The reason of a refused comment edit (409) whose text changed since the caller read it: ours, not the host's. */
+export const COMMENT_CHANGED_REASON = "The comment changed on the host since you opened it.";
 
 /** The fields a person may change on a pull request; an omitted field is left as it is. */
 export interface PullRequestEdit {
@@ -329,11 +339,26 @@ export interface PullRequestReview {
 export interface ThreadComment {
     authorLogin: string;
     body: string;
+    /** Set when the text was cut to our cap: an edit that started from it would lose the rest. */
+    bodyTruncated?: true;
+    /** Whether the signed-in user wrote it and may change it. */
+    canEdit?: boolean;
     createdAt: number;
     /** The host's id for the comment: the one a reply addresses. */
     id: string;
     /** The comment's page on the host, when the host gives one on its own web origin. */
     url?: string;
+}
+
+/** A comment on the pull request as a whole with its replies, where the host has them. */
+export interface Discussion {
+    /** Whether a reply can be added to it: a host without replies here takes a new comment instead. */
+    canReply: boolean;
+    canResolve: boolean;
+    canUnresolve: boolean;
+    comments: ThreadComment[];
+    id: string;
+    isResolved: boolean;
 }
 
 export interface ReviewThread {
@@ -370,7 +395,7 @@ export interface ViewedFile {
 /** What a UI needs to word and gate a host without naming it. */
 export interface HostView {
     capabilities: HostCapabilityReport;
-    /** The connector the user signs in with. */
+    /** The connector the user signs in with; empty for a server they connect with an access token. */
     connectorSlug: string;
     label: string;
     /** The ceilings the host puts on a list; past them a count of what was left out is shown instead. */
