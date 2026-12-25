@@ -19,6 +19,7 @@ import { mcpToolMetaKey } from "@neore/chat-ui/utils/mcp-tool-name";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
+import { useCurrentThreadId } from "@/features/chat/core/stores/thread-store-hooks";
 import { useAction } from "@/lib/lunora/crpc";
 
 const STALE_TIME = 5 * 60 * 1000; // 5 minutes
@@ -32,12 +33,14 @@ export interface MCPToolMeta {
 
 const useMCPToolMeta = (enabled: boolean): Map<string, MCPToolMeta> => {
     const listMeta = useAction(api.chat.functions.listMCPToolsMeta);
+    // The chat's own project choice of servers narrows what the server connects to, so the answer is per chat.
+    const threadId = useCurrentThreadId();
 
     const { data } = useQuery({
         enabled,
         gcTime: GC_TIME,
-        queryFn: () => listMeta({}),
-        queryKey: ["mcp-tool-meta"],
+        queryFn: () => listMeta(threadId === undefined ? {} : { threadId }),
+        queryKey: ["mcp-tool-meta", threadId ?? null],
         retry: 1,
         staleTime: STALE_TIME,
     });

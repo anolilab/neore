@@ -62,7 +62,8 @@ type Harness = ReturnType<typeof lunoraTest>;
 
 let harness: Harness;
 
-const as = (userId: string) => harness.withIdentity({ userId } as never);
+// A bare identity names no sign-in to place, which creating a task refuses: these callers are API keys, which are personal.
+const as = (userId: string) => harness.withIdentity({ apiKeyId: "key-1", apiKeyScopes: {}, authMethod: "api_key", userId } as never);
 
 const setSwitch = async (userId: string, enabled: boolean | undefined): Promise<void> => {
     await harness.run(async (ctx: any) => {
