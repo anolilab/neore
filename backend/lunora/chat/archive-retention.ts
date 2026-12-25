@@ -58,8 +58,8 @@ export const readArchivedPage = async (
     return { continueCursor, isDone, threads: page };
 };
 
-/** The chats of `threads` that are due by their own window and that nothing keeps. */
-export const deletableOf = async (ctx: Reader, userId: string, reader: RetentionReader, threads: ReadonlyArray<Doc<"threads">>): Promise<Doc<"threads">[]> => {
+/** The chats of `threads` that are due by their own window. */
+export const dueOf = async (ctx: Pick<QueryCtx, "now">, reader: RetentionReader, threads: ReadonlyArray<Doc<"threads">>): Promise<Doc<"threads">[]> => {
     const due: Doc<"threads">[] = [];
 
     for (const thread of threads) {
@@ -68,6 +68,11 @@ export const deletableOf = async (ctx: Reader, userId: string, reader: Retention
         }
     }
 
+    return due;
+};
+
+/** The chats of `due` that nothing keeps. */
+export const notKeptOf = async (ctx: Reader, userId: string, due: ReadonlyArray<Doc<"threads">>): Promise<Doc<"threads">[]> => {
     if (due.length === 0) {
         return [];
     }
@@ -84,6 +89,10 @@ export const deletableOf = async (ctx: Reader, userId: string, reader: Retention
 
     return deletable;
 };
+
+/** The chats of `threads` that are due by their own window and that nothing keeps. */
+const deletableOf = async (ctx: Reader, userId: string, reader: RetentionReader, threads: ReadonlyArray<Doc<"threads">>): Promise<Doc<"threads">[]> =>
+    await notKeptOf(ctx, userId, await dueOf(ctx, reader, threads));
 
 const vRetentionPreview = v.object({
     continueCursor: v.union(v.string(), v.null()),

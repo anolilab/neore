@@ -5430,6 +5430,12 @@
     "archivedChatRetention": {
       "commitOrdered": false,
       "fields": {
+        "deleteTriedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "noticeAt": {
           "kind": "number",
           "nullable": false,
@@ -16459,6 +16465,13 @@
           "optional": false,
           "unique": false,
           "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"archived_chats\""
+            },
             {
               "kind": "literal",
               "nullable": false,

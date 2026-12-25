@@ -1,6 +1,6 @@
 /**
  * What the archived-chat retention reads: the window that holds for a chat, and why a chat is kept whatever its age. The rules are in
- * `archive-retention-logic.ts`, the procedures and the sweep in `chat/archive-retention.ts`.
+ * `archive-retention-logic.ts`, the procedures in `chat/archive-retention.ts`, the sweep in `chat/archive-retention-sweep.ts`.
  *
  * Every read here fails towards keeping the chat. A policy or a membership that cannot be read is an unreadable setting, which gives no
  * window; a list that was cut short is not evidence that a chat is missing from it, so it keeps every chat it was asked about.
@@ -15,7 +15,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { isTombstonedGrant } from "../../agent/live-grant";
-import { getMemberByOrganizationAndUser } from "../../auth/lib/better-auth-queries";
+import { getMemberByOrganizationAndUser, getMembersByUserId } from "../../auth/lib/better-auth-queries";
 import { readPolicyState } from "../../auth/lib/organization-policy";
 import { inBatches } from "../../lib/id-batches";
 import { logger } from "../../lib/logger";
@@ -72,6 +72,32 @@ export const readOrganizationRetention = async (ctx: Pick<QueryCtx, "db">, userI
         retentionLogger.warn("An organization's retention could not be read; none of its chats are deleted", { error, organizationId });
 
         return RETENTION_UNREADABLE;
+    }
+};
+
+/**
+ * Whether an organization the person is in has a window at all, in two statements: what the sweep asks before it reads the archive of a person
+ * who chose none. A read that fails says no, and then nothing is looked for.
+ */
+export const hasOrganizationRetention = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<boolean> => {
+    try {
+        const members = await getMembersByUserId(ctx as QueryCtx, userId);
+
+        if (members.length === 0) {
+            return false;
+        }
+
+        const { page } = await ctx.db.organizationPolicies.findMany({ where: { organizationId: { in: members.map((member) => member.organizationId) } } });
+
+        return page.some((row) => {
+            const state = readPolicyState(row.document);
+
+            return state.kind === "policy" && state.policy.retention !== undefined;
+        });
+    } catch (error: unknown) {
+        retentionLogger.warn("The person's organizations could not be read; no archived chat is announced", { error });
+
+        return false;
     }
 };
 

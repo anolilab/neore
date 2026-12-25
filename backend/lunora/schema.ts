@@ -568,6 +568,8 @@ export const schema = defineSchema({
      * that back. The row holds no title, and goes with the chat.
      */
     archivedChatRetention: defineTable({
+        // When a sweep last handed the chat to a delete job: the ones tried longest ago go first, so one that keeps failing holds up no other.
+        deleteTriedAt: v.optional(v.number()),
         noticeAt: v.optional(v.number()),
         notificationId: v.optional(v.id("notifications")),
         // Since when the chat was archived and untouched when it was announced: any other value now voids the notice.
