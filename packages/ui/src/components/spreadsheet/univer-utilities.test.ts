@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { parseDelimited } from "../file-renderers/delimited-columns";
 import { csvToUniverWorkbook, univerWorkbookToCsv } from "./univer-utilities";
 
 describe("csvToUniverWorkbook", () => {
@@ -21,6 +22,16 @@ describe("csvToUniverWorkbook", () => {
         // Row 2: Bob, 25 (number)
         expect(sheet.cellData[2]?.[0]?.v).toBe("Bob");
         expect(sheet.cellData[2]?.[1]?.v).toBe(25);
+    });
+
+    it("reads the same cells as the sheet view, whatever they hold", () => {
+        const csv = 'name, city\nAnna, "Berlin, Mitte"\n"x;y;z","p;q;r"\n"x;y;z","p;q;r"';
+        const { cellData } = csvToUniverWorkbook(csv).sheets["sheet-01"]!;
+        const cells = [0, 1, 2, 3].map((row) => [cellData[row]?.[0]?.v, cellData[row]?.[1]?.v]);
+        const { headers, rows } = parseDelimited(csv, { maxChars: 1000, maxColumns: 50, maxRows: 50 }, ",");
+
+        expect(cells).toStrictEqual([headers, ...rows]);
+        expect(rows[0]).toStrictEqual(["Anna", "Berlin, Mitte"]);
     });
 
     it("should parse booleans correctly", () => {
