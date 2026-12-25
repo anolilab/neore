@@ -9,11 +9,12 @@ const plan = (env: Record<string, string>): SpawnPlan => ({ args: [], command: "
 const running = (): { child: AgentProcess; exit: () => void } => {
     let exit = (): void => undefined;
     // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the compile target predates it
-    const exited = new Promise<void>((resolve) => {
+    const gone = new Promise<void>((resolve) => {
         exit = resolve;
     });
 
-    return { child: { exited, pid: 42 } as unknown as AgentProcess, exit: () => exit() };
+    // What the agent left running is still ending: the session does not wait for that.
+    return { child: { exited: new Promise(() => {}), gone, pid: 42 } as unknown as AgentProcess, exit: () => exit() };
 };
 
 describe(withSudoSession, () => {
@@ -57,7 +58,7 @@ describe(withSudoSession, () => {
 
         withSudoSession(() => child, { sudoSessionEnded, sudoSessionStarted })(plan({}), "codex");
         exit();
-        await child.exited;
+        await child.gone;
         await Promise.resolve();
 
         expect(sudoSessionEnded).not.toHaveBeenCalled();

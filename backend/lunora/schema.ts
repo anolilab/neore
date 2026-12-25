@@ -5529,6 +5529,8 @@ export const schema = defineSchema({
         // Whether the request is a `requestSecret` card (false: a plain approval or a question). Absent on rows written before it
         // existed, which `discardPausedThreadSecrets` classifies from the saved messages instead.
         secretRequest: v.optional(v.boolean()),
+        // The same for an MCP server the person added themselves: the name it is saved under, nothing else.
+        serverSignIn: v.optional(v.object({ name: v.string() })),
         status: v.union(v.literal("pending"), v.literal("approved"), v.literal("denied")),
         streamId: v.optional(v.string()),
         threadId: v.string(),
@@ -6129,6 +6131,18 @@ export const schema = defineSchema({
     userSkills: defineTable({
         addedAt: v.number(),
         autoRun: v.optional(v.boolean()),
+        // Where on one of the person's computers this skill's text came from (`skills/computer-copies.ts`), with the fingerprint of that text and the
+        // skill's revision it became: what tells "changed there" from "changed here". On this row, which only its owner reads, and gone with it.
+        computerCopy: v.optional(
+            v.object({
+                deviceId: v.string(),
+                folder: v.string(),
+                name: v.string(),
+                sha256: v.string(),
+                syncedAt: v.number(),
+                version: v.number(),
+            }),
+        ),
         enabled: v.boolean(),
         skillId: v.id("skills"),
         userId: v.string(),

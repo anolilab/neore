@@ -52,3 +52,15 @@ attributes on a tag (Excel, Word and PowerPoint were checked: about 40 at most).
 quick-xml 0.41, which only xberg's citation reader `biblib` uses, is not patched.
 
 An xberg or quick-xml bump must re-apply this file. Offer a cap, or an iterator that reports it, upstream.
+
+## Process-wide counters (native server)
+
+The attribute cost pool and the truncation count of 2 and 3 above are thread-local by default.
+`attributes::use_process_wide_attribute_counters()` (one-way, off by default) makes both the
+process's: the cost pool is an atomic that is spent with a compare-and-swap and refilled by
+`reset_attribute_budget()`, and `attribute_truncations()` reads an atomic that every cut raises
+(the thread-local one is raised too). It is for a server whose parses run on threads other than the
+one that starts the request: xberg on tokio parses on its own, so the thread that compares the count
+never saw the cut. `LAST_CHARGED_TAG` stays per thread: it only keeps a tag from being charged twice,
+and a tag read again on another thread is charged again, which is the safe side. The native server
+calls it in the child that reads one slice. The Worker does not, and is unchanged.

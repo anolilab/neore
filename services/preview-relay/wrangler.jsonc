@@ -1,0 +1,27 @@
+{
+    "$schema": "node_modules/wrangler/config-schema.json",
+    "name": "preview-relay",
+    "main": "src/index.ts",
+    // The real Worker, its wildcard route and its key are declared in alchemy.run.ts, only where PREVIEW_DOMAIN is set. This file is for the
+    // bundle check and for the backend's local session, where the relay answers its service binding and nothing else.
+    "workers_dev": false,
+    "compatibility_date": "2026-09-01",
+    // `enable_request_signal`: a viewer that goes away stops its request at the computer.
+    "compatibility_flags": ["enable_request_signal"],
+    // OFF, never on: a request's URL would be logged, and with it what the person looks at.
+    "observability": {
+        "enabled": false
+    },
+    "durable_objects": {
+        "bindings": [{ "name": "PREVIEW_SHARE", "class_name": "PreviewShare" }]
+    },
+    "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PreviewShare"] }],
+    "env": {
+        "preview": {
+            "name": "preview-relay-preview",
+            "durable_objects": {
+                "bindings": [{ "name": "PREVIEW_SHARE", "class_name": "PreviewShare" }]
+            }
+        }
+    }
+}

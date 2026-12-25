@@ -204,6 +204,8 @@ export class RemoteAgents {
 
         return {
             exited,
+            // The server ends what the agent left before it says how the agent ended.
+            gone: exited,
             killNow: () => {
                 try {
                     this.core.hostAgentStop(handle);

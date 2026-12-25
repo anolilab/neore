@@ -19,6 +19,13 @@ case "$(uname -s)" in
     *) echo "no sudo here" >&2; exit 1 ;;
 esac
 
+# The runner's image may let every administrator use sudo without a password. The last rule that matches wins, so this one goes last.
+rule=/etc/sudoers.d/zz-neoresudo
+printf '%s ALL=(ALL) PASSWD: ALL\n' "$user" | sudo tee "$rule" >/dev/null
+sudo chmod 0440 "$rule"
+sudo visudo -cf "$rule"
+sudo -l -U "$user"
+
 # The host as it ships: without the default features.
 cargo build --manifest-path "$manifest" --no-default-features --bin neore-host
 mkdir -p "$folder"
