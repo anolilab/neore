@@ -5,7 +5,8 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-import { assertSafeMcpUrl, closeMCPClientsThenSettle, getMCPTools, mcpRuntimeToolName, PROGRESS_FINISH_DEADLINE_MS, testMCPServer } from "./mcp-tools";
+import { mcpRuntimeToolName } from "./mcp-tool-name";
+import { assertSafeMcpUrl, closeMCPClientsThenSettle, getMCPTools, PROGRESS_FINISH_DEADLINE_MS, testMCPServer } from "./mcp-tools";
 import type { MCPServerConfig } from "./mcp-tools";
 
 // One fake client per server URL; `tools()` returns that server's tools.
@@ -50,6 +51,8 @@ const server = (name: string, url: string): MCPServerConfig => {
     return { enabled: true, name, protocol: "http", url };
 };
 
+const CUT_NAME = /^mcp_A_server_with_quite___x+_[\da-z]{7}$/u;
+
 describe("mcpRuntimeToolName", () => {
     it("prefixes the sanitised server name", () => {
         expect(mcpRuntimeToolName("My Server", "list_files")).toBe("mcp_My_Server__list_files");
@@ -59,6 +62,24 @@ describe("mcpRuntimeToolName", () => {
         const taken = new Set(["mcp_my_server__x", "mcp_my_server__x_2"]);
 
         expect(mcpRuntimeToolName("my server", "x", taken)).toBe("mcp_my_server__x_3");
+    });
+
+    it.each([
+        ["a dotted name", "Files", "files.list", "mcp_Files__files_list"],
+        ["slashes and other scripts", "Files", "ns/größe:x", "mcp_Files__ns_gr__e_x"],
+    ])("makes %s one a provider takes", (_case, serverName, toolName, expected) => {
+        expect(mcpRuntimeToolName(serverName, toolName)).toBe(expected);
+    });
+
+    it("keeps a long name within the providers' 64 characters, and two long names apart", () => {
+        const long = "x".repeat(80);
+        const first = mcpRuntimeToolName("A server with quite a long name", `${long}_read`);
+        const second = mcpRuntimeToolName("A server with quite a long name", `${long}_write`);
+
+        expect(first).toMatch(CUT_NAME);
+        expect(first).toHaveLength(64);
+        expect(second).not.toBe(first);
+        expect(mcpRuntimeToolName("A server with quite a long name", `${long}_read`, new Set([first]))).toHaveLength(64);
     });
 });
 
