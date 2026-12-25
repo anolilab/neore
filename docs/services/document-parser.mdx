@@ -76,6 +76,10 @@ roughly 950 dense pages. A 9 MB, 967-page PDF needed 122 MiB before the request 
 A file of sparse pages reads far past that. The 600-page cap is the early, honest refusal for the
 long ones. Larger documents need a different runtime.
 
+## How large documents reach the model
+
+A chat prompt carries at most 35 % of the model's context (4 bytes per token, 60k tokens when the model is unknown) of attached document text, shared by the turn's documents in order. A cut document ends with a marker that names its file id, and the agent reads the rest with the `readDocument` tool, 50,000 characters per call.
+
 ## API reference
 
 ### `POST /extract`
