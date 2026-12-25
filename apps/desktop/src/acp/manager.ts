@@ -41,8 +41,8 @@ import type { ProcessRow } from "./processes";
 import { PromptNotSentError } from "./prompt-not-sent";
 import type { Handshake } from "./protocol";
 import { initialize } from "./protocol";
-import { NO_SAVED_RECORD } from "./saved-record";
 import type { QuestionGate } from "./question";
+import { NO_SAVED_RECORD } from "./saved-record";
 import type { SendResult, SessionCheckpoints } from "./session";
 import { AgentSession } from "./session";
 import { coveredFolders, coveringFor } from "./session-root";
@@ -228,10 +228,10 @@ export interface ManagerOptions {
     plan: (agentKey: string, folder: string | null, gateway?: GatewayGrant) => Promise<SpawnPlan> | SpawnPlan;
     /** The platform the agents' commands are judged for (default this one); a test injects its own. */
     platform?: NodeJS.Platform;
-    /** Whether `agentKey` is Neore's own agent, from the core's view as it is now (its `firstParty` flag): judged before anything is planned or closed. */
-    registered?: (agentKey: string) => Pick<SpawnPlan, "firstParty"> | undefined;
     /** Where the agents' form questions are asked (`question.ts`). Without it no session offers the capability. */
     questions?: QuestionGate;
+    /** Whether `agentKey` is Neore's own agent, from the core's view as it is now (its `firstParty` flag): judged before anything is planned or closed. */
+    registered?: (agentKey: string) => Pick<SpawnPlan, "firstParty"> | undefined;
     /** Held while any of this manager's turns runs, so the computer does not sleep mid-turn (`keep-awake.ts`). */
     sleepLock?: SleepLock;
     spawn: Spawner;
