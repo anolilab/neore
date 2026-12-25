@@ -17,7 +17,7 @@ import { readCodingAgentStanding, TOO_MANY_RUNS_MESSAGE } from "../coding-agents
 import type { LimitState } from "../lib/limit-state";
 import { readLimitState } from "../lib/limit-state";
 import { logger } from "../lib/logger";
-import { RATE_LIMIT_CONFIGS, type RateLimitKey } from "../lib/rate-limiter";
+import type { RateLimitKey } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
 import { dispatchesInLastHour, readDelegationRoom } from "../sub-agents/functions";
 import { loadTaskAccount, roundQuotaKeys, taskAccessProblem } from "../tasks/account";
@@ -74,16 +74,9 @@ const vDelegationFields = {
     state: v.union(v.literal("available"), v.literal("refused"), v.literal("unknown")),
 };
 
-/** `keys` is what each limit is charged to; one that is not a limit of the table is `unknown`, as a failed read. */
+/** `keys` is what each limit is charged to. */
 const readKeyed = async (ctx: QueryCtx, userId: string, keys: ReadonlyArray<{ key: string; limit: LimitName }>): Promise<LimitRow[]> =>
-    await Promise.all(
-        keys.map(async ({ key, limit }) =>
-            rowOf(
-                limit,
-                Object.hasOwn(RATE_LIMIT_CONFIGS, key) ? await attempt(key, async () => await readLimitState(ctx, key as RateLimitKey, userId)) : null,
-            ),
-        ),
-    );
+    await Promise.all(keys.map(async ({ key, limit }) => rowOf(limit, await attempt(key, async () => await readLimitState(ctx, key as RateLimitKey, userId)))));
 
 /** What background work spends: rounds, and the daily messages they are charged to when those are another count than `messagesKey`. */
 const readBackgroundRows = async (ctx: QueryCtx, userId: string, messagesKey: string | undefined): Promise<LimitRow[]> => {
@@ -235,13 +228,13 @@ export const readRunLimits = internalQuery
     .query(async ({ args: { chainSource, organizationId, threadId, toolKeys, userId }, ctx }) => {
         const thread = await ctx.db.get("threads", threadId as Id<"threads">);
         const space = policyOrganizationOf(thread, organizationId);
-        const refusal = await attempt("who reads the chat", async () => await ownNumbersRefusal(ctx, thread, userId, ctx.now).then((why) => why ?? "own"));
+        const ownChat = await attempt("who reads the chat", async () => (await ownNumbersRefusal(ctx, thread, userId, ctx.now)) === undefined);
 
         return {
             codingAgents: await readCodingAgents(ctx, { threadId, userId }),
             credits: await readCredits(ctx, space, userId),
             limits: [...(await readKeyed(ctx, userId, toolKeys)), ...(await readWorkerMessages(ctx, thread, userId))],
-            ownChat: refusal === "own",
+            ownChat: ownChat === true,
             space: space === null ? ("personal" as const) : ("organization" as const),
             subAgents: await readSubAgents(ctx, {
                 ...(chainSource !== undefined && { chainSource }),

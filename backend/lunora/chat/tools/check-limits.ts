@@ -56,7 +56,7 @@ const readAccountRows = async (context: ToolContext, userId: string): Promise<Li
 
         return [
             ...keyed.flatMap(({ key, limit }): LimitRow[] => (key === undefined ? [{ limit, state: isExempt ? "unlimited" : "not_allowed" }] : [])),
-            ...(rows as LimitRow[]),
+            ...rows,
         ];
     } catch (error) {
         toolsLogger.warn("[CHECK_LIMITS] The account's limits are unavailable:", error);
@@ -65,7 +65,7 @@ const readAccountRows = async (context: ToolContext, userId: string): Promise<Li
     }
 };
 
-type RunLimits = Pick<LimitsOutput, "codingAgents" | "credits" | "limits" | "space" | "subAgents"> & { ownChat: boolean };
+type RunLimits = Omit<LimitsOutput, "numbersWithheld"> & { ownChat: boolean };
 
 const UNREAD_RUN: RunLimits = {
     codingAgents: { state: "unknown" },
