@@ -469,6 +469,8 @@ jobs:
                   SIGNUP_INVITE_ONLY: "${{ vars.SIGNUP_INVITE_ONLY }}"
                   # Repository VARIABLE: "true"/"1" lets a teammate propose a message into the owner's running reply.
                   TEAMMATE_STEERING: "${{ vars.TEAMMATE_STEERING }}"
+                  # Repository VARIABLE: "true"/"1" lets the agent hand the person a secret on a card, outside the chat.
+                  AGENT_SENDS_SECRETS: "${{ vars.AGENT_SENDS_SECRETS }}"
                   JWKS: "${{ secrets.JWKS }}"
                   # Services
                   GOOGLE_CLIENT_ID: "${{ secrets.GOOGLE_CLIENT_ID }}"

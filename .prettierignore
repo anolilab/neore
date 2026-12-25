@@ -2,6 +2,11 @@
 # nested ones included) from the repository root: `pnpm lint:oxfmt`, the commit hook and
 # the push hook all run there, so a project-level ignore file would never be read.
 **/dist/
+# The coding eval's fixtures and task folders: deliberately buggy or half-built, and read byte for byte by the checks.
+evals/coding/repos/
+evals/coding/tasks/
+# A live baseline is written by the eval as it is: one JSON file per run, not a source file.
+evals/coding/baselines/
 **/coverage/
 /.vis/cache
 
@@ -95,3 +100,7 @@ docs/**/*.mdx
 /.github/*.md
 # Pasted-HTML fixtures: whitespace inside them is the input under test, so they are never reformatted.
 packages/html-to-markdown/bench/fixtures/
+# Third-party crates copied in as they are, with the changes listed in each PATCHES.md.
+services/document-parser/vendor/roxmltree/src/
+services/document-parser/vendor/roxmltree/Cargo.toml
+services/document-parser/vendor/roxmltree/README.md

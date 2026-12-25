@@ -12,7 +12,9 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 
+import { isFirstPartyAgent } from "./agent-platform";
 import { EarlySends, SERVER_REMOVED } from "./early-sends";
+import { gatewayRequests, GatewayTokens } from "./gateway-token";
 import type { RunningTurn } from "./ingest";
 import { HostPoster } from "./ingest";
 import type { SleepLock } from "./keep-awake";
@@ -36,15 +38,24 @@ export interface ServerAgentsOptions {
     /** Whether the person's switch for account guidance is on right now for this server. */
     contextAllowed: (deviceId: string) => boolean;
     /** The server's agents, as the core lists them; the plan is the core's `acpHostSpawnPlan`. */
-    core: { acpHostSpawnPlan: (deviceId: string, agentKey: string, folder: string) => string; signTurn: (payload: string) => string };
+    core: {
+        acpHostSpawnPlan: (deviceId: string, agentKey: string, folder: string) => string;
+        /** Checks the server's host binary for Neore's own agent; it runs ssh, so it is awaited before the (synchronous) start. */
+        hostAgentCheckAsync: (deviceId: string, agentKey: string, folder: string) => Promise<string>;
+        signTurn: (payload: string) => string;
+    };
     fetch?: typeof fetch;
     /** A command's receipt can leave the log (`commands.ts`); `strict` throws a failed write. */
     finished: (callId: string, strict?: boolean) => Promise<void> | void;
     gate: PermissionGate;
+    /** The gateway's address, a build constant (`site.ts#gatewayOrigin`); absent: no server session asks for a gateway token. */
+    gatewayUrl?: string;
     /** The epoch of the consent for account guidance of a server, as it stands now (what a held message is judged against as its session opens). */
     guidanceEpoch?: (deviceId: string) => number;
     log?: (message: string) => void;
     onChange: () => void;
+    /** A session of Neore's own agent is open on a server, with the id of the record the agent saves there. */
+    onSavedSession?: (deviceId: string, nativeSessionId: string) => void;
     /** Where the form questions of agents on a server are asked (`question.ts`). Without it no session offers the capability. */
     questions?: QuestionGate;
     remote: RemoteAgents;
@@ -86,11 +97,14 @@ export class ServerAgents {
     /** The removal of each server that is under way: an overlapping call joins it instead of running a second one. */
     private readonly removals = new Map<string, Promise<void>>();
 
+    /** Servers a removal or an unpair holds from its first step to its last (`hold`): no command may start a turn on them meanwhile. */
+    private readonly held = new Set<string>();
+
     public constructor(private readonly options: ServerAgentsOptions) {}
 
     /** The runtime of a paired server; throws for any other device, so no command can conjure one. */
     public get(deviceId: string): ServerRuntime {
-        if (this.removing.has(deviceId)) {
+        if (this.removing.has(deviceId) || this.held.has(deviceId)) {
             throw new Error("that server is being removed");
         }
 
@@ -109,6 +123,24 @@ export class ServerAgents {
         this.runtimes.set(deviceId, runtime);
 
         return runtime;
+    }
+
+    /**
+     * Refuses every command for these servers (all the paired ones when none is named) until the returned function is called: a removal
+     * or an unpair holds them across all its steps, the end of the sessions, the delete of their saved records and the core's forgetting of
+     * the server. `remove` lifts its own guard once the runtime is gone, and a start accepted after that would write a record the delete
+     * did not see. The caller releases on success and on failure, so the servers work as before when the removal does not happen.
+     */
+    public hold(deviceIds: ReadonlyArray<string> = this.options.servers().map((server) => server.deviceId)): () => void {
+        for (const deviceId of deviceIds) {
+            this.held.add(deviceId);
+        }
+
+        return () => {
+            for (const deviceId of deviceIds) {
+                this.held.delete(deviceId);
+            }
+        };
     }
 
     /** Whether `deviceId` is one of this computer's servers. */
@@ -139,6 +171,13 @@ export class ServerAgents {
     /** Fails the messages held with account guidance on every server that has a runtime (a pairing resets each server's switch). */
     public async withdrawAllContext(reason: string): Promise<void> {
         await Promise.all(Array.from(this.runtimes.values(), async (runtime) => await runtime.early.withdrawContext(reason)));
+    }
+
+    /** Ends the open sessions of Neore's own agent on a server whose shell settings changed: the host built each one's policy when it started. */
+    public async closeFirstParty(deviceId: string): Promise<void> {
+        const agents = this.options.servers().find((candidate) => candidate.deviceId === deviceId)?.acpAgents ?? [];
+
+        await this.runtimes.get(deviceId)?.acp.closeFirstParty({ agents });
     }
 
     /** Ends the sessions the person's approvals for a server no longer cover. */
@@ -339,13 +378,34 @@ export class ServerAgents {
             fetch: options.fetch,
             log: options.log,
             // No `media`: the folder is on the server, and the files a reply names are read from this computer's disk.
+            sessionOver: async (sessionId) => await this.runtimes.get(deviceId)?.acp.closeIdle(sessionId),
             sign: (payload) => options.core.signTurn(payload),
             stateFile: path.join(options.userData, `acp-host-turns-${deviceId}.json`),
         });
+        // The server's gateway tokens, signed as the server (its own poster's device and secret). A server's plan never holds the token: it goes to the host in
+        // the start request, from the spawner.
+        const requests = gatewayRequests({
+            deviceId: () => deviceId,
+            endpoint: new URL("hosts/ingest", options.backendOrigin()),
+            fetch: options.fetch,
+            log: options.log,
+            sign: (payload) => options.core.signTurn(payload),
+        });
+        const gateway =
+            options.gatewayUrl === undefined
+                ? undefined
+                : new GatewayTokens({
+                      log: options.log,
+                      requests,
+                      stateFile: path.join(options.userData, `acp-gateway-owed-${deviceId}.json`),
+                      url: options.gatewayUrl,
+                  });
         const acp = new AcpManager({
             appVersion: options.appVersion,
             folderIsRemote: true,
+            freePlaces: async () => await poster.checkSessions(),
             gate: options.gate,
+            ...gateway !== undefined && { gateway },
             ...(options.questions !== undefined && { questions: options.questions }),
             hostInfo: (agentKey, folder) => {
                 const consent = this.record(deviceId).acpConsents.find((candidate) => candidate.agentKey === agentKey && candidate.folderPath === folder);
@@ -355,12 +415,20 @@ export class ServerAgents {
             log: options.log,
             observer: poster,
             onChange: options.onChange,
-            plan: (agentKey, folder) => {
+            ...options.onSavedSession !== undefined && { onSavedSession: (nativeSessionId: string) => options.onSavedSession?.(deviceId, nativeSessionId) },
+            plan: async (agentKey, folder) => {
                 if (folder === null) {
                     throw new Error("a coding agent on a server starts in a folder");
                 }
 
-                return JSON.parse(options.core.acpHostSpawnPlan(deviceId, agentKey, folder)) as SpawnPlan;
+                const plan = JSON.parse(options.core.acpHostSpawnPlan(deviceId, agentKey, folder)) as SpawnPlan;
+
+                // Neore's own agent runs the host binary of the server: checked here, where waiting on ssh blocks nothing, and not inside the start.
+                if (isFirstPartyAgent(plan)) {
+                    await options.core.hostAgentCheckAsync(deviceId, agentKey, folder);
+                }
+
+                return plan;
             },
             sleepLock: options.sleepLock,
             spawn: options.remote.spawner(deviceId),

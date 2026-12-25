@@ -46,7 +46,7 @@ export function AuthPage() {
         const run = async () => {
             try {
                 if (!(await permission)) {
-                    setError("Anole needs access to its own servers to sign in.");
+                    setError("Neore needs access to its own servers to sign in.");
 
                     return;
                 }
@@ -68,14 +68,14 @@ export function AuthPage() {
     return (
         <main className="flex min-h-screen items-center justify-center p-4">
             <div className="flex w-full max-w-sm flex-col gap-4">
-                <p className="text-center text-sm font-semibold text-gray-800 dark:text-gray-100">Anole Chat</p>
+                <p className="text-center text-sm font-semibold text-gray-800 dark:text-gray-100">Neore</p>
                 {reconnect && (
                     <p className="rounded-md bg-gray-100 p-2 text-center text-sm text-gray-800 dark:bg-gray-800 dark:text-gray-100" role="status">
-                        Anole Chat has a new way to sign in. Connect your account once to keep chatting.
+                        Neore has a new way to sign in. Connect your account once to keep chatting.
                     </p>
                 )}
                 <p className="text-center text-sm text-gray-600 dark:text-gray-400">
-                    Sign in with your Anole account. A window opens where you sign in and approve this extension.
+                    Sign in with your Neore account. A window opens where you sign in and approve this extension.
                 </p>
                 <button
                     className="flex items-center justify-center gap-1.5 rounded-md bg-gray-900 px-3 py-2 text-sm text-white hover:bg-gray-800 focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none disabled:opacity-50 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-200"

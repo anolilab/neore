@@ -219,6 +219,7 @@ const projectThread = (
         | "archivedAt"
         | "category"
         | "collectionId"
+        | "inputNeededUntil"
         | "lastViewedAt"
         | "model"
         | "orgSharedWith"
@@ -246,6 +247,8 @@ const projectThread = (
         // The name of the collection the chat is filed in (`chat/collections/`). Unset for a chat in none.
         collection: thread.collectionId === undefined ? undefined : collectionNames.get(thread.collectionId),
         createdAt: thread._creationTime,
+        // Until when a background command of the chat waits for the owner. Unset while none does.
+        inputNeededUntil: thread.inputNeededUntil,
         lastViewedAt: thread.lastViewedAt,
         model: thread.model,
         // The organization the chat is shared with, read-only (`agent/org-share.ts`). Unset for a chat shared with no organization.
@@ -289,8 +292,10 @@ export const collectThreadCollections = internalQuery
                 _id: v.string(),
                 color: v.string(),
                 createdAt: v.number(),
+                icon: v.optional(v.string()),
                 name: v.string(),
                 pinnedAt: v.optional(v.number()),
+                tinted: v.optional(v.boolean()),
                 updatedAt: v.number(),
             }),
         ),
@@ -306,8 +311,10 @@ export const collectThreadCollections = internalQuery
                 _id: collection._id as string,
                 color: collection.color,
                 createdAt: collection.createdAt,
+                ...(collection.icon !== undefined && { icon: collection.icon }),
                 name: collection.name,
                 ...(collection.pinnedAt !== undefined && { pinnedAt: collection.pinnedAt }),
+                ...(collection.tinted !== undefined && { tinted: collection.tinted }),
                 updatedAt: collection.updatedAt,
             };
         });
@@ -1103,6 +1110,8 @@ export const generateExportFile = internalAction
                 async (cursor) => await context.runQuery(internal.acp.gdpr.collectAcpSessionsForExport, { cursor, userId: args.userId }),
                 MAX_EXPORT_BYTES,
             ));
+        // The gateway token ledger of host sessions (`acp/gdpr.ts`), read once beside them and counted against the same read budget.
+        const acpGatewayTokens = await context.runQuery(internal.acp.gdpr.collectGatewayTokensForExport, { userId: args.userId });
         const readBytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).byteLength;
 
         // The plugin installs and links (`plugins/gdpr.ts`), read here a page per query so no workflow step result carries them, within
@@ -1113,7 +1122,7 @@ export const generateExportFile = internalAction
             slots: [],
             truncated: false,
         };
-        const pluginsBudget = pluginsReadBudget(readBytes(acpSessions));
+        const pluginsBudget = pluginsReadBudget(readBytes(acpSessions) + readBytes(acpGatewayTokens));
         let pluginReadBytes = 0;
 
         for (let cursor: string | undefined; ;) {
@@ -1153,7 +1162,7 @@ export const generateExportFile = internalAction
         // short, so a set too large for what is left fails with PAYLOAD_TOO_LARGE (a floor keeps a small set exportable even past
         // the ACP sessions); their projects' details past the budget are marked as left out. The trigger history, which
         // is cut oldest first, reads only from what is left after both.
-        const earlierReadBytes = readBytes(acpSessions) + pluginReadBytes;
+        const earlierReadBytes = readBytes(acpSessions) + readBytes(acpGatewayTokens) + pluginReadBytes;
         // The user's repository rows with their projects' details (`projects/gdpr.ts`), read here a page per query.
         const repositories = await collectAllRepositories(
             async (cursor) => await context.runQuery(internal.projects.gdpr.collectProjectRepositoriesForExport, { cursor, userId: args.userId }),
@@ -1360,6 +1369,7 @@ export const generateExportFile = internalAction
             ),
         );
         const exportData = {
+            acpGatewayTokens,
             acpSessions,
             bots: args.bots ?? { bots: [] },
             browser,

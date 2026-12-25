@@ -45,6 +45,7 @@ import {
 import { withoutQuotedLines } from "../chat/lib/attached-text";
 import { OrganizationPolicyUnreadableError, organizationAllowsEmbeddingsOrThrow } from "../chat/lib/embedding-policy";
 import { loadModelFilterRules, ModelFilterRulesUnavailableError } from "../chat/lib/model-filter-rules";
+import { policyOrganizationOf } from "../auth/lib/run-settings";
 import type { PolicySpace } from "../chat/lib/policy-space";
 import { jobPolicySpace, OrganizationModelPolicyError, PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { lowReasoningUtilityOptions } from "../chat/lib/reasoning-options";
@@ -502,40 +503,8 @@ export const extractMemories = internalAction
             return NOT_ASKED;
         }
 
-        // 2. Load existing memories for dedup context. An unpinned fact past its end date is left out: a
-        //    restatement of it ("in Lisbon again") must be saved anew, not matched to a row reflection retires.
-        const messageAt = args.messageAt ?? Date.now();
-        // The turn's last word: a fact past its end date by then is not matched.
-        const lastSaidAt = args.steeredFrom !== undefined && args.steeredAt !== undefined ? Math.max(messageAt, args.steeredAt) : messageAt;
-        // The timezone the message was sent in: its dates and the expiry of the rows it is matched to are read in it.
-        const timeZone = args.timeZone ?? (await ctx.runQuery(internal.memory.functions.getUserTimeZone, { userId: args.userId })) ?? undefined;
-        const existingMemories = await ctx.runQuery(internal.memory.functions.getActiveMemoriesForUser, {
-            activeOn: lastSaidAt,
-            botId: args.botId,
-            limit: 50,
-            timeZone,
-            userId: args.userId,
-        });
-
-        const existingMemoriesText =
-            existingMemories.length > 0 ? existingMemories.map((m) => `- [${m.type}] ${m.memory}${describeFactDates(m)}`).join("\n") : "(No existing memories)";
-        // The dates and pin of every row a fact may match: the window, plus rows vector dedup reads past it.
-        const matchable = new Map<string, FactDates & { pinned?: boolean }>(
-            existingMemories.map((m) => [m._id as string, { ...factDatesOf(m), pinned: m.pinned }]),
-        );
-        // The dates each row was read with, before this run changes them: a revision checks them when it applies.
-        const storedDates = new Map<string, FactDates>(existingMemories.map((m) => [m._id as string, factDatesOf(m)]));
-        const today = describeToday(messageAt, timeZone);
-
-        // 3. LLM extraction — truncate inputs to control cost
-        // A requested run reads only what the user typed: a fact worded from an attachment would be backed by "remember this".
-        // Past the window it reads the prompt's start and end, so a request typed after a long preamble is seen.
-        const truncatedUserMessage = args.requested ? promptStartAndEnd(args.quotablePrompt) : truncateUserMessage(readArgs.userMessage, readArgs.steeredFrom);
-        const truncatedAssistantResponse = args.assistantResponse.slice(0, 4000);
-        // A requested run's quote must sit in the typed prompt, the whole of it, never the message as sent, where an attachment
-        // would push later typed words past the cut.
-        const evidenceTurn = args.requested ? { ...args, readPrompt: args.quotablePrompt } : args;
-
+        // The space the turn is in, resolved first: it decides the model's rules and which memories the facts may match (only the rows of
+        // the chat's own organization, or the person's own for a personal chat) and the organization the new ones are stamped with.
         let model: Awaited<ReturnType<typeof getUtilityModel>>;
         let rules: ModelFilterRules;
         let space: PolicySpace;
@@ -578,6 +547,44 @@ export const extractMemories = internalAction
 
             throw error;
         }
+
+        // 2. Load existing memories for dedup context. An unpinned fact past its end date is left out: a
+        //    restatement of it ("in Lisbon again") must be saved anew, not matched to a row reflection retires.
+        const messageAt = args.messageAt ?? Date.now();
+        // The turn's last word: a fact past its end date by then is not matched.
+        const lastSaidAt = args.steeredFrom !== undefined && args.steeredAt !== undefined ? Math.max(messageAt, args.steeredAt) : messageAt;
+        // The timezone the message was sent in: its dates and the expiry of the rows it is matched to are read in it.
+        const timeZone = args.timeZone ?? (await ctx.runQuery(internal.memory.functions.getUserTimeZone, { userId: args.userId })) ?? undefined;
+        const existingMemories = await ctx.runQuery(internal.memory.functions.getActiveMemoriesForUser, {
+            activeOn: lastSaidAt,
+            botId: args.botId,
+            limit: 50,
+            // A fact matches only the rows of its own organization: an organization chat never revises, confirms or reads a
+            // personal row or another organization's, and a personal chat never an organization's.
+            ...(space.organizationId && { organizationId: space.organizationId }),
+            organizationOnly: true,
+            timeZone,
+            userId: args.userId,
+        });
+
+        const existingMemoriesText =
+            existingMemories.length > 0 ? existingMemories.map((m) => `- [${m.type}] ${m.memory}${describeFactDates(m)}`).join("\n") : "(No existing memories)";
+        // The dates and pin of every row a fact may match: the window, plus rows vector dedup reads past it.
+        const matchable = new Map<string, FactDates & { pinned?: boolean }>(
+            existingMemories.map((m) => [m._id as string, { ...factDatesOf(m), pinned: m.pinned }]),
+        );
+        // The dates each row was read with, before this run changes them: a revision checks them when it applies.
+        const storedDates = new Map<string, FactDates>(existingMemories.map((m) => [m._id as string, factDatesOf(m)]));
+        const today = describeToday(messageAt, timeZone);
+
+        // 3. LLM extraction — truncate inputs to control cost
+        // A requested run reads only what the user typed: a fact worded from an attachment would be backed by "remember this".
+        // Past the window it reads the prompt's start and end, so a request typed after a long preamble is seen.
+        const truncatedUserMessage = args.requested ? promptStartAndEnd(args.quotablePrompt) : truncateUserMessage(readArgs.userMessage, readArgs.steeredFrom);
+        const truncatedAssistantResponse = args.assistantResponse.slice(0, 4000);
+        // A requested run's quote must sit in the typed prompt, the whole of it, never the message as sent, where an attachment
+        // would push later typed words past the cut.
+        const evidenceTurn = args.requested ? { ...args, readPrompt: args.quotablePrompt } : args;
 
         // The last check before the typed prompt goes to a model, and the claim the chat's lock waits for: a chat locked, shared
         // or switched off since `remember.ts` read the source sends it nothing, and one cannot be locked while the run's model
@@ -778,6 +785,7 @@ ${args.requested ? REQUESTED_RULE : "Extract NEW facts about the user not alread
             evidence: MemoryEvidence | undefined;
             importance: number;
             memory: string;
+            organizationId?: string;
             source: "auto" | "requested";
             supersedes: Id<"memories"> | undefined;
             supersedesBase?: string;
@@ -841,6 +849,7 @@ ${args.requested ? REQUESTED_RULE : "Extract NEW facts about the user not alread
                 evidence,
                 importance: fact.importance,
                 memory: fact.memory,
+                ...(space.organizationId && { organizationId: space.organizationId }),
                 source: args.requested && fact.asked === true ? "requested" : "auto",
                 supersedes: supersedes?.memoryId,
                 supersedesBase: supersedes?.base,
@@ -918,6 +927,7 @@ ${args.requested ? REQUESTED_RULE : "Extract NEW facts about the user not alread
                         botId: args.botId,
                         embedding: factEmbedding,
                         existing: candidates,
+                        organizationId: space.organizationId,
                         retired: decidedIds,
                         timeZone,
                         userId: args.userId,
@@ -1038,6 +1048,7 @@ ${args.requested ? REQUESTED_RULE : "Extract NEW facts about the user not alread
                             importance: row.importance ?? undefined,
                             lastConfirmedAt: lastConfirmedOf(row),
                             memory: mergedMemory,
+                            organizationId: row.organizationId ?? undefined,
                             pinned: row.pinned === true,
                             type: row.type,
                             ...factDatesOf(nextDates ?? row),
@@ -1142,6 +1153,7 @@ ${args.requested ? REQUESTED_RULE : "Extract NEW facts about the user not alread
                       confirms: memoriesToConfirm.map(({ base, evidence, fact, memoryId }) => {
                           return { asked: requested !== undefined && fact.asked === true, base, evidence, memoryId };
                       }),
+                      ...(space.organizationId && { organizationId: space.organizationId }),
                       requested,
                       userId: args.userId,
                   })
@@ -1197,7 +1209,7 @@ ${args.requested ? REQUESTED_RULE : "Extract NEW facts about the user not alread
             try {
                 await ctx.scheduler.runAfter(0, internal.memory.compress.maybeCompressThreadMemories, {
                     botId: args.botId,
-                    ...(args.organizationId && { organizationId: args.organizationId }),
+                    ...(space.organizationId && { organizationId: space.organizationId }),
                     ...(args.policyUserId && { policyUserId: args.policyUserId }),
                     threadId: args.threadId,
                     userId: args.userId,
@@ -1411,6 +1423,38 @@ export const factEvidence = (
 // ============================================================================
 
 /**
+ * The space a re-embed is judged in: the organization of the run that reworded the row when it handed one over; otherwise (a manual
+ * edit, a bring-back, an import merge, the nightly reflection) the organization the row is stamped with (`organizationId`), judged by
+ * the owner's membership, since the words came out of a chat there. A row saved before the stamp is placed by the chat it was learned
+ * in. A row with no organization and no chat, or a chat that is gone, is the person's own; a chat that cannot be read is a policy that
+ * could not be read (the scheduler retries the job).
+ */
+const reembedSpace = async (
+    ctx: ActionContext,
+    args: { organizationId?: string; policyUserId?: string; userId: string },
+    memory: { organizationId?: string | null; threadId?: string | null },
+): Promise<PolicySpace> => {
+    if (args.organizationId) {
+        return { organizationId: args.organizationId, ...(args.policyUserId && { policyUserId: args.policyUserId }) };
+    }
+
+    if (memory.organizationId) {
+        return { organizationId: memory.organizationId, policyUserId: args.userId };
+    }
+
+    if (!memory.threadId) {
+        return PERSONAL_SPACE;
+    }
+
+    const thread = await ctx.runQuery(internal.agent.threads.getThreadInternal, { threadId: memory.threadId as Id<"threads"> }).catch(() => {
+        throw new OrganizationPolicyUnreadableError();
+    });
+    const organizationId = policyOrganizationOf(thread, null);
+
+    return organizationId === null ? PERSONAL_SPACE : { organizationId, policyUserId: args.userId };
+};
+
+/**
  * Embeds the row's current wording and links the vector through `linkMemoryVectors`, which keeps it only while the row
  * still reads as that wording. So when two wording changes overlap, the job that read the older text can never
  * leave its vector on the row. The write that changed the wording already dropped the old vector
@@ -1429,7 +1473,15 @@ export const regenerateMemoryEmbedding = internalAction
         wording: v.optional(v.string()),
     })
     .action(async ({ args, ctx }) => {
-        type MemoryRow = { botId?: string | null; embeddingId?: string | null; memory: string; projectId?: string | null; userId: string };
+        type MemoryRow = {
+            botId?: string | null;
+            embeddingId?: string | null;
+            memory: string;
+            organizationId?: string | null;
+            projectId?: string | null;
+            threadId?: string | null;
+            userId: string;
+        };
 
         const memory = (await ctx.runQuery(internal.memory.functions.getMemoryById, {
             memoryId: args.memoryId,
@@ -1457,12 +1509,7 @@ export const regenerateMemoryEmbedding = internalAction
             const { embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
 
             // The gateway would refuse the call, or the organization does not list the model: the memory is found by keyword.
-            const space: PolicySpace = {
-                organizationId: args.organizationId ?? null,
-                ...(args.organizationId && args.policyUserId && { policyUserId: args.policyUserId }),
-            };
-
-            if (!embeddingModelAllowed(rules) || !(await organizationAllowsEmbeddingsOrThrow(ctx, space, args.userId))) {
+            if (!embeddingModelAllowed(rules) || !(await organizationAllowsEmbeddingsOrThrow(ctx, await reembedSpace(ctx, args, memory), args.userId))) {
                 return;
             }
 

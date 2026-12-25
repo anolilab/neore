@@ -1,0 +1,13 @@
+{
+  "id": "ts-06-store-ids",
+  "repo": "ts-tasks",
+  "prompts": [
+    "In src/store.ts two things are wrong: a new task can get the id of a task that was removed earlier (ids must never be reused), and `remove` always returns `true` (it must return whether a task was actually removed)."
+  ],
+  "tags": [
+    "ts",
+    "shared"
+  ],
+  "check": "check.mjs",
+  "timeoutMs": 60000
+}

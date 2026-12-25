@@ -1,9 +1,11 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
 const appConfig = JSON.parse(readFileSync(new URL("../../app.json", import.meta.url), "utf8")) as {
     expo: {
+        android?: { adaptiveIcon?: { foregroundImage?: string } };
+        icon?: string;
         runtimeVersion?: { policy?: string };
         updates?: { checkAutomatically?: string; enabled?: boolean; fallbackToCacheTimeout?: number };
     };
@@ -20,5 +22,12 @@ describe("app.json update settings", () => {
             enabled: true,
             fallbackToCacheTimeout: 0,
         });
+    });
+});
+
+describe("app.json icons", () => {
+    it.each([appConfig.expo.icon, appConfig.expo.android?.adaptiveIcon?.foregroundImage])("names a file that is there: %s", (path) => {
+        expect(path).toBeDefined();
+        expect(existsSync(new URL(`../../${path ?? ""}`, import.meta.url))).toBe(true);
     });
 });

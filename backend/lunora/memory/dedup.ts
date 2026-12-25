@@ -117,13 +117,15 @@ export const findSimilarMemoryByVector = async (
         botId: string | undefined;
         embedding: number[];
         existing: ReadonlyArray<DedupMemory>;
+        /** The organization the fact is learned in (none: the person's own): only a row of it is a match. */
+        organizationId?: string | null;
         retired?: ReadonlySet<string>;
         /** The day of `activeOn` is read in this timezone; without it, in the user's stored one. */
         timeZone?: string;
         userId: string;
     },
 ): Promise<(SimilarMemoryResult & { row: DedupMemory }) | null> => {
-    const { activeOn, botId, embedding, existing, retired, timeZone, userId } = options;
+    const { activeOn, botId, embedding, existing, organizationId, retired, timeZone, userId } = options;
 
     if (embedding.length === 0) {
         return null;
@@ -143,7 +145,14 @@ export const findSimilarMemoryByVector = async (
     const missing = hits.map((hit) => hit._id as string).filter((id) => existing.every((memory) => memory.embeddingId !== id));
     const read =
         missing.length > 0
-            ? await ctx.runQuery(internal.memory.functions.getMemoriesByEmbeddingIds, { activeOn, embeddingIds: missing, timeZone, userId })
+            ? await ctx.runQuery(internal.memory.functions.getMemoriesByEmbeddingIds, {
+                  activeOn,
+                  embeddingIds: missing,
+                  ...(organizationId && { organizationId }),
+                  organizationOnly: true,
+                  timeZone,
+                  userId,
+              })
             : [];
 
     for (const hit of hits) {

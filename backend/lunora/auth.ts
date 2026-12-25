@@ -36,6 +36,7 @@ import { allowGuestDelete, refuseUserDelete } from "./auth/user-delete-guard";
 import { withoutBearerDestinations } from "./auth/bearer-destination";
 import { RETURN_TO_HEADER, withVerificationReturn } from "./auth/verification-return";
 import { deletedOrganizationOf, queueOrganizationBillingCancel } from "./billing/gdpr";
+import { memberOfChange, queueMemberHostTokenCheck, queueOrganizationHostTokenCheck } from "./acp/gateway-token-eligibility";
 import { queueOrganizationShareErase, queueOrganizationSharePrune } from "./agent/org-share-jobs";
 import { queueOrganizationSharingEventsErase } from "./sharing-history/gdpr";
 import { queueNotePrune } from "./project-notes/sweep";
@@ -74,7 +75,7 @@ import { enqueueJob } from "./lib/job-queue";
 import { authLogger } from "./lib/logger";
 import type { ApiKeyAuthApi } from "./public-api/identity";
 import { API_KEY_PREFIX } from "./public-api/identity";
-import { DEFAULT_API_SCOPES } from "./public-api/scopes";
+import { CLI_DEVICE_SCOPES, DEFAULT_API_SCOPES } from "./public-api/scopes";
 import { INVITATION_EXPIRATION_SECONDS, MEMBERSHIP_LIMIT, ORGANIZATION_LIMIT } from "./lib/constants";
 import { routedShardNamespace } from "./lib/shard-namespace";
 
@@ -390,7 +391,7 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                 ...(hooks.hostPairing && { hostPairing: hooks.hostPairing }),
                 mintApiKey: async ({ expiresInSeconds, name, userId }) =>
                     await (getAuth().api as unknown as ApiKeyAuthApi).createApiKey({
-                        body: { expiresIn: expiresInSeconds, name, permissions: DEFAULT_API_SCOPES as Record<string, string[]>, userId },
+                        body: { expiresIn: expiresInSeconds, name, permissions: CLI_DEVICE_SCOPES as Record<string, string[]>, userId },
                     }),
                 verifyApiKey: async (key) => {
                     const result = await (getAuth().api as unknown as ApiKeyAuthApi).verifyApiKey({ body: { key } });
@@ -527,8 +528,7 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                 },
                 sendInvitationEmail: async (data) => {
                     await sendOrganizationInvite({
-                        acceptUrl: `${SITE_URL}/w/${data.organization.slug}?invite=${data.id}`,
-                        invitationId: data.id,
+                        acceptUrl: new URL(`/auth/accept-invitation/${data.id}`, SITE_URL).href,
                         inviterEmail: data.inviter.user.email,
                         inviterName: data.inviter.user.name || "Team Admin",
                         organizationName: data.organization.name,
@@ -811,12 +811,18 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
                     await queueOrganizationRepoErase(deletedOrganizationId);
                     await queueOrganizationShareErase(deletedOrganizationId);
                     await queueOrganizationSharingEventsErase(deletedOrganizationId);
+                    await queueOrganizationHostTokenCheck(deletedOrganizationId);
                     await queueNotePrune(deletedOrganizationId);
                     await queueOrganizationProposalsErase(deletedOrganizationId);
                 } else if (organizationId) {
                     await queueSeatSync(organizationId);
                     await queueOrganizationSharePrune(organizationId);
                     await queueNotePrune(organizationId);
+
+                    // Whoever left or was removed keeps no gateway token for the organization's account.
+                    const memberId = memberOfChange(returned);
+
+                    await (memberId === undefined ? queueOrganizationHostTokenCheck(organizationId) : queueMemberHostTokenCheck(organizationId, memberId));
                 }
             }),
         },

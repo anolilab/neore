@@ -13,8 +13,11 @@ import { createDocumentParserClient, extractDocument, type ExtractResponse } fro
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
-import { internalAction } from "../_generated/server";
-import { MAX_EXTRACTION_DOCUMENT_BYTES, MAX_EXTRACTION_DOCUMENT_MEGABYTES } from "../lib/document-limits";
+import { internalAction, type ActionCtx as ActionContext } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
+import { MAX_EXTRACTION_DOCUMENT_BYTES } from "../lib/document-limits";
+import { EXTRACTED_TEXT_PREVIEW_BYTES, MAX_EXTRACTED_TEXT_BYTES, extractedTextKeyFor, extractedTextPreview } from "../lib/extracted-text";
+import { EXTRACTION_MESSAGES, classifyParserAnswer, type ExtractionReason } from "../lib/extraction-reason";
 import { FETCH_TIMEOUT_LONG_MS } from "../lib/fetch-timeout";
 import { isServiceBound, serviceFetch } from "../lib/services";
 import { readStoredObject } from "../lib/storage-read";
@@ -62,11 +65,43 @@ const EXTRACTABLE_MIME_TYPES = new Set([
     "text/yaml",
 ]);
 
-/** What a too-large document's `extractionError` says. Over the cap, nothing is read. */
-const TOO_LARGE_MESSAGE = `Documents can be at most ${String(MAX_EXTRACTION_DOCUMENT_MEGABYTES)} MB to have their text extracted.`;
+/** The pause before the one retry of a parser that was away. */
+export const EXTRACTION_RETRY_DELAY_MS = 2000;
 
-/** Whether `error` is the storage read's or the parser's size refusal. */
+/** Whether `error` is the storage read's size refusal. */
 const isTooLarge = (error: unknown): boolean => error instanceof LunoraError && error.code === "PAYLOAD_TOO_LARGE";
+
+/**
+ * The error of an attempt that never got an answer: the call threw, or the generated client caught a failed `fetch` (an abort, a refused
+ * connection) and returned it as `error` with no `response`.
+ */
+const transportErrorOf = (answer: unknown): unknown => {
+    if (answer instanceof Error) {
+        return answer;
+    }
+
+    const { error, response } = answer as { error?: unknown; response?: unknown };
+
+    return response ? undefined : (error ?? new Error("no response"));
+};
+
+/** An abort or timeout of `AbortSignal.timeout`. */
+const isTimeout = (answer: unknown): boolean => {
+    const error = transportErrorOf(answer) as { name?: unknown } | undefined;
+
+    return error?.name === "TimeoutError" || error?.name === "AbortError";
+};
+
+/** An answer worth one more try: no answer at all (not a timeout, the next would take as long), or a 5xx that names no cause. */
+const isRetryable = (answer: unknown): boolean => {
+    if (transportErrorOf(answer) !== undefined) {
+        return !isTimeout(answer);
+    }
+
+    const { error, response } = answer as { error?: unknown; response: { ok: boolean; status: number } };
+
+    return !response.ok && response.status >= 500 && classifyParserAnswer(response.status, error) === "unavailable";
+};
 
 /**
  * Check if a MIME type is extractable.
@@ -118,6 +153,16 @@ export const extractDocumentText = internalAction
             fileId: args.fileId,
         });
 
+        const fail = async (reason: ExtractionReason) => {
+            console.error(`Text extraction failed for file ${args.fileId}: ${reason}`);
+
+            await ctx.runMutation(internal.agent.files.markExtractionFailed, {
+                error: EXTRACTION_MESSAGES[reason],
+                fileId: args.fileId,
+                reason,
+            });
+        };
+
         try {
             // Fetch file bytes from storage
             // Through the binding, not over HTTP: `getUrl` is an unsigned URL that
@@ -128,56 +173,97 @@ export const extractDocumentText = internalAction
 
             // Call the document-parser Worker via typed SDK, over its service binding
             const client = createDocumentParserClient({ fetch: serviceFetch(ctx, "documentParser") });
-
-            const { data, error, response } = await extractDocument({
-                body: new Blob([fileBytes], { type: args.mediaType }),
-                client,
-                headers: { "content-type": args.mediaType },
-                signal: AbortSignal.timeout(FETCH_TIMEOUT_LONG_MS),
-            });
-
-            // The parser's own 25 MB backstop (by Content-Length or byte count).
-            if (response?.status === 413) {
-                throw new LunoraError("PAYLOAD_TOO_LARGE", TOO_LARGE_MESSAGE);
-            }
-
-            // `response` is absent when the request never completed (DNS, connect,
-            // abort) — the generated client models that now, where the old one
-            // asserted a response always existed.
-            if (error || !response?.ok || !data) {
-                throw new LunoraError("INTERNAL", `Parser returned ${response?.status ?? "no response"}: ${JSON.stringify(error)}`);
-            }
-
-            const extractedText = documentTextOf(data);
-
-            if (!extractedText.trim()) {
-                await ctx.runMutation(internal.agent.files.markExtractionFailed, {
-                    error: "No text content could be extracted from this file",
-                    fileId: args.fileId,
+            const attempt = async () =>
+                await extractDocument({
+                    body: new Blob([fileBytes], { type: args.mediaType }),
+                    client,
+                    headers: { "content-type": args.mediaType },
+                    signal: AbortSignal.timeout(FETCH_TIMEOUT_LONG_MS),
                 });
+
+            let answer = await attempt().catch((error: unknown) => error);
+
+            // One more try after a pause when the parser was away (no answer, or a server error that names no cause): a cold start or a
+            // restarted isolate. A timeout is not retried, the next one would take as long.
+            if (isRetryable(answer)) {
+                await new Promise((resolve) => {
+                    setTimeout(resolve, EXTRACTION_RETRY_DELAY_MS);
+                });
+                answer = await attempt().catch((error: unknown) => error);
+            }
+
+            if (isTimeout(answer)) {
+                await fail("timeout");
 
                 return;
             }
 
-            // Save extracted text
-            await ctx.runMutation(internal.agent.files.saveExtractedText, {
-                extractedText: extractedText.trim(),
-                fileId: args.fileId,
-            });
-        } catch (error) {
-            let message = error instanceof Error ? error.message : "Unknown extraction error";
+            // No response: the request never completed (DNS, connect), and the retry did not help.
+            if (transportErrorOf(answer) !== undefined) {
+                await fail("unavailable");
 
-            if (isTooLarge(error)) {
-                message = TOO_LARGE_MESSAGE;
+                return;
             }
 
-            console.error(`Text extraction failed for file ${args.fileId}:`, message);
+            const { data, error, response } = answer as Awaited<ReturnType<typeof attempt>>;
 
-            await ctx.runMutation(internal.agent.files.markExtractionFailed, {
-                error: message,
-                fileId: args.fileId,
-            });
+            if (error || !response?.ok || !data) {
+                await fail(response ? classifyParserAnswer(response.status, error) : "unavailable");
+
+                return;
+            }
+
+            const extractedText = documentTextOf(data).trim();
+
+            if (!extractedText) {
+                await fail("no_text");
+
+                return;
+            }
+
+            await saveText(ctx, args.fileId, extractedText);
+        } catch (error) {
+            // Storage's size refusal is the only thrown error with a cause the person can act on; anything else is logged, not shown.
+            console.error(`Text extraction failed for file ${args.fileId}:`, error);
+            await fail(isTooLarge(error) ? "too_large" : "failed");
         }
     });
+
+/** Keep `text`: in the row when it fits, else whole in R2 with a preview in the row (`lib/extracted-text.ts`). */
+const saveText = async (ctx: ActionContext, fileId: Id<"chatFiles">, text: string): Promise<void> => {
+    const bytes = new TextEncoder().encode(text);
+    const extractedChars = text.length;
+
+    if (bytes.byteLength <= EXTRACTED_TEXT_PREVIEW_BYTES) {
+        await ctx.runMutation(internal.agent.files.saveExtractedText, { extractedChars, extractedText: text, fileId });
+
+        return;
+    }
+
+    const key = extractedTextKeyFor(fileId);
+
+    await ctx.storage.store(key, bytes, { allowedContentTypes: ["text/plain"], contentType: "text/plain", maxSize: MAX_EXTRACTED_TEXT_BYTES });
+
+    let saved: boolean;
+
+    try {
+        saved = await ctx.runMutation(internal.agent.files.saveExtractedText, {
+            extractedChars,
+            extractedText: extractedTextPreview(bytes),
+            extractedTextKey: key,
+            fileId,
+        });
+    } catch (error) {
+        // Nothing may name the object now: take it back, then let the failure stand.
+        await ctx.storage.delete(key).catch(() => undefined);
+
+        throw error;
+    }
+
+    // The file went while this ran: nothing names the object, so it goes too.
+    if (!saved) {
+        await ctx.storage.delete(key);
+    }
+};
 
 export default extractDocumentText;

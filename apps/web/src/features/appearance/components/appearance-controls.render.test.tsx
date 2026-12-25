@@ -2,7 +2,7 @@
 
 /**
  * In the desktop shell an untouched accent is the OS accent and an untouched font the system face
- * (`effectiveAccent` / `effectiveMainFont`), so those options carry "(default)" there, not Lime and Sans.
+ * (`effectiveAccent` / `effectiveMainFont`), so those options carry "(default)" there, not Ink and Sans.
  */
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -64,10 +64,10 @@ describe("AppearanceControls default labels", () => {
         shell.systemAccent = false;
     });
 
-    it("marks Lime and Sans as the default in a browser", () => {
+    it("marks Ink and Sans as the default in a browser", () => {
         render(<AppearanceControls />);
 
-        expect(screen.getByText("Lime (default)")).toBeDefined();
+        expect(screen.getByText("Ink (default)")).toBeDefined();
         expect(screen.getByText("Sans (default)")).toBeDefined();
         expect(screen.getByText("System UI")).toBeDefined();
         expect(screen.queryByText("System (default)")).toBeNull();
@@ -79,18 +79,18 @@ describe("AppearanceControls default labels", () => {
         render(<AppearanceControls />);
 
         expect(screen.getByText("System (default)")).toBeDefined();
-        expect(screen.getByText("Lime")).toBeDefined();
+        expect(screen.getByText("Ink")).toBeDefined();
         expect(screen.getByText("System UI (default)")).toBeDefined();
         expect(screen.getByText("Sans")).toBeDefined();
-        expect(screen.queryByText("Lime (default)")).toBeNull();
+        expect(screen.queryByText("Ink (default)")).toBeNull();
         expect(screen.queryByText("Sans (default)")).toBeNull();
     });
 
-    it("keeps Lime the default in a shell without the OS accent", () => {
+    it("keeps Ink the default in a shell without the OS accent", () => {
         shell.native = true;
         render(<AppearanceControls />);
 
-        expect(screen.getByText("Lime (default)")).toBeDefined();
+        expect(screen.getByText("Ink (default)")).toBeDefined();
         expect(screen.getByText("System UI (default)")).toBeDefined();
     });
 });

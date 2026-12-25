@@ -53,7 +53,9 @@ import {
     withNotTypedMarks,
 } from "../lib/not-typed-text";
 import { isVoiceTranscriptPart } from "../lib/voice-transcript";
-import { documentTextPart, guestNoteIdOfMessage, guestTextPart, outsideAgentTextPart } from "./lib/attached-text";
+import { attachmentContentPart, guestNoteIdOfMessage, guestTextPart, outsideAgentTextPart, unreadDocumentPart } from "./lib/attached-text";
+import { readDocumentTexts } from "../lib/extracted-text";
+import { documentBudgetBytes } from "./lib/document-budget";
 import { unsendableGuestText } from "./lib/guest-link-store";
 import { formatPageContextPart, parsePageContext } from "./lib/page-context";
 import type { ChatStartRequest, StartClaim } from "./start-claim";
@@ -1141,24 +1143,45 @@ const runChatStartOnShard = async (
 
             const fileResults = await Promise.all(
                 body.fileIds.map(async (fileId) => {
-                    const { extractedText, file, filePart, imagePart } = await getFile(context as HttpActionCtx & { storage: Signer }, fileId, {
-                        ...(attachThreadId && { threadId: attachThreadId }),
-                        unlockProof: body.unlockProof,
-                        userId,
-                    });
+                    const { extractedChars, extractedText, extractedTextKey, extractionReason, extractionStatus, file, filePart, imagePart } = await getFile(
+                        context as HttpActionCtx & { storage: Signer },
+                        fileId,
+                        {
+                            ...(attachThreadId && { threadId: attachThreadId }),
+                            unlockProof: body.unlockProof,
+                            userId,
+                        },
+                    );
 
-                    return { extractedText, filename: file.filename, filePart, imagePart };
+                    return {
+                        columns: { extractedChars, extractedText, extractedTextKey, fileId, filename: file.filename },
+                        filename: file.filename,
+                        filePart,
+                        imagePart,
+                        unread: unreadDocumentPart(file.filename, { extractionReason, extractionStatus, mediaType: filePart.mediaType }),
+                    };
                 }),
             );
+            // One at a time, under one budget for the message's document text (`lib/extracted-text.ts`).
+            const texts = await readDocumentTexts(
+                context,
+                fileResults.map(({ columns }) => columns),
+                0,
+                documentBudgetBytes(effectiveModel),
+            );
 
-            for (const { extractedText, filename, filePart, imagePart } of fileResults) {
-                if (imagePart && Object.keys(imagePart).length > 0) {
-                    messageContent.push(imagePart);
-                } else if (extractedText) {
-                    messageContent.unshift(documentTextPart(filename, extractedText));
-                    documentTexts.push(extractedText);
-                } else if (filePart && Object.keys(filePart).length > 0) {
-                    messageContent.push(filePart);
+            for (const [index, { filename, filePart, imagePart, unread }] of fileResults.entries()) {
+                const text = texts[index];
+                const chosen = attachmentContentPart({ filename, filePart, imagePart, text, unread });
+
+                if (chosen?.kind === "text" || chosen?.kind === "unread") {
+                    messageContent.unshift(chosen.part as never);
+                } else if (chosen) {
+                    messageContent.push(chosen.part as never);
+                }
+
+                if (chosen?.kind === "text" && text) {
+                    documentTexts.push(text);
                 }
             }
         } catch (error) {
@@ -2413,25 +2436,39 @@ const editMessageAttached = async (
                     fileIds.map(async (fileId) => {
                         // Same check as `/chat/start`: the caller stored it, or it is
                         // already on a message in this thread.
-                        const { extractedText, file, filePart, imagePart } = await getFile(context as HttpActionCtx & { storage: Signer }, fileId, {
-                            threadId: threadId as string,
-                            unlockProof,
-                            userId,
-                        });
+                        const { extractedChars, extractedText, extractedTextKey, extractionReason, extractionStatus, file, filePart, imagePart } =
+                            await getFile(context as HttpActionCtx & { storage: Signer }, fileId, {
+                                threadId: threadId as string,
+                                unlockProof,
+                                userId,
+                            });
 
-                        return { extractedText, fileId, filename: file.filename, filePart, imagePart };
+                        return {
+                            columns: { extractedChars, extractedText, extractedTextKey, fileId, filename: file.filename },
+                            fileId,
+                            filename: file.filename,
+                            filePart,
+                            imagePart,
+                            unread: unreadDocumentPart(file.filename, { extractionReason, extractionStatus, mediaType: filePart.mediaType }),
+                        };
                     }),
                 );
 
                 keepsRecording = fileResults.some(({ fileId, filePart }) => isRecording(filePart) && message.fileIds?.includes(fileId as Id<"chatFiles">));
 
-                for (const { extractedText, filename, filePart, imagePart } of fileResults) {
-                    if (imagePart && Object.keys(imagePart).length > 0) {
-                        messageContent.push(imagePart);
-                    } else if (extractedText) {
-                        messageContent.push(documentTextPart(filename, extractedText));
-                    } else if (filePart && Object.keys(filePart).length > 0) {
-                        messageContent.push(filePart);
+                // One at a time, under one budget for the message's document text (`lib/extracted-text.ts`).
+                const texts = await readDocumentTexts(
+                    context,
+                    fileResults.map(({ columns }) => columns),
+                    0,
+                    documentBudgetBytes(model),
+                );
+
+                for (const [index, { filename, filePart, imagePart, unread }] of fileResults.entries()) {
+                    const chosen = attachmentContentPart({ filename, filePart, imagePart, text: texts[index], unread });
+
+                    if (chosen) {
+                        messageContent.push(chosen.part as never);
                     }
                 }
             } catch (error) {
@@ -2999,7 +3036,10 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
     }
 
     // The organization the sign-in is in, read by the server: the media model is held to its model list on a chat with none of its own.
-    const policyOrganizationId = sessionOrganizationArgs(await readSessionOrganization(context, authenticatedUserId)).organizationId;
+    // A sign-in that cannot be placed is carried on too: a chat with no organization of its own is then refused by the job, never judged personal.
+    const { organizationId: policyOrganizationId, sessionOrganizationUnknown: policyOrganizationUnknown } = sessionOrganizationArgs(
+        await readSessionOrganization(context, authenticatedUserId),
+    );
 
     // Claimed once on the jobs queue (`lib/job-queue.ts`); if a delivery dies
     // mid-run, its pending row is failed rather than left spinning.
@@ -3060,6 +3100,7 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
                     requestedAt,
                     seed,
                     ...(policyOrganizationId && { policyOrganizationId }),
+                    ...(policyOrganizationUnknown && { policyOrganizationUnknown }),
                     threadId,
                     userId: authenticatedUserId,
                     // Note: quality and style are provider-specific and would need to be handled
@@ -3095,6 +3136,7 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
                     promptMessageId: messageId as Id<"messages">,
                     requestedAt,
                     ...(policyOrganizationId && { policyOrganizationId }),
+                    ...(policyOrganizationUnknown && { policyOrganizationUnknown }),
                     threadId,
                     userId: authenticatedUserId,
                 },
@@ -3131,6 +3173,7 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
                     promptMessageId: messageId as Id<"messages">,
                     requestedAt,
                     ...(policyOrganizationId && { policyOrganizationId }),
+                    ...(policyOrganizationUnknown && { policyOrganizationUnknown }),
                     threadId,
                     userId: authenticatedUserId,
                 },

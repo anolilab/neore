@@ -109,7 +109,7 @@ const mount = (patch: string | { tooLarge: true }) =>
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
             <HostChanges changes={{ files: FILES, patch }} messageId="m1" threadId="thread-1" />
-            <DiffCommentsDraft threadId="thread-1" />
+            <DiffCommentsDraft takesFocus threadId="thread-1" />
         </QueryClientProvider>,
     );
 
@@ -217,6 +217,33 @@ describe("commenting on a turn's diff", () => {
         expect(second?.text).toContain("Comment 1 on src/a.ts, lines 4-5:\n```diff\n@@ -3,3 +3,4 @@\n+new line\n+another new line\n```\nWhy two lines?");
         // Nothing but the host send left the page: no procedure, no other request.
         expect(harness.calls.map(([name]) => name)).toEqual(["send", "send"]);
+    });
+
+    it("sends a reopened review in place of the earlier message, or as a new one when the person says so", async () => {
+        const reopen = () => {
+            act(() => {
+                useDiffCommentStore.getState().reopen("thread-1", "review-1", [{ messageId: "m1", path: "a.md", text: "again" }]);
+            });
+        };
+
+        mount(PATCH);
+        reopen();
+
+        const region = screen.getByRole("region", { name: "Comments for the agent" });
+        const draft = within(region);
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus is a property of the document, not of a queried node
+        expect(document.activeElement).toBe(region);
+        fireEvent.click(draft.getByRole("button", { name: "Send to agent" }));
+        await waitFor(() => expect(harness.calls).toHaveLength(1));
+        expect(harness.calls[0]?.[1]).toMatchObject({ fromMessageId: "review-1" });
+        await waitFor(() => expect(useDiffCommentStore.getState().editing).toEqual({}));
+
+        reopen();
+        fireEvent.click(draft.getByRole("button", { name: "Send as a new message" }));
+        fireEvent.click(draft.getByRole("button", { name: "Send to agent" }));
+        await waitFor(() => expect(harness.calls).toHaveLength(2));
+        expect(harness.calls[1]?.[1]).not.toHaveProperty("fromMessageId");
     });
 
     it("keeps a comment added while the send was in flight", async () => {

@@ -1,16 +1,29 @@
-import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useMatches } from "@tanstack/react-router";
 
-import AuthMark from "@/features/auth/components/auth/auth-mark";
+import type { GateState } from "@/features/auth/components/auth/gate";
+import GatePage from "@/features/auth/components/auth/gate-page";
 
-/** The pages outside the app shell: the canvas with one raised panel, the mark, then the page's own content. */
-const RouteComponent = () => (
-    <div className="bg-background flex min-h-dvh items-center justify-center p-4">
-        <main className="surface-raised flex w-full max-w-[400px] flex-col gap-6 rounded-2xl p-6 sm:p-8">
-            <AuthMark className="mx-auto" />
+/** By the last part of the address. Every other page has more to read, and gets the wider gap. */
+const GATES: Record<string, GateState> = {
+    "forgot-password": "open",
+    "reset-password": "open",
+    "sign-in": "open",
+    // It shuts on the page after it, once.
+    "sign-out": "open",
+    "sign-up": "open",
+    "signed-out": "shut",
+};
+
+const RouteComponent = () => {
+    // The page on screen, not the address: that one is ahead while the next page loads, and the gate would move under the old text.
+    const gate = useMatches({ select: (matches): GateState => GATES[matches.at(-1)?.pathname.split("/").findLast(Boolean) ?? ""] ?? "wide" });
+
+    return (
+        <GatePage gate={gate}>
             <Outlet />
-        </main>
-    </div>
-);
+        </GatePage>
+    );
+};
 
 export const Route = createFileRoute("/auth")({
     component: RouteComponent,

@@ -16,6 +16,7 @@
 import { experimental_generateVideo } from "ai";
 
 import type { AppEnv } from "../../env.js";
+import { JOB_STATE_TTL_SECONDS, videoJobKvKey, videoRenderSecretKvKey } from "../../lib/job-kv-keys.js";
 import type { RequestTelemetry } from "../../lib/otel/index.js";
 import { validateWebhookUrl } from "../../lib/webhook-delivery.js";
 import { createVideoModel } from "../../providers/video-factory.js";
@@ -24,7 +25,6 @@ import type { UsageReport } from "../../usage/reporter.js";
 import { UsageReporter } from "../../usage/reporter.js";
 import { UsageTracker } from "../../usage/tracker.js";
 import type { VideoRenderMessage } from "./video-types.js";
-import { videoRenderSecretKvKey } from "./video-types.js";
 
 // ─── Job state (KV — small, fast, eventually consistent) ────────────────────────
 
@@ -53,8 +53,6 @@ export interface VideoJobState {
     userId: string;
 }
 
-export const JOB_TTL_SECONDS = 60 * 60 * 24; // 24h
-
 /**
  * If a job has been `in_progress` for longer than this, the consumer that
  * owned it almost certainly hit a CPU/wall-clock limit. Pollers mark such
@@ -66,10 +64,10 @@ export const JOB_TTL_SECONDS = 60 * 60 * 24; // 24h
 export const RENDER_STALL_THRESHOLD_MS = 10 * 60 * 1000;
 
 export const getJob = async (kv: KVNamespace, jobId: string): Promise<VideoJobState | null> =>
-    (await kv.get(`video_job:${jobId}`, "json")) as VideoJobState | null;
+    (await kv.get(videoJobKvKey(jobId), "json")) as VideoJobState | null;
 
 export const putJob = async (kv: KVNamespace, job: VideoJobState): Promise<void> => {
-    await kv.put(`video_job:${job.id}`, JSON.stringify(job), { expirationTtl: JOB_TTL_SECONDS });
+    await kv.put(videoJobKvKey(job.id), JSON.stringify(job), { expirationTtl: JOB_STATE_TTL_SECONDS });
 };
 
 // ─── Webhook delivery ──────────────────────────────────────────────────────────

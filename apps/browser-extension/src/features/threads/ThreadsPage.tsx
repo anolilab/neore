@@ -52,7 +52,7 @@ export function ThreadsPage({ activeOrgId, onNewChat, onOpenSettings, onSelectTh
     return (
         <div className="flex h-full flex-col">
             <header className="flex shrink-0 items-center justify-between gap-2 border-b border-gray-200 px-3 py-2 dark:border-gray-800">
-                <h1 className="text-sm font-semibold text-gray-800 dark:text-gray-100">Anole Chat</h1>
+                <h1 className="text-sm font-semibold text-gray-800 dark:text-gray-100">Neore</h1>
                 <div className="flex items-center gap-1">
                     <OrgSwitcher
                         activeOrgId={activeOrgId}

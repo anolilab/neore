@@ -1,51 +1,17 @@
 /**
  * Process entry: wires the real terminal, network and filesystem into `run`.
  */
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { hostname } from "node:os";
-import { createInterface } from "node:readline";
-import { Writable } from "node:stream";
 
 import { run } from "./cli";
+import { startAgent } from "./code/process";
 import type { Context } from "./commands";
 import { configPath } from "./config";
+import { readLineFrom } from "./read-line";
 
-/** Read one line; with `secret`, typed characters are not echoed (the prompt still is). */
-const readLine: Context["readLine"] = async (prompt, options = {}) => {
-    process.stderr.write(prompt);
-
-    const muted = new Writable({
-        write(_chunk, _encoding, callback) {
-            callback();
-        },
-    });
-    const rl = createInterface({ input: process.stdin, output: options.secret ? muted : process.stderr, terminal: process.stdin.isTTY === true });
-
-    return await new Promise<string | null>((resolve) => {
-        let isAnswered = false;
-
-        rl.once("line", (line) => {
-            isAnswered = true;
-            rl.close();
-
-            if (options.secret) {
-                process.stderr.write("\n");
-            }
-
-            resolve(line);
-        });
-        // Ctrl-C at a prompt ends input (the REPL exits) instead of pausing readline.
-        rl.once("SIGINT", () => {
-            process.stderr.write("\n");
-            rl.close();
-        });
-        rl.once("close", () => {
-            if (!isAnswered) {
-                resolve(null);
-            }
-        });
-    });
-};
+const readLine: Context["readLine"] = async (prompt, options) => await readLineFrom(process.stdin, process.stderr, prompt, options);
 
 const readStdin: Context["readStdin"] = async () => {
     if (process.stdin.isTTY) {
@@ -84,13 +50,46 @@ process.stdout.on("error", (error: NodeJS.ErrnoException) => {
 const fetchUntilPipeCloses: typeof fetch = async (input, init) =>
     await fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, pipeClosed.signal]) : pipeClosed.signal });
 
-// Ctrl-C mid-stream: end the line cleanly and exit with the conventional 130.
-process.once("SIGINT", () => {
+// Ctrl-C mid-stream: end the line cleanly and exit with the conventional 130. `neore code` takes it over while it
+// runs: a first Ctrl-C there cancels the agent's turn instead.
+const interrupt: { handler?: () => void } = {};
+
+process.on("SIGINT", () => {
+    if (interrupt.handler) {
+        interrupt.handler();
+
+        return;
+    }
+
     process.stderr.write("\n");
     process.exit(130);
 });
 
 const code = await run(process.argv.slice(2), {
+    code: {
+        // Unref'd: a grace period never keeps a finished command alive.
+        after: (ms, callback) => {
+            const timer = setTimeout(callback, ms);
+
+            timer.unref();
+
+            return () => {
+                clearTimeout(timer);
+            };
+        },
+        cwd: process.cwd(),
+        exists: existsSync,
+        onInterrupt: (handler) => {
+            interrupt.handler = handler;
+
+            return () => {
+                interrupt.handler = undefined;
+            };
+        },
+        platform: process.platform,
+        startAgent,
+        stdoutClosed: pipeClosed.signal,
+    },
     configFile: configPath(),
     fetch: fetchUntilPipeCloses,
     hostname: hostname(),

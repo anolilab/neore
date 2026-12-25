@@ -53,6 +53,9 @@ import { dropBranchLinks, settleForkFallback } from "./lib/fork-fallback";
 import { markReattachFailed, nativeIdFits, reattachFailureOf } from "./lib/reattach";
 import { pendingHandoffOf } from "./lib/pending-handoff";
 import { endStartingSession } from "./lib/calls";
+import { revokeTokensOfSession } from "./lib/gateway-token";
+import { settleFailedMove } from "./lib/move-end";
+import { isSessionOver } from "./lib/session-over";
 import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
 import { recordWorkCheckpoint } from "./lib/work-checkpoint";
 import { recordFirstSignedUse } from "../devices/lib/state";
@@ -147,6 +150,7 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
 
         if ((!thread || thread.deleted) && existing.status !== "ended") {
             await ctx.db.patch("acpSessions", existing._id, { status: "ended", updatedAt: now });
+            await revokeTokensOfSession(ctx, existing, now);
 
             return { ended: true, next: 0, outcome: "applied", threadId: existing.threadId as string };
         }
@@ -409,6 +413,8 @@ const closeSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSessio
     // Closed before its agent ever opened it: the chat can go on with a fresh session on the next message (`canReopenSession`).
     if (session.status === "starting") {
         await ctx.db.patch("acpSessions", session._id, { openFailed: true });
+        // A moved session that never opened: the chat did not move (`lib/move-end.ts#settleFailedMove`).
+        await settleFailedMove(ctx, session._id);
     }
 
     // A fork closed before its agent opened never held the source's conversation: the chat is not a branch of it, as a fork that did not fork.
@@ -640,6 +646,16 @@ const applyTurnPost = async (
             hostState = "received";
         }
 
+        // A turn typed on the computer ends the note of a move that did not happen, as a send from the app does (`sendToHostFor`). Read again: the row is
+        // replaced without the field, and this loop may have written it already. Only a session that holds such a note pays the read.
+        if (event.kind === "turn_start" && session.move?.state === "failed") {
+            const current = await ctx.db.get("acpSessions", session._id);
+
+            if (current?.move?.state === "failed") {
+                await patchRow(ctx.db, "acpSessions", current, { move: undefined });
+            }
+        }
+
         // The agent opened the turn whose prompt carried the handoff: only now does its saved session hold it (`receivedItsHandoff`).
         if (event.kind === "turn_start" && stream.carriesHandoff === true && session.handoffSentAt === undefined) {
             await ctx.db.patch("acpSessions", session._id, { handoffSentAt: now });
@@ -765,6 +781,8 @@ export const applyHostEvents = internalMutation
         // The post starts a turn whose prompt, typed on the computer, had the chat's pending handoff in front of it (`fork-hold.ts`). A post-level field,
         // not one of the event: the event is stored on the chunk, and its shape is a column's.
         carriesHandoff: v.optional(v.boolean()),
+        // A session-level question with no events: whether the session's agent has anything left to run for (`lib/session-over.ts`).
+        check: v.optional(v.boolean()),
         // A session-level post with no events: the desktop's session ended.
         close: v.optional(v.boolean()),
         deviceId: v.string().max(MAX_LENGTH.id),
@@ -797,6 +815,12 @@ export const applyHostEvents = internalMutation
 
         if (args.close === true) {
             return args.threadId === undefined && args.events.length === 0 ? await closeSession(ctx, device, args.sessionId, now) : REFUSED;
+        }
+
+        if (args.check === true) {
+            const over = args.threadId === undefined && args.events.length === 0 ? await isSessionOver(ctx, device, args.sessionId, now) : undefined;
+
+            return over === undefined ? REFUSED : { ended: over, next: 0, outcome: "applied" as const };
         }
 
         // A state report is one event, posted turn-less on its own. Anywhere else (in a turn, an import, or beside a session

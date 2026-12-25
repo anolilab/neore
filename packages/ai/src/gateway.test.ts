@@ -9,6 +9,8 @@ import {
     isDatedAzureApiVersion,
     isNativeProviderFormat,
     parseAzureOpenAIEndpoint,
+    parseGatewayErasePage,
+    parseGatewayTokenSpend,
     toAnthropicApiBase,
     validateNativeProviderKey,
 } from "./gateway";
@@ -150,5 +152,58 @@ describe("aws", () => {
         expect(isAwsAccessKeyId(ACCESS_KEY_ID)).toBe(true);
         expect(isAwsAccessKeyId("ASIAIOSFODNN7EXAMPLE")).toBe(false);
         expect(isAwsAccessKeyId("akiaiosfodnn7example")).toBe(false);
+    });
+});
+
+describe(parseGatewayTokenSpend, () => {
+    it("reads a known token's numbers and an unknown one, and nothing else", () => {
+        expect(parseGatewayTokenSpend({ isActive: true, openReservations: 5, settledSpend: 7, status: "known" })).toEqual({
+            isActive: true,
+            openReservations: 5,
+            settledSpend: 7,
+            status: "known",
+        });
+        expect(parseGatewayTokenSpend({ status: "unknown" })).toEqual({ status: "unknown" });
+    });
+
+    it("refuses an answer that is not the shape, so a caller never reads it as a token that spent nothing", () => {
+        for (const answer of [
+            null,
+            "known",
+            {},
+            { status: "known" },
+            { isActive: "yes", openReservations: 0, settledSpend: 0, status: "known" },
+            { isActive: true, openReservations: -1, settledSpend: 0, status: "known" },
+            { isActive: true, openReservations: 0, settledSpend: NaN, status: "known" },
+        ]) {
+            expect(parseGatewayTokenSpend(answer)).toBeUndefined();
+        }
+    });
+});
+
+describe(parseGatewayErasePage, () => {
+    it("reads a page with its per-table counts", () => {
+        expect(parseGatewayErasePage({ complete: false, deleted: { api_key_cache: 3, usage_log: 0 } })).toEqual({
+            complete: false,
+            deleted: { api_key_cache: 3, usage_log: 0 },
+        });
+        expect(parseGatewayErasePage({ complete: true, deleted: {} })).toEqual({ complete: true, deleted: {} });
+    });
+
+    it("refuses anything else, so a caller retries and never reads it as nothing left", () => {
+        for (const answer of [
+            null,
+            [],
+            { complete: true },
+            { deleted: {} },
+            { complete: "true", deleted: {} },
+            { complete: true, deleted: 3 },
+            { complete: true, deleted: [] },
+            { complete: true, deleted: null },
+            { complete: true, deleted: { a: "1" } },
+            { complete: true, deleted: { a: -1 } },
+        ]) {
+            expect(parseGatewayErasePage(answer)).toBeUndefined();
+        }
     });
 });

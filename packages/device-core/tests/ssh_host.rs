@@ -195,7 +195,7 @@ impl Server {
         fs::write(
             &wrapper,
             format!(
-                "#!/bin/sh\nenv > '{dir}/remote-env.txt'\nNEORE_HOST_RUN_DIR='{dir}/run'\nexport NEORE_HOST_RUN_DIR\nexec '{host}' \"$@\"\n",
+                "#!/bin/sh\nenv > '{dir}/remote-env.txt'\nNEORE_HOST_RUN_DIR='{dir}/run'\nNEORE_AGENT_SESSIONS_DIR='{dir}/sessions'\nexport NEORE_HOST_RUN_DIR NEORE_AGENT_SESSIONS_DIR\nexec '{host}' \"$@\"\n",
                 dir = dir.display(),
                 host = env!("CARGO_BIN_EXE_neore-host")
             ),
@@ -246,9 +246,11 @@ impl Server {
     fn target(&self, key: &str) -> Target {
         Target {
             address: "127.0.0.1".into(),
+            alternates: Vec::new(),
             forward_agent: false,
             identity_file: Some(self.dir.join(key).to_string_lossy().into_owned()),
             port: self.port,
+            route: None,
             user: run("id", &["-un"]),
         }
     }
@@ -421,6 +423,99 @@ fn it_connects_pins_the_key_and_runs_an_action_on_the_server() {
             "{leaked} reached the server:\n{environment}"
         );
     }
+
+    finish(&connection, &target, &paths);
+}
+
+/// The paired name does not resolve here, as off the network it belongs to. The key pinned for it vouches for the other address.
+#[test]
+fn another_address_of_a_paired_server_is_used_without_asking_and_a_terminal_rides_it() {
+    let Some(sshd) = sshd_binary() else { return };
+    let server = Server::start(&sshd, "route");
+    let paths = server.paths("a");
+    let spec = format!("[paired.invalid]:{}", server.port);
+    let key = fs::read_to_string(server.dir.join("host_key.pub")).unwrap();
+    let paired = Target {
+        address: "paired.invalid".into(),
+        alternates: vec!["127.0.0.1".into()],
+        ..server.target("client")
+    };
+    let interact = trusting();
+
+    fs::create_dir_all(paths.known_hosts.parent().unwrap()).unwrap();
+    fs::write(&paths.known_hosts, format!("{spec} {key}")).unwrap();
+
+    let connection = connect(&server, &paired, &paths, &interact).unwrap();
+    let routed = connection.target().clone();
+
+    assert_eq!(routed.route.as_deref(), Some("127.0.0.1"));
+    // Nothing was asked, and nothing was pinned for the other address.
+    assert_eq!(interact.trusted.load(Ordering::SeqCst), 0);
+    assert!(pinned_keys(&paths, &server.spec()).is_empty());
+    assert!(terminal_args(&routed, &paths).is_ok());
+    // The master belongs to the address it was opened to.
+    assert!(terminal_args(&paired, &paths).is_err());
+    finish(&connection, &routed, &paths);
+
+    // Another machine at that address: it is passed over, and the paired address is what fails.
+    let other = server.dir.join("other_host_key");
+
+    keygen(&other, "");
+    fs::write(
+        &paths.known_hosts,
+        format!(
+            "{spec} {}",
+            fs::read_to_string(other.with_extension("pub")).unwrap()
+        ),
+    )
+    .unwrap();
+    assert!(matches!(
+        connect(&server, &paired, &paths, &interact),
+        Err(SshError::Unreachable(_))
+    ));
+}
+
+#[test]
+fn saved_sessions_on_a_server_are_deleted_over_its_connection_by_id_or_all_of_them() {
+    let Some(sshd) = sshd_binary() else { return };
+    let server = Server::start(&sshd, "forget");
+    let (target, paths) = (server.target("client"), server.paths("a"));
+    let connection = connect(&server, &target, &paths, &trusting()).unwrap();
+    // The folder the wrapper names for the host: never the home of whoever runs the test.
+    let sessions = device_core::agent_sessions::Folder::at(server.dir.join("sessions"));
+    let ids: Vec<String> = (0..4)
+        .map(|_| device_core::agent_sessions::new_session_id())
+        .collect();
+
+    for id in &ids {
+        sessions.create(id, &json!({ "kind": "header" })).unwrap();
+    }
+
+    let wait = Duration::from_secs(30);
+
+    assert_eq!(
+        connection
+            .forget_sessions(&json!({ "sessions": [ids[1], ids[2]] }), wait)
+            .unwrap(),
+        json!({ "removed": 2 })
+    );
+    assert_eq!(sessions.ids().len(), 2);
+    assert!(!sessions.ids().contains(&ids[1]) && !sessions.ids().contains(&ids[2]));
+
+    // An id that is not one is refused by the host, with a phrase and not a path, and nothing goes.
+    let refused = connection
+        .forget_sessions(&json!({ "sessions": [ids[0], "../precious"] }), wait)
+        .unwrap_err();
+
+    assert_eq!(refused, "not a saved session id");
+    assert_eq!(sessions.ids().len(), 2);
+    assert_eq!(
+        connection
+            .forget_sessions(&json!({ "all": true }), wait)
+            .unwrap(),
+        json!({ "removed": 2 })
+    );
+    assert!(sessions.ids().is_empty());
 
     finish(&connection, &target, &paths);
 }
@@ -876,6 +971,90 @@ fn the_bundled_host_installs_once_starts_and_a_second_install_uploads_nothing() 
         install::install(&remote, &bundle, &root).unwrap(),
         Installed::Current
     );
+
+    end_master(&target, &paths);
+}
+
+#[test]
+fn the_first_party_agents_start_check_tells_the_shipped_binary_from_a_replaced_or_missing_one() {
+    use install::BinaryStatus;
+
+    let Some(sshd) = sshd_binary() else { return };
+    let server = Server::start(&sshd, "bstat");
+    let (target, paths) = (server.target("client"), server.paths("a"));
+    let (bundle, root, bytes, _) = bundle_and_root(&server, local_triple());
+    let interact: Arc<dyn Interact> = trusting();
+    let remote = Remote {
+        interact: &interact,
+        paths: &paths,
+        target: &target,
+    };
+    let installed = server
+        .dir
+        .join("host-root")
+        .join(HOST_VERSION)
+        .join("neore-host");
+
+    // Nothing installed there.
+    assert_eq!(
+        install::binary_status(&remote, &bundle, &root).unwrap(),
+        BinaryStatus::Missing
+    );
+
+    install::install(&remote, &bundle, &root).unwrap();
+    assert_eq!(
+        install::binary_status(&remote, &bundle, &root).unwrap(),
+        BinaryStatus::Current
+    );
+
+    // A different file at the same path, still executable: not the shipped one.
+    let mut other = bytes.clone();
+
+    other.push(0);
+    fs::write(&installed, &other).unwrap();
+    assert_eq!(
+        install::binary_status(&remote, &bundle, &root).unwrap(),
+        BinaryStatus::Different
+    );
+
+    // Its bytes are back but it is not executable: no host a connection could start.
+    fs::write(&installed, &bytes).unwrap();
+    fs::set_permissions(&installed, fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(
+        install::binary_status(&remote, &bundle, &root).unwrap(),
+        BinaryStatus::Missing
+    );
+
+    end_master(&target, &paths);
+}
+
+/// A server whose key needs a passphrase, with no shared connection: the check asks nobody (the interaction here declines
+/// the one question it is asked) and answers with an error at once, where waiting for an answer would hang.
+#[test]
+fn the_start_check_of_a_server_that_wants_a_passphrase_is_refused_and_does_not_wait() {
+    let Some(sshd) = sshd_binary() else { return };
+    let server = Server::start(&sshd, "bpass");
+    let (target, paths) = (server.target("client_enc"), server.paths("a"));
+    let (bundle, root, _, _) = bundle_and_root(&server, local_triple());
+    let declining = Arc::new(Scripted {
+        trust: true,
+        ..Scripted::default()
+    });
+    let interact: Arc<dyn Interact> = Arc::clone(&declining) as Arc<dyn Interact>;
+    let remote = Remote {
+        interact: &interact,
+        paths: &paths,
+        target: &target,
+    };
+    let error = install::binary_status(&remote, &bundle, &root).unwrap_err();
+
+    assert!(!error.is_empty());
+    assert_eq!(
+        declining.prompts.lock().unwrap().len(),
+        1,
+        "the passphrase was asked for exactly once, and not answered"
+    );
+    assert!(!error.contains(PASSPHRASE));
 
     end_master(&target, &paths);
 }
@@ -1362,6 +1541,7 @@ impl Desktop {
                     acp_agents: Vec::new(),
                     acp_consents: Vec::new(),
                     acp_context: false,
+                    alternates: Vec::new(),
                     address: target.address.clone(),
                     allow_shell_network: false,
                     allow_unsandboxed_shell: false,

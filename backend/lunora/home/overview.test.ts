@@ -325,14 +325,17 @@ describe("the one-time Daily Brief offer", () => {
         expect(await offered()).toBe(false);
     });
 
-    it("is not shown when the organization's policy sets the brief, and is when it does not", async () => {
+    it("is still shown when the organization's stored policy carries the retired brief setting: the brief is a personal choice", async () => {
         activeOrganization.id = "org-1";
         await seedThreads(BRIEF_OFFER_MIN_THREADS);
 
-        const policyId = await harness.run(
+        await harness.run(
             async (ctx: any) =>
                 await ctx.db.insert("organizationPolicies", {
-                    document: JSON.stringify({ schemaVersion: 1, settings: { memoryEnabled: { locked: true, value: true } } }),
+                    document: JSON.stringify({
+                        schemaVersion: 1,
+                        settings: { dailyBriefEnabled: { locked: true, value: false }, memoryEnabled: { locked: true, value: true } },
+                    }),
                     organizationId: "org-1",
                     revision: 1,
                     schemaVersion: 1,
@@ -341,17 +344,9 @@ describe("the one-time Daily Brief offer", () => {
         );
 
         expect(await offered()).toBe(true);
-
-        await harness.run(async (ctx: any) => {
-            await ctx.db.patch("organizationPolicies", policyId, {
-                document: JSON.stringify({ schemaVersion: 1, settings: { dailyBriefEnabled: { locked: false, value: false } } }),
-            });
-        });
-
-        expect(await offered()).toBe(false);
     });
 
-    it("reads the organization's policy from the primary, so a default or lock an admin just set holds", async () => {
+    it("reads no organization policy at all", async () => {
         await seedThreads(BRIEF_OFFER_MIN_THREADS);
 
         const reads: unknown[] = [];
@@ -366,10 +361,10 @@ describe("the one-time Daily Brief offer", () => {
             };
             const db = new Proxy(ctx.db, { get: (target, key) => (key === "organizationPolicies" ? policies : Reflect.get(target, key, target)) });
 
-            await loadHomeOverview({ db } as never, USER, { organizationId: "org-1" });
+            await loadHomeOverview({ db } as never, USER, true);
         });
 
-        expect(reads).toStrictEqual([{ consistency: "primary", where: { organizationId: "org-1" } }]);
+        expect(reads).toStrictEqual([]);
     });
 
     it('"Turn it on" enables it and says when the first brief arrives', async () => {

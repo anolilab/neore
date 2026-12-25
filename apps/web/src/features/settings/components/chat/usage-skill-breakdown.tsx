@@ -109,7 +109,7 @@ const UsageSkillBreakdown: FC<UsageSkillBreakdownProps> = ({ backfilling, days }
                                                 className="bg-muted h-2 overflow-hidden rounded-full"
                                                 role="meter"
                                             >
-                                                <div className="bg-chart-4 dark:bg-chart-3 h-full" style={{ width: `${String(share * 100)}%` }} />
+                                                <div className="bg-chart-1 h-full" style={{ width: `${String(share * 100)}%` }} />
                                             </div>
                                         </TableCell>
                                     </TableRow>

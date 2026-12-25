@@ -3,7 +3,8 @@ import { createConfig } from "@anolilab/eslint-config";
 /** @type {import("@anolilab/eslint-config").PromiseFlatConfigComposer} */
 export default createConfig(
     {
-        ignores: ["./eslint.config.js", "./.eslint.cache.json", "./dist/**"],
+        // `fake-agent.mjs` is a scripted stand-in run by the tests, written as a plain script.
+        ignores: ["./eslint.config.js", "./.eslint.cache.json", "./dist/**", "./src/code/fake-agent.mjs"],
         react: false,
         typescript: {
             ignoresTypeAware: ["*.json", "*.md"],

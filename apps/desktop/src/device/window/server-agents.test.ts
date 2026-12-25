@@ -31,7 +31,7 @@ describe("a server's coding agents in the local window", () => {
     });
 
     it("lists agents and approvals by name and path", () => {
-        const agent = { args: ["--acp"], command: "/opt/a", envNames: [], install: null, key: "claude", label: "Claude" };
+        const agent = { args: ["--acp"], command: "/opt/a", envNames: [], firstParty: false, install: null, key: "claude", label: "Claude" };
 
         expect(agentLine(agent)).toBe("Claude: /opt/a --acp");
         expect(approvalLine({ acpAgents: [agent] }, { agentKey: "claude", folderId: "f", folderLabel: "app", folderPath: "/srv/app" })).toBe("Claude in /srv/app");

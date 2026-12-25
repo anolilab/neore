@@ -28,10 +28,13 @@ const show = (url: string) => {
             editingIndex={null}
             onDelete={vi.fn()}
             onEdit={vi.fn()}
+            onEditOwnClient={vi.fn()}
+            onRemoveOwnClient={vi.fn()}
             onSignIn={vi.fn()}
             onSignOut={vi.fn()}
             onTest={vi.fn()}
             onToggle={vi.fn()}
+            ownClients={new Map()}
             servers={[{ enabled: true, name: "Docs", protocol: "http", url }]}
             signIns={new Map()}
             statuses={{}}

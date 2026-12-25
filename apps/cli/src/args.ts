@@ -7,12 +7,15 @@
 import { parseArgs } from "node:util";
 
 export const OPTIONS = {
+    "agent-path": { type: "string" },
     all: { type: "boolean" },
     "api-key": { type: "string" },
     "api-url": { type: "string" },
+    by: { type: "string" },
     criteria: { type: "string" },
     cron: { type: "string" },
     cursor: { type: "string" },
+    days: { type: "string" },
     device: { type: "boolean" },
     effort: { type: "string" },
     fresh: { type: "boolean" },
@@ -24,6 +27,7 @@ export const OPTIONS = {
     limit: { type: "string" },
     model: { short: "m", type: "string" },
     "no-stream": { type: "boolean" },
+    org: { type: "string" },
     reasoning: { type: "boolean" },
     skill: { type: "string" },
     thread: { short: "t", type: "string" },
@@ -41,13 +45,14 @@ export type Flags = {
 /** Commands with subcommands, and the subcommands each accepts. */
 export const GROUPS = {
     kb: ["upload", "search", "ls"],
+    policy: ["show", "check"],
     skills: ["ls", "run"],
     tasks: ["ls", "create", "run", "status"],
     thread: ["start", "send"],
     threads: ["ls", "show", "rm"],
 } as const;
 
-export const SINGLE_COMMANDS = ["login", "logout", "chat", "models", "doctor", "help", "whoami"] as const;
+export const SINGLE_COMMANDS = ["login", "logout", "chat", "code", "models", "doctor", "help", "usage", "whoami"] as const;
 
 export type CommandName = `${keyof typeof GROUPS} ${string}` | (typeof SINGLE_COMMANDS)[number];
 
@@ -81,6 +86,13 @@ const refuseEffortElsewhere = ({ command, flags }: ParsedCommand): void => {
     }
 };
 
+/** `--agent-path` names the program `neore code` starts; any other command would drop it. */
+const refuseAgentPathElsewhere = ({ command, flags }: ParsedCommand): void => {
+    if (command !== "code" && flags["agent-path"] !== undefined && !flags.help) {
+        throw new UsageError(`\`${command}\` has no --agent-path. It is for \`code\`.`);
+    }
+};
+
 /** `--fresh` clears an existing thread's context, so only `thread send` takes it. Any other command would drop it while a billed run starts. */
 const refuseFreshElsewhere = ({ command, flags }: ParsedCommand): void => {
     if (command !== "thread send" && flags.fresh && !flags.help) {
@@ -88,10 +100,20 @@ const refuseFreshElsewhere = ({ command, flags }: ParsedCommand): void => {
     }
 };
 
+/** `--org` picks the organization `policy show` reads; any other command would drop it. */
+const refuseOrgElsewhere = ({ command, flags }: ParsedCommand): void => {
+    if (command !== "policy show" && flags.org !== undefined && !flags.help) {
+        throw new UsageError(`\`${command}\` has no --org. It is for \`policy show\`.`);
+    }
+};
+
 export const parseCommand = (argv: ReadonlyArray<string>): ParsedCommand => {
     const parsed = parseWords(argv);
 
+    refuseOrgElsewhere(parsed);
+
     refuseEffortElsewhere(parsed);
+    refuseAgentPathElsewhere(parsed);
     refuseFreshElsewhere(parsed);
 
     if (parsed.flags.wait && !parsed.flags.help && !WAIT_COMMANDS.has(parsed.command)) {
@@ -182,6 +204,37 @@ export const effortFlag = (flags: Flags): number | undefined => {
     }
 
     return value;
+};
+
+/** `--days` as a number in 1..365. */
+export const daysFlag = (flags: Flags): number | undefined => {
+    if (flags.days === undefined) {
+        return undefined;
+    }
+
+    const value = Number(flags.days);
+
+    if (!Number.isSafeInteger(value) || value < 1 || value > 365) {
+        throw new UsageError("--days must be an integer between 1 and 365.");
+    }
+
+    return value;
+};
+
+const USAGE_GROUPINGS = ["day", "model", "project", "skill"] as const;
+
+export const groupingFlag = (flags: Flags): (typeof USAGE_GROUPINGS)[number] | undefined => {
+    if (flags.by === undefined) {
+        return undefined;
+    }
+
+    const grouping = USAGE_GROUPINGS.find((candidate) => candidate === flags.by);
+
+    if (!grouping) {
+        throw new UsageError(`--by must be one of ${USAGE_GROUPINGS.join(", ")}.`);
+    }
+
+    return grouping;
 };
 
 export const requireArgument = (args: ReadonlyArray<string>, name: string): string => {

@@ -74,7 +74,7 @@ describe("agent logins", () => {
  * code, write to a login, or carry the link somewhere else fails here.
  */
 const desktopFile = (name: string): string => readFileSync(join(REPO_ROOT, "apps/desktop/src", name), "utf8");
-const SIGN_IN_FILES = ["acp/sign-in.ts", "acp/sign-in-attempt.ts", "acp/sign-in-link.ts"];
+const SIGN_IN_FILES = ["acp/sign-in.ts", "acp/sign-in-attempt.ts", "acp/sign-in-link.ts", "acp/remote-auth.ts", "acp/remote-sign-in.ts"];
 /** Writing to an agent's input, to a file, or to a log. */
 const WRITES = [/\.stdin\b/u, /\bwriteFile(?:Sync)?\b/u, /\bappendFile(?:Sync)?\b/u, /\bcreateWriteStream\b/u, /\bconsole\./u, /\blog\(/u, /\.write\(/u];
 const ELICITATION = /elicitation/iu;
@@ -176,5 +176,42 @@ describe("the agent's login command in a terminal", () => {
 
         expect(named(AUTH_TERMINAL)).toStrictEqual(["apps/desktop/src/acp/manager.ts", "apps/desktop/src/acp/protocol.ts", "apps/desktop/src/acp/sign-in.ts"]);
         expect(named(OPEN_LOGIN)).toStrictEqual(["apps/desktop/src/device/index.ts", "apps/desktop/src/terminal/index.ts"]);
+    });
+});
+
+const AUTH_CALL_NAME = /acp_auth/u;
+const AUTH_CASE = /case "authStart":[\s\S]*?case "cancel":/u;
+const REMOTE_START = /\.start\([^)]*\{ remote: true \}/u;
+const REMOTE_GATE = /attempt\.remote && \(method\.kind !== "agent" \|\| !isRemoteMethod\(.*\n\s*throw attempt\.refuseRemote\(\)/u;
+
+/**
+ * Another device's sign-in calls carry a state, a link the person opens on that device and the agent's capped words beside it, and fixed
+ * reason words (`acp/remote-auth.ts`, `device-core/src/acp_auth.rs`). Nothing here reads a login, opens a link on this computer, or keeps the
+ * link on disk: the answer is held in memory until the core signs it.
+ */
+describe("the sign-in calls of another device", () => {
+    it("opens nothing, reads no terminal and writes nothing in the code that answers them", () => {
+        const text = desktopFile("acp/remote-auth.ts");
+
+        expect(text).not.toMatch(OPENS_AN_ADDRESS);
+        expect(TERMINAL_IO.filter((pattern) => pattern.test(text))).toStrictEqual([]);
+        expect(desktopFile("acp/remote-sign-in.ts")).not.toMatch(OPENS_AN_ADDRESS);
+    });
+
+    it("never keeps the answer in the command log: it is signed from memory, never written as a receipt's detail", () => {
+        const commands = desktopFile("acp/commands.ts");
+
+        expect(commands).not.toMatch(AUTH_CALL_NAME);
+        // The whole case, up to the next one: an answer that asked the log to keep it would write the sign-in link to disk.
+        expect(AUTH_CASE.exec(desktopFile("device/index.ts"))?.[0]).not.toContain("keep");
+    });
+
+    it("starts a sign-in for another device only through the remote flag, which the table of methods judges", () => {
+        const remoteStarts = allSources()
+            .filter((file) => REMOTE_START.test(readFileSync(file, "utf8")) && !file.endsWith(".test.ts"))
+            .map((file) => relative(REPO_ROOT, file));
+
+        expect(remoteStarts).toStrictEqual(["apps/desktop/src/acp/remote-auth.ts"]);
+        expect(desktopFile("acp/sign-in.ts")).toMatch(REMOTE_GATE);
     });
 });

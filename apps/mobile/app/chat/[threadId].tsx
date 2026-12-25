@@ -52,6 +52,7 @@ import { sendSessions } from "@/chat/send-sessions";
 import { abortableSleep, afterStart, clientMessageIdFor, replyStreamOf, startWithRetries } from "@/chat/start-send";
 import type { StreamDelta } from "@/chat/stream";
 import { relayReply } from "@/chat/stream";
+import { SubAgentQuestions } from "@/chat/sub-agent-questions/sub-agent-questions";
 import type { SendStage } from "@/chat/unsent-send";
 import {
     failedSendAnnouncement,
@@ -64,6 +65,7 @@ import {
     withoutUnsentRows,
 } from "@/chat/unsent-send";
 import { useIsAppActive } from "@/chat/use-app-active";
+import { useMarkViewed } from "@/chat/use-mark-viewed";
 import { useReplyConfirmation } from "@/chat/use-reply-confirmation";
 import { useStopReply } from "@/chat/use-stop-reply";
 import { loadConfig } from "@/lib/config";
@@ -79,6 +81,8 @@ import { OfflineBanner } from "@/offline/offline-banner";
 import { useOffline, useWriteControl } from "@/offline/offline-context";
 import { settleQuietly } from "@/offline/quietly";
 import { requireOnline } from "@/offline/write-gate";
+
+import { COLORS } from "../../src/lib/colors";
 
 /** A row on this screen; `finished` marks a local row whose send completed, which no server read has confirmed yet. */
 type Row = ShownRow;
@@ -673,7 +677,11 @@ const Chat = () => {
             AccessibilityInfo.announceForAccessibility(message);
         }
     };
-    const stopping = useStopReply({ announce: announceWhenShown, getClient, threadId: status === "signed-in" && hasToken ? threadId : undefined });
+    const readableThreadId = status === "signed-in" && hasToken ? threadId : undefined;
+    const stopping = useStopReply({ announce: announceWhenShown, getClient, threadId: readableThreadId });
+
+    // Seen on screen with the app in front: the chat's unread reply is marked read, as on the web.
+    useMarkViewed({ getClient, isAppActive, isFocused, isReplying: stopping.isRunning, isSending: sending, threadId: readableThreadId });
 
     // A coding agent's form questions, while its turn is live. The phone has no unlock flow, so a locked chat answers none.
     const answerControl = useWriteControl("approve");
@@ -1277,8 +1285,8 @@ const Chat = () => {
                             style={{
                                 alignItems: "center",
                                 alignSelf: "center",
-                                backgroundColor: "#fff",
-                                borderColor: "#ccc",
+                                backgroundColor: COLORS.paper,
+                                borderColor: COLORS.line,
                                 borderRadius: 22,
                                 borderWidth: 1,
                                 bottom: 12,
@@ -1296,18 +1304,19 @@ const Chat = () => {
                 </View>
                 {error
                     ? (
-                    <Text accessibilityRole="alert" style={{ color: "#b00020", padding: 12 }}>
+                    <Text accessibilityRole="alert" style={{ color: COLORS.error, padding: 12 }}>
                         {error}
                     </Text>
                     )
                     : null}
                 {stopping.notice
                     ? (
-                    <Text accessibilityRole="alert" style={{ color: "#b00020", padding: 12 }}>
+                    <Text accessibilityRole="alert" style={{ color: COLORS.error, padding: 12 }}>
                         {stopping.notice}
                     </Text>
                     )
                     : null}
+                <SubAgentQuestions key={threadId ?? "new"} threadId={threadId} />
                 <ReturnedPromptList
                     isResendBlocked={isSendBlocked}
                     items={returned}

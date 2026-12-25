@@ -21,6 +21,7 @@ import type { FC, KeyboardEvent } from "react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { allowPromptQueueRestore, selectThreadQueue, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { onComposerRestore } from "@/features/chat/core/utils/composer-restore";
@@ -28,6 +29,8 @@ import { cleanPromptText } from "@/features/chat/core/utils/prompt-queue";
 import { carriesFileQuote } from "@/features/chat/files/file-quote";
 import { useFileQuoteMessages } from "@/features/chat/files/use-file-quote-messages";
 import { isForkAttempt, isForkCommand } from "@/features/chat/fork/fork-logic";
+import useMoveCopy from "@/features/chat/move/move-copy";
+import { isMoving, moveMarkerOf } from "@/features/chat/move/move-plan";
 import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
 import ContextUsageMeter from "@/features/chat/thread/context-usage-meter";
@@ -90,6 +93,9 @@ const BEFORE_REPEAT_CHECK: ReadonlySet<string> = new Set(["malformed", "not_auth
  * event cannot hold the queue for good.
  */
 const WAIT_DEADLINE_MS = 5000;
+
+/** How long a refusal for a move holds the queue before the session is read again. */
+const MOVING_HOLD_MS = 2500;
 
 /** Whether a send under the queued message's id may have been taken (`QueuedPrompt.tried`). */
 const isTried = (threadId: string, id: string): boolean =>
@@ -342,6 +348,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const answer = useMutation(crpc.acp.remote.answerHostPermission.mutationOptions());
 
     const messages = useHostSendErrorMessages();
+    const moveCopy = useMoveCopy();
     const fileQuoteMessages = useFileQuoteMessages();
 
     const queue = usePromptQueueStore(selectThreadQueue(threadId));
@@ -364,18 +371,35 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const steerOnSend = userSettings.data?.hostFollowUpSteer === true;
     // The reason the head was refused, kept beside the paused queue after the toast has gone.
     const [queueError, setQueueError] = useState<string | undefined>(undefined);
+    // Set when a send is refused because a move began; the session's marker normally shows next, and this bridges the gap so the head is not sent
+    // again at once. It lets go after a short wait.
+    const [movingHold, setMovingHold] = useState(false);
+    const movingHoldTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const holdForMove = () => {
+        setMovingHold(true);
+        clearTimeout(movingHoldTimer.current);
+        movingHoldTimer.current = setTimeout(setMovingHold, MOVING_HOLD_MS, false);
+        void refetchSession();
+    };
+
+    useEffect(() => () => clearTimeout(movingHoldTimer.current), []);
 
     // Not before Lunora confirms the session: the optimistic chat layout (`OptimisticAuthGate`) paints before that.
     const { isAuthenticated } = useLunoraAuth();
+    // The account a queue is kept for once its tab closes.
+    const { data: sessionData } = useAuthSession();
+    const queueOwnerId = sessionData?.user?.id;
 
     useEffect(() => {
         if (!isAuthenticated) {
-            return;
+            return undefined;
         }
 
-        allowPromptQueueRestore();
+        allowPromptQueueRestore(queueOwnerId);
         usePromptQueueStore.getState().hydrate(threadId);
-    }, [isAuthenticated, threadId]);
+
+        return usePromptQueueStore.getState().takeOverClosedTabs(threadId);
+    }, [isAuthenticated, queueOwnerId, threadId]);
 
     // The queue's state machine (`host-queue.ts`). The ref is the truth, written synchronously on every event, so a decision
     // made between two renders (a lock granted, an answer arriving) reads the current phase; the state re-renders from it.
@@ -400,6 +424,14 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             }
             case "send-refused": {
                 const message = messages[effect.error as keyof typeof messages] ?? messages.unreachable;
+
+                // A move took the chat first: the message stays where it is, unpaused and untried, and goes once the move is over.
+                if (effect.error === "moving") {
+                    holdForMove();
+                    toast.info(message);
+
+                    return;
+                }
 
                 // A refusal of a message that is no longer queued (another composer delivered it, or the person removed it) is not
                 // this queue's to report.
@@ -478,14 +510,18 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const blockedText = unavailable ? t`The agent is not available.` : (signedOutText ?? t`This session has ended. Start a new one from the desktop app.`);
 
     const starting = status === "starting";
+    // A move to its own worktree is under way (the session's marker), or a send was just refused for it and the marker has not shown yet:
+    // the box keeps its text, nothing is sent or queued, and a queued message waits at the head without a pause or a try.
+    const moveMarker = moveMarkerOf(session);
+    const moving = isMoving(moveMarker) || movingHold;
     const overLimit = composed.length > MAX_HOST_PROMPT_CHARS;
     const limitNote = overLimit || refusedPaste;
     const usage = session?.agentState?.usage;
     const lastEnd = session?.lastEndReason;
     // With messages queued, Continue would wait behind them, so the queue's own Send next is the way on.
-    const offerContinue = !running && !blocked && lastEnd !== undefined && CONTINUABLE.has(lastEnd) && queue.items.length === 0;
+    const offerContinue = !running && !blocked && !moving && lastEnd !== undefined && CONTINUABLE.has(lastEnd) && queue.items.length === 0;
     // A refused paste keeps the draft it replaced, so the field shows the error and nothing may send that draft.
-    const canWrite = composed !== "" && !overLimit && !refusedPaste && !blocked;
+    const canWrite = composed !== "" && !overLimit && !refusedPaste && !blocked && !moving;
     const queuedLabel = t`Queued messages`;
     const queuedTotal = queue.items.length;
     // One whole message, so a translation can place the number where its language needs it.
@@ -657,7 +693,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     // Whether the queue's head, if it is still `id`, may be sent now: read from the machine and the store, which are current
     // even when this render is not, and from the reads of the last render. The drain lock asks again once it is granted.
-    const gates = { blocked, editing: editing?.id, liveStreamId, starting };
+    const gates = { blocked, editing: editing?.id, liveStreamId, starting: starting || moving };
     const gatesRef = useRef(gates);
 
     useEffect(() => {
@@ -725,7 +761,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         );
         // `send` and `mayDrain` read the machine and the store when they run; the head and the gates decide when to look.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [head, queue.paused, machine, blocked, running, liveStreamId, starting, editing]);
+    }, [head, queue.paused, machine, blocked, running, liveStreamId, starting, moving, editing]);
 
     /** A message typed now goes behind the queue while a turn runs, and is sent at once otherwise. */
     const submit = (prompt: string, draft?: string, sentQuotes: ReadonlyArray<string> = []) => {
@@ -850,7 +886,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         // A direct send whose answer was lost may be it too: its text sent again later would reuse its id and never run.
         const tried = directMayBeTaken || usePromptQueueStore.getState().queues[threadId]?.items.some((item) => item.tried === true) === true;
 
-        return cancel.isPending || blocked || starting ? undefined : sendNowAction(state, { itemId, running: isTurnLive(state, liveStreamId), tried });
+        return cancel.isPending || blocked || starting || moving
+            ? undefined
+            : sendNowAction(state, { itemId, running: isTurnLive(state, liveStreamId), tried });
     };
 
     /**
@@ -934,7 +972,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             ? []
             : [
                   ...matchingCommands(commands ?? [], slash.query),
-                  ...(ownsFork && forkRefusal === undefined && "fork".startsWith(slash.query.toLowerCase()) ? [forkChoice] : []),
+                  ...(slash.trigger === "/" && ownsFork && forkRefusal === undefined && "fork".startsWith(slash.query.toLowerCase()) ? [forkChoice] : []),
               ];
     // A session that has ended disables the input, so its menu must not stay open over a control nobody can use.
     const menuOpen = !blocked && focused && slash !== null && choices.length > 0;
@@ -1205,11 +1243,22 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 </ul>
             )}
             <HostQuestions agent={agentLabel} running={running} threadId={threadId} unlockProof={unlockProof} />
-            <DiffCommentsDraft threadId={threadId} />
+            <DiffCommentsDraft takesFocus threadId={threadId} />
             {status === "starting" && (
                 <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
                     <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
                     {t`Starting the agent on your computer. A message you send now goes out once it is up.`}
+                </p>
+            )}
+            {moving && (
+                <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
+                    <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+                    {t`This chat is moving to its worktree. You can send in a moment.`}
+                </p>
+            )}
+            {moveMarker?.state === "failed" && !moving && (
+                <p className="text-muted-foreground text-sm" role="status">
+                    {moveCopy.failedLine(moveMarker.reason ?? "failed", moveMarker.branch)}
                 </p>
             )}
             {blocked && (

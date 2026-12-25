@@ -159,10 +159,13 @@ const LOCKED_STUB_KEYS = [
     "deletedAt",
     // Metadata, no content: a list drops a chat whose delete has started, locked or not.
     "deletingAt",
+    "inputNeededUntil",
     "lastReplyAt",
     "lastViewedAt",
     "lockedAt",
     "pinnedAt",
+    // Metadata, no content: whether it runs on a computer, for the owner's "Runs on" filter.
+    "runner",
     "snoozedUntil",
     "status",
     "updatedAt",
