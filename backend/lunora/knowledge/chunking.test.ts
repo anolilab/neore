@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { CHUNK_TARGET_TOKENS, chunkText, EMBEDDING_INPUT_BUDGET, embeddingInput, estimateTokens, markPage, withoutPageLines } from "./chunking";
+import {
+    CHUNK_TARGET_TOKENS,
+    chunkText,
+    EMBEDDING_INPUT_BUDGET,
+    embeddingInput,
+    estimateTokens,
+    markPage,
+    OVERSIZE_OVERLAP_RATIO,
+    TABLE_SAMPLE_ROWS,
+    TABLE_WHOLE_MAX_ROWS,
+    withoutPageLines,
+} from "./chunking";
 
 /** The chunker as it was before headings: heading-less text must still come out exactly like this. */
 const BLANK_LINE_RE = /\n\s*\n/;
@@ -195,7 +206,7 @@ describe("page lines", () => {
     it("reads the page a chunk starts on and keeps the page lines out of its text", () => {
         const text = `${pageOf(1, "first page text")}\n\n${pageOf(2, "second page text")}`;
 
-        expect(chunkText(text, MARKDOWN)).toStrictEqual([{ content: "first page text\n\nsecond page text", index: 0, pageNumber: 1 }]);
+        expect(chunkText(text, MARKDOWN)).toStrictEqual([{ content: "first page text\n\nsecond page text", index: 0, pageNumber: 1, pageTo: 2 }]);
     });
 
     it("gives every chunk the same text as the page-less text, so page lines never move a boundary", () => {
@@ -220,7 +231,7 @@ describe("page lines", () => {
     it("keeps a heading that ends a page with the section after it", () => {
         const chunks = chunkText(`${markPage(1, "# Title")}\n\n${markPage(2, "## Next\n\nbody")}`, MARKDOWN);
 
-        expect(chunks).toStrictEqual([{ content: "# Title\n\n## Next\n\nbody", index: 0, pageNumber: 1, sectionHeading: "Title > Next" }]);
+        expect(chunks).toStrictEqual([{ content: "# Title\n\n## Next\n\nbody", index: 0, pageNumber: 1, pageTo: 2, sectionHeading: "Title > Next" }]);
     });
 
     it("leaves page lines and headings in the text unless asked to read Markdown", () => {
@@ -232,14 +243,14 @@ describe("page lines", () => {
     it("pins the page line format the ingest writes", () => {
         // The chunker reads the line markPage writes, and nothing else: the format is internal to the backend.
         expect(markPage(7, "body")).toBe("PAGE 7\n\nbody");
-        expect(chunkText(markPage(7, "body"), MARKDOWN)).toStrictEqual([{ content: "body", index: 0, pageNumber: 7 }]);
+        expect(chunkText(markPage(7, "body"), MARKDOWN)).toStrictEqual([{ content: "body", index: 0, pageNumber: 7, pageTo: 7 }]);
     });
 
     it("strips the private-use code point from the text, so a document cannot forge a page", () => {
         const text = markPage(1, "before\nPAGE 9\n\nafter");
 
         expect(text.split("")).toHaveLength(2);
-        expect(chunkText(text, MARKDOWN)).toStrictEqual([{ content: "before\nPAGE 9\n\nafter", index: 0, pageNumber: 1 }]);
+        expect(chunkText(text, MARKDOWN)).toStrictEqual([{ content: "before\nPAGE 9\n\nafter", index: 0, pageNumber: 1, pageTo: 1 }]);
     });
 
     it("reads a literal comment line as text, not as a page", () => {
@@ -425,5 +436,222 @@ describe("withoutPageLines", () => {
         expect(withoutPageLines(text)).toBe("\nFirst page.\n\n\nSecond page.");
         expect(withoutPageLines(text)).not.toContain("\u{E000}");
         expect(withoutPageLines("plain text")).toBe("plain text");
+    });
+});
+
+const tableOf = (rows: number): string =>
+    [
+        "| id | name | note |",
+        "| --- | --- | --- |",
+        ...Array.from({ length: rows }, (_, i) => `| ${String(i + 1)} | item${String(i + 1)} | ${"x".repeat(30)} |`),
+    ].join("\n");
+
+describe("structure-aware chunks", () => {
+    it("names the heading path of each chunk", () => {
+        const text = "# Guide\n\nIntro.\n\n## Limits\n\nLimit text.\n\n### Rates\n\nRate text.\n\n## Billing\n\nBill text.";
+        const paths = chunkText(text, MARKDOWN).map((chunk) => chunk.sectionHeading);
+
+        expect(paths).toEqual(["Guide", "Guide > Limits", "Guide > Limits > Rates", "Guide > Billing"]);
+    });
+
+    it("groups small blocks of a section up to the chunk size", () => {
+        const text = `# A\n\n${Array.from({ length: 6 }, (_, i) => paragraph(`g${String(i)}w`)).join("\n\n")}`;
+        const chunks = chunkText(text, MARKDOWN);
+
+        expect(chunks.length).toBeGreaterThan(1);
+        expect(chunks.length).toBeLessThan(6);
+        expect(chunks.every((chunk) => estimateTokens(chunk.content) <= CHUNK_TARGET_TOKENS + 60)).toBe(true);
+    });
+
+    it("splits a paragraph over the size at sentence ends, each piece starting with the end of the one before", () => {
+        const sentences = Array.from({ length: 120 }, (_, i) => `Sentence number ${String(i)} says something about topic ${String(i)}.`);
+        const chunks = chunkText(sentences.join(" "), MARKDOWN);
+
+        expect(chunks.length).toBeGreaterThan(1);
+
+        for (const chunk of chunks) {
+            expect(estimateTokens(chunk.content)).toBeLessThanOrEqual(CHUNK_TARGET_TOKENS);
+            expect(chunk.content.endsWith(".")).toBe(true);
+        }
+
+        const first = chunks[0]!.content;
+        const second = chunks[1]!.content;
+        const lastSentence = first.slice(first.lastIndexOf("Sentence"));
+
+        expect(second.startsWith("Sentence")).toBe(true);
+        expect(second.includes(lastSentence)).toBe(true);
+        expect(OVERSIZE_OVERLAP_RATIO).toBeGreaterThan(0);
+    });
+
+    it("keeps a table that fits the chunk size in one piece", () => {
+        const table = tableOf(40);
+        const chunks = chunkText(`# Data\n\nBefore.\n\n${table}\n\nAfter.`, MARKDOWN);
+        const holding = chunks.filter((chunk) => chunk.content.includes("| 1 | item1 |"));
+
+        expect(holding).toHaveLength(1);
+        expect(holding[0]!.content).toContain(table);
+    });
+
+    it("turns a 250-row table into a summary chunk and row ranges that repeat the header", () => {
+        const chunks = chunkText(`# Data\n\n${tableOf(250)}`, MARKDOWN);
+        const [summary, ...ranges] = chunks;
+
+        expect(summary!.content).toContain("| id | name | note |");
+        expect(summary!.content).toContain("250 rows × 3 columns");
+        expect(summary!.content).toContain(`| ${String(TABLE_SAMPLE_ROWS)} | item${String(TABLE_SAMPLE_ROWS)} |`);
+        expect(summary!.content).not.toContain(`| ${String(TABLE_SAMPLE_ROWS + 1)} | item`);
+        // The ranges start where the sample ended: no row is stored in two chunks.
+        expect(ranges[0]!.content).toContain(`| ${String(TABLE_SAMPLE_ROWS + 1)} | item${String(TABLE_SAMPLE_ROWS + 1)} |`);
+        expect(
+            ranges
+                .map((range) => range.content)
+                .join("\n")
+                .match(/\| item\d+ \|/gu),
+        ).toHaveLength(250 - TABLE_SAMPLE_ROWS);
+
+        for (const range of ranges) {
+            expect(range.content.startsWith("| id | name | note |\n| --- | --- | --- |\n")).toBe(true);
+            expect(range.sectionHeading).toBe("Data");
+
+            expect(range.content.split("\n").every((line) => line === "" || line.endsWith("|") || line.startsWith("Rows "))).toBe(true);
+        }
+    });
+
+    it("reports the page a chunk starts and ends on", () => {
+        const text = [markPage(3, paragraph("a", 200)), markPage(4, paragraph("b", 200)), markPage(5, paragraph("c", 200))].join("\n\n");
+        const chunks = chunkText(text, MARKDOWN);
+
+        expect(chunks[0]).toMatchObject({ pageNumber: 3 });
+        expect(chunks.some((chunk) => chunk.pageNumber !== chunk.pageTo)).toBe(true);
+        expect(chunks.at(-1)).toMatchObject({ pageTo: 5 });
+
+        for (const chunk of chunks) {
+            expect(chunk.pageTo).toBeGreaterThanOrEqual(chunk.pageNumber!);
+            expect(chunk.content).not.toContain("PAGE");
+        }
+    });
+
+    it("gives text with neither headings nor pages no page and no section", () => {
+        const chunks = chunkText(Array.from({ length: 8 }, (_, i) => paragraph(`q${String(i)}w`)).join("\n\n"));
+
+        expect(chunks.every((chunk) => chunk.pageNumber === undefined && chunk.pageTo === undefined && chunk.sectionHeading === undefined)).toBe(true);
+    });
+});
+
+describe("short tall tables", () => {
+    it("treats a table over the row limit as big even when its rows are short", () => {
+        const rows = Array.from({ length: TABLE_WHOLE_MAX_ROWS + 1 }, (_, i) => `| ${String(i)} |`);
+        const chunks = chunkText(["| n |", "| - |", ...rows].join("\n"), MARKDOWN);
+
+        expect(chunks[0]!.content).toContain(`${String(TABLE_WHOLE_MAX_ROWS + 1)} rows × 1 columns`);
+    });
+});
+
+const WIDE = (i: number): string => `| ${String(i)} | ${"w".repeat(80)} | ${"v".repeat(80)} |`;
+const wideTable = (rows: number): string => ["| id | a | b |", "| --- | --- | --- |", ...Array.from({ length: rows }, (_, i) => WIDE(i + 1))].join("\n");
+const LIMIT_CHARS = CHUNK_TARGET_TOKENS * 4;
+const CSV_LINE_RE = /^(?:id|\d+),/u;
+const MD_ONLY = { headings: true, pages: false } as const;
+
+describe("tables in Markdown without pages", () => {
+    it("keeps a 60-row table out of the middle of a row", () => {
+        const chunks = chunkText(`# T\n\n${tableOf(60)}`, MD_ONLY);
+
+        expect(chunks.length).toBeGreaterThan(0);
+
+        for (const chunk of chunks) {
+            expect(
+                chunk.content
+                    .split("\n")
+                    .filter((line) => line.startsWith("|"))
+                    .every((line) => line.endsWith("|")),
+            ).toBe(true);
+        }
+    });
+
+    it("gives a 150-row table a summary and ranges, as in paged Markdown", () => {
+        const chunks = chunkText(`# T\n\n${tableOf(150)}`, MD_ONLY);
+
+        expect(chunks[0]!.content).toContain("150 rows × 3 columns");
+
+        for (const chunk of chunks) {
+            expect(chunk.content).toContain("| id | name | note |\n| --- | --- | --- |");
+        }
+    });
+
+    it("sizes row ranges by the chunk size, so a wide table does not make one huge chunk", () => {
+        const chunks = chunkText(wideTable(250), MD_ONLY);
+
+        expect(chunks.length).toBeGreaterThan(10);
+
+        for (const chunk of chunks) {
+            expect(chunk.content.length).toBeLessThanOrEqual(LIMIT_CHARS + 50);
+            expect(chunk.content.startsWith("| id | a | b |\n| --- | --- | --- |")).toBe(true);
+        }
+
+        expect(chunks[0]!.content).toContain("250 rows × 3 columns");
+        expect(
+            chunks
+                .map((chunk) => chunk.content)
+                .join("\n")
+                .match(/\| 7 \| w/gu),
+        ).toHaveLength(1);
+    });
+
+    it("splits a 100-row wide table that is over the chunk size at row ends", () => {
+        const chunks = chunkText(wideTable(100), MD_ONLY);
+
+        expect(chunks.length).toBeGreaterThan(1);
+        expect(chunks.every((chunk) => chunk.content.length <= LIMIT_CHARS + 50)).toBe(true);
+    });
+
+    it("reads a table without outer pipes and counts a cell with an escaped pipe once", () => {
+        const rows = Array.from({ length: 120 }, (_, i) => String.raw`${String(i)} | a\|b`);
+        const chunks = chunkText(`a | b\n--- | ---\n${rows.join("\n")}`, MD_ONLY);
+
+        expect(chunks[0]!.content).toContain("120 rows × 2 columns");
+    });
+
+    it("finds a table under a heading line with no blank line between", () => {
+        const chunks = chunkText(`### Table 1\n${tableOf(150)}`, { headings: true, pages: true });
+
+        expect(chunks[0]!.content.startsWith("### Table 1")).toBe(true);
+        expect(chunks[0]!.content).toContain("150 rows × 3 columns");
+    });
+
+    it("gives a table on an earlier page its own page, not the one before it", () => {
+        const text = `${markPage(9, "Body text.")}\n\n${markPage(2, tableOf(150))}`;
+        const [first, ...rest] = chunkText(text, { headings: true, pages: true });
+
+        expect(first).toMatchObject({ pageNumber: 9, pageTo: 9 });
+        expect(rest.every((chunk) => chunk.pageNumber === 2 && chunk.pageTo === 2)).toBe(true);
+    });
+});
+
+describe("oversized paragraphs keep their line breaks", () => {
+    it("keeps the lines of code with no blank line", () => {
+        const code = Array.from({ length: 120 }, (_, i) => `const value${String(i)} = compute(${String(i)});`).join("\n");
+        const chunks = chunkText(code);
+
+        expect(chunks.length).toBeGreaterThan(1);
+        expect(chunks.every((chunk) => chunk.content.includes("\n"))).toBe(true);
+        expect(chunks.every((chunk) => chunk.content.split("\n").every((line) => line.startsWith("const ")))).toBe(true);
+    });
+
+    it("keeps CSV rows whole", () => {
+        const csv = ["id,name,note", ...Array.from({ length: 300 }, (_, i) => `${String(i)},name${String(i)},note ${String(i)}`)].join("\n");
+        const chunks = chunkText(csv);
+
+        expect(chunks.length).toBeGreaterThan(1);
+        expect(chunks.every((chunk) => chunk.content.split("\n").every((line) => CSV_LINE_RE.test(line)))).toBe(true);
+    });
+
+    it("cuts a long prose paragraph at sentence ends and keeps its spaces", () => {
+        const prose = Array.from({ length: 120 }, (_, i) => `Sentence ${String(i)} says something useful.`).join(" ");
+        const chunks = chunkText(prose);
+
+        expect(chunks.length).toBeGreaterThan(1);
+        expect(chunks.every((chunk) => chunk.content.endsWith("."))).toBe(true);
+        expect(chunks[0]!.content).toContain("Sentence 0 says something useful. Sentence 1 says");
     });
 });

@@ -12,6 +12,28 @@ import { internal } from "../../_generated/internal";
 import type { ToolCtx as ToolContext } from "../../agent/client";
 import { createTool } from "../../agent/client";
 
+interface SearchHit {
+    chunkIndex: number;
+    content: string;
+    fileName: string;
+    pageNumber?: number;
+    pageTo?: number;
+    score: number;
+    sectionHeading?: string;
+}
+
+/** A hit as the model reads it: `section` is the heading path and `pages` the range (`"14-15"`), for an answer to cite. */
+export const modelHit = ({ pageNumber, pageTo, sectionHeading, ...hit }: SearchHit) => {
+    return {
+        ...hit,
+        ...(pageNumber !== undefined && {
+            pageNumber,
+            pages: pageTo !== undefined && pageTo > pageNumber ? `${String(pageNumber)}-${String(pageTo)}` : String(pageNumber),
+        }),
+        ...(sectionHeading && { section: sectionHeading }),
+    };
+};
+
 /**
  * `admittedRun` is set ONLY on the admitted variant below, which `buildAgentTools`
  * swaps in for a run the stream gate admitted (`chat/lib/agent-tools.ts`). The
@@ -19,16 +41,13 @@ import { createTool } from "../../agent/client";
  * the model's input.
  */
 const makeKnowledgeSearchTool = (admittedRun: boolean) =>
-    createTool<
-        { fileIds?: string[]; query: string },
-        { results: { chunkIndex: number; content: string; fileName: string; pageNumber?: number; score: number }[] },
-        ToolContext
-    >({
+    createTool<{ fileIds?: string[]; query: string }, { results: ReturnType<typeof modelHit>[] }, ToolContext>({
         description:
             "Search your uploaded knowledge base files for relevant information. " +
             "Use this when the user has uploaded documents to their knowledge base and you need to " +
             "find specific facts, data, or context from those files. " +
-            "Results are ranked by relevance using semantic similarity.",
+            "Results are ranked by relevance using semantic similarity. " +
+            "Each result may carry `section` (its heading path) and `pages` (its page range): cite them when you answer from it, only when present; never invent pages.",
         execute: async (context, { fileIds, query }) => {
             if (!context.userId) {
                 return { results: [] };
@@ -47,7 +66,7 @@ const makeKnowledgeSearchTool = (admittedRun: boolean) =>
                     ...(admittedRun && { admittedRun: true }),
                 });
 
-                return { results };
+                return { results: results.map((hit) => modelHit(hit)) };
             } catch (error) {
                 console.warn("[knowledge_search] Search failed:", error);
 

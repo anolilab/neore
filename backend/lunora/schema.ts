@@ -2263,6 +2263,8 @@ export const schema = defineSchema({
         embeddingId: v.optional(v.string()),
         fileId: v.id("knowledgeFiles"),
         metadata: v.optional(v.object({ pageNumber: v.optional(v.number()), sectionHeading: v.optional(v.string()), tableData: v.optional(v.boolean()) })),
+        // Last page of the chunk, beside `metadata.pageNumber` (the first): kept out of `metadata`, whose shape is a stored-row contract.
+        pageTo: v.optional(v.number()),
         tokenCount: v.optional(v.number()),
         userId: v.string(),
     })
@@ -2310,6 +2312,8 @@ export const schema = defineSchema({
         collectionId: v.optional(v.id("knowledgeCollections")),
         createdAt: v.number(),
         error: v.optional(v.string()),
+        // Digest of what the last ingest read (bytes, parser version, settings): the same digest with chunks in place skips the ingest.
+        ingestDigest: v.optional(v.string()),
         mimeType: v.string(),
         name: v.string(),
         organizationId: v.optional(v.string()),
