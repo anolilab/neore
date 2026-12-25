@@ -6,6 +6,7 @@
  */
 import { QueryClient, QueryClientProvider, skipToken } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -396,14 +397,14 @@ describe("the Files tab", () => {
         const file = (rel: string) => <HostFilePanel file={{ rel, threadId: "t1" } as never} />;
         const { unmount } = mount(file("src/a.ts"));
 
-        fireEvent.click(await screen.findByRole("button", { name: "Save a copy" }));
+        await userEvent.click(await screen.findByRole("button", { name: "Save a copy" }));
 
         await waitFor(() => expect(saved()).toEqual(["a.ts"]));
         expect(hostFiles).toHaveBeenCalledWith(expect.objectContaining({ op: "save", rel: "src/a.ts" }));
 
         unmount();
         mount(file("huge.iso"));
-        fireEvent.click(await screen.findByRole("button", { name: "Save a copy" }));
+        await userEvent.click(await screen.findByRole("button", { name: "Save a copy" }));
 
         await waitFor(() => expect(toasts.showError).toHaveBeenCalledWith(expect.stringContaining("too large to save")));
         expect(click).toHaveBeenCalledTimes(1);
@@ -416,7 +417,7 @@ describe("the Files tab", () => {
 
         expect(await screen.findByTestId("editor")).toBeTruthy();
         hostFiles.mockRejectedValueOnce(new Error("Error invoking remote method: you declined showing files of this folder"));
-        fireEvent.click(screen.getByRole("button", { name: "Save a copy" }));
+        await userEvent.click(screen.getByRole("button", { name: "Save a copy" }));
         await waitFor(() => expect(toasts.showError).toHaveBeenCalled());
 
         const { container } = render(toasts.showError.mock.calls.at(-1)?.[0]);

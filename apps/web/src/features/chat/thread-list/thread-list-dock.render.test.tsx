@@ -235,7 +235,7 @@ describe("ThreadListDock", () => {
             const user = await openMenu();
 
             await user.click(screen.getByRole("menuitem", { name: "Runs on" }));
-            fireEvent.click(await screen.findByRole("button", { name: "Laptop" }));
+            await userEvent.click(await screen.findByRole("button", { name: "Laptop" }));
 
             expect(useThreadListUIStore.getState().selectedRunner).toBe("laptop");
             expect(Object.hasOwn(screen.getByLabelText("Search filters").dataset, "filtered")).toBe(true);

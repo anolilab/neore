@@ -2,6 +2,7 @@
 
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { composeDiffComments } from "@/features/chat/host/diff-comments";
@@ -124,14 +125,15 @@ describe("EditComposer in a coding-agent chat", () => {
         harness.sendHostMessage.mockResolvedValueOnce({ error: "turn_running", ok: false }).mockResolvedValueOnce({ ok: true });
         render(<EditComposer message={{ id: "m1", parts: [{ text: "Fix the bug", type: "text" }], role: "user", text: "Fix the bug" } as never} />);
 
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Fix both bugs" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send from here" }));
+        await userEvent.clear(screen.getByRole("textbox"));
+        await userEvent.type(screen.getByRole("textbox"), "Fix both bugs");
+        await userEvent.click(screen.getByRole("button", { name: "Send from here" }));
 
         await waitFor(() => expect(harness.sendHostMessage).toHaveBeenCalledTimes(1));
         await waitFor(() => expect((screen.getByRole("button", { name: "Send from here" }) as HTMLButtonElement).disabled).toBe(false));
         expect(calls.stopEditing).not.toHaveBeenCalled();
 
-        fireEvent.click(screen.getByRole("button", { name: "Send from here" }));
+        await userEvent.click(screen.getByRole("button", { name: "Send from here" }));
 
         await waitFor(() => expect(calls.stopEditing).toHaveBeenCalledTimes(1));
 

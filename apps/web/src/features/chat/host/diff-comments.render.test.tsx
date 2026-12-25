@@ -7,6 +7,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const harness = vi.hoisted(() => {
@@ -233,14 +234,14 @@ describe("commenting on a turn's diff", () => {
 
         // eslint-disable-next-line testing-library/no-node-access -- focus is a property of the document, not of a queried node
         expect(document.activeElement).toBe(region);
-        fireEvent.click(draft.getByRole("button", { name: "Send to agent" }));
+        await userEvent.click(draft.getByRole("button", { name: "Send to agent" }));
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         expect(harness.calls[0]?.[1]).toMatchObject({ fromMessageId: "review-1" });
         await waitFor(() => expect(useDiffCommentStore.getState().editing).toEqual({}));
 
         reopen();
-        fireEvent.click(draft.getByRole("button", { name: "Send as a new message" }));
-        fireEvent.click(draft.getByRole("button", { name: "Send to agent" }));
+        await userEvent.click(draft.getByRole("button", { name: "Send as a new message" }));
+        await userEvent.click(draft.getByRole("button", { name: "Send to agent" }));
         await waitFor(() => expect(harness.calls).toHaveLength(2));
         expect(harness.calls[1]?.[1]).not.toHaveProperty("fromMessageId");
     });
