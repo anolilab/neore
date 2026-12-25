@@ -46,7 +46,7 @@ use crate::hmac::to_hex;
 
 const MAX_TREE_ENTRIES: usize = 200_000;
 const TARBALL: &str = "package.tgz";
-const HOME_DIR: &str = "home";
+pub(crate) const HOME_DIR: &str = "home";
 /// When the staging folder is first measured while npm runs. The wait doubles after each measurement, up to
 /// [`STAGE_CHECK_MAX`]: a measurement walks the whole folder, which on a large dependency tree is hundreds of
 /// thousands of `stat` calls competing with npm for the disk.
@@ -54,7 +54,7 @@ const STAGE_CHECK_FIRST: Duration = Duration::from_millis(500);
 const STAGE_CHECK_MAX: Duration = Duration::from_secs(8);
 /// Variables the install passes on: a proxy and certificate settings decide whether the network is reachable behind
 /// a corporate proxy. None of them names a program to run. Everything else is left out.
-const PASSED_ENV: [&str; 7] = [
+pub(crate) const PASSED_ENV: [&str; 7] = [
     "HTTPS_PROXY",
     "HTTP_PROXY",
     "NO_PROXY",
@@ -69,13 +69,13 @@ const OVER_BUDGET: &str =
 
 /// What one install may take: the download, the staging folder while npm fills it (the package, its dependencies
 /// and npm's cache) and the time npm may run. Tests pass smaller ones.
-struct Limits {
-    tarball_bytes: u64,
-    stage_bytes: u64,
-    npm_timeout: Duration,
+pub(crate) struct Limits {
+    pub(crate) tarball_bytes: u64,
+    pub(crate) stage_bytes: u64,
+    pub(crate) npm_timeout: Duration,
 }
 
-const LIMITS: Limits = Limits {
+pub(crate) const LIMITS: Limits = Limits {
     tarball_bytes: 256 * 1024 * 1024,
     stage_bytes: 2 * 1024 * 1024 * 1024,
     npm_timeout: Duration::from_secs(10 * 60),
@@ -319,27 +319,6 @@ fn valid_integrity(text: &str) -> bool {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/'))
     })
-}
-
-fn base64(bytes: &[u8]) -> String {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-
-    for chunk in bytes.chunks(3) {
-        let n = u32::from(chunk[0]) << 16
-            | u32::from(*chunk.get(1).unwrap_or(&0)) << 8
-            | u32::from(*chunk.get(2).unwrap_or(&0));
-
-        for i in 0..4 {
-            if i <= chunk.len() {
-                out.push(TABLE[(n >> (18 - 6 * i) & 63) as usize] as char);
-            } else {
-                out.push('=');
-            }
-        }
-    }
-
-    out
 }
 
 fn program_path(text: &str, name: &str) -> Result<PathBuf, String> {
@@ -608,8 +587,7 @@ fn is_node_shebang(line: &str) -> bool {
 
 /// Runs `npm install --ignore-scripts` of `tarball` into `prefix`, with an environment built from nothing.
 ///
-/// npm is stopped, with everything it started, when it runs past `limits.npm_timeout` or when the staging folder
-/// `stage` grows past `limits.stage_bytes`. This runs outside the install lock (`lock_installs` is taken only to
+/// Stopped by [`supervise`] when it runs too long or grows too large. This runs outside the install lock (`lock_installs` is taken only to
 /// commit), so a hung npm holds nothing but its own reserved download.
 fn run_npm(
     node: &Path,
@@ -691,8 +669,21 @@ fn run_npm(
         }
     }
 
+    supervise(command, "npm", &log, stage, limits)
+}
+
+/// Runs an installer (`tool` names it in messages) to its end. It is stopped, with everything it started, when it runs
+/// past `limits.npm_timeout` or when the staging folder `stage` grows past `limits.stage_bytes`. `log` is where its output
+/// goes; its last lines explain a failure. The caller has given `command` its own process group (Unix).
+pub(crate) fn supervise(
+    mut command: Command,
+    tool: &str,
+    log: &Path,
+    stage: &Path,
+    limits: &Limits,
+) -> Result<(), String> {
     let mut child = spawn_retrying_busy(&mut command)
-        .map_err(|error| format!("npm could not be started: {error}"))?;
+        .map_err(|error| format!("{tool} could not be started: {error}"))?;
     let deadline = Instant::now() + limits.npm_timeout;
     let mut check_every = STAGE_CHECK_FIRST;
     let mut next_check = Instant::now() + check_every;
@@ -728,8 +719,8 @@ fn run_npm(
 
                 if !status.success() {
                     return Err(format!(
-                        "npm could not install the package ({}). Nothing was installed",
-                        tail(&log)
+                        "{tool} could not install the package ({}). Nothing was installed",
+                        tail(log)
                     ));
                 }
 
@@ -743,9 +734,9 @@ fn run_npm(
             None if Instant::now() >= deadline => {
                 stop_npm(&mut child);
 
-                return Err(
-                    "npm took too long to install the package. Nothing was installed".into(),
-                );
+                return Err(format!(
+                    "{tool} took too long to install the package. Nothing was installed"
+                ));
             }
             None => std::thread::sleep(Duration::from_millis(100)),
         }
@@ -853,7 +844,7 @@ fn spawn_retrying_busy(command: &mut Command) -> std::io::Result<std::process::C
     }
 }
 
-fn too_large(size: u64, limits: &Limits) -> String {
+pub(crate) fn too_large(size: u64, limits: &Limits) -> String {
     format!(
         "the download is {} MiB, more than an agent may be ({} MiB). Nothing was installed",
         size / (1024 * 1024),
@@ -862,7 +853,10 @@ fn too_large(size: u64, limits: &Limits) -> String {
 }
 
 /// [`digests`] of at most `limits.tarball_bytes` of `reader`; a longer stream is refused.
-fn bounded_digests(reader: impl Read, limits: &Limits) -> Result<(String, String), String> {
+pub(crate) fn bounded_digests(
+    reader: impl Read,
+    limits: &Limits,
+) -> Result<(String, String), String> {
     let mut bounded = reader.take(limits.tarball_bytes + 1);
     let hashes = digests(&mut bounded)?;
 
@@ -874,7 +868,7 @@ fn bounded_digests(reader: impl Read, limits: &Limits) -> Result<(String, String
 }
 
 /// The tarball's SHA-512 as an SRI string, and its SHA-256 as hex, from one pass over one open handle.
-fn digests(file: &mut impl Read) -> Result<(String, String), String> {
+pub(crate) fn digests(file: &mut impl Read) -> Result<(String, String), String> {
     let (mut sha512, mut sha256) = (Sha512::new(), Sha256::new());
     let mut buffer = vec![0_u8; 64 * 1024];
 
@@ -883,7 +877,7 @@ fn digests(file: &mut impl Read) -> Result<(String, String), String> {
 
         if read == 0 {
             return Ok((
-                format!("sha512-{}", base64(&sha512.finalize())),
+                format!("sha512-{}", crate::base64::encode(&sha512.finalize())),
                 to_hex(&sha256.finalize()),
             ));
         }
@@ -897,7 +891,10 @@ fn digests(file: &mut impl Read) -> Result<(String, String), String> {
 /// name no other call has: two calls that resolved the same download cannot both install it or delete each other's
 /// working folder. That folder is outside `.staging`, whose entries older than a day are swept as abandoned, so a long
 /// install is not deleted under its own feet. Returns the archive's new path and the reserved folder.
-fn reserve_stage(install_root: &Path, staged: &Path) -> Result<(PathBuf, PathBuf), String> {
+pub(crate) fn reserve_stage(
+    install_root: &Path,
+    staged: &Path,
+) -> Result<(PathBuf, PathBuf), String> {
     static RESERVED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
     let not_staged = "the download is not in a staging folder";
@@ -1124,7 +1121,7 @@ impl DeviceState {
             }));
 
             return Err(format!(
-                "{} {} was installed to run with {}, which is gone. Reinstall it from the registry, or edit its command to the full path of the Node.js that is here now (changing the interpreter removes the install checks: the pin is dropped and the files stay).",
+                "{} {} was installed to run with {}, which is gone. Reinstall it from the registry, or edit its command to the full path of the one that is here now (changing the interpreter removes the install checks: the pin is dropped and the files stay).",
                 agent.label, pin.version, agent.command
             ));
         }

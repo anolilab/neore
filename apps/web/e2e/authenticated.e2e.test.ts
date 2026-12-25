@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { dismissOverlays } from "./chat-helpers";
 import { AUTH_PATHS, PROTECTED_PATHS, TEST_USER, TEST_USER_STATE } from "./fixtures";
 import { awaitCaptchaToken, awaitFormHydrated, detectCaptchaBlock, loginViaUI } from "./helpers";
 import { inviteLink } from "./seed";
@@ -28,6 +29,11 @@ test.beforeEach(() => {
 });
 
 test.describe("Registration", () => {
+    // The cookie banner and the dev-only devtools card can sit over the submit button.
+    test.beforeEach(async ({ page }) => {
+        await dismissOverlays(page);
+    });
+
     /**
      * This is the flow that had no coverage at all. The old suite asserted that
      * the sign-up form *rendered* and stopped there, so a registration that
@@ -40,10 +46,7 @@ test.describe("Registration", () => {
         // Invite-only: the form reads the token off `?invite=` at submit time.
         await page.goto(await inviteLink(email));
 
-        // "Sign Up" — the submit button is title-case, while the link back to
-        // this page from the sign-in card is lowercase "Sign up". Same words,
-        // different casing, different element.
-        const submit = page.getByRole("button", { exact: true, name: "Sign Up" });
+        const submit = page.getByRole("button", { exact: true, name: "Sign up" });
 
         await expect(submit).toBeEnabled();
         await awaitFormHydrated(page);
@@ -70,10 +73,7 @@ test.describe("Registration", () => {
         // invite gate — without one this passes for the wrong reason.
         await page.goto(await inviteLink(TEST_USER.email));
 
-        // "Sign Up" — the submit button is title-case, while the link back to
-        // this page from the sign-in card is lowercase "Sign up". Same words,
-        // different casing, different element.
-        const submit = page.getByRole("button", { exact: true, name: "Sign Up" });
+        const submit = page.getByRole("button", { exact: true, name: "Sign up" });
 
         await expect(submit).toBeEnabled();
         await awaitFormHydrated(page);

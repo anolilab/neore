@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute, notFound, rootRouteId } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { useFumadocsLoader } from "fumadocs-core/source/client";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
@@ -8,6 +8,7 @@ import { Suspense } from "react";
 import { array, string } from "zod";
 
 import { DocsContent } from "@/lib/docs-client-loader";
+import { docsHead } from "@/lib/docs-seo";
 // Static import — TanStack Start's Vite plugin tree-shakes this from the client bundle
 // because it's only referenced inside a createServerFn handler.
 import docsSource from "@/lib/source";
@@ -19,7 +20,8 @@ const serverLoader = createServerFn({ method: "GET" })
         const page = docsSource.getPage(slugs);
 
         if (!page) {
-            throw notFound();
+            // Not in the documentation's own layout: see `notFoundMode` in `router.tsx`.
+            throw notFound({ routeId: rootRouteId });
         }
 
         return {
@@ -37,9 +39,9 @@ const DocumentPageComponent = () => {
     return (
         <DocsLayout
             containerProps={{
-                // Offset the sticky marketing navbar (h-14 = 3.5rem + 1px border-b)
+                // Offset the sticky marketing navbar (h-16 = 4rem)
                 // so the fumadocs layout doesn't overflow and block page-level scrolling.
-                style: { "--fd-docs-height": "calc(100dvh - 3.5rem - 1px)" } as CSSProperties,
+                style: { "--fd-docs-height": "calc(100dvh - 4rem)" } as CSSProperties,
             }}
             nav={{ title: t`Documentation` }}
             themeSwitch={{ enabled: false }}
@@ -65,4 +67,5 @@ export const Route = createFileRoute("/docs/$")({
         return data;
     },
     component: DocumentPageComponent,
+    head: ({ loaderData, match }) => docsHead(loaderData, match.pathname),
 });

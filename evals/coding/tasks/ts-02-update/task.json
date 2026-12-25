@@ -1,0 +1,13 @@
+{
+  "id": "ts-02-update",
+  "repo": "ts-tasks",
+  "prompts": [
+    "Add an `update(id, patch)` method to `TaskStore` in src/store.ts. `patch` may hold `title`, `tags`, `due` and `done`; the method applies it to the task and returns the task. It must never change the task's `id`, even if the patch has one, and it throws an `Error` for an unknown id."
+  ],
+  "tags": [
+    "ts",
+    "shared"
+  ],
+  "check": "check.mjs",
+  "timeoutMs": 60000
+}

@@ -11,6 +11,8 @@ const PublicPageContent: FC<{ content: JSONContent }> = ({ content }) => {
     const editor = useEditor({
         content,
         editable: false,
+        // The editor calls itself a text field, also when nobody can type in it.
+        editorProps: { attributes: { role: "document" } },
         extensions: getCanvasExtensions(),
         immediatelyRender: false,
     });

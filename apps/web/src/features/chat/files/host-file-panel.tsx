@@ -212,7 +212,7 @@ const HostFileBody: FC<{ file: HostPreviewFile }> = ({ file }) => {
                 <div className="bg-accent flex items-center justify-between gap-2 border-b px-3 py-1.5 text-xs">
                     <span>{t`This file changed since you opened it.`}</span>
                     <button
-                        className="text-primary-text underline-offset-4 hover:underline"
+                        className="text-primary-text underline underline-offset-4"
                         onClick={() => {
                             setShown({ readAt: fresher.readAt, status: "ready", view: fresher.view });
                             setFresher(undefined);

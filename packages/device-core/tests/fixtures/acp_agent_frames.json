@@ -1,0 +1,46 @@
+{
+  "_about": "The SUBSET of ACP version 1 that this agent writes today, not the whole protocol (the other session updates, terminal tool content and the capabilities it never uses are absent; the desktop's acp-schema-fixture.test.ts holds every entry to the published schema). A type is \"str\" | \"bool\" | \"uint\" | \"num\" | \"any\", \"$name\" (a def), [enum values], {\"list\": T}, {\"obj\": {field: T}} (a field ending in ? is optional) or {\"tag\": key, \"variants\": {name: {field: T}}}. A key outside the type is refused unless it is _meta.",
+  "defs": {
+    "text": {"tag": "type", "variants": {"text": {"text": "str", "annotations?": "any"}}},
+    "kind": ["read", "edit", "delete", "move", "search", "execute", "think", "fetch", "switch_mode", "other"],
+    "status": ["pending", "in_progress", "completed", "failed"],
+    "toolContent": {
+      "tag": "type",
+      "variants": {"content": {"content": "$text"}, "diff": {"path": "str", "oldText?": "any", "newText": "str"}}
+    },
+    "toolUpdate": {
+      "toolCallId": "str",
+      "title?": "str",
+      "name?": "any",
+      "kind?": "$kind",
+      "status?": "$status",
+      "content?": {"list": "$toolContent"},
+      "locations?": {"list": "any"},
+      "rawInput?": "any",
+      "rawOutput?": "any"
+    },
+    "select": {
+      "obj": {"id": "str", "name": "str", "description?": "any", "category?": "any", "type": ["select"], "currentValue": "str", "options": {"list": {"obj": {"value": "str", "name": "str", "description?": "any"}}}}
+    },
+    "update": {
+      "tag": "sessionUpdate",
+      "variants": {"agent_message_chunk": {"content": "$text"}, "agent_thought_chunk": {"content": "$text"}, "user_message_chunk": {"content": "$text"}, "tool_call": {"toolCallId": "str", "title": "str", "name?": "any", "kind?": "$kind", "status?": "$status", "content?": {"list": "$toolContent"}, "locations?": {"list": "any"}, "rawInput?": "any", "rawOutput?": "any"}, "tool_call_update": "$toolUpdate", "current_mode_update": {"currentModeId": "str"}, "usage_update": {"used": "uint", "size": "uint", "cost?": {"obj": {"amount": "num", "currency": "str"}}}}
+    }
+  },
+  "params": {
+    "session/update": {"obj": {"sessionId": "str", "update": "$update"}},
+    "session/request_permission": {
+      "obj": {"sessionId": "str", "toolCall": {"obj": "$toolUpdate"}, "options": {"list": {"obj": {"optionId": "str", "name": "str", "kind": ["allow_once", "allow_always", "reject_once", "reject_always"]}}}}
+    }
+  },
+  "results": {
+    "initialize": {
+      "obj": {"protocolVersion": "uint", "agentCapabilities?": {"obj": {"loadSession?": "bool", "promptCapabilities?": {"obj": {"image?": "bool", "audio?": "bool", "embeddedContext?": "bool"}}, "mcpCapabilities?": {"obj": {"http?": "bool", "sse?": "bool"}}}}, "agentInfo?": {"obj": {"name": "str", "title?": "any", "version": "str"}}, "authMethods?": {"list": "any"}}
+    },
+    "session/new": {
+      "obj": {"sessionId": "str", "modes?": {"obj": {"currentModeId": "str", "availableModes": {"list": {"obj": {"id": "str", "name": "str", "description?": "any"}}}}}, "configOptions?": {"list": "$select"}}
+    },
+    "session/prompt": {"obj": {"stopReason": ["end_turn", "max_tokens", "max_turn_requests", "refusal", "cancelled"]}}
+  },
+  "error": {"obj": {"code": "num", "message": "str", "data?": "any"}}
+}

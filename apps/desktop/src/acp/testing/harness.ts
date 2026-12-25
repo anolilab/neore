@@ -12,11 +12,13 @@ import * as z from "zod";
 
 import type { AgentProcess } from "../process";
 import type { SpawnPlan } from "../types";
-
-const FAKE_AGENT = fileURLToPath(new URL("fake-agent.mjs", import.meta.url));
+import { fakeAgentPlan } from "./fake-agent-plan";
 
 export interface AgentLogEntry {
     cancel?: unknown;
+    /** The first line of input as it came, for an agent started with `FAKE_AGENT_KEYS_ON_STDIN=1`. */
+    keysLine?: string;
+    leakAnswered?: unknown;
     prompt?: string;
     received?: { id?: number; method?: string; params?: unknown };
     sessionNew?: unknown;
@@ -36,14 +38,7 @@ export class Scratch {
 
     /** A plan that runs the scripted agent; `env` is the variables the user "set" (the secrets), on top of `PATH` and the log. */
     public plan(env: Record<string, string> = {}, folder: string | null = this.work): SpawnPlan {
-        return {
-            args: [FAKE_AGENT],
-            command: process.execPath,
-            cwd: folder ?? this.dir,
-            env: { FAKE_AGENT_LOG: this.logFile, PATH: process.env.PATH ?? "", ...env },
-            scratch: false,
-            secretNames: Object.keys(env),
-        };
+        return fakeAgentPlan({ cwd: folder ?? this.dir, env, logFile: this.logFile, secretNames: Object.keys(env) });
     }
 
     public log(): AgentLogEntry[] {
@@ -66,7 +61,8 @@ export class Scratch {
     }
 
     public dispose(): void {
-        rmSync(this.dir, { force: true, recursive: true });
+        // A process that was just killed (a Windows tool shell) can hold its working folder for a moment.
+        rmSync(this.dir, { force: true, maxRetries: 20, recursive: true, retryDelay: 100 });
     }
 }
 

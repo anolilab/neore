@@ -16,8 +16,8 @@ import type { HonoEnv } from "../env.js";
 const DEFAULT_TTL_SECONDS = 86_400; // 24 hours
 /** Hard ceiling so a misconfigured value can't pin entries indefinitely. */
 const MAX_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
-/** Client errors a retry can still resolve — never cached. */
-const TRANSIENT_CLIENT_STATUSES = new Set([408, 422, 425, 429]);
+/** Client errors a retry can still resolve — never cached. 402 is a spent budget, which a settle or a sweep frees. */
+const TRANSIENT_CLIENT_STATUSES = new Set([402, 408, 422, 425, 429]);
 
 const resolveTtlSeconds = (raw: string | undefined): number => {
     if (!raw) return DEFAULT_TTL_SECONDS;
@@ -28,6 +28,9 @@ const resolveTtlSeconds = (raw: string | undefined): number => {
 
     return Math.min(Math.floor(parsed), MAX_TTL_SECONDS);
 };
+
+/** The KV key prefix of one user's cached replies; account erasure lists by it (`lib/erase-user.ts`). */
+export const idempotencyKeyPrefix = (userId: string): string => `idempotency:${userId}:`;
 
 interface CachedResponse {
     body: string;
@@ -62,7 +65,7 @@ export const idempotencyMiddleware = createMiddleware<HonoEnv>(async (c, next) =
         return undefined;
     }
 
-    const cacheKey = `idempotency:${userId}:${idempotencyKey}`;
+    const cacheKey = `${idempotencyKeyPrefix(userId)}${idempotencyKey}`;
 
     // Check cache first
     const cached = await kv.get<CachedResponse>(cacheKey, "json");

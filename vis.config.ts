@@ -225,6 +225,8 @@ export default defineConfig({
                 // Which files a shard runs: the split, the timings it is made from, and the shard itself.
                 "{workspaceRoot}/scripts/vitest/time-sharding.ts",
                 "{workspaceRoot}/scripts/vitest/timings/*.json",
+                // The desktop's eval tests run the fixtures and check scripts of the coding eval set, which sit outside every project.
+                "{workspaceRoot}/evals/coding/**/*",
                 { env: "VITEST_SHARD" },
                 { env: "VITEST_RECORD_TIMINGS" },
             ],
@@ -239,6 +241,8 @@ export default defineConfig({
                 // Which files a shard runs: the split, the timings it is made from, and the shard itself.
                 "{workspaceRoot}/scripts/vitest/time-sharding.ts",
                 "{workspaceRoot}/scripts/vitest/timings/*.json",
+                // The desktop's eval tests run the fixtures and check scripts of the coding eval set, which sit outside every project.
+                "{workspaceRoot}/evals/coding/**/*",
                 { env: "VITEST_SHARD" },
                 { env: "VITEST_RECORD_TIMINGS" },
             ],

@@ -28,6 +28,14 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
+vi.mock("@/features/auth/hooks/use-auth-session", () => {
+    return {
+        useAuthSession: () => {
+            return { data: undefined };
+        },
+    };
+});
+
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
     return {
         useUserSettings: () => {

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { COLORS } from "../lib/colors";
 import type { ReturnedPrompt } from "./returned-prompts";
 
 interface ReturnedPromptListProps {
@@ -81,7 +82,7 @@ export const ReturnedPromptList = ({ isResendBlocked, items, onDiscard, onResend
             accessibilityLabel="Not sent"
             contentContainerStyle={{ gap: 8, padding: 12 }}
             keyboardShouldPersistTaps="handled"
-            style={{ borderTopColor: "#ddd", borderTopWidth: 1, flexGrow: 0, maxHeight: MAX_LIST_HEIGHT }}
+            style={{ borderTopColor: COLORS.line, borderTopWidth: 1, flexGrow: 0, maxHeight: MAX_LIST_HEIGHT }}
         >
             {items.map((item, index) => {
                 const isSettling = resending.has(item.id);
@@ -89,9 +90,9 @@ export const ReturnedPromptList = ({ isResendBlocked, items, onDiscard, onResend
                 const place = `message ${String(index + 1)} of ${String(items.length)}: ${preview(item.prompt)}`;
 
                 return (
-                <View key={item.id} style={{ borderColor: "#ccc", borderRadius: 8, borderWidth: 1, gap: 6, padding: 10 }}>
+                <View key={item.id} style={{ borderColor: COLORS.line, borderRadius: 8, borderWidth: 1, gap: 6, padding: 10 }}>
                     <PromptText prompt={item.prompt} />
-                    <Text style={{ color: "#555", fontSize: 12 }}>{item.reason}</Text>
+                    <Text style={{ color: COLORS.quiet, fontSize: 12 }}>{item.reason}</Text>
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
                         <Pressable
                             accessibilityHint="Removes this message from the list. It is not sent."

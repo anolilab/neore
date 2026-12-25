@@ -8,6 +8,8 @@ import { useOffline, useWriteControl } from "@/offline/offline-context";
 import { createProject, isWriteBlocked, writeErrorMessage } from "@/projects/projects-api";
 import { useProjects } from "@/projects/use-projects";
 
+import { COLORS } from "../../src/lib/colors";
+
 const ProjectsScreen = () => {
     const { error: loadError, rows } = useProjects();
     const { isOffline } = useOffline();
@@ -69,7 +71,7 @@ const ProjectsScreen = () => {
                         onSubmitEditing={create}
                         placeholder="Project name"
                         returnKeyType="done"
-                        style={{ borderColor: "#ccc", borderRadius: 10, borderWidth: 1, padding: 10 }}
+                        style={{ borderColor: COLORS.edge, borderRadius: 10, borderWidth: 1, padding: 10 }}
                         value={name}
                     />
                     <Pressable
@@ -87,7 +89,7 @@ const ProjectsScreen = () => {
                         : null}
                     {!isOffline && createControl.reason ? <Text accessibilityRole="alert">{createControl.reason}</Text> : null}
                     {shownError
-                        ? <Text accessibilityRole="alert" style={{ color: "#b00020" }}>{shownError}</Text>
+                        ? <Text accessibilityRole="alert" style={{ color: COLORS.error }}>{shownError}</Text>
                         : null}
                 </View>
             )}

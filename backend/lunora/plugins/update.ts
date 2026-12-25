@@ -729,16 +729,15 @@ export const updatePlugin = authAction
                     continue;
                 }
 
-                // A deleted skill's link goes in its own mutation, after the row.
-                if (step.action === "delete" && step.entryKey.startsWith("skill:")) {
-                    await ctx.runMutation(internal.plugins.update_apply.dropSkillLink, { entryKey: step.entryKey, generation, installId: installed.installId });
-                }
-
                 if (step.action === "detach") {
                     await ctx.runMutation(internal.plugins.update_apply.detachChild, ids);
                 }
 
+                // Counted before its link goes: the child is gone, so a failed link drop leaves the install partial.
                 applied.push(step.entryKey);
+
+                // The link goes in its own mutation, after the child's write has committed.
+                await ctx.runMutation(internal.plugins.update_apply.dropChildLink, { entryKey: step.entryKey, generation, installId: installed.installId });
             }
 
             // Webhook targets after the others, so a step that can issue a secret has as few steps after it as possible.
@@ -822,6 +821,7 @@ export const updatePlugin = authAction
                         // Skills still set aside keep the install for repair, which puts them back (or removes them with the new file).
                         keepForRepair: keepForRepair || restoreIncomplete,
                         partial: failedPartial,
+                        removeKeys: removals.map((step) => step.entryKey),
                     })
                     .catch(() => undefined);
 

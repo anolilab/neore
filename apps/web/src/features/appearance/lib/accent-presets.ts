@@ -6,7 +6,7 @@
  * output), and the same test asserts every preset meets WCAG 2.1 AA in both
  * modes:
  * - `primaryForeground` on `primary` ≥ 4.5:1 (text on filled buttons), and
- * - `ring` (and, for the non-default presets, `primary`) against the page
+ * - `ring` and `primary` against the page
  *   `background` and the `card` surface ≥ 3:1 (non-text UI / focus indicator).
  *
  * A preset is applied as `data-accent="<id>"` on `<html>`, set before first
@@ -35,21 +35,23 @@ export type AccentPreset = {
     light: AccentModeTokens;
 };
 
-/** Surfaces from `global.css` — `--brand-frost` / `--brand-white` (light), `--brand-ink` / `--card` (dark). */
-const LIGHT_SURFACES = { background: "#f0efeb", card: "#fffefc" } as const;
+/** Surfaces from `global.css` — `--background` / `--card` (light), `--brand-ink` / `--card` (dark). */
+const LIGHT_SURFACES = { background: "#f4f4f2", card: "#ffffff" } as const;
 const DARK_SURFACES = { background: "#0e0f11", card: "#16181b" } as const;
 
 const WHITE = "#ffffff";
-/** `--brand-obsidian`. */
-const OBSIDIAN = "#191919";
+/** `--brand-ink`. */
+const INK = "#0e0f11";
+/** `--brand-frost`: paper in the dark. */
+const FROST = "#f4f4f2";
 
 /**
  * A filled accent: a deep (~700) shade under white text in light mode, a light
- * (~400) shade under obsidian text in dark mode; the focus ring is the accent.
+ * (~400) shade under ink text in dark mode; the focus ring is the accent.
  */
 const accent = (id: AccentId, light: string, dark: string): AccentPreset => {
     return {
-        dark: { ...DARK_SURFACES, primary: dark, primaryForeground: OBSIDIAN, ring: dark },
+        dark: { ...DARK_SURFACES, primary: dark, primaryForeground: INK, ring: dark },
         id,
         light: { ...LIGHT_SURFACES, primary: light, primaryForeground: WHITE, ring: light },
     };
@@ -58,9 +60,9 @@ const accent = (id: AccentId, light: string, dark: string): AccentPreset => {
 export const ACCENT_PRESETS: ReadonlyArray<AccentPreset> = [
     {
         // Mirrors `:root` / `.dark` in packages/ui/src/global.css — emits no CSS.
-        dark: { ...DARK_SURFACES, primary: "#caff00", primaryForeground: OBSIDIAN, ring: "#8c8c8c" },
+        dark: { ...DARK_SURFACES, primary: FROST, primaryForeground: INK, ring: FROST },
         id: "default",
-        light: { ...LIGHT_SURFACES, primary: "#caff00", primaryForeground: OBSIDIAN, ring: "#636363" },
+        light: { ...LIGHT_SURFACES, primary: INK, primaryForeground: WHITE, ring: INK },
     },
     accent("blue", "#1d4ed8", "#60a5fa"),
     accent("violet", "#6d28d9", "#a78bfa"),

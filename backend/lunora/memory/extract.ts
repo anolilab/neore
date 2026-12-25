@@ -45,6 +45,7 @@ import {
 import { withoutQuotedLines } from "../chat/lib/attached-text";
 import { OrganizationPolicyUnreadableError, organizationAllowsEmbeddingsOrThrow } from "../chat/lib/embedding-policy";
 import { loadModelFilterRules, ModelFilterRulesUnavailableError } from "../chat/lib/model-filter-rules";
+import { policyOrganizationOf } from "../auth/lib/run-settings";
 import type { PolicySpace } from "../chat/lib/policy-space";
 import { jobPolicySpace, OrganizationModelPolicyError, PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { lowReasoningUtilityOptions } from "../chat/lib/reasoning-options";
@@ -1411,6 +1412,33 @@ export const factEvidence = (
 // ============================================================================
 
 /**
+ * The space a re-embed is judged in: the organization of the run that reworded the row when it handed one over; otherwise (a manual
+ * edit, a bring-back, an import merge, the nightly reflection) the organization of the chat the memory was learned in, judged by the
+ * owner's membership, since the words came out of that chat. A row with no chat, or a chat that is gone, is the person's own; a chat
+ * that cannot be read is a policy that could not be read (the scheduler retries the job).
+ */
+const reembedSpace = async (
+    ctx: ActionContext,
+    args: { organizationId?: string; policyUserId?: string; userId: string },
+    memory: { threadId?: string | null },
+): Promise<PolicySpace> => {
+    if (args.organizationId) {
+        return { organizationId: args.organizationId, ...(args.policyUserId && { policyUserId: args.policyUserId }) };
+    }
+
+    if (!memory.threadId) {
+        return PERSONAL_SPACE;
+    }
+
+    const thread = await ctx.runQuery(internal.agent.threads.getThreadInternal, { threadId: memory.threadId as Id<"threads"> }).catch(() => {
+        throw new OrganizationPolicyUnreadableError();
+    });
+    const organizationId = policyOrganizationOf(thread, null);
+
+    return organizationId === null ? PERSONAL_SPACE : { organizationId, policyUserId: args.userId };
+};
+
+/**
  * Embeds the row's current wording and links the vector through `linkMemoryVectors`, which keeps it only while the row
  * still reads as that wording. So when two wording changes overlap, the job that read the older text can never
  * leave its vector on the row. The write that changed the wording already dropped the old vector
@@ -1429,7 +1457,14 @@ export const regenerateMemoryEmbedding = internalAction
         wording: v.optional(v.string()),
     })
     .action(async ({ args, ctx }) => {
-        type MemoryRow = { botId?: string | null; embeddingId?: string | null; memory: string; projectId?: string | null; userId: string };
+        type MemoryRow = {
+            botId?: string | null;
+            embeddingId?: string | null;
+            memory: string;
+            projectId?: string | null;
+            threadId?: string | null;
+            userId: string;
+        };
 
         const memory = (await ctx.runQuery(internal.memory.functions.getMemoryById, {
             memoryId: args.memoryId,
@@ -1457,12 +1492,7 @@ export const regenerateMemoryEmbedding = internalAction
             const { embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
 
             // The gateway would refuse the call, or the organization does not list the model: the memory is found by keyword.
-            const space: PolicySpace = {
-                organizationId: args.organizationId ?? null,
-                ...(args.organizationId && args.policyUserId && { policyUserId: args.policyUserId }),
-            };
-
-            if (!embeddingModelAllowed(rules) || !(await organizationAllowsEmbeddingsOrThrow(ctx, space, args.userId))) {
+            if (!embeddingModelAllowed(rules) || !(await organizationAllowsEmbeddingsOrThrow(ctx, await reembedSpace(ctx, args, memory), args.userId))) {
                 return;
             }
 

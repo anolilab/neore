@@ -83,7 +83,7 @@ export default [
     {
         // The package declares no `engines`, so the linter assumes Node 16. The app runs on Electron's Node 22+ and the page
         // script on Chromium, which have `fetch`, `Response`, `navigator`, `DOMException`, `Array#at`.
-        files: ["src/dictation/**/*.ts", "e2e/dictation.spec.ts"],
+        files: ["src/dictation/**/*.ts", "src/browser/**/*.ts", "e2e/browser.spec.ts", "e2e/dictation.spec.ts"],
         name: "neore/desktop/dictation-runtime",
         rules: {
             "n/no-unsupported-features/es-syntax": "off",
@@ -100,6 +100,17 @@ export default [
             "no-secrets/no-secrets": "off",
             // Each test resets the shared fakes and the core it reads in `beforeEach`.
             "unicorn/no-top-level-assignment-in-function": "off",
+        },
+    },
+    {
+        // The browser panel's rules are about plain-http and local addresses and script URLs, so its tests spell them out.
+        files: ["src/browser/**/*.test.ts", "e2e/browser.spec.ts"],
+        name: "neore/desktop/browser-tests",
+        rules: {
+            "no-script-url": "off",
+            "sonarjs/no-clear-text-protocols": "off",
+            "sonarjs/no-hardcoded-ip": "off",
+            "unicorn/prefer-https": "off",
         },
     },
     {

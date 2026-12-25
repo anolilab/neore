@@ -54,6 +54,8 @@ describe("the thread mode ceiling holds every run and every self-approving codin
 
         expect(textOf("acp/remote.ts")).toContain("hostOrganizationRefusal(");
         expect(textOf("acp/switch.ts")).toContain("hostOrganizationRefusal");
+        // A move into a worktree switches from a scheduled job through `acp/switch.ts`, and the job asks again itself.
+        expect(textOf("acp/move.ts")).toContain("hostOrganizationRefusalCode(");
         // A chat whose agent never opened is reopened by a send, which asks first.
         expect(textOf("acp/send.ts")).toContain("hostOrganizationRefusalCode(");
         expect(textOf("sub-agents/functions.ts")).toContain("hostOrganizationRefusal(");

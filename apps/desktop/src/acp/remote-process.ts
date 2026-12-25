@@ -11,13 +11,15 @@
 import { constants } from "node:os";
 import { PassThrough, Writable } from "node:stream";
 
+import type { GatewayGrant } from "./gateway-token";
+import { GATEWAY_TOKEN_NAME } from "./gateway-token";
 import type { AgentProcess, Spawner } from "./process";
-import { MIN_SCRUBBED_LENGTH, scrub, STDERR_KEEP_BYTES } from "./process";
+import { longestSecret, scrub, STDERR_KEEP_BYTES } from "./process";
 import type { SpawnPlan } from "./types";
 
 /** What the main process needs of the core to run an agent on a server. */
 export interface RemoteAgentCore {
-    hostAgentStart: (deviceId: string, handle: number, agentKey: string, folder: string) => string;
+    hostAgentStart: (deviceId: string, handle: number, agentKey: string, folder: string, gatewayToken?: string | null, gatewayUrl?: string | null) => string;
     hostAgentStop: (handle: number) => void;
     hostAgentWrite: (handle: number, bytes: Buffer) => void;
 }
@@ -75,10 +77,13 @@ export class RemoteAgents {
 
     /** A spawner for the agents of one server. */
     public spawner(deviceId: string): Spawner {
-        return (plan, agentKey) => this.start(deviceId, plan, agentKey);
+        return (plan, agentKey, gateway) => this.start(deviceId, plan, agentKey, gateway);
     }
 
-    private start(deviceId: string, plan: SpawnPlan, agentKey: string): AgentProcess {
+    private start(deviceId: string, plan: SpawnPlan, agentKey: string, gateway?: GatewayGrant): AgentProcess {
+        // A server's plan carries no token (it goes to the host in a request field of its own), so what masks output is built here: the plan's own
+        // keys and the token, in this closure only. The plan the window and the logs may see is never given the token.
+        const masked: SpawnPlan = gateway === undefined ? plan : { ...plan, secrets: { ...plan.secrets, [GATEWAY_TOKEN_NAME]: gateway.token } };
         const handle = this.nextHandle;
 
         this.nextHandle += 1;
@@ -103,7 +108,7 @@ export class RemoteAgents {
         };
         const remember = (text: string): void => {
             // Scrubbed before it is cut, so a cut cannot leave the tail of a value the scrub would no longer match.
-            stderr = scrub(stderr + text, plan).slice(-STDERR_KEEP_BYTES);
+            stderr = scrub(stderr + text, masked).slice(-STDERR_KEEP_BYTES);
         };
 
         // Registered before the core starts anything: the first output can arrive before the call returns.
@@ -125,12 +130,13 @@ export class RemoteAgents {
         });
 
         try {
-            this.core.hostAgentStart(deviceId, handle, agentKey, plan.cwd);
+            // The token and the address travel together or not at all: without a grant the call is the one it always was.
+            this.core.hostAgentStart(deviceId, handle, agentKey, plan.cwd, ...gateway === undefined ? [] : [gateway.token, gateway.url]);
         } catch (error) {
             this.running.delete(handle);
 
             // eslint-disable-next-line preserve-caught-error -- the cause can quote an environment value
-            throw new Error(`could not start ${plan.command}: ${scrub((error as Error).message, plan)}`);
+            throw new Error(`could not start ${plan.command}: ${scrub((error as Error).message, masked)}`);
         }
 
         const stdin = new Writable({
@@ -206,9 +212,9 @@ export class RemoteAgents {
                 }
             },
             pid: undefined,
-            scrub: (text) => scrub(text, plan),
-            secretLength: Math.max(0, ...plan.secretNames.map((name) => plan.env[name]?.length ?? 0).filter((length) => length >= MIN_SCRUBBED_LENGTH)),
-            stderrTail: () => scrub(stderr, plan),
+            scrub: (text) => scrub(text, masked),
+            secretLength: longestSecret(masked),
+            stderrTail: () => scrub(stderr, masked),
             stdin,
             stdout,
             stop,

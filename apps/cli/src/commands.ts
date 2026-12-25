@@ -5,15 +5,31 @@
  */
 import { basename, extname } from "node:path";
 
+// `@neore/ai` is a devDependency on purpose: packem bundles it, so `dist` runs on Node alone (no workspace package at run time).
+import type { OrganizationPolicy, PolicyListWarning } from "@neore/ai/organization-policy";
+// eslint-disable-next-line import/no-extraneous-dependencies
+import {
+    CLAUDE_PROVIDER,
+    EMBEDDING_MODEL_ID,
+    parseOrganizationPolicyForSave,
+    policyListWarnings,
+    RERANK_MODEL_ID,
+    WORKERS_AI_PROVIDER,
+} from "@neore/ai/organization-policy";
+
 import type { Flags, ParsedCommand } from "./args";
 import { effortFlag, limitFlag, requireArgument, UsageError } from "./args";
 import { ApiError, hintFor, NeoreClient, stripTrailingSlashes } from "./client";
+import type { CodeHost } from "./code/process";
 import { deleteConfig, insecurePermissions, readConfig, resolveCredentials, writeConfig } from "./config";
 import { assertSecureBaseUrl, formatUserCode, pollForKey, REQUEST_TIMEOUT_MS, requestDeviceCode, revokeIssuedKey } from "./device-login";
+import type { ReadLineOptions } from "./read-line";
 import type { Io } from "./render";
-import { formatDate, formatTable, paint, printJson, renderStream, shouldUseColor } from "./render";
+import { formatDate, formatTable, oneLine, paint, printJson, renderStream, shouldUseColor } from "./render";
 
 export interface Context {
+    /** Starting a local agent and taking over Ctrl-C, for `neore code`. */
+    code: CodeHost;
     configFile: string;
     fetch: typeof fetch;
     /** What this machine calls itself; sent with a sign-in code so the person approving can recognise it. */
@@ -22,8 +38,8 @@ export interface Context {
     /** Epoch ms; injected so the sign-in poll runs without real time in tests. */
     now: () => number;
     readFile: (path: string) => Promise<Uint8Array>;
-    /** One line of user input, or `null` at EOF. `secret` suppresses echo. */
-    readLine: (prompt: string, options?: { secret?: boolean }) => Promise<string | null>;
+    /** One line of user input, or `null` at EOF, at Ctrl-C and when `options.signal` aborts. */
+    readLine: (prompt: string, options?: ReadLineOptions) => Promise<string | null>;
     /** All of stdin, when it is piped; `null` when it is a terminal. */
     readStdin: () => Promise<string | null>;
     sleep: (ms: number) => Promise<void>;
@@ -97,7 +113,7 @@ const printNextCursor = (context: Context, page: Page<unknown>): void => {
     }
 };
 
-const CONFIRM_ANSWERS: ReadonlySet<string> = new Set(["y", "yes"]);
+export const CONFIRM_ANSWERS: ReadonlySet<string> = new Set(["y", "yes"]);
 
 // ─── Chat ───────────────────────────────────────────────────────────────────
 
@@ -189,27 +205,25 @@ const withReadLaterHint = async <T>(threadId: string | undefined, request: Promi
     }
 };
 
-/** Control characters (newlines, escape sequences) in model text become spaces, so it cannot forge a line or restyle the terminal. */
-const CONTROL_CHARACTERS = /\p{Cc}+/gu;
-
-const oneLine = (text: string): string => text.replaceAll(CONTROL_CHARACTERS, " ").trim();
-
 /** The flags `thread start|send` use. Every flag is shared, so any other one would be dropped while a billed run starts. */
 const THREAD_FLAGS: ReadonlySet<string> = new Set(["api-key", "api-url", "effort", "fresh", "help", "json", "model", "wait"]);
 
-/** Refuses a flag `thread start|send` would drop; checked before stdin is read, so an open pipe cannot hold it back. */
-const refuseUnusedFlags = (flags: Flags): void => {
-    const unused = Object.keys(flags).filter((flag) => !THREAD_FLAGS.has(flag));
+/** Refuses a flag `command` would drop, naming it; every flag is shared, so a run would otherwise start without it. */
+export const refuseUnusedFlags = (command: string, flags: Flags, allowed: ReadonlySet<string>, hint: string): void => {
+    const unused = Object.keys(flags).filter((flag) => !allowed.has(flag));
 
-    if (unused.includes("thread")) {
+    if (unused.length > 0) {
+        throw new UsageError(`\`${command}\` has no ${unused.map((flag) => `--${flag}`).join(", ")}. ${hint}`);
+    }
+};
+
+/** Refuses a flag `thread start|send` would drop; checked before stdin is read, so an open pipe cannot hold it back. */
+const refuseUnusedThreadFlags = (flags: Flags): void => {
+    if (Object.keys(flags).includes("thread")) {
         throw new UsageError("`thread` has no -t/--thread: the thread id is the first argument of `thread send`.");
     }
 
-    if (unused.length > 0) {
-        throw new UsageError(
-            `\`thread\` has no ${unused.map((flag) => `--${flag}`).join(", ")}. It takes -m, --effort, --wait and --json (\`thread send\` also --fresh); --wait waits for the reply.`,
-        );
-    }
+    refuseUnusedFlags("thread", flags, THREAD_FLAGS, "It takes -m, --effort, --wait and --json (`thread send` also --fresh); --wait waits for the reply.");
 
     // A bad value is refused here too, so it never waits on stdin.
     effortFlag(flags);
@@ -302,7 +316,7 @@ const postThread = async (context: Context, flags: Flags, threadId: string | und
 };
 
 /** The prompt from the arguments, or from piped stdin when there are none. */
-const promptFrom = async (context: Context, args: ReadonlyArray<string>): Promise<string> => {
+export const promptFrom = async (context: Context, args: ReadonlyArray<string>): Promise<string> => {
     const prompt = args.join(" ").trim();
 
     if (prompt || context.stdinIsTTY) {
@@ -315,7 +329,7 @@ const promptFrom = async (context: Context, args: ReadonlyArray<string>): Promis
 };
 
 export const threadStart = async (context: Context, { args, flags }: ParsedCommand): Promise<number> => {
-    refuseUnusedFlags(flags);
+    refuseUnusedThreadFlags(flags);
 
     const prompt = await promptFrom(context, args);
 
@@ -327,7 +341,7 @@ export const threadStart = async (context: Context, { args, flags }: ParsedComma
 };
 
 export const threadSend = async (context: Context, { args, flags }: ParsedCommand): Promise<number> => {
-    refuseUnusedFlags(flags);
+    refuseUnusedThreadFlags(flags);
 
     const threadId = requireArgument(args, "thread-id");
     const prompt = await promptFrom(context, args.slice(1));
@@ -893,6 +907,171 @@ export const kbSearch = async (context: Context, { args, flags }: ParsedCommand)
     for (const hit of page.data) {
         context.io.stdout.write(`${colors.bold(hit.fileName)} ${colors.dim(hit.score.toFixed(3))}\n${hit.content.trim()}\n\n`);
     }
+};
+
+const POLICY_WARNINGS: Readonly<Record<PolicyListWarning, string>> = {
+    "embedding-model-missing": `models.allowed does not list "${EMBEDDING_MODEL_ID}": memory and knowledge search falls back to keywords.`,
+    "rerank-model-missing": `models.allowed does not list "${RERANK_MODEL_ID}": search results are not reranked.`,
+    "workers-ai-provider-missing": `providers.allowed does not list "${WORKERS_AI_PROVIDER}": search falls back to keywords. Claude models come through "${CLAUDE_PROVIDER}".`,
+};
+
+interface PolicyEntry {
+    canEdit: boolean;
+    organizationId: string;
+    organizationName: string;
+    policy: OrganizationPolicy | null;
+    revision: number | null;
+    role: string;
+    unreadable: boolean;
+    updatedAt: number | null;
+}
+
+const settingText = (entry: { locked: boolean; value: boolean }): string => `${entry.locked ? "locked" : "default"} ${entry.value ? "on" : "off"}`;
+
+const policyLines = (entry: PolicyEntry): string[] => {
+    const { policy } = entry;
+
+    if (entry.unreadable) {
+        return [
+            `The stored policy cannot be read, so runs treat the organization as restricted.${entry.canEdit ? " Replace it in the app: organization settings, Organization policy." : " An organization owner can replace it in the app."}`,
+        ];
+    }
+
+    if (!policy) {
+        return ["No policy set: members may use any model, provider and setting."];
+    }
+
+    const lines = [
+        `models:        ${policy.models ? policy.models.allowed.join(", ") : "any"}`,
+        `providers:     ${policy.providers ? policy.providers.allowed.join(", ") : "any"}`,
+        `permissionCap: ${policy.permissionCap ?? "none"}`,
+        `maxThreadMode: ${policy.maxThreadMode ?? "none"}`,
+    ];
+
+    const settings = Object.entries(policy.settings ?? {});
+
+    for (const [key, setting] of settings) {
+        lines.push(`setting ${key}: ${settingText(setting)}`);
+    }
+
+    return lines;
+};
+
+/**
+ * `neore policy show [--org ID]`: the policy of each organization the key's owner belongs to. A key has no active organization,
+ * so the organizations are listed (or one is named). Needs a key with `models:read`.
+ */
+export const policyShow = async (context: Context, { flags }: ParsedCommand): Promise<void> => {
+    const client = await clientFor(context, flags);
+    // Every page: the command promises every organization the key's owner belongs to, so it never stops at `listAll`'s default ceiling.
+    const entries = await client.listAll<PolicyEntry>("/policy", flags.org === undefined ? {} : { organization: flags.org }, Infinity);
+
+    if (flags.json) {
+        printJson(context.io, entries);
+
+        return;
+    }
+
+    if (entries.length === 0) {
+        context.io.stdout.write("You belong to no organization.\n");
+
+        return;
+    }
+
+    const colors = paint(shouldUseColor(context.io.stdout, context.io.env));
+
+    for (const entry of entries) {
+        const revision = entry.revision === null ? "no policy yet" : `revision ${String(entry.revision)}, updated ${formatDate(entry.updatedAt)}`;
+
+        context.io.stdout.write(
+            `${colors.bold(entry.organizationName)} (${entry.organizationId}) - ${entry.role}${entry.canEdit ? ", can edit" : ""}; ${revision}\n`,
+        );
+
+        for (const line of policyLines(entry)) {
+            context.io.stdout.write(`  ${line}\n`);
+        }
+
+        const warnings = entry.policy ? policyListWarnings(entry.policy) : [];
+
+        for (const code of warnings) {
+            context.io.stdout.write(`  ${colors.yellow("warning:")} ${POLICY_WARNINGS[code]}\n`);
+        }
+    }
+};
+
+/**
+ * `neore policy check <file>`: validates a policy DOCUMENT offline (`-` reads stdin) with the parser a save applies. Exit 0 when the
+ * document passes (warnings do not change that), 1 when it is refused. It decides nothing about a save: the server also needs an owner
+ * of the active organization and the current revision.
+ */
+export const policyCheck = async (context: Context, { args, flags }: ParsedCommand): Promise<number> => {
+    const path = requireArgument(args, "file");
+    let text: string;
+
+    if (path === "-") {
+        const piped = await context.readStdin();
+
+        if (piped === null) {
+            throw new UsageError("Nothing piped on stdin. Pass a file, or pipe the policy to `neore policy check -`.");
+        }
+
+        text = piped;
+    } else {
+        try {
+            text = new TextDecoder().decode(await context.readFile(path));
+        } catch {
+            throw new UsageError(`Cannot read ${path}.`);
+        }
+    }
+
+    const parsed = parseOrganizationPolicyForSave(text);
+
+    if (!parsed.ok) {
+        if (flags.json) {
+            printJson(context.io, { error: parsed.error, ok: false });
+        } else {
+            const colors = paint(shouldUseColor(context.io.stderr, context.io.env));
+
+            context.io.stderr.write(`${colors.red("invalid:")} ${parsed.error}\n`);
+        }
+
+        return 1;
+    }
+
+    const warnings = policyListWarnings(parsed.policy);
+    const ignored = parsed.ignoredSettings ?? [];
+    const ignoredText = (key: string): string =>
+        `settings.${key} is no longer a managed setting and is ignored; a save drops it. The person's own choice applies.`;
+
+    if (flags.json) {
+        printJson(context.io, {
+            ignored: ignored.map((key) => {
+                return { key, message: ignoredText(key) };
+            }),
+            ok: true,
+            warnings: warnings.map((code) => {
+                return { code, message: POLICY_WARNINGS[code] };
+            }),
+        });
+
+        return 0;
+    }
+
+    const colors = paint(shouldUseColor(context.io.stdout, context.io.env));
+
+    context.io.stdout.write(
+        `${colors.green("valid:")} the document passes the policy checks. A save still needs an owner of the active organization and the current revision.\n`,
+    );
+
+    for (const code of warnings) {
+        context.io.stdout.write(`${colors.yellow("warning:")} ${POLICY_WARNINGS[code]}\n`);
+    }
+
+    for (const key of ignored) {
+        context.io.stdout.write(`${colors.yellow("warning:")} ${ignoredText(key)}\n`);
+    }
+
+    return 0;
 };
 
 export const reportError = (context: Context, error: unknown): void => {
