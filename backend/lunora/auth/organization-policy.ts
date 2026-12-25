@@ -76,7 +76,19 @@ const takeCreationLock = async (context: MutationCtx, organizationId: string): P
         return null;
     }
 
-    await context.db.delete("organizationPolicyCreations", lock._id);
+    try {
+        await context.db.delete("organizationPolicyCreations", lock._id);
+    } catch (error) {
+        // Another writer's takeover removed it between the read and this delete: that writer holds the admission now, so this one is refused
+        // (CONFLICT) like any loser. Anything else, with the lock still there, is a real failure.
+        const current = await context.db.organizationPolicyCreations.findFirst({ consistency: "primary", where: { organizationId } });
+
+        if (current?._id === lock._id) {
+            throw error;
+        }
+
+        return null;
+    }
 
     return await insert();
 };

@@ -86,9 +86,12 @@ fn run(mime: &str, body: Vec<u8>) -> (Outcome, Duration) {
         Ok(response) => (Outcome::Read(response.content), elapsed),
         // A document that read as no text (a 422 since that status landed) is an empty read.
         Err(ExtractFailure::NoText { .. }) => (Outcome::Read(String::new()), elapsed),
-        Err(ExtractFailure::Refused(_) | ExtractFailure::Empty(_) | ExtractFailure::Xberg(_)) => {
-            (Outcome::Refused, elapsed)
-        }
+        Err(
+            ExtractFailure::Refused(_)
+            | ExtractFailure::TooMuchText { .. }
+            | ExtractFailure::Empty(_)
+            | ExtractFailure::Xberg(_),
+        ) => (Outcome::Refused, elapsed),
     }
 }
 
