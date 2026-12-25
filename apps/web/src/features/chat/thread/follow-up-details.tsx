@@ -28,6 +28,7 @@ export const readFollowUpInput = (input: unknown): FollowUpInput | null => {
         ...(typeof value.cron === "string" && { cron: value.cron }),
         instructions: value.instructions,
         kind: value.kind,
+        ...(typeof value.timezone === "string" && { timezone: value.timezone }),
         title: value.title,
         ...(typeof value.when === "string" && { when: value.when }),
     };
@@ -60,6 +61,7 @@ const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, nextRun,
     // The instant the creating write stores (the shared parser rounds to the second), not what a plain date parse reads.
     const at = followUp.when === undefined ? undefined : parseFollowUpInstant(followUp.when);
     const cron = followUp.cron ?? "";
+    const scheduleZone = followUp.timezone ?? "UTC";
     const waitingForZone = settingsError === null ? t`Loading your time zone…` : t`Your time zone is not known yet.`;
     let reminderMoment = followUp.when ?? "";
 
@@ -106,8 +108,8 @@ const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, nextRun,
                             </>
                         ) : (
                             <>
-                                <span>{scheduleLabel(cron)}</span>
-                                <span className="text-muted-foreground block text-xs">{t`Schedule (UTC): ${cron}`}</span>
+                                <span>{scheduleLabel(cron, followUp.timezone)}</span>
+                                <span className="text-muted-foreground block text-xs">{t`Schedule (${scheduleZone}): ${cron}`}</span>
                                 {nextRun !== null && (
                                     <span className="block text-xs">{timeZone === null ? waitingForZone : t`Next run for you: ${nextRunText}`}</span>
                                 )}

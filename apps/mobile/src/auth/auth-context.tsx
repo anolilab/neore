@@ -17,6 +17,7 @@ import {
 import { releaseOnSignOut } from "../notifications/push-registration";
 import { endPhonePushForAccount } from "../notifications/use-phone-push";
 import { getOfflineCache } from "../offline/database";
+import { travelZone } from "../time-zone/travel-store";
 import { AuthContext } from "./auth-state";
 import { fetchAccessToken, readStoredUser, revokeSessionToken, takeStoredGrant } from "./grant";
 import { secureGrantStore } from "./secure-store";
@@ -30,6 +31,11 @@ const FALLBACK_REFRESH_MS = 60_000;
 
 /** How long to wait before re-minting after the token route failed without answering "no session". */
 const TOKEN_RETRY_MS = 15_000;
+
+/** What the phone keeps of an account besides its cached chats: the chat to reopen, and the time zones it was asked about. */
+const forgetAccountTraces = async (): Promise<void> => {
+    await Promise.all([clearLastThread(), travelZone.clear()]);
+};
 
 const nextTick = (tick: number): number => tick + 1;
 
@@ -117,7 +123,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 // Retries a cache wipe that failed at sign-out; the credential side never waits on it.
                 await emptyCacheWhileSignedOut({
                     clearCache: () => getOfflineCache().clear(),
-                    forgetLastChat: clearLastThread,
+                    forgetLastChat: forgetAccountTraces,
                     warn: console.warn,
                 });
 
@@ -192,7 +198,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 await signOutOnDevice({
                     clearCache: () => getOfflineCache().clear(),
                     dismissNotifications: dismissAccountNotifications,
-                    forgetLastChat: clearLastThread,
+                    forgetLastChat: forgetAccountTraces,
                     markSignedOut: markGrantSignedOut,
                     releasePush: async () =>
                         await releaseOnSignOut({ platform: devicePushPlatform, registrations: pushRegistrations, server: backendPushServer(client) }),

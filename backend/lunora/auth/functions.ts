@@ -44,7 +44,9 @@ import { addsBackupTwice, backupFilterRejection, eligibleBackupModel, MAX_BACKUP
 import { allowsPaidModel, byokPaysFor, paidModelRefusal } from "../chat/lib/paid-model";
 import { normalizeModelNicknames } from "./lib/model-nicknames";
 import { changesPersonalization, PERSONALIZATION_FIELDS } from "./lib/personalization";
+import { applyPersonTimeZone } from "./lib/person-time-zone";
 import { isValidShortcut } from "./lib/shortcut";
+import { assertTimeZone } from "../lib/schedule-zone";
 import { roleConfigRefusal } from "../sub-agents/role-settings";
 import { withRole } from "../sub-agents/roles";
 import { vSubAgentRoleConfig, vSubAgentRoleName } from "../sub-agents/validators";
@@ -1098,7 +1100,18 @@ export const updateUserSettings = authMutation
             throw new LunoraError("FORBIDDEN", "Learned procedures cannot be turned on from an impersonated or grant session");
         }
 
+        const { timezone } = options.args;
+
+        // A saved zone the scheduler does not know would read as UTC. An empty one clears the setting.
+        if (timezone) {
+            assertTimeZone(timezone);
+        }
+
         const result = await settingsUpsert("userSettings", options);
+
+        if (timezone !== before?.timezone) {
+            await applyPersonTimeZone(ctx, userId, timezone);
+        }
 
         // Turning the merged-chat archive on stamps when: only merges from then on archive a chat (`agent/auto-archive.ts`).
         if (options.args.autoArchiveMergedChats === true && before?.autoArchiveMergedChats !== true) {
@@ -1244,6 +1257,8 @@ export const initializeUserSettings = authMutation
     .mutation(async ({ args: { location, timezone }, ctx: context }) => {
         const { userId } = context.user;
 
+        assertTimeZone(timezone);
+
         const existingSettings = await context.db
             .query("userSettings")
             .withIndex("by_userId", (q) => q.eq("userId", userId))
@@ -1277,6 +1292,10 @@ export const initializeUserSettings = authMutation
                 ...(location && { location }),
                 ...(location && context.user.impersonatedBy && { personalizationByImpersonator: true as const }),
             });
+        }
+
+        if (!existingSettings?.timezone) {
+            await applyPersonTimeZone(context, userId, timezone);
         }
 
         context.log.event("auth.initialize_user_settings", { created: !existingSettings, hasLocation: Boolean(location) });

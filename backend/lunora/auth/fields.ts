@@ -40,6 +40,7 @@ export const userSettingsFieldsWithoutUserId = {
         }),
     ),
     autoReadReplies: v.optional(v.boolean()), // Speak every finished assistant reply aloud. OPT-IN: absent means off.
+    autoUpdateTimezone: v.optional(v.boolean()), // A device that moves to another time zone changes `timezone` and says so. OPT-IN: absent means the person is asked.
     backupModel: v.optional(v.string().max(MAX_LENGTH.short)), // The single backup model saved before `backupModels`; a write of it alone also sets `backupModels`. "" clears it.
     // Models a reply is retried on, in order, when the chosen model fails with an infrastructure error. Empty = none. Checked against the registry in `settingsUpsert`.
     backupModels: v.optional(
