@@ -84,6 +84,7 @@ export { createAgentTool } from "../../skills/agent-creation";
 export type { AcademicResult } from "./academic-search";
 // Re-export all tools
 export { default as academicSearchTool } from "./academic-search";
+export { arrangeChatsTool, listChatsTool } from "./arrange-chats";
 export type { AskUserInput, AskUserOutput } from "./ask-user";
 export { default as askUserTool } from "./ask-user";
 export type { BrowserResult } from "./browser";
@@ -117,7 +118,6 @@ export { default as imageEditingTool } from "./image-editing";
 export { default as imageGenerationTool } from "./image-generation";
 export { default as imageSearchTool } from "./image-search";
 export { default as knowledgeSearchTool } from "./knowledge-search";
-export { arrangeChatsTool, listChatsTool } from "./arrange-chats";
 export { linkIssueTool } from "./link-issue";
 export type { GeocodingResult, NearbyPlace } from "./map-tools";
 export { findPlaceTool, nearbyPlacesSearchTool } from "./map-tools";
@@ -198,9 +198,11 @@ export { default as youtubeSearchTool } from "./youtube-search";
  */
 export enum ToolName {
     AcademicSearch = "academicSearch",
+    // Proposing a reusable agent (a skill)
+    ArrangeChats = "arrangeChats",
+
     // Asking the user mid-run
     AskUser = "askUser",
-
     // Browser Tools
     Browser = "browser",
     // Design Tools
@@ -213,8 +215,6 @@ export enum ToolName {
     CoinDataByContract = "coinDataByContract",
     CoinOhlc = "coinOhlc",
     CompanySearch = "companySearch",
-    // Proposing a reusable agent (a skill)
-    ArrangeChats = "arrangeChats",
     CreateAgent = "createAgent",
 
     CreateDesign = "createDesign",
@@ -377,6 +377,7 @@ export const getToolAvailabilitySummary = (): {
 export const getAllTools = () => {
     return {
         [ToolName.AcademicSearch]: academicSearchTool,
+        [ToolName.ArrangeChats]: arrangeChatsTool,
         [ToolName.AskUser]: askUserTool,
         [ToolName.Browser]: browserTool,
         [ToolName.CanvasAI]: canvasAITool,
@@ -386,9 +387,7 @@ export const getAllTools = () => {
         [ToolName.CoinDataByContract]: coinDataByContractTool,
         [ToolName.CoinOhlc]: coinOhlcTool,
         [ToolName.CompanySearch]: companySearchTool,
-        [ToolName.ArrangeChats]: arrangeChatsTool,
         [ToolName.CreateAgent]: createAgentTool,
-        [ToolName.ListChats]: listChatsTool,
         [ToolName.CreateDesign]: createDesignTool,
         [ToolName.CreateDocument]: createDocumentTool,
         [ToolName.CreatePresentation]: createPresentationTool,
@@ -409,6 +408,7 @@ export const getAllTools = () => {
         [ToolName.ImageSearch]: imageSearchTool,
         [ToolName.KnowledgeSearch]: knowledgeSearchTool,
         [ToolName.LinkIssue]: linkIssueTool,
+        [ToolName.ListChats]: listChatsTool,
         [ToolName.ListCurrencies]: listCurrenciesTool,
         [ToolName.ListLanguages]: listLanguagesTool,
         [ToolName.MergePullRequest]: mergePullRequestTool,

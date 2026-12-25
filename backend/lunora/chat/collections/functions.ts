@@ -95,7 +95,11 @@ export const listUserCollections = async (context: Pick<QueryContext, "db">, use
 };
 
 /** A collection that is not the caller's answers as one that does not exist, so the answer is no oracle for which ids exist. */
-export const requireOwnedCollection = async (context: MutationContext, collectionId: Id<"threadCollections">, userId: string): Promise<Doc<"threadCollections">> => {
+export const requireOwnedCollection = async (
+    context: MutationContext,
+    collectionId: Id<"threadCollections">,
+    userId: string,
+): Promise<Doc<"threadCollections">> => {
     const collection = await context.db.get("threadCollections", collectionId);
 
     if (!collection || collection.userId !== userId) {

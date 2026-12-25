@@ -237,7 +237,12 @@ const refusedWhole = (problem: string): ArrangeResult => {
 const snoozeEnd = (until: string | undefined): number => (until === undefined ? SNOOZE_NO_END : (parseFollowUpInstant(until) ?? 0));
 
 /** The chats among `chatIds` that this run may move, by id. */
-const listableRowsOf = async (ctx: Pick<QueryCtx, "db">, run: RunChat, userId: string, chatIds: ReadonlyArray<string>): Promise<Map<string, Doc<"threads">>> => {
+const listableRowsOf = async (
+    ctx: Pick<QueryCtx, "db">,
+    run: RunChat,
+    userId: string,
+    chatIds: ReadonlyArray<string>,
+): Promise<Map<string, Doc<"threads">>> => {
     const ids = chatIds.flatMap((id) => ctx.db.normalizeId("threads", id) ?? []) as Id<"threads">[];
 
     if (ids.length === 0) {
@@ -303,7 +308,11 @@ const applyToChat = async (ctx: MutationCtx, userId: string, thread: Doc<"thread
 };
 
 /** The collection a `file` move names, or makes. Throws, in words for the person, when there is none to file in. */
-const collectionOf = async (ctx: MutationCtx, userId: string, { collectionId, newCollection }: ChatMove): Promise<{ id: Id<"threadCollections">; isNew: boolean }> => {
+const collectionOf = async (
+    ctx: MutationCtx,
+    userId: string,
+    { collectionId, newCollection }: ChatMove,
+): Promise<{ id: Id<"threadCollections">; isNew: boolean }> => {
     if (newCollection !== undefined) {
         return { id: await insertCollection(ctx, userId, { color: newCollection.color ?? "gray", name: newCollection.name }), isNew: true };
     }

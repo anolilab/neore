@@ -156,7 +156,9 @@ const ArrangeChatsApproval: FC<ArrangeChatsApprovalProps> = ({ approvalId, input
         chatIds: [...new Set(moves.flatMap((move) => move.chatIds))],
         collectionIds: [...new Set(moves.flatMap(({ collectionId }) => collectionId ?? []))],
     };
-    const { data, isError, refetch } = useQuery(crpc.chat.sidebar_agent.describeArrangement.queryOptions(isOwner && threadId ? { ...named, threadId: threadId as Id<"threads"> } : skipToken));
+    const { data, isError, refetch } = useQuery(
+        crpc.chat.sidebar_agent.describeArrangement.queryOptions(isOwner && threadId ? { ...named, threadId: threadId as Id<"threads"> } : skipToken),
+    );
     const retry = (): void => {
         refetch().catch(() => undefined);
     };

@@ -49,7 +49,15 @@ const OWN_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
     "waitForPerson",
 ]);
 
-const KNOWLEDGE_TOOLS: ReadonlySet<string> = new Set(["forget", "knowledgeSearch", "listChats", "procedure_read", "remember", "searchMemory", "searchPastChats"]);
+const KNOWLEDGE_TOOLS: ReadonlySet<string> = new Set([
+    "forget",
+    "knowledgeSearch",
+    "listChats",
+    "procedure_read",
+    "remember",
+    "searchMemory",
+    "searchPastChats",
+]);
 
 /**
  * The first field of a `findTools` result that lists connector tools only, no name or description from a server the user

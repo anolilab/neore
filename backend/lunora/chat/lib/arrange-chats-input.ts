@@ -50,7 +50,9 @@ const moveProblem = ({ chatIds, collectionId, move, newCollection, until }: Chat
         return undefined;
     }
 
-    return move === "snooze" && parseFollowUpInstant(until) !== undefined ? undefined : "Only the move `snooze` takes `until`: an ISO 8601 time with its offset.";
+    return move === "snooze" && parseFollowUpInstant(until) !== undefined
+        ? undefined
+        : "Only the move `snooze` takes `until`: an ISO 8601 time with its offset.";
 };
 
 /** Why the moves cannot be made as they are written, or `undefined`. */

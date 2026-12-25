@@ -121,7 +121,7 @@ const ArrangeChatsDetails: FC<ArrangeChatsDetailsProps> = ({ isOwner, moves, nam
                 tabIndex={0}
             >
                 {moves.map((move, index) => (
-                    // eslint-disable-next-line react/no-array-index-key -- the moves of a saved call never change, and two can be alike
+                     
                     <div key={index}>
                         <p className="font-medium">{wordsOf(move)}</p>
                         <ul className="list-disc pl-5">

@@ -248,7 +248,9 @@ describe("the agent and the owner's sidebar", () => {
         // In another space: the call would not move it, so the card does not name it.
         const atWork = await chat("At work", { organizationId: "org-1" });
         const namesFor = async (userId: string) =>
-            await harness.withIdentity({ userId } as never).query(describeArrangement as never, { chatIds: [mine, locked, "nothing", atWork], collectionIds: [], threadId: runChat } as never);
+            await harness
+                .withIdentity({ userId } as never)
+                .query(describeArrangement as never, { chatIds: [mine, locked, "nothing", atWork], collectionIds: [], threadId: runChat } as never);
 
         expect(await namesFor(OWNER)).toEqual({
             chats: expect.arrayContaining([

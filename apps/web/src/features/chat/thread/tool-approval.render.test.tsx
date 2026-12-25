@@ -157,12 +157,11 @@ describe("tool approval card", () => {
         // Each arrangement is approved for its own chats: nothing allows the next one ahead.
         expect(screen.queryByRole("button", { name: ALWAYS_ALLOW })).toBeNull();
         expect(screen.queryByRole("button", { name: FOR_AN_HOUR })).toBeNull();
-        expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-            "Press release",
-            "Launch email",
-            "Locked chat",
-            "A chat that is no longer available",
-        ]);
+        expect(
+            within(list)
+                .getAllByRole("listitem")
+                .map((item) => item.textContent),
+        ).toEqual(["Press release", "Launch email", "Locked chat", "A chat that is no longer available"]);
         expect(list.textContent).toContain("Put in a new collection, “Launch”");
         expect(list.textContent).toContain("Snooze until you wake them");
         delete queries["arrangement"];
