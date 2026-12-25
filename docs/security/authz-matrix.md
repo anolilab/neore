@@ -306,6 +306,9 @@ for a schema table that is neither policed nor listed:
 | `billing_checkout.getTeamPlansIPay` | query | authQuery | organization, member (count) | caller-scoped: organizations whose `creemPurchaserId` is the caller (indexed); returns name + member count only, for the delete-account warning | ok — new |
 | `billing_checkout.openCustomerPortal` | action | authAction + RL | user, organization (customer id) | `user`: caller's own row; `organization`: active org owner AND the recorded purchaser (`creemPurchaserId`) — the org's Creem customer is the purchaser's own | ok — new; portal for the caller's own Pro or their org's Team only |
 | `bots_functions.createBot` | mutation | authMutation + RL | bots | caller-scoped (ctx.user); model checked against the catalog; a permission mode or tool selection is refused while impersonating; a tool selection is capped and normalized, and must name servers by their stable key | ok |
+| `bots_computers.listBotComputers` | query | authQuery | bots, sandboxSessions | bot.userId == caller; a state and the time of last use, never the sandbox's id | ok — new |
+| `bots_computers.pauseBotComputer` | mutation | authMutation + RL | bots, sandboxSessions | bot.userId == caller; refuses impersonation | ok — new; pauses only a bot's computer, never a chat's sandbox |
+| `bots_computers.deleteBotComputer` | mutation | authMutation + RL | bots, sandboxSessions | bot.userId == caller; refuses impersonation | ok — new; the bot stays |
 | `bots_functions.deleteBot` | mutation | authMutation + RL | bots | row.userId == caller | ok |
 | `bots_functions.keepBotInstructions` | mutation | authMutation + RL | bots | row.userId == caller (else NOT_FOUND); FORBIDDEN while impersonating; CONFLICT unless `seen` matches the stored name and instructions | ok — new; drops only `instructionsByImpersonator` ("Keep as mine"); an own edit never clears it |
 | `bots_functions.listBots` | query | authQuery | bots | caller-scoped (ctx.user) | ok |

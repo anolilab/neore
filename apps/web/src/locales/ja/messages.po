@@ -9366,6 +9366,18 @@ msgstr "コンピュータ"
 msgid "Computer"
 msgstr "コンピュータ"
 
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Computer paused. It wakes when the bot needs it. Last used {lastUsed}."
+msgstr "コンピューターは一時停止中です。ボットが必要とすると再開します。最終使用：{lastUsed}"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Computer running. Last used {lastUsed}."
+msgstr "コンピューターは稼働中です。最終使用：{lastUsed}"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Computer starting"
+msgstr "コンピューターを起動中"
+
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Condense older messages for the model"
 msgstr "モデル向けに古いメッセージを要約します"
@@ -10641,6 +10653,10 @@ msgstr "コレクションを削除できませんでした。もう一度お試
 msgid "Could not delete the comment"
 msgstr "コメントを削除できませんでした"
 
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Could not delete the computer. Please try again."
+msgstr "コンピューターを削除できませんでした。もう一度お試しください。"
+
 #: src/features/vault/components/site-logins.tsx
 msgid "Could not delete the login."
 msgstr "ログインを削除できませんでした。"
@@ -10851,6 +10867,10 @@ msgstr "プルリクエストを作成できませんでした。"
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not pair this computer. Try again."
 msgstr "このコンピューターをペアリングできませんでした。もう一度お試しください。"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Could not pause the computer. Please try again."
+msgstr "コンピューターを一時停止できませんでした。もう一度お試しください。"
 
 #: src/features/chat/thread/run-pause-control.tsx
 msgid "Could not pause the reply. Please try again."
@@ -12373,6 +12393,10 @@ msgstr "コレクションを削除"
 msgid "Delete column"
 msgstr "列を削除"
 
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Delete computer"
+msgstr "コンピューターを削除"
+
 #: src/features/evals/components/dataset-panel.tsx
 msgid "Delete dataset"
 msgstr "データセットを削除"
@@ -12522,6 +12546,16 @@ msgstr "タスク「{deleteTitle}」を削除しますか？"
 #: src/features/auth/components/team/team-cell.tsx
 msgid "Delete Team"
 msgstr "チームを削除"
+
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Delete the computer of {0}"
+msgstr "{0} のコンピューターを削除"
+
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Delete the computer of {0}?"
+msgstr "{0} のコンピューターを削除しますか？"
 
 #. placeholder {0}: defaultShortcut("deleteThread")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
@@ -15102,6 +15136,10 @@ msgstr "毎日 09:00 UTC"
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every day at 8 AM"
 msgstr "毎日午前 8 時"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Every file and program on it is lost, and a command running on it stops. The bot and its chats stay; its next command starts a new, empty computer."
+msgstr "中のファイルとプログラムはすべて失われ、実行中のコマンドは停止します。ボットとそのチャットは残り、次のコマンドで空の新しいコンピューターが起動します。"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
@@ -18996,9 +19034,13 @@ msgstr "日付"
 msgid "Harbour Bakery now asks $5.20 for a loaf, up from $4.80. The other two did not change."
 msgstr "ハーバーベーカリーの食パンが $4.80 から $5.20 になりました。ほかの 2 軒は変わっていません。"
 
-#: src/features/settings/components/chat/bots-settings.tsx
+#: src/features/settings/components/chat/bot-computer-status.tsx
 msgid "Has a computer"
 msgstr "コンピュータあり"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Has a computer. It starts with the bot's first command."
+msgstr "コンピューターがあります。ボットの最初のコマンドで起動します。"
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Has a home project"
@@ -29096,6 +29138,15 @@ msgstr "{0} を一時停止"
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Pause everything"
 msgstr "すべて一時停止"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Pause now"
+msgstr "今すぐ一時停止"
+
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Pause the computer of {0}"
+msgstr "{0} のコンピューターを一時停止"
 
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
@@ -39647,6 +39698,10 @@ msgstr "コンピューターが応答しませんでした。再試行する前
 #: src/features/chat/files/files-notice.tsx
 msgid "The computer did not show the files"
 msgstr "コンピューターがファイルを表示しませんでした"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "The computer is being paused"
+msgstr "コンピューターを一時停止しています"
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "The computer is making a folder of its own for this thread. The agent starts when it is ready."
