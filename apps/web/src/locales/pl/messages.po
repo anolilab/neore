@@ -147,7 +147,7 @@ msgstr "(tylko załączniki)"
 msgid "(broken link: what it links to could not be found)"
 msgstr "(uszkodzony link: nie znaleziono jego celu)"
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "(default)"
 msgstr "(domyślny)"
 
@@ -22206,7 +22206,7 @@ msgstr "Wczytywanie wspomnień…"
 msgid "Loading messenger connections..."
 msgstr "Wczytywanie połączeń z komunikatorami..."
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "Loading models…"
 msgstr "Wczytywanie modeli…"
 
@@ -24893,6 +24893,10 @@ msgstr "Prompt negatywny — co wykluczyć"
 msgid "Negative Prompt (optional)"
 msgstr "Negatywny prompt (opcjonalnie)"
 
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Neore"
+msgstr "Neore"
+
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "Neore - AI Text & Video & Audio & Image & Documents Generation Platform"
@@ -25881,7 +25885,7 @@ msgstr "Nie znaleziono mikrofonu."
 msgid "No model server answered. Start Ollama, LM Studio or llama.cpp and search again, or add an endpoint with its address."
 msgstr "Żaden serwer modeli nie odpowiedział. Uruchom Ollama, LM Studio lub llama.cpp i wyszukaj ponownie albo dodaj punkt końcowy z jego adresem."
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "No models available"
 msgstr "Brak dostępnych modeli"
 
@@ -29184,6 +29188,10 @@ msgstr "Wybierz kolor"
 msgid "Pick one from the inbox to read it."
 msgstr "Wybierz jeden ze skrzynki odbiorczej, aby go przeczytać."
 
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Pick one of your local models to write them on your computer. They are then never sent to a cloud model for it, also when your model cannot be reached."
+msgstr "Wybierz jeden ze swoich modeli lokalnych, aby pisał je na twoim komputerze. Nic nie jest wtedy w tym celu wysyłane do modelu w chmurze, także gdy twój model jest nieosiągalny."
+
 #: src/features/chat/host/host-question-card.tsx
 msgid "Pick one option."
 msgstr "Wybierz jedną opcję."
@@ -31448,6 +31456,7 @@ msgid "Regenerate title"
 msgstr "Wygeneruj tytuł ponownie"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
+#: src/features/chat/thread-list/use-regenerate-title.ts
 msgid "Regenerating the title"
 msgstr "Ponowne generowanie tytułu"
 
@@ -37894,7 +37903,7 @@ msgstr "System"
 msgid "System (default)"
 msgstr "Systemowy (domyślny)"
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "System default"
 msgstr "Domyślny systemowy"
 
@@ -39212,6 +39221,10 @@ msgstr "Czat jest zarchiwizowany."
 msgid "The chat is locked."
 msgstr "Czat jest zablokowany."
 
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "The chat kept its title: it has no message to title it from, or it was renamed meanwhile."
+msgstr "Czat zachował swój tytuł: nie ma wiadomości, z której można go utworzyć, albo w międzyczasie zmieniono jego nazwę."
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
 msgstr "Czat pokazuje kartę z nazwą narzędzia, serwerem, z którego pochodzi, oraz sekcję „Pokaż, co zostanie wysłane” z dokładnymi danymi wejściowymi."
@@ -39954,6 +39967,10 @@ msgstr "Selektor modeli zawiera teraz modele z {1}: {0}"
 msgid "The model selection changed while the uploads ran, so the message was not sent. Press send to send it."
 msgstr "Wybór modeli zmienił się podczas przesyłania, więc wiadomość nie została wysłana. Naciśnij Wyślij, aby ją wysłać."
 
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "The model you chose is no longer one of your local models, so new chats are named after your first message. Pick another one, or let Neore write them."
+msgstr "Wybrany model nie należy już do twoich modeli lokalnych, więc nowe czaty są nazywane na podstawie pierwszej wiadomości. Wybierz inny albo pozwól, by pisał je Neore."
+
 #: src/features/chat/core/hooks/use-comparison-parent-submit.ts
 msgid "The models of this comparison are still loading. Try again in a moment."
 msgstr "Modele tego porównania wciąż się wczytują. Spróbuj ponownie za chwilę."
@@ -40371,6 +40388,10 @@ msgstr "Serwer nie przyjął tych zasad"
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "The server lists no models yet — pull or load one first"
 msgstr "Serwer nie ma jeszcze żadnych modeli — najpierw pobierz lub załaduj jeden"
+
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "The setting was not saved. Please try again."
+msgstr "Ustawienie nie zostało zapisane. Spróbuj ponownie."
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "The shard footprint could not be measured."
@@ -42346,6 +42367,10 @@ msgstr "Tytuł może mieć maksymalnie {TITLE_MAX} znaków"
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Title Slide"
 msgstr "Slajd tytułowy"
+
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Titles, commit and pull request text"
+msgstr "Tytuły oraz teksty commitów i pull requestów"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "To"
@@ -46109,6 +46134,10 @@ msgstr "Napisz, co ma powiedzieć głos..."
 msgid "Write what you want to see. Or add up to four pictures of your own and say what to change: cut something out, make it larger, give it another style."
 msgstr "Napisz, co chcesz zobaczyć. Albo dodaj do czterech własnych obrazów i powiedz, co zmienić: coś wyciąć, powiększyć, nadać inny styl."
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Write with my local model"
+msgstr "Napisz moim modelem lokalnym"
+
 #: src/features/marketing/components/models-page.tsx
 msgid "Write, draw and film in one chat. Switch whenever you want a second opinion."
 msgstr "Pisz, rysuj i filmuj w jednym czacie. Przełącz się, gdy chcesz drugiej opinii."
@@ -46886,6 +46915,22 @@ msgstr "Twój ostatni import zatrzymał się przed zakończeniem. Wznów go, aby
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "Your latest changes are not saved yet."
 msgstr "Twoje najnowsze zmiany nie zostały jeszcze zapisane."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Your local model is writing…"
+msgstr "Twój model lokalny pisze…"
+
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "Your local model wrote a new title"
+msgstr "Twój model lokalny napisał nowy tytuł"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Your local model's answer could not be used as a commit text. Try again, or pick a larger model in the settings."
+msgstr "Odpowiedzi twojego modelu lokalnego nie można użyć jako tekstu commita. Spróbuj ponownie albo wybierz w ustawieniach większy model."
+
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "Your local model's answer was no title. Try again, or pick a larger model in the settings."
+msgstr "Odpowiedź twojego modelu lokalnego nie była tytułem. Spróbuj ponownie albo wybierz w ustawieniach większy model."
 
 #: src/features/local-models/lib/local-errors.ts
 msgid "Your local server answered, but refused this site (CORS). Allow this site's origin — for Ollama set OLLAMA_ORIGINS, for LM Studio turn on \"Enable CORS\" — then restart the server."

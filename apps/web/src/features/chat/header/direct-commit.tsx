@@ -6,13 +6,18 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Textarea } from "@neore/ui/components/textarea";
+import { useMutation } from "@tanstack/react-query";
 import { AlertTriangle, Check, GitPullRequestArrow, Loader2 } from "lucide-react";
 import type { FC } from "react";
 import { useId, useMemo, useRef, useState } from "react";
 
+import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useChatMessages } from "@/features/chat/core/context/chat-context";
 import useHostSendErrorMessages from "@/features/chat/host/host-send-errors";
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
+import useSmallJob, { SmallJobError } from "@/features/local-models/hooks/use-small-job";
+import { COMMIT_SYSTEM_PROMPT, commitDraftOf, commitPromptOf } from "@/features/local-models/lib/background-text";
+import { describeLocalError } from "@/features/local-models/lib/local-errors";
 import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 
 import type { CommitDraft } from "./commit-draft";
@@ -100,6 +105,54 @@ const usePullRequestError = (pullRequest: PullRequestState): string => {
     return pullRequest.message === "" ? t`The pull request could not be opened.` : pullRequestMessageText(i18n, pullRequest.message);
 };
 
+/** Room for a commit message and a description of several paragraphs. */
+const LOCAL_DRAFT_TOKENS = 1500;
+
+/** Writes the text from the chat's changes, by the model the person chose for small texts. Offered only when they chose one. */
+const LocalDraftButton: FC<{ isDisabled: boolean; onDraft: (draft: CommitDraft) => void }> = ({ isDisabled, onDraft }) => {
+    const { i18n, t } = useLingui();
+    const { messages } = useChatMessages();
+    const { data: settings } = useUserSettings();
+    const askModel = useSmallJob();
+    const model = settings?.backgroundModel;
+    const { data, error, isPending, mutate } = useMutation({
+        mutationFn: async (chosen: string) =>
+            commitDraftOf(await askModel(chosen, { maxTokens: LOCAL_DRAFT_TOKENS, prompt: commitPromptOf(messages), system: COMMIT_SYSTEM_PROMPT })) ?? null,
+        networkMode: "always",
+        onSuccess: (draft) => {
+            if (draft) {
+                onDraft(draft);
+            }
+        },
+        retry: 0,
+    });
+
+    if (!model) {
+        return null;
+    }
+
+    const problem = () => {
+        if (error) {
+            return error instanceof SmallJobError ? i18n._(describeLocalError(error.info)) : t`Could not reach the server. Try again.`;
+        }
+
+        return data === null ? t`Your local model's answer could not be used as a commit text. Try again, or pick a larger model in the settings.` : "";
+    };
+
+    return (
+        <>
+            {/* Focusable while it works: a disabled button would drop the focus it was pressed with. */}
+            <Button aria-disabled={isPending} disabled={isDisabled} onClick={() => !isPending && mutate(model)} size="sm" variant="outline">
+                {isPending && <Loader2 aria-hidden className="size-4 animate-spin" />}
+                {isPending ? t`Your local model is writing…` : t`Write with my local model`}
+            </Button>
+            <p className="text-destructive w-full text-sm empty:hidden" role="alert">
+                {problem()}
+            </p>
+        </>
+    );
+};
+
 interface DirectCommitDialogProps {
     commit: ReturnType<typeof useHostCommit>;
     draft: CommitDraft;
@@ -131,6 +184,8 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
     const canOpenPullRequest =
         made && state.commit.canOpenPullRequest && draft.title.trim() !== "" && pullRequest.kind !== "opening" && pullRequest.kind !== "opened";
 
+    // Once the commit runs its message is shown as it was sent: only the pull request's fields are filled.
+    const fill = (text: CommitDraft) => onDraft(made || busy ? { ...text, commit: draft.commit } : text);
     const pullRequestError = usePullRequestError(pullRequest);
 
     // The commit is made and the title is blank: the pull request cannot be opened until it is filled.
@@ -179,13 +234,16 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                     </Button>
                     <Button
                         disabled={agentDraft === undefined || busy || pullRequest.kind === "opening" || pullRequest.kind === "opened"}
-                        // After the commit its message is made and shown as it was: only the pull request's fields are filled.
-                        onClick={() => agentDraft && onDraft(made ? { ...agentDraft, commit: draft.commit } : agentDraft)}
+                        onClick={() => agentDraft && fill(agentDraft)}
                         size="sm"
                         variant="outline"
                     >
                         <Trans>Use the agent&apos;s text</Trans>
                     </Button>
+                    <LocalDraftButton
+                        isDisabled={paths.length === 0 || busy || pullRequest.kind === "opening" || pullRequest.kind === "opened"}
+                        onDraft={fill}
+                    />
                 </div>
                 <Label className="text-sm font-medium" htmlFor={ids.commit}>
                     <Trans>Commit message</Trans>

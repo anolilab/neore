@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CHAT_PATH, Door } from "./door";
+import { Door, pageTargetOf } from "./door";
 import type { RequestEntry } from "./log";
 import type { Servers, Wait } from "./router";
 import { Router } from "./router";
@@ -60,9 +60,7 @@ const setup = async (handler: TestHandler, { isPage = true, limit = 1 } = {}) =>
                 return { path: pathname, priority: "agent", serverId: ID };
             }
 
-            const [, serverId, path] = CHAT_PATH.exec(pathname) ?? [];
-
-            return serverId !== undefined && path !== undefined ? { path, priority: "chat", serverId } : undefined;
+            return pageTargetOf(pathname);
         },
     });
     const port = await door.open();
@@ -174,6 +172,13 @@ describe("Door for Neore's page", () => {
 
         expect(text.indexOf('{"neoreWait":{"position":1}}')).toBeLessThan(text.indexOf("second"));
         expect(waits).toStrictEqual([{ position: 1 }, undefined]);
+    });
+
+    it("puts a small job behind the chats, and logs it as one", async () => {
+        const { base, log } = await setup(answer(["{}"]));
+
+        await ask(`${base.replace("/s/", "/b/")}/v1/chat/completions`, { body: ASK, headers: page });
+        await vi.waitFor(() => expect(log[0]).toMatchObject({ source: "background", status: 200 }));
     });
 
     it("tells the page inside the stream why a request that waited failed", async () => {

@@ -147,7 +147,7 @@ msgstr "（添付ファイルのみ）"
 msgid "(broken link: what it links to could not be found)"
 msgstr "（壊れたリンク：リンク先が見つかりません）"
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "(default)"
 msgstr "（既定）"
 
@@ -22206,7 +22206,7 @@ msgstr "メモリを読み込み中…"
 msgid "Loading messenger connections..."
 msgstr "メッセンジャー接続を読み込んでいます..."
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "Loading models…"
 msgstr "モデルを読み込み中…"
 
@@ -24893,6 +24893,10 @@ msgstr "ネガティブプロンプト — 除外したい要素"
 msgid "Negative Prompt (optional)"
 msgstr "ネガティブプロンプト (任意)"
 
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Neore"
+msgstr "Neore"
+
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "Neore - AI Text & Video & Audio & Image & Documents Generation Platform"
@@ -25881,7 +25885,7 @@ msgstr "マイクが見つかりません。"
 msgid "No model server answered. Start Ollama, LM Studio or llama.cpp and search again, or add an endpoint with its address."
 msgstr "応答したモデルサーバーはありません。Ollama、LM Studio、llama.cpp のいずれかを起動して再検索するか、アドレスを指定してエンドポイントを追加してください。"
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "No models available"
 msgstr "利用可能なモデルがありません"
 
@@ -29184,6 +29188,10 @@ msgstr "色を選択"
 msgid "Pick one from the inbox to read it."
 msgstr "受信トレイから 1 つ選ぶと、内容を読めます。"
 
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Pick one of your local models to write them on your computer. They are then never sent to a cloud model for it, also when your model cannot be reached."
+msgstr "ローカルモデルを選ぶと、あなたのコンピューター上で作成されます。モデルに接続できないときも、このためにクラウドモデルへ送信されることはありません。"
+
 #: src/features/chat/host/host-question-card.tsx
 msgid "Pick one option."
 msgstr "オプションを1つ選んでください。"
@@ -31448,6 +31456,7 @@ msgid "Regenerate title"
 msgstr "タイトルを再生成"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
+#: src/features/chat/thread-list/use-regenerate-title.ts
 msgid "Regenerating the title"
 msgstr "タイトルを再生成中"
 
@@ -37894,7 +37903,7 @@ msgstr "システム"
 msgid "System (default)"
 msgstr "システム（既定）"
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "System default"
 msgstr "システムの既定"
 
@@ -39212,6 +39221,10 @@ msgstr "チャットはアーカイブされています。"
 msgid "The chat is locked."
 msgstr "チャットはロックされています。"
 
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "The chat kept its title: it has no message to title it from, or it was renamed meanwhile."
+msgstr "チャットのタイトルは変わっていません。元になるメッセージがないか、その間に名前が変更されました。"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
 msgstr "チャットには、ツール名、提供元のサーバー、および正確な入力を含む「送信内容を表示」セクションを持つカードが表示されます。"
@@ -39954,6 +39967,10 @@ msgstr "モデル選択に {1} の {0} 個のモデルが表示されるよう�
 msgid "The model selection changed while the uploads ran, so the message was not sent. Press send to send it."
 msgstr "アップロード中にモデルの選択が変更されたため、メッセージは送信されませんでした。送信ボタンを押して送信してください。"
 
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "The model you chose is no longer one of your local models, so new chats are named after your first message. Pick another one, or let Neore write them."
+msgstr "選択したモデルはローカルモデルにもうありません。新しいチャットには最初のメッセージの冒頭が名前として付きます。別のモデルを選ぶか、Neore に任せてください。"
+
 #: src/features/chat/core/hooks/use-comparison-parent-submit.ts
 msgid "The models of this comparison are still loading. Try again in a moment."
 msgstr "この比較のモデルはまだ読み込み中です。少し待ってからもう一度お試しください。"
@@ -40371,6 +40388,10 @@ msgstr "サーバーがこのポリシーを受け付けませんでした"
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "The server lists no models yet — pull or load one first"
 msgstr "サーバーにはまだモデルがありません — 先にモデルを取得または読み込んでください"
+
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "The setting was not saved. Please try again."
+msgstr "設定を保存できませんでした。もう一度お試しください。"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "The shard footprint could not be measured."
@@ -42346,6 +42367,10 @@ msgstr "タイトルは {TITLE_MAX} 文字以内で入力してください"
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Title Slide"
 msgstr "タイトルスライド"
+
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Titles, commit and pull request text"
+msgstr "タイトル、コミットとプルリクエストの文章"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "To"
@@ -46109,6 +46134,10 @@ msgstr "音声に読ませる文を書いてください..."
 msgid "Write what you want to see. Or add up to four pictures of your own and say what to change: cut something out, make it larger, give it another style."
 msgstr "見たいものを書いてください。自分の画像を 4 枚まで渡し、切り抜く、大きくする、別のスタイルにするなど、変えたい点を伝えることもできます。"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Write with my local model"
+msgstr "ローカルモデルで作成"
+
 #: src/features/marketing/components/models-page.tsx
 msgid "Write, draw and film in one chat. Switch whenever you want a second opinion."
 msgstr "文章も、絵も、動画も、ひとつのチャットで。別の意見がほしいときは、いつでも切り替えられます。"
@@ -46886,6 +46915,22 @@ msgstr "前回のインポートは完了する前に停止しました。再開
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "Your latest changes are not saved yet."
 msgstr "最新の変更はまだ保存されていません。"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Your local model is writing…"
+msgstr "ローカルモデルが作成中…"
+
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "Your local model wrote a new title"
+msgstr "ローカルモデルが新しいタイトルを作成しました"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Your local model's answer could not be used as a commit text. Try again, or pick a larger model in the settings."
+msgstr "ローカルモデルの回答をコミットの文章として使用できませんでした。もう一度試すか、設定でより大きなモデルを選んでください。"
+
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "Your local model's answer was no title. Try again, or pick a larger model in the settings."
+msgstr "ローカルモデルの回答はタイトルではありませんでした。もう一度試すか、設定でより大きなモデルを選んでください。"
 
 #: src/features/local-models/lib/local-errors.ts
 msgid "Your local server answered, but refused this site (CORS). Allow this site's origin — for Ollama set OLLAMA_ORIGINS, for LM Studio turn on \"Enable CORS\" — then restart the server."

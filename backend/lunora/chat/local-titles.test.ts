@@ -1,0 +1,189 @@
+/**
+ * A title from the owner's local model against the real schema: when a chat needs one, what is kept, and that the setting stops
+ * the cloud's own title.
+ */
+import { lunoraTest } from "@lunora/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { sha256Hex } from "../lib/crypto";
+import { encryptKey } from "../lib/encryption";
+import schema from "../schema";
+import { getLocalTitleNeed, saveLocalTitle, titleFromPrompt } from "./local-titles";
+
+const OWNER = "owner-user";
+const MODEL = "custom:ollama/llama3.2:3b";
+const { session, sessionFrom } = vi.hoisted(() => {
+    const current = { userId: "" };
+
+    return {
+        session: current,
+        sessionFrom: async () => {
+            return { activeOrganization: null, id: current.userId, userId: current.userId };
+        },
+    };
+});
+
+vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/crpc-auth-helpers")>()),
+        getSessionUser: sessionFrom,
+        getSessionUserForQuery: sessionFrom,
+        getSessionUserForQueryLite: sessionFrom,
+    };
+});
+vi.mock("../lib/rate-limiter", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../lib/rate-limiter")>()), rateLimitGuard: async () => undefined };
+});
+
+let harness: ReturnType<typeof lunoraTest>;
+
+const run = async <T>(work: (ctx: any) => Promise<T>): Promise<T> => await harness.run(work);
+const as = (userId: string) => {
+    session.userId = userId;
+
+    return harness.withIdentity({ userId } as never);
+};
+const need = async (threadId: string, args: Record<string, unknown> = {}, userId = OWNER) =>
+    (await as(userId).query(getLocalTitleNeed as never, { threadId, ...args } as never)) as Record<string, string> | null;
+const save = async (threadId: string, args: Record<string, unknown>, userId = OWNER) =>
+    (await as(userId).mutation(saveLocalTitle as never, { threadId, ...args } as never)) as { saved: boolean };
+
+const seedChat = async (thread: Record<string, unknown> = {}, prompt = "How do I bake a loaf of bread at home?") =>
+    await run(async (ctx) => {
+        const threadId = await ctx.db.insert("threads", { status: "active", title: "New Chat", userId: OWNER, ...thread });
+
+        await ctx.db.insert("messages", {
+            message: { content: prompt, role: "user" },
+            order: 0,
+            status: "success",
+            stepOrder: 0,
+            text: prompt,
+            threadId,
+            tool: false,
+            userId: OWNER,
+        });
+
+        return threadId as string;
+    });
+const titleOf = async (threadId: string) => {
+    const thread = await run(async (ctx) => await ctx.db.get("threads", threadId));
+
+    return thread.title as string;
+};
+const choose = async (backgroundModel?: string) =>
+    await run(async (ctx) => await ctx.db.insert("userSettings", { userId: OWNER, ...(backgroundModel !== undefined && { backgroundModel }) }));
+
+beforeEach(() => {
+    harness = lunoraTest(schema as never);
+});
+
+afterEach(() => {
+    harness.close();
+});
+
+describe("getLocalTitleNeed", () => {
+    it("asks for a title only from someone who chose a local model, for a chat nobody named", async () => {
+        const threadId = await seedChat();
+
+        await expect(need(threadId)).resolves.toBeNull();
+        await choose(MODEL);
+        await expect(need(threadId)).resolves.toMatchObject({ model: MODEL, prompt: "How do I bake a loaf of bread at home?" });
+        await expect(need(await seedChat({ title: "Bread" }))).resolves.toBeNull();
+        await expect(need(await seedChat({ title: "Bread" }), { regenerate: true })).resolves.toMatchObject({ model: MODEL });
+    });
+
+    it("counts a title made from the prompt, and a paired computer's agent and folder, as nobody's", async () => {
+        await choose(MODEL);
+
+        const derived = await seedChat({ title: "How do I bake a loaf of bread at home?" });
+        const host = await seedChat({ runner: "host", title: "Codex · neore" });
+
+        await expect(need(derived)).resolves.not.toBeNull();
+        await expect(need(host)).resolves.toBeNull();
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("acpSessions", {
+                    agentKey: "codex",
+                    agentLabel: "Codex",
+                    createdAt: 1,
+                    deviceId: "device-1",
+                    folderId: "folder-1",
+                    folderLabel: "neore",
+                    hostSessionId: "session-1",
+                    status: "idle",
+                    threadId: host,
+                    updatedAt: 1,
+                    userId: OWNER,
+                }),
+        );
+        await expect(need(host)).resolves.not.toBeNull();
+    });
+
+    it("gives no one else the prompt, and none of a locked chat", async () => {
+        await choose(MODEL);
+        await run(async (ctx) => await ctx.db.insert("userSettings", { backgroundModel: MODEL, userId: "stranger" }));
+
+        await expect(need(await seedChat(), {}, "stranger")).rejects.toThrow("not found");
+        await expect(need(await seedChat({ lockedAt: 1 }))).rejects.toThrow();
+    });
+});
+
+describe("saveLocalTitle", () => {
+    it("keeps the model's title on one line, and a name the owner gave meanwhile over it", async () => {
+        await choose(MODEL);
+
+        const threadId = await seedChat();
+        const { expectedTitleDigest, promptId } = (await need(threadId)) ?? {};
+
+        await expect(save(threadId, { expectedTitleDigest, promptId, title: " Baking\nBread\u{E0069} " })).resolves.toStrictEqual({ saved: true });
+        expect(await titleOf(threadId)).toBe("Baking Bread");
+
+        const named = await seedChat();
+        const before = await need(named);
+
+        await run(async (ctx) => await ctx.db.patch("threads", named, { title: "Mine" }));
+        await expect(save(named, { expectedTitleDigest: before?.expectedTitleDigest, title: "Baking" })).resolves.toStrictEqual({ saved: false });
+        expect(await titleOf(named)).toBe("Mine");
+    });
+
+    it("does not keep a shared chat's title that spells a term its owner masks", async () => {
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("aiUserPreferences", {
+                    sensitiveTermsEncrypted: await encryptKey(JSON.stringify([{ id: "0a1b2c3d", term: "Falcon" }]), "sensitive-terms"),
+                    userId: OWNER,
+                }),
+        );
+
+        const threadId = await seedChat({ isPublic: true });
+        const expectedTitleDigest = await sha256Hex("New Chat");
+
+        await expect(save(threadId, { expectedTitleDigest, title: "Falcon plans" })).resolves.toStrictEqual({ saved: false });
+        await expect(save(threadId, { expectedTitleDigest, title: "Plans" })).resolves.toStrictEqual({ saved: true });
+    });
+
+    it("refuses another person's chat", async () => {
+        await expect(save(await seedChat(), { expectedTitleDigest: "x", title: "t" }, "stranger")).rejects.toThrow("not found");
+    });
+});
+
+describe("titleFromPrompt", () => {
+    const stand = async (threadId: string) => await harness.action(async (ctx: any) => await ctx.runMutation(titleFromPrompt, { threadId }));
+
+    it("names an unnamed chat after its prompt until the local model has titled it, and touches no other", async () => {
+        await choose(MODEL);
+
+        const threadId = await seedChat({}, "Explain the difference between a sourdough starter and commercial yeast in detail");
+
+        await stand(threadId);
+        expect(await titleOf(threadId)).toBe("Explain the difference between a sourdough starter and comm…");
+        await expect(need(threadId)).resolves.toMatchObject({ model: MODEL });
+
+        const named = await seedChat({ title: "Mine" });
+        const locked = await seedChat({ lockedAt: 1 });
+
+        await stand(named);
+        await stand(locked);
+        expect([await titleOf(named), await titleOf(locked)]).toStrictEqual(["Mine", "New Chat"]);
+    });
+});

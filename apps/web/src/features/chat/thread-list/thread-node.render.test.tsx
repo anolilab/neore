@@ -24,6 +24,14 @@ const linkedPullRequests = vi.hoisted(() => {
 });
 
 // The options menu reads the follow state; these tests are about the row, not the follow items.
+vi.mock("./use-regenerate-title", () => {
+    return {
+        default: () => {
+            return { isLocal: false, isPending: false, regenerate: () => {} };
+        },
+    };
+});
+
 vi.mock("../follows/use-thread-follow", () => {
     return {
         useThreadFollow: () => {

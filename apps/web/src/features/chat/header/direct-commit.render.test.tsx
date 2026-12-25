@@ -4,7 +4,8 @@
  * The direct "commit and open a pull request" dialog of a chat on a computer: the files it will commit, the text the person reads or asks
  * the agent for, and one state at a time for the commit and the pull request.
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { HostCommitState, PullRequestState } from "./use-host-commit";
@@ -88,9 +89,29 @@ vi.mock("./use-host-commit", () => {
     return { default: () => hook };
 });
 
+const small = vi.hoisted(() => {
+    return { ask: vi.fn(), model: undefined as string | undefined };
+});
+
+vi.mock("@/features/auth/hooks/use-user-settings", () => {
+    return {
+        useUserSettings: () => {
+            return { data: { backgroundModel: small.model } };
+        },
+    };
+});
+
+vi.mock("@/features/local-models/hooks/use-small-job", () => {
+    return {
+        default: () => small.ask,
+        SmallJobError: Error,
+    };
+});
+
 const { default: DirectCommit } = await import("./direct-commit");
 
 const CHANGED = [{ hostChanges: { files: [{ path: "src/a.ts" }, { path: "README.md" }] }, parts: [], role: "assistant" }];
+const UNUSABLE = /could not be used as a commit text/u;
 const DRAFT_REPLY = {
     parts: [
         { text: `Done.\n${FENCE}json\n${JSON.stringify({ body: "What and why.", commit: "fix: a thing", title: "Fix a thing" })}\n${FENCE}`, type: "text" },
@@ -106,7 +127,11 @@ const setState = (state: HostCommitState, pullRequest: PullRequestState = IDLE) 
 };
 
 const openDialog = () => {
-    render(<DirectCommit threadId="thread-1" />);
+    render(
+        <QueryClientProvider client={new QueryClient()}>
+            <DirectCommit threadId="thread-1" />
+        </QueryClientProvider>,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Commit and open a pull request directly" }));
 };
 
@@ -209,6 +234,70 @@ describe("the direct commit dialog", () => {
         expect((screen.getByLabelText("Commit message") as HTMLTextAreaElement).value).toBe("fix: a thing");
         expect((screen.getByLabelText("Pull request title") as HTMLInputElement).value).toBe("Fix a thing");
         expect((screen.getByLabelText("Pull request description") as HTMLTextAreaElement).value).toBe("What and why.");
+    });
+
+    describe("written by the person's local model", () => {
+        const WRITE = { name: "Write with my local model" };
+        const DRAFT = JSON.stringify({ body: "What and why.", commit: "fix: a thing", title: "Fix a thing" });
+
+        beforeEach(() => {
+            small.model = "custom:home/small";
+        });
+
+        afterEach(() => {
+            small.model = undefined;
+        });
+
+        it("is offered only to who chose a model for it", () => {
+            small.model = undefined;
+            openDialog();
+
+            expect(screen.queryByRole("button", WRITE)).toBeNull();
+        });
+
+        it("fills the fields from the chat's changes", async () => {
+            small.ask.mockResolvedValue(DRAFT);
+            openDialog();
+            fireEvent.click(screen.getByRole("button", WRITE));
+
+            await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Commit message").value).toBe("fix: a thing"));
+            expect(screen.getByLabelText<HTMLInputElement>("Pull request title").value).toBe("Fix a thing");
+            expect(small.ask).toHaveBeenCalledTimes(1);
+            expect(small.ask.mock.calls[0]?.[0]).toBe("custom:home/small");
+            expect((small.ask.mock.calls[0]?.[1] as { prompt: string }).prompt).toContain("src/a.ts");
+        });
+
+        it("leaves the fields as they are when the answer is no commit text, and says so", async () => {
+            small.ask.mockResolvedValue("I fixed it.");
+            openDialog();
+            fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "mine" } });
+            fireEvent.click(screen.getByRole("button", WRITE));
+
+            await screen.findByText(UNUSABLE);
+            expect(screen.getByLabelText<HTMLTextAreaElement>("Commit message").value).toBe("mine");
+        });
+
+        it("does not change the message of a commit that was started while the model wrote", async () => {
+            let answer = (_text: string): void => undefined;
+
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the web project's TypeScript lib is older than it
+            const written = new Promise<string>((resolve) => {
+                answer = resolve;
+            });
+
+            small.ask.mockReturnValue(written);
+            openDialog();
+            fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "mine" } });
+            fireEvent.click(screen.getByRole("button", WRITE));
+            await waitFor(() => expect(small.ask).toHaveBeenCalledTimes(1));
+
+            setState({ callId: "c1", kind: "running" });
+            fireEvent.change(screen.getByLabelText("Pull request description"), { target: { value: "x" } });
+            answer(DRAFT);
+
+            await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>("Pull request title").value).toBe("Fix a thing"));
+            expect(screen.getByLabelText<HTMLTextAreaElement>("Commit message").value).toBe("mine");
+        });
     });
 
     it("has nothing to use while the agent has not replied with a draft", () => {

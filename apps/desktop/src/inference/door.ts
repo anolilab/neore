@@ -457,5 +457,11 @@ export class Door {
     }
 }
 
-/** `/s/<server>/v1/…`: the page's door leads to any server offered to chats. */
-export const CHAT_PATH = /^\/s\/([\da-f-]{36})(\/.+)$/u;
+/** `/s/<server>/v1/…` for a chat, `/b/<server>/v1/…` for a small job behind one: the page's door leads to any server offered to chats. */
+const PAGE_PATH = /^\/([bs])\/([\da-f-]{36})(\/.+)$/u;
+
+export const pageTargetOf = (pathname: string): Target | undefined => {
+    const [, use, serverId, path] = PAGE_PATH.exec(pathname) ?? [];
+
+    return serverId !== undefined && path !== undefined ? { path, priority: use === "b" ? "background" : "chat", serverId } : undefined;
+};
