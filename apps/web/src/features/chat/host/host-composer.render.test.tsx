@@ -2728,6 +2728,22 @@ describe("the agent's slash commands", () => {
         expect(box.getAttribute("aria-activedescendant")).toBe(options[0]?.id);
     });
 
+    it("opens on a $ with the agent's own commands, inserts the pick as a slash command, and leaves a price alone", async () => {
+        mount(withCommands());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        typeInto(box, "it costs 5 $");
+        expect(screen.queryByRole("listbox")).toBeNull();
+
+        typeInto(box, "$rev");
+        expect(screen.getAllByRole("option")).toHaveLength(1);
+        fireEvent.keyDown(box, { key: "Enter" });
+
+        await waitFor(() => expect(box.value).toBe("/review "));
+        expect(harness.calls).toEqual([]);
+    });
+
     it("moves with the arrows and inserts the chosen command with Enter, which does not send", async () => {
         mount(withCommands());
 

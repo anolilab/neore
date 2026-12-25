@@ -28,6 +28,7 @@ import { noteSavedPrompt } from "@/features/chat/core/utils/draft-origin";
 import { isSendAndNextKeyPress } from "@/features/keyboard/lib/send-and-next-binding";
 import { useLunoraActionOptions } from "@/lib/lunora/crpc";
 
+import { matchesSkillPrefix } from "../skill-trigger";
 import type { ComposerSlashState, SlashCommandMatch } from "./extensions/slash-command";
 import { clearedCommandRange, isBareCommand, isBareCommandId, isPrefixOfCommand } from "./extensions/slash-command";
 import { POPUP_ENTER_MOTION, POPUP_ROW_MOTION } from "./popup-motion";
@@ -59,6 +60,8 @@ interface SlashCommandPopupProps {
     onFork?: () => Promise<boolean>;
     /** Reports whether the menu is showing. A slash with nothing to list shows none, so the composer may open another list. */
     onOpenChange?: (open: boolean) => void;
+    /** Puts text in front of the draft's first words and leaves the caret where it is. */
+    onPrepend: (text: string) => void;
     /** Called to replace the slash text range in the editor */
     onReplace: (from: number, to: number, replacement: string) => void;
     /** The editor's whole text now; a `/clear` that finished reads it, so an edit the menu has not seen yet is not cut. */
@@ -161,6 +164,7 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
     onDismiss,
     onFork,
     onOpenChange,
+    onPrepend,
     onReplace,
     readDraft,
     sendAndNextOffered = false,
@@ -298,7 +302,11 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
         }
 
         if (match.command === "skill") {
-            return { items: filterSkills(skills, match.query), type: "skills" };
+            return {
+                items:
+                    match.trigger === "$" ? skills.filter((skill) => matchesSkillPrefix(skill, match.query)).slice(0, 10) : filterSkills(skills, match.query),
+                type: "skills",
+            };
         }
 
         return { items: [], type: undefined };
@@ -433,10 +441,19 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
                 return;
             }
 
-            onReplace(match.from, match.to, `/${skill.slug} `);
+            const command = `/${skill.slug} `;
+
+            if (match.trigger === "$" && match.startOffset > 0) {
+                // A skill runs only from the start of a message (`skills/slash-command.ts`): `$` typed further on puts the command there.
+                onReplace(match.from, match.to, "");
+                onPrepend(command);
+            } else {
+                onReplace(match.from, match.to, command);
+            }
+
             onDismiss();
         },
-        [match, onReplace, onDismiss],
+        [match, onPrepend, onReplace, onDismiss],
     );
 
     // Effect Events: the keydown listener is attached once per open/close and

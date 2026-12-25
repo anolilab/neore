@@ -664,6 +664,29 @@ const ComposerTiptapEditor = ({
         [editor],
     );
 
+    const handlePrepend = useCallback(
+        (text: string) => {
+            if (!editor) {
+                return;
+            }
+
+            let start: number | undefined;
+
+            // A quote chip can stand first: the text goes to the start of the first line that takes any.
+            editor.state.doc.forEach((node, offset) => {
+                if (start === undefined && node.isTextblock) {
+                    start = offset + 1;
+                }
+            });
+            editor
+                .chain()
+                .focus()
+                .insertContentAt(start ?? 1, text, { updateSelection: false })
+                .run();
+        },
+        [editor],
+    );
+
     // Focus decides whether the `:shortcode` list is the composer's: keys typed in another field are not its to take. Read
     // from the editor rather than tracked by an effect, so the state is right when the editor autofocuses on mount.
     const subscribeEmojiFocus = useCallback(
@@ -1034,6 +1057,7 @@ const ComposerTiptapEditor = ({
                 onDismiss={handleDismissSlash}
                 onFork={onFork}
                 onOpenChange={setSlashOpen}
+                onPrepend={handlePrepend}
                 onReplace={handleReplace}
                 readDraft={readDraft}
                 sendAndNextOffered={onSendAndNext !== undefined}
