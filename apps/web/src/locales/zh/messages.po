@@ -1620,10 +1620,7 @@ msgstr "今天是你的当地时间 {local}"
 msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
 msgstr "{locked, plural, other {其中 # 个已锁定，此处不显示名称。}}"
 
-#: src/features/develop/components/pull-request-reviewers-action.tsx
-
 #: src/features/develop/components/pull-request-labels-action.tsx
-
 msgid "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
 msgstr "{maxReviewers, plural, other {一次最多请求 # 位审查者。}}"
 
@@ -2621,6 +2618,10 @@ msgstr "内置工具用其名称，服务器的工具用 server:tool，整个服
 #: src/features/develop/components/watched-repositories.tsx
 msgid "a change is waiting to be read"
 msgstr "有变更等待查看"
+
+#: src/features/chat/thread/project-update-details.tsx
+msgid "A change to the project is waiting for the chat owner to approve."
+msgstr "对项目的更改正在等待聊天所有者批准。"
 
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "A chat"
@@ -7923,6 +7924,10 @@ msgstr "已提出修改建议"
 msgid "Change the pinned goal: {0}"
 msgstr "更改置顶目标：{0}"
 
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Change the project of this chat?"
+msgstr "要更改此聊天所属的项目吗？"
+
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Change the prompt and settings, then run it or use it in the composer"
 msgstr "修改提示词和设置，然后运行，或在输入框中使用"
@@ -8210,8 +8215,8 @@ msgid "Chats that would be deleted"
 msgstr "将被删除的聊天"
 
 #: src/features/chat/shared/shared-view-switch.tsx
-msgid "Chats to show"
-msgstr "要显示的聊天"
+#~ msgid "Chats to show"
+#~ msgstr "要显示的聊天"
 
 #. placeholder {0}: percentFormat.format(percent / 100)
 #: src/features/settings/components/account/account-settings.tsx
@@ -11287,13 +11292,13 @@ msgstr "无法加载此对话的统计数据。"
 msgid "Could not load the agent's questions."
 msgstr "无法加载智能体的问题。"
 
-#: src/features/settings/components/chat/archived-retention-card.tsx
-msgid "Could not load the chats that will be deleted."
-msgstr "无法加载将被删除的聊天。"
-
 #: src/features/develop/components/work-on-issue.tsx
 msgid "Could not load the chats for this issue."
 msgstr "无法加载此 Issue 的聊天。"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Could not load the chats that will be deleted."
+msgstr "无法加载将被删除的聊天。"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Could not load the linked {requestNouns}."
@@ -13495,6 +13500,7 @@ msgstr "描述你的工作流……例如“根据文本生成图片，放大后
 
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/thread/create-agent-details.tsx
+#: src/features/chat/thread/project-update-details.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -15826,6 +15832,10 @@ msgstr "每 6 小时"
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Every chat and scheduled run of this bot gets only these tools. Your tool permissions still apply."
 msgstr "此机器人的每次聊天和计划运行只获得这些工具。你的工具权限仍然适用。"
+
+#: src/features/chat/thread/project-update-details.tsx
+msgid "Every chat of the project follows its instructions from the next message on."
+msgstr "该项目的所有聊天从下一条消息起遵循这些指令。"
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Every chat, unless its project sets the role."
@@ -19925,6 +19935,7 @@ msgstr "对 git 隐藏"
 msgid "Hidden in Model Picker"
 msgstr "在模型选择器中隐藏"
 
+#: src/features/chat/host/host-preview.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "Hide"
@@ -25930,6 +25941,7 @@ msgstr "名称"
 #: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
+#: src/features/chat/thread/project-update-details.tsx
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
@@ -26478,6 +26490,11 @@ msgstr "新建群聊"
 msgid "New high quality model for photorealism and text rendering"
 msgstr "擅长照片级写实和文字渲染的新款高质量模型"
 
+#. placeholder {0}: addInstructions.title
+#: src/features/chat/thread/project-update-details.tsx
+msgid "New instructions: {0}"
+msgstr "新指令：{0}"
+
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "New line in message"
 msgstr "消息中换行"
@@ -26553,6 +26570,10 @@ msgstr "新建临时聊天"
 #: src/components/command-palette.tsx
 msgid "New temporary thread"
 msgstr "新建临时对话"
+
+#: src/features/chat/thread/project-update-details.tsx
+msgid "New text"
+msgstr "新文本"
 
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "New this week"
@@ -40349,6 +40370,10 @@ msgstr "文本转图像"
 msgid "Text to Image"
 msgstr "文本转图像"
 
+#: src/features/chat/thread/project-update-details.tsx
+msgid "Text to replace"
+msgstr "要替换的文本"
+
 #: src/features/workflow/components/nodes/audio-node.tsx
 msgid "Text to Speak"
 msgstr "要朗读的文本"
@@ -41325,6 +41350,10 @@ msgstr "数据集、其用例及所有运行记录都将被删除。"
 #: src/features/develop/components/pull-request-view.tsx
 msgid "The description is cut short."
 msgstr "描述已被截断。"
+
+#: src/features/chat/thread/project-update-details.tsx
+msgid "The description is removed."
+msgstr "说明将被移除。"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "The description of \"{name}\" must be at most {limit} characters on one line."
@@ -44072,6 +44101,10 @@ msgstr "此任务尚未运行。"
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."
 msgstr "此文本仅包含隐藏字符，因此没有可保存的内容。"
+
+#: src/features/chat/thread/project-update-details.tsx
+msgid "This text is removed."
+msgstr "此文本将被移除。"
 
 #: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 msgid "This text is too long to check for secrets, so it was not inserted."
@@ -48933,13 +48966,13 @@ msgstr "这些组织的 Team 套餐由你付费。删除账户会立即取消该
 msgid "You said no when Neore asked. Restart the Neore app to be asked again."
 msgstr "Neore 询问时你选择了拒绝。重启 Neore 应用后会再次询问。"
 
-#: src/features/auth/components/organization/organization-retention-card.tsx
-msgid "You see how many chats would be deleted, never whose they are or what they are called."
-msgstr "你只能看到将删除多少个聊天，看不到它们属于谁或叫什么。"
-
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "You see how many chats were found, and the first ten. You can close the window while the import runs."
 msgstr "你会看到找到了多少个聊天，以及前十个。导入过程中可以关闭窗口。"
+
+#: src/features/auth/components/organization/organization-retention-card.tsx
+msgid "You see how many chats would be deleted, never whose they are or what they are called."
+msgstr "你只能看到将删除多少个聊天，看不到它们属于谁或叫什么。"
 
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "You signed in with"
@@ -49409,13 +49442,13 @@ msgstr "你的下一条消息将开始一个阅后即焚的聊天。"
 msgid "Your notes could not be loaded. They are still there; try again in a moment."
 msgstr "无法加载你的消息。它们仍然存在；请稍后再试。"
 
-#: src/features/settings/components/chat/archived-retention-card.tsx
-msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
-msgstr "你的组织会在 {organizationDays} 天后删除属于组织的已归档聊天。对这些聊天，以较短的时间为准。你的个人聊天不受影响。"
-
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Your old conversations open in Neore, and you go on with any model, not one maker’s."
 msgstr "你以前的对话会在 Neore 中打开，你可以用任何模型继续，而不只是一家厂商的模型。"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
+msgstr "你的组织会在 {organizationDays} 天后删除属于组织的已归档聊天。对这些聊天，以较短的时间为准。你的个人聊天不受影响。"
 
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/host/host-send-errors.ts

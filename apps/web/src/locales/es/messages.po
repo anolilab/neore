@@ -1620,10 +1620,7 @@ msgstr "Hoy, {local} en tu hora"
 msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
 msgstr "{locked, plural, one {# de ellos está bloqueado y no se nombra aquí.} other {# de ellos están bloqueados y no se nombran aquí.}}"
 
-#: src/features/develop/components/pull-request-reviewers-action.tsx
-
 #: src/features/develop/components/pull-request-labels-action.tsx
-
 msgid "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
 msgstr "{maxReviewers, plural, one {Solicita como máximo # revisor a la vez.} other {Solicita como máximo # revisores a la vez.}}"
 
@@ -2621,6 +2618,10 @@ msgstr "Una herramienta integrada por su nombre, la herramienta de un servidor c
 #: src/features/develop/components/watched-repositories.tsx
 msgid "a change is waiting to be read"
 msgstr "hay un cambio pendiente de leer"
+
+#: src/features/chat/thread/project-update-details.tsx
+msgid "A change to the project is waiting for the chat owner to approve."
+msgstr "Un cambio en el proyecto espera la aprobación del propietario del chat."
 
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "A chat"
@@ -7923,6 +7924,10 @@ msgstr "Cambio sugerido"
 msgid "Change the pinned goal: {0}"
 msgstr "Cambiar el objetivo fijado: {0}"
 
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Change the project of this chat?"
+msgstr "¿Cambiar el proyecto de este chat?"
+
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Change the prompt and settings, then run it or use it in the composer"
 msgstr "Cambia el prompt y los ajustes, y luego ejecútalo o úsalo en el editor"
@@ -8210,8 +8215,8 @@ msgid "Chats that would be deleted"
 msgstr "Chats que se eliminarían"
 
 #: src/features/chat/shared/shared-view-switch.tsx
-msgid "Chats to show"
-msgstr "Chats que mostrar"
+#~ msgid "Chats to show"
+#~ msgstr "Chats que mostrar"
 
 #. placeholder {0}: percentFormat.format(percent / 100)
 #: src/features/settings/components/account/account-settings.tsx
@@ -11287,13 +11292,13 @@ msgstr "No se pudieron cargar las estadísticas de este hilo."
 msgid "Could not load the agent's questions."
 msgstr "No se pudieron cargar las preguntas del agente."
 
-#: src/features/settings/components/chat/archived-retention-card.tsx
-msgid "Could not load the chats that will be deleted."
-msgstr "No se pudieron cargar los chats que se eliminarán."
-
 #: src/features/develop/components/work-on-issue.tsx
 msgid "Could not load the chats for this issue."
 msgstr "No se pudieron cargar los chats de este issue."
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Could not load the chats that will be deleted."
+msgstr "No se pudieron cargar los chats que se eliminarán."
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Could not load the linked {requestNouns}."
@@ -13495,6 +13500,7 @@ msgstr "Describe tu flujo de trabajo... p. ej., \"Genera una imagen a partir de 
 
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/thread/create-agent-details.tsx
+#: src/features/chat/thread/project-update-details.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -15826,6 +15832,10 @@ msgstr "Cada 6 horas"
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Every chat and scheduled run of this bot gets only these tools. Your tool permissions still apply."
 msgstr "Cada chat y ejecución programada de este bot recibe solo estas herramientas. Tus permisos de herramientas siguen aplicándose."
+
+#: src/features/chat/thread/project-update-details.tsx
+msgid "Every chat of the project follows its instructions from the next message on."
+msgstr "Todos los chats del proyecto siguen sus instrucciones a partir del siguiente mensaje."
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Every chat, unless its project sets the role."
@@ -19925,6 +19935,7 @@ msgstr "Oculto para git"
 msgid "Hidden in Model Picker"
 msgstr "Oculto en el selector de modelos"
 
+#: src/features/chat/host/host-preview.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "Hide"
@@ -25930,6 +25941,7 @@ msgstr "nombre"
 #: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
+#: src/features/chat/thread/project-update-details.tsx
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
@@ -26478,6 +26490,11 @@ msgstr "Nuevo chat de grupo"
 msgid "New high quality model for photorealism and text rendering"
 msgstr "Nuevo modelo de alta calidad para fotorrealismo y renderizado de texto"
 
+#. placeholder {0}: addInstructions.title
+#: src/features/chat/thread/project-update-details.tsx
+msgid "New instructions: {0}"
+msgstr "Instrucciones nuevas: {0}"
+
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "New line in message"
 msgstr "Nueva línea en el mensaje"
@@ -26553,6 +26570,10 @@ msgstr "Nuevo chat temporal"
 #: src/components/command-palette.tsx
 msgid "New temporary thread"
 msgstr "Nueva conversación temporal"
+
+#: src/features/chat/thread/project-update-details.tsx
+msgid "New text"
+msgstr "Texto nuevo"
 
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "New this week"
@@ -40349,6 +40370,10 @@ msgstr "Texto a imagen"
 msgid "Text to Image"
 msgstr "Texto a imagen"
 
+#: src/features/chat/thread/project-update-details.tsx
+msgid "Text to replace"
+msgstr "Texto que se reemplaza"
+
 #: src/features/workflow/components/nodes/audio-node.tsx
 msgid "Text to Speak"
 msgstr "Texto para leer en voz alta"
@@ -41325,6 +41350,10 @@ msgstr "Se eliminan el conjunto de datos, sus casos y todas sus ejecuciones."
 #: src/features/develop/components/pull-request-view.tsx
 msgid "The description is cut short."
 msgstr "La descripción está recortada."
+
+#: src/features/chat/thread/project-update-details.tsx
+msgid "The description is removed."
+msgstr "Se elimina la descripción."
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "The description of \"{name}\" must be at most {limit} characters on one line."
@@ -44072,6 +44101,10 @@ msgstr "Esta tarea aún no se ha ejecutado."
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."
 msgstr "Este texto solo contiene caracteres ocultos, así que no hay nada que guardar."
+
+#: src/features/chat/thread/project-update-details.tsx
+msgid "This text is removed."
+msgstr "Este texto se elimina."
 
 #: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 msgid "This text is too long to check for secrets, so it was not inserted."
@@ -48933,13 +48966,13 @@ msgstr "Pagas el plan Team de estas organizaciones. Al eliminar tu cuenta se can
 msgid "You said no when Neore asked. Restart the Neore app to be asked again."
 msgstr "Dijiste que no cuando Neore te lo preguntó. Reinicia la aplicación de Neore para que te lo vuelva a preguntar."
 
-#: src/features/auth/components/organization/organization-retention-card.tsx
-msgid "You see how many chats would be deleted, never whose they are or what they are called."
-msgstr "Ves cuántos chats se eliminarían, nunca de quién son ni cómo se llaman."
-
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "You see how many chats were found, and the first ten. You can close the window while the import runs."
 msgstr "Ves cuántos chats se encontraron y los diez primeros. Puedes cerrar la ventana mientras se importan."
+
+#: src/features/auth/components/organization/organization-retention-card.tsx
+msgid "You see how many chats would be deleted, never whose they are or what they are called."
+msgstr "Ves cuántos chats se eliminarían, nunca de quién son ni cómo se llaman."
 
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "You signed in with"
@@ -49409,13 +49442,13 @@ msgstr "Tu próximo mensaje iniciará un chat autodestructivo."
 msgid "Your notes could not be loaded. They are still there; try again in a moment."
 msgstr "No se pudieron cargar tus mensajes. Siguen ahí; inténtalo de nuevo en un momento."
 
-#: src/features/settings/components/chat/archived-retention-card.tsx
-msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
-msgstr "Tu organización elimina los chats archivados que le pertenecen después de {organizationDays} días. Para esos chats cuenta el plazo más corto. Tus chats personales no se ven afectados."
-
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Your old conversations open in Neore, and you go on with any model, not one maker’s."
 msgstr "Tus conversaciones anteriores se abren en Neore y sigues con cualquier modelo, no solo con los de un creador."
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
+msgstr "Tu organización elimina los chats archivados que le pertenecen después de {organizationDays} días. Para esos chats cuenta el plazo más corto. Tus chats personales no se ven afectados."
 
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/host/host-send-errors.ts

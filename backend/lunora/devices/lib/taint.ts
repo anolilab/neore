@@ -45,6 +45,7 @@ const OWN_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
     "taskList",
     "updateDesign",
     "updateDocument",
+    "updateProject",
     "updateSlide",
     "videoGeneration",
     "waitForPerson",
