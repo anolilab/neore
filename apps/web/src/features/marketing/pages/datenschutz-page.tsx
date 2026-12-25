@@ -220,9 +220,9 @@ const DatenschutzPage: FC = () => (
                 </p>
                 <p>
                     Haben Sie als angemeldeter Nutzer in die Analyse eingewilligt, erfasst unser Server auch die Läufe des Assistenten, im Chat wie ohne
-                    geöffneten Browser (z.B. Aufgaben, Auslöser, Messenger-Antworten): Art des Laufs, Modell, Denkaufwand, Ergebnis und Tokenanzahl. Inhalte,
-                    Titel und Dateinamen werden nicht übermittelt; statt Ihrer Konto-ID wird ein Hashwert verwendet. Nach einem Widerruf wird nichts mehr
-                    übermittelt; die Einwilligung gilt höchstens ein Jahr.
+                    geöffneten Browser (z.B. Aufgaben, Auslöser, Workflows, Messenger-Antworten): Art des Laufs, Modell, Denkaufwand, Ergebnis und Tokenanzahl.
+                    Inhalte, Titel und Dateinamen werden nicht übermittelt; statt Ihrer Konto-ID wird ein Hashwert verwendet. Nach einem Widerruf wird nichts
+                    mehr übermittelt; die Einwilligung gilt höchstens ein Jahr.
                 </p>
                 <p>
                     Unabhängig von dieser Einwilligung übermittelt unser Server bei einem Serverfehler einen Fehlerbericht an PostHog, damit wir den Fehler
