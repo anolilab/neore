@@ -134,4 +134,33 @@ describe("deleting a chat", () => {
 
         expect(variables.map((row: { threadId: string }) => row.threadId)).toStrictEqual([other, other]);
     });
+
+    it("finishes over several passes, each from the start, and leaves nothing when it is cut off between them", async () => {
+        const doomed = await harness.run(async (ctx: any) => {
+            const threadId = await ctx.db.insert("threads", { status: "active", title: "many", userId: "u1" });
+
+            // More of each than one pass takes (`BATCH`, 100), so the delete has to come back for the rest.
+            for (let index = 0; index < 105; index += 1) {
+                await ctx.db.insert("documents", { content: `text ${index}`, kind: "text", threadId, title: "d", userId: "u1", version: 1 });
+                await ctx.db.insert("presentations", { createdAt: 1, name: "p", threadId, title: "p", updatedAt: 1, userId: "u1" });
+                await ctx.db.insert("threadVariables", { threadId, updatedAt: 1, userId: `person-${index}`, variables: [] });
+            }
+
+            return threadId as string;
+        });
+
+        // One pass, then the job dies: some rows are gone and the chat is still there to be found again.
+        const first = await harness.run(async (ctx: any) => await ctx.runMutation(_deletePageForThreadId, { threadId: doomed }));
+
+        expect(first.isDone).toBe(false);
+        const left = await counts();
+
+        expect(left["documents"]).toBeGreaterThan(0);
+        expect(await harness.run(async (ctx: any) => (await ctx.db.get("threads", doomed)) !== null)).toBe(true);
+
+        // The next job reads from the start and takes what is left.
+        await deleteThread(doomed);
+
+        expect(await counts()).toStrictEqual({ documents: 0, documentVersions: 0, presentations: 0, presentationSlides: 0, threadVariables: 0 });
+    });
 });

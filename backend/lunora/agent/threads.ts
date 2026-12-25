@@ -920,7 +920,7 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
         ];
 
         if (work.includes(false)) {
-            return { cursor: messages.continueCursor, isDone: false };
+            return { cursor: CONTINUED, isDone: false };
         }
 
         const thread = await context.db.get("threads", args.threadId);
