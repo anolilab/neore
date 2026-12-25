@@ -1,5 +1,6 @@
 import { castToId, endlessMutationLoop, isBackend, missingRateLimitTier, nestedRun, unlistedClaimScope, unmaskedToken } from "./backend-rules.mjs";
 import { desktopFetchRedirect, fireEventForInput, hostMatchedAsText, rustWaitWithoutDeadline, unserializedSettingsSwitch } from "./client-rules.mjs";
+import { dateNowInTransaction, looseTimestampBound } from "./clock-rules.mjs";
 import { errorWithoutStatus } from "./error-rules.mjs";
 import {
     agentsWithoutClaudeLink,
@@ -15,6 +16,9 @@ import {
     rawControlCharacter,
     realDelayInTest,
 } from "./general-rules.mjs";
+import { unpinnedBaseImage, unpinnedPipInstall } from "./image-rules.mjs";
+import { testTimeoutOverride, unrestoredStub } from "./test-rules.mjs";
+import { sliceSplitsPair } from "./text-rules.mjs";
 import { enterWithoutCompositionCheck, leadingImportantModifier, numberShownWithToFixed, smallIconButtonWithoutCoarseArea } from "./web-rules.mjs";
 
 /** Every rule of this repository. A new one needs a case in `rules.test.mjs`; `check.mjs --update` records what it finds today. */
@@ -23,6 +27,7 @@ export default [
     anyRejection,
     cachedRejection,
     castToId,
+    dateNowInTransaction,
     desktopFetchRedirect,
     detachedJsdoc,
     disableWithoutReason,
@@ -35,6 +40,7 @@ export default [
     hostMatchedAsText,
     leadingImportantModifier,
     longAgentsItem,
+    looseTimestampBound,
     missingRateLimitTier,
     nestedRun,
     numberShownWithToFixed,
@@ -43,8 +49,13 @@ export default [
     rawControlCharacter,
     realDelayInTest,
     rustWaitWithoutDeadline,
+    sliceSplitsPair,
     smallIconButtonWithoutCoarseArea,
+    testTimeoutOverride,
     unlistedClaimScope,
     unmaskedToken,
+    unpinnedBaseImage,
+    unpinnedPipInstall,
+    unrestoredStub,
     unserializedSettingsSwitch,
 ];
