@@ -7,8 +7,9 @@
  * An agent is installable here when it has a `binary` download for this platform WITH a published SHA-256, or an
  * `npx` entry that names an exact npm version: that one is installed pinned and checked against the integrity the
  * npm package index publishes for the version (trust on first use, shown before the person confirms), never
- * resolved when it starts. Without a checksum, and for `uvx`, nothing shows the file is the one the publisher
- * released, so those are listed, with the reason, and not installable.
+ * resolved when it starts. A `uvx` entry is installed the same way from the Python Package Index (`pypi-index.ts`).
+ * Without a checksum nothing shows a download is the one the publisher released, so it is listed, with the reason,
+ * and not installable.
  */
 
 import { isPrivateHost } from "./private-host";
@@ -63,11 +64,11 @@ export interface BinaryTarget {
     sha256?: string;
 }
 
-/** An agent distributed as an npm package: `npx &lt;package> &lt;args>`. */
-export interface NpxDistribution {
+/** An agent distributed as a package of an index: `npx &lt;package> &lt;args>`, `uvx &lt;package> &lt;args>`. */
+export interface PackageDistribution {
     args: string[];
     env: Record<string, string>;
-    /** As the registry wrote it, `name@version`. */
+    /** As the registry wrote it: `name@version`, or `name==version` for a Python package. */
     package: string;
 }
 
@@ -79,9 +80,10 @@ export interface RegistryAgent {
     id: string;
     license: string;
     name: string;
-    npx?: NpxDistribution;
+    npx?: PackageDistribution;
     publisher: string;
     repository: string;
+    uvx?: PackageDistribution;
     version: string;
 }
 
@@ -118,6 +120,18 @@ export interface ResolvedNpmInstall {
     name: string;
     version: string;
 }
+
+/** A Python package pinned at an exact version. The index's hash and the wheel are looked up after this, before the consent. */
+export interface ResolvedUvInstall {
+    agent: RegistryAgent;
+    args: string[];
+    env: Record<string, string>;
+    kind: "uv";
+    name: string;
+    version: string;
+}
+
+export type ResolvedAgent = ResolvedInstall | ResolvedNpmInstall | ResolvedUvInstall;
 
 type Fetch = typeof fetch;
 
@@ -177,7 +191,7 @@ const parseTarget = (value: unknown): BinaryTarget | undefined => {
     return { archive, args, cmd: command, env: env as Record<string, string>, ...sha256 !== undefined && { sha256 } };
 };
 
-const parseNpx = (value: unknown): NpxDistribution | undefined => {
+const parsePackage = (value: unknown): PackageDistribution | undefined => {
     if (!isRecord(value)) {
         return undefined;
     }
@@ -243,7 +257,8 @@ export const parseRegistry = (json: unknown): RegistryAgent[] => {
         }
 
         const repo = plainString(entry.repository) ?? "";
-        const npx = parseNpx(entry.distribution.npx);
+        const npx = parsePackage(entry.distribution.npx);
+        const uvx = parsePackage(entry.distribution.uvx);
 
         agents.push({
             binary: parseBinaries(entry.distribution.binary),
@@ -255,6 +270,7 @@ export const parseRegistry = (json: unknown): RegistryAgent[] => {
             ...npx !== undefined && { npx },
             publisher: publisherOf(entry, repo),
             repository: repo,
+            ...uvx !== undefined && { uvx },
             version,
         });
     }
@@ -338,7 +354,7 @@ const unfit = (agent: RegistryAgent, target: BinaryTarget, format: ArchiveFormat
 /** An exact version: no range, tag (`latest`) or missing version, which npm would resolve on the day it runs. */
 const NPM_PACKAGE = /^((?:@[a-z\d~-][\d._a-z~-]*\/)?[a-z\d~-][\d._a-z~-]*)@(\d+\.\d+\.\d+(?:-[\dA-Za-z.-]+)?(?:\+[\dA-Za-z.-]+)?)$/u;
 const MAX_NPM_NAME = 214;
-/** The core's version limit (`valid_version`), in bytes. */
+/** The core's version limit (`valid_version`), in bytes, for either index. */
 const MAX_NPM_VERSION = 40;
 /** The core adds the program's path to the arguments and allows 50 in all (`validate_agent`). */
 const MAX_NPM_ARGS = 49;
@@ -370,8 +386,47 @@ const resolveNpm = (agent: RegistryAgent, platform: string): ResolvedNpmInstall 
     return agentUnfit(agent) ?? launchUnfit(npx.args, npx.env) ?? { agent, args: npx.args, env: npx.env, kind: "npm", name, version };
 };
 
-/** The install for `platform`: a verified download, an npm package to pin, or the reason there is none. */
-export const resolveInstall = (agent: RegistryAgent, platform: string | undefined): ResolvedInstall | ResolvedNpmInstall | string => {
+/** `name==version` or `name@version`. A name with extras (`name[acp]`) is not taken: they are more packages. */
+const PYPI_PACKAGE = /^([A-Za-z\d](?:[\w.-]*[A-Za-z\d])?)(?:==|@)(\d[\d.a-z]*)$/u;
+/** An exact version as the index writes one (`1.2.3`, `1.0rc1`, `2.0.post1`): no range and no wildcard. */
+const PYPI_VERSION = /^\d+(?:\.\d+)*(?:(?:a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?$/u;
+
+/** The package of a `uvx` entry pinned at its exact version, or the reason it cannot be. */
+const resolveUv = (agent: RegistryAgent, uvx: PackageDistribution, platform: string): ResolvedUvInstall | string => {
+    if (platform.startsWith("windows")) {
+        return "Installing a Python agent is not supported on Windows yet.";
+    }
+
+    const match = PYPI_PACKAGE.exec(uvx.package);
+    const name = match?.[1];
+    const version = match?.[2];
+
+    if (name === undefined || version === undefined || !PYPI_VERSION.test(version) || name.length > MAX_NPM_NAME || version.length > MAX_NPM_VERSION) {
+        return "The registry does not name an exact version of the Python package, so Neore would not know what it installs.";
+    }
+
+    if (uvx.args.length > MAX_NPM_ARGS) {
+        return `It passes more than ${String(MAX_NPM_ARGS)} arguments, more than Neore will start an agent with.`;
+    }
+
+    return agentUnfit(agent) ?? launchUnfit(uvx.args, uvx.env) ?? { agent, args: uvx.args, env: uvx.env, kind: "uv", name, version };
+};
+
+/** The package install of an agent with no verifiable download: from npm, else from the Python Package Index; the first one's reason when neither fits. */
+const resolvePackage = (agent: RegistryAgent, platform: string): ResolvedNpmInstall | ResolvedUvInstall | string | undefined => {
+    const npm = agent.npx === undefined ? undefined : resolveNpm(agent, platform);
+
+    if (agent.uvx === undefined || (npm !== undefined && typeof npm !== "string")) {
+        return npm;
+    }
+
+    const uv = resolveUv(agent, agent.uvx, platform);
+
+    return typeof uv === "string" ? npm ?? uv : uv;
+};
+
+/** The install for `platform`: a verified download, a package to pin, or the reason there is none. */
+export const resolveInstall = (agent: RegistryAgent, platform: string | undefined): ResolvedAgent | string => {
     if (platform === undefined) {
         return "Installing agents is not supported on this platform.";
     }
@@ -379,8 +434,10 @@ export const resolveInstall = (agent: RegistryAgent, platform: string | undefine
     const target = agent.binary[platform];
 
     if (target === undefined || target.sha256 === undefined) {
-        if (agent.npx !== undefined) {
-            return resolveNpm(agent, platform);
+        const packaged = resolvePackage(agent, platform);
+
+        if (packaged !== undefined) {
+            return packaged;
         }
 
         if (target !== undefined) {
@@ -391,9 +448,7 @@ export const resolveInstall = (agent: RegistryAgent, platform: string | undefine
             return `No download for this platform (${platform}).`;
         }
 
-        return agent.distributions.includes("uvx")
-            ? "Runs through uvx (a Python package), which Neore cannot install pinned and verified yet. Add it by hand to use it."
-            : "It lists no distribution Neore can install. Add it by hand to use it.";
+        return "It lists no distribution Neore can install. Add it by hand to use it.";
     }
 
     let url: URL;
@@ -490,6 +545,8 @@ export interface RegistryOptions {
     fetch?: Fetch;
     /** Whether node and npm are here; without them an npm agent is listed with the reason instead of an Install button. */
     hasNpmTools?: () => boolean;
+    /** Whether uv is here; the same for a Python agent. */
+    hasUv?: () => boolean;
     now?: () => number;
     platform?: string;
     /** False where coding agents cannot run (`acpSupported`): everything is listed, nothing is installable. */
@@ -508,6 +565,8 @@ export class AgentRegistry {
 
     private readonly hasNpmTools: () => boolean;
 
+    private readonly hasUv: () => boolean;
+
     private readonly now: () => number;
 
     private readonly platform: string | undefined;
@@ -516,6 +575,7 @@ export class AgentRegistry {
         this.fetchImpl = options.fetch ?? globalThis.fetch;
         this.now = options.now ?? Date.now;
         this.hasNpmTools = options.hasNpmTools ?? (() => true);
+        this.hasUv = options.hasUv ?? (() => true);
         this.platform = options.supported === false ? undefined : platformKey(options.platform ?? process.platform, options.arch ?? process.arch);
     }
 
@@ -532,7 +592,7 @@ export class AgentRegistry {
     }
 
     /** The download for `id` at exactly `version`, from the last search. Anything else asks for a new search. */
-    public resolve(id: string, version: string): ResolvedInstall | ResolvedNpmInstall {
+    public resolve(id: string, version: string): ResolvedAgent {
         if (this.snapshot === undefined || this.now() - this.snapshot.at > SNAPSHOT_MAX_AGE_MS) {
             throw new Error("Search the registry again before installing.");
         }
@@ -568,9 +628,22 @@ export class AgentRegistry {
         return agents;
     }
 
+    /** Why this computer cannot run an install of `kind` now, if it cannot. */
+    private missingTools(kind: ResolvedAgent["kind"]): string | undefined {
+        if (kind === "npm" && !this.hasNpmTools()) {
+            return "Node.js and npm were not found. Install Node.js (which includes npm), then search again.";
+        }
+
+        if (kind === "uv" && !this.hasUv()) {
+            return "uv was not found. Install uv (https://docs.astral.sh/uv), then search again.";
+        }
+
+        return undefined;
+    }
+
     private listing(agent: RegistryAgent): RegistryListing {
         const found = resolveInstall(agent, this.platform);
-        const resolved = typeof found !== "string" && found.kind === "npm" && !this.hasNpmTools() ? "Node.js and npm were not found. Install Node.js (which includes npm), then search again." : found;
+        const resolved = typeof found === "string" ? found : this.missingTools(found.kind) ?? found;
 
         return {
             description: agent.description,

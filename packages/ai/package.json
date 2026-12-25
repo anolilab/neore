@@ -30,6 +30,10 @@
             "types": "./dist/constants/cinema.d.ts",
             "default": "./dist/constants/cinema.js"
         },
+        "./organization-policy": {
+            "types": "./dist/organization-policy/index.d.ts",
+            "default": "./dist/organization-policy/index.js"
+        },
         "./models": {
             "types": "./dist/models/index.d.ts",
             "default": "./dist/models/index.js"

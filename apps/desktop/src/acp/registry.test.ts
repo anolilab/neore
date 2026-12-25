@@ -147,15 +147,38 @@ describe("npm agents", () => {
         expect(resolveInstall({ ...cortex, npx }, "darwin-aarch64")).toMatchObject({ kind: "npm" });
     });
 
-    it("is not offered on Windows, and a uvx-only or empty entry keeps its refusal with the reason", () => {
+    it("is not offered on Windows, and an empty entry keeps its refusal with the reason", () => {
         expect(resolveInstall({ ...thing, npx: { args: [], env: {}, package: "thing@1.0.0" } }, "windows-x86_64")).toMatch("Windows");
-        expect(resolveInstall({ ...thing, distributions: ["uvx"], npx: undefined }, "linux-x86_64")).toMatch("uvx");
         expect(resolveInstall({ ...thing, distributions: [], npx: undefined }, "linux-x86_64")).toMatch("no distribution");
     });
 
     it("reads the npx distribution from the registry file", () => {
         expect(thing.npx).toEqual({ args: [], env: {}, package: "thing@1.0.0" });
         expect(parseRegistry({ agents: [{ distribution: { npx: { package: 7 } }, id: "bad", name: "Bad", version: "1.0.0" }] })[0].npx).toBeUndefined();
+    });
+});
+
+describe("Python agents", () => {
+    const [entry] = parseRegistry({
+        agents: [{ description: "", distribution: { uvx: { args: ["-x"], env: { MODEL: "a" }, package: "Acme.Agent==1.2.3" } }, id: "acme", name: "Acme", version: "1.2.3" }],
+    });
+    const withUvx = (name: string, over: Partial<typeof entry> = {}) => resolveInstall({ ...entry, uvx: { args: [], env: {}, package: name }, ...over }, "linux-x86_64");
+
+    it("pins a uvx entry at the exact version it names, in either spelling the registry uses", () => {
+        expect(resolveInstall(entry, "darwin-aarch64")).toMatchObject({ args: ["-x"], env: { MODEL: "a" }, kind: "uv", name: "Acme.Agent", version: "1.2.3" });
+        expect(withUvx("acme@0.1.44")).toMatchObject({ kind: "uv", name: "acme", version: "0.1.44" });
+        expect(withUvx("acme==2.0rc1")).toMatchObject({ version: "2.0rc1" });
+    });
+
+    it.each(["acme", "acme>=1.0", "acme@latest", "acme==1.*", "acme[extra]==1.0", "git+https://example.org/x@1.0", "--index==1.0", "a/b==1.0"])("refuses %s, which is no exact version of a plain package", (name) => {
+        expect(withUvx(name)).toMatch("does not name an exact version");
+    });
+
+    it("is not offered on Windows, holds the core's limits, and gives way to a package npm can install", () => {
+        expect(resolveInstall(entry, "windows-x86_64")).toMatch("Windows");
+        expect(resolveInstall({ ...entry, uvx: { args: [], env: { PYTHONPATH: "/x" }, package: "acme==1.0" } }, "linux-x86_64")).toMatch("It sets PYTHONPATH");
+        expect(withUvx("acme==1.0", { npx: { args: [], env: {}, package: "acme@1.0.0" } })).toMatchObject({ kind: "npm" });
+        expect(withUvx("acme==1.0", { npx: { args: [], env: {}, package: "acme@latest" } })).toMatchObject({ kind: "uv" });
     });
 });
 
@@ -185,6 +208,15 @@ describe("AgentRegistry", () => {
 
         expect(listings.map(({ id, installable }) => [id, installable])).toEqual([["amp-acp", true], ["cortex-code", false], ["thing", false]]);
         expect(listings[2].reason).toMatch("Node.js and npm were not found");
+    });
+
+    it("lists a Python agent with the reason when uv is not here", async () => {
+        const file = { agents: [{ distribution: { uvx: { package: "acme==1.0" } }, id: "acme", name: "Acme", version: "1.0" }] };
+        const fetchSpy = (async () => Response.json(file)) as unknown as typeof fetch;
+        const listed = async (hasUv: boolean) => await new AgentRegistry({ arch: "x64", fetch: fetchSpy, hasUv: () => hasUv, platform: "linux" }).search("");
+
+        await expect(listed(true)).resolves.toMatchObject([{ installable: true }]);
+        await expect(listed(false)).resolves.toMatchObject([{ installable: false, reason: expect.stringContaining("uv was not found") as string }]);
     });
 
     it("lists nothing as installable where coding agents cannot run", async () => {

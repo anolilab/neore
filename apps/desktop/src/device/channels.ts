@@ -79,6 +79,8 @@ export const LOCAL_CHANNEL = {
     acpWorktreeRemove: "neore:device-local:acp-worktree-remove",
     acpWorktreeRunCleanup: "neore:device-local:acp-worktree-run-cleanup",
     auditTail: "neore:device-local:audit-tail",
+    browserGet: "neore:device-local:browser-get",
+    browserSet: "neore:device-local:browser-set",
     checkpointsDelete: "neore:device-local:checkpoints-delete",
     checkpointsInterrupted: "neore:device-local:checkpoints-interrupted",
     checkpointsResume: "neore:device-local:checkpoints-resume",
