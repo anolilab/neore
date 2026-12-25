@@ -341,6 +341,8 @@ The rules are summarized in `packages/device-core/AGENTS.md` (and, for Neore's o
 
 - **The Windows confinement of the agent's tools** (`src/winconfine/`): the mechanism, its numbers, the journal and what is not measured are in [windows-confinement.md](windows-confinement.md). In short: one decision picks the process container (Tier A) or an AppContainer with a journalled grant (Tier B) or neither, only the agent's PowerShell asks, and a confinement that cannot be set up for a command is a refusal where "Require sandbox" is on and a run without it, said first in the output, where it is off.
 
+Two opt-in machine steps for managed computers sit beside it, each run by an administrator and undone exactly: `windows-allow-home-folders` (a way through `C:\Users`, so a standard user's project in a home folder can be entered) and `windows-allow-nul` (the NUL device opens for every AppContainer, so `> nul`, a child started with `Command::output()` and `git` run in Tier B; the entry is lost at each restart, so the computer's management re-applies it at start, or `--persist` makes a boot task for it; the programs of git's Unix runtime still do not run). Their rules, the measured numbers and what each does not cure are in [windows-confinement.md](windows-confinement.md), "C" and "E".
+
 ## Starting Neore's own agent
 
 The agent is registered as the command `@neore-host` with exactly the arguments `["agent"]`, under any key (the command is

@@ -27,8 +27,8 @@ use windows_sys::Win32::System::LibraryLoader::{
     GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32,
 };
 use windows_sys::Win32::System::Registry::{
-    RegGetValueW, HKEY_LOCAL_MACHINE, RRF_NOEXPAND, RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ,
-    RRF_RT_REG_SZ,
+    RegCloseKey, RegGetValueW, RegOpenKeyExW, HKEY_LOCAL_MACHINE, KEY_READ, RRF_NOEXPAND,
+    RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ,
 };
 use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
 
@@ -212,9 +212,9 @@ fn registry_number_in(key: &str, name: &str) -> Option<u32> {
 /// Where the system keeps the folders every profile hangs from, as the setting it expands at run time.
 const PROFILE_LIST_KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
 
-/// The drive the system is on (`C:`), from the kernel's own record of the Windows folder: `%SystemDrive%` is a variable of the
-/// process, which a process of the same user can set.
-fn system_drive() -> Result<String> {
+/// The kernel's own record of the Windows folder (`C:\Windows`): `%SystemRoot%` is a variable of the process, which a process of the same
+/// user can set.
+fn windows_folder() -> Result<String> {
     let mut buffer = vec![0u16; 260];
 
     // SAFETY: a buffer and its length in characters.
@@ -225,7 +225,12 @@ fn system_drive() -> Result<String> {
         return Err("the Windows folder is not known".into());
     }
 
-    String::from_utf16_lossy(&buffer[..length])
+    Ok(String::from_utf16_lossy(&buffer[..length]))
+}
+
+/// The drive the system is on (`C:`), from [`windows_folder`].
+fn system_drive() -> Result<String> {
+    windows_folder()?
         .get(..2)
         .filter(|drive| drive.ends_with(':'))
         .map(str::to_owned)
@@ -282,6 +287,79 @@ const POLICY_KEY: &str = r"SOFTWARE\Policies\Neore\Agent";
 /// makes, so the app counts on it. **Off unless that value is exactly `1`**, which is also what a machine with no policy reads as.
 pub fn policy_expects_home_folder_grant() -> bool {
     registry_number_in(POLICY_KEY, "HomeFolderGrantExpected") == Some(1)
+}
+
+/// The policy value `NulAccessExpected` (a DWORD, `1`): the machine carries the entry `neore-host windows-allow-nul` makes, so
+/// `windows-nul-status` reports a computer without it as one that is out of line. **Off unless that value is exactly `1`.** It changes
+/// nothing else: the agent's text follows what the device holds, not this.
+pub fn policy_expects_nul_access() -> bool {
+    registry_number_in(POLICY_KEY, "NulAccessExpected") == Some(1)
+}
+
+/// The system's own folder for its programs (`C:\Windows\System32`), from the kernel's record of the Windows folder and not from an
+/// environment variable: where `schtasks.exe` is run from, by its whole path.
+pub fn system_folder() -> Result<PathBuf> {
+    Ok(PathBuf::from(windows_folder()?).join("System32"))
+}
+
+/// Where the task scheduler keeps the name of every task: readable without an administrator, and the same in every language, which the
+/// text of `schtasks` is not.
+const TASK_TREE: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree";
+
+/// Whether the task scheduler knows a task of this name at the top level: `Some(true)` or `Some(false)`, or `None` when this account may
+/// not look (so a caller says "cannot tell", never "absent").
+pub fn task_registered(name: &str) -> Result<Option<bool>> {
+    let mut key = ptr::null_mut();
+
+    // SAFETY: NUL-terminated names and an out-parameter closed below.
+    let status = unsafe {
+        RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            wide_str(&format!(r"{TASK_TREE}\{name}")).as_ptr(),
+            0,
+            KEY_READ,
+            &mut key,
+        )
+    };
+
+    match status {
+        0 => {
+            // SAFETY: a key opened above, closed once.
+            unsafe { RegCloseKey(key) };
+
+            Ok(Some(true))
+        }
+        2 | 3 => Ok(Some(false)),
+        5 => Ok(None),
+        other => Err(format!(
+            "the task scheduler's list could not be read ({other})"
+        )),
+    }
+}
+
+/// The `NUL` device's discretionary list, read and set through a handle to `\\.\NUL` (the same object as `\Device\Null`). The list is
+/// read as `DACL_SECURITY_INFORMATION` only: no owner, group or label, which the text helpers would take for entries. Reading needs
+/// `READ_CONTROL`, which Everyone has on the device; writing needs `WRITE_DAC`, which an elevated administrator has.
+pub struct NulDevice;
+
+const NUL_PATH: &str = r"\\.\NUL";
+
+impl super::nul_access::Device for NulDevice {
+    fn dacl(&self) -> Result<String> {
+        dacl_text(open(Path::new(NUL_PATH), READ_CONTROL)?.0)
+    }
+
+    fn replace(&self, expected: &str, text: &str) -> Result<String> {
+        let handle = open(Path::new(NUL_PATH), READ_CONTROL | WRITE_DAC)?;
+
+        if dacl_text(handle.0)? != expected {
+            return Err("the NUL device's permissions changed while they were being read".into());
+        }
+
+        set_dacl_text(handle.0, text)?;
+
+        dacl_text(handle.0)
+    }
 }
 
 /// Whether this account may change the permissions of `path` (it can open it for `WRITE_DAC`). Opening only: nothing is changed.

@@ -22,12 +22,12 @@ use serde::{Deserialize, Serialize};
 use super::ancestors::RIGHTS;
 use super::dacl;
 use super::journal::{Edit, Store};
-use super::jsonfile::{read_versioned, write_synced, Versioned, Words};
+use super::jsonfile::{self, read_versioned, Versioned, Words};
 use super::reach::ALL_APPLICATION_PACKAGES;
 use crate::winpath;
 
 /// How `ALL APPLICATION PACKAGES` is written when the entry is made (the descriptor reads back with its short name).
-const SID: &str = "S-1-15-2-1";
+pub(super) const SID: &str = "S-1-15-2-1";
 
 /// The name of the record in the machine's program data folder.
 pub const RECORD_FILE: &str = "home-folders-grant.json";
@@ -114,20 +114,11 @@ fn read_record(path: &Path) -> Result<Option<Record>, String> {
 }
 
 fn write_record(path: &Path, record: &Record) -> Result<(), String> {
-    let bytes = serde_json::to_vec_pretty(record).map_err(|error| error.to_string())?;
-
-    write_synced(path, &bytes)
-        .map_err(|error| format!("the record of the grant cannot be written: {error}"))
+    jsonfile::write_versioned(path, record, "the record of the grant")
 }
 
 fn remove_record(path: &Path) -> Result<(), String> {
-    match std::fs::remove_file(path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!(
-            "the record of the grant cannot be removed: {error}"
-        )),
-    }
+    jsonfile::remove(path, "the record of the grant")
 }
 
 /// Makes the folder read back as `text`, exactly, **if it still holds `expected`** (a folder that changed in between is an error, not a
