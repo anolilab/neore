@@ -51,6 +51,9 @@ import { meetsThreadPermission, redactThreadForPublicViewer, resolveThreadReadAc
 import { type ThreadDoc, vPaginationResult, vThreadCreateFields, vThreadDoc as vThreadDocument, vThreadPatchFields, vThreadStatus } from "./validators";
 import { systemDb } from "../lib/rls/scope";
 import { readPasscodeRow } from "./thread-passcode";
+import { deleteDocumentsOfThread } from "./thread-documents";
+import { deleteDecksOfThread } from "../chat/slides/thread-decks";
+import { deleteVariablesOfThread } from "../prompts/thread-variables";
 import { clearAwaitingInput, patchThread } from "./table-writes";
 import { deleteMcpEventsOfThread, hasMcpEventsOfThread } from "../public-api/events-log";
 import { runAfterOnShard, runAfterWithRetry } from "../lib/shard-scheduler";
@@ -859,6 +862,18 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
 
         // The sites its runs asked the person to clear (`browser/human-check.ts`), one batch per call as the rows above.
         if (!(await deleteHumanChecksOfThread(context, args.threadId))) {
+            return { cursor: messages.continueCursor, isDone: false };
+        }
+
+        // Its canvas documents, slide decks and the variable values typed into its prompts: what the person made in it, one batch of each
+        // per call as the rows above.
+        const work = [
+            await deleteDocumentsOfThread(context, args.threadId),
+            await deleteDecksOfThread(context, args.threadId),
+            await deleteVariablesOfThread(context, args.threadId),
+        ];
+
+        if (work.includes(false)) {
             return { cursor: messages.continueCursor, isDone: false };
         }
 
