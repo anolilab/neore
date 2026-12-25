@@ -6,7 +6,7 @@
  * tapped and sends the allow-once option of that same request: the alert never carried an option, and a request answered or ended
  * before the tap is not found, so a stale tap fails (the person is told it was not sent, `host-answer-failed.ts`) and never allows
  * another request. A request that runs a command (one with a `command`, or the agent's `execute` kind) is never approved from the alert, which cannot show it ({@link HOST_COMMAND}): the person is
- * told to answer on the computer or the web, and Deny still works. That read is bounded ({@link PENDING_READ_TIMEOUT_MS}): a query waits for the connection, and an Approve tapped offline
+ * told to answer in the chat, and Deny still works. That read is bounded ({@link PENDING_READ_TIMEOUT_MS}): a query waits for the connection, and an Approve tapped offline
  * must fail now, not fire minutes later when the phone reconnects. The server's own checks (`answerHostPermission`: the owner's thread, an option the agent offered, one answer per
  * request) apply as for the web.
  */
@@ -94,7 +94,7 @@ const REFUSAL_ERROR_CODES: ReadonlySet<string> = new Set(["BAD_REQUEST", "CONFLI
  * response included, says nothing about whether the answer was queued. The client's `OFFLINE_NOT_QUEUED` counts only when it refused
  * before sending; the same code wrapping a failed send (it has a `cause`) does not, since that request may have arrived.
  */
-const isDefiniteRefusal = (error: unknown): boolean => {
+export const isDefiniteRefusal = (error: unknown): boolean => {
     if (typeof error !== "object" || error === null || !("code" in error) || typeof error.code !== "string" || isNetworkFailure(error)) {
         return false;
     }

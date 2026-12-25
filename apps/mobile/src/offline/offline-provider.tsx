@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { AccessibilityInfo, Platform } from "react-native";
 
 import { useAuth } from "../auth/auth-state";
+import { sweepChatFiles } from "../chat/files/file-tools";
+import { withChatFiles } from "../chat/files/with-chat-files";
 import { bindLastThreadOwner } from "../chat/last-thread-store";
 import { withCatch } from "../lib/guarded";
 import { getClient } from "../lib/lunora";
@@ -110,6 +112,8 @@ export const OfflineProvider = ({ children }: { children: ReactNode }) => {
         const offlineCache = getOfflineCache();
         let isCancelled = false;
 
+        sweepChatFiles();
+
         const update = async () => {
             if (status === "signed-out") {
                 await offlineCache.clear();
@@ -119,7 +123,7 @@ export const OfflineProvider = ({ children }: { children: ReactNode }) => {
                 await offlineCache.bindOwner(userId);
 
                 if (!isCancelled) {
-                    setBound({ cache: offlineCache.forOwner(userId), userId });
+                    setBound({ cache: withChatFiles(offlineCache.forOwner(userId)), userId });
                 }
             }
         };
