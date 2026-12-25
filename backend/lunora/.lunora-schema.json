@@ -9713,6 +9713,13 @@
                     "nullable": false,
                     "optional": false,
                     "unique": false,
+                    "literal": "\"browser\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
                     "literal": "\"fs\""
                   },
                   {
