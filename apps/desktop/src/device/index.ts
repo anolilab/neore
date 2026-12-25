@@ -20,11 +20,13 @@ import { WebSocket } from "ws";
 import type { CheckpointRoot } from "../acp/checkpoints";
 import { Checkpoints, CHECKPOINTS_NOT_DELETED, coreWriter, removeFolderStores, removeUnapprovedStores, runRestore } from "../acp/checkpoints";
 import { cloneRepo, CloneRuns } from "../acp/clone";
-import type { AcpCommand, Answered, AppliedCall } from "../acp/commands";
+import type { AcpCommand, Answered, AppliedCall, StartHandoff } from "../acp/commands";
 import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
 import { commitAndPush, detailOf, FOLDER_NOT_APPROVED, PAIRING_CHANGED } from "../acp/commit";
 import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED } from "../acp/early-sends";
 import { gatewayRequests, GatewayTokens, spawnPlanWith } from "../acp/gateway-token";
+import type { Fetched } from "../acp/handoff";
+import { HandoffRefused, receiveHandoff, RepoKeyOffers, RepoKeys, runHandoff } from "../acp/handoff";
 import { HookApprovals } from "../acp/hooks/approvals";
 import { CHECKPOINT_POSTING } from "../acp/host-events";
 import { AcpImporter } from "../acp/import";
@@ -33,6 +35,7 @@ import { AgentInstaller } from "../acp/install";
 import { SleepLock } from "../acp/keep-awake";
 import { AcpManager } from "../acp/manager";
 import { MoveRefused, runMove } from "../acp/move";
+import type { MoveRun } from "../acp/move/environment";
 import { findNodeTools } from "../acp/node-tools";
 import { coreGate } from "../acp/permission";
 import type { DirectSetting } from "../acp/preview/direct/setting";
@@ -56,7 +59,7 @@ import { findUv } from "../acp/uv-tools";
 import { WorktreeKeeps } from "../acp/worktree-keeps";
 import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
 import { registeredWorktree } from "../acp/worktree-registry";
-import { startFolderOf } from "../acp/worktree-start";
+import { fetchWork, startFolderOf } from "../acp/worktree-start";
 import { WorktreeSweep } from "../acp/worktree-sweep";
 import type { Browser } from "../browser";
 import type { BrowserQuestion } from "../browser/agent/agent-browser";
@@ -826,6 +829,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    /** Fetches the work of another computer for a start that names some (`acp/handoff/receive.ts`). */
+    const receiveWork = async (folderPath: string, handoff: StartHandoff): Promise<Fetched> =>
+        await receiveHandoff({ folderPath, handoff }, { key: async () => await requireRepoKeys().key(), scratch: handoffScratch() });
+
     /**
      * Opens the session the backend asked for; the command's receipt stays open until it has opened or failed, and the messages held for it follow.
      * A start that asks for a worktree runs in it and nowhere else: when none can be found or made the agent is not started.
@@ -846,10 +853,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             early: () => server?.early ?? requireEarly(),
             finished: async () => await state.commands?.finished(call.callId),
             // The repository's folder is held while a worktree is found or made: the container is shared, and the removal of the last worktree takes it away.
-            folderOf: async (start) =>
-                start.worktree === undefined
-                    ? await startFolderOf(start, requireCore(), { onServer: server !== undefined })
-                    : await worktreeLocks.run(folderKey(start.folderId), async () => await startFolderOf(start, requireCore(), { onServer: server !== undefined })),
+            // Not while the work of another computer is fetched, which can take minutes.
+            folderOf: async (start) => {
+                if (server !== undefined || start.worktree === undefined) {
+                    return await startFolderOf(start, requireCore(), { onServer: server !== undefined });
+                }
+
+                const work = await fetchWork(start, requireCore(), receiveWork);
+
+                return await worktreeLocks.run(folderKey(start.folderId), async () => await startFolderOf(start, requireCore(), { ...(work !== undefined && { work }) }));
+            },
             // The saved history this start loads or forks may hold guidance an earlier process was sent, when the switch is on.
             guidanceMayBeHeld: contextAllowed(call.deviceId),
             log: (message, error) => console.error(message, (error as Error).message),
@@ -1069,6 +1082,38 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return command.dryRun ? { list } : { keep: true, list };
     };
 
+    /** What a move and a handoff both take from the app for one call. */
+    const carryEnvironment = (call: AppliedCall) => {
+        const acp = requireAcp();
+        // Loaded with the first name that is judged: a refusal before that keeps its own word where the addon is missing.
+        let secretTest: ((relativePath: string) => boolean) | undefined;
+
+        return {
+            isSecret: (relativePath: string): boolean => {
+                secretTest ??= loadSecretPath();
+
+                return secretTest(relativePath);
+            },
+            locks: worktreeLocks,
+            log: (message: string) => console.error(message),
+            // A commit, a restore (which holds the folder's lock), a clone or another move running in the folder; registered like a commit, inside the folder's lock.
+            run: (folderPath: string): MoveRun | undefined => {
+                if (cloneRuns.isRunningIn(folderPath) || cloneFolders.includes(folderPath)) {
+                    return undefined;
+                }
+
+                return { end: () => cloneRuns.end(call.callId), signal: beginRun(call.callId, folderPath) };
+            },
+            sessions: {
+                blocker: (sessionId: string) => acp.moveBlocker(sessionId),
+                hold: (sessionId: string) => acp.holdForMove(sessionId),
+                isOpen: (sessionId: string) => acp.isOpen(sessionId),
+                terminals: (sessionId: string) => acp.terminalCount(sessionId),
+                threadOf: (sessionId: string) => acp.threadOf(sessionId),
+            },
+        };
+    };
+
     /**
      * A signed `acp_move`: the uncommitted work of an open thread of an approved folder, planned or carried into a worktree of its own, answered with its
      * closed document (`acp/move/answer.ts`). The core named the folder from its own record of the session; the engine judges everything again.
@@ -1082,42 +1127,69 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // Whatever fails before the engine runs (the core or the manager not there) is one fixed word too: the call's answer is signed, stored and sent.
         try {
             const core = requireCore();
-            const acp = requireAcp();
-            // Loaded with the first name that is judged: a refusal before that keeps its own word where the addon is missing.
-            let secretTest: ((relativePath: string) => boolean) | undefined;
 
             return await runMove(
                 command,
-                {
-                    approvedHooks: (agentKey, folderPath) => requireHookApprovals().get(agentKey, folderPath) !== undefined,
-                    core,
-                    isSecret: (relativePath) => {
-                        secretTest ??= loadSecretPath();
-
-                        return secretTest(relativePath);
-                    },
-                    locks: worktreeLocks,
-                    log: (message) => console.error(message),
-                    // A commit, a restore (which holds the folder's lock), a clone or another move running in the folder; registered like a commit, inside the folder's lock.
-                    run: (folderPath) => {
-                        if (cloneRuns.isRunningIn(folderPath) || cloneFolders.includes(folderPath)) {
-                            return undefined;
-                        }
-
-                        return { end: () => cloneRuns.end(call.callId), signal: beginRun(call.callId, folderPath) };
-                    },
-                    sessions: {
-                        blocker: (sessionId) => acp.moveBlocker(sessionId),
-                        hold: (sessionId) => acp.holdForMove(sessionId),
-                        isOpen: (sessionId) => acp.isOpen(sessionId),
-                        terminals: (sessionId) => acp.terminalCount(sessionId),
-                        threadOf: (sessionId) => acp.threadOf(sessionId),
-                    },
-                },
+                { ...carryEnvironment(call), approvedHooks: (agentKey, folderPath) => requireHookApprovals().get(agentKey, folderPath) !== undefined, core },
                 call.expiresAt,
             );
         } catch (error) {
             throw error instanceof MoveRefused ? error : new MoveRefused("failed");
+        }
+    };
+
+    /** Where a handoff keeps what it makes for one call. */
+    const handoffScratch = (): string => path.join(app.getPath("userData"), "handoff");
+
+    /** The account's key for what stands for a repository outside this computer, and the hashes the manifest's offers carry. */
+    let repoKeys: RepoKeys | undefined;
+    const requireRepoKeys = (): RepoKeys => {
+        const core = requireCore();
+
+        repoKeys ??= new RepoKeys({
+            deviceId: () => (JSON.parse(core.status()) as { deviceId: string | null }).deviceId ?? undefined,
+            endpoint: new URL("hosts/repo-key", backendOrigin()),
+            fetch: options.fetch,
+            sign: (payload) => core.signTurn(payload),
+        });
+
+        return repoKeys;
+    };
+
+    let repoKeyOffers: RepoKeyOffers | undefined;
+    const requireRepoKeyOffers = (): RepoKeyOffers => {
+        repoKeyOffers ??= new RepoKeyOffers({
+            consents: () => (JSON.parse(requireCore().acpView()) as AcpView).consents,
+            keys: requireRepoKeys(),
+            log: (message) => console.error(message),
+            onChange: () => {
+                for (const site of sites) {
+                    send(site, DEVICE_CHANNEL.changed);
+                }
+            },
+            set: (keys) => requireCore().acpSetRepoKeys(JSON.stringify(keys)),
+        });
+
+        return repoKeyOffers;
+    };
+
+    /**
+     * A signed `acp_handoff`: the uncommitted work of an open session, planned or pushed as one branch to the repository's own remote, or that branch taken
+     * away again, answered with its closed document (`acp/handoff/answer.ts`).
+     */
+    const handoffCall = async (command: Extract<AcpCommand, { kind: "handoff" }>, call: AppliedCall, forServer: boolean): Promise<Answered> => {
+        if (forServer || pairingMoved(call)) {
+            throw new Error("session_gone");
+        }
+
+        try {
+            return await runHandoff(
+                command,
+                { ...carryEnvironment(call), key: async () => await requireRepoKeys().key(), pushes: path.join(app.getPath("userData"), "handoff-pushes"), scratch: handoffScratch() },
+                call.expiresAt,
+            );
+        } catch (error) {
+            throw error instanceof HandoffRefused ? error : new HandoffRefused("failed");
         }
     };
 
@@ -1244,6 +1316,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                         cloneRuns.end(call.callId);
                     }
                 })();
+            }
+            case "handoff": {
+                return handoffCall(command, call, server !== undefined);
             }
             case "move": {
                 return moveCall(command, call, server !== undefined);
@@ -1503,6 +1578,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     relay(DEVICE_CHANNEL.manifest, async (_event, deviceId) => {
         const target = readOptionalDeviceId(deviceId);
+
+        // A folder's remote can change at any time, and the offers name its repository by a keyed hash: read again beside every manifest, never before it.
+        if (target === undefined && state.core !== undefined) {
+            requireRepoKeyOffers().refresh();
+        }
+
         const signed = await requireTransport().manifest(target);
 
         // This computer's app version rides beside its own manifest, unsigned and display-only, so it does not drive the update notice.

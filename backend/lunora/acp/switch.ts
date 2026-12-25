@@ -32,7 +32,7 @@ import { agentKeyOf, sameAgent } from "../agent/agent-switch-logic";
 import { type HostAgentRef, type SwitchAgentRef, vSwitchAgentRef } from "../agent/agent-switch-validators";
 import { composeHandoff, composeTailHandoff, handoffLimitsFor, HandoffTooLargeError, HANDOFF_REFUSED_TOO_LARGE, jsonBytes } from "../agent/handoff";
 import { collectHandoffSource, findDividerEntering, findDividerLeaving } from "../agent/handoff-source";
-import { renderWorkState, workStateOfPath } from "../agent/work-state";
+import { renderCarriedWork, renderWorkState, workStateOfPath } from "../agent/work-state";
 import { getMaxMessage } from "../agent/messages";
 import { insertAgentSwitchRow, insertContextResetRow, insertThread, insertThreadRelationship, patchAgentSwitchRow, patchThread } from "../agent/table-writes";
 import { resetForTip } from "../agent/context-reset";
@@ -65,6 +65,8 @@ import { claimedAtOf, claimOnce, hasClaim } from "../lib/claim-once";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
+import type { HandoffWork } from "./lib/handoff-work";
+import { settlePendingHandoffs, switchClickOf } from "./lib/handoff-work";
 import { isHostRunThread } from "./lib/host-thread";
 import { hostOrganizationOf, hostOrganizationRefusal, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { HOST_HANDOFF_MAX_BYTES, pendingHandoffOf } from "./lib/pending-handoff";
@@ -177,6 +179,10 @@ const workStateFor = async (
     return workState;
 };
 
+/** What the agent that starts in the worktree of a handoff is told of the work in it. */
+const carriedLineOf = (work: HandoffWork): string =>
+    renderCarriedWork({ branch: work.branch, commitsAhead: work.commitsAhead ?? 0, fileCount: work.fileCount ?? 0 });
+
 /**
  * The newest turns of the thread as the handoff text of a switch to `target`; empty when the thread has no turn with text.
  * A switch that reattaches the agent's own session (`lenient`) stores it only for the load that fails, so one too large to
@@ -188,7 +194,7 @@ const handoffFor = async (
     thread: Doc<"threads">,
     leaf: Doc<"messages">,
     target: ResolvedTarget,
-    options: { lenient?: boolean; session?: Session } = {},
+    options: { lenient?: boolean; /** Bytes of the budget another part of the handoff takes. */ reserved?: number; session?: Session } = {},
 ): Promise<string> => {
     const source = await collectHandoffSource(ctx, thread._id, leaf);
 
@@ -200,7 +206,9 @@ const handoffFor = async (
     // A cloud thread is sent its handoff as a message of its own, with the room a cloud handoff has anywhere; a computer is
     // sent it in front of the prompt, inside the signed call.
     const maxBytes =
-        target.kind === "host" ? HOST_HANDOFF_MAX_BYTES : handoffLimitsFor(getModelContextWindow(target.model)).budgetTokens * CHARACTERS_PER_TOKEN;
+        target.kind === "host"
+            ? HOST_HANDOFF_MAX_BYTES - (options.reserved ?? 0)
+            : handoffLimitsFor(getModelContextWindow(target.model)).budgetTokens * CHARACTERS_PER_TOKEN;
 
     if (source.turns.length === 0) {
         // A thread that took over and has said nothing since holds the conversation only in its own handoff: pass that on.
@@ -579,8 +587,22 @@ export const commitHostSwitchHandler = async (ctx: MutationCtx, args: HostSwitch
         }
     }
 
+    // A switch to a cloud model leaves this chat, and whatever it still waits for, as it is.
+    const pending =
+        target.kind === "host"
+            ? await settlePendingHandoffs(ctx, {
+                  deviceId: target.device._id,
+                  folderId: target.offer.folderId,
+                  now,
+                  threadId: thread._id,
+                  worktreeId: current.session?.worktreeId,
+              })
+            : undefined;
+    const line = pending === undefined ? "" : carriedLineOf(pending);
     const native = await nativePlanFor(ctx, { current, leaf, target, thread, to });
-    const handoff = await handoffFor(ctx, thread, leaf, target, { lenient: native !== undefined, session: current.session });
+    const told = await handoffFor(ctx, thread, leaf, target, { lenient: native !== undefined, reserved: jsonBytes(`${line}\n\n`), session: current.session });
+    // A chat with nothing said since passes on the handoff of its last divider, which holds the line already.
+    const handoff = told.includes(line) ? told : `${line}\n\n${told}`.trim();
     const taintedBy = target.kind === "host" ? await takeoverTaint(ctx, { current, fromHost, leaf, thread }) : [];
     const result = await writeSwitch(ctx, {
         clientId: args.clientId,
@@ -868,6 +890,38 @@ export const switchForMove = async (
         to: hostRefOf(device._id as string, offer),
         userId: session.userId,
         worktree: { branch: args.branch, id: args.worktreeId },
+    });
+};
+
+/**
+ * The switch a handoff of a chat's work ends in (`acp/handoff.ts#runHandoffSwitch`, which has made every check): to an agent on another computer, whose new
+ * session asks for a worktree made from the branch the work was saved on. No saved session is loaded: one there would run in another folder. The handoff is
+ * the one line that says where the work is, then the carried conversation, within the budget of any other. Throws what a start throws (`startOn`).
+ */
+export const switchForHandoff = async (
+    ctx: MutationCtx,
+    args: { device: Device; now: number; offer: Offer; seal: string; session: Session; thread: Doc<"threads">; work: HandoffWork },
+): Promise<SwitchResult> => {
+    const { device, now, offer, seal, session, thread, work } = args;
+    const leaf = await leafRowOf(ctx, thread);
+    const target: ResolvedTarget = { device, kind: "host", offer };
+    const line = carriedLineOf(work);
+    const carried = leaf ? await handoffFor(ctx, thread, leaf, target, { lenient: true, reserved: jsonBytes(`${line}\n\n`), session }) : "";
+
+    return await writeSwitch(ctx, {
+        clientId: switchClickOf(work),
+        current: { agent: sessionRefOf(session), session },
+        handoff: carried === "" ? line : `${line}\n\n${carried}`,
+        leaf,
+        native: undefined,
+        now,
+        // The files are what the agent being left wrote, so the session is marked whether or not a conversation goes with them.
+        taintedBy: mergeTaint(taintOfSession(session), HOST_HANDOFF_TAINT),
+        target,
+        thread,
+        to: hostRefOf(device._id as string, offer),
+        userId: session.userId,
+        worktree: { handoff: { id: work.handoffId, repoKey: work.repoKey, seal }, id: work.worktreeId },
     });
 };
 

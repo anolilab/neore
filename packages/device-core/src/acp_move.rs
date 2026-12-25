@@ -127,7 +127,7 @@ struct MoveOutput {
     unnamed: Option<u32>,
 }
 
-fn token_ok(token: &str) -> bool {
+pub(crate) fn token_ok(token: &str) -> bool {
     token.len() == TOKEN_LEN
         && token
             .bytes()
@@ -147,20 +147,25 @@ pub fn prefix_ok(prefix: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-' | b'/'))
 }
 
-/// A row's path. A file that is copied is judged exactly as a restore's row is. A file that stays is only named: a credential file is listed
-/// by name (never opened), so its path is judged as text and for `.git`, and must in fact be one; any other stay is judged in full.
+/// A row's path, judged exactly as a restore's row is. A `credential` file is only listed by name (never opened), so its path is judged as text and
+/// for `.git`, and must in fact be one.
+pub(crate) fn path_ok(path: &str, credential: bool) -> bool {
+    if !credential {
+        return crate::fs::writer::judged(path).is_ok();
+    }
+
+    crate::folder_view::check_relative(path).is_ok_and(|segments| {
+        !segments.is_empty()
+            && !segments
+                .iter()
+                .any(|segment| segment.eq_ignore_ascii_case(".git"))
+    }) && crate::secret_names::is_secret_path(path)
+}
+
 fn row_ok(row: &Row) -> bool {
     match (row.fate, row.why) {
-        (Fate::Copied, None) => crate::fs::writer::judged(&row.path).is_ok(),
-        (Fate::Stays, Some(Why::Secret)) => {
-            crate::folder_view::check_relative(&row.path).is_ok_and(|segments| {
-                !segments.is_empty()
-                    && !segments
-                        .iter()
-                        .any(|segment| segment.eq_ignore_ascii_case(".git"))
-            }) && crate::secret_names::is_secret_path(&row.path)
-        }
-        (Fate::Stays, Some(_)) => crate::fs::writer::judged(&row.path).is_ok(),
+        (Fate::Copied, None) => path_ok(&row.path, false),
+        (Fate::Stays, Some(why)) => path_ok(&row.path, why == Why::Secret),
         _ => false,
     }
 }

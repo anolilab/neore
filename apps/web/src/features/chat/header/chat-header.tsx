@@ -15,6 +15,8 @@ import { useValidatedThread } from "@/features/chat/core/hooks/use-validated-thr
 import { beginTitleSave, queueTitleWrite, settleTitleSave, titleOnScreen, useTitleSaveRevision } from "@/features/chat/core/lib/thread-title-saves";
 import { useThreadActions } from "@/features/chat/core/stores/thread-store-hooks";
 import GroupParticipantBar from "@/features/chat/group/group-participant-bar";
+import HandoffAction from "@/features/chat/handoff/handoff-action";
+import HandoffBranch from "@/features/chat/handoff/handoff-branch";
 import HostWorktree from "@/features/chat/host/host-worktree";
 import ThreadImagesButton from "@/features/chat/image-gallery/thread-images-button";
 import MoveAction from "@/features/chat/move/move-action";
@@ -182,6 +184,7 @@ const ChatSiteHeader: FC<{ split?: SplitHeaderSlots; threadId?: string }> = ({ s
             <ThemeRow />
             {/* Last, and only once its answer is in: a row that appears later never shifts the ones above it under the pointer. */}
             {threadData?.runner === "host" && validThreadId && <MoveAction key={validThreadId} threadId={validThreadId} />}
+            {threadData?.runner === "host" && validThreadId && <HandoffAction key={`handoff:${validThreadId}`} threadId={validThreadId} />}
         </>
     );
     // `min-w-0` down to the title, so a long one shortens (its text already truncates) instead of pushing the header's actions off a phone.
@@ -215,6 +218,7 @@ const ChatSiteHeader: FC<{ split?: SplitHeaderSlots; threadId?: string }> = ({ s
             {threadData?.runner === "host" && validThreadId && <CommitButton threadId={validThreadId} />}
             {threadData?.runner === "host" && validThreadId && <DirectCommit key={validThreadId} threadId={validThreadId} />}
             {threadData?.runner === "host" && validThreadId && <HostWorktree key={validThreadId} threadId={validThreadId} />}
+            {threadData?.runner === "host" && validThreadId && <HandoffBranch key={`handoff:${validThreadId}`} threadId={validThreadId} />}
         </div>
     );
 

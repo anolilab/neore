@@ -2,11 +2,11 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { patchDeviceCall } from "../../devices/lib/call-writes";
 
-/** Blanks a plan's output: the list of paths it carried is gone. A call that is no move, or has none, is left as it is. */
+/** Blanks a plan's output (a move's or a handoff's): the list of paths it carried is gone. Any other call, or one that has none, is left as it is. */
 export const clearMovePlanOutput = async (ctx: Pick<MutationCtx, "db">, callId: Id<"deviceCalls">): Promise<void> => {
     const call = await ctx.db.deviceCalls.findFirst({ where: { _id: callId } });
 
-    if (call?.toolName === "acp_move" && call.output !== undefined && call.output !== "") {
+    if ((call?.toolName === "acp_handoff" || call?.toolName === "acp_move") && call.output !== undefined && call.output !== "") {
         await patchDeviceCall(ctx, call._id, { output: "" });
     }
 };

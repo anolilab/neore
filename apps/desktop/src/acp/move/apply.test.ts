@@ -162,6 +162,34 @@ describe("each step that fails leaves no folder, no registration and no branch",
         expect(world.core.registered).toHaveLength(1);
     });
 
+    it("gives a file that was renamed only in case its new name, and undoes that as well", async () => {
+        const world = makeMoveWorld();
+
+        world.git("mv", "docs/c.md", "docs/C.md");
+        world.write("docs/C.md", "# changed too\n");
+        world.write("zz.txt", "last\n");
+
+        const plan = await world.plan();
+
+        expect(plan.rows).toEqual([
+            { change: "new", fate: "copied", path: "docs/C.md" },
+            { change: "deleted", fate: "copied", path: "docs/c.md" },
+            { change: "new", fate: "copied", path: "zz.txt" },
+        ]);
+
+        world.core.hooks.beforeCopy = (name) => {
+            world.core.hooks.failCopy = name === "zz.txt" ? "io" : undefined;
+        };
+        await refused(world, plan, "copy_failed");
+        world.core.clearHooks();
+        await world.apply(plan);
+
+        const renamedIn = path.join(world.worktreeAt(), "docs");
+
+        expect(readdirSync(renamedIn)).toEqual(["C.md"]);
+        expect(readFileSync(path.join(renamedIn, "C.md"), "utf8")).toBe("# changed too\n");
+    });
+
     it("undoes a copy that stopped half way: the files already copied go with the folder", async () => {
         const world = makeMoveWorld();
 

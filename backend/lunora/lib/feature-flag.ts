@@ -15,14 +15,19 @@ interface FlagEnv {
     POSTHOG_HOST?: string;
 }
 
+interface FlagOptions {
+    env?: FlagEnv;
+    fetchImpl?: FetchWithDeadlineInit["via"];
+}
+
 const DEFAULT_HOST = "https://eu.i.posthog.com";
 const TRAILING_SLASH = /\/$/u;
 
-export const isFeatureFlagEnabled = async (
-    flag: string,
-    distinctId: string,
-    options: { env?: FlagEnv; fetchImpl?: FetchWithDeadlineInit["via"] } = {},
-): Promise<boolean> => {
+export const isFeatureFlagEnabled = async (flag: string, distinctId: string, options: FlagOptions = {}): Promise<boolean> =>
+    (await readFeatureFlag(flag, distinctId, options)) === true;
+
+/** The same, with `undefined` for a flag PostHog said nothing of: for a caller that would undo something on "off" and must not on a failed read. */
+export const readFeatureFlag = async (flag: string, distinctId: string, options: FlagOptions = {}): Promise<boolean | undefined> => {
     const config = options.env ?? (env as FlagEnv);
     const apiKey = config.POSTHOG_API_KEY?.trim();
 
@@ -44,13 +49,13 @@ export const isFeatureFlagEnabled = async (
         if (!response.ok) {
             await response.body?.cancel();
 
-            return false;
+            return undefined;
         }
 
         const answer = (await response.json()) as { featureFlags?: Record<string, unknown>; flags?: Record<string, { enabled?: boolean }> };
 
         return answer.flags?.[flag]?.enabled === true || answer.featureFlags?.[flag] === true;
     } catch {
-        return false;
+        return undefined;
     }
 };

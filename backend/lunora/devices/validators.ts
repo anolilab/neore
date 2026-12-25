@@ -59,10 +59,20 @@ export const vAcpOffer = v.object({
     folderLabel: v.string().max(200),
 });
 
+/** An offer as the owner's clients see it, with what the computer reported about its folder. */
+const vAcpOfferView = v.object({
+    agentKey: v.string(),
+    agentLabel: v.string(),
+    folderId: v.string(),
+    folderLabel: v.string(),
+    /** Two folders with the same value are the same repository; it says nothing else (`devices.folderRepoKeys`). */
+    repoKey: v.optional(v.string()),
+});
+
 /** What `listDevices` returns per device. The secret never leaves the backend. */
 export const vDeviceView = v.object({
     _id: v.string(),
-    acpOffers: v.optional(v.array(vAcpOffer)),
+    acpOffers: v.optional(v.array(vAcpOfferView)),
     /** The desktop app version last reported with the manifest; unset when never reported. */
     appVersion: v.optional(v.string()),
     /** The computer's own switch for sharing account guidance with its agents, as its signed manifest reported it; unset when never reported. */

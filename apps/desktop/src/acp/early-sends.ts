@@ -31,6 +31,12 @@ export const CONTEXT_CHANGED = "the consent for account guidance changed, so the
 
 /** How long a message waits for a session this computer has not heard of: the start it follows is claimed within moments, or never comes. */
 export const UNKNOWN_SESSION_WAIT_MS = 30_000;
+
+/**
+ * How long a message waits for a session that first fetches the work of another computer, whatever its own envelope says: as long as the backend gives such a
+ * session to open (`HANDOFF_START_GRACE_MS` in `backend/lunora/acp/lib/constants.ts`, whose test reads this).
+ */
+export const HANDOFF_OPEN_WAIT_MS = 6 * 60_000;
 /** How long a failed start is remembered for the messages that follow it (a command lives five minutes), and how many are. */
 const FAILURE_KEEP_MS = 5 * 60_000;
 const MAX_FAILURES = 64;
@@ -67,6 +73,9 @@ export interface EarlySendsOptions {
 export class EarlySends {
     private readonly held = new Map<string, HeldSend[]>();
 
+    /** sessionId → until when its start is waited for, for a start that is known to take longer. */
+    private readonly expected = new Map<string, number>();
+
     /** sessionId → why its start failed, for the messages that arrive after it. */
     private readonly failures = new Map<string, { reason: string; until: number }>();
 
@@ -102,16 +111,18 @@ export class EarlySends {
             throw new Error(`the agent did not start: ${failure}`);
         }
 
-        const wait = Math.max(0, call.expiresAt - this.now());
+        const until = this.expected.get(sessionId);
+        const expiresAt = Math.max(call.expiresAt, until ?? 0);
+        const wait = Math.max(0, expiresAt - this.now());
         const entry: HeldSend = {
             callId: call.callId,
             ...context !== undefined && { context },
-            expiresAt: call.expiresAt,
+            expiresAt,
             ...call.guidanceEpoch !== undefined && { guidanceEpoch: call.guidanceEpoch },
             sessionId,
             text,
             // A session nobody has heard of is waited for briefly; one that is starting, until the envelope expires.
-            timer: setTimeout(() => this.timedOut(entry), status === undefined ? Math.min(wait, UNKNOWN_SESSION_WAIT_MS) : wait),
+            timer: setTimeout(() => this.timedOut(entry), status === undefined && until === undefined ? Math.min(wait, UNKNOWN_SESSION_WAIT_MS) : wait),
             turnId,
         };
 
@@ -122,11 +133,27 @@ export class EarlySends {
         return HELD;
     }
 
+    /** A start that takes longer than most is under way: the messages for its session, those held already among them, wait as long as it may take. */
+    public expect(sessionId: string, waitMs: number): void {
+        const until = this.now() + waitMs;
+        const waiting = this.held.get(sessionId) ?? [];
+
+        this.expected.set(sessionId, until);
+
+        for (const entry of waiting) {
+            clearTimeout(entry.timer);
+            entry.expiresAt = Math.max(entry.expiresAt, until);
+            entry.timer = setTimeout(() => this.timedOut(entry), entry.expiresAt - this.now());
+            entry.timer.unref();
+        }
+    }
+
     /** The session is open: what waited for it goes in, in the order it arrived. */
     public opened(sessionId: string): void {
         const waiting = this.held.get(sessionId) ?? [];
 
         this.held.delete(sessionId);
+        this.expected.delete(sessionId);
         this.failures.delete(sessionId);
 
         for (const entry of waiting) {
@@ -166,6 +193,7 @@ export class EarlySends {
         const waiting = this.held.get(sessionId) ?? [];
 
         this.held.delete(sessionId);
+        this.expected.delete(sessionId);
         this.remember(sessionId, reason);
 
         for (const entry of waiting) {

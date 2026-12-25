@@ -14,6 +14,7 @@ import {
     MIN_CONTEXT_PROTOCOL,
     MIN_DEVICE_PROTOCOL,
     MIN_FILES_PROTOCOL,
+    MIN_HANDOFF_PROTOCOL,
     MIN_MOVE_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
@@ -21,7 +22,15 @@ import {
 } from "./constants";
 import { SHELL_JOB_LIFETIME_MS, SHELL_SERVER_LIFETIME_MS } from "./jobs";
 import { COMPUTER_SKILL_FOLDERS, MAX_COMPUTER_SKILLS_PER_READ } from "./computer-skill-names";
-import { isAuthCapable, isCheckpointCapable, isComputerSkillsCapable, isMoveCapable, isWorktreeCapable, isWorktreeCommitCapable } from "./state";
+import {
+    isAuthCapable,
+    isCheckpointCapable,
+    isComputerSkillsCapable,
+    isHandoffCapable,
+    isMoveCapable,
+    isWorktreeCapable,
+    isWorktreeCommitCapable,
+} from "./state";
 
 const REPORTED = /pub const BACKEND_PROTOCOL_VERSION: u32 = (\d+);/;
 const RUST_REASONS = /pub const REASONS: \[&str; \d+\] = \[([^\]]*)\]/u;
@@ -207,5 +216,19 @@ describe("the skills on a computer", () => {
         expect(isComputerSkillsCapable({ hostProtocol: MIN_COMPUTER_SKILLS_PROTOCOL - 1 })).toBe(false);
         expect(isComputerSkillsCapable({})).toBe(false);
         expect(isComputerSkillsCapable({ hostProtocol: MIN_COMPUTER_SKILLS_PROTOCOL, transport: "ssh" })).toBe(false);
+    });
+});
+
+describe("a handoff of a chat's work", () => {
+    it("goes only from and to the desktop app itself that reported the protocol which knows it, above the sign-in release", () => {
+        const reported = Number(REPORTED.exec(readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src/envelope.rs"), "utf8"))?.[1]);
+
+        expect(MIN_HANDOFF_PROTOCOL).toBeLessThanOrEqual(reported);
+        expect(MIN_HANDOFF_PROTOCOL).toBeGreaterThan(MIN_AUTH_PROTOCOL);
+        expect(isHandoffCapable({ hostProtocol: MIN_HANDOFF_PROTOCOL })).toBe(true);
+        expect(isHandoffCapable({ hostProtocol: MIN_HANDOFF_PROTOCOL - 1 })).toBe(false);
+        expect(isHandoffCapable({})).toBe(false);
+        expect(isHandoffCapable({ hostProtocol: MIN_HANDOFF_PROTOCOL, viaDeviceId: "d" as never })).toBe(false);
+        expect(isHandoffCapable({ hostProtocol: MIN_HANDOFF_PROTOCOL, transport: "headless" })).toBe(false);
     });
 });

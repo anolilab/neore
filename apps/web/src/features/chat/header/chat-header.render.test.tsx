@@ -45,6 +45,10 @@ vi.mock("./direct-commit", () => {
 vi.mock("@/features/chat/host/host-worktree", () => {
     return { default: () => null };
 });
+// So does the chip of the chat's saved work (`handoff/handoff-dialog.render.test.tsx`).
+vi.mock("@/features/chat/handoff/handoff-branch", () => {
+    return { default: () => null };
+});
 
 vi.mock("@neore/ui/components/sidebar", () => {
     return { SidebarTrigger: () => null };

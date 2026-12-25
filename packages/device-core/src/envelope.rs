@@ -195,7 +195,8 @@ impl NonceSet {
 /// 10: `acp_move` (a plan and an apply) ships in this protocol, the backend's `MIN_MOVE_PROTOCOL`; nothing more is claimed for it here.
 /// 11: the sign-in calls (`acp_auth_status`, `acp_auth_start`, `acp_auth_step`), the backend's `MIN_AUTH_PROTOCOL`.
 /// 12: the skills on the computer (`skills_list`, `skills_read`), the backend's `MIN_COMPUTER_SKILLS_PROTOCOL`.
-pub const BACKEND_PROTOCOL_VERSION: u32 = 12;
+/// 13: `acp_handoff` and a start's `worktree.handoff`, the backend's `MIN_HANDOFF_PROTOCOL`.
+pub const BACKEND_PROTOCOL_VERSION: u32 = 13;
 
 /// How far ahead of this computer's clock the backend's signing time must be before the clock is blamed.
 const CLOCK_SKEW_NOTICE_MS: u64 = 2 * 60 * 1000;

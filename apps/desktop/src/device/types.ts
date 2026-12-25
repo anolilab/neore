@@ -306,6 +306,8 @@ export interface DeviceCore {
     acpSessionOpened: (sessionId: string) => boolean;
     /** Where a session works, by the ids the offers name: the approved folder, or its registered worktree. Throws when the core does not cover it. */
     acpSessionRoot: (agentKey: string, folderId: string, worktreeId?: string) => string;
+    /** The keyed hash of each approved folder's repository, by folder id (JSON), for the offers of the next manifest. `true` when they are other ones than before. */
+    acpSetRepoKeys: (keys: string) => boolean;
     acpSign: (envelope: string, signature: string, outcome: string) => string;
     acpSignDetail: (envelope: string, signature: string, detail: string) => string;
     /** The signed result of an `acp_restore` or an `acp_move`: one closed JSON document (a restore's rows or phrase with counts; a move's plan or `ready`). Throws for anything else. */

@@ -280,6 +280,7 @@ const makeCore = () => {
         acpSessionRoot: vi.fn((): string => {
             throw new Error("not approved on this computer");
         }),
+        acpSetRepoKeys: vi.fn((_keys: string): boolean => false),
         acpSign: vi.fn((_envelope: string, _signature: string, outcome: string) =>
             JSON.stringify({ payload: JSON.stringify({ outcome }), signature: "signed" }),
         ),
@@ -491,6 +492,25 @@ describe("relay channels (the site window)", () => {
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
 
             expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "not_enabled");
+        });
+    });
+
+    describe("a handoff of a thread's work to another computer", () => {
+        const command = { folderId: "f1", folderPath: "/work", kind: "handoff", mode: "plan", repoKey: "0a".repeat(16), sessionId: "s1" };
+
+        it.each([
+            ["a session this computer has no record of", {}],
+            ["a pairing that has changed since the call was prepared", { guidanceEpoch: 1 }],
+        ])("is refused with a fixed word for %s, and signs no document", async (_name, extra) => {
+            core.guidanceEpoch.mockReturnValue(2);
+            const prepared = { callId: "guidanceEpoch" in extra ? "ho2" : "ho1", command, expiresAt: Date.now() + 60_000, refusal: null, ...extra };
+
+            core.acpPrepare.mockReturnValue(JSON.stringify(prepared));
+
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+
+            expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "session_gone");
+            expect(core.acpSignList).not.toHaveBeenCalled();
         });
     });
 
@@ -1002,6 +1022,20 @@ describe("servers over SSH", () => {
 
         expect(core.manifest.mock.calls).toEqual([["host-1"], [undefined]]);
         await expect(invoke(DEVICE_CHANNEL.manifest, siteEvent(), 7)).rejects.toThrow("device: deviceId is invalid");
+    });
+
+    it("sends this computer's manifest at once, whatever becomes of its repositories' hashes", async () => {
+        const consents = Array.from({ length: 60 }, (_unused, index) => {
+            return { agentKey: "alpha", folderId: `f${String(index)}`, folderPath: `/f${String(index)}` };
+        });
+
+        core.acpView.mockReturnValue(JSON.stringify({ agents: [], consents, envNames: [] }));
+        core.acpSetRepoKeys.mockImplementation(() => {
+            throw new Error("a repository key is not of the right shape");
+        });
+
+        await expect(invoke(DEVICE_CHANNEL.manifest, siteEvent())).resolves.toBeDefined();
+        expect(core.acpSetRepoKeys).not.toHaveBeenCalled();
     });
 
     it("report the app version with this computer's manifest only", async () => {

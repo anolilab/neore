@@ -206,6 +206,11 @@ export declare class DeviceCore {
   /** Applies an `AcpUpdate` (JSON): save or remove an agent, set or remove a variable. Validation is in Rust. */
   acpUpdate(update: string): string
   /**
+   * The keyed hash of each approved folder's repository by folder id (a JSON object), for the offers of the next manifest. Replaces what was set
+   * before, and says whether that was something else; refuses all of it when a value is not 32 hex digits, so an address can never be sent in its place.
+   */
+  acpSetRepoKeys(keys: string): boolean
+  /**
    * Records a git worktree the main process just made (`WorktreeRegistration`, JSON; the entry back as JSON). The core
    * makes the path itself and checks the disk. Not reachable through `settings_update` or `acp_update`.
    */

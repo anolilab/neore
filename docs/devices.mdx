@@ -456,6 +456,58 @@ The desktop app keeps its own log of every decision, shown under
 **Recent activity** in its settings window, with the path of the full
 log file.
 
+## Continue a chat on another computer
+
+A chat with a coding agent on one computer can go on with an agent
+on another of your computers, and take the work in progress along.
+Open the chat's menu and choose **Continue on another computer…**.
+Agents whose folder is the same repository are marked
+**Same repository**; only those can take the files.
+
+You see the exact list of files first. To make it, your computer asks
+the remote which commits it has. Nothing is pushed before you press
+**Push and continue**. Then:
+
+1. Your computer saves the changed files, and any local commits the
+   remote does not have, on a new branch named `neore/handoff/…` and
+   pushes it to the repository's own remote with your own git
+   sign-in. Your folder stays as it is.
+2. The other computer fetches that branch and starts the agent in a
+   new git worktree made from it. Your folder there stays as it is.
+
+What to know before you push:
+
+- The files go from your computer to your remote and from there to
+  your other computer. They do not pass through Neore, which keeps
+  the branch's name, how many files and commits it holds, and how it
+  went.
+- Everyone who can read the repository can read the branch. It stays
+  on the remote until you delete it with **Saved work** in the chat's
+  header.
+- No git hooks run, so your own checks and secret scanners do not see
+  this push. The branch can start builds, previews or notifications
+  on the remote.
+- Files with a credential's name, files that hold text that looks
+  like a secret, files over 5 MB, files git ignores, submodules, files
+  in large file storage and files a git filter changes (such as an
+  encrypting one) stay on your computer. The list names
+  them. The check for secrets can miss one, for example in a zip file,
+  and it can also hold back a file that has none.
+- A local commit cannot leave anything out. If one holds something
+  that looks like a secret, in a file, its message or a name, nothing
+  is pushed: take it out of your commits, or push them yourself.
+- If somebody pushed to the repository since you last fetched and your
+  computer cannot compare the two, you are asked to fetch first.
+- If the push is cut off, the chat stays where it is and says that
+  the branch may be on the remote. You can delete it from the computer
+  that saved it.
+
+Both computers need the Neore desktop app on macOS or Linux, up to
+date and online. The remote must be on GitHub, GitLab, Bitbucket or
+Codeberg, over https or ssh, or on Azure DevOps over https. On the other computer, turn on
+**Worktrees** for the folder under **Folder features** in the desktop
+app's window.
+
 ## Removing a device
 
 You can end a pairing from either side:

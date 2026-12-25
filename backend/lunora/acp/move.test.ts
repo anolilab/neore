@@ -884,6 +884,11 @@ describe("the switch-over job", () => {
             "locked",
         ],
         [
+            "a chat made public meanwhile",
+            async (_d: Device, id: string) => await run(async (ctx) => await ctx.db.patch("threads", id as never, { isPublic: true })),
+            "unsupported",
+        ],
+        [
             "a newer session",
             async (d: Device, id: string) =>
                 await run(

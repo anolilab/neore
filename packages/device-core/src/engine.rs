@@ -7,7 +7,7 @@
 //! envelope verification, the approval rules, root confinement, sandboxing,
 //! output caps and the audit log — happens in this crate.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs as stdfs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -126,6 +126,8 @@ pub struct DeviceState {
     pub(crate) acp_permissions: AcpPermissions,
     /// Form questions from coding agents, kept apart from the permission requests.
     pub(crate) acp_questions: crate::acp_question::AcpQuestions,
+    /// The keyed hash of each approved folder's remote, by folder id ([`Self::acp_set_repo_keys`]). Memory only, emptied by a pairing and an unpair.
+    pub(crate) acp_repo_keys: Mutex<BTreeMap<String, String>>,
     /// The coding-agent sessions open in this app now, bound to what the core read from their signed start.
     pub(crate) acp_sessions: crate::acp_sessions::OpenSessions,
     audit_path: PathBuf,
@@ -245,6 +247,7 @@ impl DeviceState {
             browser: browser::BrowserLink::default(),
             acp_permissions: AcpPermissions::default(),
             acp_questions: crate::acp_question::AcpQuestions::default(),
+            acp_repo_keys: Mutex::new(BTreeMap::new()),
             acp_sessions: crate::acp_sessions::OpenSessions::default(),
             audit_path: data_dir.join("device-audit.jsonl"),
             files_limiter: folder_files::FilesLimiter::default(),
@@ -519,6 +522,7 @@ impl DeviceState {
             },
             |()| {
                 self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
+                self.acp_repo_keys.lock().unwrap().clear();
                 self.acp_sessions.clear();
                 self.jobs.revoke();
             },
@@ -965,6 +969,7 @@ impl DeviceState {
             |changed| {
                 if unpair {
                     self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
+                    self.acp_repo_keys.lock().unwrap().clear();
                     self.acp_sessions.clear();
                 }
 

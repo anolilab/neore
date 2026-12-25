@@ -169,6 +169,7 @@ const OWNER_TABLES = [
     "account",
     "acpCheckpoints",
     "acpGatewayTokens",
+    "acpHandoffWork",
     "acpSessions",
     "agentSignIns",
     "aiUserPreferences",

@@ -22,6 +22,7 @@ const IGNORED_KEPT = 1000;
 /** The longest link target the writer takes (`MAX_LINK_TARGET` in `fs/writer.rs`). */
 const LINK_TARGET_MAX_BYTES = 4096;
 const NONE = "";
+const NEWLINE_END = /\n$/u;
 
 /** What a step may ask beyond its arguments: its output as bytes, the error output, text for git's input, a shorter time. */
 interface MoveGitOptions {
@@ -32,10 +33,10 @@ interface MoveGitOptions {
 }
 
 /** A git step in the folder, with the safe flags and environment of every other step of this app, and the output as bytes when asked. */
-type MoveGit = (args: ReadonlyArray<string>, options?: MoveGitOptions) => Promise<GitResult>;
+export type MoveGit = (args: ReadonlyArray<string>, options?: MoveGitOptions) => Promise<GitResult>;
 
-export const gitIn = (folder: string, git: Git, signal: AbortSignal | undefined): MoveGit => {
-    const env = isolatedGitEnvironment(process.env, process.platform);
+export const gitIn = (folder: string, git: Git, signal: AbortSignal | undefined, variables: NodeJS.ProcessEnv = {}): MoveGit => {
+    const env = { ...isolatedGitEnvironment(process.env, process.platform), ...variables };
 
     return async (args, options = {}) => {
         if (signal?.aborted === true) {
@@ -150,6 +151,8 @@ export interface MoveEntry {
     look: string;
     /** The path as git printed it (one character per byte): what the fingerprint sorts by. */
     raw: string;
+    /** For a deleted name that differs from a new one only in case, on a disk that does not tell the two apart: the new one, which the old name still leads to. */
+    renamedTo?: string;
     size: number;
     /** For a copied file or link: what the core must find at the source when it opens it (`SourceLook` in `fs/writer.rs`), or the copy is refused as changed. */
     source?: SourceLook;
@@ -159,7 +162,7 @@ export interface MoveEntry {
 }
 
 /** Orders entries by their raw names, byte for byte (the names are one character per byte). */
-export const byRaw = (first: MoveEntry, second: MoveEntry): number => {
+export const byRaw = (first: Pick<MoveEntry, "raw">, second: Pick<MoveEntry, "raw">): number => {
     if (first.raw === second.raw) {
         return 0;
     }
@@ -174,9 +177,18 @@ export interface Enumeration {
     omitted: number;
 }
 
+/** How much one listing may carry: over any of them it is refused whole. */
+interface EnumerateLimits {
+    fileBytes: number;
+    files: number;
+    totalBytes: number;
+}
+
 interface EnumerateOptions {
     folder: string;
     isSecret: (relativePath: string) => boolean;
+    /** A move's own ({@link MOVE_LIMITS}) unless the caller names others. */
+    limits?: EnumerateLimits;
     run: MoveGit;
 }
 
@@ -221,6 +233,7 @@ export const parentsOf = (raw: string): string[] => {
 
 interface TrackedRecord {
     inHead: boolean;
+    inIndex: boolean;
     raw: string;
 }
 
@@ -255,7 +268,7 @@ const trackedOf = (record: string): TrackedRecord => {
         throw new MoveRefused("git_failed");
     }
 
-    return { inHead: parts[3] !== ZERO_MODE, raw: parts.slice(STATUS_FIELDS - 1).join(" ") };
+    return { inHead: parts[3] !== ZERO_MODE, inIndex: parts[4] !== ZERO_MODE, raw: parts.slice(STATUS_FIELDS - 1).join(" ") };
 };
 
 /** Puts one record of `status` where it belongs. */
@@ -391,7 +404,7 @@ const stays = (raw: string, change: MoveChange, why: MoveWhy): MoveEntry => {
 };
 
 /** What becomes of a file that a listing names: copied, or kept in the folder with its reason. `undefined` for a name that is nowhere and never was in the last commit. */
-const classify = (raw: string, inHead: boolean, seen: Seen, isSecret: (relativePath: string) => boolean): MoveEntry | undefined => {
+const classify = (raw: string, inHead: boolean, seen: Seen, { isSecret, limits = MOVE_LIMITS }: EnumerateOptions): MoveEntry | undefined => {
     // Staged and then deleted: it is nowhere, and it was never in the last commit either.
     if (!inHead && seen.kind === "missing") {
         return undefined;
@@ -428,7 +441,7 @@ const classify = (raw: string, inHead: boolean, seen: Seen, isSecret: (relativeP
         return stays(raw, change, "hard_linked");
     }
 
-    if (seen.kind === "file" && seen.size > MOVE_LIMITS.fileBytes) {
+    if (seen.kind === "file" && seen.size > limits.fileBytes) {
         throw new MoveRefused("too_many_changes");
     }
 
@@ -468,6 +481,38 @@ const secretOr = (raw: string, otherwise: MoveWhy, isSecret: (relativePath: stri
     return text !== undefined && isSecret(text) ? "secret" : otherwise;
 };
 
+const foldedCase = (raw: string): string => Buffer.from(raw, "latin1").toString("utf8").normalize("NFC").toLowerCase();
+
+/**
+ * The names a rename that changed only their case left behind, each with the new one. On a disk that ignores case the old name still finds the file, so by
+ * its looks it is there: it is the index that no longer has it, and the new name is the very same file.
+ */
+const renamedCases = async (folder: string, { tracked, untracked }: { tracked: TrackedRecord[]; untracked: string[] }): Promise<Map<string, string>> => {
+    const found = new Map<string, string>();
+    const left = tracked.filter((record) => record.inHead && !record.inIndex && !untracked.includes(record.raw));
+
+    if (left.length === 0) {
+        return found;
+    }
+
+    const added = new Map([...tracked.filter((record) => !record.inHead).map(({ raw }) => raw), ...untracked].map((raw) => [foldedCase(raw), raw]));
+
+    for (const { raw } of left) {
+        const twin = added.get(foldedCase(raw));
+
+        if (twin !== undefined) {
+            // eslint-disable-next-line no-await-in-loop -- two looks for a name that was renamed so
+            const [before, after] = [await seenAt(folder, raw), await seenAt(folder, twin)];
+
+            if (before.kind !== "missing" && after.kind !== "missing" && before.ino === after.ino) {
+                found.set(raw, twin);
+            }
+        }
+    }
+
+    return found;
+};
+
 /** The files `status` lists: tracked ones that changed, and untracked ones, a repository of its own among them. */
 const statusEntries = async (options: EnumerateOptions, records: { tracked: TrackedRecord[]; untracked: string[] }): Promise<MoveEntry[]> => {
     const { folder, isSecret } = options;
@@ -481,12 +526,17 @@ const statusEntries = async (options: EnumerateOptions, records: { tracked: Trac
         return stays(entry.raw, entry.change, "not_a_file");
     };
 
+    const renamed = await renamedCases(folder, records);
+
     for (const record of records.tracked) {
+        const renamedTo = renamed.get(record.raw);
         // eslint-disable-next-line no-await-in-loop -- bounded by `MOVE_LIMITS.files`, and each look is one lstat per folder level
-        const entry = await settled(classify(record.raw, record.inHead, await seenAt(folder, record.raw), isSecret));
+        const seen: Seen = renamedTo === undefined ? await seenAt(folder, record.raw) : { kind: "missing" };
+        // eslint-disable-next-line no-await-in-loop -- as above
+        const entry = await settled(classify(record.raw, record.inHead, seen, options));
 
         if (entry !== undefined) {
-            entries.push(entry);
+            entries.push({ ...entry, ...(renamedTo !== undefined && { renamedTo }) });
         }
     }
 
@@ -501,7 +551,7 @@ const statusEntries = async (options: EnumerateOptions, records: { tracked: Trac
         }
 
         // eslint-disable-next-line no-await-in-loop -- bounded by `MOVE_LIMITS.files`
-        const entry = await settled(classify(raw, false, await seenAt(folder, raw), isSecret));
+        const entry = await settled(classify(raw, false, await seenAt(folder, raw), options));
 
         if (entry !== undefined) {
             entries.push(entry);
@@ -513,12 +563,12 @@ const statusEntries = async (options: EnumerateOptions, records: { tracked: Trac
 
 /** Submodules with anything in their folder, and files git is told not to report: both stay, named, and nothing is opened or run inside them. */
 const hiddenEntries = async (options: EnumerateOptions): Promise<MoveEntry[]> => {
-    const { folder, isSecret, run } = options;
+    const { folder, isSecret, limits = MOVE_LIMITS, run } = options;
     const entries: MoveEntry[] = Array.from(await submodulePaths(run, folder), (raw) => stays(raw, "changed", secretOr(raw, "submodule", isSecret)));
 
     const hidden = await hiddenPaths(run);
 
-    if (hidden.length > MOVE_LIMITS.files) {
+    if (hidden.length > limits.files) {
         throw new MoveRefused("too_many_changes");
     }
 
@@ -572,7 +622,7 @@ const requireNoFileOverStay = (entries: ReadonlyArray<MoveEntry>): void => {
 const entriesOf = async (options: EnumerateOptions): Promise<{ entries: MoveEntry[]; omitted: number }> => {
     const records = await statusRecords(options.run);
 
-    if (records.tracked.length + records.untracked.length > MOVE_LIMITS.files) {
+    if (records.tracked.length + records.untracked.length > (options.limits ?? MOVE_LIMITS).files) {
         throw new MoveRefused("too_many_changes");
     }
 
@@ -604,6 +654,7 @@ const entriesOf = async (options: EnumerateOptions): Promise<{ entries: MoveEntr
  * not, and untracked), what stays and why. Only metadata and git's listings are read, in bytes, so a name is never changed on the way.
  */
 export const enumerateFolder = async (options: EnumerateOptions): Promise<Enumeration> => {
+    const { limits = MOVE_LIMITS } = options;
     const found = await options.run(["rev-parse", "--verify", "-q", "HEAD^{commit}"]);
 
     // `--verify -q` says "no such commit" with exit 1 and nothing else; any other failure is git refusing, not an empty repository.
@@ -621,7 +672,7 @@ export const enumerateFolder = async (options: EnumerateOptions): Promise<Enumer
     const copied = entries.filter((entry) => entry.fate === "copied");
     const bytes = copied.reduce((sum, entry) => sum + entry.size, 0);
 
-    if (copied.length > MOVE_LIMITS.files || bytes > MOVE_LIMITS.totalBytes) {
+    if (copied.length > limits.files || bytes > limits.totalBytes) {
         throw new MoveRefused("too_many_changes");
     }
 
@@ -699,15 +750,20 @@ const exists = async (target: string): Promise<boolean> => {
     }
 };
 
-/** The repository must be the folder's own plain one, in no half-finished state: a merge, a rebase, a pick, a revert, a bisect or a sparse checkout. */
-export const requireMovableRepo = async (run: MoveGit, folder: string): Promise<void> => {
+/**
+ * The repository must be the folder's own plain one (or, with `parent`, a linked worktree of that folder), in no half-finished state: a merge, a rebase, a
+ * pick, a revert, a bisect or a sparse checkout.
+ */
+export const requireMovableRepo = async (run: MoveGit, folder: string, parent?: string): Promise<void> => {
     try {
-        await requireRepo(async (args) => await run(args), folder);
+        await requireRepo(async (args) => await run(args), folder, parent);
     } catch (error) {
         throw refusalOfRepo(error);
     }
 
-    const gitDirectory = path.join(folder, ".git");
+    // A linked worktree keeps its own state in the git directory `requireRepo` just tied to it.
+    const linked = parent === undefined ? undefined : await need(run, ["rev-parse", "--absolute-git-dir"], {});
+    const gitDirectory = linked === undefined ? path.join(folder, ".git") : linked.replace(NEWLINE_END, "");
     const states = await Promise.all([...IN_PROGRESS, path.join("info", "sparse-checkout")].map(async (name) => await exists(path.join(gitDirectory, name))));
 
     if (states.includes(true)) {

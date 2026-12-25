@@ -200,6 +200,64 @@ export const vMoveReason = v.union(
 );
 
 /**
+ * Why the work of a chat was not carried to another computer, or its branch not deleted: one closed list of codes, never text. The ones a move has mean the
+ * same here; `target_*` and `worktrees_off` are about the computer the chat was to go to, `replaced` a branch no start will fetch any more because the
+ * chat went on elsewhere.
+ */
+export const vHandoffReason = v.union(
+    v.literal("archived"),
+    v.literal("branch_changed"),
+    v.literal("branch_unknown"),
+    v.literal("busy"),
+    v.literal("changed_since"),
+    v.literal("delete_failed"),
+    v.literal("different_repository"),
+    v.literal("failed"),
+    v.literal("fork_running"),
+    v.literal("interrupted"),
+    v.literal("large_in_commits"),
+    v.literal("locked"),
+    v.literal("moving"),
+    v.literal("no_remote"),
+    v.literal("no_room"),
+    v.literal("not_a_repository"),
+    v.literal("not_found"),
+    v.literal("not_on_remote_yet"),
+    v.literal("nothing_to_carry"),
+    v.literal("offline"),
+    v.literal("organization"),
+    v.literal("other_chat_running"),
+    v.literal("outdated"),
+    v.literal("push_failed"),
+    v.literal("push_unknown"),
+    v.literal("remote_moved"),
+    v.literal("remote_unreachable"),
+    v.literal("remote_unsupported"),
+    v.literal("replaced"),
+    v.literal("secret_in_commits"),
+    v.literal("session_not_open"),
+    v.literal("switched_off"),
+    v.literal("target_offline"),
+    v.literal("target_outdated"),
+    v.literal("target_unavailable"),
+    v.literal("temporary"),
+    v.literal("timed_out"),
+    v.literal("too_many_changes"),
+    v.literal("turn_running"),
+    v.literal("unsafe_state"),
+    v.literal("unsupported"),
+    v.literal("unsupported_platform"),
+    v.literal("work_running"),
+    v.literal("worktrees_off"),
+);
+
+/**
+ * Where the branch that carries a chat's work stands: `planned` (the capture was asked for), `captured` (it is on the remote), `fetched` (the other computer's
+ * agent opened in a worktree made from it), `failed` (with its reason; the branch may be on the remote all the same), `deleted`.
+ */
+export const vHandoffState = v.union(v.literal("captured"), v.literal("deleted"), v.literal("failed"), v.literal("fetched"), v.literal("planned"));
+
+/**
  * A move of a chat, on its newest session row, written in the same transaction as the `acp_move` call. `copying`: the computer is making the worktree
  * (the apply is open); `ready`: it answered, and the job that switches the chat over is scheduled; `failed`: it ended without a switch, with its reason, and
  * only informs until the next plan, apply or turn. A `copying` or `ready` marker blocks the chat's other actions only until `until`: every reader applies it
