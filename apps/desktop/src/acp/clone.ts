@@ -39,7 +39,7 @@ export interface CloneRequest {
     signal?: AbortSignal;
     /** Where the clone is made before it is moved in: a folder of the app's own, outside every shared folder. */
     stagingRoot: string;
-    /** `https://<host>/<owner>/<name>.git`, already checked by the core. */
+    /** The address in the one form the core gives it, already checked there. */
     url: string;
 }
 

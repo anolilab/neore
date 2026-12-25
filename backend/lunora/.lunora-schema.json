@@ -19,6 +19,7 @@
     "add-headless-resume-bounds",
     "add-project-runner-thread-at",
     "add-project-runner-thread-id",
+    "add-pull-request-watch-notes",
     "add-purchase-look-browser",
     "add-run-args-impersonated",
     "add-run-args-system-context",
@@ -38,6 +39,7 @@
     "drop-agent-option-fields",
     "drop-thread-is-group-chat",
     "session-options-to-session-state",
+    "widen-input-needed-notifications",
     "widen-move-reasons",
     "widen-not-typed-steer-collaborator",
     "widen-not-typed-steer-drafts",
@@ -4346,6 +4348,52 @@
             }
           }
         },
+        "preview": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "openedAt": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "port": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "previewId": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "refined": true
+            },
+            "seenAt": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "share": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "refined": true
+            }
+          }
+        },
+        "previewUntil": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "reopenInFolder": {
           "kind": "boolean",
           "nullable": false,
@@ -4413,6 +4461,12 @@
               "literal": "\"starting\""
             }
           ]
+        },
+        "taintVersion": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
         },
         "taintedBy": {
           "kind": "array",
@@ -4569,6 +4623,13 @@
             "userId",
             "agentKey",
             "nativeSessionId"
+          ],
+          "unique": false
+        },
+        "by_userId_previewUntil": {
+          "fields": [
+            "userId",
+            "previewUntil"
           ],
           "unique": false
         },
@@ -16936,6 +16997,13 @@
               "optional": false,
               "unique": false,
               "literal": "\"eval\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"input_needed\""
             },
             {
               "kind": "literal",
@@ -30919,7 +30987,19 @@
               "optional": true,
               "unique": false
             },
+            "noteAt": {
+              "kind": "number",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
             "passedHeadSha": {
+              "kind": "string",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
+            "rebaseHeadSha": {
               "kind": "string",
               "nullable": false,
               "optional": true,
@@ -31026,7 +31106,21 @@
                 "nullable": false,
                 "optional": false,
                 "unique": false,
+                "literal": "\"note\""
+              },
+              {
+                "kind": "literal",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
                 "literal": "\"passed\""
+              },
+              {
+                "kind": "literal",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "literal": "\"rebase\""
               },
               {
                 "kind": "literal",
@@ -31181,7 +31275,19 @@
                   "optional": true,
                   "unique": false
                 },
+                "note": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
+                },
                 "passed": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
+                },
+                "rebase": {
                   "kind": "string",
                   "nullable": false,
                   "optional": true,
@@ -31258,7 +31364,21 @@
                     "nullable": false,
                     "optional": false,
                     "unique": false,
+                    "literal": "\"note\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
                     "literal": "\"passed\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "literal": "\"rebase\""
                   },
                   {
                     "kind": "literal",
@@ -34024,11 +34144,26 @@
           ]
         },
         "kind": {
-          "kind": "literal",
+          "kind": "union",
           "nullable": false,
           "optional": false,
           "unique": false,
-          "literal": "\"gitlab\""
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"azure\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"gitlab\""
+            }
+          ]
         },
         "login": {
           "kind": "string",
@@ -36685,6 +36820,12 @@
           "optional": false,
           "unique": false
         },
+        "icon": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "name": {
           "kind": "string",
           "nullable": false,
@@ -36693,6 +36834,12 @@
         },
         "pinnedAt": {
           "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "tinted": {
+          "kind": "boolean",
           "nullable": false,
           "optional": true,
           "unique": false
@@ -36756,6 +36903,12 @@
           "kind": "string",
           "nullable": false,
           "optional": false,
+          "unique": false
+        },
+        "taintVersion": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
           "unique": false
         },
         "taintedBy": {
@@ -37671,6 +37824,13 @@
           "optional": true,
           "unique": false
         },
+        "startedWork": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "threadId": {
           "kind": "id",
           "nullable": false,
@@ -37684,6 +37844,13 @@
           "optional": false,
           "unique": false,
           "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"azure\""
+            },
             {
               "kind": "literal",
               "nullable": false,
@@ -38855,6 +39022,12 @@
           "optional": true,
           "unique": false
         },
+        "inputNeededUntil": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "isPublic": {
           "kind": "boolean",
           "nullable": false,
@@ -39389,6 +39562,13 @@
           "fields": [
             "userId",
             "collectionId"
+          ],
+          "unique": false
+        },
+        "by_user_and_inputNeededUntil": {
+          "fields": [
+            "userId",
+            "inputNeededUntil"
           ],
           "unique": false
         },
@@ -43315,6 +43495,12 @@
           "optional": true,
           "unique": false
         },
+        "requestNoun": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "resumeAfterUsageLimit": {
           "kind": "boolean",
           "nullable": false,
@@ -44092,6 +44278,99 @@
       "memory": false,
       "relations": {},
       "shardMode": "global:d1"
+    },
+    "viewedFileMarks": {
+      "commitOrdered": false,
+      "fields": {
+        "expiresAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "files": {
+          "kind": "array",
+          "nullable": false,
+          "optional": false,
+          "unique": false,
+          "of": {
+            "kind": "object",
+            "nullable": false,
+            "optional": false,
+            "unique": false,
+            "fields": {
+              "headSha": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              },
+              "path": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              },
+              "version": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
+            }
+          }
+        },
+        "hostOrigin": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "number": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "repository": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "updatedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "by_expiresAt": {
+          "fields": [
+            "expiresAt"
+          ],
+          "unique": false
+        },
+        "by_user_and_pull": {
+          "fields": [
+            "userId",
+            "hostOrigin",
+            "repository",
+            "number"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "shardBy:userId"
     },
     "watchedRepositories": {
       "commitOrdered": false,

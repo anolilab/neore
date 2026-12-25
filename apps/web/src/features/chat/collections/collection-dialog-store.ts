@@ -5,7 +5,7 @@ export type CollectionDialog =
     | { addThreadIds: string[]; kind: "create" }
     | { collectionId: string; kind: "archive" }
     | { collectionId: string; kind: "delete" }
-    | { collectionId: string; kind: "rename" }
+    | { collectionId: string; kind: "edit" }
     | { collectionId: string; kind: "snooze" };
 
 interface CollectionDialogStore {

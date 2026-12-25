@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isOnServer, pathOnServer, serverAddressOf, serverHostOf } from "./repo-address";
+import { isOnServer, isServerRepo, pathOnServer, serverAddressOf, serverHostOf } from "./repo-address";
 
 describe("a repository's address", () => {
     it("names a server by its host, port and folder", () => {
@@ -32,5 +32,20 @@ describe("a repository's address", () => {
     it("holds a server's own address, with no path", () => {
         expect(isOnServer("gitlab.com", "gitlab.com")).toBe(true);
         expect(pathOnServer("gitlab.com", "gitlab.com")).toBe("");
+    });
+
+    it.each([
+        ["gitlab.com/group/sub/project", true],
+        ["git.example.com:8443/acme/My%20Shop/web", true],
+        ["gitlab.com/project", false],
+        ["octo/hello", false],
+        // The same server under a second name: its rows would be other rows.
+        ["gitlab.com:443/group/project", false],
+        ["gitlab.com./group/project", false],
+        ["gitlab.com/group/../project", false],
+        ["gitlab.com/group/%2e%2E/project", false],
+        ["gitlab.com/group/a b", false],
+    ])("takes %s as a repository on a server: %s", (address, expected) => {
+        expect(isServerRepo(address)).toBe(expected);
     });
 });

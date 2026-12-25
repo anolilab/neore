@@ -2619,6 +2619,38 @@ mod tests {
         assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
     }
 
+    /// With the policy every chat-side command gets, the desktop's included: what is in the shared folder is the command's to
+    /// change, the folder itself is not to be swapped, or the next call would follow what was left in its place.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn a_sandboxed_command_cannot_put_something_else_in_place_of_its_shared_folder() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let (_base, shared, outside) = folders("pinned");
+        let policy = Policy::for_roots(std::slice::from_ref(&shared), None);
+        let (name, elsewhere) = (shared.display(), outside.display());
+        let result = run(
+            &format!(
+                "mkdir sub && mv sub other && rmdir other && echo inside-ok; cd /; mv '{name}' '{name}.old'; rmdir '{name}'; ln -sfn '{elsewhere}' '{name}'; echo tried"
+            ),
+            &shared,
+            Duration::from_secs(10),
+            4096,
+            Some(&policy),
+        )
+        .unwrap();
+
+        assert!(result.output.contains("inside-ok"), "{}", result.output);
+        assert!(result.output.contains("tried"), "{}", result.output);
+        assert!(
+            std::fs::symlink_metadata(&shared).unwrap().is_dir(),
+            "{}",
+            result.output
+        );
+    }
+
     /// A sandboxed command inherits only the allowlisted environment, so a
     /// variable that points at an IPC socket never reaches it.
     #[cfg(any(target_os = "linux", target_os = "macos"))]

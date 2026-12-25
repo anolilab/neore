@@ -10,86 +10,23 @@
  *
  * Host turns write no usage row and charge no credit, so unlike the cloud path nothing is charged here.
  */
-import type { Infer } from "lunorash/server";
-import { LunoraError, v } from "lunorash/server";
+import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
-import type { Doc } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { readHostTranscript } from "../acp/lib/finish";
-import { isOutOfScopeStart, OUTDATED_NOTICE } from "../acp/lib/start";
-import { startHostSessionFor } from "../acp/remote";
-import { hostOrganizationRefusal } from "../acp/lib/organization-cap";
-import { sendToHostFor } from "../acp/send";
 import { authAction, rateLimit } from "../lib/crpc";
-import { isDeviceOnline } from "../devices/lib/state";
-import type { DeviceTaintSource } from "../devices/lib/taint";
 import { enqueueJob } from "../lib/job-queue";
 import { getUserTier } from "../lib/rate-limiter";
-import type { StoredRow } from "../lib/stored-row";
 import { MAX_LENGTH } from "../lib/validators";
-import { ownProjectIdsListingRepo, writableProject } from "../projects/functions";
 import { openHost } from "./open-host";
 import { guideFromHostAnswer, promptInputOf, readPullRequestForGuide } from "./guide-generate";
 import { reserveGuide } from "./guide-internal";
-import { extractJsonObject, folderMatchesRepo } from "./guide-logic";
+import { extractJsonObject } from "./guide-logic";
 import { buildHostGuidePrompt, HOST_PROMPT_MAX_BYTES, hostPromptBytes } from "./guide-prompt";
+import { checkHostTarget, startHostTurn, unavailableReason, vHostOffer, vUnavailable } from "./host-turn";
 import { readFromHost } from "./read-host";
 import { vFailed } from "./validators";
-
-const HOST_ROLLBACK = "guide_host:";
-
-/** What a guide prompt reads: text other people wrote on the host. */
-const GUIDE_TAINT: ReadonlyArray<DeviceTaintSource> = ["web"];
-
-/** The refusals of a send that the page words for itself; any other is a "busy" in effect. */
-const REPORTED_OUTCOMES: ReadonlySet<string> = new Set(["busy", "offline", "outdated", "rate_limited", "session_ended", "too_large"]);
-
-/**
- * The project a guide's session is filed under: on a computer limited to some projects (`devices/lib/scope.ts`), the
- * oldest of the caller's own projects that lists this repository, is in the computer's scope and is one they may write to;
- * `null` when there is none, which the start would refuse. A computer offered in any chat files the guide under no
- * project, as before.
- */
-const guideProjectOf = async (
-    ctx: MutationCtx,
-    device: Doc<"devices">,
-    userId: string,
-    repo: string,
-): Promise<{ project: StoredRow<Doc<"projects">> | undefined } | null> => {
-    if (device.projectIds === undefined) {
-        return { project: undefined };
-    }
-
-    const listing = await ownProjectIdsListingRepo(ctx, userId, repo, device.projectIds);
-    let oldest: StoredRow<Doc<"projects">> | undefined;
-
-    for (const projectId of listing) {
-        // The same check the start makes: the caller's client never names this project, the repository does.
-        const project = await writableProject(ctx, projectId, userId, { primary: true });
-
-        // By the project's age, not the repository entry's: an older project may have listed the repository later.
-        if (project && (oldest === undefined || project._creationTime < oldest._creationTime)) {
-            oldest = project;
-        }
-    }
-
-    return oldest ? { project: oldest } : null;
-};
-
-const vUnavailable = v.object({
-    reason: v.union(
-        v.literal("busy"),
-        v.literal("offline"),
-        v.literal("outdated"),
-        v.literal("rate_limited"),
-        v.literal("session_ended"),
-        v.literal("out_of_scope"),
-        v.literal("too_large"),
-    ),
-    status: v.literal("unavailable"),
-});
 
 /**
  * Reserves the guide, starts the session and sends the prompt. A refusal after the first write THROWS, so the guide
@@ -97,9 +34,7 @@ const vUnavailable = v.object({
  */
 export const beginHostGuide = internalMutation
     .input({
-        agentKey: v.string().max(MAX_LENGTH.id),
-        deviceId: v.id("devices"),
-        folderId: v.string().max(MAX_LENGTH.id),
+        ...vHostOffer,
         headSha: v.string().max(MAX_LENGTH.short),
         // An admin acting as the person: the computer is sent no account guidance with the prompt.
         impersonated: v.optional(v.boolean()),
@@ -121,31 +56,10 @@ export const beginHostGuide = internalMutation
     )
     .mutation(async ({ args, ctx }) => {
         const { userId } = args;
-        // From the primary, as the start reads it: its project scope decides the project the guide is filed under.
-        const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: args.deviceId, userId } });
-        const offer = device?.acpOffers?.find((candidate) => candidate.agentKey === args.agentKey && candidate.folderId === args.folderId);
+        const target = await checkHostTarget(ctx, args);
 
-        // A folder is offered by its label, which is the user's own text: it must at least look like this repository.
-        if (!device || !offer || !folderMatchesRepo(offer.folderLabel, args.repository)) {
-            return { status: "folder_mismatch" as const };
-        }
-
-        if (!isDeviceOnline(device, ctx.now)) {
-            return { reason: "offline" as const, status: "unavailable" as const };
-        }
-
-        // Before the guide is reserved: the session start below refuses a computer limited to projects this repository is in none of.
-        const filed = await guideProjectOf(ctx, device, userId, args.repository);
-
-        if (filed === null) {
-            return { reason: "out_of_scope" as const, status: "unavailable" as const };
-        }
-
-        // Before the guide is reserved: the session start below would refuse it too, but its refusal reads as "busy" here.
-        // A project of an organization holds the thread under that organization's cap, as the start files it; otherwise the
-        // organization is the caller's verified one, so the owner is a member of it: only the cap can refuse.
-        if (await hostOrganizationRefusal(ctx, filed.project?.organizationId || args.organizationId, userId)) {
-            return { status: "not_allowed" as const };
+        if (target.status !== "ready") {
+            return target;
         }
 
         const reserved = await reserveGuide(ctx, {
@@ -161,85 +75,15 @@ export const beginHostGuide = internalMutation
             return { status: "running" as const };
         }
 
-        // The session start refuses only when the computer is busy, or went offline or out of scope between the checks above and now.
-        const started = await startHostSessionFor(ctx, userId, {
-            agentKey: args.agentKey,
-            clientId: ctx.newId(),
-            deviceId: args.deviceId,
-            folderId: args.folderId,
-            organizationId: args.organizationId,
-            ...(filed.project && { projectId: filed.project._id }),
-            // The guide works on a pull request's own branch, which may be checked out in the folder already: never in a worktree of its own.
-            worktree: false,
-        }).catch((error: unknown) => {
-            // A computer too old to start an agent, or one limited to other projects, says so, rather than passing for busy.
-            let reason = "busy";
+        // The guide works on a pull request's own branch, which may be checked out in the folder already: never in a worktree of its own.
+        const threadId = await startHostTurn(ctx, args, { plan: args.plan, project: target.project, text: args.text, worktree: false });
 
-            if (isOutOfScopeStart(error)) {
-                reason = "out_of_scope";
-            } else if (error instanceof Error && error.message === OUTDATED_NOTICE) {
-                reason = "outdated";
-            }
+        await ctx.db.patch("pullRequestGuides", reserved.guideId, { threadId });
 
-            throw new LunoraError("BAD_REQUEST", `${HOST_ROLLBACK}${reason}`);
-        });
-
-        if (!started.started || started.threadId === undefined) {
-            throw new LunoraError("INTERNAL", "The guide's session did not start");
-        }
-
-        // The prompt carries a pull request's title, body and paths: third-party text, so the turn is signed as tainted. The
-        // app built it, so it is saved as no typing of the person's.
-        const sent = await sendToHostFor(ctx, {
-            appWritten: true,
-            hostContext: args.impersonated !== true,
-            organizationId: args.organizationId,
-            plan: args.plan,
-            requestId: ctx.newId(),
-            taintedBy: GUIDE_TAINT,
-            text: args.text,
-            threadId: started.threadId,
-            userId,
-        });
-
-        if (sent.outcome !== "sent") {
-            // A brand-new thread has no turn running and is its owner's: the outcomes below that are not on the user's list are a "busy" in effect.
-            const reason = REPORTED_OUTCOMES.has(sent.outcome) ? (sent.outcome as Unavailable["reason"]) : "busy";
-
-            throw new LunoraError("BAD_REQUEST", `${HOST_ROLLBACK}${reason}`);
-        }
-
-        await ctx.db.patch("pullRequestGuides", reserved.guideId, { threadId: started.threadId });
-
-        // The public `startHostSession` logs this; a guide starts its session through the helper, not the procedure.
-        // Logged only once the prompt is sent: a refused send throws and rolls the session back.
-        ctx.log.event("acp.start_host_session", { started: true });
         ctx.log.event("source_control.guide_requested", { source: "host" });
 
-        return { status: "started" as const, threadId: started.threadId };
+        return { status: "started" as const, threadId };
     });
-
-type Unavailable = Infer<typeof vUnavailable>;
-
-const unavailableReason = (error: unknown): Unavailable["reason"] | null => {
-    const message = error instanceof Error ? error.message : "";
-    const reason = message.startsWith(HOST_ROLLBACK) ? message.slice(HOST_ROLLBACK.length) : null;
-
-    switch (reason) {
-        case "busy":
-        case "offline":
-        case "out_of_scope":
-        case "outdated":
-        case "rate_limited":
-        case "session_ended":
-        case "too_large": {
-            return reason;
-        }
-        default: {
-            return null;
-        }
-    }
-};
 
 /**
  * Asks the user's coding agent, on the computer they chose, to write the guide. The head commit comes from the host
@@ -249,9 +93,7 @@ const unavailableReason = (error: unknown): Unavailable["reason"] | null => {
 export const startHostGuide = authAction
     .use(rateLimit("sourceControl/guide"))
     .input({
-        agentKey: v.string().max(MAX_LENGTH.id),
-        deviceId: v.id("devices"),
-        folderId: v.string().max(MAX_LENGTH.id),
+        ...vHostOffer,
         instructions: v.string().max(MAX_LENGTH.long),
         number: v.number(),
         repository: v.string().max(MAX_LENGTH.short),
@@ -276,7 +118,7 @@ export const startHostGuide = authAction
             return { status: "guest" as const };
         }
 
-        const { driver, readToken } = await openHost(ctx, userId);
+        const { driver, readToken } = await openHost(ctx, userId, args.repository);
         const token = await readToken();
         const read = await readFromHost(
             driver,
@@ -387,7 +229,7 @@ export const finalizeHostGuide = internalAction
             return await fail("no_answer");
         }
 
-        const { driver, readToken } = await openHost(ctx, userId);
+        const { driver, readToken } = await openHost(ctx, userId, row.repository);
         const token = await readToken();
         const read = await readFromHost(
             driver,

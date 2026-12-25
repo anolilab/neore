@@ -28,3 +28,30 @@ export const isOnServer = (address: string, server: string): boolean => {
 
 /** The path a repository has on `server`, or `null` when it is not on it. */
 export const pathOnServer = (address: string, server: string): string | null => (isOnServer(address, server) ? address.slice(server.length + 1) : null);
+
+/** Letters, digits and `.`, `_`, `~`, `-`, and percent-encoded bytes for a host whose names hold spaces. */
+const SERVER_SEGMENT = /^(?:[\w.~-]|%[\da-f]{2})+$/iu;
+/** A dot segment, also one that is spelled percent-encoded: a URL resolves both away, to another path than was checked. */
+const DOT_SEGMENT = /^(?:\.|%2e){1,2}$/iu;
+
+/** The one spelling of a server's host: `gitlab.com:443` and `gitlab.com.` reach the same server, and would be other rows. */
+const isCanonicalHost = (host: string): boolean => {
+    try {
+        return new URL(`https://${host}`).host === host.toLowerCase() && !host.endsWith(".");
+    } catch {
+        return false;
+    }
+};
+
+/** Whether this has the shape of a repository on a server: the server's host, then a path of at least two names. The host's driver checks the rest. */
+export const isServerRepo = (address: string): boolean => {
+    const [host = "", ...segments] = address.split("/");
+
+    return (
+        address.length <= REPOSITORY_ADDRESS_MAX_CHARS &&
+        serverHostOf(address) !== null &&
+        isCanonicalHost(host) &&
+        segments.length >= 2 &&
+        segments.every((segment) => SERVER_SEGMENT.test(segment) && !DOT_SEGMENT.test(segment))
+    );
+};

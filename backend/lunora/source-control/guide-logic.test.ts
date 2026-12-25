@@ -427,6 +427,7 @@ describe("folderMatchesRepo", () => {
         ["~/Projects/octo/Hello", "octo/hello", true],
         ["C:\\work\\hello\\", "octo/hello", true],
         ["checkout of octo/hello", "octo/hello", true],
+        ["~/My Shop", "dev.azure.com/acme/web/My%20Shop", true],
         ["hello-world", "octo/hello", false],
         ["other", "octo/hello", false],
         ["", "octo/hello", false],

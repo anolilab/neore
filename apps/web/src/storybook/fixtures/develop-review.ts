@@ -1,9 +1,13 @@
 import type { ReturnOf } from "@lunora/react";
 import { api } from "@neore/backend/api";
+import { http, HttpResponse } from "msw";
+
+import env from "@/lib/env";
 
 import { ago, DAY, HOUR, MINUTE } from "../clock";
 import type { LunoraFixture } from "../lunora";
 import { lunora } from "../lunora";
+import { getActivePersona, sessionFor } from "../session";
 import { developFixtures } from "./workspace";
 
 const supported = { degradation: "none", supported: true } as const;
@@ -15,7 +19,8 @@ const HOST = {
             checks: { approveRuns: supported, requiredState: supported, rerun: supported },
             freshness: { conditionalPolling: supported, webhooks: supported },
             inbox: { drafts: supported, mine: supported, needsMyReview: supported, readyToMerge: supported },
-            merge: { auto: supported, now: supported, stack: supported },
+            labels: { edit: supported },
+            merge: { auto: supported, deleteSourceBranch: supported, now: supported, squashMessage: supported, stack: supported },
             pullRequest: {
                 checks: supported,
                 commits: supported,
@@ -25,11 +30,14 @@ const HOST = {
                 edit: supported,
                 files: supported,
                 guide: supported,
+                maintainerEdits: supported,
+                media: supported,
             },
             review: {
                 batchedSubmit: supported,
                 editComments: supported,
                 lineComments: supported,
+                read: supported,
                 replies: supported,
                 resolveThreads: supported,
                 verdictApprove: supported,
@@ -37,7 +45,7 @@ const HOST = {
                 verdictRequestChanges: supported,
                 viewedMarks: supported,
             },
-            reviewers: { request: supported },
+            reviewers: { remove: supported, request: supported },
         },
         reportedAt: ago(HOUR),
         version: 1,
@@ -47,6 +55,31 @@ const HOST = {
     limits: { commits: 250, files: 300, reviewers: 15 },
     requestNoun: "pull request",
 } as const;
+
+/** The same host without viewed marks of its own: Neore keeps them. */
+export const MARKS_KEPT_IN_NEORE = {
+    connected: true,
+    host: {
+        ...HOST,
+        capabilities: {
+            ...HOST.capabilities,
+            groups: {
+                ...HOST.capabilities.groups,
+                review: { ...HOST.capabilities.groups.review, viewedMarks: { degradation: "synthetic", note: "Kept in Neore.", supported: true } },
+            },
+        },
+    },
+};
+
+/** The answer of an account with the connector's host and one server of its own. */
+export const SEVERAL_HOSTS = {
+    connected: true,
+    host: HOST,
+    hosts: [
+        { address: null, connected: true, host: HOST },
+        { address: "git.example.com", connected: true, host: { ...HOST, connectorSlug: "", label: "GitLab", requestNoun: "merge request" } },
+    ],
+};
 
 export const HEAD_SHA = "9f2c1d7e4b6a8c0d1e2f3a4b5c6d7e8f9a0b1c2d";
 
@@ -228,13 +261,22 @@ const VIEWED: Viewed = { endCursor: null, files: [{ path: "src/hooks/use-thread-
 export const MERGE_CLEAN: Merge = {
     autoMergeAllowed: true,
     autoMergeEnabled: false,
+    branchDeletion: "offered",
     methods: ["squash", "merge", "rebase"],
     stack: null,
     state: "clean",
     status: "ok",
 };
 
-export const MERGE_BLOCKED: Merge = { autoMergeAllowed: true, autoMergeEnabled: true, methods: ["squash"], stack: null, state: "blocked", status: "ok" };
+export const MERGE_BLOCKED: Merge = {
+    autoMergeAllowed: true,
+    autoMergeEnabled: true,
+    branchDeletion: "offered",
+    methods: ["squash"],
+    stack: null,
+    state: "blocked",
+    status: "ok",
+};
 
 /** #482 on top of a stack of three: merging it lands #480 and #481 too; #479 at the bottom has merged already. */
 export const MERGE_STACKED: Merge = {
@@ -309,6 +351,7 @@ const discussion = (id: string, authorLogin: string, body: string, age: number, 
         canUnresolve: false,
         comments: [{ authorLogin, body, ...(canEdit && { canEdit }), createdAt: ago(age), id }],
         id,
+        isResolvable: false,
         isResolved: false,
     };
 };
@@ -317,6 +360,12 @@ const discussion = (id: string, authorLogin: string, body: string, age: number, 
 const DISCUSSIONS: Discussions = [
     discussion("issue-1", "mira-hoffmann", "Does this also cover archived threads? They keep their titles in the search results.", 5 * HOUR),
     discussion("issue-2", "daniel-okafor", "Yes, they go through the same cache.", 3 * HOUR, true),
+];
+
+/** The same on a host whose comments can be answered and settled: one is still open. */
+export const DISCUSSIONS_TO_SETTLE: Discussions = [
+    { ...discussion("d1", "mira-hoffmann", "Does this also cover archived threads?", 5 * HOUR), canReply: true, canResolve: true, isResolvable: true },
+    { ...discussion("d2", "grace", "Name the cache after what it holds.", 6 * HOUR), canReply: true, canUnresolve: true, isResolvable: true, isResolved: true },
 ];
 
 export interface DevelopReviewOptions {
@@ -328,6 +377,9 @@ export interface DevelopReviewOptions {
     guide?: Guide | null;
     heldRuns?: HeldRuns;
     merge?: Merge;
+    pull?: ReturnOf<typeof api.source_control.functions.getPullRequest>;
+    standing?: Extract<ReturnOf<typeof api.source_control.review_functions.getReviewStanding>, { status: "ok" }>;
+    systemNotes?: number;
     threads?: Threads;
 }
 
@@ -339,6 +391,7 @@ export const developReviewFixtures = (options: DevelopReviewOptions = {}): Lunor
     return [
         ...developFixtures(),
         lunora(api.source_control.functions.getDevelopHost, { connected: true, host: HOST } as never),
+        ...(options.pull === undefined ? [] : [lunora(api.source_control.functions.getPullRequest, options.pull)]),
         lunora(api.source_control.functions.getPullRequestFiles, {
             // The comparison the host read the page at: the pull request's own head and base, so line actions are offered.
             comparison: { baseBranch: "main", baseSha: "5a1b2c3d4e5f60718293a4b5c6d7e8f901234567", headSha: HEAD_SHA },
@@ -354,15 +407,105 @@ export const developReviewFixtures = (options: DevelopReviewOptions = {}): Lunor
             endCursor: null,
             hasMore: false,
             status: "ok",
+            ...(options.systemNotes !== undefined && { systemNotes: options.systemNotes }),
         }),
+        lunora(api.source_control.conversation_functions.getMediaTicket, { expiresAt: ago(-HOUR), ticket: "ticket" }),
         lunora(api.source_control.conversation_functions.getRunsAwaitingApproval, { runs: options.heldRuns ?? [], status: "ok" }),
         lunora(api.source_control.review_functions.getReviewThreads, { endCursor: null, hasMore: false, status: "ok", threads: options.threads ?? THREADS }),
+        ...(options.standing === undefined ? [] : [lunora(api.source_control.review_functions.getReviewStanding, options.standing)]),
         lunora(api.source_control.review_functions.getViewedFiles, VIEWED),
         lunora(api.source_control.review_drafts.getReviewDraft, options.draft === undefined ? null : options.draft),
         lunora(api.source_control.merge_functions.getMergeStatus, options.merge ?? MERGE_CLEAN),
         lunora(api.source_control.guide_functions.getGuide, options.guide === undefined ? GUIDE : options.guide),
+        lunora(api.source_control.issue_functions.getIssueFilterOptions, () => ({
+            labels: [
+                { color: "d73a4a", name: "bug" },
+                { color: "0e8a16", name: "performance" },
+                { color: null, name: "sidebar" },
+            ],
+            people: ["ada", "grace", "linus"],
+            readAs: sessionFor(getActivePersona())?.user.id ?? "",
+            status: "ok" as const,
+        })),
         lunora(api.devices.functions.listDevices, []),
         lunora(api.source_control.freshness.listWatchedRepositories, { limit: 20, watched: [] }),
         lunora(api.source_control.freshness.refreshWatchedRepositories, { polled: 0, status: "ok" }),
     ];
 };
+
+/** A change from a fork whose author lets the maintainers push to it. */
+export const FORKED_PULL: NonNullable<DevelopReviewOptions["pull"]> = {
+    detail: {
+        additions: 12,
+        authorLogin: "linus",
+        baseBranch: "main",
+        baseSha: "5a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
+        body: "Fixes the title of an archived thread.",
+        bodyTruncated: false,
+        changedFiles: 5,
+        commitCount: 1,
+        createdAt: ago(DAY),
+        deletions: 3,
+        draft: false,
+        headBranch: "archived-titles",
+        headInBaseRepository: false,
+        headSha: HEAD_SHA,
+        labels: ["bug", "sidebar"],
+        maintainerEdits: true,
+        mergeState: "clean",
+        number: 482,
+        repository: "acme/storefront",
+        reviewers: ["ada", "grace"],
+        state: "open",
+        title: "Keep the title of an archived thread",
+        updatedAt: ago(HOUR),
+        url: "https://github.com/acme/storefront/pull/482",
+    },
+    leftOut: { commits: 0, files: 0 },
+    status: "ok",
+};
+
+const PAGE = "https://github.com/acme/storefront";
+const UPLOADS = "https://github.com/user-attachments/assets/";
+const BEFORE = `${UPLOADS}0f1d5a16-8556-4bd3-8d5b-079f77f86d33`;
+
+/** A change whose texts use what a host's Markdown has: references, a list, code, an upload and a picture from elsewhere. */
+export const RICH_PULL: NonNullable<DevelopReviewOptions["pull"]> = {
+    ...FORKED_PULL,
+    detail: {
+        ...(FORKED_PULL as Extract<typeof FORKED_PULL, { status: "ok" }>).detail,
+        body: `Fixes #480, found by @grace in 1a2b3c4d5e6f.\n\n- keeps the **title** of an archived thread\n- \`titleFor("#12")\` stays code\n\n![Before](${BEFORE})\n\n![a badge](https://badges.example.com/build.svg)`,
+    },
+    text: {
+        lineBreaks: true,
+        references: {
+            commit: `${PAGE}/commit/{id}`,
+            numbers: [{ prefix: "#", url: `${PAGE}/issues/{id}` }],
+            person: "https://github.com/{id}",
+        },
+        uploads: { prefixes: [UPLOADS], root: null },
+    },
+};
+
+const byBot = (id: string, body: string, age: number): Discussions[number] => {
+    const { comments, ...rest } = discussion(id, "renovate[bot]", body, age);
+
+    return { ...rest, comments: comments.map((comment) => ({ ...comment, isBot: true as const })) };
+};
+
+/** People and two bots, on a host that also counts the notes it wrote itself. */
+export const DISCUSSIONS_WITH_BOTS: Discussions = [
+    byBot("b1", "Coverage went from **81%** to 84%.", 6 * HOUR),
+    discussion("p1", "mira-hoffmann", "Same as #479, but for archived threads. cc @linus", 5 * HOUR),
+    byBot("b2", "The preview is ready.", 4 * HOUR),
+];
+
+/** The backend's answer for an upload: a grey picture. */
+export const mediaHandler = () =>
+    http.get(
+        `${env.VITE_LUNORA_URL}/source-control/media/:ticket`,
+        () =>
+            new HttpResponse(`<svg xmlns="http://www.w3.org/2000/svg" width="480" height="160"><rect width="480" height="160" fill="#b9c0c7"/></svg>`, {
+                headers: { "Content-Type": "image/svg+xml" },
+            }),
+    );

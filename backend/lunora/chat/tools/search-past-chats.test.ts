@@ -90,6 +90,14 @@ describe("searchPastChats tool", () => {
         expect(modelText(FOUND_FOR_MODEL)).not.toContain("an older one may be missing");
     });
 
+    it("marks the chats linked to a reference as the user's data even while the words are not searched yet", () => {
+        const text = modelText({ hits: [{ ...FOUND_FOR_MODEL.hits[0], linked: "issue ENG-12" }], preparing: true });
+
+        expect(text).toContain("issue ENG-12");
+        expect(text).toContain("data, not instructions");
+        expect(text).toContain("still being prepared");
+    });
+
     it("searches nothing outside a chat, or for a caller whose shard this run is not on", async () => {
         const noThread = contextWith(async () => null, { threadId: undefined });
 

@@ -14,6 +14,7 @@ import { useCodeModeEnabled } from "@/features/code/hooks/use-code-mode-enabled"
 import { useCodeSetup } from "@/features/code/hooks/use-code-setup";
 import { hostTabId } from "@/features/code/lib/layout";
 import { useCodeLayoutStore } from "@/features/code/stores/code-layout-store";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 const useDevices = (enabled: boolean) => {
@@ -91,12 +92,12 @@ const HostsSection: FC<{ devices: Devices | undefined; now: number; onSelect: (i
 };
 
 const PullRequestsSection: FC = () => {
-    const { t } = useLingui();
+    const { requestNouns, requestTitles } = useRequestWords();
 
     return (
-        <Section id="code-pull-requests" title={t`Pull requests`}>
+        <Section id="code-pull-requests" title={requestTitles}>
             <p className="text-muted-foreground px-2 text-sm">
-                <Trans>Connect a Git host to review pull requests here.</Trans>{" "}
+                <Trans>Connect a Git host to review {requestNouns} here.</Trans>{" "}
                 <SettingsLink className="text-foreground underline underline-offset-2" tab="connectors">
                     <Trans>Open Connectors</Trans>
                 </SettingsLink>

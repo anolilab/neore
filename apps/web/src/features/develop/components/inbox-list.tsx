@@ -26,12 +26,15 @@ export const availableSections = (host: Pick<HostInfo, "capabilities">): InboxSe
     INBOX_SECTIONS.filter((section) => isHostCapabilityAvailable(host.capabilities, SECTION_CAPABILITY[section]));
 
 const InboxList = ({
+    address,
     host,
     onSectionChange,
     onSelect,
     section,
     selected,
 }: {
+    /** The server the list is of, `null` for the connector's host. */
+    address: string | null;
     host: HostInfo;
     onSectionChange: (section: InboxSection) => void;
     onSelect: (repo: string, number: number) => void;
@@ -39,7 +42,7 @@ const InboxList = ({
     selected: { number: number; repository: string } | undefined;
 }) => {
     const { t } = useLingui();
-    const inbox = useInbox(section);
+    const inbox = useInbox(section, address);
 
     if (section === undefined) {
         return <p className="text-muted-foreground text-sm">{t`This host does not offer an inbox yet.`}</p>;

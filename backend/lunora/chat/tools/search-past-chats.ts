@@ -5,13 +5,14 @@ import { internal } from "../../_generated/internal";
 import type { ToolCtx as ToolContext } from "../../agent/client";
 import { createTool } from "../../agent/client";
 import { servesUser } from "../../lib/shard-context";
+import { MAX_LENGTH } from "../../lib/validators";
 import { localDayOf } from "../../memory/reflection-logic";
 import { PAST_CHAT_RESULTS_DEFAULT, PAST_CHAT_RESULTS_MAX } from "../lib/past-chat-snippet";
 import { readTimeZone } from "./search-memory";
 import toonEncodeOutput from "./toon-encode";
 
 type PastChatsOutput = {
-    hits: { day: string; snippet: string; title: string }[];
+    hits: { day: string; linked?: string; snippet: string; title: string }[];
     preparing?: true;
     truncated?: true;
     unavailable?: "background_run" | "memory_off" | "not_private";
@@ -36,7 +37,9 @@ const modelNote = (output: PastChatsOutput): string => {
     }
 
     if (output.preparing) {
-        return "The search of past chats is still being prepared after an update; try again in a few minutes.";
+        const preparing = "The search of past chats is still being prepared after an update; try again in a few minutes.";
+
+        return output.hits.length === 0 ? preparing : `${PAST_WORDS_NOTE} Only the chats linked to the reference are listed. ${preparing}`;
     }
 
     const partial = output.truncated ? " Only the best-ranked matching prompts were searched; an older one may be missing, so try more specific words." : "";
@@ -55,7 +58,8 @@ const searchPastChatsTool = createTool<{ limit?: number; query: string }, PastCh
         "the day, and a short excerpt of the user's own words; never assistant replies. Use it when the user refers to " +
         "something they said in another chat and memory has nothing on it. A match must hold every word of the query, so the query " +
         "should be 1-4 distinctive words the user would have typed (a name, a place, a term), not a sentence. Put words in double " +
-        "quotes when they must stand together in that order.",
+        "quotes when they must stand together in that order. To find the chat that worked on a pull request or an issue, make the " +
+        "query the reference alone (#12, pr 12, owner/repo#12, ENG-12 or its link): chats linked to it come first, each with `linked`.",
     execute: async (context, { limit, query }) => {
         // A background run's answer can be posted to another chat (a sub-agent's to its parent) or sent out (a messenger
         // reply), where others may read it.
@@ -81,8 +85,8 @@ const searchPastChatsTool = createTool<{ limit?: number; query: string }, PastCh
 
         return {
             ...rest,
-            hits: hits.map(({ sentAt, snippet, title }) => {
-                return { day: localDayOf(sentAt, timeZone), snippet, title };
+            hits: hits.map(({ sentAt, ...hit }) => {
+                return { day: localDayOf(sentAt, timeZone), ...hit };
             }),
         };
     },
@@ -95,11 +99,10 @@ const searchPastChatsTool = createTool<{ limit?: number; query: string }, PastCh
             .meta({
                 description: `Maximum number of matches to return (default ${String(PAST_CHAT_RESULTS_DEFAULT)}, at most ${String(PAST_CHAT_RESULTS_MAX)})`,
             }),
-        query: z
-            .string()
-            .min(1)
-            .max(200)
-            .meta({ description: "1-4 distinctive words the user would have typed, e.g. 'Lisbon apartment' or 'Postgres migration'" }),
+        query: z.string().min(1).max(MAX_LENGTH.short).meta({
+            description:
+                "1-4 distinctive words the user would have typed, e.g. 'Lisbon apartment' or 'Postgres migration'; or one pull request or issue reference, e.g. '#12', 'owner/repo#12', 'ENG-12' or its link",
+        }),
     }),
     title: "Search Past Chats",
     toModelOutput: (_context, { output }) => toonEncodeOutput({ hits: output.hits, note: modelNote(output) }),

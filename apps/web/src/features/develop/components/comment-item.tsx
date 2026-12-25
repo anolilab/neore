@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { HostCapabilityReportInput } from "@neore/backend/source-control/capabilities";
 import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
 import type { ThreadComment } from "@neore/backend/source-control/types";
+import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { useLayoutEffect, useRef } from "react";
 
@@ -12,6 +13,7 @@ import { useCommentActions } from "../lib/use-conversation";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useReviewMessages } from "../lib/use-review-messages";
 import CommentComposer from "./comment-composer";
+import HostMarkdown from "./host-markdown";
 
 /** One comment from the host: who wrote it and when, its text, and a way to change it when it is the reader's own. */
 const CommentItem = ({
@@ -54,7 +56,7 @@ const CommentItem = ({
     return (
         <>
             <div className="flex items-center justify-between gap-2">
-                <p className="text-muted-foreground font-mono text-xs">
+                <p className="text-muted-foreground flex flex-wrap items-center gap-2 font-mono text-xs">
                     {comment.url === undefined ? (
                         written
                     ) : (
@@ -62,6 +64,7 @@ const CommentItem = ({
                             {written}
                         </a>
                     )}
+                    {comment.isBot === true && <Badge variant="outline">{t`Bot`}</Badge>}
                 </p>
                 {canEdit && box === null && (
                     <Button
@@ -77,31 +80,32 @@ const CommentItem = ({
             </div>
             {box === null ? (
                 <>
-                    {/* The comment is text from the host: shown as text, never parsed as markup. */}
-                    <p className="wrap-anywhere whitespace-pre-wrap">{comment.body}</p>
+                    <HostMarkdown commentId={comment.id} text={comment.body} />
                     {comment.bodyTruncated === true && <p className="text-muted-foreground mt-1 text-xs">{t`This comment is cut short.`}</p>}
                 </>
             ) : (
-                <CommentComposer
-                    initial={box.text}
-                    label={t`Edit your comment`}
-                    onCancel={finish}
-                    onChange={change}
-                    onSubmit={async (body) => {
-                        const outcome = await edit.mutateAsync({ body, commentId: comment.id, original: box.original });
+                <div className="pt-1.5">
+                    <CommentComposer
+                        initial={box.text}
+                        label={t`Edit your comment`}
+                        onCancel={finish}
+                        onChange={change}
+                        onSubmit={async (body) => {
+                            const outcome = await edit.mutateAsync({ body, commentId: comment.id, original: box.original });
 
-                        if (outcome.status === "ok") {
-                            finish();
+                            if (outcome.status === "ok") {
+                                finish();
 
-                            return null;
-                        }
+                                return null;
+                            }
 
-                        return outcome.status === "changed"
-                            ? t`This comment changed on ${hostLabel} since you opened it. Copy your text, cancel, and edit the new version.`
-                            : messages.write(outcome);
-                    }}
-                    submitLabel={t`Save`}
-                />
+                            return outcome.status === "changed"
+                                ? t`This comment changed on ${hostLabel} since you opened it. Copy your text, cancel, and edit the new version.`
+                                : messages.write(outcome);
+                        }}
+                        submitLabel={t`Save`}
+                    />
+                </div>
             )}
         </>
     );

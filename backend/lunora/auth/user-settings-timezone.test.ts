@@ -61,6 +61,8 @@ vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
 });
 
 const USER = "user-traveller";
+// A bare identity names no sign-in to place, which creating a task refuses: this caller is an API key, which is personal.
+const IDENTITY = { apiKeyId: "key-1", apiKeyScopes: {}, authMethod: "api_key", userId: USER };
 const DAILY = "0 9 * * *";
 const BERLIN = "Europe/Berlin";
 const NEW_YORK = "America/New_York";
@@ -70,7 +72,7 @@ const NOW = Date.parse("2026-12-24T10:00:00Z");
 let harness: ReturnType<typeof lunoraTest>;
 
 const call = async (procedure: unknown, args: Record<string, unknown>): Promise<any> =>
-    await harness.withIdentity({ userId: USER } as never).mutation(procedure as never, args as never);
+    await harness.withIdentity(IDENTITY as never).mutation(procedure as never, args as never);
 const runInternal = async (reference: unknown): Promise<any> => await harness.run(async (ctx: any) => await ctx.runMutation(reference, {}));
 const row = async (table: "tasks" | "triggers", id: string): Promise<any> => await harness.run(async (ctx: any) => await ctx.db.get(table, id));
 /** When a task or trigger runs next, as an ISO time. */

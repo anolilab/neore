@@ -3,7 +3,7 @@
 import { plural } from "@lingui/core/macro";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type { HostCapabilityReportInput } from "@neore/backend/source-control/capabilities";
-import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
+import { areViewedMarksKeptHere, isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
 import type { ReviewThread, ViewedState } from "@neore/backend/source-control/types";
 import { countViewed } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
@@ -12,14 +12,17 @@ import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
 import { ChevronRight } from "lucide-react";
 import type { ComponentProps, Dispatch, SetStateAction } from "react";
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { useDiffViewStore } from "../lib/diff-view-store";
 import { viewedStatesOf } from "../lib/review";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useDevelopUser, usePullRequestFiles } from "../lib/use-develop";
+import { useReadToEnd } from "../lib/use-read-to-end";
 import { useReviewActions, useReviewDraft, useReviewThreads, useViewedFiles } from "../lib/use-review";
 import type { WriteResult } from "../lib/use-review-messages";
 import { useReviewMessages } from "../lib/use-review-messages";
+import DiffToolbar from "./diff-toolbar";
 import DiffView from "./diff-view";
 import type { DraftEditStore } from "./draft-edits";
 import { createDraftEditStore, DraftEditsContext } from "./draft-edits";
@@ -56,6 +59,8 @@ interface ReviewContext {
     /** The base branch's current commit, when the pull request detail names it. */
     baseSha: string | undefined;
     capabilities: HostCapabilityReportInput;
+    /** Counts the presses of "Collapse all files": a row closes when it changes, and keeps a comment box that is open in it. */
+    collapsed: number;
     /** The commit a pending comment is edited against: the draft's own, which the host refuses to change once it holds comments. */
     draftCommitId: string;
     /** Hands keyboard focus to the files list itself, which outlasts any one file's row. */
@@ -63,6 +68,8 @@ interface ReviewContext {
     /** The pull request's current head, which can be ahead of `patchSha` while a push loads. */
     headSha: string;
     hostLabel: string;
+    /** A row says that the reviewer is in it (focus, or a comment box left open), and that they are not any more. */
+    onUse: (path: string, inUse: boolean) => void;
     /** The base branch the listed patches were compared with. */
     patchBase: string;
     /** The base commit the listed patches were verified at, `undefined` when they were not verified. */
@@ -147,7 +154,7 @@ const groupByFile = <Item extends { path: string }>(
 };
 
 /**
- * Marks a file viewed or not on the host, keeping its checkbox disabled until the call ends. Module-level: a `finally`
+ * Marks a file viewed or not, keeping its checkbox disabled until the call ends. Module-level: a `finally`
  * inside the component would keep the React Compiler from compiling `FilesTab`.
  */
 const markViewed = async ({
@@ -193,6 +200,9 @@ const markViewed = async ({
 const failureOf = (pages: ReadonlyArray<{ status: string }>, isError: boolean): ReadFailureStatus | undefined =>
     (pages.find((page) => page.status !== "ok")?.status as ReadFailureStatus | undefined) ?? (isError ? "host_error" : undefined);
 
+/** How long after focus left a row the row counts as left: longer than a press of the pointer. */
+const LEFT_ROW_MS = 300;
+
 /** A file to open and bring into view, e.g. one the guide pointed at. `token` changes with each request. */
 export interface FileFocus {
     path: string;
@@ -226,8 +236,28 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
     const { t } = useLingui();
     const wanted = focus !== null && (focus.path === file.path || focus.path === file.previousPath);
     const [open, setOpen] = useState(wanted);
+    // A closed row draws nothing, unless a comment box is open in it: what was typed there would go with it.
+    const [holdsText, setHoldsText] = useState(false);
+    const mounted = open || holdsText;
     const panelId = useId();
     const row = useRef<HTMLLIElement>(null);
+    const hasCommentBox = () => row.current?.querySelector("textarea") != null;
+    const close = () => {
+        setHoldsText(hasCommentBox());
+        setOpen(false);
+    };
+    const closeForAll = useEffectEvent(close);
+    const closedAt = useRef(context.collapsed);
+
+    useLayoutEffect(() => {
+        if (closedAt.current === context.collapsed) {
+            return;
+        }
+
+        closedAt.current = context.collapsed;
+        closeForAll();
+    }, [context.collapsed]);
+
     const toggle = useRef<HTMLButtonElement>(null);
     // A line's copy control that held focus goes when the patch stops being the current revision's: focus goes to this row's own button,
     // and the browser scrolls it into view when it is off screen, so the reviewer can see where focus went.
@@ -293,6 +323,9 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
         truncated: t`This diff is cut short.`,
     };
 
+    // A patch without a line is the whole answer (an empty file, a rename alone), and there is nothing in it to draw.
+    const hasNoLines = file.patch === "";
+    const patch = hasNoLines ? null : file.patch;
     const viewedEnabled = isHostCapabilityAvailable(context.capabilities, "review.viewedMarks");
     const checkboxId = useId();
     const reviewable = isHostCapabilityAvailable(context.capabilities, "review.lineComments");
@@ -307,7 +340,20 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
         context.patchBaseSha === context.baseSha;
 
     return (
-        <li className="border-border/50 border-b last:border-b-0" ref={row}>
+        <li
+            className="border-border/50 border-b last:border-b-0"
+            onBlur={() => {
+                // Not at once: a row that goes while the press that left it is still down moves the next one from under the pointer.
+                // Focus that is in the row by then (it moved within it, or another window took it) means the reviewer has not left.
+                setTimeout(() => {
+                    if (row.current !== null && !row.current.contains(document.activeElement)) {
+                        context.onUse(file.path, hasCommentBox());
+                    }
+                }, LEFT_ROW_MS);
+            }}
+            onFocus={() => context.onUse(file.path, true)}
+            ref={row}
+        >
             <div className="flex items-center">
                 <button
                     aria-controls={panelId}
@@ -316,7 +362,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                         "hover:bg-foreground/5 focus-visible:ring-ring/60 flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset",
                         open && "bg-surface-row-active",
                     )}
-                    onClick={() => setOpen((current) => !current)}
+                    onClick={() => (open ? close() : setOpen(true))}
                     ref={toggle}
                     type="button"
                 >
@@ -359,7 +405,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                 )}
             </div>
             <div className={cn(open && "border-border/50 border-t bg-[var(--surface-code)]")} hidden={!open} id={panelId}>
-                {open && showDiff && file.patch !== null && reviewable && (
+                {mounted && showDiff && patch !== null && reviewable && (
                     <ReviewDiff
                         address={context.address}
                         baseBranch={context.baseBranch}
@@ -371,7 +417,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                         hostLabel={context.hostLabel}
                         locked={review.locked}
                         onLinkFocusLost={focusToggle}
-                        patch={file.patch}
+                        patch={patch}
                         patchBase={context.patchBase}
                         patchBaseSha={context.patchBaseSha}
                         patchSha={context.patchSha}
@@ -382,13 +428,13 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                         threads={review.threads}
                     />
                 )}
-                {open && showDiff && file.patch !== null && !reviewable && (
+                {mounted && showDiff && patch !== null && !reviewable && (
                     <DiffView
                         baseBranch={context.baseBranch}
                         baseSha={context.baseSha}
                         headSha={context.headSha}
                         onLinkFocusLost={focusToggle}
-                        patch={file.patch}
+                        patch={patch}
                         patchBase={context.patchBase}
                         patchBaseSha={context.patchBaseSha}
                         patchSha={context.patchSha}
@@ -397,8 +443,8 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                         stale={context.stale}
                     />
                 )}
-                {open &&
-                    !(showDiff && file.patch !== null && reviewable) &&
+                {mounted &&
+                    !(showDiff && patch !== null && reviewable) &&
                     review.threads.map((thread) => (
                         <ReviewThreadCard
                             address={context.address}
@@ -408,8 +454,8 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                             thread={thread}
                         />
                     ))}
-                {open &&
-                    !(showDiff && file.patch !== null && reviewable) &&
+                {mounted &&
+                    !(showDiff && patch !== null && reviewable) &&
                     review.draftComments.map((comment) => (
                         <DraftComment
                             address={context.address}
@@ -420,8 +466,11 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                             locked={review.locked}
                         />
                     ))}
-                {open && notes[file.patchState] && <p className="text-muted-foreground px-4 py-3 text-xs">{notes[file.patchState]}</p>}
-                {open && !showDiff && <p className="text-muted-foreground px-4 py-3 text-xs">{t`Diffs are not available from this host.`}</p>}
+                {mounted && notes[file.patchState] && <p className="text-muted-foreground px-4 py-3 text-xs">{notes[file.patchState]}</p>}
+                {mounted && showDiff && hasNoLines && (
+                    <p className="text-muted-foreground px-4 py-3 text-xs">{t`No lines changed: the file is empty, or it was only renamed.`}</p>
+                )}
+                {mounted && !showDiff && <p className="text-muted-foreground px-4 py-3 text-xs">{t`Diffs are not available from this host.`}</p>}
             </div>
         </li>
     );
@@ -479,6 +528,7 @@ const FilesTabContent = ({
     const draft = useReviewDraft(reviewable ? address : undefined);
     const threads = useReviewThreads(address, reviewable);
     const viewed = useViewedFiles(address, viewedEnabled);
+    const hideViewed = useDiffViewStore((state) => state.hideViewed);
     const actions = useReviewActions(address);
     const [viewedError, setViewedError] = useState<string | null>(null);
     // Several files can be toggled at once: each keeps its checkbox disabled until its own call ends.
@@ -491,17 +541,9 @@ const FilesTabContent = ({
         listRoot.current?.focus();
     }, []);
 
-    // The host's pages are bounded by its own ceilings, so reading them to the end is bounded too.
-    // A page that failed stays failed: asking again at once would only spend the read budget.
-    useEffect(() => {
-        if (threads.hasNextPage && !threads.isFetchingNextPage && !threads.isError) {
-            threads.fetchNextPage();
-        }
+    useReadToEnd(threads);
+    useReadToEnd(viewed);
 
-        if (viewed.hasNextPage && !viewed.isFetchingNextPage && !viewed.isError) {
-            viewed.fetchNextPage();
-        }
-    }, [threads, viewed]);
     const { fetchNextPage, hasNextPage, isFetchingNextPage } = files;
     // Pages are read one after another, so a push in between can move a file onto a second page: keep its first place.
     const listed = useMemo(
@@ -534,16 +576,29 @@ const FilesTabContent = ({
     const draftGroups = useMemo(() => groupByFile(listed, draftComments), [listed, draftComments]);
 
     const actionsHeld = stale || refreshing;
+    const [collapsed, setCollapsed] = useState(0);
+    const [inUse, setInUse] = useState<ReadonlySet<string>>(new Set());
+    const onUse = useCallback((path: string, used: boolean) => {
+        setInUse((current) => {
+            if (current.has(path) === used) {
+                return current;
+            }
+
+            return used ? new Set([...current, path]) : new Set([...current].filter((other) => other !== path));
+        });
+    }, []);
     const context = useMemo(() => {
         return {
             address,
             baseBranch,
             baseSha,
             capabilities,
+            collapsed,
             draftCommitId,
             focusList,
             headSha,
             hostLabel,
+            onUse,
             patchBase,
             patchBaseSha,
             patchSha,
@@ -558,10 +613,12 @@ const FilesTabContent = ({
         baseBranch,
         baseSha,
         capabilities,
+        collapsed,
         draftCommitId,
         focusList,
         headSha,
         hostLabel,
+        onUse,
         patchBase,
         patchBaseSha,
         patchSha,
@@ -708,6 +765,23 @@ const FilesTabContent = ({
         listed.map((file) => file.path),
         viewedStates,
     );
+    // A viewed file stays while there is something to do in it: a comment being written, the row the reviewer is in (so ticking Viewed takes
+    // it away only once they move on), one the guide points at, a pending comment, an unresolved thread.
+    const kept = new Set([...newComments.map((comment) => comment.path), ...inUse, focus?.path]);
+    const isDone = (file: FileEntry): boolean => {
+        const key = fileKeyOf(file);
+
+        return (
+            viewedStates.get(file.path) === "viewed" &&
+            !kept.has(file.path) &&
+            !draftGroups.byFile.has(key) &&
+            threadGroups.byFile.get(key)?.some((thread) => !thread.isResolved) !== true
+        );
+    };
+    // Which files have a comment or a thread is known once both were read to the end: until then none is hidden.
+    const conversationsRead = !reviewable || (draft.data !== undefined && threads.data !== undefined && !threads.hasNextPage && reviewFailure === undefined);
+    const shown = hideViewed && viewedEnabled && conversationsRead ? listed.filter((file) => !isDone(file)) : listed;
+    const hiddenCount = listed.length - shown.length;
 
     return (
         <div className="space-y-3" ref={listRoot} tabIndex={-1}>
@@ -715,15 +789,22 @@ const FilesTabContent = ({
             <p className="sr-only" role="status">
                 {loading ? t`Loading files…` : <Plural one="# file" other="# files" value={listed.length} />}
             </p>
-            <p aria-hidden className="text-muted-foreground font-mono text-xs">
-                {loading || failure ? (
-                    <Trans>
-                        Loaded {listed.length} of <Plural one="# file" other="# files" value={Math.min(fileCount, fileLimit)} />…
-                    </Trans>
-                ) : (
-                    <Plural one="# file" other="# files" value={listed.length} />
-                )}
+            {/* Each press is a new line, so a second one is said as well. */}
+            <p className="sr-only" role="status">
+                {collapsed > 0 && <span key={collapsed}>{t`All files are collapsed`}</span>}
             </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <p aria-hidden className="text-muted-foreground font-mono text-xs">
+                    {loading || failure ? (
+                        <Trans>
+                            Loaded {listed.length} of <Plural one="# file" other="# files" value={Math.min(fileCount, fileLimit)} />…
+                        </Trans>
+                    ) : (
+                        <Plural one="# file" other="# files" value={listed.length} />
+                    )}
+                </p>
+                <DiffToolbar canHideViewed={viewedEnabled} onCollapseAll={() => setCollapsed((count) => count + 1)} />
+            </div>
             {/* A push moved the head: the list kept on screen is the earlier revision's, until the new one has loaded. */}
             {(patchSha !== headSha || patchBase !== baseBranch || baseCommitDiffers) && (
                 <p className="text-muted-foreground font-mono text-xs" role="note">
@@ -739,14 +820,26 @@ const FilesTabContent = ({
                     {t`The host lists at most ${plural(fileLimit, { one: "# file", other: "# files" })} for one change. ${plural(leftOut, { one: "# more is not shown here.", other: "# more are not shown here." })}`}
                 </p>
             )}
-            {viewedEnabled && !loading && <p className="text-muted-foreground font-mono text-xs">{t`Viewed ${viewedCount} of ${listed.length} files`}</p>}
+            {viewedEnabled && !loading && (
+                <p className="text-muted-foreground font-mono text-xs">
+                    {areViewedMarksKeptHere(capabilities)
+                        ? t`Viewed ${viewedCount} of ${listed.length} files, kept in Neore`
+                        : t`Viewed ${viewedCount} of ${listed.length} files`}
+                    {hiddenCount > 0 && (
+                        <>
+                            {" · "}
+                            <Plural one="# viewed file is hidden" other="# viewed files are hidden" value={hiddenCount} />
+                        </>
+                    )}
+                </p>
+            )}
             {viewedError !== null && (
                 <p className="text-destructive text-sm" role="alert">
                     {viewedError}
                 </p>
             )}
-            <ul className="surface-raised overflow-hidden rounded-xl">
-                {listed.map((file) => {
+            <ul className="surface-raised overflow-hidden rounded-xl empty:hidden">
+                {shown.map((file) => {
                     const key = fileKeyOf(file);
 
                     return (

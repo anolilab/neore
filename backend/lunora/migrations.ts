@@ -796,6 +796,17 @@ export const widenMoveReasons = defineMigration({
 });
 
 /**
+ * The notification types gained `input_needed`: a background command on the reader's computer waits for them. Only the union
+ * widened, so every stored row still fits. A no-op, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const widenInputNeededNotifications = defineMigration({
+    id: "widen-input-needed-notifications",
+    table: "notifications",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
  * A stored `question_request` event gained an optional `waitLeftMs`, how long the question still waited when the computer posted it. One stored before
  * it has none and counts as the whole wait (`acp/lib/question-live.ts`): nothing is rewritten, so the migration only records the added optional key in
  * the baseline.
@@ -803,6 +814,18 @@ export const widenMoveReasons = defineMigration({
 export const addWaitLeftToQuestionChunks = defineMigration({
     id: "add-wait-left-persistent-chunks",
     table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * A pull request watch gained two wake reasons (a comment written or edited, a rebase needed) and the optional keys that remember
+ * them (`source-control/pr-watch-logic.ts`). Only unions widened and optional keys were added, so every stored row still fits. A
+ * no-op, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const addPullRequestWatchNotes = defineMigration({
+    id: "add-pull-request-watch-notes",
+    table: "pullRequestThreads",
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });

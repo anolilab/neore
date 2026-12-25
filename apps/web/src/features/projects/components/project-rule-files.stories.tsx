@@ -281,7 +281,7 @@ export const RepoNotConnected: Story = {
         await userEvent.click(await canvas.findByRole("button", { name: "Import from repository" }));
         await userEvent.click(canvas.getByRole("button", { name: "Find files" }));
 
-        await expect(await canvas.findByRole("alert")).toHaveTextContent("Connect GitHub in Settings → Connectors to import from a repository.");
+        await expect(await canvas.findByRole("alert")).toHaveTextContent("Connect GitHub in Settings to import from this repository.");
     },
 };
 

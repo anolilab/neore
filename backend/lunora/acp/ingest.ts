@@ -52,6 +52,7 @@ import { reapExpiredHostStreams } from "./lib/reap";
 import { dropBranchLinks, settleForkFallback } from "./lib/fork-fallback";
 import { markReattachFailed, nativeIdFits, reattachFailureOf } from "./lib/reattach";
 import { pendingHandoffOf } from "./lib/pending-handoff";
+import { endPreview } from "./lib/preview";
 import { endStartingSession } from "./lib/calls";
 import { revokeTokensOfSession } from "./lib/gateway-token";
 import { settleFailedMove } from "./lib/move-end";
@@ -151,6 +152,7 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
         if ((!thread || thread.deleted) && existing.status !== "ended") {
             await ctx.db.patch("acpSessions", existing._id, { status: "ended", updatedAt: now });
             await revokeTokensOfSession(ctx, existing, now);
+            await endPreview(ctx, existing);
 
             return { ended: true, next: 0, outcome: "applied", threadId: existing.threadId as string };
         }
