@@ -18,13 +18,17 @@
                 <div id="prompt-warning" class="warning" role="alert" hidden></div>
                 <p id="prompt-sandbox" hidden></p>
                 <pre id="prompt-detail" tabindex="0" aria-label="What will happen"></pre>
-                <!-- A key passphrase or the password for sudo: typed here, handed to ssh or sudo, written nowhere. -->
+                <!-- A key passphrase or the password for sudo: typed here and handed to ssh or sudo. Only a password for sudo that is ticked to be saved is written, by the core. -->
                 <div id="prompt-secret-box" hidden>
                     <label for="prompt-secret" id="prompt-secret-label">Passphrase</label>
                     <input id="prompt-secret" type="password" autocomplete="off" spellcheck="false" maxlength="1024" />
                     <label class="check touch" id="prompt-keep-box" hidden>
                         <input type="checkbox" id="prompt-keep" />
                         Use it again in this chat without asking, until the agent stops (at most 8 hours)
+                    </label>
+                    <label class="check touch" id="prompt-save-box" hidden>
+                        <input type="checkbox" id="prompt-save" />
+                        Save it on this Mac for Touch ID. It is saved encrypted once sudo accepts it, and read again only with your finger
                     </label>
                 </div>
                 <details id="prompt-input-box">
@@ -35,6 +39,7 @@
                 <div class="actions">
                     <button type="button" id="deny">Deny</button>
                     <button type="button" id="always" hidden>Always allow this tool</button>
+                    <button type="button" id="prompt-touch-id" hidden>Use Touch ID</button>
                     <button type="button" id="once" class="primary"></button>
                 </div>
                 <p id="prompt-error" class="error" role="alert"></p>
@@ -139,8 +144,9 @@
                 <h2 id="sudo-heading">Administrator password for coding agents</h2>
                 <p id="sudo-help" class="muted">
                     Off by default. When on, <code>sudo</code> in a command of a coding agent on this computer asks for your password in this window, each time or once for the chat, as you
-                    choose there. The password goes to sudo on this computer and nowhere else: not to Neore's servers, the chat or the agent. A command you allow this way runs with full
-                    control of this computer. It counts for agents you start from now on. Turning this off, or pairing or unpairing, forgets every password at once.
+                    choose there. The password stays on this computer: Neore's servers, the chat and the agent never get it. It is kept in memory only, unless you turn on Touch ID
+                    below. A command you allow this way runs with full control of this computer. It counts for agents you start from now on. Turning this off, or pairing or
+                    unpairing, forgets every password at once.
                 </p>
                 <label class="check touch">
                     <input type="checkbox" id="sudo-prompts" aria-describedby="sudo-help" disabled />
@@ -148,6 +154,20 @@
                 </label>
                 <p id="sudo-unavailable" class="muted" hidden></p>
                 <p id="sudo-error" class="error" hidden></p>
+                <div id="sudo-touch-id-box" hidden>
+                    <label class="check touch">
+                        <input type="checkbox" id="sudo-touch-id" aria-describedby="sudo-touch-id-help" disabled />
+                        Let me use Touch ID instead of typing the password
+                    </label>
+                    <p id="sudo-touch-id-help" class="muted">
+                        Off by default. When on, you can save the password on this Mac while you type it for a command. It is encrypted with a key that only this Mac's Secure Enclave has
+                        and only your finger releases, and it is in no backup that another Mac can read. You still see each command first, and you can always type instead. The saved
+                        password is deleted when you turn this off, pair or unpair, or add or remove a fingerprint, and when sudo does not accept it.
+                    </p>
+                    <p id="sudo-touch-id-status" class="muted" role="status"></p>
+                    <button type="button" id="sudo-touch-id-forget" hidden>Forget the saved password</button>
+                    <p id="sudo-touch-id-error" class="error" hidden></p>
+                </div>
 
                 <h2 id="simulators-heading">Simulators and emulators</h2>
                 <p id="simulators-help" class="muted">

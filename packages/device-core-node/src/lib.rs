@@ -11,6 +11,9 @@
 //! not libuv's four threads, and every promise settles: a panic or join error
 //! rejects it.
 
+#[cfg(target_os = "macos")]
+mod touch_id;
+
 use std::collections::HashMap;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -371,6 +374,8 @@ impl DeviceCore {
             None => state,
         };
 
+        #[cfg(target_os = "macos")]
+        let state = state.with_touch_id(Arc::new(touch_id::TouchId));
         let state = Arc::new(state);
 
         // Reconnects a server the user connected when its link drops, and reaps what a lost session left running.
@@ -883,18 +888,52 @@ impl DeviceCore {
             .map_err(Error::from_reason)
     }
 
-    /// Answers a passphrase or `sudo` prompt with what the user typed (`keep`: the chat may use a `sudo` password again).
-    /// Not a plain answer: the text goes to ssh or sudo and nowhere
+    /// Answers a passphrase or `sudo` prompt with what the user typed (`keep`: the chat may use a `sudo` password again;
+    /// `save`: it is saved for Touch ID once `sudo` accepted it, where the prompt offered that).
+    /// Not a plain answer: the text goes to ssh or sudo and, saved, encrypted into this Mac's keychain. It goes nowhere
     /// else, and is never part of a prompt, an event or a log.
     #[napi]
-    pub fn prompt_secret(&self, id: f64, secret: String, keep: Option<bool>) -> Result<()> {
+    pub fn prompt_secret(
+        &self,
+        id: f64,
+        secret: String,
+        keep: Option<bool>,
+        save: Option<bool>,
+    ) -> Result<()> {
         if !(id.fract() == 0.0 && (1.0..=MAX_SAFE_INTEGER).contains(&id)) {
             return Err(Error::from_reason("invalid prompt id"));
         }
 
         self.state
-            .prompt_secret(id as u64, secret, keep.unwrap_or(false))
+            .prompt_secret(
+                id as u64,
+                secret,
+                keep.unwrap_or(false),
+                save.unwrap_or(false),
+            )
             .map_err(Error::from_reason)
+    }
+
+    /// Asks for a finger for the `sudo` prompt on show, and answers it with the password saved for Touch ID. Resolves
+    /// `{ again, answered, text }` (JSON), never the password; the prompt waits on when it was not answered.
+    #[napi]
+    pub fn prompt_touch_id<'env>(
+        &self,
+        env: &'env Env,
+        id: f64,
+        keep: Option<bool>,
+    ) -> Result<PromiseRaw<'env, String>> {
+        if !(id.fract() == 0.0 && (1.0..=MAX_SAFE_INTEGER).contains(&id)) {
+            return Err(Error::from_reason("invalid prompt id"));
+        }
+
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            let answer = state.prompt_touch_id(id as u64, keep.unwrap_or(false))?;
+
+            serde_json::to_string(&answer).map_err(|error| error.to_string())
+        })
     }
 
     /// The agent whose environment named this session (`NEORE_SUDO_SESSION`) is process `pid`: only what it starts may ask

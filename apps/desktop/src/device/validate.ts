@@ -172,17 +172,24 @@ export const readAfter = (value: unknown): string | undefined => optionalText(va
 /** The device a manifest is for: this computer's when absent. */
 export const readOptionalDeviceId = (value: unknown): string | undefined => value === undefined ? undefined : text(value, "deviceId", 64);
 
-/** What was typed for a passphrase or `sudo` prompt, and whether it may be used again: only a plain `true` says so. Never logged, never part of an error. */
-export const readSecretAnswer = (id: unknown, secret: unknown, keep: unknown): { id: number; keep: boolean; secret: string } => {
+/** The `sudo` prompt a finger is asked for, and whether its chat may use the password again: only a plain `true` says so. */
+export const readTouchIdAnswer = (id: unknown, keep: unknown): { id: number; keep: boolean } => {
     if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) {
         throw new Error("device: prompt id is invalid");
     }
+
+    return { id, keep: keep === true };
+};
+
+/** What was typed for a passphrase or `sudo` prompt, and whether it may be used again or saved for Touch ID: only a plain `true` says so. Never logged, never part of an error. */
+export const readSecretAnswer = (id: unknown, secret: unknown, keep: unknown, save: unknown): { id: number; keep: boolean; save: boolean; secret: string } => {
+    const checked = readTouchIdAnswer(id, keep);
 
     if (typeof secret !== "string" || secret.length === 0 || secret.length > MAX_SECRET_LENGTH || LINE_BREAK.test(secret)) {
         throw new Error("device: what was typed is invalid");
     }
 
-    return { id, keep: keep === true, secret };
+    return { ...checked, save: save === true, secret };
 };
 
 export const readSigned = (value: unknown): { envelope: string; signature: string } => {

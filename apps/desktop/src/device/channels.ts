@@ -132,6 +132,7 @@ export const LOCAL_CHANNEL = {
     promptAnswer: "neore:device-local:prompt-answer",
     promptCurrent: "neore:device-local:prompt-current",
     promptSecret: "neore:device-local:prompt-secret",
+    promptTouchId: "neore:device-local:prompt-touch-id",
     savedSessionForget: "neore:device-local:saved-session-forget",
     savedSessionsForget: "neore:device-local:saved-sessions-forget",
     settingsGet: "neore:device-local:settings-get",

@@ -1013,6 +1013,8 @@ asks the person in the device window and runs `sudo` itself. The agent's command
   the pairing changes, `sudo` refuses it, or 8 hours pass on either clock. A question goes from the window when its command or agent
   ends. A stopped command gets a TERM through `sudo`, since only root may signal it. That `sudo` passes on no signal sent by a
   process of its own group, so the one that sends it (`sudo -n /bin/kill`) runs in a group of its own (`sudo_client.rs#wait`).
+- **Touch ID** (a Mac only; `engine/sudo_touch_id.rs`, `touch_id.rs`, `packages/device-core-node/src/touch_id.{rs,swift}`; switch
+  `sudoTouchId`): the one way a `sudo` password reaches the disk, and a choice of the person's own. [Below](#the-sudo-password-behind-touch-id).
 - **What it does not protect from.** A program of the same user that reads the app's memory or replaces the app's own files, which
   could as well read a password typed in a terminal. (The two programs that touch the password refuse a debugger and leave no core
   file.) And the command itself: it runs as root, and a script it names can change between the question and the run.
@@ -1028,6 +1030,46 @@ asks the person in the device window and runs `sudo` itself. The agent's command
 - **Tests.** `tests/sudo.rs` goes the whole way with the built host and a stand-in for `sudo`; CI also runs the installed one with a
   throwaway user (`.github/scripts/sudo-prompt-test.sh`). Never point a test at the `sudo` of the computer you work on: a wrong
   password there is logged and can alert its administrator.
+
+### The `sudo` password behind Touch ID
+
+Until this existed, a `sudo` password was in no file. With the switch on (off by default), the person may tick a box while typing it,
+and the app saves it, encrypted, once `sudo` accepted it. The next question for a password then has a "Use Touch ID" button. The idea
+of a password behind `biometryCurrentSet`, bound to its target, is from [t3-approve](https://github.com/BrennerSpear/t3-approve) (MIT);
+its button in a page, its port on the loopback and its sending of passwords to other Macs are not.
+
+- **The order.** The window shows the command, the person clicks, and only then macOS asks for a finger (`prompt_touch_id`, for the prompt
+  at the front of the queue and no other). The prompt stays queued meanwhile, so the command stays in view and typing works. The sensor's
+  question is taken back when the command ends, the prompt is answered another way, or the password is deleted.
+- **The key.** Each saved password has its own P-256 key, made in the Secure Enclave with `biometryCurrentSet` and
+  `WhenUnlockedThisDeviceOnly`: no password, watch or later finger in place of the ones set up. The password is AES-GCM under what that key
+  and a key used once agree on (HKDF). The binding (user id, hardware id, the app's data folder, the paired device id) is part of the
+  key's derivation and of what is authenticated.
+- **The place.** One item in the login keychain (service `dev.neore.sudo`, account: a hash of the data folder), which does not sync. The
+  keychain gives an item only to the app that made it, so another program of the same user needs the person's consent there and
+  a finger after it. An item is deleted before it is written again: one that somebody planted would keep its own list of programs.
+- **The marker.** `sudo-touch-id.json` beside `device.json` says that a saved password may be used and holds a hash that stands for the
+  fingerprints. Without it nothing is read, and a start deletes what is left. No reader needs the keychain to show the settings.
+- **When it goes.** `Vault::delete`, the one way: either switch off, a pairing (the same device again too), an unpair, "Forget", a refusal by
+  `sudo` (also of the copy a chat kept), other fingerprints, or a record that cannot be read. Each deletion moves the epoch, and what
+  was asked under an older one neither saves nor releases. The keychain call says nothing about a failed deletion, so it is looked at
+  again; one that stays is told to the person, is not used, and is tried again at the next start. A cancel, a wrong finger, a lockout or
+  a closed lid deletes nothing.
+- **Other fingerprints** are noticed when the settings or a question are shown, and at the latest by the key, which then does not work.
+- **Signing.** A key the keychain itself holds needs an entitlement and so a provisioning profile, which this app has not. CryptoKit's
+  wrapped key needs neither: it was tried with an ad-hoc signature, with and without the hardened runtime and
+  `apps/desktop/build/entitlements.mac.plist`. The price is that a wrapped key is not tied to this app: whoever has the item can have
+  macOS ask for the finger under another name. That is why the item is in the keychain. `neore-host` links none of this and needs
+  nothing.
+- **What only a signed build can prove.** That the notarized app loads the addon with the Swift parts of macOS under library validation;
+  that macOS names "Neore" in its question; and that the keychain knows the app again after an update. An unsigned build is another
+  app to the keychain after each update, so macOS asks once whether it may read the item (it does that for the pairing's
+  secret too).
+- **What only a finger can prove.** No test gives one. `packages/device-core-node` tests the encryption with a real key of the
+  Secure Enclave that wants no finger, and that a key that wants the person refuses without them; the rules around it are tested with a
+  stand-in for the sensor. A person has to try once: save, use, cancel, a wrong finger, and add a fingerprint.
+- **CryptoKit ends the process** over some damaged wrapped keys instead of throwing, so the record carries a checksum that is looked at first.
+- **What it does not protect from.** The same as a password typed here, and someone whose finger is set up on this Mac.
 
 ## The headless service
 

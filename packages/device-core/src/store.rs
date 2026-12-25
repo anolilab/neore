@@ -142,6 +142,10 @@ pub struct Settings {
     /// unless switched on there, and off again by a pairing or an unpair; a signed call cannot change it.
     #[serde(default)]
     pub sudo_prompts: bool,
+    /// That password may be saved on this Mac and released with a finger (`engine/sudo_touch_id.rs`). Off unless switched on in the
+    /// local window, off with `sudo_prompts`, and off again by a pairing or an unpair; a signed call cannot change it.
+    #[serde(default)]
+    pub sudo_touch_id: bool,
     /// The person lets agents use the browser panel of this app, each action after a prompt. Off unless switched on in the local
     /// window, and off again by a pairing or an unpair; a signed call cannot change it.
     #[serde(default)]

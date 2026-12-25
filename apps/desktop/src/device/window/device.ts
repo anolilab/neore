@@ -10,7 +10,7 @@ import { describeLink, multiplexingNote } from "../link-status";
 import { NETWORK_LABELS } from "../network-labels";
 import { promptHeading, promptOrigin } from "../prompt-origin";
 import { deletedNote, removalNote } from "../saved-sessions";
-import type { FileEntry, HostView, McpServer, McpServerStatus, NetworkTier, Prompt, SettingsView } from "../types";
+import type { FileEntry, HostView, McpServer, McpServerStatus, NetworkTier, Prompt, SettingsView, TouchIdAnswer } from "../types";
 import { initAcp } from "./acp-page";
 import { initBrowser } from "./browser-card";
 import { ipcMessage } from "./dom";
@@ -25,6 +25,7 @@ import { noteForRoot } from "./root-note";
 import { serverAgentsSection } from "./server-agents";
 import { defaultServerTier, networkUnrestricted, serverNeedsAttention, serverSandboxText, tierAvailable } from "./server-network";
 import { routeText, serverRoutes } from "./server-routes";
+import { touchIdStatus } from "./touch-id-text";
 
 /** Buttons stay disabled this long after a prompt appears, so a click meant for another window cannot land on "Allow". */
 const CLICK_THROUGH_GUARD_MS = 800;
@@ -85,6 +86,23 @@ const setHidden = (id: string, isHidden: boolean): void => {
     $(id).hidden = isHidden;
 };
 
+/** Holds the buttons of a prompt back for a moment, so a click that was meant for what was there before does not answer it. */
+const guardClicks = (id: number): void => {
+    const buttons = [$("deny"), $("once"), $("always"), $("prompt-touch-id")] as HTMLButtonElement[];
+
+    for (const button of buttons) {
+        button.disabled = true;
+    }
+
+    setTimeout(() => {
+        if (state.current?.id === id) {
+            for (const button of buttons) {
+                button.disabled = false;
+            }
+        }
+    }, CLICK_THROUGH_GUARD_MS);
+};
+
 const renderPrompt = (prompt: Prompt | null): void => {
     state.current = prompt;
     setHidden("prompt", !prompt);
@@ -100,7 +118,6 @@ const renderPrompt = (prompt: Prompt | null): void => {
         return;
     }
 
-    const buttons = [$("deny"), $("once"), $("always")] as HTMLButtonElement[];
     const { body } = prompt;
 
     setHidden("prompt-warning", true);
@@ -108,8 +125,11 @@ const renderPrompt = (prompt: Prompt | null): void => {
     setHidden("prompt-input-box", true);
     setHidden("prompt-secret-box", true);
     setHidden("prompt-keep-box", true);
+    setHidden("prompt-save-box", true);
+    setHidden("prompt-touch-id", true);
     // Off for every question: a choice made for one command is not carried to the next.
     ($("prompt-keep") as HTMLInputElement).checked = false;
+    ($("prompt-save") as HTMLInputElement).checked = false;
     setHidden("always", true);
     setHidden("once", false);
     setText("deny", "Deny");
@@ -205,7 +225,7 @@ const renderPrompt = (prompt: Prompt | null): void => {
             setText("prompt-heading", `${body.agent} asks for your password`);
             setText(
                 "prompt-context",
-                "This agent wants to run the command below with full control of this computer. Your password goes to sudo here and nowhere else: not to Neore's servers, the chat or the agent. If you did not expect this, cancel: the command fails and the agent goes on.",
+                "This agent wants to run the command below with full control of this computer. Your password stays on this computer: Neore's servers, the chat and the agent never get it. If you did not expect this, cancel: the command fails and the agent goes on.",
             );
             setHidden("prompt-warning", !body.refused);
             setText("prompt-warning", "sudo did not accept the last password.");
@@ -222,7 +242,9 @@ const renderPrompt = (prompt: Prompt | null): void => {
             setHidden("prompt-secret-box", false);
             setText("prompt-secret-label", "Your password on this computer");
             setHidden("prompt-keep-box", false);
-            setText("once", "Allow");
+            setHidden("prompt-save-box", body.touchId !== "save");
+            setHidden("prompt-touch-id", body.touchId !== "release");
+            setText("once", body.touchId === "release" ? "Allow with password" : "Allow");
             setText("deny", "Cancel");
 
             break;
@@ -252,17 +274,7 @@ const renderPrompt = (prompt: Prompt | null): void => {
         }
     }
 
-    for (const button of buttons) {
-        button.disabled = true;
-    }
-
-    setTimeout(() => {
-        if (state.current?.id === prompt.id) {
-            for (const button of buttons) {
-                button.disabled = false;
-            }
-        }
-    }, CLICK_THROUGH_GUARD_MS);
+    guardClicks(prompt.id);
 
     // The core drops an expired prompt without an event, so a queued one behind it would stay hidden. Ask once
     // at the deadline; if the core still holds the expired prompt, the next tick asks again, at most once a second.
@@ -335,11 +347,12 @@ const confirmPrompt = async (): Promise<void> => {
     const { id } = state.current;
     const typed = field.value;
     const keep = ($("prompt-keep") as HTMLInputElement).checked;
+    const save = ($("prompt-save") as HTMLInputElement).checked;
 
     field.value = "";
 
     try {
-        await globalThis.neoreDevice.promptSecret(id, typed, keep);
+        await globalThis.neoreDevice.promptSecret(id, typed, keep, save);
     } catch (error) {
         setText("prompt-error", String(error));
     }
@@ -347,7 +360,37 @@ const confirmPrompt = async (): Promise<void> => {
     await refreshPrompt();
 };
 
+/**
+ * Asks for a finger for the command on show. The question stays as it is meanwhile, with its field to type in; what the sensor says is
+ * shown there, and only when that question still is.
+ */
+const useTouchId = async (): Promise<void> => {
+    if (state.current === null) {
+        return;
+    }
+
+    const { id } = state.current;
+    let answered: TouchIdAnswer;
+
+    setText("prompt-error", "");
+
+    try {
+        answered = await globalThis.neoreDevice.promptTouchId(id, ($("prompt-keep") as HTMLInputElement).checked);
+    } catch (error) {
+        answered = { again: true, answered: false, text: ipcMessage(error) };
+    }
+
+    if (answered.answered) {
+        await refreshPrompt();
+    } else if (state.current?.id === id) {
+        setText("prompt-error", answered.text ?? "");
+        setHidden("prompt-touch-id", !answered.again);
+        $("prompt-secret").focus();
+    }
+};
+
 $("deny").addEventListener("click", () => answer("deny"));
+$("prompt-touch-id").addEventListener("click", () => useTouchId());
 $("once").addEventListener("click", () => confirmPrompt());
 $("prompt-secret").addEventListener("keydown", (event) => {
     if ((event as KeyboardEvent).key !== "Enter" || $("once").hasAttribute("disabled")) {
@@ -953,6 +996,26 @@ const renderSudoSwitch = (view: SettingsView): void => {
     );
 };
 
+/** The switch for the `sudo` password saved behind Touch ID, shown on a Mac only, with what is saved and the button that forgets it. */
+const renderTouchIdSwitch = (view: SettingsView): void => {
+    const touchId = view.sudoTouchId ?? null;
+    const failed = state.guidanceErrors.message("sudo-touch-id");
+
+    setHidden("sudo-touch-id-box", touchId === null);
+
+    if (touchId === null) {
+        return;
+    }
+
+    ($("sudo-touch-id") as HTMLInputElement).checked = touchId.allowed;
+    // On can always be switched off again, also where it can do nothing.
+    ($("sudo-touch-id") as HTMLInputElement).disabled = !touchId.allowed && (!view.sudoPrompts || touchId.unavailable !== null);
+    setText("sudo-touch-id-status", touchIdStatus(touchId));
+    setHidden("sudo-touch-id-forget", !touchId.saved);
+    setText("sudo-touch-id-error", failed === undefined ? "" : failureText(failed, state.unverified));
+    setHidden("sudo-touch-id-error", failed === undefined);
+};
+
 /** The switches that let agents use what this app drives, or what is the person's. The core refuses one if the pairing changed while the question was open. */
 const AGENT_SWITCHES = [
     {
@@ -1021,6 +1084,7 @@ const renderSettings = (): void => {
     renderSignInRemote(view);
 
     renderSudoSwitch(view);
+    renderTouchIdSwitch(view);
     renderAgentSwitches(view);
 
     const shellNetwork = $("shell-network") as HTMLSelectElement;
@@ -1449,6 +1513,34 @@ $("sudo-prompts").addEventListener("change", async (event) => {
     }, "sudo-prompts");
 });
 
+$("sudo-touch-id").addEventListener("change", async (event) => {
+    const checkbox = event.target as HTMLInputElement;
+    const allowed = checkbox.checked;
+    // Read before the person is asked: the core refuses the switch if the pairing changed while the dialog was open.
+    const confirmed = allowed ? confirmationEpochs(state.settings) : undefined;
+
+    if (
+        allowed
+        && (confirmed === undefined
+            || !(await globalThis.neoreDevice.confirm(
+                "Let Neore save your password for sudo on this Mac? Nothing is saved until you type it for a command and tick the box there. It is then kept encrypted in this Mac's keychain, and anyone whose fingerprint is set up on this Mac can use it for a command that Neore shows.",
+            )))
+    ) {
+        checkbox.checked = false;
+
+        return;
+    }
+
+    await update(() => {
+        return { sudoTouchId: allowed, ...confirmed !== undefined && { expectPairingEpoch: confirmed.pairing } };
+    }, "sudo-touch-id");
+});
+$("sudo-touch-id-forget").addEventListener("click", () =>
+    update(() => {
+        return { forgetSudoPassword: true };
+    }, "sudo-touch-id"),
+);
+
 for (const { id, question, setting } of AGENT_SWITCHES) {
     $(id).addEventListener("change", async (event) => {
         const checkbox = event.target as HTMLInputElement;
@@ -1622,7 +1714,16 @@ globalThis.neoreDevice.onChanged(async () => {
     }
 });
 globalThis.neoreDevice.onPromptQueued(() => refreshPrompt());
-window.addEventListener("focus", () => refreshPrompt());
+// The dialog for a finger takes the focus and gives it back: what is typed, ticked and said for the question that is still there stays.
+window.addEventListener("focus", async () => {
+    const current = await globalThis.neoreDevice.promptCurrent();
+
+    if (current !== null && current.id === state.current?.id) {
+        guardClicks(current.id);
+    } else {
+        renderPrompt(current);
+    }
+});
 // eslint-disable-next-line unicorn/prefer-top-level-await -- the page builds as an IIFE, where top-level await does not parse
 refreshPrompt();
 initAcp();
