@@ -34,6 +34,7 @@ describe("redactSecrets", () => {
         ["a Slack token", join("xo", "xb-", "1234567890-", randomLike(24))],
         ["an AWS access key id", join("AK", "IA", randomLike(16, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"))],
         ["a Google API key", join("AI", "za", randomLike(35))],
+        ["a Google API key of the AQ. format", join("A", "Q.", randomLike(50))],
         ["a JWT", join("ey", "J", randomLike(20), ".", "eyJ", randomLike(30), ".", randomLike(32))],
         ["a long random string", randomLike(40)],
         ["a long hex secret", randomLike(64, "0123456789abcdef")],
