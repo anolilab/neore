@@ -254,6 +254,10 @@ impl Fixture {
 
     /// In `base`, with the pairing in this folder of its home folder.
     fn kept(base: TestDir, pairing: &str, rules: &[&str]) -> Self {
+        // Where the umask lets a group write (002, common on Linux), the program refuses to keep a pairing in the test's folders.
+        // SAFETY: sets this process's umask and touches no memory.
+        unsafe { libc::umask(0o022) };
+
         let base = base.canonical();
         let backend = Arc::new(Mutex::new(Backend::default()));
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -835,6 +839,10 @@ fn a_command_does_not_run_where_it_could_read_the_pairing() {
     }
 
     // Out of the home folder through a link, and in a toolchain folder the sandbox lets every command read.
+    // Before `Fixture::kept` sets it: the folders below are made first.
+    // SAFETY: sets this process's umask and touches no memory.
+    unsafe { libc::umask(0o022) };
+
     for (label, pairing) in [("linked", "cfg/host"), ("toolchain", ".local/bin/host")] {
         let outside = TestDir::new(&format!("headless-service-{label}-outside")).canonical();
         let prepared = TestDir::at(&format!("headless-service-{label}"));

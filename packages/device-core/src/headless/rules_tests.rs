@@ -36,11 +36,24 @@ fn unavailable() -> Support {
     Support::Unavailable("tests pose a computer with no sandbox".into())
 }
 
+/// Where the umask lets a group write (002, common on Linux), the pairing's checks would refuse the test's own folder.
+fn closed_to_others(folder: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    #[cfg(not(unix))]
+    let _ = folder;
+}
+
 /// A paired machine's folder with a project beside it.
 fn paired<'a>(label: &str, keychain: &'a FakeKeychain, device: &str) -> (TestDir, Vault<'a>) {
     let base = scratch(&format!("rules-{label}"));
 
     std::fs::create_dir_all(base.join("project")).unwrap();
+    closed_to_others(&base);
 
     let vault = Vault::new(base.join("pairing"), keychain);
 
