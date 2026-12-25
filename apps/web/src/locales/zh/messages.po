@@ -39225,8 +39225,8 @@ msgid "The command could not be stopped. Try again."
 msgstr "无法停止该命令。请重试。"
 
 #: src/features/auth/components/device-approval.tsx
-msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge and memories through the API. It gets its own API key, which you can revoke in Settings."
-msgstr "下方电脑的命令行将以 {email} 身份登录，并通过 API 对你的聊天、技能、任务、知识和记忆拥有只读访问权限。它会获得自己的 API 密钥，你可以在设置中撤销。"
+msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge, memories and usage through the API. It gets its own API key, which you can revoke in Settings."
+msgstr "下方电脑的命令行将以 {email} 身份登录，并通过 API 对你的聊天、技能、任务、知识、记忆和用量拥有只读访问权限。它会获得自己的 API 密钥，你可以在设置中撤销。"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line was not signed in. You can close this tab."
