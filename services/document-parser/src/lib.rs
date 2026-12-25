@@ -304,6 +304,38 @@ impl Drop for NamespaceBudget {
     }
 }
 
+/// The attribute caps of the patched quick-xml (see `vendor/quick-xml/PATCHES.md`): 4,096
+/// attributes on one start tag, and a pool for the wide ones of a whole request. A reader that
+/// meets a tag over a cap gets the attributes before it and the truncation is counted, so
+/// `extract_document` can refuse the document instead of using a tag that was cut short. The
+/// count only goes up and is compared with its value at the start of the request, so a request
+/// that overlaps another cannot clear the evidence. Thread-local, which is right on this
+/// single-threaded Worker, like the namespace budget.
+struct AttributeCap {
+    truncations_at_start: u64,
+}
+
+impl AttributeCap {
+    fn watch() -> Self {
+        quick_xml::events::attributes::reset_attribute_budget();
+
+        Self {
+            truncations_at_start: quick_xml::events::attributes::attribute_truncations(),
+        }
+    }
+
+    /// A refusal if any start tag of this request lost attributes to a cap.
+    fn refuse_if_hit(&self) -> core::result::Result<(), ExtractFailure> {
+        if quick_xml::events::attributes::attribute_truncations() != self.truncations_at_start {
+            return Err(ExtractFailure::Refused(
+                "An XML element in this document has too many attributes",
+            ));
+        }
+
+        Ok(())
+    }
+}
+
 /// Extracts one document and shapes it into the `/extract` response.
 pub async fn extract_document(
     body: Vec<u8>,
@@ -313,6 +345,7 @@ pub async fn extract_document(
     // The XML parts of this one upload (a package has hundreds) share one namespace budget,
     // cleared when the request ends, on every path.
     let _budget = NamespaceBudget::share(XML_NAMESPACE_BUDGET);
+    let attribute_cap = AttributeCap::watch();
 
     // Read before xberg takes the body, so a 25 MB document is never copied.
     let diagrams = if is_docx(&mime_type) {
@@ -325,9 +358,17 @@ pub async fn extract_document(
         slides::check_presentation(&body, &security_limits()).map_err(ExtractFailure::Refused)?;
     }
 
-    let result = run_xberg(body, mime_type.clone(), format)
-        .await
-        .map_err(ExtractFailure::Xberg)?;
+    // Our own readers (diagrams, slides) use quick-xml too: no point handing xberg a document
+    // they already saw cut short.
+    attribute_cap.refuse_if_hit()?;
+
+    let result = run_xberg(body, mime_type.clone(), format).await;
+
+    // Checked before the result is looked at: a part that lost attributes may have been read
+    // without them, skipped, or failed, and none of those is the document's text.
+    attribute_cap.refuse_if_hit()?;
+
+    let result = result.map_err(ExtractFailure::Xberg)?;
     let first_error = result.errors.into_iter().next();
     let Some(mut document) = result.results.into_iter().next() else {
         return Err(ExtractFailure::Empty(first_error));
