@@ -73,11 +73,24 @@ const useOnDeviceVoiceInput = ({ onText }: { onText: (text: string) => void }) =
         };
     }, [session]);
 
-    return { error, finish: session.finish, phase, start: session.start };
+    return {
+        discard: session.discard,
+        error,
+        finish: session.finish,
+        isRecording: session.isRecording,
+        phase,
+        progress: session.progress,
+        // Its words come as they are spoken: there is no recording left to send again.
+        retry: async () => {},
+        start: session.start,
+    };
 };
 
+/** The message box's voice input, for the button and the bar that show it. */
+export type Dictation = ReturnType<typeof useDictation>;
+
 /**
- * Hold to dictate into the draft, by the path "Transcribe on this device" names: the cloud by default, the phone's
+ * Hold or tap to dictate into the draft, by the path "Transcribe on this device" names: the cloud by default, the phone's
  * own recognizer when it is on. A press on the on-device path that cannot be served shows why; it never goes to the cloud.
  */
 export const useDictation = ({ onText }: { onText: (text: string) => void }) => {
@@ -86,6 +99,7 @@ export const useDictation = ({ onText }: { onText: (text: string) => void }) => 
     const engines = useRef({ cloud, "on-device": onDevice });
     const [path, setPath] = useState<DictationPath>("cloud");
     const [error, setError] = useState<string | undefined>(undefined);
+    const [isHandsFree, setIsHandsFree] = useState(false);
 
     engines.current = { cloud, "on-device": onDevice };
 
@@ -93,11 +107,22 @@ export const useDictation = ({ onText }: { onText: (text: string) => void }) => 
         createDictationRouter({
             engine: (chosen) => engines.current[chosen],
             onError: setError,
+            onHandsFree: setIsHandsFree,
             onPath: setPath,
             readOnDevice: readOnDeviceDictation,
         }),
     );
     const active = engines.current[path];
 
-    return { error: error ?? active.error, finish: router.finish, phase: active.phase, start: router.start };
+    return {
+        discard: router.discard,
+        error: error ?? active.error,
+        finish: router.finish,
+        isHandsFree,
+        phase: active.phase,
+        progress: active.progress,
+        release: router.release,
+        retry: active.retry,
+        start: router.start,
+    };
 };

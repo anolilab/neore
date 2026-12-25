@@ -187,7 +187,8 @@ const SettingsScreen = () => {
                 Voice input
             </Text>
             <Text style={{ fontSize: 13 }}>
-                Hold the microphone button in a chat to speak your message. The text only goes into your draft. You decide whether to send it.
+                Tap the microphone button in a chat to speak your message and tap it again when you are done, or hold it while you speak. A recording can last up to 10
+                minutes. The text only goes into your draft. You decide whether to send it.
             </Text>
             <View style={{ alignItems: "center", flexDirection: "row", gap: 12, justifyContent: "space-between" }}>
                 <Text style={{ flex: 1 }}>Transcribe on this device</Text>
