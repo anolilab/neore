@@ -36099,6 +36099,10 @@ msgstr "Invia risposta"
 msgid "Send anyway"
 msgstr "Invia comunque"
 
+#: src/features/chat/host/diff-comments-draft.tsx
+msgid "Send as a new message"
+msgstr "Invia come nuovo messaggio"
+
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Send Backward"
 msgstr "Porta indietro"
@@ -36128,6 +36132,10 @@ msgstr "Invia da qualsiasi modalità"
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Send from any mode (in a chat: {0})"
 msgstr "Invia da qualsiasi modalità (in una chat: {0})"
+
+#: src/features/chat/thread/edit-composer.tsx
+msgid "Send from here"
+msgstr "Invia da qui"
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 #: src/features/auth/components/organization/organization-members-card.tsx
@@ -40522,6 +40530,7 @@ msgid "That message is no longer waiting."
 msgstr "Quel messaggio non è più in attesa."
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/thread/edit-composer.tsx
 msgid "That message is too long to send from here."
 msgstr "Quel messaggio è troppo lungo per essere inviato da qui."
 
@@ -41051,6 +41060,10 @@ msgstr "Impossibile copiare la chat"
 #: src/features/chat/move/move-copy.ts
 msgid "The chat could not be found."
 msgstr "La chat non è stata trovata."
+
+#: src/features/chat/thread/edit-composer.tsx
+msgid "The chat goes on from this message: what came after it leaves the chat. The agent still remembers it, and its files stay as they are."
+msgstr "La chat prosegue da questo messaggio: ciò che è venuto dopo esce dalla chat. L’agente lo ricorda ancora e i suoi file restano come sono."
 
 #: src/features/chat/move/move-copy.ts
 msgid "The chat is archived."
@@ -42613,6 +42626,10 @@ msgstr "Non ci sono più crediti per rispondere. Aggiungi crediti e riprova."
 msgid "There are no items to display."
 msgstr "Non ci sono elementi da mostrare."
 
+#: src/features/chat/thread/edit-composer.tsx
+msgid "There are too many drafted comments to open this review beside them. Send or discard those first."
+msgstr "Ci sono troppi commenti in bozza per aprire questa revisione accanto a loro. Prima inviali o scartali."
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There are too many worktrees; remove one first."
 msgstr "Ci sono troppi worktree; rimuovine prima uno."
@@ -42689,6 +42706,10 @@ msgstr "Questi file di regole sono stati modificati nel frattempo. Scarta le tue
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "These skills"
 msgstr "Queste skill"
+
+#: src/features/chat/host/diff-comments-draft.tsx
+msgid "These take the place of your earlier review: what came after it leaves the chat. The agent still remembers it."
+msgstr "Questi commenti sostituiscono la tua revisione precedente: ciò che è venuto dopo esce dalla chat. L’agente lo ricorda ancora."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
@@ -43679,6 +43700,10 @@ msgstr "Questo messaggio supera il limite di {limit} caratteri. Accorcialo."
 #: src/features/chat/thread/copy-prompt-link-action.tsx
 msgid "This message is too long to copy as a prompt link."
 msgstr "Questo messaggio è troppo lungo per essere copiato come link del prompt."
+
+#: src/features/chat/host/host-send-errors.ts
+msgid "This message went to an earlier session of the agent, so the chat cannot go on from it. Send it as a new message."
+msgstr "Questo messaggio è stato inviato a una sessione precedente dell’agente, quindi la chat non può proseguire da qui. Invialo come nuovo messaggio."
 
 #: ../../packages/ui/src/components/countdown-toast-card.tsx
 msgid "This message will close in {value, plural, one {# second} other {# seconds}}"

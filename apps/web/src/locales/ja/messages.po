@@ -36099,6 +36099,10 @@ msgstr "回答を送信"
 msgid "Send anyway"
 msgstr "そのまま送信"
 
+#: src/features/chat/host/diff-comments-draft.tsx
+msgid "Send as a new message"
+msgstr "新しいメッセージとして送信"
+
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Send Backward"
 msgstr "背面へ移動"
@@ -36128,6 +36132,10 @@ msgstr "どのモードからでも送信"
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Send from any mode (in a chat: {0})"
 msgstr "どのモードからでも送信(チャットでは: {0})"
+
+#: src/features/chat/thread/edit-composer.tsx
+msgid "Send from here"
+msgstr "ここから送信"
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 #: src/features/auth/components/organization/organization-members-card.tsx
@@ -40522,6 +40530,7 @@ msgid "That message is no longer waiting."
 msgstr "そのメッセージはもう保留中ではありません。"
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/thread/edit-composer.tsx
 msgid "That message is too long to send from here."
 msgstr "そのメッセージは長すぎて、ここから送信できません。"
 
@@ -41051,6 +41060,10 @@ msgstr "チャットをコピーできませんでした"
 #: src/features/chat/move/move-copy.ts
 msgid "The chat could not be found."
 msgstr "チャットが見つかりませんでした。"
+
+#: src/features/chat/thread/edit-composer.tsx
+msgid "The chat goes on from this message: what came after it leaves the chat. The agent still remembers it, and its files stay as they are."
+msgstr "チャットはこのメッセージから続きます。これより後のやり取りはチャットから消えますが、エージェントは引き続き覚えており、ファイルはそのまま残ります。"
 
 #: src/features/chat/move/move-copy.ts
 msgid "The chat is archived."
@@ -42613,6 +42626,10 @@ msgstr "これに回答するためのクレジットが残っていません。
 msgid "There are no items to display."
 msgstr "表示するアイテムがありません。"
 
+#: src/features/chat/thread/edit-composer.tsx
+msgid "There are too many drafted comments to open this review beside them. Send or discard those first."
+msgstr "下書きのコメントが多すぎるため、このレビューを一緒に開けません。先にそれらを送信または破棄してください。"
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There are too many worktrees; remove one first."
 msgstr "ワークツリーが多すぎます。先に1つ削除してください。"
@@ -42689,6 +42706,10 @@ msgstr "これらのルールファイルはその間に変更されました。
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "These skills"
 msgstr "これらのスキル"
+
+#: src/features/chat/host/diff-comments-draft.tsx
+msgid "These take the place of your earlier review: what came after it leaves the chat. The agent still remembers it."
+msgstr "これらのコメントは以前のレビューを置き換えます。それより後のやり取りはチャットから消えますが、エージェントは引き続き覚えています。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
@@ -43679,6 +43700,10 @@ msgstr "このメッセージは {limit} 文字の上限を超えています。
 #: src/features/chat/thread/copy-prompt-link-action.tsx
 msgid "This message is too long to copy as a prompt link."
 msgstr "このメッセージは長すぎて、プロンプトのリンクとしてコピーできません。"
+
+#: src/features/chat/host/host-send-errors.ts
+msgid "This message went to an earlier session of the agent, so the chat cannot go on from it. Send it as a new message."
+msgstr "このメッセージはエージェントの以前のセッションに送信されたため、ここからチャットを続けることはできません。新しいメッセージとして送信してください。"
 
 #: ../../packages/ui/src/components/countdown-toast-card.tsx
 msgid "This message will close in {value, plural, one {# second} other {# seconds}}"
