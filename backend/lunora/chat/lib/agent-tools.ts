@@ -72,6 +72,7 @@ import {
 } from "../../sub-agents/logic";
 import { type ListedProcedure, procedureReadTool, type ProcedureReadRun } from "../tools/procedure-read";
 import { PROCEDURE_READ_TOOL } from "./person-tools";
+import { ARRANGE_CHATS_TOOL_NAME, LIST_CHATS_TOOL_NAME } from "./arrange-chats-input";
 import { SCHEDULE_FOLLOW_UP_TOOL_NAME as FOLLOW_UP_TOOL } from "./follow-up-input";
 import { admittedKnowledgeSearchTool } from "../tools/knowledge-search";
 import { INSTRUCTION_READ_TOOL, type RunInstruction } from "../../projects/rule-files";
@@ -387,11 +388,18 @@ const offeredChatMarkTools = async (ctx: ActionCtx, threadId: string, userId: st
 const THREAD_CHECKED_TOOLS: ReadonlySet<string> = new Set([...CHAT_MARK_TOOLS, ToolName.WaitForPerson]);
 
 /**
- * The tools offered only for a person at their own chat: `scheduleFollowUp`, `createAgent` and `updateProject`. A run nobody is at, an outside
+ * The tools offered only for a person at their own chat: `scheduleFollowUp`, `createAgent`, `updateProject`, `listChats` and
+ * `arrangeChats`. A run nobody is at, an outside
  * agent's run and a group turn (no thread of its own) are never offered them; a continuation is offered one only when its paused
  * run had it, and only while the read still says yes. A failed read offers nothing.
  */
-const OWNER_CHAT_TOOLS: ReadonlySet<string> = new Set([CREATE_AGENT_TOOL_NAME, FOLLOW_UP_TOOL, UPDATE_PROJECT_TOOL_NAME]);
+const OWNER_CHAT_TOOLS: ReadonlySet<string> = new Set([
+    ARRANGE_CHATS_TOOL_NAME,
+    CREATE_AGENT_TOOL_NAME,
+    FOLLOW_UP_TOOL,
+    LIST_CHATS_TOOL_NAME,
+    UPDATE_PROJECT_TOOL_NAME,
+]);
 
 const offeredOwnerChatTools = async (
     ctx: ActionCtx,
@@ -417,8 +425,11 @@ const offeredOwnerChatTools = async (
             return [];
         }
     };
+    const sidebarOffered = async (): Promise<boolean> => await ctx.runQuery(internal.chat.sidebar_agent.sidebarToolsOffered, args);
     const offered = await Promise.all([
         offer(FOLLOW_UP_TOOL, async () => await ctx.runQuery(internal.chat.follow_ups.followUpOffered, args)),
+        offer(LIST_CHATS_TOOL_NAME, sidebarOffered),
+        offer(ARRANGE_CHATS_TOOL_NAME, sidebarOffered),
         offer(CREATE_AGENT_TOOL_NAME, async () => await ctx.runQuery(internal.skills.agent_creation.agentCreationOffered, args)),
         offer(UPDATE_PROJECT_TOOL_NAME, async () => await ctx.runQuery(internal.projects.agent_update.projectUpdateOffered, args)),
     ]);

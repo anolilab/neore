@@ -43,6 +43,7 @@ import imageGenerationTool from "./image-generation";
 import imageSearchTool from "./image-search";
 import { keepChatAfterMergeTool } from "./keep-chat-after-merge";
 import knowledgeSearchTool from "./knowledge-search";
+import { arrangeChatsTool, listChatsTool } from "./arrange-chats";
 import { linkIssueTool } from "./link-issue";
 import { waitForPersonTool } from "./wait-for-person";
 import { findPlaceTool, nearbyPlacesSearchTool } from "./map-tools";
@@ -88,6 +89,7 @@ export { createAgentTool } from "../../skills/agent-creation";
 export type { AcademicResult } from "./academic-search";
 // Re-export all tools
 export { default as academicSearchTool } from "./academic-search";
+export { arrangeChatsTool, listChatsTool } from "./arrange-chats";
 export type { AskUserInput, AskUserOutput } from "./ask-user";
 export { default as askUserTool } from "./ask-user";
 export type { BrowserResult } from "./browser";
@@ -204,9 +206,11 @@ export { default as youtubeSearchTool } from "./youtube-search";
  */
 export enum ToolName {
     AcademicSearch = "academicSearch",
+    // Moving the person's own chats in their sidebar
+    ArrangeChats = "arrangeChats",
+
     // Asking the user mid-run
     AskUser = "askUser",
-
     // Browser Tools
     Browser = "browser",
     // Design Tools
@@ -264,6 +268,7 @@ export enum ToolName {
     KnowledgeSearch = "knowledgeSearch",
     // Linking the chat to the issue it works on
     LinkIssue = "linkIssue",
+    ListChats = "listChats",
     ListCurrencies = "listCurrencies",
     ListLanguages = "listLanguages",
 
@@ -388,6 +393,7 @@ export const getToolAvailabilitySummary = (): {
 export const getAllTools = () => {
     return {
         [ToolName.AcademicSearch]: academicSearchTool,
+        [ToolName.ArrangeChats]: arrangeChatsTool,
         [ToolName.AskUser]: askUserTool,
         [ToolName.Browser]: browserTool,
         [ToolName.CanvasAI]: canvasAITool,
@@ -420,6 +426,7 @@ export const getAllTools = () => {
         [ToolName.KeepChatAfterMerge]: keepChatAfterMergeTool,
         [ToolName.KnowledgeSearch]: knowledgeSearchTool,
         [ToolName.LinkIssue]: linkIssueTool,
+        [ToolName.ListChats]: listChatsTool,
         [ToolName.ListCurrencies]: listCurrenciesTool,
         [ToolName.ListLanguages]: listLanguagesTool,
         [ToolName.MergePullRequest]: mergePullRequestTool,

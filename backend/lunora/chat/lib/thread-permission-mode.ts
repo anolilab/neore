@@ -38,6 +38,7 @@ export const isThreadPermissionMode = (value: unknown): value is ThreadPermissio
 export const BUILTIN_TOOLS_READ_ONLY: ReadonlySet<string> = new Set([
     "dateTime",
     "instruction_read",
+    "listChats",
     "listLanguages",
     "procedure_read",
     "readDocument",
