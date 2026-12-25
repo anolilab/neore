@@ -815,6 +815,12 @@ msgstr "已导入 {0}/{1} 个对话"
 msgid "{0} of {1} tasks done"
 msgstr "已完成 {0}/{1} 个任务"
 
+#. placeholder {0}: formatNumber(balance.usedCredits, locale)
+#. placeholder {1}: formatNumber(balance.effectiveCredits, locale)
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{0} of {1} used"
+msgstr "已使用 {0} / {1}"
+
 #. placeholder {0}: parallelSelectedIds.size
 #: src/components/model-picker/model-picker.tsx
 msgid "{0} of {MAX_PARALLEL} selected"
@@ -844,6 +850,12 @@ msgstr "{0} / {total, plural, other {# 个 Issue}}"
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
 msgid "{0} of {total} selected"
 msgstr "已选择 {0} / {total}"
+
+#. placeholder {0}: quota.agentLabel
+#. placeholder {1}: quota.place
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{0} on {1}"
+msgstr "{1} 上的 {0}"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.deviceName
@@ -1712,6 +1724,10 @@ msgstr "{overflowCount, plural, other {另外 # 位用户}}"
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, other {# 页}}"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{percent} used"
+msgstr "已使用 {percent}"
+
 #: ../../packages/ui/src/components/calendar.tsx
 msgid "{prefixed}, selected"
 msgstr "{prefixed}，已选择"
@@ -1873,6 +1889,10 @@ msgstr "{star, plural, other {# 星}}"
 msgid "{stateLabel} Stop hands-free voice mode"
 msgstr "{stateLabel} 停止免提语音模式"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
+msgstr "{subAgents, plural, other {包含 # 个子智能体的工作。}}"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{success, plural, one {# pull request linked.} other {# pull requests linked.}}"
 msgstr "{success, plural, other {已关联 # 个拉取请求。}}"
@@ -1955,9 +1975,17 @@ msgstr "{unpinned, plural, other {已取消置顶 # 个对话。}}"
 msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}} {failedCount} could not be unpinned."
 msgstr "{unpinned, plural, other {已取消置顶 # 个对话。}} 有 {failedCount} 个无法取消置顶。"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "{unread, plural, one {# sub-agent is not counted: its chat is locked, deleted or ran on a paired computer.} other {# sub-agents are not counted: their chats are locked, deleted or ran on a paired computer.}}"
+msgstr "{unread, plural, other {# 个子智能体未计入:其聊天已锁定、已删除或在已配对的电脑上运行。}}"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{unreadableCount, plural, one {# file could not be read: it is gone from the repository or too large.} other {# files could not be read: they are gone from the repository or too large.}} Not read: {unreadableNames}."
 msgstr "{unreadableCount, plural, other {# 个文件无法读取：已不在仓库中或太大。}}未读取：{unreadableNames}。"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{used} of {total} used"
+msgstr "已使用 {used} / {total}"
 
 #: src/features/workflow/components/collab/node-lock-indicator.tsx
 msgid "{userName} is editing"
@@ -1970,6 +1998,10 @@ msgstr "{value, plural, other {# 秒后}}"
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "{wait, plural, one {It is added after # second unless you stop it.} other {It is added after # seconds unless you stop it.}}"
 msgstr "{wait, plural, other {如果您不阻止，# 秒后将添加。}}"
+
+#: src/features/chat/requests/request-tray.tsx
+msgid "{waiting, plural, one {# request is waiting for you} other {# requests are waiting for you}}"
+msgstr "{waiting, plural, other {有 # 个请求等待你处理}}"
 
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
@@ -2080,6 +2112,10 @@ msgstr "<0>Webhook</0>——接收来自外部服务（Stripe、GitHub、Zapier�
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "~{approxTokenCount} tokens"
 msgstr "约 {approxTokenCount} 个 token"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "≥ marks a total with steps that have no price."
+msgstr "≥ 表示总计中包含没有价格的步骤。"
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "$0.01 to $25."
@@ -2405,6 +2441,10 @@ msgstr "页面上有聊天、旁支问题或会话列表"
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent needs a repository to work on"
 msgstr "编程智能体需要一个代码仓库来工作"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply."
+msgstr "会报告其套餐的编程智能体(例如 Claude Code 或 Codex)将在下一次回复后显示在此处。"
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A coding-agent chat runs on your computer and cannot be shared."
@@ -4472,6 +4512,10 @@ msgstr "允许列表"
 msgid "Alloy (Neutral)"
 msgstr "Alloy（中性）"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Almost reached"
+msgstr "即将达到"
+
 #: src/features/skills/components/skill-list.tsx
 msgid "Alphabetical"
 msgstr "按字母顺序"
@@ -5447,6 +5491,10 @@ msgstr "适合精细构图的艺术品质"
 msgid "Artists who want Krea's aesthetic quality in an open-source, accessible model"
 msgstr "希望在开源、易用模型中获得 Krea 美学品质的艺术家"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "As the agent said on {at}"
+msgstr "智能体于 {at} 报告"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
 msgid "Asc"
 msgstr "升序"
@@ -5701,6 +5749,7 @@ msgstr "奥克兰"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
+#: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
 #: src/features/workflow/components/gallery/gallery-card.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
@@ -10206,6 +10255,7 @@ msgstr "核心变更"
 msgid "Corner radius"
 msgstr "圆角半径"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/thread/message-cost-badge.tsx
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/eval-summary-stats.tsx
@@ -10220,6 +10270,10 @@ msgstr "费用"
 #: src/features/chat/thread/message-cost-badge.tsx
 msgid "Cost {display}"
 msgstr "费用 {display}"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Cost by model"
+msgstr "按模型的费用"
 
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -10571,6 +10625,10 @@ msgstr "无法加载此对话的统计数据。"
 msgid "Could not load the agent's questions."
 msgstr "无法加载智能体的问题。"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Could not load the cost by model."
+msgstr "无法加载按模型的费用。"
+
 #: src/features/chat/sidebar/thread-context.tsx
 msgid "Could not load the linked issues."
 msgstr "无法加载关联的 Issue。"
@@ -10652,6 +10710,10 @@ msgstr "无法加载你的活动。"
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Could not load your computers."
 msgstr "无法加载你的电脑。"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Could not load your limits."
+msgstr "无法加载你的限额。"
 
 #: src/features/settings/components/chat/deliver-to-select.tsx
 msgid "Could not load your messenger connections. Try again."
@@ -10749,6 +10811,10 @@ msgstr "无法读取该文件。"
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "Could not read the import's progress."
 msgstr "无法读取导入进度。"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Could not read the limits of your coding agents."
+msgstr "无法读取编程智能体的限额。"
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Could not read the pasted list"
@@ -11394,8 +11460,14 @@ msgid "Creators who want to both generate and edit images with a single frontier
 msgstr "希望用单个前沿品质模型同时生成和编辑图像的创作者"
 
 #: src/features/chat/thread/message-cost-badge.tsx
+#: src/features/settings/components/chat/usage-limits.tsx
 msgid "Credits"
 msgstr "积分"
+
+#. placeholder {0}: organization.name
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Credits from {0}"
+msgstr "来自 {0} 的额度"
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Credits per user:"
@@ -11678,6 +11750,14 @@ msgstr "每日费用趋势"
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Daily inbox summary"
 msgstr "每日收件箱摘要"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Daily limits"
+msgstr "每日限额"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Daily limits reset once a day, at midnight UTC."
+msgstr "每日限额每天在 UTC 午夜重置一次。"
 
 #: src/routes/admin/gateway/index.tsx
 msgid "Daily LLM spend and request volume"
@@ -18248,6 +18328,10 @@ msgstr "转到第 {slideNumber} 张幻灯片"
 msgid "Go to step {0}"
 msgstr "前往第 {0} 步"
 
+#: src/features/chat/requests/request-card.tsx
+msgid "Go to the request"
+msgstr "前往请求"
+
 #: src/components/command-palette.tsx
 msgid "Go to Vault"
 msgstr "前往文件库"
@@ -19591,6 +19675,7 @@ msgstr "图片"
 #: src/features/marketing/components/models-page.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-links.ts
+#: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Images"
 msgstr "图像"
@@ -20068,6 +20153,7 @@ msgstr "包含工具详情"
 msgid "Includes audio generation"
 msgstr "包含音频生成"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/header/thread-stats-dialog.tsx
 msgid "Includes replies billed to your own API key."
 msgstr "包含按你自己的 API 密钥计费的回复。"
@@ -21706,6 +21792,14 @@ msgstr "与“通用”类似，但还会指定输出格式、验证规则和示
 msgid "Limit height of long code blocks"
 msgstr "限制长代码块的高度"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Limit reached"
+msgstr "已达限额"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Limits"
+msgstr "限额"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Line"
 msgstr "直线"
@@ -22261,6 +22355,10 @@ msgstr "正在加载统计数据…"
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Loading tasks…"
 msgstr "正在加载任务…"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Loading the cost by model…"
+msgstr "正在加载按模型的费用…"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Loading the guest link…"
@@ -23984,6 +24082,7 @@ msgid "Mode: {0}"
 msgstr "模式：{0}"
 
 #: src/features/admin/components/admin-provider-cache-row.tsx
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/host/host-options.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/evals/components/model-comparison.tsx
@@ -29241,6 +29340,10 @@ msgstr "规划我的一周"
 msgid "Plan two days in Lisbon"
 msgstr "规划里斯本两日游"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Plan usage"
+msgstr "套餐用量"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "planner"
 msgstr "规划器"
@@ -32120,6 +32223,10 @@ msgstr "正在请求…"
 msgid "Requests"
 msgstr "请求"
 
+#: src/features/chat/requests/request-tray.tsx
+msgid "Requests waiting for you"
+msgstr "等待你处理的请求"
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "required"
 msgstr "必需"
@@ -32233,6 +32340,10 @@ msgstr "重置缩放"
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
 msgid "Reset zoom (100%)"
 msgstr "重置缩放（100%）"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Resets {at}"
+msgstr "重置时间:{at}"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 msgid "Resize {label} column"
@@ -37283,6 +37394,7 @@ msgstr "子代理角色"
 msgid "Sub-agent was not approved."
 msgstr "子代理未获批准。"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Sub-agents"
 msgstr "子代理"
@@ -38329,6 +38441,10 @@ msgstr "文本生成模型"
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Text generation with streaming support"
 msgstr "支持流式输出的文本生成"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Text messages"
+msgstr "文本消息"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Text only: no web search, tools, or file and image input."
@@ -40793,6 +40909,10 @@ msgstr "此聊天无法移动，保留在项目文件夹中。{why}已创建的�
 msgid "This chat could not move and stays in the project folder. The worktree it made is still there, on {branch}."
 msgstr "此聊天无法移动，保留在项目文件夹中。已创建的工作树仍保留在 {branch}。"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "This chat did more work than is counted here."
+msgstr "此聊天完成的工作多于此处统计的部分。"
+
 #: src/features/chat/compaction/compaction-chip.tsx
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "此聊天已闲置，模型缓存已过期。精简较早的消息可使下一次回复更便宜。聊天内容未改动。"
@@ -40873,6 +40993,10 @@ msgstr "此聊天现在运行在与已保存状态不同的文件夹或电脑上
 #: src/features/chat/move/move-dialog.tsx
 msgid "This chat now works in its own worktree."
 msgstr "此聊天现在在其专属工作树中工作。"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+#~ msgid "This chat started more sub-agents than are counted here."
+#~ msgstr "此聊天启动的子智能体多于此处统计的数量。"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "This chat was locked or removed before the computer took the commit."
@@ -42205,6 +42329,7 @@ msgstr "Token 数"
 msgid "Token usage and cost breakdown per model for the selected period"
 msgstr "所选期间内每个模型的 token 用量和成本明细"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/projects/components/project-usage-summary.tsx
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
@@ -42475,6 +42600,10 @@ msgstr "顶级文生视频质量"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Toronto"
 msgstr "多伦多"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Total"
+msgstr "总计"
 
 #: ../../packages/ui/src/components/ai-elements/context.tsx
 msgid "Total cost"
@@ -43254,6 +43383,10 @@ msgstr "未知"
 #: src/features/auth/components/settings/security/session-cell.tsx
 msgid "Unknown Device"
 msgstr "未知设备"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Unknown model"
+msgstr "未知模型"
 
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Unknown user"
@@ -44448,6 +44581,7 @@ msgid "video understanding"
 msgstr "视频理解"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
+#: src/features/settings/components/chat/usage-limits.tsx
 msgid "Videos"
 msgstr "视频"
 
@@ -44861,6 +44995,10 @@ msgstr "等待你处理"
 msgid "Waiting for you"
 msgstr "正在等待你"
 
+#: src/features/chat/requests/request-card.tsx
+msgid "Waiting for you above the message box."
+msgstr "正在消息框上方等待你处理。"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Waiting for you in the Computer window. Answer there; this stops waiting if you close it here."
 msgstr "正在电脑窗口中等待你。请在那里回答；如果在这里关闭，将停止等待。"
@@ -45177,6 +45315,10 @@ msgstr "免费方案包含什么？"
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "What is it about?"
 msgstr "这是关于什么的？"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "What is left of your limits, and when each one resets"
+msgstr "限额剩余情况以及各自的重置时间"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "What is Neore Gateway?"
@@ -45625,6 +45767,10 @@ msgstr "要撤回这条建议吗？"
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Withdrawn"
 msgstr "已撤回"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Within the limit"
+msgstr "未超限额"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Without one, your SSH agent and default keys are used. Passwords are not supported yet."
@@ -46332,6 +46478,10 @@ msgstr "你的账户已达 API 密钥数量上限，因此命令行未登录。�
 #: src/features/auth/components/settings/account/delete-account-card.tsx
 msgid "Your account and all associated data are being deleted. This cannot be cancelled."
 msgstr "你的账号及所有相关数据正在被删除，此操作无法取消。"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Your account has no daily limits."
+msgstr "你的账户没有每日限额。"
 
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Your answer"

@@ -815,6 +815,12 @@ msgstr "{0} de {1} conversas importadas"
 msgid "{0} of {1} tasks done"
 msgstr "{0} de {1} tarefas concluídas"
 
+#. placeholder {0}: formatNumber(balance.usedCredits, locale)
+#. placeholder {1}: formatNumber(balance.effectiveCredits, locale)
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{0} of {1} used"
+msgstr "{0} de {1} usados"
+
 #. placeholder {0}: parallelSelectedIds.size
 #: src/components/model-picker/model-picker.tsx
 msgid "{0} of {MAX_PARALLEL} selected"
@@ -844,6 +850,12 @@ msgstr "{0} de {total, plural, one {# issue} other {# issues}}"
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
 msgid "{0} of {total} selected"
 msgstr "{0} de {total} selecionados"
+
+#. placeholder {0}: quota.agentLabel
+#. placeholder {1}: quota.place
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{0} on {1}"
+msgstr "{0} em {1}"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.deviceName
@@ -1712,6 +1724,10 @@ msgstr "{overflowCount, plural, one {Mais # usuário} other {Mais # usuários}}"
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, one {# página} other {# páginas}}"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{percent} used"
+msgstr "{percent} usado"
+
 #: ../../packages/ui/src/components/calendar.tsx
 msgid "{prefixed}, selected"
 msgstr "{prefixed}, selecionado"
@@ -1873,6 +1889,10 @@ msgstr "{star, plural, one {# estrela} other {# estrelas}}"
 msgid "{stateLabel} Stop hands-free voice mode"
 msgstr "{stateLabel} Parar modo de voz mãos-livres"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
+msgstr "{subAgents, plural, one {Inclui o trabalho de # subagente.} other {Inclui o trabalho de # subagentes.}}"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{success, plural, one {# pull request linked.} other {# pull requests linked.}}"
 msgstr "{success, plural, one {# pull request vinculado.} other {# pull requests vinculados.}}"
@@ -1955,9 +1975,17 @@ msgstr "{unpinned, plural, one {# conversa desafixada.} other {# conversas desaf
 msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}} {failedCount} could not be unpinned."
 msgstr "{unpinned, plural, one {# conversa desafixada.} other {# conversas desafixadas.}} Não foi possível desafixar {failedCount}."
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "{unread, plural, one {# sub-agent is not counted: its chat is locked, deleted or ran on a paired computer.} other {# sub-agents are not counted: their chats are locked, deleted or ran on a paired computer.}}"
+msgstr "{unread, plural, one {# subagente não é contado: o seu chat está bloqueado, eliminado ou correu num computador emparelhado.} other {# subagentes não são contados: os seus chats estão bloqueados, eliminados ou correram num computador emparelhado.}}"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{unreadableCount, plural, one {# file could not be read: it is gone from the repository or too large.} other {# files could not be read: they are gone from the repository or too large.}} Not read: {unreadableNames}."
 msgstr "{unreadableCount, plural, one {Não foi possível ler # arquivo: ele não está mais no repositório ou é grande demais.} other {Não foi possível ler # arquivos: eles não estão mais no repositório ou são grandes demais.}} Não lidos: {unreadableNames}."
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{used} of {total} used"
+msgstr "{used} de {total} usados"
 
 #: src/features/workflow/components/collab/node-lock-indicator.tsx
 msgid "{userName} is editing"
@@ -1970,6 +1998,10 @@ msgstr "{value, plural, one {Após # segundo} other {Após # segundos}}"
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "{wait, plural, one {It is added after # second unless you stop it.} other {It is added after # seconds unless you stop it.}}"
 msgstr "{wait, plural, one {Será adicionada após # segundo, a menos que você impeça.} other {Será adicionada após # segundos, a menos que você impeça.}}"
+
+#: src/features/chat/requests/request-tray.tsx
+msgid "{waiting, plural, one {# request is waiting for you} other {# requests are waiting for you}}"
+msgstr "{waiting, plural, one {# pedido à sua espera} other {# pedidos à sua espera}}"
 
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
@@ -2080,6 +2112,10 @@ msgstr "<0>Webhook</0> — Recebe requisições HTTP POST de serviços externos 
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "~{approxTokenCount} tokens"
 msgstr "~{approxTokenCount} tokens"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "≥ marks a total with steps that have no price."
+msgstr "≥ assinala um total com passos sem preço."
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "$0.01 to $25."
@@ -2405,6 +2441,10 @@ msgstr "Há um chat, uma pergunta à parte ou a lista de threads na página"
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent needs a repository to work on"
 msgstr "Um agente de código precisa de um repositório para trabalhar"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply."
+msgstr "Um agente de código que comunica o seu plano, como o Claude Code ou o Codex, aparece aqui após a próxima resposta."
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A coding-agent chat runs on your computer and cannot be shared."
@@ -4472,6 +4512,10 @@ msgstr "lista de permissões"
 msgid "Alloy (Neutral)"
 msgstr "Alloy (Neutra)"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Almost reached"
+msgstr "Quase atingido"
+
 #: src/features/skills/components/skill-list.tsx
 msgid "Alphabetical"
 msgstr "Ordem alfabética"
@@ -5447,6 +5491,10 @@ msgstr "Qualidade artística para composições detalhadas"
 msgid "Artists who want Krea's aesthetic quality in an open-source, accessible model"
 msgstr "Artistas que querem a qualidade estética do Krea em um modelo acessível e de código aberto"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "As the agent said on {at}"
+msgstr "Segundo o agente em {at}"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
 msgid "Asc"
 msgstr "Cresc."
@@ -5701,6 +5749,7 @@ msgstr "Auckland"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
+#: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
 #: src/features/workflow/components/gallery/gallery-card.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
@@ -10206,6 +10255,7 @@ msgstr "Alteração principal"
 msgid "Corner radius"
 msgstr "Raio dos cantos"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/thread/message-cost-badge.tsx
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/eval-summary-stats.tsx
@@ -10220,6 +10270,10 @@ msgstr "Custo"
 #: src/features/chat/thread/message-cost-badge.tsx
 msgid "Cost {display}"
 msgstr "Custo {display}"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Cost by model"
+msgstr "Custo por modelo"
 
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -10571,6 +10625,10 @@ msgstr "Não foi possível carregar as estatísticas desta conversa."
 msgid "Could not load the agent's questions."
 msgstr "Não foi possível carregar as perguntas do agente."
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Could not load the cost by model."
+msgstr "Não foi possível carregar o custo por modelo."
+
 #: src/features/chat/sidebar/thread-context.tsx
 msgid "Could not load the linked issues."
 msgstr "Não foi possível carregar as issues vinculadas."
@@ -10652,6 +10710,10 @@ msgstr "Não foi possível carregar sua atividade."
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Could not load your computers."
 msgstr "Não foi possível carregar seus computadores."
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Could not load your limits."
+msgstr "Não foi possível carregar os seus limites."
 
 #: src/features/settings/components/chat/deliver-to-select.tsx
 msgid "Could not load your messenger connections. Try again."
@@ -10749,6 +10811,10 @@ msgstr "Não foi possível ler o arquivo."
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "Could not read the import's progress."
 msgstr "Não foi possível ler o progresso da importação."
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Could not read the limits of your coding agents."
+msgstr "Não foi possível ler os limites dos seus agentes de código."
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Could not read the pasted list"
@@ -11394,8 +11460,14 @@ msgid "Creators who want to both generate and edit images with a single frontier
 msgstr "Criadores que querem gerar e editar imagens com um único modelo de qualidade de fronteira"
 
 #: src/features/chat/thread/message-cost-badge.tsx
+#: src/features/settings/components/chat/usage-limits.tsx
 msgid "Credits"
 msgstr "Créditos"
+
+#. placeholder {0}: organization.name
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Credits from {0}"
+msgstr "Créditos de {0}"
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Credits per user:"
@@ -11678,6 +11750,14 @@ msgstr "Tendência de custo diário"
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Daily inbox summary"
 msgstr "Resumo diário da caixa de entrada"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Daily limits"
+msgstr "Limites diários"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Daily limits reset once a day, at midnight UTC."
+msgstr "Os limites diários são repostos uma vez por dia, à meia-noite UTC."
 
 #: src/routes/admin/gateway/index.tsx
 msgid "Daily LLM spend and request volume"
@@ -18248,6 +18328,10 @@ msgstr "Ir para o slide {slideNumber}"
 msgid "Go to step {0}"
 msgstr "Ir para a etapa {0}"
 
+#: src/features/chat/requests/request-card.tsx
+msgid "Go to the request"
+msgstr "Ir para o pedido"
+
 #: src/components/command-palette.tsx
 msgid "Go to Vault"
 msgstr "Ir para o cofre"
@@ -19591,6 +19675,7 @@ msgstr "imagens"
 #: src/features/marketing/components/models-page.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-links.ts
+#: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Images"
 msgstr "Imagens"
@@ -20068,6 +20153,7 @@ msgstr "Incluir detalhes das ferramentas"
 msgid "Includes audio generation"
 msgstr "Inclui geração de áudio"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/header/thread-stats-dialog.tsx
 msgid "Includes replies billed to your own API key."
 msgstr "Inclui respostas cobradas na sua própria chave de API."
@@ -21706,6 +21792,14 @@ msgstr "Como o Geral, mas também especifica formato de saída, regras de valida
 msgid "Limit height of long code blocks"
 msgstr "Limitar a altura de blocos de código longos"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Limit reached"
+msgstr "Limite atingido"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Limits"
+msgstr "Limites"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Line"
 msgstr "Linha"
@@ -22261,6 +22355,10 @@ msgstr "Carregando estatísticas…"
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Loading tasks…"
 msgstr "Carregando tarefas…"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Loading the cost by model…"
+msgstr "A carregar o custo por modelo…"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Loading the guest link…"
@@ -23984,6 +24082,7 @@ msgid "Mode: {0}"
 msgstr "Permissão: {0}"
 
 #: src/features/admin/components/admin-provider-cache-row.tsx
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/host/host-options.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/evals/components/model-comparison.tsx
@@ -29241,6 +29340,10 @@ msgstr "Planejar minha semana"
 msgid "Plan two days in Lisbon"
 msgstr "Planeje dois dias em Lisboa"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Plan usage"
+msgstr "Utilização do plano"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "planner"
 msgstr "planejador"
@@ -32120,6 +32223,10 @@ msgstr "Solicitando…"
 msgid "Requests"
 msgstr "Requisições"
 
+#: src/features/chat/requests/request-tray.tsx
+msgid "Requests waiting for you"
+msgstr "Pedidos à sua espera"
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "required"
 msgstr "obrigatório"
@@ -32233,6 +32340,10 @@ msgstr "Redefinir zoom"
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
 msgid "Reset zoom (100%)"
 msgstr "Redefinir zoom (100%)"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Resets {at}"
+msgstr "Reposição: {at}"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 msgid "Resize {label} column"
@@ -37283,6 +37394,7 @@ msgstr "Funções de subagentes"
 msgid "Sub-agent was not approved."
 msgstr "O subagente não foi aprovado."
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Sub-agents"
 msgstr "Subagentes"
@@ -38329,6 +38441,10 @@ msgstr "Modelo de geração de texto"
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Text generation with streaming support"
 msgstr "Geração de texto com suporte a streaming"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Text messages"
+msgstr "Mensagens de texto"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Text only: no web search, tools, or file and image input."
@@ -40793,6 +40909,10 @@ msgstr "Este chat não pôde ser movido e fica na pasta do projeto. {why} O work
 msgid "This chat could not move and stays in the project folder. The worktree it made is still there, on {branch}."
 msgstr "Este chat não pôde ser movido e fica na pasta do projeto. O worktree criado ainda está lá, em {branch}."
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "This chat did more work than is counted here."
+msgstr "Este chat fez mais trabalho do que o contado aqui."
+
 #: src/features/chat/compaction/compaction-chip.tsx
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "Este chat ficou inativo, então o cache do modelo expirou. Condense as mensagens mais antigas para deixar a próxima resposta mais barata. Seu chat não foi alterado."
@@ -40873,6 +40993,10 @@ msgstr "Este chat agora é executado em outra pasta ou em outro computador difer
 #: src/features/chat/move/move-dialog.tsx
 msgid "This chat now works in its own worktree."
 msgstr "Este chat agora trabalha no próprio worktree."
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+#~ msgid "This chat started more sub-agents than are counted here."
+#~ msgstr "Este chat iniciou mais subagentes do que os contados aqui."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "This chat was locked or removed before the computer took the commit."
@@ -42205,6 +42329,7 @@ msgstr "Número de tokens"
 msgid "Token usage and cost breakdown per model for the selected period"
 msgstr "Uso de tokens e detalhamento de custos por modelo no período selecionado"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/projects/components/project-usage-summary.tsx
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
@@ -42475,6 +42600,10 @@ msgstr "Qualidade de texto para vídeo de primeira linha"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Toronto"
 msgstr "Toronto"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Total"
+msgstr "Total"
 
 #: ../../packages/ui/src/components/ai-elements/context.tsx
 msgid "Total cost"
@@ -43254,6 +43383,10 @@ msgstr "Desconhecido"
 #: src/features/auth/components/settings/security/session-cell.tsx
 msgid "Unknown Device"
 msgstr "Dispositivo desconhecido"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Unknown model"
+msgstr "Modelo desconhecido"
 
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Unknown user"
@@ -44448,6 +44581,7 @@ msgid "video understanding"
 msgstr "compreensão de vídeo"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
+#: src/features/settings/components/chat/usage-limits.tsx
 msgid "Videos"
 msgstr "Vídeos"
 
@@ -44861,6 +44995,10 @@ msgstr "aguardando você"
 msgid "Waiting for you"
 msgstr "Aguardando você"
 
+#: src/features/chat/requests/request-card.tsx
+msgid "Waiting for you above the message box."
+msgstr "À sua espera acima da caixa de mensagem."
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Waiting for you in the Computer window. Answer there; this stops waiting if you close it here."
 msgstr "Esperando você na janela do computador. Responda lá; a espera termina se você fechar isto aqui."
@@ -45177,6 +45315,10 @@ msgstr "O que está incluído no plano gratuito?"
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "What is it about?"
 msgstr "Do que se trata?"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "What is left of your limits, and when each one resets"
+msgstr "O que resta dos seus limites e quando cada um é reposto"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "What is Neore Gateway?"
@@ -45625,6 +45767,10 @@ msgstr "Retirar esta sugestão?"
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Withdrawn"
 msgstr "Retirada"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Within the limit"
+msgstr "Dentro do limite"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Without one, your SSH agent and default keys are used. Passwords are not supported yet."
@@ -46332,6 +46478,10 @@ msgstr "Sua conta já tem o número máximo de chaves de API, então a linha de 
 #: src/features/auth/components/settings/account/delete-account-card.tsx
 msgid "Your account and all associated data are being deleted. This cannot be cancelled."
 msgstr "Sua conta e todos os dados associados estão sendo excluídos. Isso não pode ser cancelado."
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Your account has no daily limits."
+msgstr "A sua conta não tem limites diários."
 
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Your answer"

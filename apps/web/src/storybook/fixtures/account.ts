@@ -79,6 +79,14 @@ export const usageFixtures = (): LunoraFixture[] => {
         ]),
         lunora(api.usage.backfill.getUsageBackfillStatus, "done"),
         lunora(api.usage.activity.getActivityHeatmap, { days: heatmapDays } as never),
+        lunora(api.auth.billing.getMemberCredits, {
+            creditOverride: null,
+            effectiveCredits: 5000,
+            orgDefault: 5000,
+            resetAt: ago(-6 * DAY),
+            usedCredits: 4300,
+            userId: "user_story",
+        }),
         lunora(api.usage.activity.getSkillBreakdown, {
             skills: [
                 { costMicrodollars: 2_900_000, reasoningTokens: 412_000, replies: 190, skillKey: "default", tokens: 1_700_000 },

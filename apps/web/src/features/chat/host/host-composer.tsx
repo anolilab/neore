@@ -30,6 +30,8 @@ import { useFileQuoteMessages } from "@/features/chat/files/use-file-quote-messa
 import { isForkAttempt, isForkCommand } from "@/features/chat/fork/fork-logic";
 import useMoveCopy from "@/features/chat/move/move-copy";
 import { isMoving, moveMarkerOf } from "@/features/chat/move/move-plan";
+import { RequestButton } from "@/features/chat/requests/request-control";
+import RequestKeys from "@/features/chat/requests/request-keys";
 import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
 import ContextUsageMeter from "@/features/chat/thread/context-usage-meter";
@@ -182,7 +184,7 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
     const reject = request.options.find((option) => option.kind === "reject_once");
 
     return (
-        <li className="bg-muted rounded-lg border p-3 text-sm">
+        <li className="bg-muted rounded-lg border p-3 text-sm" data-request-card="">
             <p className="flex items-center gap-2 font-medium">
                 <ShieldQuestion aria-hidden="true" className="size-4 shrink-0" />
                 <span>{request.tool}</span>
@@ -209,11 +211,12 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
             )}
             <div className="mt-2 flex gap-2">
                 {allow !== undefined && (
-                    <Button disabled={busy} onClick={() => onAnswer({ optionId: allow.optionId })} size="sm" type="button">
+                    <RequestButton answer="primary" disabled={busy} onClick={() => onAnswer({ optionId: allow.optionId })} size="sm" type="button">
                         {t`Allow once`}
-                    </Button>
+                    </RequestButton>
                 )}
-                <Button
+                <RequestButton
+                    answer="refuse"
                     disabled={busy}
                     onClick={() => onAnswer(reject === undefined ? { decline: true } : { optionId: reject.optionId })}
                     size="sm"
@@ -221,7 +224,7 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
                     variant="outline"
                 >
                     {t`Decline`}
-                </Button>
+                </RequestButton>
             </div>
         </li>
     );
@@ -1224,19 +1227,21 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     return (
         <div className={cn("relative flex w-full flex-col gap-2", className)}>
-            {waiting !== undefined && waiting.length > 0 && (
-                <ul aria-label={t`Permission requests from the agent`} className="flex flex-col gap-2">
-                    {waiting.map((request) => (
-                        <PermissionRequestCard
-                            busy={answer.isPending}
-                            key={request.requestId}
-                            onAnswer={(choice) => answerRequest(request, choice)}
-                            request={request}
-                        />
-                    ))}
-                </ul>
-            )}
-            <HostQuestions agent={agentLabel} running={running} threadId={threadId} unlockProof={unlockProof} />
+            <RequestKeys>
+                {waiting !== undefined && waiting.length > 0 && (
+                    <ul aria-label={t`Permission requests from the agent`} className="flex flex-col gap-2">
+                        {waiting.map((request) => (
+                            <PermissionRequestCard
+                                busy={answer.isPending}
+                                key={request.requestId}
+                                onAnswer={(choice) => answerRequest(request, choice)}
+                                request={request}
+                            />
+                        ))}
+                    </ul>
+                )}
+                <HostQuestions agent={agentLabel} running={running} threadId={threadId} unlockProof={unlockProof} />
+            </RequestKeys>
             <DiffCommentsDraft threadId={threadId} />
             {status === "starting" && (
                 <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">

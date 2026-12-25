@@ -815,6 +815,12 @@ msgstr "{1} 件中 {0} 件の会話をインポートしました"
 msgid "{0} of {1} tasks done"
 msgstr "{1} 件中 {0} 件のタスクが完了"
 
+#. placeholder {0}: formatNumber(balance.usedCredits, locale)
+#. placeholder {1}: formatNumber(balance.effectiveCredits, locale)
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{0} of {1} used"
+msgstr "{1} 中 {0} を使用"
+
 #. placeholder {0}: parallelSelectedIds.size
 #: src/components/model-picker/model-picker.tsx
 msgid "{0} of {MAX_PARALLEL} selected"
@@ -844,6 +850,12 @@ msgstr "{total, plural, other {# 件の Issue}}中 {0} 件"
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
 msgid "{0} of {total} selected"
 msgstr "{total} 件中 {0} 件を選択中"
+
+#. placeholder {0}: quota.agentLabel
+#. placeholder {1}: quota.place
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{0} on {1}"
+msgstr "{1} の {0}"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.deviceName
@@ -1712,6 +1724,10 @@ msgstr "{overflowCount, plural, other {ほか # 人のユーザー}}"
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, other {# ページ}}"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{percent} used"
+msgstr "{percent} 使用済み"
+
 #: ../../packages/ui/src/components/calendar.tsx
 msgid "{prefixed}, selected"
 msgstr "{prefixed}、選択中"
@@ -1873,6 +1889,10 @@ msgstr "{star, plural, other {星 # つ}}"
 msgid "{stateLabel} Stop hands-free voice mode"
 msgstr "{stateLabel} ハンズフリー音声モードを停止"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
+msgstr "{subAgents, plural, other {サブエージェント # 件の作業を含みます。}}"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{success, plural, one {# pull request linked.} other {# pull requests linked.}}"
 msgstr "{success, plural, other {# 件のプルリクエストをリンクしました。}}"
@@ -1955,9 +1975,17 @@ msgstr "{unpinned, plural, other {# 件のスレッドのピン留めを解除�
 msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}} {failedCount} could not be unpinned."
 msgstr "{unpinned, plural, other {# 件のスレッドのピン留めを解除しました。}} {failedCount} 件は解除できませんでした。"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "{unread, plural, one {# sub-agent is not counted: its chat is locked, deleted or ran on a paired computer.} other {# sub-agents are not counted: their chats are locked, deleted or ran on a paired computer.}}"
+msgstr "{unread, plural, other {サブエージェント # 件は含まれていません。チャットがロック済み、削除済み、またはペアリングしたコンピューターで実行されたためです。}}"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{unreadableCount, plural, one {# file could not be read: it is gone from the repository or too large.} other {# files could not be read: they are gone from the repository or too large.}} Not read: {unreadableNames}."
 msgstr "{unreadableCount, plural, other {# 個のファイルを読み込めませんでした。リポジトリから削除されたか、大きすぎます。}}読み込めなかったファイル：{unreadableNames}。"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{used} of {total} used"
+msgstr "{total} 中 {used} を使用"
 
 #: src/features/workflow/components/collab/node-lock-indicator.tsx
 msgid "{userName} is editing"
@@ -1970,6 +1998,10 @@ msgstr "{value, plural, other {#秒後}}"
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "{wait, plural, one {It is added after # second unless you stop it.} other {It is added after # seconds unless you stop it.}}"
 msgstr "{wait, plural, other {止めなければ、#秒後に追加されます。}}"
+
+#: src/features/chat/requests/request-tray.tsx
+msgid "{waiting, plural, one {# request is waiting for you} other {# requests are waiting for you}}"
+msgstr "{waiting, plural, other {# 件のリクエストがあなたを待っています}}"
 
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
@@ -2080,6 +2112,10 @@ msgstr "<0>Webhook</0> — 外部サービス（Stripe、GitHub、Zapier）か�
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "~{approxTokenCount} tokens"
 msgstr "約 {approxTokenCount} トークン"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "≥ marks a total with steps that have no price."
+msgstr "≥ は、価格のないステップを含む合計を示します。"
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "$0.01 to $25."
@@ -2405,6 +2441,10 @@ msgstr "チャット、サイド質問、またはスレッド一覧が表示さ
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent needs a repository to work on"
 msgstr "コーディングエージェントには作業対象のリポジトリが必要です"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply."
+msgstr "Claude Code や Codex など、プランを報告するコーディングエージェントは、次の返信のあとにここに表示されます。"
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A coding-agent chat runs on your computer and cannot be shared."
@@ -4472,6 +4512,10 @@ msgstr "許可リスト"
 msgid "Alloy (Neutral)"
 msgstr "Alloy（ニュートラル）"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Almost reached"
+msgstr "まもなく上限"
+
 #: src/features/skills/components/skill-list.tsx
 msgid "Alphabetical"
 msgstr "アルファベット順"
@@ -5447,6 +5491,10 @@ msgstr "精緻な構図のための芸術的なクオリティ"
 msgid "Artists who want Krea's aesthetic quality in an open-source, accessible model"
 msgstr "Krea の美的クオリティを、オープンソースで手軽に使えるモデルで求めるアーティスト"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "As the agent said on {at}"
+msgstr "{at} のエージェントの報告"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
 msgid "Asc"
 msgstr "昇順"
@@ -5701,6 +5749,7 @@ msgstr "オークランド"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
+#: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
 #: src/features/workflow/components/gallery/gallery-card.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
@@ -10206,6 +10255,7 @@ msgstr "主要な変更"
 msgid "Corner radius"
 msgstr "角の半径"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/thread/message-cost-badge.tsx
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/eval-summary-stats.tsx
@@ -10220,6 +10270,10 @@ msgstr "コスト"
 #: src/features/chat/thread/message-cost-badge.tsx
 msgid "Cost {display}"
 msgstr "コスト {display}"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Cost by model"
+msgstr "モデル別の費用"
 
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -10571,6 +10625,10 @@ msgstr "このスレッドの統計を読み込めませんでした。"
 msgid "Could not load the agent's questions."
 msgstr "エージェントの質問を読み込めませんでした。"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Could not load the cost by model."
+msgstr "モデル別の費用を読み込めませんでした。"
+
 #: src/features/chat/sidebar/thread-context.tsx
 msgid "Could not load the linked issues."
 msgstr "リンクされた Issue を読み込めませんでした。"
@@ -10652,6 +10710,10 @@ msgstr "アクティビティを読み込めませんでした。"
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Could not load your computers."
 msgstr "コンピューターを読み込めませんでした。"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Could not load your limits."
+msgstr "上限を読み込めませんでした。"
 
 #: src/features/settings/components/chat/deliver-to-select.tsx
 msgid "Could not load your messenger connections. Try again."
@@ -10749,6 +10811,10 @@ msgstr "ファイルを読み込めませんでした。"
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "Could not read the import's progress."
 msgstr "インポートの進行状況を読み込めませんでした。"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Could not read the limits of your coding agents."
+msgstr "コーディングエージェントの上限を読み取れませんでした。"
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Could not read the pasted list"
@@ -11394,8 +11460,14 @@ msgid "Creators who want to both generate and edit images with a single frontier
 msgstr "画像の生成と編集の両方を、単一のフロンティア品質モデルで行いたいクリエイター"
 
 #: src/features/chat/thread/message-cost-badge.tsx
+#: src/features/settings/components/chat/usage-limits.tsx
 msgid "Credits"
 msgstr "クレジット"
+
+#. placeholder {0}: organization.name
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Credits from {0}"
+msgstr "{0} のクレジット"
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Credits per user:"
@@ -11678,6 +11750,14 @@ msgstr "日別コストの推移"
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Daily inbox summary"
 msgstr "毎日の受信トレイの要約"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Daily limits"
+msgstr "1日の上限"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Daily limits reset once a day, at midnight UTC."
+msgstr "1日の上限は毎日 UTC の午前0時にリセットされます。"
 
 #: src/routes/admin/gateway/index.tsx
 msgid "Daily LLM spend and request volume"
@@ -18248,6 +18328,10 @@ msgstr "スライド {slideNumber} へ移動"
 msgid "Go to step {0}"
 msgstr "ステップ {0} へ移動"
 
+#: src/features/chat/requests/request-card.tsx
+msgid "Go to the request"
+msgstr "リクエストへ移動"
+
 #: src/components/command-palette.tsx
 msgid "Go to Vault"
 msgstr "ボールトへ移動"
@@ -19591,6 +19675,7 @@ msgstr "画像"
 #: src/features/marketing/components/models-page.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-links.ts
+#: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Images"
 msgstr "画像"
@@ -20068,6 +20153,7 @@ msgstr "ツールの詳細を含める"
 msgid "Includes audio generation"
 msgstr "音声生成を含む"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/header/thread-stats-dialog.tsx
 msgid "Includes replies billed to your own API key."
 msgstr "ご自身の API キーで課金された返信も含まれます。"
@@ -21706,6 +21792,14 @@ msgstr "一般と同様ですが、出力形式、検証ルール、例も指定
 msgid "Limit height of long code blocks"
 msgstr "長いコードブロックの高さを制限"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Limit reached"
+msgstr "上限に達しました"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Limits"
+msgstr "上限"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Line"
 msgstr "線"
@@ -22261,6 +22355,10 @@ msgstr "統計を読み込み中…"
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Loading tasks…"
 msgstr "タスクを読み込んでいます…"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Loading the cost by model…"
+msgstr "モデル別の費用を読み込み中…"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Loading the guest link…"
@@ -23984,6 +24082,7 @@ msgid "Mode: {0}"
 msgstr "モード: {0}"
 
 #: src/features/admin/components/admin-provider-cache-row.tsx
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/host/host-options.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/evals/components/model-comparison.tsx
@@ -29241,6 +29340,10 @@ msgstr "今週の予定を立てる"
 msgid "Plan two days in Lisbon"
 msgstr "リスボンでの 2 日間を計画して"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Plan usage"
+msgstr "プランの使用量"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "planner"
 msgstr "プランナー"
@@ -32120,6 +32223,10 @@ msgstr "リクエスト中…"
 msgid "Requests"
 msgstr "リクエスト"
 
+#: src/features/chat/requests/request-tray.tsx
+msgid "Requests waiting for you"
+msgstr "あなたの対応を待っているリクエスト"
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "required"
 msgstr "必須"
@@ -32233,6 +32340,10 @@ msgstr "ズームをリセット"
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
 msgid "Reset zoom (100%)"
 msgstr "ズームをリセット (100%)"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Resets {at}"
+msgstr "リセット: {at}"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 msgid "Resize {label} column"
@@ -37283,6 +37394,7 @@ msgstr "サブエージェントのロール"
 msgid "Sub-agent was not approved."
 msgstr "サブエージェントは承認されませんでした。"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Sub-agents"
 msgstr "サブエージェント"
@@ -38329,6 +38441,10 @@ msgstr "テキスト生成モデル"
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Text generation with streaming support"
 msgstr "ストリーミング対応のテキスト生成"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Text messages"
+msgstr "テキストメッセージ"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Text only: no web search, tools, or file and image input."
@@ -40793,6 +40909,10 @@ msgstr "このチャットを移動できませんでした。プロジェクト
 msgid "This chat could not move and stays in the project folder. The worktree it made is still there, on {branch}."
 msgstr "このチャットを移動できませんでした。プロジェクトフォルダーに残ります。作成されたワークツリーは {branch} にそのまま残っています。"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "This chat did more work than is counted here."
+msgstr "このチャットは、ここで集計されている以上の作業を行いました。"
+
 #: src/features/chat/compaction/compaction-chip.tsx
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "このチャットはしばらく操作されていないため、モデルのキャッシュが期限切れです。古いメッセージを圧縮すると次の返信が安くなります。チャットは変更されません。"
@@ -40873,6 +40993,10 @@ msgstr "このチャットは保存された状態とは別のフォルダまた
 #: src/features/chat/move/move-dialog.tsx
 msgid "This chat now works in its own worktree."
 msgstr "このチャットは専用のワークツリーで作業しています。"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+#~ msgid "This chat started more sub-agents than are counted here."
+#~ msgstr "このチャットは、ここで数えられている以上のサブエージェントを開始しました。"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "This chat was locked or removed before the computer took the commit."
@@ -42205,6 +42329,7 @@ msgstr "トークン数"
 msgid "Token usage and cost breakdown per model for the selected period"
 msgstr "選択した期間のモデル別トークン使用量とコストの内訳"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/projects/components/project-usage-summary.tsx
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
@@ -42475,6 +42600,10 @@ msgstr "トップクラスのテキストから動画の品質"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Toronto"
 msgstr "トロント"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Total"
+msgstr "合計"
 
 #: ../../packages/ui/src/components/ai-elements/context.tsx
 msgid "Total cost"
@@ -43254,6 +43383,10 @@ msgstr "不明"
 #: src/features/auth/components/settings/security/session-cell.tsx
 msgid "Unknown Device"
 msgstr "不明なデバイス"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Unknown model"
+msgstr "不明なモデル"
 
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Unknown user"
@@ -44448,6 +44581,7 @@ msgid "video understanding"
 msgstr "動画認識"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
+#: src/features/settings/components/chat/usage-limits.tsx
 msgid "Videos"
 msgstr "動画"
 
@@ -44861,6 +44995,10 @@ msgstr "あなたの対応待ち"
 msgid "Waiting for you"
 msgstr "あなたの対応を待っています"
 
+#: src/features/chat/requests/request-card.tsx
+msgid "Waiting for you above the message box."
+msgstr "メッセージ入力欄の上であなたを待っています。"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Waiting for you in the Computer window. Answer there; this stops waiting if you close it here."
 msgstr "コンピュータのウィンドウであなたの回答を待っています。そこで答えてください。ここで閉じると待機は終了します。"
@@ -45177,6 +45315,10 @@ msgstr "無料プランには何が含まれますか？"
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "What is it about?"
 msgstr "どのような内容ですか？"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "What is left of your limits, and when each one resets"
+msgstr "上限の残りと、それぞれのリセット時刻"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "What is Neore Gateway?"
@@ -45625,6 +45767,10 @@ msgstr "この提案を取り下げますか？"
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Withdrawn"
 msgstr "取り下げ済み"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Within the limit"
+msgstr "上限内"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Without one, your SSH agent and default keys are used. Passwords are not supported yet."
@@ -46332,6 +46478,10 @@ msgstr "アカウントにはすでに API キーの上限数があるため、�
 #: src/features/auth/components/settings/account/delete-account-card.tsx
 msgid "Your account and all associated data are being deleted. This cannot be cancelled."
 msgstr "アカウントと関連するすべてのデータを削除しています。この操作は取り消せません。"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Your account has no daily limits."
+msgstr "このアカウントに1日の上限はありません。"
 
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Your answer"

@@ -19,6 +19,8 @@ import { Loader2, MessageCircleQuestion } from "lucide-react";
 import type { FC, FormEvent } from "react";
 import { useId, useRef, useState } from "react";
 
+import { RequestButton, RequestChoiceInput, RequestChoiceNumber } from "@/features/chat/requests/request-control";
+
 import { toggleAskUserChoice } from "../thread/ask-user-choices";
 
 export interface HostQuestionView {
@@ -105,6 +107,8 @@ interface FieldProps {
     draft: FieldDraft;
     error: string | undefined;
     field: HostQuestionField;
+    /** The number of the field's first choice on the card, as its key hint (`use-request-keys.ts`). */
+    firstNumber: number;
     idPrefix: string;
     onChange: (patch: Partial<FieldDraft>) => void;
 }
@@ -186,10 +190,25 @@ const TextualField: FC<FieldProps & { describedBy: string | undefined; labelId: 
     );
 };
 
+/** How many choices the fields before `index` show, so the choices are numbered through the whole card. */
+const choicesBefore = (fields: ReadonlyArray<HostQuestionField>, index: number): number => {
+    let count = 0;
+
+    for (const field of fields.slice(0, index)) {
+        if (field.kind === "boolean") {
+            count += 2;
+        } else if (field.kind === "choice" || field.kind === "multi_choice") {
+            count += field.choices?.length ?? 0;
+        }
+    }
+
+    return count;
+};
+
 /** Radios or checkboxes of one field. A radio picked again is cleared, as the ask-user card's are. */
 const ChoiceField: FC<
     Omit<FieldProps, "draft"> & { describedBy: string | undefined; labels: ReadonlyArray<string>; multi: boolean; picked: ReadonlyArray<number> }
-> = ({ describedBy, disabled, error, field, idPrefix, labels, multi, onChange, picked }) => (
+> = ({ describedBy, disabled, error, field, firstNumber, idPrefix, labels, multi, onChange, picked }) => (
     // A group of radios is one control and says itself that it is wrong; a plain group cannot (`aria-invalid` is not its attribute), so each checkbox
     // does. The legend says "required" and the error is the description.
     <fieldset
@@ -216,24 +235,29 @@ const ChoiceField: FC<
             };
 
             return (
-                <label className="flex items-center gap-2 text-sm" htmlFor={id} key={label}>
-                    <input
-                        aria-describedby={multi && error !== undefined ? describedBy : undefined}
-                        aria-invalid={multi && error !== undefined ? true : undefined}
-                        checked={picked.includes(index)}
-                        disabled={disabled}
-                        id={id}
-                        name={`${idPrefix}-${field.id}`}
-                        onChange={toggle}
-                        onClick={() => {
-                            if (!multi && picked.includes(index)) {
-                                onChange({ picks: [] });
-                            }
-                        }}
-                        type={multi ? "checkbox" : "radio"}
-                    />
-                    <span className="whitespace-pre-wrap">{label}</span>
-                </label>
+                // The number sits outside the label, whose text is the choice alone.
+                <div className="flex items-center gap-2" key={label}>
+                    <RequestChoiceNumber number={firstNumber + index} />
+                    <label className="flex items-center gap-2 text-sm" htmlFor={id}>
+                        <RequestChoiceInput
+                            aria-describedby={multi && error !== undefined ? describedBy : undefined}
+                            aria-invalid={multi && error !== undefined ? true : undefined}
+                            checked={picked.includes(index)}
+                            disabled={disabled}
+                            id={id}
+                            name={`${idPrefix}-${field.id}`}
+                            number={firstNumber + index}
+                            onChange={toggle}
+                            onClick={() => {
+                                if (!multi && picked.includes(index)) {
+                                    onChange({ picks: [] });
+                                }
+                            }}
+                            type={multi ? "checkbox" : "radio"}
+                        />
+                        <span className="whitespace-pre-wrap">{label}</span>
+                    </label>
+                </div>
             );
         })}
     </fieldset>
@@ -365,7 +389,7 @@ const HostQuestionCard: FC<HostQuestionCardProps> = ({ agent, failure, onAnswer,
 
     return (
         <li>
-            <div aria-labelledby={headingId} className="surface-flat rounded-xl p-3" role="group">
+            <div aria-labelledby={headingId} className="surface-flat rounded-xl p-3" data-request-card="" role="group">
                 <div className="flex items-start gap-2">
                     <MessageCircleQuestion aria-hidden="true" className="text-primary-text mt-0.5 size-4 shrink-0" />
                     <div className="min-w-0 flex-1">
@@ -379,7 +403,7 @@ const HostQuestionCard: FC<HostQuestionCardProps> = ({ agent, failure, onAnswer,
                     </div>
                 </div>
                 <form className="mt-3 flex flex-col gap-3" noValidate onSubmit={onSubmit} ref={form}>
-                    {question.fields.map((field) => {
+                    {question.fields.map((field, index) => {
                         const code = problems[field.id];
 
                         return (
@@ -388,6 +412,7 @@ const HostQuestionCard: FC<HostQuestionCardProps> = ({ agent, failure, onAnswer,
                                 draft={draft[field.id] ?? { picks: [], text: "" }}
                                 error={code === undefined ? undefined : problemText(code, field)}
                                 field={field}
+                                firstNumber={1 + choicesBefore(question.fields, index)}
                                 idPrefix={idPrefix}
                                 key={field.id}
                                 onChange={(patch) => change(field, patch)}
@@ -401,10 +426,10 @@ const HostQuestionCard: FC<HostQuestionCardProps> = ({ agent, failure, onAnswer,
                         </p>
                     )}
                     <div className="flex flex-wrap gap-2">
-                        <Button disabled={locked} size="sm" type="submit">
+                        <RequestButton answer="primary" disabled={locked} size="sm" type="submit">
                             {send === "sending" && <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
                             {t`Send answer`}
-                        </Button>
+                        </RequestButton>
                         <Button disabled={locked} onClick={onDecline} size="sm" type="button" variant="ghost">
                             {t`Decline`}
                         </Button>

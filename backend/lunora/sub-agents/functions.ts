@@ -84,12 +84,11 @@ import { isThreadLocked, LOCKED_THREAD_TITLE } from "../lib/thread-lock";
 import {
     beatWatchDecision,
     buildResultMessage,
-    COMPLETION_MESSAGE_IDS_MAX,
-    resultContent,
-    DISPATCH_SOURCES,
-    type DispatchSource,
     chainPauseProblem,
     chainWaitProblem,
+    COMPLETION_MESSAGE_IDS_MAX,
+    DISPATCH_SOURCES,
+    type DispatchSource,
     dispatchSourceProblem,
     distinctChildCount,
     INTERRUPTED_RUN_MESSAGE,
@@ -103,27 +102,29 @@ import {
     postRetryDelayMs,
     postsBack,
     resolveSubAgentModel,
+    resultContent,
     runDelivery,
     SUB_AGENT_APPROVAL_EXPIRED_MESSAGE,
+    SUB_AGENT_MAX_TOOLS,
     SUB_AGENT_NAME,
     SUB_AGENT_POST_FAILURE_MAX_ATTEMPTS,
     SUB_AGENT_POST_MAX_ATTEMPTS,
-    SUB_AGENT_MAX_TOOLS,
     SUB_AGENT_REAP_SLACK_MS,
+    SUB_AGENT_RUN_STATUSES,
     SUB_AGENT_SKILL_SLUG_MAX,
     SUB_AGENT_STALE_MS,
     SUB_AGENT_TASK_MAX,
-    subAgentCapProblem,
     SUB_WORKER_QUIET_MS,
+    subAgentCapProblem,
     truncateResult,
     WORKER_CLIENT_ID_MAX,
     WORKER_NAME_MAX,
+    WORKER_POLICY_MAX_PER_HOUR,
     WORKER_STALE_MESSAGE,
     workerCurrentRun,
     workerFollowUp,
     workerPostFailure,
     workerReapDecision,
-    WORKER_POLICY_MAX_PER_HOUR,
 } from "./logic";
 import type { vWorkerPolicy } from "./validators";
 import { vDispatchSource, vHostRunnerRequest, vSubAgentRoleName, vSubAgentRunMode, vSubAgentRunRole, vSubAgentRunStatus } from "./validators";
@@ -3333,8 +3334,6 @@ const progressFields = async (
 /** Workers shown under one lead, most recently dispatched first. */
 const WORKER_LIST_MAX = 20;
 
-const ALL_STATUSES = ["queued", "running", "awaiting", "succeeded", "failed", "cancelled"] as const;
-
 /** The workers of one of the caller's threads: name, whether archived, whether working. */
 export const listWorkers = authQuery
     .input({ leadThreadId: v.id("threads"), unlockProof: v.optional(v.string().max(MAX_LENGTH.short)) })
@@ -3347,7 +3346,7 @@ export const listWorkers = authQuery
 
         const runs: RunDoc[] = [];
 
-        for (const status of ALL_STATUSES) {
+        for (const status of SUB_AGENT_RUN_STATUSES) {
             runs.push(
                 ...(await ctx.db
                     .query("subAgentRuns")
@@ -3528,7 +3527,7 @@ export const listThreadSubAgentRuns = authQuery
         // A run still going or waiting comes first, so the cut never drops the one the owner may have to answer.
         const readRuns = async (parentThreadId: string, perStatus: number, max: number): Promise<RunDoc[]> => {
             const found = await Promise.all(
-                ALL_STATUSES.map(
+                SUB_AGENT_RUN_STATUSES.map(
                     async (status) =>
                         await ctx.db
                             .query("subAgentRuns")
