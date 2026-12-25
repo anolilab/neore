@@ -22,6 +22,7 @@ import { keepListed, NO_SELECTION, selectAll, toggleSelected, without } from "@/
 import type { BarAction } from "@/chat/thread-selection-bar";
 import { ThreadSelectionBar } from "@/chat/thread-selection-bar";
 import { UnsavedChatRow } from "@/chat/unsaved-chat-row";
+import { computersText } from "@/computers/text";
 import { withCatch, withFinally } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
 import { listReady } from "@/lib/splash-gate";
@@ -586,6 +587,11 @@ const ThreadList = () => {
                     {unsavedChats.map((chat) => (
                         <UnsavedChatRow chat={chat} key={chat.key} />
                     ))}
+                    <Link asChild href="/computers">
+                        <Pressable accessibilityRole="link" style={{ padding: 16 }}>
+                            <Text style={{ fontWeight: "600" }}>{computersText().entry}</Text>
+                        </Pressable>
+                    </Link>
                     <Link asChild href="/projects">
                         <Pressable accessibilityRole="link" style={{ padding: 16 }}>
                             <Text style={{ fontWeight: "600" }}>Projects</Text>

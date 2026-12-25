@@ -1,6 +1,7 @@
 import { api } from "@neore/backend/api";
 import { CHAT_UPLOAD_CONTENT_MISMATCH, CHAT_UPLOAD_EXPIRED, CHAT_UPLOAD_TOO_LARGE, CHAT_UPLOAD_UNSUPPORTED_TYPE } from "@neore/backend/chat-upload-codes";
 import { chatAttachmentLimit } from "@neore/backend/document-limits";
+import { attachmentContentType, DOCX_TYPE } from "@neore/client-runtime";
 import { TEXT_PREVIEW_EXTENSIONS } from "@neore/ui/components/file-renderers/file-type-utilities";
 import { decodeTextBytes } from "@neore/ui/utils/decode-text";
 
@@ -83,67 +84,10 @@ export interface AttachmentSizeLimit {
     maxBytes: number;
 }
 
-const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-
 /** The text previews' extensions, with the dot: `[".jsonl", ".ndjson", ".mermaid", ".mmd", ".csv", ".tsv"]`. */
 const TEXT_PREVIEW_SUFFIXES = Object.values(TEXT_PREVIEW_EXTENSIONS)
     .flat()
     .map((extension) => `.${extension}`);
-
-/**
- * Extension to upload type, in order; the first match wins and the browser's
- * own type is ignored. Browsers leave `file.type` empty for some extensions
- * (`.md` on most systems) and name others by a type the chat allowlist does
- * not take (`text/csv`, `text/tab-separated-values`, `application/x-ndjson`, a
- * Mermaid type), so these are sent as a type the allowlist has, sniffed as
- * text, and previewed by file name.
- */
-const EXTENSION_TYPES: ReadonlyArray<readonly [extension: string, type: string]> = [
-    ...TEXT_PREVIEW_SUFFIXES.map((extension) => [extension, "text/plain"] as const),
-    [".md", "text/markdown"],
-    [".markdown", "text/markdown"],
-    [".txt", "text/plain"],
-    [".docx", DOCX_TYPE],
-];
-
-const BINARY_DOCUMENT_TYPES = new Set([
-    "application/msword",
-    "application/pdf",
-    "application/vnd.ms-excel",
-    "application/vnd.ms-powerpoint",
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "application/zip",
-    DOCX_TYPE,
-]);
-
-/** A browser type whose bytes are binary, which a file extension must not turn into text. */
-const BINARY_MEDIA_RE = /^(?:image|video|audio)\//u;
-const DELIMITED_NAME_RE = /\.(?:csv|tsv)$/iu;
-
-const isKnownBinaryType = (type: string): boolean => BINARY_MEDIA_RE.test(type) || BINARY_DOCUMENT_TYPES.has(type);
-
-/**
- * The type an attachment is uploaded — and checked — as: by extension where
- * {@link EXTENSION_TYPES} knows it, otherwise the browser's own type. Anything
- * still unknown is `application/octet-stream`, which the backend refuses with a
- * readable error.
- */
-export const attachmentContentType = (file: Pick<File, "name" | "type">): string => {
-    // Windows reports a .csv or .tsv as Excel. A real spreadsheet fails the server's NUL-byte check, so the name decides here.
-    if (file.type === "application/vnd.ms-excel" && DELIMITED_NAME_RE.test(file.name)) {
-        return "text/plain";
-    }
-
-    // A declared binary type is kept whatever the name says, so a renamed PDF is not read as text.
-    if (isKnownBinaryType(file.type)) {
-        return file.type;
-    }
-
-    const name = file.name.toLowerCase();
-
-    return EXTENSION_TYPES.find(([extension]) => name.endsWith(extension))?.[1] || file.type || "application/octet-stream";
-};
 
 /** A type whose bytes are text: sent inline with the prompt, and counted by the composer. */
 export const isTextContentType = (contentType: string | undefined): boolean =>
