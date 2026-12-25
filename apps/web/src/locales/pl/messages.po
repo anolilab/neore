@@ -1341,6 +1341,10 @@ msgstr "jeszcze {hidden}"
 msgid "{hiddenColumns, plural, one {+# more column is not shown.} other {+# more columns are not shown.}}"
 msgstr "{hiddenColumns, plural, one {+# kolejna kolumna nie jest widoczna.} few {+# kolejne kolumny nie są widoczne.} many {+# kolejnych kolumn nie jest widocznych.} other {+# kolejnych kolumn nie jest widocznych.}}"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "{hiddenCount, plural, one {# viewed file is hidden} other {# viewed files are hidden}}"
+msgstr "{hiddenCount, plural, one {# obejrzany plik jest ukryty} few {# obejrzane pliki są ukryte} many {# obejrzanych plików jest ukrytych} other {# obejrzanego pliku jest ukryte}}"
+
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
 msgstr "{hiddenRemoved, plural, one {Z wiadomości usunięto # niewidoczny znak.} few {Z wiadomości usunięto # niewidoczne znaki.} many {Z wiadomości usunięto # niewidocznych znaków.} other {Z wiadomości usunięto # niewidocznego znaku.}}"
@@ -4587,6 +4591,10 @@ msgstr "Wszystkie zdarzenia"
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "All files ({0})"
 msgstr "Wszystkie pliki ({0})"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "All files are collapsed"
+msgstr "Wszystkie pliki są zwinięte"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "All files removed from knowledge base"
@@ -9161,6 +9169,10 @@ msgstr "Zwiń operacje: {groupLabel}"
 msgid "Collapse {title}"
 msgstr "Zwiń {title}"
 
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Collapse all files"
+msgstr "Zwiń wszystkie pliki"
+
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Collapse branches"
 msgstr "Zwiń gałęzie"
@@ -13575,6 +13587,10 @@ msgstr "Nie zaliczono"
 #: src/features/chat/thread/widgets/wolfram-widget.tsx
 msgid "Did you mean: {suggestion}?"
 msgstr "Czy chodziło ci o: {suggestion}?"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Diff view"
+msgstr "Widok różnic"
 
 #: src/features/develop/components/files-tab.tsx
 msgid "Diffs are not available from this host."
@@ -19853,6 +19869,10 @@ msgstr "Ukryj to pytanie poboczne. Odpowiedź na nie jest już tworzona i nadal 
 #: src/features/chat/translation/translate-action.tsx
 msgid "Hide translation"
 msgstr "Ukryj tłumaczenie"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Hide viewed files"
+msgstr "Ukryj obejrzane pliki"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Hides your name and email from the UI."
@@ -46698,6 +46718,10 @@ msgstr "Tylko podgląd"
 msgid "View only for members"
 msgstr "Członkowie tylko do odczytu"
 
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "View options"
+msgstr "Opcje widoku"
+
 #: src/features/settings/components/privacy/privacy-policy.tsx
 msgid "View Privacy Policy"
 msgstr "Zobacz politykę prywatności"
@@ -48027,6 +48051,10 @@ msgstr "wiedza o świecie"
 #: src/features/develop/components/readiness-card.tsx
 msgid "Worth a look"
 msgstr "Warto sprawdzić"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Wrap long lines"
+msgstr "Zawijaj długie wiersze"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Write"
