@@ -138,6 +138,8 @@ pub struct DeviceState {
     /// anything the owner changed since (folders, shell policy, servers, rules) is seen as one number.
     generation: AtomicU64,
     nonces: Mutex<NonceSet>,
+    /// What each chat has read of this computer's files, so that a write from an older reading is refused.
+    reads: crate::reads::Reads,
     /// Bumped by every pairing (a re-pair of the same device included) and every unpair, under the save lock. What the person
     /// confirmed while one pairing was in force carries it, so a confirmation is never applied under another.
     pairing_epoch: AtomicU64,
@@ -235,6 +237,7 @@ impl DeviceState {
             generation: AtomicU64::new(0),
             pairing_epoch: AtomicU64::new(0),
             consent_epochs: Mutex::default(),
+            reads: crate::reads::Reads::default(),
             nonces: Mutex::new(NonceSet::persisted(
                 &data_dir.join("device-nonces.json"),
                 now_ms(),
@@ -1004,7 +1007,13 @@ impl DeviceState {
                 call.tool
             ))
         } else {
-            plan(&call.tool, &call.input, &settings, &mcp_tools)
+            plan(&call.tool, &call.input, &settings, &mcp_tools).and_then(|action| {
+                // Before the person is asked: a write that would undo someone's change is not theirs to spot.
+                match self.reads.refusal(call.thread_id.as_deref(), &action) {
+                    Some(refusal) => Err(refusal.to_owned()),
+                    None => Ok(action),
+                }
+            })
         };
         let mut detail = String::new();
 
@@ -1124,7 +1133,7 @@ impl DeviceState {
                         self.emit_progress(&pairing.secret, &pairing.device_id, &call.call_id, "running");
                         self.run_job_action(action, &call, jobs_epoch, deadline, decision)
                             .unwrap_or_else(|action| {
-                                run_action(self, action, deadline, decision, &pairing)
+                                run_action(self, action, deadline, decision, (&pairing, call.thread_id.as_deref()))
                             })
                     }
                 }
@@ -1679,7 +1688,7 @@ fn run_action(
     action: Action,
     deadline: std::time::Instant,
     decision: &'static str,
-    pairing: &Pairing,
+    (pairing, chat): (&Pairing, Option<&str>),
 ) -> Outcome {
     if matches!(action, Action::GlobalInstructions(_)) {
         return read_outside_settings_lock(
@@ -1697,10 +1706,11 @@ fn run_action(
         return Outcome::failed(decision, EXPIRED_BEFORE_START);
     }
 
-    Outcome::of(
-        decision,
-        actions::run(action, &roots, remaining, Some(&state.mcp)),
-    )
+    let mut done = actions::run(action, &roots, remaining, Some(&state.mcp));
+
+    state.reads.note(chat, done.seen.take());
+
+    Outcome::of(decision, done)
 }
 
 /// Why an approved call never started: the request expired first (waiting for the save lock counts).

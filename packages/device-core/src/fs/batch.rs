@@ -6,16 +6,18 @@
 //! component below a root is followed as a link): a folder swapped for a link since the paths were resolved fails the
 //! open, and the undo never touches a name outside the roots.
 //!
+//! A file that is not what the change was made from any more is not touched, by the write or by the undo: the batch fails and
+//! says so. Each write is whole or not at all ([`super::replace`]).
+//!
 //! What it does not cover: a process killed in the middle of the writes leaves the files written so far (there is no
-//! journal), a file that another process changes between the check and its write is overwritten, as a single
-//! `write_with` would, and a file is emptied before it is written, so a disk that fails the restore as well can lose it.
+//! journal).
 
-use std::io::{self, Write};
+use std::io;
 use std::path::PathBuf;
 
 use super::{
-    file_has_other_names, open_for_write, open_probe, read_text, refuse_protected, remove_created,
-    write_with, Contents, WriteRules, MAX_FILE_BYTES,
+    file_has_other_names, open_probe, read_text, refuse_protected, remove_created, replace,
+    write_with, Contents, Expected, Fingerprint, WriteRules, MAX_FILE_BYTES,
 };
 
 /// One file's change: the text it holds now (`None`: it does not exist and is created) and the text it will hold.
@@ -26,9 +28,11 @@ pub struct Change {
     pub path: PathBuf,
 }
 
-/// Why one write failed. A created name that was taken since the check is not ours to remove again.
+/// Why one write failed. What is there after the first two is someone else's: a created name that was taken since the check,
+/// or a file that changed since it was read. The undo leaves both alone.
 #[derive(Debug)]
 enum Failure {
+    Changed,
     NameTaken,
     Other(String),
 }
@@ -36,6 +40,7 @@ enum Failure {
 impl Failure {
     fn text(&self) -> String {
         match self {
+            Failure::Changed => super::CHANGED.to_owned(),
             Failure::NameTaken => "the name was taken since the check".to_owned(),
             Failure::Other(text) => text.clone(),
         }
@@ -91,16 +96,23 @@ pub fn write_all(roots: &[PathBuf], changes: &[Change], rules: &WriteRules) -> R
 }
 
 fn write_one(roots: &[PathBuf], change: &Change, rules: &WriteRules) -> Result<(), Failure> {
-    let mut file =
-        open_for_write(roots, &change.path, change.before.is_some(), rules).map_err(|error| {
-            match error.kind() {
-                io::ErrorKind::AlreadyExists => Failure::NameTaken,
-                _ => Failure::Other(error.to_string()),
-            }
-        })?;
+    let after = change.after.as_bytes();
+    let written = match &change.before {
+        None => replace::create(roots, &change.path, after),
+        Some(before) => replace::replace(
+            roots,
+            &change.path,
+            after,
+            rules,
+            &Expected::Holds(Fingerprint::of(before.as_bytes())),
+        ),
+    };
 
-    file.write_all(change.after.as_bytes())
-        .map_err(|error| Failure::Other(error.to_string()))
+    written.map_err(|error| match error.kind() {
+        io::ErrorKind::AlreadyExists => Failure::NameTaken,
+        _ if replace::is_changed(&error) => Failure::Changed,
+        _ => Failure::Other(error.to_string()),
+    })
 }
 
 /// The writes of [`write_all`], each by `write` (which gets the number of the change), and the undo when one fails. A
@@ -142,11 +154,20 @@ fn undo(roots: &[PathBuf], done: &[Change], rules: &WriteRules, failure: &Failur
     for (position, change) in done.iter().enumerate().rev() {
         let last = position + 1 == done.len();
         let outcome = match &change.before {
-            // The write that failed may not have touched the file (it did not open): nothing to put back.
+            // What is there is someone else's: a name that was taken, or a file that changed.
+            _ if last && matches!(failure, Failure::Changed | Failure::NameTaken) => Ok(()),
+            // The write that failed may not have touched the file: nothing to put back.
             Some(before) if last && holds(roots, change, before) => Ok(()),
-            Some(before) => write_with(roots, &change.path, before, true, rules).map(|_| ()),
-            // A create that failed because the name was taken is not ours to remove.
-            None if last && matches!(failure, Failure::NameTaken) => Ok(()),
+            Some(before) => {
+                let expected = if last {
+                    Expected::Any
+                } else {
+                    // Only over what this batch wrote: a save by someone else since then stays.
+                    Expected::Holds(Fingerprint::of(change.after.as_bytes()))
+                };
+
+                write_with(roots, &change.path, before, true, rules, &expected).map(|_| ())
+            }
             None => match remove_created(roots, &change.path) {
                 Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
                 other => other.map_err(|error| error.to_string()),

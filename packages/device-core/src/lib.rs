@@ -77,6 +77,7 @@ pub mod origin;
 pub mod outbox;
 pub mod powershell;
 pub mod protect;
+pub mod reads;
 pub mod sandbox;
 pub mod secret_names;
 pub mod shell;

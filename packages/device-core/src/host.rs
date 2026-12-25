@@ -133,6 +133,9 @@ pub struct RunParams {
     /// "Allow network for shell commands" turned ON. Left out, the network is blocked where it can be.
     #[serde(default)]
     pub allow_shell_network: bool,
+    /// The chat the call is of, so that a write is held to what that chat last read here. An older desktop names none.
+    #[serde(default)]
+    pub chat: Option<String>,
     pub input: Value,
     /// Milliseconds before the call expires.
     pub remaining_ms: u64,
@@ -158,6 +161,9 @@ pub(crate) fn request_roots(roots: &[String]) -> Result<Vec<PathBuf>, String> {
 
     Ok(shareable_roots(roots))
 }
+
+/// What each chat has read on this machine, for as long as this host runs.
+static READS: std::sync::LazyLock<crate::reads::Reads> = std::sync::LazyLock::new(Default::default);
 
 /// Plans and runs one action on this machine. The desktop's engine does the same through
 /// [`actions::plan_builtin`] and [`actions::run`], after its own checks.
@@ -186,7 +192,19 @@ fn run_request_from(params: RunParams, received: Instant) -> Outcome {
     match plan_builtin(&params.tool, &params.input, &roots, shell) {
         None => Outcome::failed(format!("{} is not a tool of this device", params.tool)),
         Some(Err(error)) => Outcome::failed(error),
-        Some(Ok(action)) => capped(actions::run(action, &roots, remaining, None)),
+        Some(Ok(action)) => {
+            let chat = params.chat.as_deref();
+
+            if let Some(refusal) = READS.refusal(chat, &action) {
+                return Outcome::failed(refusal);
+            }
+
+            let mut outcome = actions::run(action, &roots, remaining, None);
+
+            READS.note(chat, outcome.seen.take());
+
+            capped(outcome)
+        }
     }
 }
 
@@ -862,6 +880,7 @@ mod tests {
         let params = RunParams {
             allow_unsandboxed_shell: false,
             allow_shell_network: false,
+            chat: None,
             input: serde_json::json!({}),
             remaining_ms: 1,
             roots: Vec::new(),

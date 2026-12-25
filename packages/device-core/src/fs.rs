@@ -14,7 +14,7 @@
 
 use std::collections::BinaryHeap;
 use std::fs;
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 
 use serde_json::{json, Value};
@@ -22,7 +22,10 @@ use serde_json::{json, Value};
 use crate::media::{self, Kind};
 
 pub mod batch;
+mod replace;
 pub mod writer;
+
+pub use replace::{expectation, Expected, Fingerprint, CHANGED};
 
 /// Largest file `fs_read` opens and `fs_write` writes.
 pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
@@ -134,10 +137,9 @@ enum Open {
     Read,
     /// Fails if the name exists.
     Create,
-    Overwrite,
-    /// Like `Overwrite`, but the file is opened without truncating and refused when it has more than one hard link
-    /// (checked on the open handle, so a link added since planning is seen); only then is it emptied.
-    OverwriteUnlinked,
+    /// An existing file to read and write, left as it is: how [`replace`] opens what it replaces. A file that may only be
+    /// written is opened for that. Never creates.
+    Change,
     /// An existing file opened for writing and not changed: the way to learn that a write would be allowed. Never creates.
     Probe,
 }
@@ -346,25 +348,19 @@ mod confined {
             // Non-blocking so a FIFO swapped in cannot hang the open.
             Open::Read => libc::O_RDONLY | libc::O_NONBLOCK,
             Open::Create => libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL,
-            Open::Overwrite => libc::O_WRONLY | libc::O_CREAT | libc::O_TRUNC,
-            Open::OverwriteUnlinked => libc::O_WRONLY | libc::O_CREAT,
+            Open::Change => libc::O_RDWR | libc::O_NONBLOCK,
             Open::Probe => libc::O_WRONLY,
         };
-        let file = openat(dir.as_raw_fd(), name, flags).map(File::from)?;
 
-        if matches!(how, Open::OverwriteUnlinked) {
-            // Before anything is emptied: a refusal leaves the file as it was.
-            if super::file_has_other_names(&file)? {
-                return Err(io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    "the file has more than one hard link",
-                ));
-            }
-
-            file.set_len(0)?;
-        }
-
-        Ok(file)
+        openat(dir.as_raw_fd(), name, flags)
+            .or_else(|error| {
+                if matches!(how, Open::Change) && error.kind() == io::ErrorKind::PermissionDenied {
+                    openat(dir.as_raw_fd(), name, libc::O_WRONLY | libc::O_NONBLOCK)
+                } else {
+                    Err(error)
+                }
+            })
+            .map(File::from)
     }
 
     /// Removes the regular file `path` through the confined walk to its folder: a folder swapped for a link since the path
@@ -737,43 +733,24 @@ mod confined {
 
                 with_content(file, roots, GENERIC_WRITE)
             }
-            // The file is opened without truncating, confirmed inside a root, and its link count is read from the open handle
-            // (a link added since planning is seen); only a file with exactly one name is emptied.
-            Open::OverwriteUnlinked => match options(true).open(path) {
-                Ok(file) => {
-                    confirm(&file, roots)?;
-
-                    let file = with_content(file, roots, GENERIC_WRITE)?;
-
-                    if super::file_has_other_names(&file)? {
-                        return Err(io::Error::new(
-                            io::ErrorKind::PermissionDenied,
-                            "the file has more than one hard link",
-                        ));
+            Open::Change => {
+                let (file, access) = match options(true).read(true).open(path) {
+                    Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                        (options(true).open(path)?, GENERIC_WRITE)
                     }
+                    opened => (opened?, GENERIC_READ | GENERIC_WRITE),
+                };
 
-                    file.set_len(0)?;
+                confirm(&file, roots)?;
 
-                    Ok(file)
-                }
-                Err(error) if error.kind() == io::ErrorKind::NotFound => create(roots, path),
-                Err(error) => Err(error),
-            },
-            Open::Overwrite => match options(true).open(path) {
-                Ok(file) => {
-                    // Truncate only once the handle is known to be inside a root.
-                    confirm(&file, roots)?;
-
-                    let file = with_content(file, roots, GENERIC_WRITE)?;
-
-                    file.set_len(0)?;
-
-                    Ok(file)
-                }
-                Err(error) if error.kind() == io::ErrorKind::NotFound => create(roots, path),
-                Err(error) => Err(error),
-            },
+                with_content(file, roots, access)
+            }
         }
+    }
+
+    /// Whether the content of `file` is a filter driver's to supply and take (a cloud placeholder, a deduplicated file).
+    pub(super) fn is_placeholder(file: &File) -> io::Result<bool> {
+        Ok(reparse_tag(file)?.is_some())
     }
 
     fn create(roots: &[PathBuf], path: &Path) -> io::Result<File> {
@@ -1277,6 +1254,11 @@ pub enum Contents {
 
 /// Up to [`MAX_FILE_BYTES`] of a file, opened as every read here is, and told apart as text or binary.
 pub fn read_text(roots: &[PathBuf], path: &Path) -> Result<Contents, String> {
+    read_seen(roots, path).map(|(contents, _)| contents)
+}
+
+/// [`read_text`], and what a later write to the file is held to.
+pub fn read_seen(roots: &[PathBuf], path: &Path) -> Result<(Contents, Fingerprint), String> {
     if roots.iter().any(|root| root == path) {
         return Err("is a folder; use fs_list".into());
     }
@@ -1294,19 +1276,29 @@ pub fn read_text(roots: &[PathBuf], path: &Path) -> Result<Contents, String> {
         .read_to_end(&mut bytes)
         .map_err(|error| error.to_string())?;
 
+    let seen = Fingerprint::from_parts(meta.len(), &bytes, meta.modified().ok());
+
     if bytes.contains(&0) {
-        return Ok(Contents::Binary(meta.len()));
+        return Ok((Contents::Binary(meta.len()), seen));
     }
 
-    Ok(Contents::Text {
-        text: String::from_utf8_lossy(&bytes).into_owned(),
-        size: meta.len(),
-    })
+    Ok((
+        Contents::Text {
+            text: String::from_utf8_lossy(&bytes).into_owned(),
+            size: meta.len(),
+        },
+        seen,
+    ))
 }
 
 /// Up to [`MAX_FILE_BYTES`] of a file as text. Binary files are described, not dumped.
 pub fn read(roots: &[PathBuf], path: &Path) -> Result<String, String> {
-    Ok(match read_text(roots, path)? {
+    Ok(describe(read_text(roots, path)?))
+}
+
+/// What a read answers with: the text, or what the file is when it has none.
+pub(crate) fn describe(contents: Contents) -> String {
+    match contents {
         Contents::Binary(size) => format!("[binary file, {size} bytes]"),
         Contents::Text { mut text, size } => {
             if size > MAX_FILE_BYTES {
@@ -1317,7 +1309,7 @@ pub fn read(roots: &[PathBuf], path: &Path) -> Result<String, String> {
 
             text
         }
-    })
+    }
 }
 
 /// `raw` as a path inside `root`, decided on the text alone: `.` and `..` are folded without touching the disk, a
@@ -1465,7 +1457,14 @@ pub fn write(
     content: &str,
     overwrite: bool,
 ) -> Result<String, String> {
-    write_with(roots, path, content, overwrite, &WriteRules::default())
+    write_with(
+        roots,
+        path,
+        content,
+        overwrite,
+        &WriteRules::default(),
+        &Expected::Any,
+    )
 }
 
 /// The text of a refusal by [`WriteRules::protect`], also the planner's, so the prompt is never reached for it.
@@ -1479,23 +1478,6 @@ pub fn refuse_protected(path: &Path, rules: &WriteRules) -> Result<(), String> {
     }
 }
 
-/// The file `write_with` writes: made new (`!overwrite`), or opened and emptied, refusing a hard-linked one when the rules
-/// say so. Confined as every open here is.
-pub(crate) fn open_for_write(
-    roots: &[PathBuf],
-    path: &Path,
-    overwrite: bool,
-    rules: &WriteRules,
-) -> io::Result<fs::File> {
-    let how = match (overwrite, rules.refuse_hard_links) {
-        (true, true) => Open::OverwriteUnlinked,
-        (true, false) => Open::Overwrite,
-        (false, _) => Open::Create,
-    };
-
-    confined::open_file(roots, path, how)
-}
-
 /// An existing file opened for writing and left as it is, through the confined walk: whether a write could open it.
 pub(crate) fn open_probe(roots: &[PathBuf], path: &Path) -> io::Result<fs::File> {
     confined::open_file(roots, path, Open::Probe)
@@ -1506,13 +1488,15 @@ pub(crate) fn remove_created(roots: &[PathBuf], path: &Path) -> io::Result<()> {
     confined::remove_file(roots, path)
 }
 
-/// [`write`] with the caller's extra rules. The path is the canonical one the planner resolved.
+/// [`write`] with the caller's extra rules and what the file must still be when it is replaced ([`Expected`]). The path is the
+/// canonical one the planner resolved.
 pub fn write_with(
     roots: &[PathBuf],
     path: &Path,
     content: &str,
     overwrite: bool,
     rules: &WriteRules,
+    expected: &Expected,
 ) -> Result<String, String> {
     if content.len() as u64 > MAX_FILE_BYTES {
         return Err("content is larger than 1 MiB".into());
@@ -1520,16 +1504,18 @@ pub fn write_with(
 
     refuse_protected(path, rules)?;
 
-    let mut file =
-        open_for_write(roots, path, overwrite, rules).map_err(|error| match error.kind() {
-            io::ErrorKind::AlreadyExists => {
-                "the file exists; pass overwrite: true to replace it".to_owned()
-            }
-            _ => error.to_string(),
-        })?;
+    let written = if overwrite {
+        replace::replace(roots, path, content.as_bytes(), rules, expected)
+    } else {
+        replace::create(roots, path, content.as_bytes())
+    };
 
-    file.write_all(content.as_bytes())
-        .map_err(|error| error.to_string())?;
+    written.map_err(|error| match error.kind() {
+        io::ErrorKind::AlreadyExists => {
+            "the file exists; pass overwrite: true to replace it".to_owned()
+        }
+        _ => error.to_string(),
+    })?;
 
     Ok(format!(
         "wrote {} bytes to {}",
@@ -1945,7 +1931,7 @@ mod tests {
 
             // A path that does not exist (`.GIT/CONFIG` on a case-sensitive volume) never reaches the check.
             let Ok(path) = resolved else { continue };
-            let error = write_with(&roots, &path, "x", true, &rules).unwrap_err();
+            let error = write_with(&roots, &path, "x", true, &rules, &Expected::Any).unwrap_err();
 
             assert!(error.contains("protected"), "{raw}: {error}");
             assert!(refuse_protected(&path, &rules).is_err(), "{raw}");
@@ -1963,7 +1949,7 @@ mod tests {
             let path = resolve_for_write(raw, &roots).unwrap();
 
             assert!(
-                write_with(&roots, &path, "ok", true, &rules).is_ok(),
+                write_with(&roots, &path, "ok", true, &rules, &Expected::Any).is_ok(),
                 "{raw}"
             );
         }
@@ -1985,7 +1971,7 @@ mod tests {
 
         for raw in ["a.txt", "second-name.txt"] {
             let path = resolve_for_write(raw, &roots).unwrap();
-            let error = write_with(&roots, &path, "x", true, &rules).unwrap_err();
+            let error = write_with(&roots, &path, "x", true, &rules, &Expected::Any).unwrap_err();
 
             assert!(error.contains("hard link"), "{error}");
         }
@@ -1998,13 +1984,13 @@ mod tests {
 
         let path = resolve_for_write("a.txt", &roots).unwrap();
 
-        assert!(write_with(&roots, &path, "alone", true, &rules).is_ok());
+        assert!(write_with(&roots, &path, "alone", true, &rules, &Expected::Any).is_ok());
         assert_eq!(fs::read_to_string(dir.join("root/a.txt")).unwrap(), "alone");
 
         let fresh = resolve_for_write("fresh.txt", &roots).unwrap();
 
-        assert!(write_with(&roots, &fresh, "new", false, &rules).is_ok());
-        assert!(write_with(&roots, &fresh, "again", true, &rules).is_ok());
+        assert!(write_with(&roots, &fresh, "new", false, &rules, &Expected::Any).is_ok());
+        assert!(write_with(&roots, &fresh, "again", true, &rules, &Expected::Any).is_ok());
     }
 
     const PNG_HEAD: [u8; 10] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0];
