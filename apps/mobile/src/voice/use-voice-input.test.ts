@@ -44,10 +44,10 @@ const audio = vi.hoisted(() => {
     };
 });
 
-// The recorder and the audio session are native modules that cannot load in Node; these count what a press makes.
 // eslint-disable-next-line no-restricted-syntax -- the lock asks through a native module; nothing leaves the app here
 vi.mock(import("../app-lock/phone-lock"), () => ({ appLock: { handOff: async <T>(work: () => Promise<T>) => await work() } } as never));
 
+// The recorder and the audio session are native modules that cannot load in Node; these count what a press makes.
 // eslint-disable-next-line no-restricted-syntax -- expo-audio is a native module; there is nothing to inject into the hook
 vi.mock(import("expo-audio"), () => {
     // The hook calls it with `new`, so a function, not an arrow: the object it returns is the recorder.
