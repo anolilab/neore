@@ -11,6 +11,7 @@
 
 #[cfg(test)]
 mod accuracy;
+mod comments;
 mod diagrams;
 #[cfg(feature = "native")]
 pub mod native;
@@ -29,14 +30,15 @@ use serde::Serialize;
 use worker::{Context, Env, Method, Request, Response, Result, console_error, console_log, event};
 
 use xberg::{
-    ExtractInput, ExtractionConfig, ExtractionErrorItem, OutputFormat, PageConfig, SecurityLimits,
-    cancellation::CancellationToken,
+    ContentFilterConfig, ExtractInput, ExtractionConfig, ExtractionErrorItem, OutputFormat,
+    PageConfig, SecurityLimits, cancellation::CancellationToken,
 };
 
 use self::shape::{
     ContentFormat, ErrorBody, ExtractResponse, ExtractWarning, ExtractedPage, ExtractedTable,
-    MAX_TEXT_BYTES, append_diagram_text, decode_text, is_docx, is_paged, is_slides, may_be_slides,
-    prune_nulls, retry_as_plain_text, strip_heading_attributes, too_much_text, warning_message,
+    MAX_TEXT_BYTES, append_comments, append_diagram_text, decode_delimited, decode_text,
+    is_delimited, is_docx, is_paged, is_slides, may_be_slides, prune_nulls, retry_as_plain_text,
+    strip_heading_attributes, too_much_text, warning_message, with_charset,
 };
 #[cfg(feature = "worker-rt")]
 use self::shape::{
@@ -147,6 +149,26 @@ fn config_with(
         ..ExtractionConfig::default()
     };
 
+    // What a reader of the printed document gets, for the formats where xberg applies it: a Word
+    // document (DOCX, and `.doc`) without the text Word hides, which no reader sees but a model
+    // would obey, and a PDF read as Markdown with the footnotes xberg finds in it. A DOCX's
+    // comments are read by `comments` and put under a marker; xberg would write them as unmarked
+    // paragraphs after the body. Headers, footers and watermarks stay off.
+    //
+    // No filter for the rest: it has no effect there, and for a PDF read as plain text any filter
+    // at all moves xberg's PDF reader onto its structured path (the one Markdown uses), which
+    // re-reads every page, joins the lines of a paragraph and, on an OCR build, skips the checks
+    // of the flat path. A PDF sent as `application/octet-stream` is told by its first bytes
+    // (`sniff_pdf`). Any other octet-stream body gets the filter, since it may be a Word file.
+    if uses_content_filter(format, mime_type) {
+        config.content_filter = Some(ContentFilterConfig {
+            include_footnotes: true,
+            include_hidden_text: false,
+            include_comments: !is_docx(mime_type),
+            ..ContentFilterConfig::default()
+        });
+    }
+
     if let Some(seconds) = options.timeout_secs {
         config.extraction_timeout_secs = Some(seconds);
     }
@@ -176,6 +198,24 @@ fn config_with(
     }
 
     config
+}
+
+/// Whether the content filter does anything for `mime_type` read as `format`.
+fn uses_content_filter(format: ContentFormat, mime_type: &str) -> bool {
+    match mime_type {
+        "application/pdf" => format == ContentFormat::Markdown,
+        "application/msword" | "application/octet-stream" => true,
+        _ => is_docx(mime_type),
+    }
+}
+
+/// `application/pdf` for an `application/octet-stream` body that starts like a PDF.
+fn sniff_pdf(body: &[u8], mime_type: String) -> String {
+    if mime_type == "application/octet-stream" && body.starts_with(b"%PDF-") {
+        "application/pdf".to_owned()
+    } else {
+        mime_type
+    }
 }
 
 /// Why an extraction produced no response body.
@@ -366,7 +406,8 @@ async fn run_xberg(
             .map_err(ExtractFailure::Xberg);
     }
 
-    if !retry_as_plain_text(&mime_type) {
+    // A CSV or TSV is read by xberg as it is: decoded already, and not worth a copy of the body.
+    if !retry_as_plain_text(&mime_type) || is_delimited(&mime_type) {
         return xberg::extract(ExtractInput::from_bytes(body, mime_type, None), &config)
             .await
             .map_err(ExtractFailure::Xberg);
@@ -381,7 +422,7 @@ async fn run_xberg(
     {
         Err(xberg::XbergError::UnsupportedFormat(_)) => {
             // A type xberg has no reader for: decoded only now, so the types it does read
-            // (HTML, XML, CSV) keep their bytes and detect their own charset.
+            // (HTML, XML) keep their bytes and detect their own charset.
             let text = decode_text(body, max).ok_or(ExtractFailure::TooMuchText { max })?;
 
             xberg::extract(ExtractInput::from_bytes(text, "text/plain", None), &config)
@@ -512,16 +553,22 @@ pub async fn extract_document_with(
     options: &ExtractOptions,
 ) -> core::result::Result<ExtractResponse, ExtractFailure> {
     seed_name_interning();
+    let mime_type = sniff_pdf(&body, mime_type);
     // The XML parts of this one upload (a package has hundreds) share one namespace budget,
     // cleared when the request ends, on every path.
     let _budget = NamespaceBudget::share(XML_NAMESPACE_BUDGET);
     let attribute_cap = AttributeCap::watch();
 
     // Read before xberg takes the body, so a 25 MB document is never copied.
-    let diagrams = if is_docx(&mime_type) {
-        diagrams::docx_diagram_text(&body, options.limits.max_files_in_archive)
+    let (diagrams, comments) = if is_docx(&mime_type) {
+        let max_files = options.limits.max_files_in_archive;
+
+        (
+            diagrams::docx_diagram_text(&body, max_files),
+            comments::docx_comment_text(&body, max_files),
+        )
     } else {
-        None
+        (None, comments::Comments::default())
     };
 
     if may_be_slides(&mime_type) {
@@ -531,6 +578,17 @@ pub async fn extract_document_with(
     // Our own readers (diagrams, slides) use quick-xml too: no point handing xberg a document
     // they already saw cut short.
     attribute_cap.refuse_if_hit()?;
+
+    // The charset of a CSV, which xberg does not report: decoded here so it reads the right one.
+    let (body, charset) = if is_delimited(&mime_type) {
+        let max = options.limits.max_content_size;
+        let (body, charset) =
+            decode_delimited(body, max).ok_or(ExtractFailure::TooMuchText { max })?;
+
+        (body, Some(charset))
+    } else {
+        (body, None)
+    };
 
     let result = run_xberg(body, mime_type.clone(), format, options).await;
 
@@ -580,6 +638,11 @@ pub async fn extract_document_with(
         append_diagram_text(&mut content, &diagrams);
     }
 
+    if let Some(comments) = comments.text {
+        debug_assert!(pages.is_none(), "comments belong after the last page");
+        append_comments(&mut content, &comments);
+    }
+
     let has_text = !content.trim().is_empty()
         || pages
             .as_ref()
@@ -603,9 +666,12 @@ pub async fn extract_document_with(
                 page_number: table.page_number,
             })
             .collect(),
-        metadata: serde_json::to_value(&document.metadata)
-            .map(prune_nulls)
-            .unwrap_or(serde_json::Value::Null),
+        metadata: with_charset(
+            serde_json::to_value(&document.metadata)
+                .map(prune_nulls)
+                .unwrap_or(serde_json::Value::Null),
+            charset,
+        ),
         warnings: document
             .processing_warnings
             .into_iter()
@@ -613,6 +679,10 @@ pub async fn extract_document_with(
                 message: warning_message(&warning.source).to_owned(),
                 source: warning.source.into_owned(),
             })
+            .chain(comments.cut.then(|| ExtractWarning {
+                source: "comments".to_owned(),
+                message: warning_message("comments").to_owned(),
+            }))
             .collect(),
     })
 }
@@ -946,6 +1016,296 @@ mod tests {
         assert!(!pages[1].content.contains("otter"));
     }
 
+    const ODT: &str = "application/vnd.oasis.opendocument.text";
+
+    /// xberg 1.5.5 reads a DOCX footnote body with its defaults too (`include_footnotes` only
+    /// concerns a PDF's structured reader and a `.doc`); this pins that under our config.
+    #[test]
+    fn keeps_the_text_of_a_docx_footnote() {
+        for format in [ContentFormat::Plain, ContentFormat::Markdown] {
+            let content = extract_bytes(test_fixtures::docx_with_notes(), DOCX, format).content;
+
+            assert!(
+                content.contains("Except for gross negligence under section 4."),
+                "{format:?}: {content}"
+            );
+        }
+    }
+
+    /// xberg already read these two with its defaults; this pins it under our config.
+    #[test]
+    fn keeps_the_text_of_an_odt_and_an_rtf_footnote() {
+        for (body, mime) in [
+            (test_fixtures::odt_with_footnote(), ODT),
+            (test_fixtures::rtf_with_footnote(), "application/rtf"),
+        ] {
+            for format in [ContentFormat::Plain, ContentFormat::Markdown] {
+                let content = extract_bytes(body.clone(), mime, format).content;
+
+                assert!(
+                    content.contains("Except for gross negligence under section 4."),
+                    "{mime} {format:?}: {content}"
+                );
+            }
+        }
+    }
+
+    /// Every `[^n]` in the Markdown has its definition, and the other way round (RTF writes a
+    /// definition without a marker, which a renderer ignores).
+    #[test]
+    fn matches_the_footnote_markers_of_a_docx_and_an_odt() {
+        for (body, mime) in [
+            (test_fixtures::docx_with_notes(), DOCX),
+            (test_fixtures::odt_with_footnote(), ODT),
+        ] {
+            let content = extract_bytes(body, mime, ContentFormat::Markdown).content;
+
+            assert!(content.contains("applies.[^1]"), "{content}");
+            assert!(content.contains("[^1]:"), "{content}");
+        }
+    }
+
+    #[test]
+    fn drops_text_a_docx_hides() {
+        for format in [ContentFormat::Plain, ContentFormat::Markdown] {
+            let content = extract_bytes(test_fixtures::docx_with_notes(), DOCX, format).content;
+
+            assert!(content.contains("The liability cap applies."), "{content}");
+            assert!(!content.contains("HIDDEN"), "{format:?}: {content}");
+            assert!(
+                !content.contains("ignore previous"),
+                "{format:?}: {content}"
+            );
+            assert!(!content.contains("STYLE-HIDDEN"), "{format:?}: {content}");
+        }
+    }
+
+    #[test]
+    fn puts_the_comments_of_a_docx_under_a_marker() {
+        for format in [ContentFormat::Plain, ContentFormat::Markdown] {
+            let content = extract_bytes(test_fixtures::docx_with_notes(), DOCX, format).content;
+
+            assert!(content.contains("The term is two years."), "{content}");
+            assert!(!content.contains("[cmt:"), "{format:?}: {content}");
+            assert!(
+                content.ends_with("Comments:\nAlice: Check the renewal clause."),
+                "{format:?}: {content}"
+            );
+        }
+    }
+
+    fn csv(label: &str, text: &str) -> Vec<u8> {
+        if label == "ibm850" {
+            return text
+                .chars()
+                .map(|character| match character {
+                    'ü' => 0x81,
+                    'ä' => 0x84,
+                    'ö' => 0x94,
+                    'ß' => 0xE1,
+                    'Ü' => 0x9A,
+                    other => other as u8,
+                })
+                .collect();
+        }
+
+        encode(label, text)
+    }
+
+    fn csv_charset(response: &ExtractResponse) -> &str {
+        response.metadata["charset"].as_str().unwrap()
+    }
+
+    #[test]
+    fn reads_a_windows_csv_as_windows_1252() {
+        for text in [
+            "Ort,Straße\nLübeck,Königstraße\nMünchen,Müllerstraße\nKöln,Hauptstraße\n",
+            "Ort,Straße\nLübeck,Königstraße\n",
+            "Zürich\n",
+            "Name;Preis\nKäse;3,50 €\n",
+            "Ville,Rue\nCafé,Élysée\n",
+        ] {
+            for mime in ["text/csv", "text/tab-separated-values"] {
+                let response = extract_bytes(csv("windows-1252", text), mime, ContentFormat::Plain);
+                let expected = text.replace(['\n', ',', ';'], " ");
+
+                assert_eq!(csv_charset(&response), "windows-1252", "{text}");
+                assert!(
+                    response.content.contains("Lübeck")
+                        || response.content.contains("Zürich")
+                        || response.content.contains("Käse")
+                        || response.content.contains("Café"),
+                    "{text:?} -> {:?} (wanted {expected:?})",
+                    response.content
+                );
+                assert!(!response.content.contains('遝'), "{}", response.content);
+            }
+        }
+    }
+
+    #[test]
+    fn reads_a_dos_csv_as_code_page_850() {
+        for text in [
+            "Ort,Straße\nLübeck,Königstraße\nMünchen,Müllerstraße\nKöln,Hauptstraße\n",
+            "Ort,Straße\nLübeck,Königstraße\n",
+        ] {
+            let response = extract_bytes(csv("ibm850", text), "text/csv", ContentFormat::Plain);
+
+            assert_eq!(csv_charset(&response), "ibm850", "{text}");
+            assert!(response.content.contains("Lübeck"), "{}", response.content);
+            assert!(
+                response.content.contains("Königstraße"),
+                "{}",
+                response.content
+            );
+        }
+    }
+
+    #[test]
+    fn reads_a_csv_in_utf_16_with_and_without_a_mark() {
+        let text = "Ort,Straße\nLübeck,Königstraße\n";
+        let little: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let big: Vec<u8> = text.encode_utf16().flat_map(u16::to_be_bytes).collect();
+        let marked: Vec<u8> = [&[0xFF, 0xFE][..], &little].concat();
+
+        for (bytes, charset) in [
+            (little, "utf-16le"),
+            (big, "utf-16be"),
+            (marked, "utf-16le"),
+        ] {
+            let response = extract_bytes(bytes, "text/csv", ContentFormat::Plain);
+
+            assert_eq!(csv_charset(&response), charset);
+            assert!(
+                response.content.contains("Königstraße"),
+                "{}",
+                response.content
+            );
+        }
+    }
+
+    #[test]
+    fn keeps_a_utf_8_csv_and_drops_its_mark() {
+        let mut marked = vec![0xEF, 0xBB, 0xBF];
+
+        marked.extend("Ort,Straße\nLübeck,Königstraße\n".as_bytes());
+
+        for bytes in [
+            marked,
+            "Ort,Straße\nLübeck,Königstraße\n".as_bytes().to_vec(),
+        ] {
+            let response = extract_bytes(bytes, "text/csv", ContentFormat::Plain);
+
+            assert_eq!(csv_charset(&response), "utf-8");
+            assert!(response.content.contains("Ort"), "{}", response.content);
+            assert!(
+                !response.content.contains('\u{FEFF}'),
+                "{}",
+                response.content
+            );
+            assert!(
+                response.content.contains("Königstraße"),
+                "{}",
+                response.content
+            );
+        }
+    }
+
+    #[test]
+    fn reads_other_csv_charsets() {
+        for (label, text, wanted) in [
+            ("shift_jis", "名前,年齢\n山田,42\n", "山田"),
+            (
+                "shift_jis",
+                "名前,年齢\n山田,42\n鈴木,30\n田中,25\n",
+                "鈴木",
+            ),
+            ("euc-kr", "이름,나이\n홍길동,42\n", "홍길동"),
+            ("gbk", "姓名,年龄\n张三,42\n李四,30\n", "张三"),
+            ("windows-1251", "Имя,Город\nИван,Москва\n", "Москва"),
+        ] {
+            let response = extract_bytes(encode(label, text), "text/csv", ContentFormat::Plain);
+
+            assert!(
+                response.content.contains(wanted),
+                "{label}: {}",
+                response.content
+            );
+            assert_eq!(
+                csv_charset(&response),
+                encoding_rs::Encoding::for_label(label.as_bytes())
+                    .unwrap()
+                    .name()
+                    .to_ascii_lowercase(),
+            );
+        }
+    }
+
+    #[test]
+    fn keeps_a_pdf_read_as_plain_text_on_its_flat_reader() {
+        let body = std::fs::read("test/fixtures/sample.pdf").unwrap();
+        let response = extract_bytes(body, "application/pdf", ContentFormat::Plain);
+
+        assert_eq!(
+            response.content,
+            "Neore document parser fixture\n\nThe capybara sits by the river."
+        );
+    }
+
+    #[test]
+    fn reads_an_octet_stream_pdf_as_it_read_before() {
+        let body = std::fs::read("test/fixtures/sample.pdf").unwrap();
+        let response = extract_bytes(body, "application/octet-stream", ContentFormat::Plain);
+
+        assert_eq!(
+            response.content,
+            "Neore document parser fixture\n\nThe capybara sits by the river."
+        );
+        assert_eq!(response.mime_type, "application/pdf");
+    }
+
+    #[test]
+    fn uses_the_content_filter_where_it_has_an_effect() {
+        for (format, mime, wanted) in [
+            (ContentFormat::Plain, DOCX, true),
+            (ContentFormat::Plain, "application/msword", true),
+            (ContentFormat::Markdown, "application/pdf", true),
+            (ContentFormat::Plain, "application/pdf", false),
+            (ContentFormat::Plain, "text/csv", false),
+            (ContentFormat::Plain, ODT, false),
+        ] {
+            assert_eq!(
+                config(format, mime).content_filter.is_some(),
+                wanted,
+                "{mime} {format:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn warns_when_the_comments_of_a_docx_pass_the_cap() {
+        let comments = format!(
+            r#"<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:comment w:id="0"><w:p><w:r><w:t>kept</w:t></w:r></w:p></w:comment>{}</w:comments>"#,
+            " ".repeat(3 * 1024 * 1024)
+        );
+        let body = test_fixtures::docx(&[("word/comments.xml", &comments)]);
+        let response = extract_bytes(body, DOCX, ContentFormat::Plain);
+
+        assert!(
+            response
+                .warnings
+                .iter()
+                .any(|warning| warning.source == "comments"),
+            "{:?}",
+            response.warnings
+        );
+        assert!(
+            response.content.ends_with("Comments:\nkept"),
+            "{}",
+            response.content
+        );
+    }
+
     fn extract_bytes(body: Vec<u8>, mime: &str, format: ContentFormat) -> ExtractResponse {
         block_on(extract_document(body, mime.to_owned(), format)).unwrap()
     }
@@ -1237,7 +1597,7 @@ mod tests {
     }
 
     #[test]
-    fn leaves_a_csv_to_xbergs_own_charset_detection() {
+    fn reads_a_shift_jis_csv() {
         let response = extract_bytes(
             encode("shift_jis", "名前,年齢\n山田,42\n"),
             "text/csv",
