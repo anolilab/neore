@@ -60,6 +60,9 @@ const { useCollectionDialogStore } = await import("./collection-dialog-store");
 type CollectionDialog = NonNullable<ReturnType<typeof useCollectionDialogStore.getState>["dialog"]>;
 const { default: CollectionDialogs } = await import("./collection-dialogs");
 
+// The form is loaded on first use: loaded here, so no test waits for it.
+await import("./collection-form-dialog");
+
 const ARCHIVE_QUESTION = /Archive 2 chats of Release\? Chats that are running, waiting for you, locked or shared by guest link are skipped\./u;
 
 const node = (threadId: string, title: string) => {
@@ -68,7 +71,7 @@ const node = (threadId: string, title: string) => {
 
 const groups = [
     {
-        collection: { archivedCount: 0, color: "blue", id: "c1" },
+        collection: { archivedCount: 0, color: "blue", icon: "rocket", id: "c1" },
         groupType: "threadCollection",
         threads: [node("a", "Alpha"), node("b", "Beta")],
         title: "Release",
@@ -160,7 +163,7 @@ describe("collection dialogs", () => {
         await user.type(await screen.findByLabelText("Name"), "  Launch  ");
         await user.click(screen.getByRole("button", { name: "Save" }));
 
-        expect(actions.createCollection).toHaveBeenCalledWith("Launch", "blue");
+        expect(actions.createCollection).toHaveBeenCalledWith("Launch", "blue", undefined);
         expect(actions.fileThreads).toHaveBeenCalledWith(["x", "y"], "new-id");
         expect(actions.createCollection.mock.invocationCallOrder[0]).toBeLessThan(actions.fileThreads.mock.invocationCallOrder[0]!);
     });
@@ -183,22 +186,33 @@ describe("collection dialogs", () => {
         expect(actions.fileThreads).toHaveBeenLastCalledWith(["x"], "new-id");
     });
 
-    it("renames, and says the chats stay when it deletes", async () => {
+    it("renames and keeps the icon, and says the chats stay when it deletes", async () => {
         const user = userEvent.setup();
 
         render(<CollectionDialogs groups={groups} />);
-        openDialog({ collectionId: "c1", kind: "rename" });
+        openDialog({ collectionId: "c1", kind: "edit" });
         const input = await screen.findByLabelText("Name");
 
         await user.clear(input);
         await user.type(input, "Ship");
         await user.click(screen.getByRole("button", { name: "Save" }));
 
-        expect(actions.updateCollection).toHaveBeenCalledWith("c1", { name: "Ship" });
+        expect(actions.updateCollection).toHaveBeenCalledWith("c1", { icon: "rocket", name: "Ship" });
 
         openDialog({ collectionId: "c1", kind: "delete" });
 
         expect(await screen.findByText('The collection "Release" will be removed. Its chats are not deleted.')).toBeTruthy();
+    });
+
+    it("takes the icon off", async () => {
+        const user = userEvent.setup();
+
+        render(<CollectionDialogs groups={groups} />);
+        openDialog({ collectionId: "c1", kind: "edit" });
+        await user.click(await screen.findByRole("button", { name: "Remove icon" }));
+        await user.click(screen.getByRole("button", { name: "Save" }));
+
+        expect(actions.updateCollection).toHaveBeenCalledWith("c1", { icon: null, name: "Release" });
     });
 
     it("closes with a collection that is gone", async () => {

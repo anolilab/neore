@@ -200,6 +200,28 @@ describe("creating, renaming, pinning and deleting", () => {
         await expect(update({ name: "LAUNCH" })).resolves.toBeNull();
     });
 
+    it("takes an icon and a tint, and takes both off again", async () => {
+        const { collectionId } = (await asOwner().mutation(
+            collections.createThreadCollection as never,
+            { color: "blue", icon: "rocket", name: "Release" } as never,
+        )) as {
+            collectionId: string;
+        };
+        const update = async (args: Record<string, unknown>) =>
+            await asOwner().mutation(collections.updateThreadCollection as never, { collectionId, ...args } as never);
+
+        await update({ tinted: true });
+        expect(await rows("threadCollections")).toMatchObject([{ icon: "rocket", tinted: true }]);
+
+        await update({ icon: null, tinted: false });
+
+        const [row] = (await rows("threadCollections")) as Record<string, unknown>[];
+
+        expect(row).not.toHaveProperty("icon");
+        expect(row).not.toHaveProperty("tinted");
+        await expect(update({ icon: "https://example.com/x.svg" })).rejects.toThrow();
+    });
+
     it("answers another person's collection and a missing one the same way", async () => {
         const mine = await createCollection("Mine");
         const theirs = await createCollection("Theirs", OTHER);

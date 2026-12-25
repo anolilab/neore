@@ -7630,6 +7630,10 @@ msgstr "Variação (pontos)"
 msgid "Change colors"
 msgstr "Alterar cores"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Change icon: {icon}"
+msgstr "Alterar ícone: {icon}"
+
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Change it in settings"
 msgstr "Alterar nas configurações"
@@ -8160,6 +8164,10 @@ msgstr "Escolha um Token, gere uma EncodingAESKey e defina o modo de criptografi
 #: src/features/auth/components/settings/account/update-username-card.tsx
 msgid "Choose a unique username"
 msgstr "Escolha um nome de usuário único"
+
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Choose an icon"
+msgstr "Escolher um ícone"
 
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 msgid "Choose at least one permission"
@@ -11125,8 +11133,8 @@ msgid "Could not remove the participant"
 msgstr "Não foi possível remover o participante"
 
 #: src/features/chat/collections/collection-dialogs.tsx
-msgid "Could not rename the collection. Please try again."
-msgstr "Não foi possível renomear a coleção. Tente novamente."
+#~ msgid "Could not rename the collection. Please try again."
+#~ msgstr "Não foi possível renomear a coleção. Tente novamente."
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not rename the device."
@@ -11340,6 +11348,7 @@ msgstr "Não foi possível desfazer. Tente novamente."
 msgid "Could not unsnooze the thread. Please try again."
 msgstr "Não foi possível reativar a conversa. Tente novamente."
 
+#: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
 msgid "Could not update the collection. Please try again."
 msgstr "Não foi possível atualizar a coleção. Tente novamente."
@@ -14128,6 +14137,7 @@ msgstr "Editar caso"
 msgid "Edit case {0}"
 msgstr "Editar caso {0}"
 
+#: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Edit collection"
@@ -19853,6 +19863,7 @@ msgstr "Islandês"
 msgid "Icelandic (Iceland)"
 msgstr "Islandês (Islândia)"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Icon"
 msgstr "Ícone"
@@ -25253,6 +25264,10 @@ msgstr "Nome"
 #: src/components/model-picker/model-picker.tsx
 msgid "Name (A to Z)"
 msgstr "Nome (A a Z)"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Name and icon"
+msgstr "Nome e ícone"
 
 #. placeholder {0}: bot.name
 #: src/features/settings/components/chat/bots-settings.tsx
@@ -32471,6 +32486,10 @@ msgstr "Remover dos marcados com estrela"
 msgid "Remove header"
 msgstr "Remover cabeçalho"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Remove icon"
+msgstr "Remover ícone"
+
 #: src/features/chat/thread/composer-secret-notice.tsx
 msgid "Remove it"
 msgstr "Remover"
@@ -32631,14 +32650,13 @@ msgstr "Removido:"
 msgid "Removing the host…"
 msgstr "Removendo o host…"
 
-#: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Rename"
 msgstr "Renomear"
 
 #: src/features/chat/collections/collection-dialogs.tsx
-msgid "Rename collection"
-msgstr "Renomear coleção"
+#~ msgid "Rename collection"
+#~ msgstr "Renomear coleção"
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "Rename thread"
@@ -43207,6 +43225,10 @@ msgstr "Fuso horário"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Timezone updated"
 msgstr "Fuso horário atualizado"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Tint the whole section"
+msgstr "Colorir a seção inteira"
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx

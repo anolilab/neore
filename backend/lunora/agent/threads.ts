@@ -1565,8 +1565,10 @@ export const getThreadListDataBatchHandler = async (
                 _id: collection._id as string,
                 color: collection.color,
                 createdAt: collection.createdAt,
+                ...(collection.icon !== undefined && { icon: collection.icon }),
                 name: collection.name,
                 ...(collection.pinnedAt !== undefined && { pinnedAt: collection.pinnedAt }),
+                ...(collection.tinted === true && { tinted: true }),
                 updatedAt: collection.updatedAt,
             };
         }),

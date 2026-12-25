@@ -56,7 +56,9 @@ export const memberStatesOf = (root: BranchNode, options: StateOptions): MemberS
 interface CollectionRow {
     _id: string;
     color: ThreadTagColor;
+    icon?: string;
     pinnedAt?: number;
+    tinted?: boolean;
 }
 
 /** The header's status and waiting count from the chats the collection shows, and how many of its members sit archived. */
@@ -71,7 +73,9 @@ export const collectionSummaryOf = (
     return {
         archivedCount,
         color: collection.color,
+        ...(collection.icon !== undefined && { icon: collection.icon }),
         id: collection._id,
+        ...(collection.tinted === true && { tinted: true }),
         ...(collection.pinnedAt !== undefined && { pinnedAt: collection.pinnedAt }),
         ...(options.showStatus && {
             status: collectionStatusOf(states),

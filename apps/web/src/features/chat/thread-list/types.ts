@@ -68,6 +68,8 @@ export interface CollectionSummary {
     /** Members filed in it that are archived: they sit in Archived, and an emptied collection says so. */
     archivedCount: number;
     color: ThreadTagColor;
+    /** A lucide icon's name, shown in place of the colour dot. */
+    icon?: string;
     id: string;
     pinnedAt?: number;
 
@@ -76,6 +78,8 @@ export interface CollectionSummary {
      * copy: it holds no read state, so it would show a status the chats do not have.
      */
     status?: MemberState;
+    /** The whole section takes a light shade of the colour. */
+    tinted?: boolean;
     waiting?: number;
 }
 

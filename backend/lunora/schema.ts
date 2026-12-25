@@ -4876,8 +4876,12 @@ export const schema = defineSchema({
             v.literal("pink"),
         ),
         createdAt: v.number(),
+        // A lucide icon's name, drawn in the collection's colour in place of its dot. Unset shows the dot.
+        icon: v.optional(v.string()),
         name: v.string(),
         pinnedAt: v.optional(v.number()),
+        // The whole section takes a light shade of the colour, not only its mark.
+        tinted: v.optional(v.boolean()),
         updatedAt: v.number(),
         userId: v.string(),
     })

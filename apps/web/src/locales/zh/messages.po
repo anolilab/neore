@@ -7630,6 +7630,10 @@ msgstr "变化（分）"
 msgid "Change colors"
 msgstr "更改颜色"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Change icon: {icon}"
+msgstr "更改图标：{icon}"
+
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Change it in settings"
 msgstr "在设置中更改"
@@ -8160,6 +8164,10 @@ msgstr "选择一个 Token，生成 EncodingAESKey，并将消息加解密方式
 #: src/features/auth/components/settings/account/update-username-card.tsx
 msgid "Choose a unique username"
 msgstr "选择一个唯一的用户名"
+
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Choose an icon"
+msgstr "选择图标"
 
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 msgid "Choose at least one permission"
@@ -11125,8 +11133,8 @@ msgid "Could not remove the participant"
 msgstr "无法移除参与者"
 
 #: src/features/chat/collections/collection-dialogs.tsx
-msgid "Could not rename the collection. Please try again."
-msgstr "无法重命名集合，请重试。"
+#~ msgid "Could not rename the collection. Please try again."
+#~ msgstr "无法重命名集合，请重试。"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not rename the device."
@@ -11340,6 +11348,7 @@ msgstr "无法撤销。请重试。"
 msgid "Could not unsnooze the thread. Please try again."
 msgstr "无法取消暂时搁置该对话。请重试。"
 
+#: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
 msgid "Could not update the collection. Please try again."
 msgstr "无法更新集合，请重试。"
@@ -14128,6 +14137,7 @@ msgstr "编辑用例"
 msgid "Edit case {0}"
 msgstr "编辑用例 {0}"
 
+#: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Edit collection"
@@ -19853,6 +19863,7 @@ msgstr "冰岛语"
 msgid "Icelandic (Iceland)"
 msgstr "冰岛语（冰岛）"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Icon"
 msgstr "图标"
@@ -25253,6 +25264,10 @@ msgstr "名称"
 #: src/components/model-picker/model-picker.tsx
 msgid "Name (A to Z)"
 msgstr "名称（A 到 Z）"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Name and icon"
+msgstr "名称和图标"
 
 #. placeholder {0}: bot.name
 #: src/features/settings/components/chat/bots-settings.tsx
@@ -32471,6 +32486,10 @@ msgstr "从星标中移除"
 msgid "Remove header"
 msgstr "移除请求头"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Remove icon"
+msgstr "移除图标"
+
 #: src/features/chat/thread/composer-secret-notice.tsx
 msgid "Remove it"
 msgstr "移除"
@@ -32631,14 +32650,13 @@ msgstr "移除："
 msgid "Removing the host…"
 msgstr "正在移除主机…"
 
-#: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Rename"
 msgstr "重命名"
 
 #: src/features/chat/collections/collection-dialogs.tsx
-msgid "Rename collection"
-msgstr "重命名集合"
+#~ msgid "Rename collection"
+#~ msgstr "重命名集合"
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "Rename thread"
@@ -43207,6 +43225,10 @@ msgstr "时区"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Timezone updated"
 msgstr "时区已更新"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Tint the whole section"
+msgstr "为整个分区着色"
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
