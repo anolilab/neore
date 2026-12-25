@@ -515,28 +515,44 @@ export const getDownloadUrl = authAction
 /** The most attachments one listing returns. */
 const MAX_LISTED_ATTACHMENTS = 500;
 const ATTACHMENT_PAGE_SIZE = 100;
+/** The most attachments one `deleteAttachments` call names. */
+const MAX_ATTACHMENTS_DELETED_AT_ONCE = 100;
 
 /**
- * The caller's chat attachments, newest first. They are read through the index of the files that name a chat, so the uploads that
- * name none (a person's whole vault) never use up the read. Only the page budget of `scanPages` bounds the read.
+ * The caller's chat attachments, newest first, from two reads that each cover what the other misses. The newest unfiled files, which
+ * hold the newest attachments whatever chat they are in; and the index of the files that name a chat, so a person's many plain uploads
+ * never use up the read. The page budget of `scanPages` bounds each, so a person with more than that many of both lists the newest
+ * attachments of the first read and the lowest chat ids of the second.
  */
 const ownAttachments = async (ctx: Pick<QueryContext, "db">, userId: string): Promise<Doc<"files">[]> => {
-    const attachments: Doc<"files">[] = [];
+    const attachments = new Map<string, Doc<"files">>();
+    const keep = (row: Doc<"files">) => {
+        if (row.chatId !== undefined) {
+            attachments.set(row._id, row);
+        }
 
+        return false;
+    };
+
+    await scanPages(
+        async (cursor) =>
+            (await ctx.db
+                .query("files")
+                .withIndex("by_user_and_folder", (q) => q.eq("userId", userId).eq("folderId", null))
+                .order("desc")
+                .paginate({ cursor, numItems: ATTACHMENT_PAGE_SIZE })) as ScanPage<Doc<"files">>,
+        keep,
+    );
     await scanPages(
         async (cursor) =>
             (await ctx.db
                 .query("files")
                 .withIndex("by_user_and_chatId", (q) => q.eq("userId", userId).gt("chatId", ""))
                 .paginate({ cursor, numItems: ATTACHMENT_PAGE_SIZE })) as ScanPage<Doc<"files">>,
-        (row) => {
-            attachments.push(row);
-
-            return false;
-        },
+        keep,
     );
 
-    return attachments.toSorted((a, b) => b._creationTime - a._creationTime).slice(0, MAX_LISTED_ATTACHMENTS);
+    return [...attachments.values()].toSorted((a, b) => b._creationTime - a._creationTime).slice(0, MAX_LISTED_ATTACHMENTS);
 };
 
 /**
@@ -569,7 +585,8 @@ export const getAttachmentsForUser = authQuery.output(v.from(v.array(v.object(vA
 export const deleteAttachments = authMutation
     .use(rateLimit("vault/delete"))
     .input({
-        attachmentIds: v.array(v.string().max(MAX_LENGTH.id)),
+        // Each id is read on its own, so the list is bounded.
+        attachmentIds: v.array(v.string().max(MAX_LENGTH.id)).max(MAX_ATTACHMENTS_DELETED_AT_ONCE),
     })
     .mutation(async ({ args: { attachmentIds }, ctx }) => {
         const { userId } = ctx.user;

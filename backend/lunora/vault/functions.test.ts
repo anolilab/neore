@@ -78,6 +78,12 @@ describe("deleteAttachments", () => {
         expect(await harness.run(async (ctx: any) => Boolean(await ctx.db.get("files", attachment)))).toBe(false);
     });
 
+    it("refuses a list of more than 100 ids, so one call reads a bounded number of rows", async () => {
+        const attachmentIds = Array.from({ length: 101 }, (_, index) => `id-${String(index)}`);
+
+        await expect(harness.withIdentity({ userId: OWNER } as never).mutation(deleteAttachments as never, { attachmentIds } as never)).rejects.toThrow();
+    });
+
     it("leaves another user's attachment and a malformed id alone", async () => {
         const { other } = await harness.run(async (ctx: any) => {
             return { other: await ctx.db.insert("files", { chatId: "chat-2", name: "o.txt", size: 1, type: "text/plain", userId: "user-other" }) };
@@ -182,6 +188,29 @@ describe("listing a person's attachments", () => {
 
             return ids;
         });
+
+    it("lists the newest attachments of a person with more than 2000, whichever chat holds them", async () => {
+        const chats = ["chat-a", "chat-b", "chat-c", "chat-d", "chat-e", "chat-f", "chat-g", "chat-h", "chat-i", "chat-j"];
+        const older = chats.flatMap((chatId) =>
+            Array.from({ length: 210 }, (_, index) => {
+                return { chatId, name: `${chatId}-${String(index)}`, userId: OWNER };
+            }),
+        );
+
+        await insertMany(older);
+
+        // Rows written in one millisecond have no order of their own: the newest is written later.
+        vi.useFakeTimers({ now: Date.now() + 60_000, toFake: ["Date"] });
+
+        const [newest] = await insertMany([{ chatId: "chat-z", name: "newest.txt", userId: OWNER }]);
+
+        vi.useRealTimers();
+
+        const rows = (await harness.withIdentity({ userId: OWNER } as never).query(getAttachmentsForUser as never, {} as never)) as { _id: string }[];
+
+        expect(rows).toHaveLength(500);
+        expect(rows[0]?._id).toBe(newest);
+    });
 
     it("finds an attachment under more than 500 newer uploads", async () => {
         const [attachment] = await insertMany([
