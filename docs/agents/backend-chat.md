@@ -317,7 +317,7 @@ The rule is in `backend/lunora/chat/AGENTS.md`; this is the reasoning.
   not judge intent: an explicit prompt with no listed word passes, and the output NSFW classifier (`agent/nsfw-check.ts`, images only,
   after the fact) is the backstop for stills. It is the same filter text chats get, no more.
 - Known limit: a prompt a model writes for the image or video tool (`chat/tools/image-generation.ts`, `video-generation.ts`,
-  `canvas-ai.ts`) and a prompt typed into a workflow node (`workflow/executor.ts`, `workflow/http.ts`, `workflow/media-args.ts`) call the
+  `canvas-ai.ts`) and a prompt typed into a workflow node (`workflow/executor.ts`, `workflow/media-args.ts`) call the
   jobs directly and are not checked. The user's own message that led to a tool call was checked on the model call (user-role text), but
   the model's tool arguments are assistant text, which the filter does not read. Closing it means calling `askGatewayAboutPrompt` from
   those callers, with the same fail-closed rule, as its own change.
