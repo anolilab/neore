@@ -168,14 +168,47 @@ Start the native server with `DOC_PARSER_SLICE_PAGES=1` to see a short PDF go th
 - Done: the job's Durable Object is made in the EU jurisdiction (`env.ExtractionJob.jurisdiction("eu").getByName(...)` in `src/router.ts`), as the
   backend's own objects are (`.jurisdiction("eu")` in its schema). The jurisdiction is fixed when an object is first made, so it must not change
   once jobs exist. The bucket is pinned by `DATA_JURISDICTION`.
-- **Open (TODO), the container instance.** Alchemy 2.0.0-beta.81's typed `Constraints` has no region or jurisdiction field, and
-  `@cloudflare/containers` 0.3.7 has none either. But `schedulingPolicy` is typed as a plain string, and Alchemy passes it and `constraints`
-  straight to the API (`ContainerProvider.js` around lines 151-155). Cloudflare's
-  [Placement](https://developers.cloudflare.com/containers/concepts/placement/) docs say that under `schedulingPolicy: "durable_object"`
-  a container is placed in the jurisdiction of its Durable Object, which here is pinned to the EU. That is the likely way to keep the
-  instance in the EU. It is untested on a real account, and the docs note that images and snapshots are stored apart from where
-  the container runs. Do not set `DOCUMENT_JOBS_ENABLED` until that is set up and checked on a staging account. Document text goes
-  through that instance.
+- **The container instance is pinned to the EU** with `schedulingPolicy: "default"` and `constraints: { jurisdiction: "eu" }` on the
+  `ExtractionJob` container in `alchemy.run.ts`. Cloudflare's [Placement](https://developers.cloudflare.com/containers/concepts/placement/)
+  docs: "Container placement uses the jurisdiction of its associated Durable Object to determine eligible locations". The
+  `durable_object` policy therefore also places by the DO's EU jurisdiction, but it "does not support application-level regional
+  constraints or application-level EU and US jurisdiction settings", so it cannot set the application's own; the `default` policy
+  can, with `jurisdiction = "eu"` (EEUR and WEUR). Alchemy 2.0.0-beta.81 types `constraints` as `{ tier?: number }` only, but passes it,
+  and `schedulingPolicy`, unchanged to the API (the config carries one typed extension for it). The docs also say a container and its
+  Durable Object are not guaranteed to run in the same place, and that a restart may move a container.
+- **EU image registry.** With a jurisdiction, wrangler pushes to `eu.registry.cloudflare.com`; Alchemy pushes to `registry.cloudflare.com`
+  unless `registryId` is set, so the container sets `registryId: "eu.registry.cloudflare.com"` (Alchemy uses it as the registry host
+  for the push, the credentials and the image reference). Known: the docs say the jurisdiction "does not determine" where images and
+  snapshots are stored. Not known: where they are stored with the EU registry; it may be the EU, and nothing here proves it. The image
+  holds the parser, not a document. Untested on a real account: whether the credentials call accepts the EU host.
+- **Check it on staging before go-live** (below). A few calls are evidence, not proof: a restart may move the container. Do not set
+  `DOCUMENT_JOBS_ENABLED` for production until it has passed. Document text goes through that instance.
+
+### Check where the container runs (staging)
+
+The native server's `GET /health` reports `placement` (`country`, `location`, `region`) from the variables the runtime sets inside a
+container (`CLOUDFLARE_COUNTRY_A2`, `CLOUDFLARE_LOCATION`, `CLOUDFLARE_REGION`); `null` when none is set, as on a laptop. The Worker's
+`GET /placement` starts the container of a fixed object (`placement:probe`, in the EU jurisdiction like every job; not a valid job id)
+and returns what `/health` says, with `durableObjectId`. It needs the secret like every route, and it needs a URL, which the Worker only
+has while the probe switch is on and the stage is not `production`. On a workers.dev host it answers `GET /placement` only; every other
+route is a 404.
+
+1. On the `staging` environment set the **variables** `DOCUMENT_JOBS_ENABLED=true` and `DOCUMENT_JOBS_PROBE=true`, and the
+   **secret** `DOCUMENT_JOBS_SECRET`. The probe is off unless both variables are `true`, and never on `production`.
+2. Run Deploy for staging. The Worker is then at `https://<worker name>.<WORKERS_DEV_SUBDOMAIN>.workers.dev` (`document-jobs`, with
+   the stage suffix `named()` adds).
+3. Call it a few times, and again after the container has slept (the probe sets `sleepAfter` to 30 s, so wait a minute):
+
+    ```bash
+    curl -sS -H "x-internal-secret: $DOCUMENT_JOBS_SECRET" https://<worker>.<subdomain>.workers.dev/placement
+    # {"country":"DE","location":"fra","region":"WEUR","durableObjectId":"..."}
+    ```
+
+4. Expect `country` to be an EU member state (ISO alpha-2: AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK
+   SI ES SE). `country` decides, not `region`: WEUR can include places outside the EU, such as London or Zurich. A `country` outside
+   the list, or a `null` placement on a deployed container, means the pin did not take: keep the feature off and report it. A 502 means
+   the probe failed (the detail is in the Worker's logs).
+5. Unset `DOCUMENT_JOBS_PROBE` and run Deploy again: the workers.dev URL is removed.
 
 ## Deploy
 

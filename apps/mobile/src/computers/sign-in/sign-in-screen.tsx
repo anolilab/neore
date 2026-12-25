@@ -222,8 +222,11 @@ const ComputerBlock = ({ computer, now, text }: { computer: Computer; now: numbe
     );
 };
 
-/** Each of the person's computers with its coding agents' sign-in. Only while `isEnabled` (this build's switch, `isAgentSignInRelayOn`); nothing is read without it. */
-export const SignInScreen = ({ isEnabled }: { isEnabled: boolean }) => {
+/**
+ * Each of the person's computers with its coding agents' sign-in. Only while `isEnabled` (the build's switch or the server's answer for this account,
+ * `useSignInRelay`); nothing is read without it. `isChecking` is that answer still being out.
+ */
+export const SignInScreen = ({ isChecking = false, isEnabled }: { isChecking?: boolean; isEnabled: boolean }) => {
     const { hasToken, status } = useAuth();
     const isAppActive = useIsAppActive();
     const text = signInText();
@@ -234,7 +237,7 @@ export const SignInScreen = ({ isEnabled }: { isEnabled: boolean }) => {
     let notice: string | undefined;
 
     if (!isEnabled) {
-        notice = text.notAvailable;
+        notice = isChecking ? text.loading : text.notAvailable;
     } else if (read === undefined) {
         notice = hasFailed ? text.loadFailed : text.loading;
     } else if (computers.length === 0) {

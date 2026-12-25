@@ -13,6 +13,7 @@ import {
     MAX_MCP_RESOURCE_BODY_BYTES,
     MAX_MCP_TOOL_BODY_BYTES,
     MAX_OPTIMIZER_BODY_BYTES,
+    MAX_RECORDING_BODY_BYTES,
     MAX_SAVED_PROMPT_BODY_BYTES,
 } from "./chat/lib/body-limits";
 import { ENVIRONMENT, PUBLIC_ORIGIN, SITE_URL, TURNSTILE_SECRET_KEY, TURNSTILE_SITE_KEY } from "./env";
@@ -22,6 +23,7 @@ import { handleSignedGet } from "./lib/signed-storage";
 import { TUS_REQUEST_HEADERS, TUS_RESPONSE_HEADERS, UPLOAD_PATH } from "./lib/upload-paths";
 import { httpLogger } from "./lib/logger";
 import { onCallerShard, onRoutedShard, onThreadShard, withBodyLimit } from "./lib/http-shard";
+import type { ServiceFetch } from "./lib/services";
 import { PUBLIC_API_PREFIX } from "./public-api/identity";
 import { createPublicApiRouter, publicApiUploadGate } from "./public-api/router";
 
@@ -285,6 +287,10 @@ app.post("/hosts/service", httpAction(lazy(async () => await import("./devices/s
 app.post("/hosts/gateway-token", httpAction(lazy(async () => await import("./acp/gateway-token-http"), "hostGatewayMintHttpAction")));
 app.post("/hosts/gateway-token/revoke", httpAction(lazy(async () => await import("./acp/gateway-token-http"), "hostGatewayRevokeHttpAction")));
 
+// The same computer uses the MCP servers its owner allowed for coding agents, for an agent running on it: the sign-in stays here (signed like an
+// ingest post). `acp/mcp-proxy.ts`.
+app.post("/hosts/mcp", httpAction(lazy(async () => await import("./acp/mcp-proxy"), "hostMcpHttpAction")));
+
 // The same computer shares a dev server with its owner's other devices, keeps the share going and ends it (signed under a domain of its own).
 // `acp/preview-http.ts`.
 app.post("/hosts/preview", httpAction(lazy(async () => await import("./acp/preview-http"), "hostPreviewHttpAction")));
@@ -315,6 +321,21 @@ app.post(
     httpAction(onCallerShard(lazy(async () => await import("./notifications/push-content-http"), "pushContentHttpAction"))),
 );
 app.post("/extension/auth/revoke", httpAction(lazy(async () => await import("./auth/extension-grant-http"), "revokeExtensionSessionHttpAction")));
+
+// A recording from the phone's message box, turned into text and kept nowhere (`voice/transcription-http.ts`). An HTTP action has no
+// `ctx.services`, so the gateway's binding is handed over from the Worker's own env, as the bucket is for uploads.
+app.post("/voice/transcribe", async (c) => {
+    const gateway = c.env["SERVICE_LLM_GATEWAY"] as { fetch: ServiceFetch };
+
+    return await withBodyLimit(
+        MAX_RECORDING_BODY_BYTES,
+        onCallerShard(async (context, request) => {
+            const { transcribeRecording } = await import("./voice/transcription-http");
+
+            return await transcribeRecording(context, request, async (input, init) => await gateway.fetch(input, init));
+        }),
+    )(c.var.lunora, c.req.raw);
+});
 
 app.post("/chat/start", httpAction(onCallerShard(lazy(async () => await import("./chat/http"), "chatStartHttpAction"))));
 

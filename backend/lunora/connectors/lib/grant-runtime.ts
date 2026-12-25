@@ -15,7 +15,7 @@ import { enqueueJob } from "../../lib/job-queue";
 import { toolsLogger } from "../../lib/logger";
 import { readEnvOAuthClient } from "./client-config";
 import type { OAuthClient, OAuthFetch } from "./mcp-oauth";
-import { canRevokeGrant, defaultOAuthFetch, OAuthError, refreshAccessToken, revokeGrant } from "./mcp-oauth";
+import { canRevokeGrant, defaultOAuthFetch, OAuthError, refreshAccessToken, refusalOf, revokeGrant } from "./mcp-oauth";
 import type { ConnectorTokens } from "./token-crypto";
 import { decryptConnectorSecret, decryptConnectorTokens, encryptConnectorTokens } from "./token-crypto";
 import { LAST_USED_WRITE_INTERVAL_MS, LATE_RETRY_MS, LEASE_POLL_MS, LEASE_POLLS, SAVE_RETRY_MS } from "./refresh-timing";
@@ -82,8 +82,9 @@ export interface ObtainOptions {
 
 /**
  * A usable access token for `grant`, refreshing it first when it is about to
- * expire. The refreshed pair is written through a compare-and-set, and on
- * `invalid_grant` the row is re-read before the grant is declared expired —
+ * expire. The refreshed pair is written through a compare-and-set, and when the
+ * provider says the grant is over (`refusalOf`, or refused for a day: `isRefusedForGood`)
+ * the row is re-read before the grant is declared expired —
  * with a rotating provider, a concurrent run may have refreshed first and
  * invalidated the refresh token this run held.
  *
@@ -178,9 +179,10 @@ const refreshOrReuse = async (
             fetchImpl,
         );
     } catch (error) {
-        await releaseLease(ctx, grant, claim?.leaseUntil);
+        const refusal = refusalOf(error);
+        const refusedForGood = await releaseLease(ctx, grant, claim?.leaseUntil, refusal === "refused" && !isOwnMisconfiguration(grant, error));
 
-        if (error instanceof OAuthError && error.code === "invalid_grant") {
+        if (refusal === "ended" || refusedForGood) {
             const current = await ctx.runQuery(internal.connectors.store.getCurrentEncryptedTokens, { grant: grant.ref });
 
             if (current && current !== grant.encryptedTokens) {
@@ -369,16 +371,27 @@ const pause = async (ms: number): Promise<void> => {
     });
 };
 
-/** Best effort, and only the lease this call claimed: one that is not given back lapses on its own. */
-const releaseLease = async (ctx: Pick<ActionCtx, "runMutation">, grant: GrantRecord, leaseUntil: number | undefined): Promise<void> => {
+/** The provider does not take the operator's own client (a secret changed there and not here): no new sign-in would mend that. */
+const isOwnMisconfiguration = (grant: GrantRecord, error: unknown): boolean =>
+    grant.oauthClient.clientSource === "env" && error instanceof OAuthError && (error.code === "invalid_client" || error.code === "unauthorized_client");
+
+/**
+ * Best effort, and only the lease this call claimed: one that is not given back lapses on its own. `refused` counts the exchange as one the
+ * provider said no to; the answer is whether that is for good by now.
+ */
+const releaseLease = async (ctx: Pick<ActionCtx, "runMutation">, grant: GrantRecord, leaseUntil: number | undefined, refused: boolean): Promise<boolean> => {
     try {
-        await ctx.runMutation(internal.connectors.store.releaseRefreshLease, {
+        const forGood = await ctx.runMutation(internal.connectors.store.releaseRefreshLease, {
             expectedEncryptedTokens: grant.encryptedTokens,
             grant: grant.ref,
             ...(leaseUntil !== undefined && { leaseUntil }),
+            ...(refused && { refused }),
         });
+
+        return refused && forGood === true;
     } catch {
-        // The lease ends by itself within `REFRESH_LEASE_MS`.
+        // The lease ends by itself within `REFRESH_LEASE_MS`, and a later refusal is counted then.
+        return false;
     }
 };
 

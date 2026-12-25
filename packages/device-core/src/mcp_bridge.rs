@@ -14,6 +14,7 @@
 //! new one, which opens a new session.
 
 use std::collections::{BTreeMap, HashMap};
+use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,9 +33,19 @@ pub const URL_VAR: &str = "NEORE_MCP_BRIDGE_URL";
 /// The headers sent with every request, as one JSON object of strings (absent or empty = none).
 pub const HEADERS_VAR: &str = "NEORE_MCP_BRIDGE_HEADERS";
 
+/// A file that holds the headers instead, and marks the address as the desktop app's own server on this computer: a coding
+/// agent starts this bridge from its configuration, which it may put on a command line that other accounts can read, so
+/// only the file's path stands there. Together with [`HEADERS_VAR`] it is refused.
+pub const HEADERS_FILE_VAR: &str = "NEORE_MCP_BRIDGE_HEADERS_FILE";
+
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Longer than a tool call may take (`actions::MCP_CALL_TIMEOUT`), so the caller gives up first and says why.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(150);
+/// The app's own server answers a call only after the person said yes to it, which may take as long as a permission
+/// request waits.
+const OWN_SERVER_TIMEOUT: Duration = Duration::from_secs(35 * 60);
+/// More than [`MAX_HEADERS`] of any use hold.
+const MAX_HEADERS_FILE_BYTES: u64 = 64 * 1024;
 /// One reply: a JSON object or a whole event stream.
 const MAX_REPLY_BYTES: u64 = 16 * 1024 * 1024;
 /// One message from the client. Each request, running or waiting for a slot, holds its own.
@@ -70,6 +81,8 @@ pub struct Target {
     headers: Vec<(HeaderName, HeaderValue)>,
     /// What nothing the server says may carry on to the chat.
     secrets: Secrets,
+    /// How long one request may take, the whole answer included.
+    timeout: Duration,
 }
 
 /// The secrets blanked from what the server says.
@@ -512,7 +525,30 @@ pub fn parse_target(url: &str, headers: &str) -> Result<Target, String> {
             anywhere: secrets,
             words,
         },
+        timeout: REQUEST_TIMEOUT,
     })
+}
+
+/// The desktop app's own server: on this computer's loopback address alone, whatever else the address says. The headers are
+/// as secret as any; the address is no secret, and blanking `127.0.0.1` would garble what a server says about it.
+pub fn parse_own_target(url: &str, headers: &str) -> Result<Target, String> {
+    let mut target = parse_target(url, headers)?;
+    let uri: Uri = url
+        .parse()
+        .map_err(|_| "the server address is not a valid URL".to_owned())?;
+    let authority = uri.authority().map_or("", |authority| authority.as_str());
+
+    if uri.scheme_str() != Some("http") || uri.host() != Some("127.0.0.1") {
+        return Err("a headers file goes to a server on this computer only".into());
+    }
+
+    target
+        .secrets
+        .anywhere
+        .retain(|secret| secret != "127.0.0.1" && secret != authority);
+    target.timeout = OWN_SERVER_TIMEOUT;
+
+    Ok(target)
 }
 
 /// The session headers a request carries: what the server said at `initialize`.
@@ -554,11 +590,11 @@ const STREAM_LIMITS: net::sse::Limits = net::sse::Limits {
     stream: 1024 * 1024 * 1024,
 };
 
-fn agent() -> ureq::Agent {
+fn agent(total: Duration) -> ureq::Agent {
     net::agent(net::Timeouts {
         connect: CONNECT_TIMEOUT,
         read: None,
-        total: REQUEST_TIMEOUT,
+        total,
     })
 }
 
@@ -839,12 +875,85 @@ impl<W: Write> Bridge<W> {
     }
 }
 
+/// The desktop app's own server, for a caller in this program: the agent, which is the same binary and so needs no bridge in
+/// a process of its own (`agent/connected.rs`). It answers a request with one JSON object and keeps no session.
+pub struct OwnServer {
+    agent: ureq::Agent,
+    target: Target,
+}
+
+impl OwnServer {
+    pub fn open(url: &str, headers_file: &str) -> Result<OwnServer, String> {
+        let target = parse_own_target(url, &read_headers_file(headers_file)?)?;
+
+        Ok(OwnServer {
+            agent: agent(target.timeout),
+            target,
+        })
+    }
+
+    fn post(&self, message: &Value) -> Result<ureq::http::Response<ureq::Body>, String> {
+        let mut request = self
+            .agent
+            .post(&self.target.url)
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json");
+
+        for (name, value) in &self.target.headers {
+            request = request.header(name, value);
+        }
+
+        request
+            .send(message.to_string())
+            .map_err(|error| describe(&error))
+    }
+
+    /// The `result` of a request, or its error's text.
+    pub fn request(&self, message: &Value) -> Result<Value, String> {
+        let mut response = self.post(message)?;
+
+        if response.status().as_u16() != 200 {
+            return Err("the session of this server has ended".into());
+        }
+
+        let mut text = String::new();
+
+        response
+            .body_mut()
+            .with_config()
+            .limit(MAX_REPLY_BYTES)
+            .reader()
+            .read_to_string(&mut text)
+            .map_err(|error| read_failure(&error))?;
+
+        let mut answer: Value = serde_json::from_str(&text)
+            .map_err(|_| "the MCP server's answer is not one JSON-RPC message".to_owned())?;
+
+        redact(&mut answer, &self.target.secrets);
+
+        if let Some(result) = answer.get_mut("result") {
+            return Ok(result.take());
+        }
+
+        Err(answer
+            .pointer("/error/message")
+            .and_then(Value::as_str)
+            .unwrap_or("the MCP server sent no answer")
+            .to_owned())
+    }
+
+    /// Sends a notification; a failure has nobody to be told.
+    pub fn notify(&self, message: &Value) {
+        let _ = self.post(message);
+    }
+}
+
 /// Relays `input` (one JSON-RPC message per line) until it ends. Requests run side by side; notifications and responses
 /// are sent before the next line is read, so `notifications/initialized` always comes before the request that follows
 /// it. While `initialize` runs, only responses go out: the server may ping before it answers, and waits for the reply.
 pub fn run<W: Write + Send + 'static>(target: Target, mut input: impl BufRead, output: W) {
     let bridge = Arc::new(Bridge {
-        agent: agent(),
+        agent: agent(target.timeout),
         target,
         session: Mutex::new(Headers::default()),
         output: Mutex::new(output),
@@ -938,20 +1047,43 @@ pub fn run<W: Write + Send + 'static>(target: Target, mut input: impl BufRead, o
         .for_each(|handle| drop(handle.join()));
 }
 
+/// A variable's text, `None` when it is not set. One that cannot be read must not be taken as absent: the requests would go
+/// out without what it says.
+fn variable(name: &str) -> Result<Option<String>, String> {
+    match std::env::var(name) {
+        Ok(value) => Ok(Some(value)),
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        Err(std::env::VarError::NotUnicode(_)) => Err("the headers are not valid text".into()),
+    }
+}
+
+fn read_headers_file(path: &str) -> Result<String, String> {
+    let mut headers = String::new();
+
+    File::open(path)
+        .and_then(|file| {
+            file.take(MAX_HEADERS_FILE_BYTES)
+                .read_to_string(&mut headers)
+        })
+        .map_err(|_| "the headers file cannot be read: its session may have ended")?;
+
+    Ok(headers)
+}
+
+/// The target the environment names. The errors name neither the address, a header value nor the file's path.
+fn target_from_environment() -> Result<Target, String> {
+    let url = std::env::var(URL_VAR).unwrap_or_default();
+
+    match (variable(HEADERS_VAR)?, variable(HEADERS_FILE_VAR)?) {
+        (Some(_), Some(_)) => Err("the headers are given twice".into()),
+        (headers, None) => parse_target(&url, &headers.unwrap_or_default()),
+        (None, Some(path)) => parse_own_target(&url, &read_headers_file(&path)?),
+    }
+}
+
 /// `neore-host mcp-bridge`, reading its target from the environment.
 pub fn main() -> ExitCode {
-    let url = std::env::var(URL_VAR).unwrap_or_default();
-    // Headers that cannot be read must not be taken as none: the requests would go out without them.
-    let headers = match std::env::var(HEADERS_VAR) {
-        Ok(headers) => headers,
-        Err(std::env::VarError::NotPresent) => String::new(),
-        Err(std::env::VarError::NotUnicode(_)) => {
-            eprintln!("neore-host mcp-bridge: the headers are not valid text");
-            return ExitCode::from(2);
-        }
-    };
-
-    match parse_target(&url, &headers) {
+    match target_from_environment() {
         Ok(target) => {
             run(target, io::stdin().lock(), io::stdout());
             ExitCode::SUCCESS
@@ -975,5 +1107,25 @@ mod tests {
         redact(&mut said, &target.secrets);
 
         assert_eq!(said["text"], "on [redacted], not canvas");
+    }
+
+    #[test]
+    fn a_headers_file_is_for_a_server_on_this_computer_and_only_its_values_are_blanked() {
+        let headers = &json!({ "X-Session": "planted-value-1" }).to_string();
+        let target = parse_own_target("http://127.0.0.1:4100/s/1", headers).unwrap();
+        let mut said = json!({ "text": "127.0.0.1:4100 got planted-value-1" });
+
+        redact(&mut said, &target.secrets);
+
+        assert_eq!(said["text"], "127.0.0.1:4100 got [redacted]");
+        assert_eq!(target.timeout, OWN_SERVER_TIMEOUT);
+
+        for elsewhere in [
+            "http://127.0.0.1.evil.example/s/1",
+            "https://127.0.0.1:4100/s/1",
+            "http://nas:4100/s/1",
+        ] {
+            assert!(parse_own_target(elsewhere, headers).is_err(), "{elsewhere}");
+        }
     }
 }

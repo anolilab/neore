@@ -13,6 +13,7 @@ import type { ToolCtx as ToolContext } from "../../agent/client";
 import { createTool } from "../../agent/client";
 import { toolsLogger } from "../../lib/logger";
 import { checkRateLimit } from "../../lib/rate-limiter";
+import { toolLimitKey } from "./tool-limits";
 
 const musicGenerationTool = createTool<
     {
@@ -36,7 +37,7 @@ Models:
 - fal-ai/lyria2 — Google Lyria 2, fixed 30s clips, lush instrumental music, supports negative_prompt.
 - fal-ai/cassetteai-music-generator — CassetteAI, up to 60s, song-like output with lyrics-friendly prompts.
 
-Typical generation time: 10–30 seconds.`,
+Typical generation time: 10–30 seconds. Before several, checkLimits says how many are left today, if you have it.`,
     execute: async (context, input) => {
         const { duration, model = "fal-ai/stable-audio-25", negativePrompt, prompt } = input;
 
@@ -44,8 +45,7 @@ Typical generation time: 10–30 seconds.`,
             return { audioUrl: "", error: "Authentication required", prompt };
         }
 
-        const tier = context.userTier === "premium" || context.userTier === "ultra" ? "premium" : "free";
-        const limited = await checkRateLimit(context, `chat/dailyMusic:${tier}`, {
+        const limited = await checkRateLimit(context, toolLimitKey("chat/dailyMusic", context.userTier), {
             count: 1,
             key: context.userId,
             throws: false,

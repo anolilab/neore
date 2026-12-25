@@ -12,6 +12,7 @@ import { createTool } from "../../agent/client";
 import { toolsLogger } from "../../lib/logger";
 import type { SandboxOutputFile, SkippedOutputFile } from "./sandbox-outputs";
 import { SANDBOX_OUTPUT_INSTRUCTIONS } from "./sandbox-outputs";
+import { toolLimitKey } from "./tool-limits";
 
 export interface ExecutionResult {
     error?: string;
@@ -56,10 +57,9 @@ ${SANDBOX_OUTPUT_INSTRUCTIONS}`,
         // run; without this, a prompt-injected agent or malicious user can
         // chain hundreds of executions in a single thread.
         if (context.userId) {
-            const tier = (context as { userTier?: string }).userTier ?? "free";
             const rl = await context.runMutation(internal.lib.rate_limiter_mutations.applyRateLimit, {
                 identifier: context.userId,
-                key: `sandbox/execute:${tier}`,
+                key: toolLimitKey("sandbox/execute", context.userTier),
             });
 
             if (!rl.ok) {

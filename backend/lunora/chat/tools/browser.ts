@@ -28,6 +28,7 @@ import {
 import { toolsLogger } from "../../lib/logger";
 import { approvedToolCallIds, browserActionNeedsPurchaseApproval, type ClickTargetLook, purchaseTargetNeedsApproval } from "../lib/purchase-gate";
 import { screenshotModelOutput } from "./screenshot-output";
+import { toolLimitKey } from "./tool-limits";
 import toonEncodeOutput from "./toon-encode";
 
 /** A click that reads as a purchase, or whose target cannot be read, runs only once the person has said yes to it. */
@@ -223,7 +224,7 @@ export const waitForAnswer = async (context: AnswerContext, threadId: Id<"thread
  * nothing: its target looks are not charged, so without this check each attempt would still open a renderer call.
  */
 const hasBrowserActionLeft = async (context: ToolContext, userId: string): Promise<boolean> => {
-    const key = `browser/action:${context.userTier ?? "free"}`;
+    const key = toolLimitKey("browser/action", context.userTier);
     const probe = await context.runMutation(internal.lib.rate_limiter_mutations.applyRateLimit, { identifier: userId, key });
 
     // Given back to the window it was charged in, not the current one: an hour may roll over between the two steps.

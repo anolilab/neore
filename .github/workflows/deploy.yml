@@ -421,6 +421,8 @@ jobs:
                   DOCUMENT_JOBS_SECRET: "${{ secrets.DOCUMENT_JOBS_SECRET }}"
                   # "true" (a repository or environment variable) declares the Worker, its container and its queues: off by default.
                   DOCUMENT_JOBS_ENABLED: "${{ vars.DOCUMENT_JOBS_ENABLED }}"
+                  # "true" (with DOCUMENT_JOBS_ENABLED) gives document-jobs a workers.dev URL for the staging placement check; leave it unset otherwise.
+                  DOCUMENT_JOBS_PROBE: "${{ vars.DOCUMENT_JOBS_PROBE }}"
                   # Authenticates the backend's own job dispatch (the jobs queue
                   # consumer and the SchedulerDO). A long random string; nothing
                   # outside the backend Worker ever sends it.

@@ -15864,6 +15864,26 @@
           "optional": true,
           "unique": false
         },
+        "refreshRefusals": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "count": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "since": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
+        },
         "scopes": {
           "kind": "array",
           "nullable": false,
@@ -27562,6 +27582,12 @@
             }
           ]
         },
+        "hostImpersonated": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "hostPendingPermissions": {
           "kind": "array",
           "nullable": false,
@@ -27608,6 +27634,18 @@
         },
         "hostRegenerate": {
           "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "hostReplyId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "hostRevivedAt": {
+          "kind": "number",
           "nullable": false,
           "optional": true,
           "unique": false
@@ -39749,6 +39787,12 @@
     "threadPurgeMarks": {
       "commitOrdered": false,
       "fields": {
+        "claimedUntil": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "purgedAt": {
           "kind": "number",
           "nullable": false,
@@ -40614,6 +40658,12 @@
           "unique": false
         },
         "lastReplyAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "lastRunFailedAt": {
           "kind": "number",
           "nullable": false,
           "optional": true,
@@ -44507,6 +44557,26 @@
           "optional": true,
           "unique": false
         },
+        "refreshRefusals": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "count": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "since": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
+        },
         "scopes": {
           "kind": "array",
           "nullable": false,
@@ -44727,6 +44797,18 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "codingAgentServers": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          }
         },
         "composerAutocompleteEnabled": {
           "kind": "boolean",

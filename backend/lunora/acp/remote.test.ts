@@ -24,14 +24,19 @@ import { queueHostTurn } from "./lib/send-turn";
 import { endHostSessionsOfDevice } from "./lib/revoke";
 import { releaseForkHoldReservation, reserveForkHold } from "./lib/fork-reservation";
 
-const { activeOrganization, sessionFrom } = vi.hoisted(() => {
+const { activeOrganization, impersonation, sessionFrom } = vi.hoisted(() => {
+    /** The admin who acts as the caller, if one does. */
+    const acting = { by: undefined as string | undefined };
     /** The caller's verified active organization, as `getSessionUser` resolves it; `null` is the personal space. */
     const active = { current: null as null | { id: string; name: string; role: string; slug: null } };
 
     return {
         activeOrganization: active,
+        impersonation: acting,
         sessionFrom: async (context: { auth: { userId?: string | null } }) =>
-            context.auth.userId ? { activeOrganization: active.current, id: context.auth.userId, isAdmin: false, userId: context.auth.userId } : null,
+            context.auth.userId
+                ? { activeOrganization: active.current, id: context.auth.userId, impersonatedBy: acting.by, isAdmin: false, userId: context.auth.userId }
+                : null,
     };
 });
 
@@ -7334,6 +7339,20 @@ describe("answerHostPermission", () => {
         expect(JSON.stringify(pending)).not.toContain("always");
     });
 
+    it("takes a decline from an admin acting as the person, and never an allow", async () => {
+        const { threadId } = await waiting();
+
+        impersonation.by = "admin";
+
+        try {
+            await expect(answer(threadId, "r1", "r1-allow_once")).rejects.toThrow("Only the person can allow this");
+            expect(await rows("deviceCalls", { toolName: "acp_permission_answer" })).toHaveLength(0);
+            await expect(answer(threadId, "r1", "r1-reject_once")).resolves.toEqual({ sent: true });
+        } finally {
+            impersonation.by = undefined;
+        }
+    });
+
     it("offers only a decline for a request that was cut, and refuses an allow for it", async () => {
         const { stream, threadId } = await waiting();
 
@@ -7423,14 +7442,31 @@ describe("answerHostPermission", () => {
             const threadId = await commandWaiting({ plan: "1. Delete everything", toolKind: "switch_mode" });
 
             await expect(alertAnswer(threadId, { optionId: "r7-allow_once" })).rejects.toThrow(PLAN_ONLY_WHERE_SHOWN);
+            // The alert cannot say that it showed the plan either.
+            await expect(alertAnswer(threadId, { optionId: "r7-allow_once", planShown: true })).rejects.toThrow(PLAN_ONLY_WHERE_SHOWN);
             await expect(alertAnswer(threadId, { decline: true })).resolves.toEqual({ sent: true });
         });
 
-        it("refuses it as well from an older computer, which sends the kind and not the plan", async () => {
-            const threadId = await commandWaiting({ toolKind: "switch_mode" });
+        it("lets a card allow a plan only when it says that it showed it, so an app from before plans were shown cannot", async () => {
+            const threadId = await commandWaiting({ plan: "1. Delete everything", toolKind: "switch_mode" });
 
+            await expect(alertAnswer(threadId, { optionId: "r7-allow_once" }, null)).rejects.toThrow(PLAN_ONLY_WHERE_SHOWN);
+            expect(await rows("deviceCalls", { toolName: "acp_permission_answer" })).toHaveLength(0);
+            await expect(alertAnswer(threadId, { optionId: "r7-allow_once", planShown: true }, null)).resolves.toEqual({ sent: true });
+        });
+
+        it.each([
+            ["an older computer, which sends the kind and not the plan", {}],
+            ["an agent whose plan is blank", { plan: " \n" }],
+        ])("refuses it from the alert and from a card for %s: nobody was shown a plan", async (_case, extra) => {
+            const threadId = await commandWaiting({ ...extra, toolKind: "switch_mode" });
+            const [listed] = (await as(ownerId).query(remote.getHostPendingPermissions as never, { threadId } as never)) as Row[];
+
+            expect(listed).toMatchObject({ planMissing: true });
+            expect(listed?.options.map((option: Row) => option.kind)).toEqual(["reject_once"]);
             await expect(alertAnswer(threadId, { optionId: "r7-allow_once" })).rejects.toThrow(PLAN_ONLY_WHERE_SHOWN);
-            await expect(alertAnswer(threadId, { optionId: "r7-allow_once" }, null)).resolves.toEqual({ sent: true });
+            await expect(alertAnswer(threadId, { optionId: "r7-allow_once", planShown: true }, null)).rejects.toThrow(PLAN_ONLY_WHERE_SHOWN);
+            await expect(alertAnswer(threadId, { decline: true }, null)).resolves.toEqual({ sent: true });
         });
 
         it("still allows a request that names only a target, the limit of the alert", async () => {

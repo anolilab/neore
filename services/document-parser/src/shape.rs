@@ -213,7 +213,8 @@ impl ErrorBody {
 /// Decodes a plain-text body to UTF-8 before xberg reads it, which assumes UTF-8:
 /// a byte-order mark decides first (UTF-8, UTF-16LE, UTF-16BE). Otherwise the bytes
 /// stay as they are, unless they are mostly not UTF-8 (invalid bytes over 2 %, or no
-/// valid multi-byte sequence at all): then they are Windows-1252 (a superset of Latin-1).
+/// valid multi-byte sequence at all): then they are the CJK charset `decode_delimited`'s guess finds
+/// (GBK, Shift_JIS, EUC-JP, EUC-KR, Big5), else Windows-1252 (a superset of Latin-1).
 /// A mostly-UTF-8 body with a stray byte is left to xberg's lossy decode, which keeps
 /// the good text and reports it.
 ///
@@ -233,7 +234,15 @@ pub fn decode_text(mut body: Vec<u8>, max: usize) -> Option<Vec<u8>> {
     }
 
     if is_mostly_not_utf_8(&body) {
-        return decode_capped(WINDOWS_1252, &body, max);
+        // The guess `decode_delimited` makes, of which only a CJK answer is taken: the rest of a
+        // text file stays Windows-1252, as it was.
+        let sample = &body[..body.len().min(CHARSET_SAMPLE_BYTES)];
+        let charset = match guess_legacy_charset(sample, sample.len() == body.len()) {
+            Some(guess) if is_cjk(guess) => guess,
+            _ => WINDOWS_1252,
+        };
+
+        return decode_capped(charset, &body, max);
     }
 
     Some(body)
@@ -990,6 +999,23 @@ mod tests {
             decode_text(b"\xff".to_vec(), 1024).unwrap(),
             "\u{ff}".as_bytes()
         );
+    }
+
+    #[test]
+    fn reads_a_plain_text_in_a_cjk_charset_as_decode_delimited_does() {
+        for (label, text) in [
+            ("gbk", "你好，欢迎来到中国。今天天气很好，我们一起去学校。"),
+            ("shift_jis", "こんにちは、世界。今日はいい天気です。"),
+        ] {
+            let encoding = encoding_rs::Encoding::for_label(label.as_bytes()).unwrap();
+            let (bytes, _, _) = encoding.encode(text);
+
+            assert_eq!(
+                decode_text(bytes.into_owned(), 1024).unwrap(),
+                text.as_bytes(),
+                "{label}"
+            );
+        }
     }
 
     #[test]

@@ -230,7 +230,7 @@ export const assertCronExpression = (cronExpression: string): void => {
 /** Only a schedule is read in a zone, so nothing else can follow one. */
 const assertModeFits = (mode: TimeZoneMode | undefined, type: Doc<"triggers">["type"]): void => {
     if (mode === "follow" && type !== "schedule") {
-        throw new LunoraError("INVALID_ARGUMENT", "Only a scheduled trigger can follow your time zone.");
+        throw new LunoraError("BAD_REQUEST", "Only a scheduled trigger can follow your time zone.");
     }
 };
 

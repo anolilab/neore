@@ -44,6 +44,7 @@ import { RequestCard } from "@/features/chat/requests/request-card";
 import { RequestButton, RequestChoiceButton } from "@/features/chat/requests/request-control";
 import { draftGeneration } from "@/features/chat/split/composer-drafts";
 import { appendToComposerFor } from "@/features/chat/split/pane-state";
+import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
 
@@ -218,10 +219,14 @@ export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, com
     };
 
     const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+        if (isImeKey(event.nativeEvent)) {
+            return;
+        }
+
         if (event.key === "Escape") {
             // Leaves the field only; dismissing is the explicit button's job.
             event.currentTarget.blur();
-        } else if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+        } else if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
             sendDraft();
         }

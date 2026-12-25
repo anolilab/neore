@@ -62,9 +62,9 @@ export const meetsThreadPermission = (granted: ThreadPermission, required: Threa
  *   let through. Never an authorization for anything but that projection.
  * - `locked` — the owner, but the thread has a passcode and the caller's proof
  *   is missing, stale or from an earlier epoch. Nothing but the lock state.
- * - `null` — nothing, including a missing thread, and a locked thread for
- *   anyone who is not the owner (a locked thread is owner-only: no grants, no
- *   public view).
+ * - `null` — nothing, including a missing thread, and a locked thread or one
+ *   being deleted for good for anyone who is not the owner (no grants, no
+ *   organization share, no public view).
  */
 export type ThreadReadAccess =
     | { expiresAt?: number; kind: "full"; permission: ThreadPermission; revision?: number; thread: Doc<"threads">; via: ThreadAccessVia }
@@ -114,6 +114,12 @@ export const resolveThreadReadAccess = async (
 
     // A locked thread is owner-only: no grant or public view reads past its passcode.
     if (isThreadLocked(thread)) {
+        return null;
+    }
+
+    // A chat being deleted for good is nobody's to read but its owner's: its pages go one by one, and a grant or a share given just before
+    // the delete began stands until the last of them (`agent/threads.ts`).
+    if (thread.deletingAt !== undefined) {
         return null;
     }
 

@@ -43,6 +43,14 @@
   (`ReplyUsageArgs`, `recordReplyUsage`, `forwardReplyUsage`) into the total, skill and project rows, the account export and the usage page (`getActivityHeatmap`, `getSkillBreakdown`,
   `getProjectBreakdown`). The backfill carries it for accounts it has not finished; it does not go back over a finished one. The
   organization ledger does not carry it.
+- **What is left** — `lib/limit-state.ts#readLimitState` is the one read of a limit; `getDailyLimits` (the app, `GET /usage`) and the `checkLimits`
+  tool use it. `checkLimits` (`chat/tools/check-limits.ts`, `run-limits.ts`) reads for the run's own `userId`, whom its tools charge, and asks the
+  CHARGE's own code: `readDailyLimitUser` (images), `roundQuotaKeys` (rounds), `readDelegationRoom` and `readCodingAgentStanding` (admission without
+  the charge), `toolLimitKey` (video, music, sandbox, browser: counted on the shard the RUN is on), `readChargedCredits`. A new limit a tool
+  or a delegation spends joins there, through the function its charge calls. Read, never charge and refund. A source that fails is `unknown`, never 0 or
+  unlimited. Numbers only in a chat the person alone reads (`ownNumbersRefusal`, a sub-agent's leads included) and only in their own turn; elsewhere
+  `withoutNumbers`, at the save and for a later reader too (`private-tool-results.ts`). Chat replies and sub-agents send the gateway no organization, so
+  `memberCredits` pays for none of them: the tool says so. A coding agent's own plan stays on the computer (`apps/desktop/src/acp/quota.ts`).
 - **Run analytics** (`run-analytics.ts`, `run-analytics-logic.ts`) — opt-in, off by default: a run is told to product analytics only with
   the person's stored choice (`gdpr/consent.ts`) and while its organization's telemetry is not off, both read by the job that sends
   (`mayMeasure`), so a later withdrawal or deletion still holds. Every run path calls `reportRunEnd` once, where the run ENDS; a pause is

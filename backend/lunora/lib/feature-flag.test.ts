@@ -55,6 +55,7 @@ describe("readFeatureFlag", () => {
         expect(await readFeatureFlag("f", "u1", { env, fetchImpl: answer({ flags: { f: { enabled: false } } }) })).toBe(false);
         expect(await readFeatureFlag("f", "u1", { env: {}, fetchImpl: answer({}) })).toBe(false);
         expect(await readFeatureFlag("f", "u1", { env, fetchImpl: answer({}, 500) })).toBeUndefined();
+        expect(await readFeatureFlag("f", "u1", { env, fetchImpl: answer(true) })).toBe(false);
         expect(await readFeatureFlag("f", "u1", { env, fetchImpl: vi.fn(async () => new Response("not json")) })).toBeUndefined();
     });
 });

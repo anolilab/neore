@@ -14,7 +14,9 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { internalQuery } from "../_generated/server";
 import { createRatelimit } from "../lib/rate-limiter";
 import schema from "../schema";
-import { MAX_CLIP_SECONDS, TRANSCRIPTION_DAILY_LIMIT_MESSAGE, TRANSCRIPTION_GUEST_MESSAGE, transcribeClip } from "./transcription";
+import { MAX_DICTATION_SECONDS } from "../lib/document-limits";
+import { TRANSCRIPTION_DAILY_LIMIT_MESSAGE, TRANSCRIPTION_GUEST_MESSAGE } from "./lib/transcribe";
+import { getVoiceAllowance, MAX_CLIP_SECONDS, transcribeClip } from "./transcription";
 
 const { activeOrganization, binding, providerKeys, registry, sessionFrom, users } = vi.hoisted(() => {
     const organization = { current: null as { id: string } | null };
@@ -109,6 +111,7 @@ beforeAll(async () => {
     registerModule(registry, "auth_functions", await import("../auth/functions"));
     registerModule(registry, "auth_organization_policy", await import("../auth/organization-policy"));
     registerModule(registry, "lib_rate_limiter_mutations", await import("../lib/rate-limiter-mutations"));
+    registerModule(registry, "voice_transcription", await import("./transcription"));
     // Decrypting real BYOK ciphertext is not under test: answer with plaintext keys.
     registry.set(
         "auth_functions:getDecryptedProviderKeysQuery",
@@ -190,16 +193,16 @@ describe("transcribeClip", () => {
     it("charges by the clip's size when the phone understates its length, and charges what the provider measured beyond that", async () => {
         const before = await remainingSeconds(MEMBER);
 
-        // 40 000 base64 characters are 30 000 bytes: 8 s at the app's bitrate, whatever the phone says.
+        // 40 000 base64 characters are 30 000 bytes: 7 s at the app's bitrate and its container, whatever the phone says.
         await harness.withIdentity({ userId: MEMBER } as never).action(transcribeClip as never, { audio: "A".repeat(40_000), durationMs: 1 } as never);
 
-        expect(gatewayCalls[0]?.body.durationSeconds).toBe(8);
-        expect(await remainingSeconds(MEMBER)).toBe(before - 8);
+        expect(gatewayCalls[0]?.body.durationSeconds).toBe(7);
+        expect(await remainingSeconds(MEMBER)).toBe(before - 7);
 
         binding.fetch = async () => Response.json({ seconds: 12.2, text: "longer" });
         await transcribe(MEMBER, 2000);
 
-        expect(await remainingSeconds(MEMBER)).toBe(before - 8 - 13);
+        expect(await remainingSeconds(MEMBER)).toBe(before - 7 - 13);
     });
 
     it("books provider-measured seconds past the allowance as debt, so the next clip is refused", async () => {
@@ -223,6 +226,43 @@ describe("transcribeClip", () => {
     it("surfaces a gateway failure", async () => {
         binding.fetch = async () => Response.json({ error: "boom" }, { status: 502 });
 
+        const before = await remainingSeconds(MEMBER);
+
         await expect(transcribe(MEMBER)).rejects.toThrow("Transcription gateway error");
+        // The same recording can be tried again without paying for it twice.
+        expect(await remainingSeconds(MEMBER)).toBe(before);
+    });
+});
+
+describe("getVoiceAllowance", () => {
+    const allowance = async (userId: string): Promise<{ secondsLeft: number }> =>
+        (await harness.withIdentity({ userId } as never).action(getVoiceAllowance as never, {} as never)) as { secondsLeft: number };
+
+    const spend = async (count: number) => {
+        await harness.run(async (ctx: any) => {
+            await createRatelimit("voice/dailyTranscribeSeconds:free", ctx.db as never).limit(MEMBER, { count });
+        });
+    };
+
+    it("says how long a recording may be, charging nothing, and refuses once the day is used up", async () => {
+        const total = await remainingSeconds(MEMBER);
+
+        await expect(allowance(MEMBER)).resolves.toEqual({ secondsLeft: Math.min(total, MAX_DICTATION_SECONDS) });
+
+        await spend(total - 45);
+
+        await expect(allowance(MEMBER)).resolves.toEqual({ secondsLeft: 45 });
+        expect(await remainingSeconds(MEMBER)).toBe(45);
+
+        await spend(45);
+
+        await expect(allowance(MEMBER)).rejects.toThrow(TRANSCRIPTION_DAILY_LIMIT_MESSAGE);
+    });
+
+    it("refuses a guest before they speak, and holds an admin to the longest recording only", async () => {
+        users.set("admin-1", { role: "admin" });
+
+        await expect(allowance(GUEST)).rejects.toThrow(TRANSCRIPTION_GUEST_MESSAGE);
+        await expect(allowance("admin-1")).resolves.toEqual({ secondsLeft: MAX_DICTATION_SECONDS });
     });
 });

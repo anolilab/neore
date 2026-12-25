@@ -17,6 +17,8 @@ import { AnimatePresence, motion } from "motion/react";
 import type { FC } from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 
+import ownValue from "@/lib/own-value";
+
 const WHITESPACE_RE = /\s+/;
 
 // Lazy load CodeMirror editor
@@ -561,7 +563,7 @@ const detectLanguage = (filename: string): string => {
         zsh: "shell",
     };
 
-    return langMap[extension || ""] || "text";
+    return ownValue(langMap, extension || "") || "text";
 };
 
 const TextAttachmentEditorDialog: FC<TextAttachmentEditorDialogProps> = ({ file, onOpenChange, onUpdate, open }) => {

@@ -1046,7 +1046,7 @@ fn lifeline_for(
 
 /// In the child, before `exec`: the read end of the lifeline as descriptor 3, open across `exec`.
 #[cfg(unix)]
-fn give_lifeline(fd: std::os::fd::RawFd) -> std::io::Result<()> {
+pub(crate) fn give_lifeline(fd: std::os::fd::RawFd) -> std::io::Result<()> {
     // SAFETY: plain system calls on descriptors this process owns.
     let done = unsafe {
         if fd == 3 {

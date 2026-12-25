@@ -23,6 +23,7 @@ import { cloneRepo, CloneRuns } from "../acp/clone";
 import type { AcpCommand, Answered, AppliedCall, StartHandoff } from "../acp/commands";
 import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
 import { commitAndPush, detailOf, FOLDER_NOT_APPROVED, PAIRING_CHANGED } from "../acp/commit";
+import { ConnectedServers } from "../acp/connected-servers";
 import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED } from "../acp/early-sends";
 import { gatewayRequests, GatewayTokens, spawnPlanWith } from "../acp/gateway-token";
 import type { Fetched } from "../acp/handoff";
@@ -195,6 +196,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     } = {};
     /** The gateway's address from this build (`NEORE_GATEWAY_URL`): the only one a token is ever given to; `undefined` when the build has none. Read once. */
     const gatewayUrl = gatewayOrigin();
+
+    options.power?.on("resume", () => state.host?.wake());
     /** The relay's domain from this build (`NEORE_PREVIEW_DOMAIN`); `undefined` when it has none, and no preview is shared then. */
     const previewRelay = previewDomain();
     /** Every site window that has made a trusted relay call and is still open: progress and changes go to each. */
@@ -722,6 +725,18 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return state.hookApprovals;
     };
 
+    /** The person's MCP servers for the coding agents of this computer. The requests are signed by the core like a turn post. */
+    const connectedServers = (core: DeviceCore): ConnectedServers =>
+        new ConnectedServers({
+            appVersion: app.getVersion(),
+            bridgeProgram: async () => await core.mcpBridgeProgram(),
+            deviceId: () => (JSON.parse(core.status()) as { deviceId: string | null }).deviceId ?? undefined,
+            directory: path.join(app.getPath("userData"), "acp-mcp"),
+            endpoint: new URL("hosts/mcp", backendOrigin()),
+            log: (message) => console.error(message),
+            sign: (payload) => core.signTurn(payload),
+        });
+
     const requireAcp = (): AcpManager => {
         const core = requireCore();
 
@@ -735,6 +750,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         state.acp ??= new AcpManager({
             appVersion: app.getVersion(),
             checkpoints: requireCheckpoints(),
+            connectedServers: connectedServers(core),
             freePlaces: async () => await host.checkSessions(),
             gate: coreGate(core),
             ...gatewayTokens !== undefined && { gateway: gatewayTokens },
@@ -2564,6 +2580,8 @@ export interface DeviceIpcOptions {
     onStartCleanup?: (cleaned: Promise<void>) => void;
     /** Opens an agent's sign-in link in the system browser, after the person clicked Open. It must take `https` only and log nothing of the link. Absent in tests that do not cover it. */
     openLink?: (url: string) => void;
+    /** Tells when the computer wakes from sleep (Electron's `powerMonitor`): the agents' posts go at once, not after their timers. Absent in tests that do not cover it. */
+    power?: { on: (event: "resume", listener: () => void) => unknown };
     /** Keeps what the agents say is used of their plans (`acp/quota.ts`). Absent in tests that do not cover it. */
     quotas?: AgentQuotas;
     /** The simulator window, opened from the device window. Absent in tests that do not cover it. */

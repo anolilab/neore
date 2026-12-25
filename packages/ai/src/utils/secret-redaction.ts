@@ -24,6 +24,7 @@ const PROVIDER_TOKENS = [
     /\bxox[abeposr]-[\dA-Za-z-]{10,}/gu, // Slack
     /\b(?:AKIA|ASIA)[\dA-Z]{16}\b/gu, // AWS access key id
     /\bAIza[\w-]{35}/gu, // Google API key
+    /(?<![\w.])AQ\.[\w-]{30,128}/gu, // Google API key, the format AI Studio issues now
     /\bhf_[\dA-Za-z]{30,}/gu, // Hugging Face
     /\bnpm_[\dA-Za-z]{36}/gu,
     /(?<![\w-])eyJ[\w-]{8,4096}\.[\w-]{8,4096}\.[\w-]{8,}/gu, // JWT; one start per run, so `eyJ-eyJ-…` stays linear
