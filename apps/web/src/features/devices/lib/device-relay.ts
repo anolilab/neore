@@ -7,9 +7,6 @@
  */
 import type { NativeSigned } from "@/lib/native/bridge";
 
-/** Mirrors `DEVICE_ONLINE_WINDOW_MS` in `backend/lunora/devices/lib/constants.ts`. */
-export const DEVICE_ONLINE_WINDOW_MS = 75_000;
-
 /** How often the shell's page reports the device as online. */
 export const DEVICE_HEARTBEAT_MS = 30_000;
 
@@ -193,5 +190,3 @@ export const createDeviceRelay = (ports: DeviceRelayPorts, onError: (error: unkn
         }
     };
 };
-
-export const isDeviceOnline = (lastSeenAt: number | undefined, now: number): boolean => lastSeenAt !== undefined && now - lastSeenAt <= DEVICE_ONLINE_WINDOW_MS;
