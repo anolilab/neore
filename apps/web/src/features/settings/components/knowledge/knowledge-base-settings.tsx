@@ -419,7 +419,7 @@ const KnowledgeBaseSettings: FC = () => {
                             </AlertDialogHeader>
                             <AlertDialogFooter>
                                 <AlertDialogCancel>{t`Cancel`}</AlertDialogCancel>
-                                <AlertDialogAction onClick={handleRemoveAll}>{t`Remove All`}</AlertDialogAction>
+                                <AlertDialogAction onClick={handleRemoveAll} variant="destructive">{t`Remove All`}</AlertDialogAction>
                             </AlertDialogFooter>
                         </AlertDialogContent>
                     </AlertDialog>

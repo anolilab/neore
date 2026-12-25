@@ -1,7 +1,8 @@
 import { isValidShortcut } from "@neore/backend/auth/shortcut";
 import { formatShortcutForDisplay } from "@neore/ui/utils/keyboard-shortcuts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -554,5 +555,53 @@ describe("KeyboardShortcutsSettings", () => {
         fireEvent.keyUp(document, { ctrlKey: true, key: "j" });
 
         expect((screen.getByLabelText("New Chat") as HTMLInputElement).value).toBe(before);
+    });
+
+    describe("the table", () => {
+        /** The row of the command named `command`: a row's name starts with it. */
+        const queryRow = (command: string) => screen.queryByRole("row", { name: (name) => name.startsWith(command) });
+        const rowOf = (command: string) => screen.getByRole("row", { name: (name) => name.startsWith(command) });
+
+        it("lists each command with its keys and when it runs, the fixed ones included", () => {
+            renderSettings();
+
+            for (const column of ["Command", "Keys", "When"]) {
+                expect(screen.getByRole("columnheader", { name: column })).toBeTruthy();
+            }
+
+            expect(within(rowOf("New Chat")).getByRole("button", { name: "Record New Chat" })).toBeTruthy();
+            expect(within(rowOf("New Chat")).getByRole("cell", { name: "Not typing in a field" })).toBeTruthy();
+
+            const closeTab = rowOf("Close chat tab");
+
+            expect(within(closeTab).getByText("Fixed")).toBeTruthy();
+            expect(within(closeTab).queryByRole("button")).toBeNull();
+        });
+
+        it("filters by command, key and condition", async () => {
+            renderSettings();
+
+            const filter = screen.getByRole("searchbox", { name: "Filter shortcuts" });
+
+            await userEvent.type(filter, "split view is on");
+            expect(queryRow("New Chat")).toBeNull();
+            expect(rowOf("Close chat tab")).toBeTruthy();
+
+            await userEvent.clear(filter);
+            await userEvent.type(filter, "zzz");
+            expect(screen.getByText('No shortcuts match "zzz".')).toBeTruthy();
+        });
+
+        it("keeps a refused row in view whatever the filter says, since it is why Save is off", async () => {
+            renderSettings();
+            recordShortcut("New Chat", "k");
+            await userEvent.type(screen.getByRole("searchbox", { name: "Filter shortcuts" }), "sidebar");
+
+            await waitFor(() => {
+                expect(rowOf("New Chat")).toBeTruthy();
+            });
+            expect(rowOf("Command Palette")).toBeTruthy();
+            expect(queryRow("Open Model Picker")).toBeNull();
+        });
     });
 });

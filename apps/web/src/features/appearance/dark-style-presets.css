@@ -1,0 +1,33 @@
+/* Unlayered on purpose: these must beat the theme tokens, as accent-presets.css does. */
+/* eslint-disable css/use-layers */
+
+/*
+ * Pure black dark mode (`data-dark-style="black"` on <html>, see features/appearance/lib/display-preferences.ts).
+ * The page, the sidebar and the main panel are #000, so an OLED screen turns those pixels off. Cards, menus and wells stay
+ * a step above it, and the hairline is stronger than the standard dark one: on black it is what tells a panel from the page.
+ * High contrast has its own black tokens, and its file is imported after this one with the same specificity, so it wins.
+ */
+:root.dark[data-dark-style="black"] {
+    --background: #000000;
+    --card: #0c0d0f;
+    --popover: #101114;
+    --secondary: #1a1c20;
+    --muted: #1a1c20;
+    --accent: #1a1c20;
+    --border: rgb(214 224 255 / 14%);
+    --sidebar: #000000;
+    /* A surface in dark mode, not text: see global.css. */
+    --sidebar-foreground: #000000;
+    --sidebar-primary-foreground: #000000;
+    --sidebar-accent: #1a1c20;
+    --sidebar-border: rgb(214 224 255 / 12%);
+    --surface-main: #000000;
+    --surface-panel: #000000;
+    --surface-row: #000000;
+    --surface-row-hover: #0f1012;
+    --surface-row-active: #16181b;
+    --surface-rail: #000000;
+    --surface-well: #000000;
+    --surface-well-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+    --surface-edge: rgb(214 224 255 / 0.13);
+}

@@ -1,6 +1,9 @@
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import { Button } from "@ui/components/button";
+import { DialogAction } from "@ui/components/dialog-action";
+import { useComposedRefs } from "@ui/lib/compose-refs";
 import cn from "@ui/utils/cn";
+import dialogInitialFocus from "@ui/utils/dialog-initial-focus";
 import * as React from "react";
 
 export interface AlertDialogProps extends Omit<AlertDialogPrimitive.Root.Props, "onOpenChange"> {
@@ -43,26 +46,35 @@ const AlertDialogOverlay = ({ className, ...props }: AlertDialogPrimitive.Backdr
 const AlertDialogContent = ({
     children,
     className,
+    initialFocus,
+    ref,
     size = "default",
     ...props
 }: AlertDialogPrimitive.Popup.Props & {
     size?: "default" | "sm";
-}) => (
-    <AlertDialogPortal>
-        <AlertDialogOverlay />
-        <AlertDialogPrimitive.Popup
-            className={cn(
-                "data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 bg-popover surface-edge group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid w-full -translate-x-1/2 -translate-y-1/2 gap-3 rounded-2xl p-4 duration-100 outline-none data-[size=default]:max-w-xs data-[size=sm]:max-w-64 data-[size=default]:sm:max-w-sm",
-                className,
-            )}
-            data-size={size}
-            data-slot="alert-dialog-content"
-            {...props}
-        >
-            {children}
-        </AlertDialogPrimitive.Popup>
-    </AlertDialogPortal>
-);
+}) => {
+    const popupRef = React.useRef<HTMLDivElement>(null);
+    const composedRef = useComposedRefs(popupRef, ref);
+
+    return (
+        <AlertDialogPortal>
+            <AlertDialogOverlay />
+            <AlertDialogPrimitive.Popup
+                className={cn(
+                    "data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 bg-popover surface-edge group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid w-full -translate-x-1/2 -translate-y-1/2 gap-3 rounded-2xl p-4 duration-100 outline-none data-[size=default]:max-w-xs data-[size=sm]:max-w-64 data-[size=default]:sm:max-w-sm",
+                    className,
+                )}
+                data-size={size}
+                data-slot="alert-dialog-content"
+                initialFocus={initialFocus ?? ((openType) => dialogInitialFocus(popupRef.current, openType))}
+                ref={composedRef}
+                {...props}
+            >
+                {children}
+            </AlertDialogPrimitive.Popup>
+        </AlertDialogPortal>
+    );
+};
 
 const AlertDialogHeader = ({ className, ...props }: React.ComponentProps<"div">) => (
     <div
@@ -119,9 +131,8 @@ const AlertDialogDescription = ({ className, ...props }: React.ComponentProps<ty
     />
 );
 
-const AlertDialogAction = ({ className, ...props }: React.ComponentProps<typeof Button>) => (
-    <Button className={cn(className)} data-slot="alert-dialog-action" {...props} />
-);
+/** The action of an alert dialog, with its key shown on it (`dialog-action.tsx`). */
+const AlertDialogAction = (props: React.ComponentProps<typeof DialogAction>) => <DialogAction data-slot="alert-dialog-action" {...props} />;
 
 const AlertDialogCancel = ({
     className,

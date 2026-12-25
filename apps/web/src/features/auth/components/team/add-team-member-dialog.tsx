@@ -4,6 +4,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Avatar, AvatarFallback, AvatarImage } from "@neore/ui/components/avatar";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
@@ -140,7 +141,7 @@ const AddTeamMemberDialog = ({ className: _className, classNames, onOpenChange, 
                         {t`Cancel`}
                     </Button>
 
-                    <Button
+                    <DialogAction
                         className={cn(classNames?.button, classNames?.primaryButton)}
                         disabled={!selectedUserId || isSubmitting}
                         onClick={handleAddMember}
@@ -148,7 +149,7 @@ const AddTeamMemberDialog = ({ className: _className, classNames, onOpenChange, 
                     >
                         {isSubmitting && <Loader2 className="animate-spin" />}
                         {t`Add Member`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

@@ -65,6 +65,9 @@ jobs:
                   CLOUDFLARE_WORKERS_SUBDOMAIN: "${{ vars.WORKERS_DEV_SUBDOMAIN }}"
                   # alchemy.run.ts skips its deploy guards: this reads the cloud and builds nothing.
                   READ_ONLY: "true"
+                  # The same switch and secret as the deploy: drift must see the same stack the deploy makes.
+                  DOCUMENT_JOBS_ENABLED: "${{ vars.DOCUMENT_JOBS_ENABLED }}"
+                  DOCUMENT_JOBS_SECRET: "${{ secrets.DOCUMENT_JOBS_SECRET }}"
               run: |
                   output=$(pnpm exec alchemy drift --stage "$DEPLOY_ENV" 2>&1) || { echo "$output"; exit 1; }
                   echo "$output"

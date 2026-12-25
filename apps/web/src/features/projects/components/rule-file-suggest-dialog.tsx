@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
@@ -139,9 +140,9 @@ const RuleFileSuggestDialog = ({ onClose, projectId, target }: { onClose: () => 
                     <Button onClick={onClose} type="button" variant="ghost">
                         {t`Cancel`}
                     </Button>
-                    <Button disabled={isPending} onClick={async () => await send()} type="button">
+                    <DialogAction disabled={isPending} onClick={async () => await send()} shortcut="mod-enter" type="button">
                         {t`Send suggestion`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

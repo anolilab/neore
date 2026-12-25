@@ -3,10 +3,14 @@
  * newest lines and keeps the reader's place once they scroll up.
  */
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { HostToolRow } from "./host-activity";
+import type { ComposerRestorePayload } from "@/features/chat/core/utils/composer-restore";
+import { onComposerRestore } from "@/features/chat/core/utils/composer-restore";
+
+import type { HostPlanEntry, HostToolRow } from "./host-activity";
 import { HostActivity, HostPlan, HostToolCalls } from "./host-activity";
 
 const reader = vi.hoisted(() => {
@@ -93,6 +97,51 @@ describe("a turn that waits for the linked server", () => {
 
         rerender(<HostActivity activity={{ tools: [] }} />);
         expect(screen.queryByText(WAITING)).toBeNull();
+    });
+});
+
+describe("quoting a coding agent's plan", () => {
+    const entries: HostPlanEntry[] = [
+        { content: "Read the code", priority: "high", status: "completed" },
+        { content: "Fix\nthe bug", priority: "high", status: "in_progress" },
+    ];
+
+    it("quotes the plan as a task list, linked to no message, and says so once the composer took it", async () => {
+        const taken: ComposerRestorePayload[] = [];
+        const stop = onComposerRestore((payload) => {
+            taken.push(payload);
+        });
+
+        render(<HostPlan entries={entries} />);
+        await userEvent.click(screen.getByRole("button", { name: "Quote plan" }));
+        stop();
+
+        expect(taken).toMatchObject([{ append: true, quote: { messageId: "", text: "- [x] Read the code\n- [ ] Fix the bug" } }]);
+        expect(screen.queryByText("Quoted in composer")).toBeNull();
+
+        act(() => taken[0]?.onQuoted?.(true));
+
+        expect(screen.getByText("Quoted in composer")).toBeTruthy();
+    });
+
+    it("stops saying so when the plan has changed since, or the composer refused it", async () => {
+        const answers = [true, false];
+        const stop = onComposerRestore((payload) => payload.onQuoted?.(answers.shift() === true));
+        const { rerender } = render(<HostPlan entries={entries} />);
+
+        await userEvent.click(screen.getByRole("button", { name: "Quote plan" }));
+
+        expect(screen.getByText("Quoted in composer")).toBeTruthy();
+
+        rerender(<HostPlan entries={entries.slice(0, 1)} />);
+
+        expect(screen.queryByText("Quoted in composer")).toBeNull();
+
+        rerender(<HostPlan entries={entries} />);
+        await userEvent.click(screen.getByRole("button", { name: "Quote plan" }));
+        stop();
+
+        expect(screen.queryByText("Quoted in composer")).toBeNull();
     });
 });
 

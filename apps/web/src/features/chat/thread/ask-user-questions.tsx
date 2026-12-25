@@ -10,6 +10,8 @@ import { ASK_USER_ANSWER_MAX } from "@neore/backend/ask-user-limits";
 import { Textarea } from "@neore/ui/components/textarea";
 import type { FC } from "react";
 
+import { RequestChoiceInput, RequestChoiceNumber } from "@/features/chat/requests/request-control";
+
 import type { AskUserQuestionDraft, AskUserQuestionView } from "./ask-user-choices";
 import { toggleAskUserChoice } from "./ask-user-choices";
 
@@ -32,29 +34,36 @@ export const AskUserQuestionFields: FC<{
 
     return questions.map((entry, index) => {
         const current = drafts[index] ?? { note: "", selected: [] };
+        // Numbered through the whole card, so one digit names one choice.
+        const firstNumber = 1 + questions.slice(0, index).flatMap((earlier) => earlier.choices).length;
         const noteId = `${idPrefix}-note-${String(index)}`;
 
         return (
             <fieldset className="flex flex-col gap-2" key={entry.question}>
                 <legend className="mb-1 text-sm font-medium whitespace-pre-wrap">{entry.question}</legend>
                 {entry.choices.map((choice, choiceIndex) => (
-                    <label className="flex items-center gap-2 text-sm" htmlFor={`${idPrefix}-${String(index)}-${String(choiceIndex)}`} key={choice}>
-                        <input
-                            checked={current.selected.includes(choice)}
-                            disabled={disabled}
-                            id={`${idPrefix}-${String(index)}-${String(choiceIndex)}`}
-                            name={`${idPrefix}-${String(index)}`}
-                            onChange={() => onChange(index, { selected: toggleAskUserChoice(current.selected, choice, entry.multiSelect) })}
-                            // A checked radio fires no change when clicked again, so a click on the picked choice clears it here.
-                            onClick={() => {
-                                if (!entry.multiSelect && current.selected.includes(choice)) {
-                                    onChange(index, { selected: [] });
-                                }
-                            }}
-                            type={entry.multiSelect ? "checkbox" : "radio"}
-                        />
-                        <span>{choice}</span>
-                    </label>
+                    // The number sits outside the label, whose text is the choice alone.
+                    <div className="flex items-center gap-2" key={choice}>
+                        <RequestChoiceNumber number={firstNumber + choiceIndex} />
+                        <label className="flex items-center gap-2 text-sm" htmlFor={`${idPrefix}-${String(index)}-${String(choiceIndex)}`}>
+                            <RequestChoiceInput
+                                checked={current.selected.includes(choice)}
+                                disabled={disabled}
+                                id={`${idPrefix}-${String(index)}-${String(choiceIndex)}`}
+                                name={`${idPrefix}-${String(index)}`}
+                                number={firstNumber + choiceIndex}
+                                onChange={() => onChange(index, { selected: toggleAskUserChoice(current.selected, choice, entry.multiSelect) })}
+                                // A checked radio fires no change when clicked again, so a click on the picked choice clears it here.
+                                onClick={() => {
+                                    if (!entry.multiSelect && current.selected.includes(choice)) {
+                                        onChange(index, { selected: [] });
+                                    }
+                                }}
+                                type={entry.multiSelect ? "checkbox" : "radio"}
+                            />
+                            <span>{choice}</span>
+                        </label>
+                    </div>
                 ))}
                 <Textarea
                     aria-label={t`Note for: ${entry.question}`}

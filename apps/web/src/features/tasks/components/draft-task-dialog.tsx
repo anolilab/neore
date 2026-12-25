@@ -2,6 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { onlineManager, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC, RefObject } from "react";
@@ -90,7 +91,7 @@ const DraftTaskDialog: FC<{
                     <Button onClick={onClose} variant="outline">
                         {t`Cancel`}
                     </Button>
-                    {failed && <Button onClick={() => refetch()}>{t`Try again`}</Button>}
+                    {failed && <DialogAction onClick={() => refetch()}>{t`Try again`}</DialogAction>}
                 </DialogFooter>
             </DialogContent>
         </Dialog>

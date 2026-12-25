@@ -125,6 +125,7 @@ const ConfirmDeleteDialog: FC<ConfirmDeleteDialogProps> = ({ busy, confirmLabel,
                             setOpen(false);
                             onConfirm();
                         }}
+                        variant="destructive"
                     >
                         {confirmLabel}
                     </AlertDialogAction>

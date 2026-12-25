@@ -733,6 +733,10 @@ struct ExtractQuery {
     /// How many parts the file was sent in (numbered from 0). Required: the caller knows, and a
     /// part that never arrived is then a refusal and not a shorter file.
     parts: u32,
+    /// Where a resumed job goes on: the first page to read. Pages before it are skipped when slicing
+    /// and the page numbers stay the document's. Absent or 1 reads everything.
+    #[serde(rename = "fromPage")]
+    from_page: Option<u32>,
 }
 
 async fn extract(
@@ -762,6 +766,12 @@ async fn extract(
             StatusCode::BAD_REQUEST,
             "parts is 1 up to the most parts a job has",
         );
+    }
+
+    let from_page = query.from_page.unwrap_or(1);
+
+    if from_page == 0 {
+        return refuse(StatusCode::BAD_REQUEST, "fromPage is 1 or more");
     }
 
     // The job must have been uploaded to, with no upload still running, and not be extracting.
@@ -811,6 +821,7 @@ async fn extract(
         mime: normalize_mime(query.mime.as_deref()),
         ocr,
         parts: query.parts,
+        from_page: from_page.max(1),
     };
 
     tokio::spawn(job::run(
@@ -1059,6 +1070,16 @@ fn plan_slices(total: u32, size: u32) -> Vec<(u32, u32)> {
         .collect()
 }
 
+/// The slices of `plan_slices` that a job resumed at `from_page` still has to read: those wholly before
+/// it are dropped, and one that holds it starts there. Page numbers stay the document's.
+fn resume_slices(slices: Vec<(u32, u32)>, from_page: u32) -> Vec<(u32, u32)> {
+    slices
+        .into_iter()
+        .filter(|&(_, to)| to >= from_page)
+        .map(|(from, to)| (from.max(from_page), to))
+        .collect()
+}
+
 /// What a job on `pages` pages is refused for, if anything: the page cap, or the OCR page cap.
 fn page_refusal(config: &Config, pages: u32, ocr: bool) -> Option<ErrorEvent> {
     let pages = pages as usize;
@@ -1167,6 +1188,10 @@ mod tests {
         assert_eq!(plan_slices(4, 2), vec![(1, 2), (3, 4)]);
         assert_eq!(plan_slices(3, 200), vec![(1, 3)]);
         assert_eq!(plan_slices(1, 1), vec![(1, 1)]);
+        assert_eq!(resume_slices(plan_slices(5, 2), 1), plan_slices(5, 2));
+        assert_eq!(resume_slices(plan_slices(5, 2), 3), vec![(3, 4), (5, 5)]);
+        assert_eq!(resume_slices(plan_slices(5, 2), 4), vec![(4, 4), (5, 5)]);
+        assert_eq!(resume_slices(plan_slices(5, 2), 6), vec![]);
 
         let slices = plan_slices(4_397, 200);
 

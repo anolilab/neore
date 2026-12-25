@@ -372,6 +372,8 @@ export interface DeviceCore {
     hostTerminal: (deviceId: string) => Promise<string>;
     hostTerminalAttach: (deviceId: string) => Promise<string>;
     hostUpgrade: (deviceId: string) => Promise<string>;
+    /** These servers' chats are still there: they may go on without a read. */
+    keepShellServers: (ids: string[]) => void;
     manifest: (deviceId?: string) => Promise<string>;
     /** Adds the ticked command servers (`<file>:<entry>`) of the last review to the local server settings (JSON `{ added, skipped }`); refused when a file changed since the review. */
     mcpCommandsAdd: (id: number, ids: string[]) => Promise<string>;
@@ -400,6 +402,8 @@ export interface DeviceCore {
     runningShellJobs: () => number;
     settingsGet: () => string;
     settingsUpdate: (update: string) => string;
+    /** The shell commands started as servers that still run: `[{ id, threadId }]`, JSON. */
+    shellServers: () => string;
     /** The signed load warnings of this computer (`{ payload, signature }`, JSON): three booleans and nothing measured. */
     signLoadReport: (lowMemory: boolean, lowDisk: boolean, highCpu: boolean) => string;
     /** Signs a post about a preview this computer shares, under its own domain; refuses anything that is not one. */

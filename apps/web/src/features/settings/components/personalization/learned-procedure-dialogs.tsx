@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { LEARNED_LIMITS } from "@neore/backend/skills/constants";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Textarea } from "@neore/ui/components/textarea";
 import type { FC } from "react";
@@ -135,9 +136,9 @@ const EditForm: FC<Omit<EditDialogProps, "open"> & { saving: boolean }> = ({ onO
                 <Button className={TOUCH_TARGET} disabled={saving} onClick={() => onOpenChange(false)} variant="ghost">
                     {t`Cancel`}
                 </Button>
-                <Button className={TOUCH_TARGET} disabled={saving || !complete || !changed} onClick={async () => await save()}>
+                <DialogAction className={TOUCH_TARGET} disabled={saving || !complete || !changed} onClick={async () => await save()} shortcut="mod-enter">
                     {saving ? t`Saving…` : t`Save`}
-                </Button>
+                </DialogAction>
             </DialogFooter>
         </>
     );

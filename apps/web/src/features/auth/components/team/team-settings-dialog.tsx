@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Switch } from "@neore/ui/components/switch";
@@ -208,7 +209,7 @@ const TeamSettingsDialog = ({ onOpenChange, open, teamId, teamName }: TeamSettin
                         <Button disabled={isSubmitting} onClick={() => onOpenChange(false)} variant="outline">
                             {t`Cancel`}
                         </Button>
-                        <Button disabled={isSubmitting || isPending} onClick={handleSubmit}>
+                        <DialogAction disabled={isSubmitting || isPending} onClick={handleSubmit}>
                             {isSubmitting ? (
                                 <>
                                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -217,7 +218,7 @@ const TeamSettingsDialog = ({ onOpenChange, open, teamId, teamName }: TeamSettin
                             ) : (
                                 t`Save`
                             )}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </DialogPanel>
             </DialogContent>

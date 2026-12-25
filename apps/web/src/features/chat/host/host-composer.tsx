@@ -16,7 +16,7 @@ import { MAX_HOST_PROMPT_CHARS, useUnlockProof } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { Loader2, ShieldQuestion, Square } from "lucide-react";
+import { Loader2, Square } from "lucide-react";
 import type { FC, KeyboardEvent } from "react";
 import { lazy, Suspense, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -31,6 +31,7 @@ import { useFileQuoteMessages } from "@/features/chat/files/use-file-quote-messa
 import { isForkAttempt, isForkCommand } from "@/features/chat/fork/fork-logic";
 import useMoveCopy from "@/features/chat/move/move-copy";
 import { isMoving, moveMarkerOf } from "@/features/chat/move/move-plan";
+import RequestKeys from "@/features/chat/requests/request-keys";
 import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import {
     beginDirectSend,
@@ -57,6 +58,8 @@ import HostFork from "./host-fork";
 import { agentAdvertisesFork, hostForkRefusal } from "./host-fork-command";
 import { exceedsRawInputLimit } from "./host-input";
 import HostOptions from "./host-options";
+import type { PendingRequest, PermissionAnswer } from "./host-permission-card";
+import PermissionRequestCard from "./host-permission-card";
 import HostQuestions from "./host-questions";
 import type { HostQueueEffect, HostQueueEvent, HostQueueState } from "./host-queue";
 import {
@@ -176,74 +179,6 @@ const sendUnderDrainLock = (threadId: string, signal: AbortSignal, mayStart: () 
                 void start();
             }
         });
-};
-
-interface PendingRequest {
-    command?: string;
-    folder?: string;
-    incomplete?: boolean;
-    options: { kind: string; name: string; optionId: string }[];
-    requestId: string;
-    /** The session was restored or forked from an earlier agent session, which the computer cannot vouch for: no allow is offered here, only on the computer. */
-    restored?: boolean;
-    /** The session was given content from outside the person's own words: no allow is offered here, only on the computer. */
-    tainted?: boolean;
-    target?: string;
-    tool: string;
-}
-
-/** What a card sends: one of the agent's own options, or a decline that names none (the computer says no for the agent as its own window does). */
-type PermissionAnswer = { decline: true } | { optionId: string };
-
-const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAnswer) => void; request: PendingRequest }> = ({ busy, onAnswer, request }) => {
-    const { t } = useLingui();
-    const allow = request.options.find((option) => option.kind === "allow_once");
-    const reject = request.options.find((option) => option.kind === "reject_once");
-
-    return (
-        <li className="bg-muted rounded-lg border p-3 text-sm">
-            <p className="flex items-center gap-2 font-medium">
-                <ShieldQuestion aria-hidden="true" className="size-4 shrink-0" />
-                <span>{request.tool}</span>
-            </p>
-            {request.target !== undefined && <p className="text-muted-foreground mt-1 font-mono text-xs break-all">{request.target}</p>}
-            {request.command !== undefined && (
-                <pre className="mt-1 max-h-32 overflow-auto rounded border p-2 font-mono text-xs whitespace-pre-wrap">{request.command}</pre>
-            )}
-            {request.folder !== undefined && <p className="text-muted-foreground mt-1 text-xs">{t`In ${request.folder}`}</p>}
-            {request.incomplete === true && (
-                <p className="mt-1 text-xs text-amber-700 dark:text-amber-300" role="note">
-                    {t`This request was too long to show whole. You can decline it here; to allow it, answer on your computer.`}
-                </p>
-            )}
-            {request.tainted === true && (
-                <p className="mt-1 text-xs text-amber-700 dark:text-amber-300" role="note">
-                    {t`This session was given content from outside your own words. You can decline this request here; to allow it, answer on your computer.`}
-                </p>
-            )}
-            {request.tainted !== true && request.restored === true && (
-                <p className="mt-1 text-xs text-amber-700 dark:text-amber-300" role="note">
-                    {t`This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer.`}
-                </p>
-            )}
-            <div className="mt-2 flex gap-2">
-                {allow !== undefined && (
-                    <Button disabled={busy} onClick={() => onAnswer({ optionId: allow.optionId })} size="sm" type="button">
-                        {t`Allow once`}
-                    </Button>
-                )}
-                <Button
-                    disabled={busy}
-                    onClick={() => onAnswer(reject === undefined ? { decline: true } : { optionId: reject.optionId })}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                >
-                    {t`Decline`}
-                </Button>
-            </div>
-        </li>
-    );
 };
 
 const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ className, threadId }) => {
@@ -1289,24 +1224,26 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     return (
         <div className={cn("relative flex w-full flex-col gap-2", className)}>
-            {waiting !== undefined && waiting.length > 0 && (
-                <ul aria-label={t`Permission requests from the agent`} className="flex flex-col gap-2">
-                    {waiting.map((request) => (
-                        <PermissionRequestCard
-                            busy={answer.isPending}
-                            key={request.requestId}
-                            onAnswer={(choice) => answerRequest(request, choice)}
-                            request={request}
-                        />
-                    ))}
-                </ul>
-            )}
-            {HAS_PREVIEWS && (
-                <Suspense fallback={null}>
-                    <HostPreview threadId={threadId} />
-                </Suspense>
-            )}
-            <HostQuestions agent={agentLabel} running={running} threadId={threadId} unlockProof={unlockProof} />
+            <RequestKeys>
+                {waiting !== undefined && waiting.length > 0 && (
+                    <ul aria-label={t`Permission requests from the agent`} className="flex flex-col gap-2">
+                        {waiting.map((request) => (
+                            <PermissionRequestCard
+                                busy={answer.isPending}
+                                key={request.requestId}
+                                onAnswer={(choice) => answerRequest(request, choice)}
+                                request={request}
+                            />
+                        ))}
+                    </ul>
+                )}
+                {HAS_PREVIEWS && (
+                    <Suspense fallback={null}>
+                        <HostPreview threadId={threadId} />
+                    </Suspense>
+                )}
+                <HostQuestions agent={agentLabel} running={running} threadId={threadId} unlockProof={unlockProof} />
+            </RequestKeys>
             <DiffCommentsDraft takesFocus threadId={threadId} />
             {status === "starting" && (
                 <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">

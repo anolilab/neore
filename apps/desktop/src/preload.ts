@@ -45,6 +45,7 @@ const deviceRelay = {
     hostDisconnect: (deviceId: string) => ipcRenderer.invoke(DEVICE_CHANNEL.hostDisconnect, deviceId),
     hostPair: (pairing: { deviceId: string; secret: string; spec: Record<string, unknown> }) => ipcRenderer.invoke(DEVICE_CHANNEL.hostPair, pairing),
     hostProbe: (spec: Record<string, unknown>) => ipcRenderer.invoke(DEVICE_CHANNEL.hostProbe, spec),
+    keepShellServers: (ids: string[]) => ipcRenderer.invoke(DEVICE_CHANNEL.keepShellServers, ids),
     listAddProjectMachines: () => ipcRenderer.invoke(DEVICE_CHANNEL.listAddProjectMachines),
     loadReport: () => ipcRenderer.invoke(DEVICE_CHANNEL.loadReport),
     manifest: (deviceId?: string) => ipcRenderer.invoke(DEVICE_CHANNEL.manifest, deviceId),
@@ -54,6 +55,7 @@ const deviceRelay = {
     openSettings: () => ipcRenderer.invoke(DEVICE_CHANNEL.openSettings),
     pair: (pairing: { accountLabel: string; deviceId: string; secret: string }) => ipcRenderer.invoke(DEVICE_CHANNEL.pair, pairing),
     shareMachineFolder: (request: { machineId: string; path: string }) => ipcRenderer.invoke(DEVICE_CHANNEL.shareMachineFolder, request),
+    shellServers: () => ipcRenderer.invoke(DEVICE_CHANNEL.shellServers),
     status: () => ipcRenderer.invoke(DEVICE_CHANNEL.status),
     stopShellJobs: () => ipcRenderer.invoke(DEVICE_CHANNEL.stopShellJobs),
 };
@@ -99,6 +101,8 @@ const subscribeToMenuCommands = (handler: (command: MenuCommand) => void): () =>
 
 if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
     contextBridge.exposeInMainWorld("neoreNative", {
+        /** What each coding agent of this computer last said is used of its account's plan. Exposed only with the `agent-quotas` capability. */
+        agentQuotas: capabilities.includes("agent-quotas") ? () => ipcRenderer.invoke(CHANNEL.agentQuotas) : undefined,
         /** What this build can do. The web side must read this, not assume it. */
         capabilities,
 

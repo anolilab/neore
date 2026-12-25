@@ -346,6 +346,8 @@ export const withDayTotals = (increments: ReadonlyArray<RollupIncrement>): Rollu
 export interface DayTotal {
     costMicrodollars: number;
     date: string;
+    /** The thinking part of `tokens`, unset while no reply of the day reported it. */
+    reasoningTokens?: number;
     replies: number;
     tokens: number;
 }
@@ -354,6 +356,7 @@ interface RollupRowLike {
     costMicrodollars: number;
     date: string;
     projectKey?: string;
+    reasoningTokens?: number;
     replies: number;
     skillKey: string;
     skillName?: string;
@@ -371,6 +374,7 @@ export const foldDayTotals = (rows: ReadonlyArray<RollupRowLike>): DayTotal[] =>
         current.costMicrodollars += row.costMicrodollars;
         current.replies += row.replies;
         current.tokens += row.tokens;
+        addReasoning(current, row.reasoningTokens);
         byDay.set(row.date, current);
     }
 
@@ -379,6 +383,8 @@ export const foldDayTotals = (rows: ReadonlyArray<RollupRowLike>): DayTotal[] =>
 
 export interface SkillTotal {
     costMicrodollars: number;
+    /** As on {@link DayTotal}. */
+    reasoningTokens?: number;
     replies: number;
     skillKey: string;
     /** Absent for the plain assistant; the UI names it. */
@@ -400,6 +406,7 @@ export const foldSkillTotals = (rows: ReadonlyArray<RollupRowLike>): SkillTotal[
         current.costMicrodollars += row.costMicrodollars;
         current.replies += row.replies;
         current.tokens += row.tokens;
+        addReasoning(current, row.reasoningTokens);
 
         // The newest label wins: a renamed skill reads by its current name.
         if (row.skillName !== undefined && row.updatedAt > current.nameAt) {
@@ -417,6 +424,8 @@ export const foldSkillTotals = (rows: ReadonlyArray<RollupRowLike>): SkillTotal[
 
 export interface UsageTotals {
     costMicrodollars: number;
+    /** As on {@link DayTotal}. */
+    reasoningTokens?: number;
     replies: number;
     tokens: number;
 }
@@ -437,6 +446,7 @@ export const sumRows = (rows: ReadonlyArray<UsageTotals>): UsageTotals => {
         sum.costMicrodollars += row.costMicrodollars;
         sum.replies += row.replies;
         sum.tokens += row.tokens;
+        addReasoning(sum, row.reasoningTokens);
     }
 
     return sum;
@@ -456,6 +466,7 @@ export const foldProjectTotals = (rows: ReadonlyArray<RollupRowLike>): ProjectTo
         current.costMicrodollars += row.costMicrodollars;
         current.replies += row.replies;
         current.tokens += row.tokens;
+        addReasoning(current, row.reasoningTokens);
         byProject.set(row.projectKey, current);
     }
 
@@ -475,6 +486,7 @@ export const remainderOf = (total: UsageTotals, projects: ReadonlyArray<UsageTot
         costMicrodollars: Math.max(0, total.costMicrodollars - filed.costMicrodollars),
         replies: Math.max(0, total.replies - filed.replies),
         tokens: Math.max(0, total.tokens - filed.tokens),
+        ...(total.reasoningTokens !== undefined && { reasoningTokens: Math.max(0, total.reasoningTokens - (filed.reasoningTokens ?? 0)) }),
     };
 };
 

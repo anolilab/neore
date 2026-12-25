@@ -4,6 +4,7 @@ import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert"
 import { Button } from "@neore/ui/components/button";
 import { Card } from "@neore/ui/components/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { useAppForm } from "@neore/ui/components/form";
 import cn from "@neore/ui/utils/cn";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -143,7 +144,7 @@ const DeleteAccountDialog = ({ classNames, onOpenChange, ...properties }: Delete
 
                             <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting }) as unknown as typeof state}>
                                 {({ canSubmit, isSubmitting }) => (
-                                    <Button
+                                    <DialogAction
                                         className={cn(classNames?.button, classNames?.destructiveButton)}
                                         disabled={!canSubmit || isSubmitting}
                                         type="submit"
@@ -151,7 +152,7 @@ const DeleteAccountDialog = ({ classNames, onOpenChange, ...properties }: Delete
                                     >
                                         {isSubmitting && <Loader2 className="animate-spin" />}
                                         {isFresh ? t`Delete Account` : t`Sign Out`}
-                                    </Button>
+                                    </DialogAction>
                                 )}
                             </form.Subscribe>
                         </DialogFooter>

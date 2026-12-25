@@ -313,7 +313,7 @@ impl Action {
             return None;
         };
         let when = if now {
-            "keeps running in the background, at most 30 minutes".to_owned()
+            "keeps running in the background after the answer, at most 12 hours".to_owned()
         } else {
             format!(
                 "moves to the background after at most {} s, and runs at most 30 minutes",

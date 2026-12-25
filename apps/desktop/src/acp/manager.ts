@@ -47,6 +47,7 @@ import { PromptNotSentError } from "./prompt-not-sent";
 import type { Handshake } from "./protocol";
 import { initialize } from "./protocol";
 import type { QuestionGate } from "./question";
+import type { QuotaPool, QuotaSource } from "./quota";
 import { NO_SAVED_RECORD } from "./saved-record";
 import type { SendResult, SessionCheckpoints } from "./session";
 import { AgentSession } from "./session";
@@ -224,6 +225,8 @@ export interface ManagerOptions {
     observer?: SessionObserver;
     /** Told that the window should read the sessions again. */
     onChange: () => void;
+    /** Told what an agent says is used of its account's plan (`quota.ts`). */
+    onQuota?: (source: QuotaSource, pools: QuotaPool[]) => void;
     /** A session of Neore's own agent is open, with the agent's own id of it: the id of the record the agent saves (`device/saved-sessions.ts` lists it). */
     onSavedSession?: (nativeSessionId: string) => void;
     /** Opens the isolated window a port preview shows in (`preview/window.ts`). Without it no preview opens. */
@@ -616,6 +619,7 @@ export class AcpManager {
                         // A start that asked for a token and went on without one says so, once, in the session itself.
                         ...ask?.withoutRoute === true && { notice: GATEWAY_NOTICE },
                         onChange: () => this.sessionChanged(),
+                        onQuota: (pools) => this.options.onQuota?.({ agentKey, agentLabel }, pools),
                         process: child,
                         startupTimeoutMs: this.options.startupTimeoutMs,
                         terminals: this.options.terminals,

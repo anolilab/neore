@@ -398,6 +398,16 @@ impl DeviceState {
         self.jobs.revoke();
     }
 
+    /// The commands started as servers that still run, each with its chat.
+    pub fn shell_servers(&self) -> Vec<(String, String)> {
+        self.jobs.servers()
+    }
+
+    /// The backend's word, brought by the app's page, that these servers' chats are still there.
+    pub fn keep_shell_servers(&self, ids: &[String]) {
+        self.jobs.keep_servers(ids);
+    }
+
     /// Background commands still running, for the question the app asks before it quits.
     pub fn running_jobs(&self) -> usize {
         self.jobs.running()

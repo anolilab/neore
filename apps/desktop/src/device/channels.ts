@@ -19,6 +19,8 @@ export const DEVICE_CHANNEL = {
     hostFiles: "neore:device:host-files",
     hostPair: "neore:device:host-pair",
     hostProbe: "neore:device:host-probe",
+    /** The backend said that these servers' chats are still there. */
+    keepShellServers: "neore:device:keep-shell-servers",
     listAddProjectMachines: "neore:device:list-add-project-machines",
     loadReport: "neore:device:load-report",
     manifest: "neore:device:manifest",
@@ -28,6 +30,8 @@ export const DEVICE_CHANNEL = {
     pair: "neore:device:pair",
     progress: "neore:device:progress",
     shareMachineFolder: "neore:device:share-machine-folder",
+    /** The shell commands started as servers that still run, for the page to ask the backend about. */
+    shellServers: "neore:device:shell-servers",
     status: "neore:device:status",
     /** The page saw this computer removed on the web: background commands stop. */
     stopShellJobs: "neore:device:stop-shell-jobs",

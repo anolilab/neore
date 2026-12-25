@@ -1,27 +1,38 @@
 "use client";
 
-import { Field } from "@base-ui/react/field";
 import { useLingui } from "@lingui/react/macro";
 import { isValidShortcut } from "@neore/backend/auth/shortcut";
 import { Button } from "@neore/ui/components/button";
 import { useAppForm } from "@neore/ui/components/form";
 import { Input } from "@neore/ui/components/input";
-import { eventToShortcut, formatShortcutForDisplay } from "@neore/ui/utils/keyboard-shortcuts";
+import { Kbd, KbdGroup } from "@neore/ui/components/kbd";
+import { Label } from "@neore/ui/components/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@neore/ui/components/table";
+import { eventToShortcut, formatShortcutForDisplay, getPlatformModifierForEvents } from "@neore/ui/utils/keyboard-shortcuts";
+import { useStore } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import type { FC } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import * as z from "zod";
 
 import SettingsCard from "@/components/settings/settings-card";
-import SettingsRow from "@/components/settings/settings-row";
 import { detectPlatform } from "@/features/download/lib/detect-platform";
+import useShortcutLabels from "@/features/keyboard/hooks/use-shortcut-labels";
+import useShortcutWhen from "@/features/keyboard/hooks/use-shortcut-when";
 import { findEffortConflicts } from "@/features/keyboard/lib/recorded-shortcut-converter";
 import type { ReservedChordEnvironment, ReservedChordReason } from "@/features/keyboard/lib/reserved-chords";
 import { reservedChordReason } from "@/features/keyboard/lib/reserved-chords";
 import { activeSendAndNextChord, isAllowedSendAndNextChord, isRecordableSendAndNextPress } from "@/features/keyboard/lib/send-and-next-binding";
 import { editorChordIdentity, shortcutIdentity } from "@/features/keyboard/lib/shortcut-identity";
-import { SHORTCUT_ENTRIES, TAB_SHORTCUT_CHORDS } from "@/features/keyboard/lib/shortcut-sheet";
+import {
+    composerSendRows,
+    matchesShortcutQuery,
+    SHORTCUT_ENTRIES,
+    SHORTCUT_GROUP_ORDER,
+    shortcutToKeys,
+    TAB_SHORTCUT_CHORDS,
+} from "@/features/keyboard/lib/shortcut-sheet";
 import { useKeyboardShortcuts } from "@/features/layout/hooks/use-ui-state";
 import type { KeyboardShortcuts } from "@/features/layout/stores/ui-state-store";
 import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -212,6 +223,28 @@ const withoutDefaultShortcut = (description: string, key: keyof KeyboardShortcut
     return description.replace(new RegExp(String.raw`\s*[(（]${combo.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`)}[)）]`), "").trim();
 };
 
+const isEditableKey = (key: keyof KeyboardShortcuts): key is keyof KeyboardShortcutForm => Object.hasOwn(keyboardShortcutSchema.shape, key);
+
+/** The keys of a shortcut this page does not change. */
+const FixedKeys: FC<{ keys: ReadonlyArray<string> }> = ({ keys }) => {
+    const { t } = useLingui();
+
+    if (keys.length === 0) {
+        return <span className="text-muted-foreground text-xs">{t`Not set`}</span>;
+    }
+
+    return (
+        <div className="flex flex-wrap items-center gap-2">
+            <KbdGroup>
+                {keys.map((key, index) => (
+                    <Kbd key={`${key}-${keys.slice(0, index).join("")}`}>{key}</Kbd>
+                ))}
+            </KbdGroup>
+            <span className="text-muted-foreground text-xs">{t`Fixed`}</span>
+        </div>
+    );
+};
+
 const KeyboardShortcutsSettings: FC = () => {
     const { t } = useLingui();
 
@@ -375,6 +408,52 @@ const KeyboardShortcutsSettings: FC = () => {
         };
     }, [isRecording, form, invalidShortcutMessage, invalidSendAndNextMessage]);
 
+    // The keys as edited, so the filter finds a key that is not saved yet, and the rows a refused save is about.
+    const values = useStore(form.store, (state) => state.values);
+    const duplicates = useStore(form.store, (state) => EDITABLE_SHORTCUT_KEYS.filter((key) => isDuplicate(state.fieldMeta[key]?.errors)).join(" "));
+    const [query, setQuery] = useState("");
+    const filterId = useId();
+    const { groupLabels, labels, sendLabels } = useShortcutLabels();
+    const when = useShortcutWhen();
+    const isMac = getPlatformModifierForEvents() === "cmd";
+    const refused = new Set(duplicates.split(" "));
+
+    const rows = [
+        ...SHORTCUT_ENTRIES.map((entry) => {
+            const editable = "action" in entry && isEditableKey(entry.action) ? entry.action : undefined;
+            const bound = "fixed" in entry ? entry.fixed : keyboardShortcuts[entry.action];
+
+            return {
+                editable,
+                group: entry.group,
+                id: entry.id,
+                keys: shortcutToKeys(editable ? values[editable] : bound, isMac),
+                label: editable ? shortcutLabels[editable] : (labels[entry.id] ?? entry.id),
+                when: when[entry.id] ?? "",
+            };
+        }),
+        ...composerSendRows(sendBehavior, isMac).map((row) => {
+            return { editable: undefined, group: "composer" as const, id: row.id, keys: row.keys, label: sendLabels[row.id], when: when[row.id] ?? "" };
+        }),
+    ];
+    // A row whose key is refused stays in view whatever the filter: it is why Save is off.
+    const sections = SHORTCUT_GROUP_ORDER.map((group) => {
+        return {
+            group,
+            rows: rows.filter(
+                (row) =>
+                    row.group === group &&
+                    (refused.has(row.id) ||
+                        matchesShortcutQuery(
+                            query,
+                            [row.label, row.when, row.editable ? withoutDefaultShortcut(shortcutDescriptions[row.editable], row.editable) : ""].join(" "),
+                            groupLabels[group],
+                            row.keys,
+                        )),
+            ),
+        };
+    }).filter((section) => section.rows.length > 0);
+
     const startRecording = (field: string) => {
         setIsRecording(field);
         setPressedKeys([]);
@@ -412,6 +491,98 @@ const KeyboardShortcutsSettings: FC = () => {
         }
     }, [isResetting, resetKeyboardShortcuts, form, saveShortcuts, t]);
 
+    const renderRecorder = (key: keyof KeyboardShortcutForm) => (
+        <form.AppField name={key}>
+            {(field) => (
+                <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                        // The field names its own error, so a person who comes back to it hears why it was refused.
+                        // The row's description holds the guidance, the field's error and the inactive notice: one reference reads each once.
+                        aria-describedby={`${key}-description`}
+                        aria-invalid={isDuplicate(field.state.meta.errors) || undefined}
+                        className="w-32"
+                        id={key}
+                        placeholder={t`Not set`}
+                        readOnly
+                        value={
+                            isRecording === key
+                                ? formatShortcutForDisplay(pressedKeys.join("+")) || t`Press keys...`
+                                : formatShortcutForDisplay(field.state.value || "") || t`Not set`
+                        }
+                    />
+                    <Button
+                        aria-label={isRecording === key ? t`Stop ${shortcutLabels[key]}` : t`Record ${shortcutLabels[key]}`}
+                        disabled={isResetting}
+                        onClick={() => {
+                            if (isRecording === key) {
+                                stopRecording();
+                            } else {
+                                startRecording(key);
+                            }
+                        }}
+                        size="sm"
+                        type="button"
+                        variant={isRecording === key ? "destructive" : "outline"}
+                    >
+                        {isRecording === key ? t`Stop` : t`Record`}
+                    </Button>
+                    <Button
+                        aria-label={t`Clear ${shortcutLabels[key]}`}
+                        disabled={!field.state.value}
+                        onClick={() => {
+                            form.setFieldValue(key, "");
+                        }}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                    >
+                        {t`Clear`}
+                    </Button>
+                </div>
+            )}
+        </form.AppField>
+    );
+
+    const renderDescription = (key: keyof KeyboardShortcutForm) => (
+        <div className="text-muted-foreground mt-1 text-xs leading-normal text-pretty" id={`${key}-description`}>
+            {withoutDefaultShortcut(shortcutDescriptions[key], key)}
+            <form.Subscribe selector={(state) => isDuplicate(state.fieldMeta[key]?.errors)}>
+                {(duplicate) =>
+                    duplicate && (
+                        <span className="text-destructive mt-1 block" id={`${key}-error`} role="alert">
+                            {t`Another action already uses this key combination. Change or clear one of them to save.`}
+                        </span>
+                    )
+                }
+            </form.Subscribe>
+            {environment && (
+                // A note, not an error: the chord still saves, it may just never reach the page.
+                <form.Subscribe selector={(state) => reservedChordReason(state.values[key], environment)}>
+                    {(reason) =>
+                        reason && (
+                            <span className="text-muted-foreground mt-1 block" id={`${key}-reserved`}>
+                                {reservedChordNotes[reason]}
+                            </span>
+                        )
+                    }
+                </form.Subscribe>
+            )}
+            {key === "sendAndNextThread" && (
+                <form.Subscribe selector={(state) => inactiveReason(state.values.sendAndNextThread, state.values)}>
+                    {(reason) =>
+                        reason && (
+                            <span className="text-muted-foreground mt-1 block" id={`${key}-inactive`}>
+                                {reason === "conflict"
+                                    ? t`Another action uses this key combination, so it does not run the command. Record another key to use it.`
+                                    : t`This key does not run the command in the current send mode. Record another key to use it.`}
+                            </span>
+                        )
+                    }
+                </form.Subscribe>
+            )}
+        </div>
+    );
+
     return (
         <SettingsCard
             description={t`Customize keyboard shortcuts for common actions. Click "Record" and press your desired key combination.`}
@@ -425,106 +596,67 @@ const KeyboardShortcutsSettings: FC = () => {
                         form.handleSubmit();
                     }}
                 >
-                    {EDITABLE_SHORTCUT_KEYS.map((key) => (
-                        // The hairline sits on the field root, which is the row's parent, so the row itself is always a first child.
-                        <Field.Root className="not-first:border-border/50 not-first:border-t" key={key}>
-                            <SettingsRow
-                                control={
-                                    <form.AppField name={key}>
-                                        {(field) => (
-                                            <div className="flex items-center gap-2">
-                                                <Input
-                                                    // The field names its own error, so a person who comes back to it hears why it was refused.
-                                                    // The row's description holds the guidance, the field's error and the inactive notice: one reference reads each once.
-                                                    aria-describedby={`${key}-description`}
-                                                    aria-invalid={isDuplicate(field.state.meta.errors) || undefined}
-                                                    className="w-32"
-                                                    id={key}
-                                                    placeholder={t`Not set`}
-                                                    readOnly
-                                                    value={
-                                                        isRecording === key
-                                                            ? formatShortcutForDisplay(pressedKeys.join("+")) || t`Press keys...`
-                                                            : formatShortcutForDisplay(field.state.value || "") || t`Not set`
-                                                    }
-                                                />
-                                                <Button
-                                                    aria-label={isRecording === key ? t`Stop ${shortcutLabels[key]}` : t`Record ${shortcutLabels[key]}`}
-                                                    disabled={isResetting}
-                                                    onClick={() => {
-                                                        if (isRecording === key) {
-                                                            stopRecording();
-                                                        } else {
-                                                            startRecording(key);
-                                                        }
-                                                    }}
-                                                    size="sm"
-                                                    type="button"
-                                                    variant={isRecording === key ? "destructive" : "outline"}
-                                                >
-                                                    {isRecording === key ? t`Stop` : t`Record`}
-                                                </Button>
-                                                <Button
-                                                    aria-label={t`Clear ${shortcutLabels[key]}`}
-                                                    disabled={!field.state.value}
-                                                    onClick={() => {
-                                                        form.setFieldValue(key, "");
-                                                    }}
-                                                    size="sm"
-                                                    type="button"
-                                                    variant="ghost"
-                                                >
-                                                    {t`Clear`}
-                                                </Button>
-                                            </div>
-                                        )}
-                                    </form.AppField>
+                    <div className="@container py-3">
+                        <label className="sr-only" htmlFor={filterId}>
+                            {t`Filter shortcuts`}
+                        </label>
+                        <Input
+                            autoComplete="off"
+                            id={filterId}
+                            onChange={(event) => setQuery(event.target.value)}
+                            // Enter filters nothing more; it must not submit the form.
+                            onKeyDown={(event) => {
+                                if (event.key === "Enter") {
+                                    event.preventDefault();
                                 }
-                                description={
-                                    <>
-                                        {withoutDefaultShortcut(shortcutDescriptions[key], key)}
-                                        <form.Subscribe selector={(state) => isDuplicate(state.fieldMeta[key]?.errors)}>
-                                            {(duplicate) =>
-                                                duplicate && (
-                                                    <span className="text-destructive mt-1 block" id={`${key}-error`} role="alert">
-                                                        {t`Another action already uses this key combination. Change or clear one of them to save.`}
-                                                    </span>
-                                                )
-                                            }
-                                        </form.Subscribe>
-                                        {environment && (
-                                            // A note, not an error: the chord still saves, it may just never reach the page.
-                                            <form.Subscribe selector={(state) => reservedChordReason(state.values[key], environment)}>
-                                                {(reason) =>
-                                                    reason && (
-                                                        <span className="text-muted-foreground mt-1 block" id={`${key}-reserved`}>
-                                                            {reservedChordNotes[reason]}
-                                                        </span>
-                                                    )
-                                                }
-                                            </form.Subscribe>
-                                        )}
-                                        {key === "sendAndNextThread" && (
-                                            <form.Subscribe selector={(state) => inactiveReason(state.values.sendAndNextThread, state.values)}>
-                                                {(reason) =>
-                                                    reason && (
-                                                        <span className="text-muted-foreground mt-1 block" id={`${key}-inactive`}>
-                                                            {reason === "conflict"
-                                                                ? t`Another action uses this key combination, so it does not run the command. Record another key to use it.`
-                                                                : t`This key does not run the command in the current send mode. Record another key to use it.`}
-                                                        </span>
-                                                    )
-                                                }
-                                            </form.Subscribe>
-                                        )}
-                                    </>
-                                }
-                                descriptionId={`${key}-description`}
-                                htmlFor={key}
-                                title={shortcutLabels[key]}
-                            />
-                        </Field.Root>
-                    ))}
+                            }}
+                            placeholder={t`Filter shortcuts`}
+                            type="search"
+                            value={query}
+                        />
+                        <Table className="mt-3 table-fixed">
+                            <TableHeader>
+                                <TableRow className="hover:bg-transparent">
+                                    <TableHead className="text-start" scope="col">{t`Command`}</TableHead>
+                                    <TableHead className="w-36 text-start @lg:w-68" scope="col">{t`Keys`}</TableHead>
+                                    <TableHead className="max-@2xl:hidden w-44 text-start" scope="col">{t`When`}</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            {sections.map((section) => (
+                                <TableBody key={section.group}>
+                                    <TableRow className="hover:bg-transparent">
+                                        <TableHead className="text-muted-foreground h-8 pt-3 text-start text-xs font-semibold" colSpan={3} scope="rowgroup">
+                                            {groupLabels[section.group]}
+                                        </TableHead>
+                                    </TableRow>
+                                    {section.rows.map((row) => (
+                                        <TableRow className="hover:bg-transparent" data-slot="settings-row" key={row.id}>
+                                            <TableCell className="align-top whitespace-normal">
+                                                {row.editable ? (
+                                                    <Label className="text-sm font-medium" htmlFor={row.editable}>
+                                                        {row.label}
+                                                    </Label>
+                                                ) : (
+                                                    <p className="text-sm font-medium">{row.label}</p>
+                                                )}
+                                                {row.editable && renderDescription(row.editable)}
+                                                <p className="text-muted-foreground mt-1 text-xs @2xl:hidden">{t`When: ${row.when}`}</p>
+                                            </TableCell>
+                                            <TableCell className="align-top whitespace-normal">
+                                                {row.editable ? renderRecorder(row.editable) : <FixedKeys keys={row.keys} />}
+                                            </TableCell>
+                                            <TableCell className="text-muted-foreground max-@2xl:hidden align-top text-xs whitespace-normal">
+                                                {row.when}
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            ))}
+                        </Table>
+                        <p className="text-muted-foreground text-sm" role="status">
+                            {sections.length === 0 ? t`No shortcuts match "${query}".` : ""}
+                        </p>
+                    </div>
 
                     <div className="border-border/50 flex flex-wrap justify-end gap-2 border-t py-3">
                         <form.Subscribe selector={(state) => state.isSubmitting}>

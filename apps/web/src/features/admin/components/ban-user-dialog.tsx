@@ -4,6 +4,7 @@ import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
@@ -98,10 +99,10 @@ const BanUserDialog = ({ isBanned, onOpenChange, onSuccess, open, userId, userNa
                         <Button disabled={isPending} onClick={() => onOpenChange(false)} variant="outline">
                             {t`Cancel`}
                         </Button>
-                        <Button disabled={isPending} onClick={handleUnban}>
+                        <DialogAction disabled={isPending} onClick={handleUnban} shortcut="mod-enter">
                             {isPending && <Loader2 className="mr-2 size-4 animate-spin" />}
                             {t`Unban User`}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
@@ -149,10 +150,10 @@ const BanUserDialog = ({ isBanned, onOpenChange, onSuccess, open, userId, userNa
                     <Button disabled={isPending} onClick={() => onOpenChange(false)} variant="outline">
                         {t`Cancel`}
                     </Button>
-                    <Button disabled={isPending} onClick={handleBan} variant="destructive">
+                    <DialogAction disabled={isPending} onClick={handleBan} variant="destructive">
                         {isPending && <Loader2 className="mr-2 size-4 animate-spin" />}
                         {t`Ban User`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
