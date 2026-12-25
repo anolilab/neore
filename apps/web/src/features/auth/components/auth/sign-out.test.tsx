@@ -9,6 +9,14 @@ const auth = vi.hoisted(() => {
     return { outcome: "success" as "error" | "success", session: { data: null as { user: { id: string } } | null }, signOut: vi.fn() };
 });
 
+vi.mock("@lingui/react/macro", () => {
+    return {
+        useLingui: () => {
+            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+        },
+    };
+});
+
 vi.mock("@/features/auth/lib/auth-ui-provider", () => {
     return {
         useAuth: () => {
@@ -130,5 +138,17 @@ describe("SignOut", () => {
         });
         expect(localStorage.getItem("neore-signed-in-hint")).toBeNull();
         expect(sessionStorage.getItem("neore:prompt-queue:thread-a")).toBeNull();
+    });
+
+    it("says goodbye only after a sign-out the person chose, never after an account was deleted", async () => {
+        auth.outcome = "success";
+        // As the router writes it.
+        vi.stubGlobal("location", { replace: vi.fn(), search: "?chosen=%221%22" });
+
+        render(<SignOut />);
+
+        await vi.waitFor(() => {
+            expect(globalThis.location.replace).toHaveBeenCalledWith("/auth/signed-out");
+        });
     });
 });

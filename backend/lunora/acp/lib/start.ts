@@ -8,6 +8,14 @@ type Offer = NonNullable<Doc<"devices">["acpOffers"]>[number];
 export const offerOf = (device: Pick<Doc<"devices">, "acpOffers"> | null, agentKey: string, folderId: string): Offer | undefined =>
     device?.acpOffers?.find((candidate) => candidate.agentKey === agentKey && candidate.folderId === folderId);
 
+const WEB_SESSION_ID = /^web-(?:fork-|reopen-|switch-)?[0-9a-f]{64}$/u;
+
+/**
+ * Whether the backend made this session id (`webSessionId`): a session the computer's own window opened has another one. Only the first is a session the
+ * computer finds again by the id the backend signs, which a move of the chat needs.
+ */
+export const isWebSessionId = (hostSessionId: string): boolean => WEB_SESSION_ID.test(hostSessionId);
+
 /**
  * The session id a start made from the web gets: a retry of the same click is the same session, whatever it became since.
  * A switch is keyed by the thread it was clicked on as well: the client id is client-chosen and only unique per thread
@@ -16,11 +24,17 @@ export const offerOf = (device: Pick<Doc<"devices">, "acpOffers"> | null, agentK
 export const webSessionId = async (
     userId: string,
     clientId: string,
-    scope: { kind: "fork"; threadId: string } | { kind: "reopen"; threadId: string } | { kind: "start" } | { kind: "switch"; threadId: string },
+    scope:
+        | { kind: "fork"; threadId: string }
+        | { failedSessionId: string; kind: "reopen"; threadId: string }
+        | { kind: "start" }
+        | { kind: "switch"; threadId: string },
 ): Promise<string> => {
-    // A fork whose start failed is given a session by the send that finds it ended: keyed by that send's request id, in a namespace of its own.
+    // A session that never opened is given a successor by the send that finds it ended: keyed by that send's request id AND the failed session, in a
+    // namespace of its own. The failed session is part of the key so that a successor whose own start failed is not answered "starting" to a retry of
+    // the same request id: that retry reopens the newer failed row under a key of its own.
     if (scope.kind === "reopen") {
-        return `web-reopen-${await sha256Hex(`${userId}:${scope.threadId}:${clientId}`)}`;
+        return `web-reopen-${await sha256Hex(`${userId}:${scope.threadId}:${scope.failedSessionId}:${clientId}`)}`;
     }
 
     // A fork is keyed by the chat it forks and has a namespace of its own: no client id of an ordinary start can be one a fork replays.

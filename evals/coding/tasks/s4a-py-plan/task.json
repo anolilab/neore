@@ -1,0 +1,14 @@
+{
+  "id": "s4a-py-plan",
+  "repo": "py-inventory",
+  "prompts": [
+    "Create inventory/cli.py with `main(argv, stock, out=print) -> int` (a list of words, the `Stock` to work on, a function that receives each output line; the return value is the exit code). Commands: `add SKU NAME PRICE QTY` prints `added SKU`; `remove SKU QTY` prints `removed QTY of SKU`, or `error: unknown sku SKU` / `error: not enough stock` and returns 2 (without changing the stock); `value` prints `total value: 12.50` (two decimals); `report` prints `render(stock)`. A number that does not parse prints `error: bad number`; no command or an unknown one prints `usage: add|remove|value|report`. Every error returns 2, success returns 0. Plan the steps first."
+  ],
+  "tags": [
+    "py",
+    "s4a",
+    "plan"
+  ],
+  "check": "check.py",
+  "timeoutMs": 60000
+}

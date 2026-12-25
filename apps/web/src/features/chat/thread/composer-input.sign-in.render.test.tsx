@@ -18,7 +18,7 @@ import type { QueuedChatPrompt } from "@/features/chat/core/stores/prompt-queue-
 import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { requestComposerRestore } from "@/features/chat/core/utils/composer-restore";
 import { requestComposerSubmit } from "@/features/chat/core/utils/composer-submit";
-import { clearSendStarting, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
+import { clearSendStarting, fanOutKeyOf, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { setDraftBound } from "@/features/chat/split/composer-drafts";
 import { appendToComposerFor, leaveSplitView } from "@/features/chat/split/pane-state";
 import { useSplitLayoutStore } from "@/features/chat/split/split-layout-store";
@@ -836,6 +836,35 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
         });
 
         expect(isSendStarting("thread-1")).toBe(false);
+    });
+
+    it("keeps the whole draft when a comparison send did not reach every model, and clears it once one does", async () => {
+        const file = { file: new File(["x"], "notes.txt"), fileId: "file-1", id: "file-1", name: "notes.txt", status: "complete", type: "document" } as const;
+        const reference = { id: "ref-1", mimeType: "image/png", url: "https://example.test/ref.png" };
+        const onSubmitOverride = vi.fn(async () => true).mockResolvedValueOnce(false);
+
+        useChatUIStore.getState().setComposerText("compare these");
+        useChatUIStore.setState({ attachedReferences: [reference], composerAttachments: [file] });
+        renderComposer({ onSubmitOverride });
+        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        // The refused send has settled once the starting mark is gone.
+        await waitFor(() => {
+            expect(isSendStarting(fanOutKeyOf("thread-1"))).toBe(false);
+        });
+
+        expect(onSubmitOverride).toHaveBeenCalledOnce();
+        expect(useChatUIStore.getState().composerText).toBe("compare these");
+        expect(useChatUIStore.getState().composerAttachments).toStrictEqual([file]);
+        expect(useChatUIStore.getState().attachedReferences).toStrictEqual([reference]);
+        expect(useChatUIStore.getState().isSubmitting).toBe(false);
+
+        // Nothing holds the next press back, and a send every model took clears the draft.
+        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+        await waitFor(() => {
+            expect(useChatUIStore.getState().composerText).toBe("");
+        });
+        expect(useChatUIStore.getState().composerAttachments).toStrictEqual([]);
+        expect(useChatUIStore.getState().attachedReferences).toStrictEqual([]);
     });
 
     it("adds a prompt quoting hidden characters once, also on a second click", () => {

@@ -66,6 +66,7 @@
         "/apps/browser-extension/eslint.config.js",
         "/apps/browser-extension/public/**",
         "/apps/cli/eslint.config.js",
+        "/apps/cli/src/code/fake-agent.mjs",
         "/apps/desktop/assets/**",
         "/apps/desktop/e2e/fixtures/**",
         "/apps/desktop/scripts/**",

@@ -3,6 +3,8 @@ import { FlatList, Switch, Text, View } from "react-native";
 import { useOffline } from "@/offline/offline-context";
 import { useSkills } from "@/skills/use-skills";
 
+import { COLORS } from "../../src/lib/colors";
+
 /** Every skill of this account with a switch: on means the chat pipeline shows it to the model. */
 // eslint-disable-next-line react/function-component-definition -- the default export is declared inline (unicorn/default-export-style), which makes it a function declaration
 export default function SkillsScreen() {
@@ -22,8 +24,8 @@ export default function SkillsScreen() {
             )}
             ListHeaderComponent={(
                 <>
-                    {error ? <Text accessibilityRole="alert" style={{ color: "#b00020", padding: 16 }}>{error}</Text> : null}
-                    {actionError ? <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: "#b00020", padding: 16 }}>{actionError}</Text> : null}
+                    {error ? <Text accessibilityRole="alert" style={{ color: COLORS.error, padding: 16 }}>{error}</Text> : null}
+                    {actionError ? <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: COLORS.error, padding: 16 }}>{actionError}</Text> : null}
                     {disabledReason ? <Text style={{ padding: 16 }}>{disabledReason}</Text> : null}
                 </>
             )}

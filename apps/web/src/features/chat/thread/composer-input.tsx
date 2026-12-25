@@ -279,8 +279,9 @@ interface ComposerInputProps {
      * Override the default send logic entirely.
      * Used by comparison parent threads to fan-out the message to all child threads.
      * When set, neither sendMessage nor sendComparisonMessage is called.
+     * Resolving `false` keeps the draft: the override has said why.
      */
-    onSubmitOverride?: (text: string, attachments: PendingAttachment[], draftFrom?: DraftOrigin) => Promise<void>;
+    onSubmitOverride?: (text: string, attachments: PendingAttachment[], draftFrom?: DraftOrigin) => Promise<boolean | undefined>;
     placeholder?: string;
     /** Whether the suggested next prompt may show here: text chats only. */
     suggestPrompt?: boolean;
@@ -1913,10 +1914,17 @@ const ComposerInput = ({
                 markSendStarting(fanOutKeyOf(threadId));
                 // Comparison parent: fan-out to all child threads
                 void onSubmitOverride(draftText, draftAttachments, draftFrom)
-                    .then(() => {
+                    .then((delivered) => {
                         const prefills = prefillsDuringSend.current ?? [];
 
                         prefillsDuringSend.current = null;
+
+                        // Not delivered everywhere: the whole draft stays, and the override has said why.
+                        if (delivered === false) {
+                            useChatUIStore.getState().setIsSubmitting(false);
+
+                            return undefined;
+                        }
 
                         // What joined the draft while the send ran (a fix prompt from the header) stays; the sent text goes.
                         // A prefill trims the draft's trailing whitespace before it appends (`textAfterRestore`), so match without it.

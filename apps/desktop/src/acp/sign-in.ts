@@ -14,12 +14,18 @@
  * opened only when the person clicks, through `openLink`. Nothing here reads, relays or stores a login code or a token,
  * writes to a login's input, or logs a link; a method that needs a secret is never offered. Success is never taken from
  * `authenticate` returning: a fresh check (`probe`) on a new process decides.
+ *
+ * A `terminal` method is the agent's own login command: the agent's launch plus the method's arguments, run in a terminal window
+ * of this app that the person types into. That window is all Neore keeps of it: it learns when the command ended and can close it,
+ * and nothing else (`LoginTerminal` has no output to read and no input to write), so a code the person pastes goes from their
+ * keyboard to the agent's own prompt. The method is never passed to `authenticate`, and the fresh check decides here as well.
  */
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
+import type { LoginLaunch, LoginTerminal } from "../terminal/index";
 import type { AcpManager } from "./manager";
-import type { SignInMethod } from "./protocol";
+import type { SignInMethod, TerminalLogin } from "./protocol";
 import { authenticate, logout, METHOD, openNewSession, urlElicitation } from "./protocol";
 import { METHOD_NOT_FOUND, RpcError } from "./rpc-error";
 import type { SignInAttempt } from "./sign-in-attempt";
@@ -68,8 +74,41 @@ export interface SignInOptions {
     onChange?: () => void;
     /** Opens a link in the system browser. Called only from `open`, which the person's click reaches, and only with an `https` link. */
     openLink?: (url: string) => void;
+    /** Where an agent's own login command runs: this app's terminal window. Without it the agents are not offered `terminal` methods. */
+    terminal?: { open: (login: LoginLaunch) => Promise<LoginTerminal> };
     timeoutMs?: number;
 }
+
+/** Closes a terminal that opens after the sign-in was stopped; one that never opens has nothing to close. */
+const closeWhenOpen = async (opening: Promise<LoginTerminal>): Promise<void> => {
+    try {
+        const login = await opening;
+
+        login.close();
+    } catch {
+        // It did not open: there is no window.
+    }
+};
+
+/** What the agent's own login command runs as: its spawn plan with the method's arguments and variables added. */
+interface LoginCommand {
+    args: string[];
+    command: string;
+    env: Record<string, string>;
+    title: string;
+}
+
+const loginCommand = (plan: { args: string[]; command: string; env: Record<string, string> }, login: TerminalLogin, agent: string): LoginCommand => {
+    // The plan's `PWD` names the scratch folder of the handshake, which is gone by now: the terminal sets its own.
+    const base = Object.fromEntries(Object.entries(plan.env).filter(([name]) => name !== "PWD"));
+
+    return {
+        args: [...plan.args, ...login.args],
+        command: plan.command,
+        env: { ...base, ...login.env },
+        title: `Sign in to ${agent}`,
+    };
+};
 
 /** A connection opened to check or sign in is not a session: an agent that asks it for a link is answered `decline`, and anything else is refused. */
 const declineLinks = async (method: string): Promise<unknown> => {
@@ -254,7 +293,7 @@ export class AgentSignIn {
             // Inside: a folder that cannot be made (a full or read-only disk) is an answer of "unknown", like any other failure.
             const folder = await this.folderOf(agentKey);
 
-            return await this.options.agents.withAgent(agentKey, null, { request: declineLinks }, async ({ connection, handshake, scrub }) => {
+            return await this.options.agents.withAgent(agentKey, null, { authTerminal: this.options.terminal !== undefined, request: declineLinks }, async ({ connection, handshake, scrub }) => {
                 canSignOut = handshake.canLogout;
                 ({ authMethods: methods } = handshake);
 
@@ -299,9 +338,10 @@ export class AgentSignIn {
                 agentKey,
                 null,
                 {
+                    authTerminal: this.options.terminal !== undefined,
                     request: async (method, params) => await answerRequest(attempt, method, params),
                 },
-                async ({ connection, handshake, scrub }) => {
+                async ({ connection, handshake, plan, scrub }): Promise<LoginCommand | undefined> => {
                     attempt.maskWith(scrub);
 
                     const method = handshake.authMethods.find((candidate) => candidate.id === methodId);
@@ -312,11 +352,28 @@ export class AgentSignIn {
 
                     attempt.update({ methodName: method.name });
 
+                    if (method.kind === "terminal") {
+                        // ACP: a `terminal` method is never passed to `authenticate`; the agent's own command is run instead, once this connection is closed.
+                        const login = handshake.terminalLogins.find((candidate) => candidate.id === method.id);
+
+                        if (login === undefined) {
+                            throw new Error("that sign-in method is not offered by the agent");
+                        }
+
+                        return loginCommand(plan, login, handshake.agentName || agentKey);
+                    }
+
                     await Promise.race([authenticate(connection, method.id), stopped]);
+
+                    return undefined;
                 },
             );
 
-            await Promise.race([signingIn, stopped]);
+            const command = await Promise.race([signingIn, stopped]);
+
+            if (command !== undefined) {
+                await this.finishInTerminal(attempt, command, stopped);
+            }
 
             // The agent's process is gone. What it says now, on a new one, is the result.
             const status = await this.probe(agentKey);
@@ -324,10 +381,50 @@ export class AgentSignIn {
             if (status.state === "signed_in") {
                 attempt.finish("signed_in", { status });
             } else {
-                attempt.finish("failed", { error: "the agent finished signing in but still does not report an account" });
+                attempt.finish("failed", {
+                    error:
+                        command === undefined
+                            ? "the agent finished signing in but still does not report an account"
+                            : "the login command ended but the agent still does not report an account. Its own words are in the terminal window",
+                });
             }
         } catch (error) {
             fail(attempt, error as Error);
+        }
+    }
+
+    /**
+     * Runs the agent's login command in a terminal window and waits for it to end. Cancel and the deadline close the window, which ends the
+     * command; a command that ended on its own leaves the window open, so the person can read what it said.
+     */
+    private async finishInTerminal(attempt: Attempt, command: LoginCommand, stopped: Promise<never>): Promise<void> {
+        const { terminal } = this.options;
+
+        if (terminal === undefined) {
+            throw new Error("there is no terminal on this computer to run the login in");
+        }
+
+        const { agentKey } = attempt.snapshot;
+        const opening = terminal.open({ ...command, cwd: await this.folderOf(agentKey), key: agentKey });
+        let login: LoginTerminal;
+
+        try {
+            login = await Promise.race([opening, stopped]);
+        } catch (error) {
+            // Cancelled while the window was opening: it is closed as soon as it exists.
+            closeWhenOpen(opening);
+
+            throw error;
+        }
+
+        attempt.update({ state: "waiting", terminal: true });
+
+        try {
+            await Promise.race([login.ended, stopped]);
+        } catch (error) {
+            login.close();
+
+            throw error;
         }
     }
 

@@ -68,6 +68,7 @@ import ForkBranchDialog from "./fork-branch-dialog";
 import formatMessageTime from "./format-message-time";
 import GenerationModelMenu from "./generation-model-menu";
 import HostChangesOfThread from "./host-changes-of-thread";
+import HostQuestionsRecord from "./host-questions-record";
 import MemoryUsageAction from "./memory-usage-action";
 import { MessageRunByLine, UserMessageLead } from "./message-author";
 import MessageBranchSwitcher from "./message-branch-switcher";
@@ -554,6 +555,7 @@ const MessageItem: FC<MessageItemProps> = memo(
                 {message.role === "assistant" && message.usageLimit && <UsageLimitNote resetAt={message.usageLimit.resetAt} />}
                 {message.role === "assistant" && message.usageLimit && isLast && <UsageLimitOffer />}
                 {message.role === "assistant" && message.hostChanges && <HostChangesOfThread changes={message.hostChanges} messageId={message.id} />}
+                {message.role === "assistant" && message.hostQuestions && <HostQuestionsRecord questions={message.hostQuestions} />}
                 {message.role === "assistant" && message.connectorStates && <ConnectorStateCard parts={message.connectorStates} replyUserId={message.userId} />}
                 {/* A failed last local reply can be asked again: the same prompt, saved as a sibling reply. A gateway failure keeps its own Retry. */}
                 {message.role === "assistant" && message.status === "failed" && isLast && message.localReply === true && (

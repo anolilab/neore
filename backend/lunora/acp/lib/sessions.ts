@@ -1,7 +1,10 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { isDeviceInScope } from "../../devices/lib/scope";
 import { patchById } from "../../lib/patch";
 import { SESSION_TOUCH_MS } from "./constants";
+import { revokeTokensOfSession } from "./gateway-token";
+import { markerOfEndedSession } from "./move-marker";
 import { offerOf } from "./start";
 import { forkStartStillLive } from "./undecided-fork";
 
@@ -20,10 +23,10 @@ type ForkDevice = Pick<Doc<"devices">, "_id" | "acpOffers" | "encryptedSecret" |
 
 /**
  * Whether the computer a session ran on can still take its start: it exists, belongs to the session's owner, is still paired (its secret
- * is kept until it is revoked or removed) and still offers the (agent, folder) pair. The one check `reopenFailedFork` makes first, answered
+ * is kept until it is revoked or removed) and still offers the (agent, folder) pair. The one check `reopenUnopenedSession` makes first, answered
  * `session_ended` when it fails, so what the web is told and what the send does read the same rule.
  */
-export const forkDeviceUsable = (session: Pick<Session, "agentKey" | "deviceId" | "folderId" | "userId">, device: ForkDevice | null | undefined): boolean =>
+export const reopenDeviceUsable = (session: Pick<Session, "agentKey" | "deviceId" | "folderId" | "userId">, device: ForkDevice | null | undefined): boolean =>
     device !== null &&
     device !== undefined &&
     device._id === session.deviceId &&
@@ -32,23 +35,48 @@ export const forkDeviceUsable = (session: Pick<Session, "agentKey" | "deviceId" 
     offerOf(device, session.agentKey, session.folderId) !== undefined;
 
 /** The session's computer, from the primary as a start reads it: the pairing decides the start, and a replica can show it as it was. */
-export const forkDeviceOf = async (ctx: Pick<QueryCtx, "db">, session: Pick<Session, "deviceId" | "userId">): Promise<Doc<"devices"> | null> =>
+export const reopenDeviceOf = async (ctx: Pick<QueryCtx, "db">, session: Pick<Session, "deviceId" | "userId">): Promise<Doc<"devices"> | null> =>
     await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: session.deviceId, userId: session.userId } });
 
 /**
- * A fork whose start failed before its agent opened: the session ended still waiting on the agent's report, so a message sent to it
- * opens a fresh session in the same chat (`fork-reopen.ts`) - but only while its computer can still take the start. One condition for the
- * send and for what the web is told, so the composer accepts the message exactly when the send would reopen. A fork whose computer was
- * removed keeps `awaitingForkResult` and is ended for good.
+ * A session that ended before its agent opened, so the chat can go on: a message sent to it opens a fresh session for the same agent, computer
+ * and folder in the same chat (`session-reopen.ts`) - but only while its computer can still take the start. Two kinds end this way: a fork whose
+ * start failed (`awaitingForkResult`, still waiting on the agent's report) and any session whose start was refused, failed or lapsed while it was
+ * `starting` (`openFailed`, set by `calls.ts#endStartingSession` and the desktop's close). One condition for the send and for what the web is
+ * told about the session and its computer (`reopenableSession` adds the project scope), so the composer accepts the message when the send would reopen. A session that opened and ended later has neither mark and is ended
+ * for good, as is one whose computer was removed.
  */
-export const canResumeFork = (
-    session: Pick<Session, "agentKey" | "awaitingForkResult" | "deviceId" | "folderId" | "status" | "userId"> | null | undefined,
+export const canReopenSession = (
+    session: Pick<Session, "agentKey" | "awaitingForkResult" | "deviceId" | "folderId" | "openFailed" | "status" | "userId"> | null | undefined,
     device: ForkDevice | null | undefined,
-): boolean => session?.status === "ended" && session.awaitingForkResult === true && forkDeviceUsable(session, device);
+): boolean => session?.status === "ended" && (session.awaitingForkResult === true || session.openFailed === true) && reopenDeviceUsable(session, device);
 
-/** Whether a session read now can be resumed, as {@link canResumeFork} says: the computer is looked up only for an ended session still awaiting its report. The send and the read both ask this. */
-export const resumableFork = async (ctx: Pick<QueryCtx, "db">, session: Session | null | undefined): Promise<boolean> =>
-    session?.status === "ended" && session.awaitingForkResult === true && canResumeFork(session, await forkDeviceOf(ctx, session));
+/**
+ * Whether a session read now can be reopened, as {@link canReopenSession} says: the computer is looked up only for an ended session that carries a mark.
+ * The send and the read both ask this. A computer limited to some projects also needs the thread's project to be one of them, as the send judges it
+ * (`session-reopen.ts`): the thread is read only for such a computer, so every other chat pays nothing for it. What stays with the send alone is the
+ * project's own access (`writableProject`: a project since deleted or no longer shared) and the team, which would cost a read of each on every view of the
+ * chat: a composer that was offered a message may still be answered `session_ended` or `not_allowed`.
+ */
+export const reopenableSession = async (ctx: Pick<QueryCtx, "db">, session: Session | null | undefined): Promise<boolean> => {
+    if (session?.status !== "ended" || (session.awaitingForkResult !== true && session.openFailed !== true)) {
+        return false;
+    }
+
+    const device = await reopenDeviceOf(ctx, session);
+
+    if (!canReopenSession(session, device)) {
+        return false;
+    }
+
+    if (device?.projectIds === undefined) {
+        return true;
+    }
+
+    const thread = await ctx.db.threads.findFirst({ where: { _id: session.threadId } });
+
+    return thread !== null && isDeviceInScope(device, thread.projectId);
+};
 
 /**
  * Writes the session only when something it shows changed; `lastEventAt` moves at most every {@link SESSION_TOUCH_MS}.
@@ -75,14 +103,31 @@ export const touchSession = async (ctx: Pick<MutationCtx, "db">, session: Sessio
  * The row is read again when it carries the mark, so a stale copy never writes old fields back.
  */
 export const endSessionRow = async (ctx: Pick<MutationCtx, "db">, session: Session, now: number): Promise<void> => {
+    // The gateway tokens the session was given end with it, whichever path ended it.
+    await revokeTokensOfSession(ctx, session, now);
+
     // A fork whose `acp_start` the computer already claimed keeps its mark until that start lapses: the agent may still open and fork the
     // source's session, and releasing the source here (a delete) would let a turn into it that the fork then holds without its chat.
     // `hasUndecidedFork` lets go once the start lapses; a start nobody claimed is withdrawn and has nothing to wait for.
+    // A move under way ends with its session (a revoked or removed computer, a deleted chat, a switch, a close): the chat is free again and says it was interrupted.
+    const settled = markerOfEndedSession(session);
+
     if (session.forkSourceThreadId === undefined || (session.awaitingForkResult === true && (await forkStartStillLive(ctx, session, now)))) {
-        await ctx.db.patch("acpSessions", session._id, { status: "ended", updatedAt: now });
+        await ctx.db.patch("acpSessions", session._id, { status: "ended", updatedAt: now, ...(settled !== undefined && { move: settled }) });
 
         return;
     }
 
-    await patchById(ctx.db, "acpSessions", session._id, { forkSourceThreadId: undefined, status: "ended", updatedAt: now });
+    await patchById(ctx.db, "acpSessions", session._id, {
+        forkSourceThreadId: undefined,
+        status: "ended",
+        updatedAt: now,
+        ...(settled !== undefined && { move: settled }),
+    });
+};
+
+/** Removes a session's row for good (its thread is gone, or its import was stale): its gateway tokens end with it, as with {@link endSessionRow}. */
+export const deleteSessionRow = async (ctx: Pick<MutationCtx, "db">, session: Session, now: number): Promise<void> => {
+    await revokeTokensOfSession(ctx, session, now);
+    await ctx.db.delete("acpSessions", session._id);
 };

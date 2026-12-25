@@ -20,6 +20,26 @@ fn main() -> ExitCode {
         ExitCode::from(2)
     };
 
+    // One command of the first-party agent's tools, started inside the Windows confinement (`device_core::winconfine::launcher`):
+    // the launcher is this program, and its one argument is the launch file the agent wrote.
+    #[cfg(windows)]
+    if std::env::args().nth(1).as_deref() == Some("confine-run") {
+        let rest: Vec<String> = std::env::args().skip(2).collect();
+
+        std::process::exit(device_core::winconfine::launcher::main(&rest));
+    }
+
+    // The machine-wide entry that lets a standard user's project in a home folder be entered by the sandbox (an opt-in for managed
+    // computers, `device_core::winconfine::machine`): add it, take it out again. Each needs an administrator and takes no argument.
+    #[cfg(windows)]
+    if let Some(command @ ("windows-allow-home-folders" | "windows-deny-home-folders")) =
+        std::env::args().nth(1).as_deref()
+    {
+        let rest: Vec<String> = std::env::args().skip(2).collect();
+
+        std::process::exit(device_core::winconfine::machine_cli::main(command, &rest));
+    }
+
     // A local MCP server that relays to one MCP server over HTTP (`device_core::mcp_bridge`): its address and headers
     // come from the environment, never from here, and nothing else may follow the subcommand.
     if std::env::args().nth(1).as_deref() == Some("mcp-bridge") {
@@ -31,6 +51,15 @@ fn main() -> ExitCode {
         eprintln!("usage: neore-host mcp-bridge (address in NEORE_MCP_BRIDGE_URL, headers in NEORE_MCP_BRIDGE_HEADERS)");
 
         return ExitCode::from(2);
+    }
+
+    // Neore's own coding agent (`device_core::agent`): ACP on stdout and stdin, diagnostics on stderr. Its options
+    // (`--policy <json>`, or `--root`, `--allow-unsandboxed`, `--secrets-stdin` and `--help` for a person's own launch)
+    // are checked by `agent::main`, which answers anything else with the usage line. A build without the feature has no
+    // such subcommand and prints the usual usage.
+    #[cfg(feature = "agent")]
+    if std::env::args().nth(1).as_deref() == Some("agent") {
+        return device_core::agent::main();
     }
 
     // A machine that pairs itself by code (`pair`, `run`, `unpair`): a build with the `headless` feature only.

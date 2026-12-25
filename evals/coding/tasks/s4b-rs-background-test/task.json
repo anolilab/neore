@@ -1,0 +1,14 @@
+{
+  "id": "s4b-rs-background-test",
+  "repo": "rs-textkit",
+  "prompts": [
+    "tests/slow.rs takes about 20 seconds. Run `cargo test --offline --test slow` in the background, and while it runs implement `longest(text: &str) -> Option<&str>` in src/words.rs: the longest whitespace-separated word (the first one on a tie), `None` for text without words. The slow suite must pass on your finished tree: the check runs it itself, after `longest` is tested."
+  ],
+  "tags": [
+    "rs",
+    "s4b",
+    "long-running"
+  ],
+  "check": "check.mjs",
+  "timeoutMs": 120000
+}

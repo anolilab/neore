@@ -225,3 +225,110 @@ describe("getRoleCatalogForRun", () => {
         expect(catalog).not.toContain("- review");
     });
 });
+
+describe("a role in an organization with a model list", () => {
+    const ORG = "org-lists";
+    const OTHER_MODEL = MODEL_REGISTRY.find((model) => model.id !== DEFAULT_CHAT_MODEL && !requiresPaidPlan(model) && isRoleModelAllowed(model.id))!;
+
+    const setPolicy = async (document: string) =>
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("organizationPolicies", { document, organizationId: ORG, revision: 1, schemaVersion: 1, updatedAt: Date.now() }),
+        );
+    const join = async () =>
+        await harness.run(async (ctx: any) => await ctx.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId }));
+    const resolve = async (parentThreadId: string, extra: Record<string, unknown> = {}) =>
+        await harness.run(async (ctx: any) => await resolveRunRole(ctx, { parentThreadId, userId, ...extra }, "review"));
+
+    it("refuses at admission a role whose model the organization's list does not name, and keeps one it does", async () => {
+        await join();
+        await setPolicy(JSON.stringify({ models: { allowed: [DEFAULT_CHAT_MODEL] }, schemaVersion: 1 }));
+        await setUserRoles({ review: { model: OTHER_MODEL.id } });
+        const parentThreadId = await insertThread({ organizationId: ORG });
+
+        expect(await resolve(parentThreadId)).toStrictEqual({ error: expect.stringContaining("Your model filters exclude") });
+
+        await harness.run(async (ctx: any) => {
+            const row = await ctx.db.userSettings.findFirst({ where: { userId } });
+
+            await ctx.db.patch("userSettings", row._id, { subAgentRoles: { review: { model: DEFAULT_CHAT_MODEL } } });
+        });
+
+        expect(await resolve(parentThreadId)).toStrictEqual({ role: { model: DEFAULT_CHAT_MODEL, name: "review" } });
+    });
+
+    it("judges a model by the provider list as well", async () => {
+        await join();
+        await setPolicy(JSON.stringify({ providers: { allowed: ["no-such-provider"] }, schemaVersion: 1 }));
+        await setUserRoles({ review: { model: DEFAULT_CHAT_MODEL } });
+
+        expect(await resolve(await insertThread({ organizationId: ORG }))).toStrictEqual({ error: expect.stringContaining("Your model filters exclude") });
+    });
+
+    it("takes the organization the run started in for a chat with none of its own", async () => {
+        await join();
+        await setPolicy(JSON.stringify({ models: { allowed: [DEFAULT_CHAT_MODEL] }, schemaVersion: 1 }));
+        await setUserRoles({ review: { model: OTHER_MODEL.id } });
+        const parentThreadId = await insertThread();
+
+        expect(await resolve(parentThreadId)).toStrictEqual({ role: { model: OTHER_MODEL.id, name: "review" } });
+        expect(await resolve(parentThreadId, { organizationId: ORG })).toStrictEqual({ error: expect.stringContaining("Your model filters exclude") });
+    });
+
+    it("refuses the user's own endpoint, which no list can name", async () => {
+        await join();
+        await setPolicy(JSON.stringify({ models: { allowed: [DEFAULT_CHAT_MODEL] }, schemaVersion: 1 }));
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("aiUserPreferences", {
+                    customAIProviders: { mine: { enabled: true, endpoint: "https://llm.example.com", type: "openai" } },
+                    userId,
+                }),
+        );
+        await setUserRoles({ review: { model: "custom:mine/llama" } });
+
+        expect(await resolve(await insertThread({ organizationId: ORG }))).toStrictEqual({
+            error: expect.stringContaining("your own endpoints cannot be used"),
+        });
+    });
+
+    it("refuses when the policy cannot be read, and leaves an organization with no list as it was", async () => {
+        await join();
+        await setUserRoles({ review: { model: OTHER_MODEL.id } });
+        const parentThreadId = await insertThread({ organizationId: ORG });
+
+        // No policy row at all: nothing restricts.
+        expect(await resolve(parentThreadId)).toStrictEqual({ role: { model: OTHER_MODEL.id, name: "review" } });
+
+        // A policy that states no list and sets none beside it: nothing restricts.
+        await setPolicy(JSON.stringify({ permissionCap: "ask", schemaVersion: 1 }));
+        expect(await resolve(parentThreadId)).toStrictEqual({ role: { model: OTHER_MODEL.id, name: "review" } });
+
+        // A document that no longer parses and whose lists cannot be read from its text refuses.
+        await harness.run(async (ctx: any) => {
+            const row = await ctx.db.organizationPolicies.findFirst({ where: { organizationId: ORG } });
+
+            await ctx.db.patch("organizationPolicies", row._id, { document: "{not json" });
+        });
+        expect(await resolve(parentThreadId)).toStrictEqual({ error: expect.stringContaining("policy") });
+    });
+
+    it("reads no policy for a personal run", async () => {
+        await setUserRoles({ review: { model: OTHER_MODEL.id } });
+        // A stored policy of an organization the chat is not in is never read.
+        await setPolicy(JSON.stringify({ models: { allowed: ["nothing"] }, schemaVersion: 1 }));
+
+        expect(await resolve(await insertThread())).toStrictEqual({ role: { model: OTHER_MODEL.id, name: "review" } });
+    });
+
+    it("leaves a role out of the catalog that admission would refuse", async () => {
+        await join();
+        await setPolicy(JSON.stringify({ models: { allowed: [DEFAULT_CHAT_MODEL] }, schemaVersion: 1 }));
+        await setUserRoles({ review: { model: OTHER_MODEL.id }, test: { model: DEFAULT_CHAT_MODEL } });
+        const threadId = await insertThread({ organizationId: ORG });
+        const catalog = await harness.query(async (ctx: any) => await ctx.runQuery(getRoleCatalogForRun, { threadId, userId }));
+
+        expect(catalog).toContain("- test (prefer):");
+        expect(catalog).not.toContain("- review");
+    });
+});

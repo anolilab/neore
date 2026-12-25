@@ -37,7 +37,7 @@ test.describe("Signed-out chat under invite-only (mock model)", () => {
 
         const prompt = page.getByRole("dialog");
 
-        await expect(prompt.getByText("Welcome back")).toBeVisible();
+        await expect(prompt.getByRole("heading", { exact: true, name: "Sign in" })).toBeVisible();
         await expect(prompt.getByRole("link", { name: "Sign up" })).toHaveCount(0);
 
         // Dismissing keeps the draft.

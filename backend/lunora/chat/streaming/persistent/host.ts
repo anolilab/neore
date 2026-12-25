@@ -78,13 +78,21 @@ export const createHostStream = async (
 /**
  * What one post changes on the stream row, in a single write: the first content moves `pending` to `streaming`,
  * `hostState` moves forward, the reaper window moves on (rarely: see {@link bumpedExpiry}), the list of
- * permission requests the agent is waiting on follows the posted events (`pending`, only when it changed), and `planSeq`
- * names the newest plan posted. The caller writes only when something changed, since this row is read by a live query.
+ * permission requests the agent is waiting on follows the posted events (`pending`, only when it changed), `planSeq`
+ * names the newest plan posted and `questionSlots` the chunks of the turn's form questions. The caller writes only when
+ * something changed, since this row is read by a live query.
  */
 export const updateHostStream = async (
     ctx: Pick<MutationCtx, "db">,
     stream: Stream,
-    changes: { expiresAt?: number; hostState?: HostState; pending?: string[]; planSeq?: number; streaming: boolean },
+    changes: {
+        expiresAt?: number;
+        hostState?: HostState;
+        pending?: string[];
+        planSeq?: number;
+        questionSlots?: Stream["hostQuestionSlots"];
+        streaming: boolean;
+    },
 ): Promise<void> => {
     const { pending } = changes;
 
@@ -92,6 +100,7 @@ export const updateHostStream = async (
         ...withoutUndefined({
             expiresAt: changes.expiresAt,
             hostPlanSeq: changes.planSeq,
+            hostQuestionSlots: changes.questionSlots,
             hostState: changes.hostState,
             status: changes.streaming ? "streaming" : undefined,
         }),

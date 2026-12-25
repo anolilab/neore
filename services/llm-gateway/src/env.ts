@@ -181,12 +181,16 @@ export interface AppEnv {
 /** Hono context variables set by middleware */
 export interface AppVariables {
     apiKeyId: string;
+    /** The key's budget in microdollars, as `budgetOf` read it; set only on a metered route, where each call is reserved against it (`usage/key-budget.ts`). */
+    keyBudget: number | undefined;
     orgId: string | undefined;
     requestId: string;
     /** Root server span — child spans should pass this as `parent`. */
     rootSpan: import("./lib/otel/index.js").Span;
     /** Per-request telemetry collector (OTLP traces + metrics). */
     telemetry: import("./lib/otel/index.js").RequestTelemetry;
+    /** The budgeted key's own reference (the issuer's name for it, stored in `session_id`), carried on the usage report so the backend can tell what each token has spent. Set only with `keyBudget`. */
+    tokenRef: string | undefined;
     userId: string;
     userTier: string;
     usesOwnKeys: boolean;

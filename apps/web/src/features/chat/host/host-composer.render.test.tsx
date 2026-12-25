@@ -45,6 +45,9 @@ const harness = vi.hoisted(() => {
 
 vi.mock("@lingui/core/macro", () => {
     return {
+        msg: (strings: TemplateStringsArray, ...values: unknown[]) => {
+            return { message: String.raw({ raw: strings }, ...values) };
+        },
         plural: (count: number, forms: { one: string; other: string }) => (count === 1 ? forms.one : forms.other),
     };
 });
@@ -53,7 +56,10 @@ vi.mock("@lingui/react/macro", () => {
     return {
         Trans: ({ children }: { children: unknown }) => children,
         useLingui: () => {
-            return { i18n: { locale: "en" }, t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+            return {
+                i18n: { _: (descriptor: { message?: string }) => descriptor.message, locale: "en" },
+                t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values),
+            };
         },
     };
 });
@@ -110,7 +116,10 @@ vi.mock("@/lib/lunora/crpc", async () => {
                                                   await harness.gate;
                                               }
 
-                                              return harness.data[path.join(".")] ?? (path.at(-1) === "getHostPendingPermissions" ? [] : null);
+                                              return (
+                                                  harness.data[path.join(".")] ??
+                                                  (path.at(-1) === "getHostPendingPermissions" || path.at(-1) === "getHostQuestions" ? [] : null)
+                                              );
                                           },
                                 queryKey: [path.join("."), args],
                             };
@@ -186,6 +195,9 @@ const OPTIONS = [
     { kind: "allow_once", name: "Allow", optionId: "r1-allow" },
     { kind: "reject_once", name: "Reject", optionId: "r1-reject" },
 ];
+
+const MOVE_FAILED_PATTERN = /This chat could not move and stays in the project folder\./u;
+const DIALOG_ADVICE_PATTERN = /Read the list again|Try again/u;
 
 const mount = (data: Record<string, unknown>) => {
     harness.data = data;
@@ -651,6 +663,28 @@ describe("the coding-agent composer", () => {
         expect(second).toBe(first);
     });
 
+    it("keeps a queued message unpaused and untried when its send is refused because a move began", async () => {
+        harness.sendResults = [{ error: "moving", ok: false }];
+        mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        fireEvent.change(box, { target: { value: "after the move" } });
+        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await screen.findByText("after the move");
+        await endTurn();
+
+        await waitFor(() => expect(sendCalls()).toHaveLength(1));
+        await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+        });
+
+        // Held at the head, not paused: no "Send next", and no second try while the hold lasts.
+        expect(screen.queryByRole("button", { name: "Send next" })).toBeNull();
+        expect(sendCalls()).toHaveLength(1);
+        expect(usePromptQueueStore.getState().queues["thread-1"]?.items[0]?.tried).not.toBe(true);
+    });
+
     it("sends a paused queue's first message alone on Send now, and keeps the rest paused", async () => {
         usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "first" });
         usePromptQueueStore.getState().enqueue("thread-1", { attachments: [], text: "second" });
@@ -1038,6 +1072,76 @@ describe("the coding-agent composer", () => {
         expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(false);
     });
 
+    it("keeps the text and sends nothing while the chat moves to its worktree, and says so", async () => {
+        mount(session({ move: { state: "copying" } }));
+
+        expect(await screen.findByText("This chat is moving to its worktree. You can send in a moment.")).toBeTruthy();
+
+        const box = screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement;
+
+        fireEvent.change(box, { target: { value: "hello" } });
+        fireEvent.keyDown(box, { key: "Enter" });
+
+        expect(box.value).toBe("hello");
+        expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(sendCalls()).toHaveLength(0);
+    });
+
+    it("keeps the text of a direct send that a move refused, and holds the box until the move shows", async () => {
+        harness.sendResults = [{ error: "moving", ok: false }];
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        fireEvent.change(box, { target: { value: "typed as the move began" } });
+        fireEvent.keyDown(box, { key: "Enter" });
+
+        await waitFor(() => expect(sendCalls()).toHaveLength(1));
+        await screen.findByText("This chat is moving to its worktree. You can send in a moment.");
+        expect(box.value).toBe("typed as the move began");
+        expect(usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).toHaveLength(0);
+    });
+
+    it("says why a move failed after the fixed sentence, names the branch it left, and never tells the person to read a list again", async () => {
+        mount(session({ move: { branch: "neore/ab12cd34", reason: "changed_since", state: "failed" } }));
+
+        const line = await screen.findByText(MOVE_FAILED_PATTERN);
+
+        expect(line.textContent).toBe(
+            "This chat could not move and stays in the project folder. Files in the folder changed while they were being copied. The worktree it made is still there, on neore/ab12cd34.",
+        );
+        expect(line.textContent).not.toMatch(DIALOG_ADVICE_PATTERN);
+    });
+
+    it("holds a queued message while the chat moves, and sends it once the move is over", async () => {
+        mount({ ...session(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        fireEvent.change(box, { target: { value: "after the move" } });
+        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await screen.findByText("after the move");
+
+        harness.data = {
+            ...harness.data,
+            "acp.functions.getHostSession": {
+                _id: "session-1",
+                lastEndReason: "finished",
+                lastEndStreamId: "stream-1",
+                move: { state: "switching" },
+                status: "idle",
+            },
+            "chat.streaming.getActiveStreamForThread": null,
+        };
+        await harness.client?.invalidateQueries();
+        await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+        });
+
+        expect(sendCalls()).toHaveLength(0);
+        expect(screen.getByText("after the move")).toBeTruthy();
+    });
+
     it("takes no message once the session has ended", async () => {
         mount(session({ status: "ended" }));
 
@@ -1116,6 +1220,42 @@ describe("the coding-agent composer", () => {
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "hello", threadId: "thread-1" }]);
+    });
+
+    it("takes a message in a chat whose session never opened, says the agent starts again, and sends it", async () => {
+        mount(session({ canReopen: true, status: "ended" }));
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        expect(box.disabled).toBe(false);
+        expect(await screen.findByText("The agent did not start. Your next message starts it again.")).toBeTruthy();
+        expect(screen.queryByText("This session has ended. Start a new one from the desktop app.")).toBeNull();
+
+        fireEvent.change(box, { target: { value: "hello" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+        await waitFor(() => expect(harness.calls).toHaveLength(1));
+    });
+
+    it("tells a reopenable chat whose agent is signed out to sign in, not that the agent did not start, and keeps the box open", async () => {
+        const devices = [{ _id: "device-1", name: "Studio Mac", updateRequired: false }];
+
+        mount({
+            ...session({ agentLabel: "Claude Code", canReopen: true, deviceId: "device-1", signedOut: "sign_in", status: "ended" }),
+            "devices.functions.listDevices": devices,
+        });
+
+        expect(await screen.findByText("Claude Code is signed out on Studio Mac. Open Neore on that computer and sign in under Devices.")).toBeTruthy();
+        expect(screen.queryByText("The agent did not start. Your next message starts it again.")).toBeNull();
+        expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(false);
+    });
+
+    it("keeps an ended session that cannot be reopened shut, whatever the old field says", async () => {
+        mount(session({ canReopen: false, canResumeFork: true, status: "ended" }));
+
+        expect(await screen.findByText("This session has ended. Start a new one from the desktop app.")).toBeTruthy();
+        expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(true);
+        expect(screen.queryByText("The agent did not start. Your next message starts it again.")).toBeNull();
     });
 
     it("takes no prompt for its thread once the session has ended, so a header control is not offered into a box nobody can use", async () => {

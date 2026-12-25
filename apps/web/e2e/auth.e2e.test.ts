@@ -12,8 +12,7 @@ test.describe("Sign-in page", () => {
     });
 
     test("renders the card, its fields and its actions", async ({ page }) => {
-        await expect(page.getByText("Welcome back")).toBeVisible();
-        await expect(page.getByText("Enter your email below to login to your account")).toBeVisible();
+        await expect(page.getByRole("heading", { exact: true, name: "Sign in" })).toBeVisible();
         await expect(page.getByPlaceholder("Enter your email")).toBeVisible();
         await expect(page.getByPlaceholder("Enter your password")).toBeVisible();
         await expect(page.getByRole("button", { exact: true, name: "Sign in" })).toBeVisible();
@@ -71,7 +70,7 @@ test.describe("Sign-up page", () => {
     });
 
     test("renders the registration form", async ({ page }) => {
-        await expect(page.getByText("Enter your information to create an account")).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Create account" })).toBeVisible();
         await expect(page.getByPlaceholder("Enter your email")).toBeVisible();
         await expect(page.getByPlaceholder("Enter your password")).toBeVisible();
         await expect(page.getByText("Already have an account?")).toBeVisible();
