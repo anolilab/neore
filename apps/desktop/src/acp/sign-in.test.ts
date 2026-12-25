@@ -543,4 +543,45 @@ describe("signing in with the agent's own login command", { timeout: 30_000 }, (
         await expect.poll(stateOf(signIn), POLL).toBe("failed");
         expect(attemptOf(signIn)?.error).toContain("already open");
     });
+
+    it("launches no login command when the agent's approval was taken away after its plan was made", async () => {
+        signedOutSetup();
+
+        const { opened, terminal } = fakeTerminal();
+        const { manager } = setUp({ ...TERMINAL_ENV, FAKE_AGENT_AUTH_FILE: authFile });
+        const approvals = (agents: string[]) => {
+            return {
+                agents: agents.map((key) => {
+                    return { args: [], command: "x", envNames: [], firstParty: false, install: null, key, label: key };
+                }),
+                consents: [],
+            };
+        };
+
+        // The approval is seen once, then withdrawn as the agent's process ends: the command to run was planned under the first.
+        await manager.closeUnapproved(approvals(["fake"]));
+
+        const signIn = new AgentSignIn({
+            agents: {
+                approvalEpoch: (key) => manager.approvalEpoch(key),
+                closeAgent: async (key) => await manager.closeAgent(key),
+                holdingAgent: async (key, use) => await manager.holdingAgent(key, use),
+                withAgent: async (agentKey, folder, handlers, use) => {
+                    const made = await manager.withAgent(agentKey, folder, handlers, use);
+
+                    await manager.closeUnapproved(approvals([]));
+
+                    return made;
+                },
+            },
+            folder: path.join(scratch.dir, "sign-in"),
+            now: () => 42,
+            terminal,
+        });
+
+        signIn.start("fake", "login");
+        await expect.poll(stateOf(signIn), POLL).toBe("failed");
+        expect(attemptOf(signIn)?.error).toContain("approval changed");
+        expect(opened).toHaveLength(0);
+    });
 });

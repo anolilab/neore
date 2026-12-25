@@ -9,6 +9,8 @@
  * The limits below are pinned to the core's (`packages/device-core/src/acp_question.rs`) by `question.limits.test.ts`.
  */
 
+import { containsSecret } from "@neore/ai/utils";
+
 /**
  * One side of a limit pinned on both sides: the core's twin is `acp_question.rs` (same names, in Rust's case). Every cap is in UTF-16 code units
  * (`.length`), because the backend's validators count that way; only an agent's own `minLength`/`maxLength` count code points, as JSON Schema says.
@@ -84,12 +86,24 @@ export const cutText = (text: string, max: number): string => {
     return `${text.slice(0, end)}…`;
 };
 
-/** A one-line label: the value of the user's variables masked, control characters (line breaks too) made spaces, cut. */
-const lineOf = (text: string, scrub: (text: string) => string, max: number): string =>
-    cutText(scrub(text).replaceAll(CONTROL_AND_BREAKS, " ").replaceAll(/\s+/gu, " ").trim(), max);
+/**
+ * A one-line label: control characters (line breaks too) made spaces, the value of the user's variables masked, cut. Masked after the characters are
+ * taken out, as a value split by an invisible one is whole again only then, and before, as a value that holds a line break is whole only until then.
+ */
+const lineOf = (text: string, scrub: (text: string) => string, max: number): string => {
+    const oneLine = (cleaned: string): string => cleaned.replaceAll(/\s+/gu, " ").trim();
+    const whole = scrub(text);
+    const joined = text.replaceAll(CONTROL_AND_BREAKS, "");
+    const masked = scrub(joined);
 
-/** A paragraph: masked, control characters taken out (a line break and a tab stay), cut. */
-const paragraphOf = (text: string, scrub: (text: string) => string, max: number): string => cutText(scrub(text).replaceAll(CONTROL, "").trim(), max);
+    // A value that those characters split is whole only with them taken out; the label then reads that way, as the two readings of a secret's name do.
+    const spaced = scrub(oneLine(whole.replaceAll(CONTROL_AND_BREAKS, " ")));
+
+    return cutText(whole === text && masked !== joined ? oneLine(masked) : spaced, max);
+};
+
+/** A paragraph: control characters taken out (a line break and a tab stay), the value of the user's variables masked (before and after, as in `lineOf`), cut. */
+const paragraphOf = (text: string, scrub: (text: string) => string, max: number): string => cutText(scrub(scrub(text).replaceAll(CONTROL, "").trim()), max);
 
 /** A label the backend takes (at least one character): the title as a line, else the key as one, else "Question". */
 const labelOf = (title: string | undefined, key: string, scrub: (text: string) => string): string =>
@@ -177,12 +191,19 @@ export const mentionsSecret = (text: string, names: Names = {}): boolean =>
 
 const ABOUT_HANDLING = /^\W*(?:where|how|when|why|whether)\b/u;
 
+/** Whether `text` holds a value that is itself shaped like a credential (a provider key, a JWT, a private key block), read as `readings` does but with its case kept. */
+const holdsSecretValue = (text: string): boolean => {
+    const plain = (text.length > MAX_SCANNED ? text.slice(0, MAX_SCANNED) : text).normalize("NFKC");
+
+    return [plain.replaceAll(CONTROL_AND_BREAKS, ""), plain.replaceAll(CONTROL_AND_BREAKS, " ")].some((candidate) => containsSecret(candidate));
+};
+
 /**
  * Whether a title or a description names a secret: it asks for one, or it is a name (a noun phrase such as "Your API key"). A question about where
- * or how one is handled ("Where should the token be stored?") names it without asking for it.
+ * or how one is handled ("Where should the token be stored?") names it without asking for it, unless it holds a value that is a secret itself.
  */
 const namesSecretInSentence = (words: string, names: Names): boolean =>
-    asksForSecret(words) || (!ABOUT_HANDLING.test(readings(words)[0] ?? "") && mentionsSecret(words, names));
+    asksForSecret(words) || ((!ABOUT_HANDLING.test(readings(words)[0] ?? "") || holdsSecretValue(words)) && mentionsSecret(words, names));
 
 /** Whether a sentence ASKS for a secret ("Paste your GitHub token"); one that only mentions it ("Where should the token be stored?") does not. */
 export const asksForSecret = (text: string): boolean => readings(text).some((words) => ASKED_SECRET.test(words));

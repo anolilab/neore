@@ -64,7 +64,7 @@ const MAX_ERROR_LENGTH = 300;
 const ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/\S+/giu;
 
 export interface SignInOptions {
-    agents: Pick<AcpManager, "closeAgent" | "holdingAgent" | "withAgent">;
+    agents: Pick<AcpManager, "approvalEpoch" | "closeAgent" | "holdingAgent" | "withAgent">;
     /** Sign-in takes this long to give up waiting for the person. */
     deadlineMs?: number;
     /** The folder the checks of all agents are opened in: one subfolder per agent, made private. */
@@ -325,6 +325,9 @@ export class AgentSignIn {
     private async run(attempt: Attempt): Promise<void> {
         const { agentKey, methodId } = attempt.snapshot;
 
+        // Read before the agent's plan is made: a login command is launched only if the approval is still the one it was planned under.
+        const approval = this.options.agents.approvalEpoch(agentKey);
+
         try {
             // A cancel while the agent is still starting ends the attempt here, and the agent's process is stopped once it is up.
             const stopped = new Promise<never>((_resolve, reject) => {
@@ -372,7 +375,7 @@ export class AgentSignIn {
             const command = await Promise.race([signingIn, stopped]);
 
             if (command !== undefined) {
-                await this.finishInTerminal(attempt, command, stopped);
+                await this.finishInTerminal(attempt, command, stopped, approval);
             }
 
             // The agent's process is gone. What it says now, on a new one, is the result.
@@ -397,7 +400,7 @@ export class AgentSignIn {
      * Runs the agent's login command in a terminal window and waits for it to end. Cancel and the deadline close the window, which ends the
      * command; a command that ended on its own leaves the window open, so the person can read what it said.
      */
-    private async finishInTerminal(attempt: Attempt, command: LoginCommand, stopped: Promise<never>): Promise<void> {
+    private async finishInTerminal(attempt: Attempt, command: LoginCommand, stopped: Promise<never>, approval: number): Promise<void> {
         const { terminal } = this.options;
 
         if (terminal === undefined) {
@@ -405,7 +408,14 @@ export class AgentSignIn {
         }
 
         const { agentKey } = attempt.snapshot;
-        const opening = terminal.open({ ...command, cwd: await this.folderOf(agentKey), key: agentKey });
+        const cwd = await this.folderOf(agentKey);
+
+        // Right before the launch, nothing awaited in between: the agent can have been revoked, removed or changed while its process stopped.
+        if (this.options.agents.approvalEpoch(agentKey) !== approval) {
+            throw new Error("the agent's approval changed before its login command could start. Start the sign-in again");
+        }
+
+        const opening = terminal.open({ ...command, cwd, key: agentKey });
         let login: LoginTerminal;
 
         try {
