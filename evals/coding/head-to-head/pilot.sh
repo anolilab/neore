@@ -30,7 +30,7 @@ fi
 invoke() {
     stage_name="$1"; agent="$2"; tasks="$3"; count="$4"
     left="$(node "$here/pilot.mjs" remaining "$out" "$agent")"
-    runs="$(printf %s "$tasks" | tr ',' '\n' | wc -l | tr -d ' ')"
+    runs="$(printf %s "$tasks" | tr ',' '\n' | grep -c .)"
     if [ "$(node -e 'process.stdout.write(Number(process.argv[1]) > 0.05 ? "yes" : "no")' "$left")" != yes ]; then
         echo "pilot.sh: $agent has nothing left of its share" >&2
         return 1
