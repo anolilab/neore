@@ -1,9 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { composeDiffComments } from "@/features/chat/host/diff-comments";
+import { parseDiffComments } from "@/features/chat/host/parse-diff-comments";
 import type { UIMessage } from "@/lib/agent";
 
+import type { TurnState } from "./changes-since-review";
 import { changesSinceReview } from "./changes-since-review";
+
+vi.mock("@/features/chat/host/parse-diff-comments", { spy: true });
 
 type ThreadMessage = Parameters<typeof changesSinceReview>[0][number];
 
@@ -33,21 +37,41 @@ const reply = (id: string, hostChanges?: UIMessage["hostChanges"]): ThreadMessag
     return { id, role: "assistant", status: "success", text: "Done", ...(hostChanges && { hostChanges }) };
 };
 
-const sinceOf = (messages: ThreadMessage[], isRunning = false) => changesSinceReview(messages, "review", isRunning)?.comments.map((comment) => comment.since);
+const sinceOf = (messages: ThreadMessage[], turnState: TurnState = "idle") =>
+    changesSinceReview(messages, "review", turnState)?.comments.map((comment) => comment.since);
 
 describe("changesSinceReview", () => {
     it("is nothing for a message that only starts like a review", () => {
         const message = { ...review("review", "a.ts"), text: "I reviewed the changes you made and have no complaints" };
 
-        expect(changesSinceReview([message], "review", false)).toBeUndefined();
+        expect(changesSinceReview([message], "review", "idle")).toBeUndefined();
     });
 
-    it("does not call a file unchanged before a reply ended, nor while one runs", () => {
-        expect(sinceOf([review("review", "a.ts")])).toEqual(["waiting"]);
-        expect(sinceOf([review("review", "a.ts"), reply("r1"), { ...reply("r2"), status: "streaming" }])).toEqual(["waiting"]);
-        expect(sinceOf([review("review", "a.ts"), reply("r1"), prompt("p1")])).toEqual(["waiting"]);
-        expect(sinceOf([review("review", "a.ts"), reply("r1")], true)).toEqual(["waiting"]);
-        expect(sinceOf([review("review", "a.ts"), reply("r1")])).toEqual(["unrecorded"]);
+    it.each([
+        ["a reply runs", [{ ...reply("r1"), status: "streaming" as const }], "running", "waiting"],
+        ["another reply runs after one that ended", [reply("r1"), prompt("p1")], "running", "waiting"],
+        ["a reply is not saved whole yet", [{ ...reply("r1"), status: "streaming" as const }], "idle", "waiting"],
+        ["the review was just sent", [], "unsettled", "waiting"],
+        ["another prompt was just sent", [reply("r1"), prompt("p1")], "unsettled", "waiting"],
+        ["the turn ended and saved no reply", [], "idle", "unrecorded"],
+        ["a later turn ended and saved no reply", [reply("r1"), prompt("p1")], "idle", "unrecorded"],
+        ["the reply ended", [reply("r1")], "unsettled", "unrecorded"],
+    ] as const)("when %s", (_name, after, turnState, since) => {
+        expect(sinceOf([review("review", "a.ts"), ...after], turnState)).toEqual([since]);
+    });
+
+    it("parses a review once, however often the messages after it change", () => {
+        const first = review("review", "a.ts");
+        const next = review("next", "a.ts");
+
+        vi.mocked(parseDiffComments).mockClear();
+
+        for (const text of ["D", "Do", "Done"]) {
+            changesSinceReview([first, reply("r1"), next, { ...reply("r2"), text }], "review", "running");
+            changesSinceReview([first, reply("r1"), next, { ...reply("r2"), text }], "next", "running");
+        }
+
+        expect(parseDiffComments).toHaveBeenCalledTimes(2);
     });
 
     it("reads only the replies between the review and the next one", () => {
@@ -63,8 +87,8 @@ describe("changesSinceReview", () => {
         ];
 
         // The turn that runs answers the next review, so this one's files are settled.
-        expect(sinceOf(messages, true)).toEqual(["unrecorded", "changed"]);
-        expect(changesSinceReview(messages, "review", true)?.turns).toEqual([
+        expect(sinceOf(messages, "running")).toEqual(["unrecorded", "changed"]);
+        expect(changesSinceReview(messages, "review", "running")?.turns).toEqual([
             {
                 files: [
                     { ...file("b.ts"), commented: true },
@@ -81,7 +105,7 @@ describe("changesSinceReview", () => {
         ["too large to keep", { tooLarge: true } as const],
         ["absent", undefined],
     ])("takes the files from the reply when its patch is %s", (_name, patch) => {
-        const changes = changesSinceReview([review("review", "a.ts"), reply("r1", { files: [file("a.ts")], patch })], "review", false);
+        const changes = changesSinceReview([review("review", "a.ts"), reply("r1", { files: [file("a.ts")], patch })], "review", "idle");
 
         expect(changes?.comments[0]?.since).toBe("changed");
         expect(changes?.turns).toEqual([{ files: [{ ...file("a.ts"), commented: true }], messageId: "r1", number: 1 }]);

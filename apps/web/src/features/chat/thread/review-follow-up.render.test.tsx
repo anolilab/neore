@@ -1,16 +1,22 @@
 // @vitest-environment jsdom
 
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { composeDiffComments } from "@/features/chat/host/diff-comments";
 import { useDiffCommentStore } from "@/features/chat/host/diff-comments-store";
 
 import ReviewFollowUp from "./review-follow-up";
+import { TURN_SETTLE_MS } from "./use-turn-state";
 
 const harness = vi.hoisted(() => {
-    return { messages: [] as unknown[], thread: {} as { runner?: string; userId?: string }, viewer: "owner" };
+    return {
+        messages: [] as unknown[],
+        stream: null as { streamId: string } | null | undefined,
+        thread: {} as { runner?: string; userId?: string },
+        viewer: "owner",
+    };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -36,6 +42,21 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
         },
         useChatThread: () => {
             return { thread: harness.thread, threadId: "t1" };
+        },
+    };
+});
+vi.mock("@/lib/lunora/crpc", () => {
+    return {
+        useCRPC: () => {
+            return { chat: { streaming: { getActiveStreamForThread: { queryOptions: vi.fn() } } } };
+        },
+    };
+});
+vi.mock("@tanstack/react-query", () => {
+    return {
+        skipToken: Symbol("skip"),
+        useQuery: () => {
+            return { data: harness.stream };
         },
     };
 });
@@ -78,6 +99,11 @@ beforeEach(() => {
     harness.messages = [review, replyOf("r1"), replyOf("r2")];
     harness.thread = { runner: "host", userId: "owner" };
     harness.viewer = "owner";
+    harness.stream = null;
+});
+
+afterEach(() => {
+    vi.useRealTimers();
 });
 
 describe("what followed a review", () => {
@@ -106,6 +132,50 @@ describe("what followed a review", () => {
         await user.click(screen.getByRole("button", { name: "Close" }));
 
         await vi.waitFor(() => expect(opener.matches(":focus")).toBe(true));
+    });
+
+    it("says no change was recorded only once the turn is known to have ended without a reply", () => {
+        vi.useFakeTimers();
+        harness.messages = [review];
+
+        const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+        const isWaiting = () => screen.queryAllByText("No change reported yet").length === 2;
+        const { rerender } = render(<ReviewFollowUp message={review as never} />);
+        const show = (stream: typeof harness.stream) => {
+            harness.stream = stream;
+            rerender(<ReviewFollowUp message={{ ...review } as never} />);
+        };
+
+        // The message is here before its turn is.
+        wait(TURN_SETTLE_MS - 1);
+        expect(isWaiting()).toBe(true);
+
+        show({ streamId: "s1" });
+        wait(TURN_SETTLE_MS * 2);
+        expect(isWaiting()).toBe(true);
+
+        // The turn is gone before the reply it saved, if any, is here.
+        show(null);
+        wait(TURN_SETTLE_MS - 1);
+        expect(isWaiting()).toBe(true);
+
+        wait(1);
+        expect(screen.getAllByText("No change recorded since")).toHaveLength(2);
+
+        // A prompt sent long after: its turn is not here yet either.
+        harness.messages = [review, { id: "p1", role: "user", status: "success", text: "And the docs?" }];
+        show(null);
+        expect(isWaiting()).toBe(true);
+    });
+
+    it("claims nothing while the read of the turn has not answered", () => {
+        vi.useFakeTimers();
+        harness.messages = [review];
+        harness.stream = undefined;
+        render(<ReviewFollowUp message={review as never} />);
+        act(() => vi.advanceTimersByTime(TURN_SETTLE_MS * 2));
+
+        expect(screen.getAllByText("No change reported yet")).toHaveLength(2);
     });
 
     it("is read-only for a viewer the thread is shared with", async () => {

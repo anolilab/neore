@@ -16,6 +16,7 @@ import type { UIMessage } from "@/lib/agent";
 import type { FileSinceReview, TurnSinceReview } from "./changes-since-review";
 import { changesSinceReview } from "./changes-since-review";
 import HostDiffViewer from "./host-diff-viewer";
+import useTurnState from "./use-turn-state";
 
 /** One reply's files and its diff as it was when that turn ended. The paths and the patch are the agent's text, shown as plain text. */
 const TurnChanges: FC<{ threadId?: string; turn: TurnSinceReview }> = ({ threadId, turn }) => {
@@ -65,7 +66,8 @@ const ReviewFollowUp: FC<{ message: UIMessage }> = ({ message }) => {
     const { isStreaming, messages } = useChatMessages();
     const { thread, threadId } = useChatThread();
     const { data: sessionData } = useAuthSession();
-    const changes = useMemo(() => changesSinceReview(messages, message.id, isStreaming), [isStreaming, message.id, messages]);
+    const turnState = useTurnState(threadId, messages.at(-1)?.id, isStreaming);
+    const changes = useMemo(() => changesSinceReview(messages, message.id, turnState), [message.id, messages, turnState]);
 
     // Someone the chat is shared with is not told that a computer runs it; a recorded change, which they are sent, says the same.
     if (!changes || (thread?.runner !== "host" && changes.turns.length === 0)) {

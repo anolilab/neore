@@ -21,6 +21,9 @@ type HostChangesData = NonNullable<UIMessage["hostChanges"]>;
  */
 export type FileSinceReview = "changed" | "gone" | "unrecorded" | "waiting";
 
+/** Whether a turn is at work in the thread. `unsettled`: none is known, but one may have begun or ended a moment ago. */
+export type TurnState = "idle" | "running" | "unsettled";
+
 export interface TurnSinceReview {
     /** The files the review commented on come first. */
     files: (HostChangesData["files"][number] & { commented: boolean })[];
@@ -39,8 +42,22 @@ export interface ChangesSinceReview {
 
 type ThreadMessage = Pick<UIMessage, "hostChanges" | "id" | "role" | "status" | "text">;
 
-const reviewOf = (message: ThreadMessage): ReturnType<typeof parseDiffComments> =>
-    message.role === "user" && message.text.startsWith(REVIEW_MESSAGE_START) ? parseDiffComments(message.text) : undefined;
+type Review = ReturnType<typeof parseDiffComments>;
+
+/** Kept for each message, which stays the same object until it changes: this runs again with every part of a reply that streams. */
+const parsed = new WeakMap<ThreadMessage, { review: Review }>();
+
+const reviewOf = (message: ThreadMessage): Review => {
+    if (message.role !== "user" || !message.text.startsWith(REVIEW_MESSAGE_START)) {
+        return undefined;
+    }
+
+    const known = parsed.get(message) ?? { review: parseDiffComments(message.text) };
+
+    parsed.set(message, known);
+
+    return known.review;
+};
 
 /** A message is stored without hidden characters, so a path that has some is compared without them. */
 const asSent = (path: string): string => stripHiddenText(path).text;
@@ -58,9 +75,9 @@ const deletes = (patch: HostChangesData["patch"], path: string): boolean => {
 
 /**
  * The comments of a review and the replies after it, up to the next review (whose own replies follow it) or the end of the thread.
- * `undefined` when the message is not a review. `isRunning` says a turn is at work in the thread.
+ * `undefined` when the message is not a review.
  */
-export const changesSinceReview = (messages: ReadonlyArray<ThreadMessage>, reviewId: string, isRunning: boolean): ChangesSinceReview | undefined => {
+export const changesSinceReview = (messages: ReadonlyArray<ThreadMessage>, reviewId: string, turnState: TurnState): ChangesSinceReview | undefined => {
     const start = messages.findIndex((message) => message.id === reviewId);
     const review = messages[start] && reviewOf(messages[start]);
 
@@ -100,11 +117,12 @@ export const changesSinceReview = (messages: ReadonlyArray<ThreadMessage>, revie
         ];
     });
 
-    // Once another review was sent, no reply can be added to this one. Until then, one that runs or has not begun (the last message is a
-    // prompt, or this review) may still report a file.
-    const latest = range.findLast((message) => message.role !== "system");
-    const hasEnded = latest?.role === "assistant" && (latest.status === "success" || latest.status === "failed");
-    const isOpen = next === -1 && (isRunning || !hasEnded);
+    // Once another review was sent, no reply can be added to this one. Until then, a turn that runs or is about to may still report a file.
+    // A turn that ended with nothing to say saves no reply, so a prompt (or this review) can stay the last message.
+    const latest = range.findLast((message) => message.role !== "system") ?? messages[start];
+    const isSaved = latest?.status === "success" || latest?.status === "failed";
+    const hasEnded = isSaved && (latest.role === "assistant" ? turnState !== "running" : turnState === "idle");
+    const isOpen = next === -1 && !hasEnded;
 
     return {
         comments: review.comments.map((comment) => {
