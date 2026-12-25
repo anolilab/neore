@@ -34,6 +34,12 @@ import {
     Tray,
 } from "electron";
 
+import { enterRelay, stayAtRelay } from "./acp/preview/direct/routes.js";
+import { connectDirect } from "./acp/preview/direct/secure-link.js";
+import { createDirectSetting } from "./acp/preview/direct/setting.js";
+import { readSharedPage, SharedWindows } from "./acp/preview/direct/shared-windows.js";
+import { openViewer } from "./acp/preview/direct/viewer.js";
+import { openPreviewWindow } from "./acp/preview/window.js";
 import type { MenuCommand } from "./app-menu.js";
 import { buildAppMenuTemplate } from "./app-menu.js";
 import {
@@ -346,7 +352,7 @@ const siteCapabilities = (isMain: boolean): string[] => {
 
     if (previewDomain() !== undefined) {
         // A shared preview may load in a frame of the site (`isPreviewFrame`).
-        capabilities.push("preview-frames");
+        capabilities.push("preview-frames", "preview-window");
     }
 
     if (supportsFileCopy(process.platform)) {
@@ -1428,6 +1434,37 @@ const registerIpc = (): void => {
         }),
     );
 
+    const directPreviews = createDirectSetting(path.join(app.getPath("userData"), "preview.json"));
+    const sharedPages = new SharedWindows({
+        log,
+        openViewer: async ({ direct, host, share, ticket }, events) =>
+            await openViewer(
+                { direct, host, share },
+                {
+                    ...events,
+                    connect: connectDirect,
+                    enter: async () => await enterRelay({ host, site: origin.origin, ticket }),
+                    isDirectOn: directPreviews.get,
+                    log,
+                    stay: stayAtRelay,
+                },
+            ),
+        openWindow: openPreviewWindow,
+    });
+
+    directPreviews.onChange(() => sharedPages.directChanged());
+
+    // The page brings what the backend gave it for the share; all of it is checked (`readSharedPage`), and no window of the site is what opens.
+    ipcMain.handle(CHANNEL.openSharedPreview, async (event, request: unknown): Promise<boolean> => {
+        if (!isTrusted(event)) {
+            throw new Error("open-shared-preview: untrusted sender");
+        }
+
+        const page = readSharedPage(request, previewDomain());
+
+        return page !== undefined && await sharedPages.open(page);
+    });
+
     ipcMain.handle(CHANNEL.openThreadWindow, (event, threadId: unknown): void => {
         if (!isTrusted(event)) {
             throw new Error("open-thread-window: untrusted sender");
@@ -1607,6 +1644,7 @@ const registerIpc = (): void => {
     shellProbe.openTerminal = (folder) => state.terminals?.open(folder) ?? Promise.reject(new Error("no terminal"));
     state.deviceReady = registerDeviceIpc({
         browser: state.browser,
+        directPreviews,
         isTrusted: isMainWindow,
         onFolders: (folders) => {
             state.folders = folders;

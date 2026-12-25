@@ -29371,6 +29371,10 @@ msgstr "Ouvrir l'accueil"
 msgid "Open in a new tab"
 msgstr "Ouvrir dans un nouvel onglet"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Open in a window"
+msgstr "Ouvrir dans une fenêtre"
+
 #: src/features/slides/components/presentation-slide-card.tsx
 #: src/features/slides/components/presentation-viewer.tsx
 msgid "Open in full screen"
