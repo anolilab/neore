@@ -2159,6 +2159,10 @@ msgstr "1080p"
 msgid "12 seconds"
 msgstr "12 秒"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "14 tickets, 3 things to fix"
+msgstr "チケット 14 件、直すべき点は 3 つ"
+
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "16:9 (Landscape)"
 msgstr "16:9（横長）"
@@ -2284,6 +2288,10 @@ msgstr "400B パラメータの MoE、トークンあたり 13B がアクティ�
 #: src/features/marketing/data/models-data.ts
 msgid "4K"
 msgstr "4K"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "5 articles, 1 worth reading"
+msgstr "記事 5 本、読む価値があるのは 1 本"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "50,000 requests/day"
@@ -2591,6 +2599,7 @@ msgstr "キーは保存済みです。そのままにするには空欄のまま
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "一覧の組み込みツールの一つはもう存在しません。保存する前に削除してください。"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "A loaf coming out of the oven"
 msgstr "オーブンから出てくるパン"
@@ -2889,6 +2898,14 @@ msgstr "タグ、#id、.class、tag.class、または tag#id。空のままに�
 msgid "A task is stuck"
 msgstr "タスクが停止しています"
 
+#: src/features/tasks/components/tasks-page.tsx
+msgid "A task needs an account."
+msgstr "タスクにはアカウントが必要です。"
+
+#: src/features/marketing/components/landing-chat-provider.tsx
+msgid "A task needs words and cannot take files. Pick “Now” to send a file."
+msgstr "タスクには文章が必要で、ファイルは使えません。ファイルを送るには「今すぐ」を選んでください。"
+
 #: src/features/projects/components/team-note-entry.tsx
 msgid "A teammate"
 msgstr "チームメンバー"
@@ -2977,6 +2994,7 @@ msgstr "この名前のワークツリーのフォルダーはすでにありま
 msgid "A worktree for each thread"
 msgstr "スレッドごとのワークツリー"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "A yellow poster for our bakery"
 msgstr "ベーカリーの黄色いポスター"
@@ -4650,6 +4668,10 @@ msgstr "{routeName} ページの読み込み中にエラーが発生しました
 msgid "An event cannot end before it starts."
 msgstr "イベントは開始前に終了できません。"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "An example. A second model checks each result."
+msgstr "これは例です。2 つ目のモデルが毎回結果を確認します。"
+
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "An excluded server was removed or its address changed. Until you remove it here, the bot gets none of your own servers' tools."
 msgstr "除外したサーバーが削除されたか、アドレスが変更されました。ここで削除するまで、ボットはあなた自身のサーバーのツールを使えません。"
@@ -5475,8 +5497,8 @@ msgid "Ask"
 msgstr "頼む"
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
-msgid "Ask a question, <0>make images</0> and <1>video</1>, or <2>change code</2>. You pick who does it."
-msgstr "質問する、<0>画像</0>や<1>動画</1>を作る、<2>コードを変更する</2>。誰に任せるかはあなたが選びます。"
+#~ msgid "Ask a question, <0>make images</0> and <1>video</1>, or <2>change code</2>. You pick who does it."
+#~ msgstr "質問する、<0>画像</0>や<1>動画</1>を作る、<2>コードを変更する</2>。誰に任せるかはあなたが選びます。"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Ask a quick question…"
@@ -6182,6 +6204,14 @@ msgstr "バッチサイズ"
 msgid "Batch size must be between 1 and 1000"
 msgstr "バッチサイズは 1 〜 1000 の範囲で指定してください"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Becomes a task once you have a free account."
+msgstr "無料アカウントを作るとタスクになります。"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Becomes a task once you sign in."
+msgstr "ログインするとタスクになります。"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "bedrock"
 msgstr "bedrock"
@@ -6209,6 +6239,10 @@ msgstr "「確認」に設定された接続済みツールがチャットを一
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Before each reply, the memories most relevant to the message are added to the prompt, weighted by relevance, confidence, importance and recency."
 msgstr "返信のたびに、メッセージに最も関連するメモリが、関連性・確かさ・重要度・新しさで重み付けされてプロンプトに追加されます。"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Before work"
+msgstr "仕事の前に"
 
 #: src/features/workflow/templates/index.ts
 msgid "beginner"
@@ -9846,6 +9880,10 @@ msgstr "Google で続行"
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 msgid "Continue without it"
 msgstr "なしで続行"
+
+#: src/features/tasks/components/tasks-page.tsx
+msgid "Continue, and it opens here ready to save"
+msgstr "続けると、ここで開いてすぐ保存できます"
 
 #: src/features/chat/thread/parent-chat-breadcrumb.tsx
 msgid "Continued from {title}"
@@ -15017,6 +15055,14 @@ msgstr "すべてのモデルとツール"
 msgid "Every model returns to its default on or off setting."
 msgstr "すべてのモデルが、オン／オフのデフォルト設定に戻ります。"
 
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "Every Monday at {monday}"
+msgstr "毎週月曜 {monday}"
+
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "Every night at {night}"
+msgstr "毎晩 {night}"
+
 #: src/features/chat/group/group-mode.ts
 msgid "Every participant answers on its own, without seeing the others; a synthesizer can merge the answers."
 msgstr "各参加者は他の回答を見ずに個別に回答し、統合役が回答をまとめることができます。"
@@ -15090,6 +15136,10 @@ msgstr "完全一致"
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Exactly what it will be told to do, with nobody present"
 msgstr ""
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Examples"
+msgstr "例"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Examples for"
@@ -17124,6 +17174,10 @@ msgstr "近くのおすすめイタリアンレストランを探す"
 msgid "Find tutorials on how to learn Python programming"
 msgstr "Python プログラミングを学ぶためのチュートリアルを探す"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Find what was written about our trade since yesterday"
+msgstr "昨日から私たちの業界について書かれた記事を探して"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Finding, reading and comparing sources."
 msgstr "情報源を探し、読み、比較します。"
@@ -17164,6 +17218,10 @@ msgstr "サブエージェント、モデル、または他のユーザーから
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "First of each month at 9 AM"
 msgstr "毎月 1 日の午前 9 時"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
+msgstr "初回の実行: {nextRun}（お使いの地域の時刻）。夏時間が切り替わってもスケジュールは UTC のままです。"
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "First slide"
@@ -17246,6 +17304,10 @@ msgstr "左右反転"
 #: src/features/canvas/canvas-panel.tsx
 msgid "Flip Vertical"
 msgstr "上下反転"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Flour gets cheaper in spring. The other four articles repeat one press release."
+msgstr "春に小麦粉が安くなります。ほかの 4 本は同じプレスリリースの繰り返しです。"
 
 #: src/features/marketing/data/models-data.ts
 msgid "fluid motion"
@@ -17581,8 +17643,8 @@ msgid "Free tier to start. Scale as you grow. Provider costs passed through at c
 msgstr "まずは無料プランから。成長に合わせてスケールできます。プロバイダーのコストは原価のまま。お支払いはゲートウェイ分のみです。"
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
-msgid "Free to start, with 20 messages a day. No credit card."
-msgstr "1 日 20 メッセージまで無料で始められます。クレジットカードは不要です。"
+#~ msgid "Free to start, with 20 messages a day. No credit card."
+#~ msgstr "1 日 20 メッセージまで無料で始められます。クレジットカードは不要です。"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Freehand Draw"
@@ -18226,6 +18288,11 @@ msgstr "戻る"
 msgid "Go Back"
 msgstr "戻る"
 
+#: src/features/marketing/landing-chat/hero.tsx
+#: src/routes/(public)/index.tsx
+msgid "Go to bed. It’s done."
+msgstr "おやすみなさい。やっておきます。"
+
 #: src/features/marketing/landing-chat/header-parts.tsx
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Go to chat"
@@ -18379,6 +18446,7 @@ msgstr "低コストで良好なコーディング品質"
 msgid "Good for"
 msgstr "得意なこと"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "Good morning, we are open"
 msgstr "おはようございます、営業中です"
@@ -18837,6 +18905,10 @@ msgstr "ハンズフリーの音声を更新しました"
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Happens on"
 msgstr "日付"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Harbour Bakery now asks $5.20 for a loaf, up from $4.80. The other two did not change."
+msgstr "ハーバーベーカリーの食パンが $4.80 から $5.20 になりました。ほかの 2 軒は変わっていません。"
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Has a computer"
@@ -20019,6 +20091,10 @@ msgstr "{0}ms"
 msgid "In a debate, the pro and contra roles argue for up to three rounds, and a synthesizer role writes the outcome."
 msgstr "ディベートでは、賛成と反対の役割が最大 3 ラウンドまで議論し、統合の役割が結論をまとめます。"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "In a moment"
+msgstr "まもなく"
+
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -20070,6 +20146,10 @@ msgstr "ファイル内: スキル {skillCount} / {0} 件、スケジュール�
 #: src/features/chat/thread/review-secrets-dialog.tsx
 msgid "In the message, as it was typed"
 msgstr "入力どおりメッセージに入れる"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "In the morning"
+msgstr "朝には"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "In the server settings, turn on \"Enable CORS\"."
@@ -22705,6 +22785,10 @@ msgstr "Anthropicのフラッグシップ、Opusが必要な長時間のコー�
 msgid "Longest the answer may take, in milliseconds"
 msgstr "回答にかけられる最大時間（ミリ秒）"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Look at the prices of three other bakeries and tell me what changed"
+msgstr "ほかのベーカリー 3 軒の価格を見て、変わった点を教えて"
+
 #: src/features/develop/lib/fix-prompts.ts
 msgid "Look at the reviews that requested changes on pull request {address}. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review, what you changed."
 msgstr "プルリクエスト {address} で変更をリクエストしたレビューを確認してください。リクエストされた各変更を、コードとプルリクエストの目的に照らして検討し、妥当なものを反映してプッシュしてください。レビューで求められたというだけで変更しないでください。反映しなかったものとその理由を一覧にし、私が確認できるようにしてください。テストをローカルで実行し、成功することを示してください。プッシュした後、プルリクエストでチェックがグリーンになったことを確認してください。最後に、レビューごとに何を変更したかをまとめてください。"
@@ -23094,12 +23178,12 @@ msgid "Many models in one chat. Ask a question, make images and video, or change
 msgstr "ひとつのチャットに、たくさんのモデル。質問する、画像や動画を作る、コードを変える。どのモデルに任せるかは自分で選べます。無料で始められます。"
 
 #: src/routes/(public)/index.tsx
-msgid "Many models. One chat."
-msgstr "多くのモデル。チャットは 1 つ。"
+#~ msgid "Many models. One chat."
+#~ msgstr "多くのモデル。チャットは 1 つ。"
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
-msgid "Many models.<0/>One chat."
-msgstr "多くのモデル。<0/>チャットは 1 つ。"
+#~ msgid "Many models.<0/>One chat."
+#~ msgstr "多くのモデル。<0/>チャットは 1 つ。"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Many quick tries"
@@ -25310,6 +25394,10 @@ msgstr "それ以降"
 msgid "newest"
 msgstr "最新"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "News"
+msgstr "ニュース"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Newsletter hero"
 msgstr "ニュースレターのヒーロー"
@@ -26749,6 +26837,10 @@ msgstr "拡散ベースの新しい言語モデルアーキテクチャ"
 msgid "now"
 msgstr "今"
 
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "Now"
+msgstr "今すぐ"
+
 #. placeholder {0}: memory.successor
 #: src/features/settings/components/personalization/retired-memories.tsx
 msgid "Now remembered as: {0}"
@@ -26981,9 +27073,17 @@ msgstr "デフォルトはオン"
 msgid "On disk, but in no saved state"
 msgstr "ディスク上にあるが、保存された状態には含まれていない"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "On Monday"
+msgstr "月曜日に"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "On this computer"
 msgstr "このコンピューター上"
+
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "On weekdays at {weekdays}"
+msgstr "平日 {weekdays}"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "On WhatsApp a reply is sent only while the 24-hour service window from the contact's last message is open."
@@ -27108,6 +27208,10 @@ msgstr "モデル ID または推論プロファイル ID を 1 行に 1 つ入�
 #: src/features/evals/components/case-fields.tsx
 msgid "One per line, matched by file name — for files not in your knowledge base yet."
 msgstr "1 行に 1 つ、ファイル名で照合します（まだナレッジベースにないファイル用）。"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "One price went up"
+msgstr "値上がりは 1 件"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "One workspace for chat, images, video, documents, and code. 30+ AI models, one subscription."
@@ -28028,6 +28132,10 @@ msgstr "共有ページを開いています…"
 #: src/features/chat/thread/connector-sign-in-row.tsx
 msgid "Opening…"
 msgstr "開いています…"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Opens as a task. You check it before it is saved."
+msgstr "タスクとして開きます。保存する前に確認できます。"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Operating system"
@@ -29356,6 +29464,7 @@ msgstr "プラン"
 msgid "Plan my week"
 msgstr "今週の予定を立てる"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "Plan two days in Lisbon"
 msgstr "リスボンでの 2 日間を計画して"
@@ -29949,6 +30058,10 @@ msgstr "価格: 高い順"
 #: src/components/model-picker/model-picker.tsx
 msgid "Price: low to high"
 msgstr "価格: 低い順"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Prices"
+msgstr "価格"
 
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
@@ -31017,6 +31130,7 @@ msgstr "ガイドを読む"
 msgid "Read the list again"
 msgstr "リストを読み直す"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/schedule-answer.tsx
 msgid "Read the new support tickets and write a summary"
 msgstr "新しいサポートチケットを読んで要約を書く"
@@ -33581,6 +33695,10 @@ msgstr "保存しています…"
 msgid "Say it in plain words. Claude Code or Codex starts on a fresh copy of your repository, once you approve."
 msgstr "ふだんの言葉で伝えます。承認すると、Claude Code か Codex がリポジトリの新しいコピーで始めます。"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Say what should be done, and when. Neore does it with the model you pick, and a second one checks the result."
+msgstr "何をいつやるかを伝えるだけ。選んだモデルで Neore が実行し、2 つ目のモデルが結果を確認します。"
+
 #: src/features/projects/lib/team-note-messages.ts
 msgid "Say why it was decided."
 msgstr "決定した理由を入力してください。"
@@ -35668,6 +35786,10 @@ msgstr "サイトのログイン"
 msgid "Site logins can't be saved, changed or deleted while impersonating."
 msgstr "なりすまし中はサイトのログインを保存、変更、削除できません。"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Six people cannot open their invoice, two orders went to the old address, and the return form fails on phones."
+msgstr "6 人が請求書を開けず、2 件の注文が古い住所に届き、返品フォームがスマートフォンで動きません。"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/devices/components/device-tool-call.tsx
 #: src/features/workflow/components/nodes/mask-editor.tsx
@@ -36833,6 +36955,14 @@ msgstr "この {requestNoun} の最新の状態を待っているため、作業
 msgid "Starting…"
 msgstr "開始しています…"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Starts a chat."
+msgstr "チャットを始めます。"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Starts a chat. 20 messages a day are free with an account."
+msgstr "チャットを始めます。アカウントがあれば 1 日 20 件まで無料です。"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Starts in {onlyProject}, the one project this computer may be used in."
 msgstr "{onlyProject} で開始します。このコンピューターを使用できる唯一のプロジェクトです。"
@@ -37787,6 +37917,10 @@ msgstr "監督付き"
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Supervised: a person at every step"
 msgstr "監督付き: すべての手順に人が付く"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Support tickets"
+msgstr "サポートチケット"
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Supported formats: ChatGPT export (conversations.json), Google Gemini (Takeout ZIP), Claude.ai export, a Neore data export (.json), Claude Code or Codex CLI session files (.jsonl)."
@@ -45710,6 +45844,11 @@ msgstr "使うタイミング"
 msgid "When to use: {0}"
 msgstr "使うタイミング: {0}"
 
+#. placeholder {0}: labels[value]
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "When: {0}"
+msgstr "実行時刻: {0}"
+
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Where a sub-agent or side chat opens"
 msgstr "サブエージェントやサイドチャットを開く場所"
@@ -47152,6 +47291,10 @@ msgstr "お使いのシステムが、Neore に届く前にこのキーの組み
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"
 msgstr "自分のタグ"
+
+#: src/features/tasks/components/tasks-page.tsx
+msgid "Your task is waiting"
+msgstr "タスクが待っています"
 
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Your team note is still saving."
