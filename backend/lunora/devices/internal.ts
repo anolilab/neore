@@ -35,7 +35,7 @@ import { mergeTaint } from "./lib/taint";
 import { clearMachineFromProjects } from "../projects/machine-location";
 import { noteShardActivity } from "../lib/shard-housekeeping";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
-import { parseSimulatorOutput } from "./lib/simulator-output";
+import { isSimulatorTool, parseSimulatorOutput } from "./lib/simulator-output";
 import { countOpenCalls, isAcpTool, isDeviceOnline, isDeviceOutdated, isTerminalCallStatus, OPEN_CALL_STATUSES, usesActionBudget } from "./lib/state";
 import { vDeviceCallStatus, vDeviceManifestTool, vDevicePlatform, vDeviceTaintSource } from "./validators";
 import { threadIsShared } from "../agent/live-grant";
@@ -283,8 +283,8 @@ export const getDeviceCallState = internalQuery
     });
 
 /**
- * Takes the picture out of a simulator call's row once the run has it: from there it belongs to the chat's message, and goes with it. The
- * words stay for the audit list.
+ * Takes the picture out of a simulator call's row: by the run once it has it, from where it belongs to the chat's message and goes with it, and
+ * {@link DEVICE_PICTURE_KEPT_MS} after it came in for a run that died or a chat that is gone. The words stay for the audit list.
  */
 export const dropDeviceCallPicture = internalMutation
     .input({ callId: v.id("deviceCalls") })
@@ -292,8 +292,11 @@ export const dropDeviceCallPicture = internalMutation
     .mutation(async ({ args, ctx }) => {
         const call = await ctx.db.deviceCalls.findFirst({ where: { _id: args.callId } });
 
-        if (call?.output !== undefined && call.toolName.startsWith("simulator_")) {
-            await ctx.db.patch("deviceCalls", call._id, { output: parseSimulatorOutput(call.output).text });
+        const { screenshot, text } = parseSimulatorOutput(call?.output ?? "");
+
+        // A row that has only its words left is none to read again.
+        if (call && screenshot !== undefined && isSimulatorTool(call.toolName)) {
+            await ctx.db.patch("deviceCalls", call._id, { output: text });
         }
 
         return null;

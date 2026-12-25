@@ -27,3 +27,5 @@ export const parseSimulatorOutput = (output: string): SimulatorOutput => {
         ...(typeof screenshot === "string" && JPEG.test(screenshot) && { screenshot, screenshotFormat: "jpeg" as const }),
     };
 };
+
+export const isSimulatorTool = (toolName: string): boolean => toolName.startsWith("simulator_");

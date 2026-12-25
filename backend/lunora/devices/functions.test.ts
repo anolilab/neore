@@ -2224,8 +2224,16 @@ describe("the simulators", () => {
         await as(ownerId).mutation(functions.completeDeviceCall as never, (await signedResult(deviceId, secret, callId, { output })) as never);
         expect(await readCall(callId)).toMatchObject({ output, truncated: false });
 
-        await harness.run(async (ctx: any) => await ctx.runMutation(internals.dropDeviceCallPicture, { callId }));
-        expect(await readCall(callId)).toMatchObject({ output: "The screen now." });
+        // The run that would take it out may have died: the call does it by itself, ten minutes later. The harness dispatches no job.
+        const jobs = harness.scheduler.list().filter((job: any) => job.functionPath?.includes("dropDeviceCallPicture") === true);
+
+        expect(jobs.map((job: any) => job.args)).toEqual([{ callId }]);
+
+        // A run that lives has done it before, and what it left stays.
+        for (const _ of ["the run", "the job"]) {
+            await harness.run(async (ctx: any) => await ctx.runMutation(internals.dropDeviceCallPicture, jobs[0]!.args));
+            expect(await readCall(callId)).toMatchObject({ output: "The screen now." });
+        }
     });
 });
 

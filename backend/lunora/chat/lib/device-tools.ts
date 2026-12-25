@@ -246,7 +246,7 @@ export const buildDeviceTools = async (ctx: DeviceCtx, options: { impersonated?:
                     const shown = withScreenshot(output);
 
                     if (shown.ok && shown.screenshot !== undefined) {
-                        // The run has its answer whether or not this works; a row that keeps its picture goes with the sweep.
+                        // The run has its answer whether or not this works: the call loses its picture by itself a little later.
                         await ctx.runMutation(internal.devices.internal.dropDeviceCallPicture, { callId }).catch((error: unknown) => {
                             toolsLogger.warn("[DEVICE] A picture stayed in its call", { callId, error: String(error) });
                         });
