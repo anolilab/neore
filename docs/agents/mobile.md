@@ -62,6 +62,12 @@ to `apps/mobile` unless they start with a top-level folder.
   Android Auto Backup never copies the cache directory, so no backup rule is needed (the secure-store plugin owns the
   app's backup rules). `PRAGMA user_version` (`SCHEMA_VERSION` in `cache.ts`) drops and recreates the tables on a
   mismatch: bump it with any `SCHEMA` change. The screens are keyed by the signed-in account.
+  **Unsent words** (`chat_drafts`, `saved-draft.ts`, `use-saved-draft.ts`): the message box is kept per chat under its thread id, and a new chat
+  has the one slot `new` (a chat reopened from a returned prompt, and a share's box, keep none). Written once per second at most, at once when the box
+  is emptied (a send that started, or a delete), and on background and leave; restored only into an empty box. They go with the chat like its
+  messages (`forgetThreads`, `pruneThreads`: refused, locked, deleted), with the account at sign-out, and are never written for a refused chat.
+  The text written is `DraftSecrets.forStorage`: every secret as a token, no value, so after a restart a token reads as a missing secret and Send
+  asks first. Words that are already a returned prompt of the chat are not restored.
 
 ## COLLECTIONS
 
