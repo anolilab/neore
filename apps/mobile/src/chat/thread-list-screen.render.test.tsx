@@ -63,6 +63,9 @@ const stable = vi.hoisted(() => {
     };
 });
 
+// eslint-disable-next-line no-restricted-syntax -- the phone's files are native modules
+vi.mock(import("@/chat/files/file-tools"), () => ({ forgetChatFiles: () => {}, keepChatFiles: () => {} } as never));
+
 // eslint-disable-next-line no-restricted-syntax -- react-native cannot load in Node
 vi.mock(import("react-native"), () => ({
     AccessibilityInfo: { announceForAccessibility: () => {} },

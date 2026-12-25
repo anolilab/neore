@@ -53,6 +53,10 @@ const en = {
     stateUnread: "new reply",
     stateWorking: "working",
     unpin: "Unpin collection",
+    wakeAll: "Wake all",
+    wakeFailed: "Could not wake the chats. Try again.",
+    wokenAll: "Snooze ended",
+    wokenNone: "Nothing in this collection is snoozed.",
 };
 
 export type CollectionText = typeof en;
@@ -103,6 +107,10 @@ const de: CollectionText = {
     stateUnread: "neue Antwort",
     stateWorking: "läuft",
     unpin: "Sammlung nicht mehr anheften",
+    wakeAll: "Alle wecken",
+    wakeFailed: "Die Zurückstellung konnte nicht aufgehoben werden. Versuche es erneut.",
+    wokenAll: "Zurückstellung aufgehoben",
+    wokenNone: "In dieser Sammlung ist nichts zurückgestellt.",
 };
 
 const es: CollectionText = {
@@ -151,6 +159,10 @@ const es: CollectionText = {
     stateUnread: "respuesta nueva",
     stateWorking: "en ejecución",
     unpin: "Desfijar colección",
+    wakeAll: "Reactivar todo",
+    wakeFailed: "No se pudo reactivar. Inténtalo de nuevo.",
+    wokenAll: "Chats reactivados",
+    wokenNone: "No hay nada pospuesto en esta colección.",
 };
 
 const fr: CollectionText = {
@@ -199,6 +211,10 @@ const fr: CollectionText = {
     stateUnread: "nouvelle réponse",
     stateWorking: "en cours",
     unpin: "Désépingler la collection",
+    wakeAll: "Tout réactiver",
+    wakeFailed: "Impossible d’annuler le report. Réessayez.",
+    wokenAll: "Report annulé",
+    wokenNone: "Rien n’est reporté dans cette collection.",
 };
 
 const it: CollectionText = {
@@ -247,6 +263,10 @@ const it: CollectionText = {
     stateUnread: "nuova risposta",
     stateWorking: "in corso",
     unpin: "Sblocca raccolta",
+    wakeAll: "Riattiva tutto",
+    wakeFailed: "Impossibile terminare il posticipo. Riprova.",
+    wokenAll: "Posticipo terminato",
+    wokenNone: "In questa raccolta non c’è nulla di posticipato.",
 };
 
 const ja: CollectionText = {
@@ -295,6 +315,10 @@ const ja: CollectionText = {
     stateUnread: "新しい返信",
     stateWorking: "実行中",
     unpin: "コレクションのピン留めを解除",
+    wakeAll: "すべてのスヌーズを解除",
+    wakeFailed: "スヌーズを解除できませんでした。もう一度お試しください。",
+    wokenAll: "スヌーズを解除しました",
+    wokenNone: "このコレクションにスヌーズ中のチャットはありません。",
 };
 
 const pl: CollectionText = {
@@ -353,6 +377,10 @@ const pl: CollectionText = {
     stateUnread: "nowa odpowiedź",
     stateWorking: "w toku",
     unpin: "Odepnij kolekcję",
+    wakeAll: "Wznów wszystkie",
+    wakeFailed: "Nie udało się zakończyć odkładania. Spróbuj ponownie.",
+    wokenAll: "Zakończono odkładanie",
+    wokenNone: "W tej kolekcji nic nie jest odłożone.",
 };
 
 const pt: CollectionText = {
@@ -401,6 +429,10 @@ const pt: CollectionText = {
     stateUnread: "nova resposta",
     stateWorking: "em execução",
     unpin: "Desafixar coleção",
+    wakeAll: "Reativar tudo",
+    wakeFailed: "Não foi possível terminar o adiamento. Tente novamente.",
+    wokenAll: "Adiamento terminado",
+    wokenNone: "Nada nesta coleção está adiado.",
 };
 
 const zh: CollectionText = {
@@ -449,6 +481,10 @@ const zh: CollectionText = {
     stateUnread: "有新回复",
     stateWorking: "运行中",
     unpin: "取消置顶集合",
+    wakeAll: "全部唤醒",
+    wakeFailed: "无法取消搁置，请重试。",
+    wokenAll: "已取消搁置",
+    wokenNone: "此集合中没有被搁置的对话。",
 };
 
 const TEXT: Readonly<Record<string, CollectionText>> & { en: CollectionText } = { de, en, es, fr, it, ja, pl, pt, zh };

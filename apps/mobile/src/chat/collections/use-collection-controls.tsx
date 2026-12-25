@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Alert } from "react-native";
 
 import { isRateLimited } from "@/browser/browser-view-state";
+import { isListed } from "@/chat/thread-removals";
 import { SNOOZE_CHOICES, snoozedWords, threadText } from "@/chat/thread-text";
 import { withCatch, withFinally } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
@@ -12,10 +13,11 @@ import type { CollectionRow, ThreadRow } from "@/offline/types";
 import type { SheetOption } from "./action-sheet";
 import { ActionSheet } from "./action-sheet";
 import type { CollectionColor } from "./actions";
-import { archiveAll, asCollectionColor, createCollection, deleteCollection, fileThreads, restoreAll, snoozeAll, updateCollection } from "./actions";
+import { archiveAll, asCollectionColor, createCollection, deleteCollection, fileThreads, restoreAll, snoozeAll, updateCollection, wakeAll } from "./actions";
 import { createInFlightGate } from "./in-flight-gate";
 import { describeArchive, describeFiled } from "./messages";
 import { NameDialog } from "./name-dialog";
+import { isSnoozedAt } from "./status";
 import { collectionText, fill } from "./text";
 import { useExpiring } from "./use-expiring";
 
@@ -31,7 +33,8 @@ export interface RestoreOffer {
 }
 
 type Sheet
-    = | { collection: CollectionRow; kind: "menu" }
+    // `openedAt`: which snoozes still last is judged once, as the menu opens.
+    = | { collection: CollectionRow; kind: "menu"; openedAt: number }
         | { collection: CollectionRow; kind: "snooze" }
         | { collection: CollectionRow | undefined; kind: "name" }
         | { kind: "picker" };
@@ -40,7 +43,7 @@ const NEW_COLLECTION: { color: CollectionColor; name: string } = { color: "blue"
 
 /**
  * Everything a person does with collections on the list screen: the menu of a collection, the picker that files the picked chats, the
- * name dialog, and "Snooze all", "Archive all" and "Restore all". Each write is one call, charged once, online only. Nothing changes on
+ * name dialog, and "Snooze all", "Wake all", "Archive all" and "Restore all". Each write is one call, charged once, online only. Nothing changes on
  * screen before the call answers; the screen is told what changed through `onChange` and reads the list again.
  */
 export const useCollectionControls = ({
@@ -149,6 +152,14 @@ export const useCollectionControls = ({
             notify(snoozed.length === 0 ? text.snoozedNone : snoozedWords(until, threadText()));
         }, text.snoozeFailed);
 
+    const wakeNow = (collection: CollectionRow) =>
+        run(async () => {
+            const woken = await wakeAll(getClient(), collection.id, nextSnoozeChoiceAt(Date.now()));
+
+            onChange({ kind: "reread" });
+            notify(woken.length === 0 ? text.wokenNone : text.wokenAll);
+        }, text.wakeFailed);
+
     const saveName = (values: { color: CollectionColor; name: string }, collection: CollectionRow | undefined) => {
         closeSheet();
 
@@ -212,6 +223,18 @@ export const useCollectionControls = ({
                         },
                     },
                     { key: "snooze", label: text.snoozeAll, onPress: () => setSheet({ collection, kind: "snooze" }) },
+                    ...threads.some((thread) => thread.collectionId === collection.id && isListed(thread) && isSnoozedAt(thread, current.openedAt))
+                        ? [
+                            {
+                                key: "wake",
+                                label: text.wakeAll,
+                                onPress: () => {
+                                    closeSheet();
+                                    wakeNow(collection);
+                                },
+                            },
+                        ]
+                        : [],
                     {
                         key: "archive",
                         label: text.archiveAll,
@@ -308,7 +331,7 @@ export const useCollectionControls = ({
         /** What "Restore all" would bring back; absent once the person cannot write, as for every other write. */
         offer: canWrite ? offer : undefined,
         /** Opens a collection's menu; absent while the person cannot write or a call is out, which also takes the header's long press away. */
-        openMenu: canWrite && !isBusy ? (collection: CollectionRow) => setSheet({ collection, kind: "menu" }) : undefined,
+        openMenu: canWrite && !isBusy ? (collection: CollectionRow) => setSheet({ collection, kind: "menu", openedAt: Date.now() }) : undefined,
         /** Opens the picker for the chats picked in the list; absent while the person cannot write or a call is out. */
         openPicker: canWrite && !isBusy ? () => setSheet({ kind: "picker" }) : undefined,
         overlays,
