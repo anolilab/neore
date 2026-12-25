@@ -320,6 +320,35 @@ describe("a filter from the person's own git config", () => {
         await expect(world.plan()).rejects.toEqual(expect.objectContaining({ phrase: "unsafe_state" }));
     });
 
+    it("keeps a worktree it would undo, and runs no filter there, when a tracked path names a filter by then", async () => {
+        const world = makeMoveWorld();
+        const ran = path.join(world.parent, "ran");
+
+        world.write("a.txt", "one changed\n");
+        world.write("src/b.txt", "two changed\n");
+
+        const plan = await world.plan();
+
+        // Defined as the copy fails, after the plan's and the apply's own checks, which would have refused it.
+        world.core.hooks.beforeCopy = (relativePath) => {
+            if (relativePath !== "src/b.txt") {
+                return;
+            }
+
+            writeFileSync(path.join(home(), ".gitconfig"), `[filter "mark"]\n\tclean = touch ${ran}; cat\n`);
+            writeFileSync(path.join(world.folder, ".git", "info", "attributes"), "*.txt filter=mark\n");
+
+            throw new Error("io");
+        };
+
+        await expect(world.apply(plan)).rejects.toMatchObject({ phrase: "copy_failed" });
+        expect(existsSync(ran)).toBe(false);
+        // The undo could not judge the folder: it stays, registered, with what was copied.
+        expect(world.core.registered).toHaveLength(1);
+        expect(existsSync(world.worktreeAt())).toBe(true);
+        writeFileSync(path.join(home(), ".gitconfig"), "");
+    });
+
     it("plans a folder where the filter is defined and no tracked path uses it, and one with git-lfs's own", async () => {
         const world = makeMoveWorld();
 
