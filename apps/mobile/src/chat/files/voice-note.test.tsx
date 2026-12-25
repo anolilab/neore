@@ -61,6 +61,7 @@ const note = (signature: string): ChatFile => {
     return { isImage: false, isVoiceNote: true, mediaType: "audio/wav", name: "voice-note.wav", url: `https://api.neore.test/a?sig=${signature}` };
 };
 
+const dictation = Symbol("dictation");
 const page: { container?: HTMLElement; root?: Root } = {};
 const show = (files: ChatFile[]) => act(() => page.root?.render(<MessageFiles files={files} onOpen={async () => "opened"} threadId="t1" />));
 const buttons = () => [...page.container?.querySelectorAll("button") ?? []];
@@ -81,7 +82,7 @@ describe("a voice note in a chat", () => {
     afterEach(() => {
         act(() => page.root?.unmount());
         voicePlayer.close();
-        voicePlayer.allow();
+        voicePlayer.allow(dictation);
         vi.unstubAllGlobals();
     });
 
@@ -117,8 +118,8 @@ describe("a voice note in a chat", () => {
         show([note("1")]);
         await press();
 
-        expect(page.container?.textContent).toContain("Could not get the file.");
-        expect(phone.announce).toHaveBeenCalledWith(expect.stringContaining("Could not get the file."));
+        expect(page.container?.textContent).toContain("The voice note could not be played.");
+        expect(phone.announce).toHaveBeenCalledWith(expect.stringContaining("The voice note could not be played."));
         expect(labels()).toStrictEqual(["Play: Voice note", "File: voice-note.wav"]);
 
         await press();
@@ -128,11 +129,11 @@ describe("a voice note in a chat", () => {
 
     it("keeps Play off while the person dictates", async () => {
         show([note("1")]);
-        await act(async () => voicePlayer.silence());
+        await act(async () => voicePlayer.silence(dictation));
 
         expect(buttons()[0]?.disabled).toBe(true);
 
-        act(() => voicePlayer.allow());
+        act(() => voicePlayer.allow(dictation));
 
         expect(buttons()[0]?.disabled).toBe(false);
     });

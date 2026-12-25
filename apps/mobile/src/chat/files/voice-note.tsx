@@ -31,7 +31,7 @@ export const VoiceNote = ({ failed, file: { mediaType, url }, threadId }: { fail
     // Spoken on both platforms: VoiceOver reads neither a live region nor a new alert.
     useEffect(() => {
         if (phase === "failed") {
-            AccessibilityInfo.announceForAccessibility(fileText().failed);
+            AccessibilityInfo.announceForAccessibility(fileText().voiceNoteFailed);
         }
     }, [phase]);
 

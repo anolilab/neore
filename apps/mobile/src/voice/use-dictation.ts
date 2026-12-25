@@ -85,6 +85,10 @@ export const useDictation = ({ onText }: { onText: (text: string) => void }) => 
     const cloud = useVoiceInput({ onText });
     const onDevice = useOnDeviceVoiceInput({ onText });
     const engines = useRef({ cloud, "on-device": onDevice });
+    // Names this message box to the player of voice notes, which it silences.
+    const [press] = useState(() => Symbol("dictation"));
+    // A new object for each press and release, so a release counts even when both land in one render.
+    const [button, setButton] = useState({ isPressed: false });
     const [path, setPath] = useState<DictationPath>("cloud");
     const [error, setError] = useState<string | undefined>(undefined);
 
@@ -95,22 +99,34 @@ export const useDictation = ({ onText }: { onText: (text: string) => void }) => 
             engine: (chosen) => engines.current[chosen],
             onError: setError,
             onPath: setPath,
-            quiet: voicePlayer.silence,
+            quiet: async () => await voicePlayer.silence(press),
             readOnDevice: readOnDeviceDictation,
         }),
     );
     const active = engines.current[path];
+    const { phase } = active;
 
+    // Not at the release: the phone's own recognizer listens on for a moment after it.
+    useEffect(() => {
+        if (phase === "idle" && !button.isPressed) {
+            voicePlayer.allow(press);
+        }
+    }, [button, phase, press]);
+
+    // The screen can go while the button is held: its release never comes then.
+    useEffect(() => () => voicePlayer.allow(press), [press]);
+
+    const start = async (): Promise<void> => {
+        setButton({ isPressed: true });
+        await router.start();
+    };
     const finish = async (): Promise<void> => {
         try {
             await router.finish();
         } finally {
-            voicePlayer.allow();
+            setButton({ isPressed: false });
         }
     };
 
-    // The screen can go while the button is held: its release never comes then.
-    useEffect(() => () => voicePlayer.allow(), []);
-
-    return { error: error ?? active.error, finish, phase: active.phase, start: router.start };
+    return { error: error ?? active.error, finish, phase, start };
 };

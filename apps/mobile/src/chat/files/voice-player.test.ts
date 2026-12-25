@@ -8,7 +8,10 @@ interface FakePlayer extends NativePlayer {
     uri: string;
 }
 
+const DICTATION = Symbol("dictation");
 const made: FakePlayer[] = [];
+/** Whether the phone lets a note play: not while a call holds its sound. */
+const phone = { isBusy: false };
 const steps: string[] = [];
 
 const setUp = () =>
@@ -21,7 +24,11 @@ const setUp = () =>
             };
             const player: FakePlayer = {
                 pause: vi.fn<() => void>(() => tell({ playing: false })),
-                play: vi.fn<() => void>(() => tell({ duration: 6, playing: true })),
+                play: vi.fn<() => void>(() => {
+                    if (!phone.isBusy) {
+                        tell({ duration: 6, playing: true });
+                    }
+                }),
                 remove: vi.fn<() => void>(),
                 seekTo: vi.fn<(seconds: number) => Promise<void>>(async (currentTime) => tell({ currentTime })),
                 tell,
@@ -63,6 +70,7 @@ describe(createVoicePlayer, () => {
     beforeEach(() => {
         made.length = 0;
         steps.length = 0;
+        phone.isBusy = false;
     });
 
     it("readies the phone's sound before it plays, then pauses and goes on where it was", async () => {
@@ -71,7 +79,7 @@ describe(createVoicePlayer, () => {
 
         await player.toggle(request);
 
-        expect(steps).toStrictEqual(["prepare", "create"]);
+        expect(steps).toStrictEqual(["prepare", "create", "wait 5000"]);
         expect(player.stateOf("a")).toMatchObject({ duration: 6, phase: "playing" });
 
         made[0]?.tell({ currentTime: 3 });
@@ -85,7 +93,7 @@ describe(createVoicePlayer, () => {
         expect(made[0]?.seekTo).not.toHaveBeenCalled();
         expect(request.load).toHaveBeenCalledTimes(1);
         // Before going on too: a dictation in between changes the mode.
-        expect(steps).toStrictEqual(["prepare", "create", "prepare"]);
+        expect(steps).toStrictEqual(["prepare", "create", "wait 5000", "prepare"]);
     });
 
     it("starts from the beginning once it was heard to its end", async () => {
@@ -184,13 +192,50 @@ describe(createVoicePlayer, () => {
         expect(player.stateOf("a")?.phase).toBe("playing");
     });
 
+    it("does not wait forever for a note the phone refuses to play: a call holds its sound", async () => {
+        const player = setUp();
+
+        phone.isBusy = true;
+        await player.toggle(note("a"));
+
+        expect(player.stateOf("a")?.phase).toBe("failed");
+        // Freed: Android would start it by itself when the call ends.
+        expect(made[0]?.remove).toHaveBeenCalledTimes(1);
+
+        phone.isBusy = false;
+        await player.toggle(note("a"));
+
+        expect(player.stateOf("a")?.phase).toBe("playing");
+    });
+
+    it("never fails a dictation over a player that cannot be paused", async () => {
+        const player = setUp();
+
+        await player.toggle(note("a"));
+        vi.mocked(made[0]?.pause ?? vi.fn()).mockImplementation(() => {
+            throw new Error("The player is gone.");
+        });
+
+        await expect(player.silence(DICTATION)).resolves.toBeUndefined();
+        expect(player.isHeld()).toBe(true);
+    });
+
+    it("keeps silent for the dictation that asked, whatever another message box says", async () => {
+        const player = setUp();
+
+        await player.silence(DICTATION);
+        player.allow(Symbol("another chat"));
+
+        expect(player.isHeld()).toBe(true);
+    });
+
     it("is silent before a dictation opens the microphone, plays nothing during it, and goes on after it", async () => {
         const player = setUp();
         const request = note("a");
 
         await player.toggle(request);
         steps.length = 0;
-        await player.silence();
+        await player.silence(DICTATION);
 
         expect(player.stateOf("a")?.phase).toBe("paused");
         expect(steps).toStrictEqual(["wait 150"]);
@@ -202,7 +247,7 @@ describe(createVoicePlayer, () => {
         expect(steps).toStrictEqual(["wait 150"]);
         expect(player.isHeld()).toBe(true);
 
-        player.allow();
+        player.allow(DICTATION);
         await player.toggle(request);
 
         expect(player.stateOf("a")?.phase).toBe("playing");
@@ -213,7 +258,7 @@ describe(createVoicePlayer, () => {
         const { fetching, request } = slowNote("a");
         const playing = player.toggle(request);
 
-        await player.silence();
+        await player.silence(DICTATION);
         fetching.finish("file:///played/a");
         await playing;
 

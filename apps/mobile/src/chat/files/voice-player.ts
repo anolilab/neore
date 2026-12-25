@@ -48,6 +48,12 @@ export interface NoteState {
 /** A player at its end stands a little before the length it states. */
 const END_SECONDS = 0.1;
 
+/**
+ * A file on the phone starts at once. One that does not was refused: while a call holds the phone's sound, a native `play()` does nothing and
+ * says nothing.
+ */
+const START_DEADLINE_MS = 5000;
+
 /** iOS switches the audio session off 100 ms after a player pauses, which would cut off a recognizer started before that. */
 const SESSION_SETTLE_MS = 150;
 
@@ -56,7 +62,8 @@ export const createVoicePlayer = (tools: VoicePlayerTools) => {
     let turn: NoteRequest | undefined;
     let state: NoteState | undefined;
     let player: NativePlayer | undefined;
-    let isHeld = false;
+    /** The dictation that keeps notes silent. */
+    let holder: symbol | undefined;
     const listeners = new Set<() => void>();
     const notify = (): void => {
         for (const listener of listeners) {
@@ -94,7 +101,7 @@ export const createVoicePlayer = (tools: VoicePlayerTools) => {
         }
     };
     /** Whether `mine` may still make a sound: another note, a dictation or leaving the chat can come first while something is waited for. */
-    const isTurnOf = (mine: NoteRequest): boolean => turn === mine && !isHeld;
+    const isTurnOf = (mine: NoteRequest): boolean => turn === mine && holder === undefined;
 
     const hear = (mine: NoteRequest, { currentTime, duration, error, playing }: PlayerStatus): void => {
         if (turn !== mine || player === undefined) {
@@ -135,6 +142,11 @@ export const createVoicePlayer = (tools: VoicePlayerTools) => {
             if (isTurnOf(mine)) {
                 player = tools.create(uri, (status) => hear(mine, status));
                 player.play();
+                await tools.wait(START_DEADLINE_MS);
+            }
+
+            if (turn === mine && state?.phase === "loading") {
+                throw new Error("The phone did not let the note play.");
             }
         });
     };
@@ -154,9 +166,13 @@ export const createVoicePlayer = (tools: VoicePlayerTools) => {
     };
 
     return {
-        /** Lets notes play again: the dictation is over. */
-        allow: (): void => {
-            isHeld = false;
+        /** Lets notes play again: `dictation` is over. Another one's silence stays. */
+        allow: (dictation: symbol): void => {
+            if (holder !== dictation) {
+                return;
+            }
+
+            holder = undefined;
             notify();
         },
         close,
@@ -166,23 +182,25 @@ export const createVoicePlayer = (tools: VoicePlayerTools) => {
                 close();
             }
         },
-        isHeld: (): boolean => isHeld,
+        isHeld: (): boolean => holder !== undefined,
 
         /**
          * Silences the phone for a dictation, which would hear the note, and keeps Play off until `allow`. Resolves once a microphone may be
-         * opened. A note that was still being fetched is let go.
+         * opened, and never rejects. A note that was still being fetched is let go.
          */
-        silence: async (): Promise<void> => {
+        silence: async (dictation: symbol): Promise<void> => {
             const wasPlaying = state?.phase === "playing";
 
-            isHeld = true;
+            holder = dictation;
 
-            if (state?.phase === "loading") {
-                close();
-            }
-
-            if (wasPlaying) {
-                player?.pause();
+            try {
+                if (state?.phase === "loading") {
+                    close();
+                } else if (wasPlaying) {
+                    player?.pause();
+                }
+            } catch {
+                // A dictation is not lost to a player that cannot be paused.
             }
 
             notify();
@@ -220,7 +238,7 @@ export const createVoicePlayer = (tools: VoicePlayerTools) => {
         toggle: async (request: NoteRequest): Promise<void> => {
             const phase = state?.key === request.key ? state.phase : undefined;
 
-            if (isHeld || phase === "loading") {
+            if (holder !== undefined || phase === "loading") {
                 return;
             }
 

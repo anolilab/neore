@@ -154,7 +154,7 @@ export const MessageFiles = ({ files, onOpen, threadId }: { files: ReadonlyArray
             // A press on the card says whether its address has ended, which trying to play it again cannot.
             const failed = (
                 <>
-                    <Text style={{ color: COLORS.error, fontSize: 12 }}>{fileText().failed}</Text>
+                    <Text style={{ color: COLORS.error, fontSize: 12 }}>{fileText().voiceNoteFailed}</Text>
                     {card}
                 </>
             );
