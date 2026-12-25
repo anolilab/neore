@@ -5,7 +5,7 @@
 import type { Certificate, Input, WebContents, WebPreferences } from "electron";
 import { WebContentsView } from "electron";
 
-import { allowsFrameNavigation, allowsNavigation } from "./address.js";
+import { allowsFrameNavigation, allowsNavigation, isServicePort, parsePageUrl } from "./address.js";
 import type { GoAction } from "./channels.js";
 import type { DownloadIo } from "./downloads.js";
 import { PERSON_PROFILE } from "./profile.js";
@@ -17,6 +17,9 @@ import { siteAccess } from "./site-access.js";
 
 /** A load that another one replaced, or that a guard cancelled: the page that was there stays. */
 const ABORTED = -3;
+
+/** Stands for the main frame where frames are told apart by their id: no frame has this one. */
+const MAIN_FRAME = -1;
 
 export interface PageState {
     /** What the person let this site use, until they take it back or quit. */
@@ -39,7 +42,8 @@ export interface PageState {
 export type PageShortcut = "close-tab" | "find" | "focus-address" | "reload";
 
 export interface PageEvents {
-    mayOpen: () => boolean;
+    /** Whether a page may open another one: as a tab of its own, or `"here"`, in its place (an agent works in one tab). */
+    mayOpen: () => boolean | "here";
     onChange: () => void;
     /** The page closed itself (`window.close`), or its contents are gone. */
     onClosed: () => void;
@@ -107,22 +111,37 @@ const watch = (contents: WebContents, profile: string, events: () => PageEvents,
         }
     };
     const mayEnterLocal = profile === PERSON_PROFILE;
+    /** A frame of an agent's page is read like the page: it shows no debugger or database either. */
+    const mayFrame = (page: string, raw: string): boolean => {
+        const url = URL.parse(raw);
+
+        return allowsFrameNavigation(page, raw) && (mayEnterLocal || url === null || !isServicePort(url));
+    };
 
     contents.on("will-navigate", (event) => {
         if (!allowsNavigation(contents.getURL(), event.url, mayEnterLocal)) {
             event.preventDefault();
         }
     });
+    /** The address each frame was last sent to: the one that answers with a redirect, which is not the page still on screen. */
+    const askedOf = new Map<number, string>();
+
     contents.on("will-redirect", (event) => {
         const page = contents.getURL();
-        const allowed = event.isMainFrame ? allowsNavigation(page, event.url, mayEnterLocal) : allowsFrameNavigation(page, event.url);
+        const frame = event.isMainFrame ? MAIN_FRAME : event.frame?.frameTreeNodeId;
+        const sender = (frame === undefined ? undefined : askedOf.get(frame)) ?? page;
+        const allowed = event.isMainFrame
+            ? allowsNavigation(sender, event.url, mayEnterLocal)
+            : mayFrame(page, event.url) && mayFrame(sender, event.url);
 
         if (!allowed) {
             event.preventDefault();
+        } else if (frame !== undefined) {
+            askedOf.set(frame, event.url);
         }
     });
     contents.on("will-frame-navigate", (event) => {
-        if (!event.isMainFrame && !allowsFrameNavigation(contents.getURL(), event.url)) {
+        if (!event.isMainFrame && !mayFrame(contents.getURL(), event.url)) {
             event.preventDefault();
         }
     });
@@ -136,6 +155,12 @@ const watch = (contents: WebContents, profile: string, events: () => PageEvents,
     // A page's unload guard must not keep its tab, or the app, open.
     contents.on("will-prevent-unload", (event) => event.preventDefault());
     contents.on("did-start-navigation", (details) => {
+        const frame = details.isMainFrame ? MAIN_FRAME : details.frame?.frameTreeNodeId;
+
+        if (frame !== undefined && !details.isSameDocument) {
+            askedOf.set(frame, details.url);
+        }
+
         // Whatever the page before asked for, its answer is no longer for anyone.
         if (!details.isMainFrame || details.isSameDocument) {
             return;
@@ -155,6 +180,16 @@ const watch = (contents: WebContents, profile: string, events: () => PageEvents,
         questions.withdraw();
         // Only another page starts afresh: one that merely tried to go somewhere is still the one that was refused.
         questions.reset();
+
+        const asked = askedOf.get(MAIN_FRAME);
+
+        // The frames of the page before are gone.
+        askedOf.clear();
+
+        if (asked !== undefined) {
+            askedOf.set(MAIN_FRAME, asked);
+        }
+
         changed();
     });
     contents.on("did-navigate-in-page", changed);
@@ -311,10 +346,13 @@ const pagePreferences = (profile: string, downloads: DownloadIo): WebPreferences
     return {
         allowRunningInsecureContent: false,
         contextIsolation: true,
-        // A shared worker's sockets pass the session's request hook unseen, and could read a server on this computer.
-        disableBlinkFeatures: "SharedWorker",
+        // A shared worker's sockets pass the session's request hook unseen, and could read a server on this computer. The file pickers of a script
+        // would open a dialog of the system's for a whole folder, also after an agent's click.
+        disableBlinkFeatures: "SharedWorker,FileSystemAccessLocal",
         // The system draws a page's alert as a dialog of the main window with only the page's words in it: it would pass as ours. See `routeDialogs`.
         disableDialogs: true,
+        // A page an agent opens must not take the keyboard from what the person is writing.
+        focusOnNavigation: profile === PERSON_PROFILE,
         nodeIntegration: false,
         nodeIntegrationInSubFrames: false,
         nodeIntegrationInWorker: false,
@@ -348,7 +386,14 @@ const wrap = (view: WebContentsView, profile: string, downloads: DownloadIo): Pa
         // `about:blank` is how a page opens a window it then sends somewhere; that navigation is judged like any other.
         const allowed = url === "" || url === "about:blank" || allowsNavigation(contents.getURL(), url, profile === PERSON_PROFILE);
 
-        if (!allowed || !events.mayOpen()) {
+        const answer = allowed && events.mayOpen();
+
+        if (answer === "here" && parsePageUrl(url) !== undefined) {
+            // eslint-disable-next-line unicorn/prefer-await -- the handler has to answer now; `did-fail-load` says why a load failed
+            contents.loadURL(url).catch(() => {});
+        }
+
+        if (answer !== true) {
             return { action: "deny" };
         }
 
