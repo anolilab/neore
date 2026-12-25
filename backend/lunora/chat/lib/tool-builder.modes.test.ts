@@ -25,6 +25,7 @@ vi.mock("../tools", () => {
         "createAgent",
         "listChats",
         "changeLabelsAndReviewers",
+        "checkLimits",
         "createDesign",
         "createDocument",
         "createPresentation",
@@ -107,5 +108,11 @@ vi.mock("../tools", () => {
 describe("buildToolsForSearchMode", () => {
     it("offers dateTime in the default Chat mode", () => {
         expect(Object.keys(buildToolsForSearchMode("chat"))).toContain("dateTime");
+    });
+
+    it("offers checkLimits wherever it offers a delegation", () => {
+        for (const mode of ["academic", "chat", "code", "github", "web"] as const) {
+            expect(Object.keys(buildToolsForSearchMode(mode)), mode).toContain("checkLimits");
+        }
     });
 });

@@ -86,6 +86,14 @@ describe(applyToolAllowlist, () => {
         expect(Object.keys(applyToolAllowlist(tools, ["webSearch", "shellExecution"]))).toStrictEqual(["webSearch"]);
     });
 
+    it("keeps checkLimits for a list that lets the run delegate, and only when the set has it", () => {
+        const delegating = { checkLimits: {}, delegateToSubAgent: {}, webSearch: {} } as never;
+
+        expect(Object.keys(applyToolAllowlist(delegating, ["delegateToSubAgent"]))).toStrictEqual(["checkLimits", "delegateToSubAgent"]);
+        expect(Object.keys(applyToolAllowlist(delegating, ["webSearch"]))).toStrictEqual(["webSearch"]);
+        expect(Object.keys(applyToolAllowlist(tools, ["messageWorker"]))).toStrictEqual([]);
+    });
+
     it("leaves the set alone without a list, and empties it for an empty one", () => {
         expect(Object.keys(applyToolAllowlist(tools, undefined))).toHaveLength(3);
         expect(Object.keys(applyToolAllowlist(tools, []))).toHaveLength(0);
