@@ -174,7 +174,7 @@ const LocalDraftButton: FC<{ draft: CommitDraft; isDisabled: boolean; onDraft: (
                 disabled={isDisabled}
                 onClick={() => {
                     if (isPending) {
-                    	return;
+                        return;
                     }
 
                     asked.current = draft;
