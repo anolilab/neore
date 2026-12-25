@@ -8,6 +8,9 @@ import type { ReturnOf } from "@lunora/react";
 import type { ApiTypes } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 
+import type { TimeZoneMode } from "@/features/time-zone/lib/zones";
+import { isKnownTimeZone } from "@/features/time-zone/lib/zones";
+
 export type TaskBoard = ReturnOf<ApiTypes["tasks"]["functions"]["getTaskBoard"]>;
 
 export type BoardTask = TaskBoard["tasks"][number];
@@ -95,13 +98,24 @@ export interface TaskFormValues {
     runDestination: TaskRunDestination;
     skillId: Id<"skills"> | "";
     successCriteria: string;
+    /** The fixed zone the schedule is read in, as typed. */
+    timezone: string;
+    timezoneMode: TimeZoneMode;
     title: string;
 }
 
 /** The first line of a text, as the title of the task it describes. */
 export const titleFromText = (text: string): string => (text.trim().split("\n", 1)[0] ?? "").slice(0, TITLE_MAX);
 
-export const getTaskFormDefaults = (task?: BoardTask | null, goalId?: Id<"goals"> | null, prefill?: Partial<TaskFormValues>): TaskFormValues => {
+/** `personZone`: what a schedule starts in, on a task that has none yet. A schedule stored without a zone runs in UTC, and the form says so. */
+export const getTaskFormDefaults = (
+    task: BoardTask | null | undefined,
+    personZone: string,
+    goalId?: Id<"goals"> | null,
+    prefill?: Partial<TaskFormValues>,
+): TaskFormValues => {
+    const unsetZone = task?.cronExpression ? "UTC" : personZone;
+
     return {
         assignee: task?.codingAgent?.agent ?? "chat",
         branch: task?.codingAgent?.branch ?? "",
@@ -119,6 +133,8 @@ export const getTaskFormDefaults = (task?: BoardTask | null, goalId?: Id<"goals"
         runDestination: task?.runDestination ?? "new_thread",
         skillId: task?.skillId ?? "",
         successCriteria: task?.successCriteria ?? "",
+        timezone: task?.timezone ?? unsetZone,
+        timezoneMode: task?.timezoneMode ?? "fixed",
         title: task?.title ?? "",
         ...prefill,
     };
@@ -132,7 +148,8 @@ export type TaskFormErrorKey =
     | "titleTooLong"
     | "criteriaTooLong"
     | "repoInvalid"
-    | "repoRequired";
+    | "repoRequired"
+    | "timezoneUnknown";
 
 // https:// URL or GitHub `owner/repo`; the backend validates the rest.
 const REPO_RE = /^(?:https:\/\/\S+|[\w.-]+\/[\w.-]+)$/u;
@@ -174,6 +191,10 @@ export const validateTaskForm = (values: TaskFormValues): Partial<Record<keyof T
         errors.cronExpression = "cronInvalid";
     }
 
+    if (values.cronExpression.trim() && values.timezoneMode === "fixed" && !isKnownTimeZone(values.timezone.trim())) {
+        errors.timezone = "timezoneUnknown";
+    }
+
     if (values.assignee !== "chat") {
         const repoUrl = values.repoUrl.trim();
 
@@ -201,10 +222,32 @@ export const effortAppliesTo = (model: string | undefined, catalogEntry: { filte
 };
 
 /**
+ * The zone fields to send: only what the person chose, so saving another change never moves a schedule that runs in the zone it had.
+ * `saved` is the task being edited.
+ */
+const zonePayload = (values: TaskFormValues, saved?: BoardTask | null): { timezone?: string; timezoneMode?: TimeZoneMode } => {
+    if (!values.cronExpression.trim()) {
+        return {};
+    }
+
+    const timezone = values.timezone.trim();
+    const isUnchanged =
+        !!saved?.cronExpression &&
+        values.timezoneMode === (saved.timezoneMode ?? "fixed") &&
+        (values.timezoneMode === "follow" || timezone === (saved.timezone ?? "UTC"));
+
+    if (isUnchanged) {
+        return {};
+    }
+
+    return values.timezoneMode === "follow" ? { timezoneMode: "follow" } : { timezone };
+};
+
+/**
  * The mutation payload: empty optionals become absent, which the backend reads as "unset".
  * A coding-agent assignee sends no skill or model — the backend refuses the combination.
  */
-export const toTaskPayload = (values: TaskFormValues, { effortApplies = true }: { effortApplies?: boolean } = {}) => {
+export const toTaskPayload = (values: TaskFormValues, { effortApplies = true, saved }: { effortApplies?: boolean; saved?: BoardTask | null } = {}) => {
     const isCodingAgent = values.assignee !== "chat";
 
     return {
@@ -227,6 +270,7 @@ export const toTaskPayload = (values: TaskFormValues, { effortApplies = true }: 
         runDestination: isCodingAgent || values.runDestination === "new_thread" ? undefined : values.runDestination,
         skillId: isCodingAgent ? undefined : values.skillId || undefined,
         successCriteria: values.successCriteria.trim() || undefined,
+        ...zonePayload(values, saved),
         title: values.title.trim(),
     };
 };
@@ -264,7 +308,7 @@ export const selectableRelatives = (tasks: ReadonlyArray<BoardTask>, taskId: Id<
 
 export type SchedulePresetKey = "none" | "hourly" | "daily" | "weekdays" | "weekly" | "custom";
 
-/** Presets in the trigger schedule format (5-field, UTC). */
+/** Presets in the trigger schedule format (5-field), in the zone the form shows beside them. */
 export const SCHEDULE_PRESETS: ReadonlyArray<{ cron: string; key: Exclude<SchedulePresetKey, "custom" | "none"> }> = [
     { cron: "0 * * * *", key: "hourly" },
     { cron: "0 9 * * *", key: "daily" },

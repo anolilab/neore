@@ -31,6 +31,7 @@ export * from "./sign-in-lock";
 export * from "./snooze";
 export * from "./thread-collection-status";
 export * from "./token-refresh";
+export * from "./travel-zone";
 export * from "./unlock-proofs";
 export * from "./use-restored-own-text";
 export * from "./voice-note-wav";

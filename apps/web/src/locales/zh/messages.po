@@ -1636,8 +1636,8 @@ msgid "{left} more"
 msgstr "还有 {left} 个"
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
-msgid "{local} your time today"
-msgstr "今天是你的当地时间 {local}"
+#~ msgid "{local} your time today"
+#~ msgstr "今天是你的当地时间 {local}"
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
@@ -2824,6 +2824,10 @@ msgstr "仅所有者可读取的文件（无可用的钥匙串）"
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A file read when needed needs a line saying when to read it."
 msgstr "按需读取的文件需要一行说明何时读取它。"
+
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "A fixed time zone"
+msgstr "固定时区"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "A follow-up is waiting for the chat owner to approve."
@@ -12270,13 +12274,17 @@ msgstr "克罗地亚语"
 msgid "Croatian (Croatia)"
 msgstr "克罗地亚语（克罗地亚）"
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Cron expression"
+msgstr "Cron 表达式"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Cron Expression"
 msgstr "Cron 表达式"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Cron expression (UTC)"
-msgstr "Cron 表达式（UTC）"
+#~ msgid "Cron expression (UTC)"
+#~ msgstr "Cron 表达式（UTC）"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Cron presets"
@@ -12631,12 +12639,20 @@ msgid "Day"
 msgstr "日期"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Day {monthDay} of every month at {time} UTC"
-msgstr "每月{monthDay}日 {time} UTC"
+msgid "Day {monthDay} of every month at {time} ({zone})"
+msgstr "每月 {monthDay} 日 {time}（{zone}）"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Day {monthDay} of the months that have one, at {time} UTC"
-msgstr "每个有该日期的月份的 {monthDay} 日 {time} UTC"
+#~ msgid "Day {monthDay} of every month at {time} UTC"
+#~ msgstr "每月{monthDay}日 {time} UTC"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Day {monthDay} of the months that have one, at {time} ({zone})"
+msgstr "在有 {monthDay} 日的月份，{monthDay} 日 {time}（{zone}）"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+#~ msgid "Day {monthDay} of the months that have one, at {time} UTC"
+#~ msgstr "每个有该日期的月份的 {monthDay} 日 {time} UTC"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 msgid "days"
@@ -13498,8 +13514,12 @@ msgid "Describe the scene or context..."
 msgstr "描述场景或上下文..."
 
 #: src/features/marketing/use-cases/use-case-data.ts
-msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
-msgstr "描述任务、预期结果以及重复时间：每天、每周，或 UTC 时区的 cron 表达式。"
+#~ msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
+#~ msgstr "描述任务、预期结果以及重复时间：每天、每周，或 UTC 时区的 cron 表达式。"
+
+#: src/features/marketing/use-cases/use-case-data.ts
+msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression, in the time zone you pick."
+msgstr "描述任务、期望的结果以及重复时间：每天、每周或使用 cron 表达式，按你选择的时区执行。"
 
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "Describe the video to generate..."
@@ -15871,8 +15891,12 @@ msgid "Events to {0} will stop. Its subscriptions are deleted, and approving the
 msgstr "发往 {0} 的事件将停止。其订阅会被删除，重新批准该主机也不会恢复它们。"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Every {weekday} at {time} UTC"
-msgstr "每{weekday} {time} UTC"
+msgid "Every {weekday} at {time} ({zone})"
+msgstr "每{weekday} {time}（{zone}）"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+#~ msgid "Every {weekday} at {time} UTC"
+#~ msgstr "每{weekday} {time} UTC"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every 6 hours"
@@ -15891,14 +15915,25 @@ msgid "Every chat, unless its project sets the role."
 msgstr "所有聊天，除非其项目设置了该角色。"
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
+msgid "Every day at {local}, in your time zone"
+msgstr "每天 {local}（你所在的时区）"
+
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Every day at {time} UTC"
-msgstr "每天 {time} UTC"
+msgid "Every day at {time} ({zone})"
+msgstr "每天 {time}（{zone}）"
+
+#: src/features/marketing/landing-chat/schedule-answer.tsx
+#~ msgid "Every day at {time} UTC"
+#~ msgstr "每天 {time} UTC"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Every day at 09:00"
+msgstr "每天 09:00"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Every day at 09:00 UTC"
-msgstr "每天 09:00 UTC"
+#~ msgid "Every day at 09:00 UTC"
+#~ msgstr "每天 09:00 UTC"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every day at 8 AM"
@@ -18156,8 +18191,8 @@ msgid "First of each month at 9 AM"
 msgstr "每月 1 日上午 9 点"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
-msgstr "首次运行：{nextRun}（你的当地时间）。时钟调整时，计划仍按 UTC 执行。"
+#~ msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
+#~ msgstr "首次运行：{nextRun}（你的当地时间）。时钟调整时，计划仍按 UTC 执行。"
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "First slide"
@@ -18334,6 +18369,12 @@ msgstr "已关闭后续建议"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Follow-up suggestions enabled"
 msgstr "已开启后续建议"
+
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/tasks/components/task-card.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "follows your time zone"
+msgstr "跟随你的时区"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/appearance/components/appearance-controls.tsx
@@ -22066,6 +22107,10 @@ msgstr "保留"
 msgid "Keep"
 msgstr "保留"
 
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Keep {savedZone}"
+msgstr "保留 {savedZone}"
+
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Keep {title}"
 msgstr "保留 {title}"
@@ -25550,9 +25595,13 @@ msgid "Mon"
 msgstr "周一"
 
 #: src/features/tasks/components/task-form-dialog.tsx
+msgid "Mondays at 09:00"
+msgstr "每周一 09:00"
+
+#: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Mondays at 09:00 UTC"
-msgstr "每周一 09:00 UTC"
+#~ msgid "Mondays at 09:00 UTC"
+#~ msgstr "每周一 09:00 UTC"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Mongolia"
@@ -25976,6 +26025,10 @@ msgstr "我的 MCP 服务器"
 msgid "My skills"
 msgstr "我的技能"
 
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "My time zone, wherever I am ({personZone})"
+msgstr "我的时区，随我所在地变化（{personZone}）"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "My Windows PC"
 msgstr "我的 Windows 电脑"
@@ -26064,6 +26117,10 @@ msgstr "名称最多 32 个字符"
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Name of tag {0}"
 msgstr "标签 {0} 的名称"
+
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Name of the time zone"
+msgstr "时区名称"
 
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Name:"
@@ -26739,6 +26796,11 @@ msgstr "下一个问题"
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Next run for you: {nextRunText}"
 msgstr ""
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Next run: {moment}"
+msgstr "下次运行：{moment}"
 
 #: ../../packages/ui/src/components/carousel.tsx
 #: ../../packages/ui/src/components/file-renderers/pptx-preview.tsx
@@ -33722,12 +33784,16 @@ msgstr "重复"
 
 #. placeholder {0}: task.cronExpression
 #: src/features/tasks/components/task-card.tsx
-msgid "Repeats ({0} UTC)"
-msgstr "重复（{0} UTC）"
+#~ msgid "Repeats ({0} UTC)"
+#~ msgstr "重复（{0} UTC）"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Repeats ({cronExpression} UTC)"
-msgstr "重复（{cronExpression} UTC）"
+#~ msgid "Repeats ({cronExpression} UTC)"
+#~ msgstr "重复（{cronExpression} UTC）"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Repeats ({cronExpression}, {zone})"
+msgstr "重复（{cronExpression}，{zone}）"
 
 #: src/features/projects/components/project-team-notes.tsx
 #: src/features/settings/components/chat/api-keys-settings.tsx
@@ -35370,6 +35436,7 @@ msgstr "场景描述"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/trigger-type-picker.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Schedule"
 msgstr "计划"
 
@@ -39728,6 +39795,10 @@ msgstr "甜点对焦，梦幻感"
 msgid "Swirly bokeh, vintage"
 msgstr "旋涡状焦外，复古"
 
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Switch"
+msgstr "切换"
+
 #: src/features/auth/components/settings/account/account-cell.tsx
 msgid "Switch Account"
 msgstr "切换账号"
@@ -42440,6 +42511,10 @@ msgstr "此回合的已保存状态已过期。"
 msgid "The saved state for this turn is gone."
 msgstr "此回合的已保存状态已不存在。"
 
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "The schedule keeps its time of day when your time zone changes. A run whose time has already passed there happens once, right away."
+msgstr "你的时区变化时，计划保持当天的时刻不变。如果该时刻在新时区已过，则会立即运行一次。"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "The screenshot could not be saved."
 msgstr "无法保存屏幕截图。"
@@ -43488,6 +43563,10 @@ msgstr "此对话不可用"
 msgid "This CSV file appears to be empty or invalid."
 msgstr "此 CSV 文件似乎为空或无效。"
 
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "This device is in the time zone {deviceZone}."
+msgstr "此设备位于时区 {deviceZone}。"
+
 #: src/features/develop/components/files-tab.tsx
 msgid "This diff is cut short."
 msgstr "此差异已被截断。"
@@ -44063,6 +44142,10 @@ msgstr "此审查过长，无法保留：最多包含 100 条评论和约 1 MB �
 msgid "This run is no longer available."
 msgstr "此运行已不可用。"
 
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "This schedule never runs."
+msgstr "此计划永远不会运行。"
+
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
 msgstr ""
@@ -44515,6 +44598,10 @@ msgstr "移轴"
 msgid "time zone"
 msgstr "时区"
 
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Time zone"
+msgstr "时区"
+
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "timed out"
 msgstr "已超时"
@@ -44532,7 +44619,6 @@ msgid "Timestamps enabled"
 msgstr "已开启时间戳"
 
 #: src/features/settings/components/account/account-settings.tsx
-#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Timezone"
 msgstr "时区"
@@ -45156,6 +45242,10 @@ msgstr "面向法律、金融和技术任务的透明思考"
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Trashed, temporary, being deleted or orphaned"
 msgstr "已移至回收站、临时、正在删除或孤立"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "travel"
+msgstr "旅行"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Triangle"
@@ -46026,6 +46116,11 @@ msgstr "更新时长"
 msgid "Update failed"
 msgstr "更新失败"
 
+#: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Update my time zone automatically"
+msgstr "自动更新我的时区"
+
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Update Project"
 msgstr "更新项目"
@@ -46407,6 +46502,11 @@ msgstr "用 {VARIABLE_PLACEHOLDER} 表示技能运行时提供的值。"
 msgid "Use {VARIABLE_PLACEHOLDER} syntax to add dynamic content. Example: \"Hello {EXAMPLE_PLACEHOLDER}!\""
 msgstr "使用 {VARIABLE_PLACEHOLDER} 语法添加动态内容。示例：“Hello {EXAMPLE_PLACEHOLDER}!”"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Use a time zone name such as Europe/Berlin or UTC."
+msgstr "请使用时区名称，例如 Europe/Berlin 或 UTC。"
+
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 msgid "Use AI to optimize your prompt for better results. Optionally provide specific instructions for how you'd like it improved."
 msgstr "使用 AI 优化你的提示词以获得更好的结果。你也可以提供具体的改进要求。"
@@ -46454,8 +46554,12 @@ msgid "Use Drawing"
 msgstr "使用绘图"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
-msgstr "使用五个 cron 字段，例如“0 9 * * 1”表示每周一 09:00 UTC"
+msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00"
+msgstr "请使用五个 cron 字段，例如 \"0 9 * * 1\" 表示每周一 09:00"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+#~ msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
+#~ msgstr "使用五个 cron 字段，例如“0 9 * * 1”表示每周一 09:00 UTC"
 
 #: src/features/local-models/components/local-server-finder.tsx
 msgid "Use for new chats"
@@ -46554,6 +46658,10 @@ msgstr "使用了 {toolName}"
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode."
 msgstr "用于按钮、高亮和焦点环。每个选项在浅色和深色模式下都能保持文字清晰可读。"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Used for the dates and times the assistant works with, and for schedules that follow your time zone."
+msgstr "用于助手处理的日期和时间，以及跟随你时区的计划。"
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "Used in this chat"
@@ -47729,13 +47837,21 @@ msgid "Wed"
 msgstr "周三"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Weekdays at {time} UTC"
-msgstr "工作日 {time} UTC"
+msgid "Weekdays at {time} ({zone})"
+msgstr "工作日 {time}（{zone}）"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+#~ msgid "Weekdays at {time} UTC"
+#~ msgstr "工作日 {time} UTC"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Weekdays at 09:00"
+msgstr "工作日 09:00"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Weekdays at 09:00 UTC"
-msgstr "工作日 09:00 UTC"
+#~ msgid "Weekdays at 09:00 UTC"
+#~ msgstr "工作日 09:00 UTC"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Weekdays at 8 AM"
@@ -48022,6 +48138,10 @@ msgstr "WhatsApp 验证令牌"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "When"
 msgstr "何时"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "When a device you use moves to another time zone, your account follows it and tells you. Off, you are asked first."
+msgstr "当你使用的设备进入另一个时区时，你的账户会随之更新并告知你。关闭时会先询问你。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "When a new fact conflicts with an old one, the old memory is updated, superseded, or the new fact is ignored."
@@ -49162,6 +49282,10 @@ msgstr "你的账户已达 API 密钥数量上限，因此命令行未登录。�
 msgid "Your account and all associated data are being deleted. This cannot be cancelled."
 msgstr "你的账号及所有相关数据正在被删除，此操作无法取消。"
 
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Your account uses {savedZone}. Schedules that follow your time zone move when you switch."
+msgstr "你的账户使用 {savedZone}。切换后，跟随你时区的计划也会随之调整。"
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your account on {host} cannot read this repository."
 msgstr "你在 {host} 上的账号无法读取此仓库。"
@@ -49754,17 +49878,34 @@ msgstr "你的团队笔记仍在保存中。"
 msgid "Your Team plans will be cancelled"
 msgstr "你的 Team 套餐将被取消"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Your time zone could not be changed."
+msgstr "无法更改你的时区。"
+
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Your time zone is not known yet."
 msgstr ""
+
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Your time zone is now {deviceZone}."
+msgstr "你的时区现在是 {deviceZone}。"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Your time zone no longer updates automatically"
+msgstr "你的时区不再自动更新"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Your time zone now updates automatically"
+msgstr "你的时区现在会自动更新"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Your time zone: {timeZone}"
 msgstr ""
 
 #: src/features/settings/components/account/account-settings.tsx
-msgid "Your timezone (IANA timezone identifier)."
-msgstr "你的时区（IANA 时区标识符）。"
+#~ msgid "Your timezone (IANA timezone identifier)."
+#~ msgstr "你的时区（IANA 时区标识符）。"
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "Your turn"

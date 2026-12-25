@@ -10,6 +10,7 @@ import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { takeLandingMessage } from "@/features/marketing/stores/landing-store";
 import { takeTaskHandOff } from "@/features/tasks/lib/task-hand-off";
+import { browserTimeZone } from "@/features/time-zone/lib/zones";
 
 import type { When } from "../landing-chat/hero-schedule";
 import { cronFor } from "../landing-chat/hero-schedule";
@@ -119,7 +120,7 @@ describe("a message sent from the public main page", () => {
         await send("night");
 
         expect(harness.navigate).toHaveBeenCalledWith({ href: "/auth/sign-up?redirectTo=%2Ftasks" });
-        expect(takeTaskHandOff()).toEqual({ cronExpression: cronFor("night"), instructions: "Plan my launch" });
+        expect(takeTaskHandOff()).toEqual({ cronExpression: cronFor("night"), instructions: "Plan my launch", timezone: browserTimeZone() });
         expect(takeLandingMessage()).toBeUndefined();
         expect(useChatUIStore.getState().composerText).toBe("Plan my launch");
     });
@@ -133,7 +134,7 @@ describe("a message sent from the public main page", () => {
         await send("weekdays");
 
         expect(harness.navigate).toHaveBeenCalledWith({ to: "/tasks" });
-        expect(takeTaskHandOff()).toEqual({ cronExpression: cronFor("weekdays"), instructions: "Plan my launch" });
+        expect(takeTaskHandOff()).toEqual({ cronExpression: cronFor("weekdays"), instructions: "Plan my launch", timezone: browserTimeZone() });
     });
 
     it("keeps the model the visitor picked, and not the free one their chats run on", async () => {
@@ -145,7 +146,7 @@ describe("a message sent from the public main page", () => {
         useModelStore.getState().setSelectedModel(ANONYMOUS_FREE_MODEL, undefined);
         await userEvent.click(screen.getByRole("button", { name: "Send" }));
 
-        expect(takeTaskHandOff()).toEqual({ cronExpression: cronFor("night"), instructions: "Plan my launch" });
+        expect(takeTaskHandOff()).toEqual({ cronExpression: cronFor("night"), instructions: "Plan my launch", timezone: browserTimeZone() });
     });
 
     it.each([

@@ -1636,8 +1636,8 @@ msgid "{left} more"
 msgstr "他 {left} 件"
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
-msgid "{local} your time today"
-msgstr "今日は現地時刻で {local}"
+#~ msgid "{local} your time today"
+#~ msgstr "今日は現地時刻で {local}"
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
@@ -2824,6 +2824,10 @@ msgstr "所有者だけが読めるファイル（キーチェーンは利用で
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A file read when needed needs a line saying when to read it."
 msgstr "必要なときに読むファイルには、いつ読むかを示す 1 行が必要です。"
+
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "A fixed time zone"
+msgstr "固定のタイムゾーン"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "A follow-up is waiting for the chat owner to approve."
@@ -12270,13 +12274,17 @@ msgstr "クロアチア語"
 msgid "Croatian (Croatia)"
 msgstr "クロアチア語（クロアチア）"
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Cron expression"
+msgstr "cron 式"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Cron Expression"
 msgstr "Cron 式"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Cron expression (UTC)"
-msgstr "Cron 式（UTC）"
+#~ msgid "Cron expression (UTC)"
+#~ msgstr "Cron 式（UTC）"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Cron presets"
@@ -12631,12 +12639,20 @@ msgid "Day"
 msgstr "日"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Day {monthDay} of every month at {time} UTC"
-msgstr "毎月{monthDay}日 {time} UTC"
+msgid "Day {monthDay} of every month at {time} ({zone})"
+msgstr "毎月{monthDay}日 {time}（{zone}）"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Day {monthDay} of the months that have one, at {time} UTC"
-msgstr "その日がある月の{monthDay}日 {time} UTC"
+#~ msgid "Day {monthDay} of every month at {time} UTC"
+#~ msgstr "毎月{monthDay}日 {time} UTC"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Day {monthDay} of the months that have one, at {time} ({zone})"
+msgstr "{monthDay}日がある月の{monthDay}日 {time}（{zone}）"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+#~ msgid "Day {monthDay} of the months that have one, at {time} UTC"
+#~ msgstr "その日がある月の{monthDay}日 {time} UTC"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 msgid "days"
@@ -13498,8 +13514,12 @@ msgid "Describe the scene or context..."
 msgstr "シーンやコンテキストを説明してください..."
 
 #: src/features/marketing/use-cases/use-case-data.ts
-msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
-msgstr "タスク、期待する結果、繰り返しのタイミング（毎日、毎週、または UTC の cron 式）を記述してください。"
+#~ msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
+#~ msgstr "タスク、期待する結果、繰り返しのタイミング（毎日、毎週、または UTC の cron 式）を記述してください。"
+
+#: src/features/marketing/use-cases/use-case-data.ts
+msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression, in the time zone you pick."
+msgstr "タスク、期待する結果、繰り返しのタイミング(毎日、毎週、または cron 式)を、選んだタイムゾーンで指定します。"
 
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "Describe the video to generate..."
@@ -15871,8 +15891,12 @@ msgid "Events to {0} will stop. Its subscriptions are deleted, and approving the
 msgstr "{0} へのイベントは停止します。そのサブスクリプションは削除され、ホストを再承認しても復元されません。"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Every {weekday} at {time} UTC"
-msgstr "毎週{weekday} {time} UTC"
+msgid "Every {weekday} at {time} ({zone})"
+msgstr "毎週{weekday} {time}（{zone}）"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+#~ msgid "Every {weekday} at {time} UTC"
+#~ msgstr "毎週{weekday} {time} UTC"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every 6 hours"
@@ -15891,14 +15915,25 @@ msgid "Every chat, unless its project sets the role."
 msgstr "プロジェクトでロールが設定されていない限り、すべてのチャット。"
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
+msgid "Every day at {local}, in your time zone"
+msgstr "毎日 {local}(あなたのタイムゾーン)"
+
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Every day at {time} UTC"
-msgstr "毎日 {time} UTC"
+msgid "Every day at {time} ({zone})"
+msgstr "毎日 {time}（{zone}）"
+
+#: src/features/marketing/landing-chat/schedule-answer.tsx
+#~ msgid "Every day at {time} UTC"
+#~ msgstr "毎日 {time} UTC"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Every day at 09:00"
+msgstr "毎日 09:00"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Every day at 09:00 UTC"
-msgstr "毎日 09:00 UTC"
+#~ msgid "Every day at 09:00 UTC"
+#~ msgstr "毎日 09:00 UTC"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every day at 8 AM"
@@ -18156,8 +18191,8 @@ msgid "First of each month at 9 AM"
 msgstr "毎月 1 日の午前 9 時"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
-msgstr "初回の実行: {nextRun}（お使いの地域の時刻）。夏時間が切り替わってもスケジュールは UTC のままです。"
+#~ msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
+#~ msgstr "初回の実行: {nextRun}（お使いの地域の時刻）。夏時間が切り替わってもスケジュールは UTC のままです。"
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "First slide"
@@ -18334,6 +18369,12 @@ msgstr "フォローアップの提案を無効にしました"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Follow-up suggestions enabled"
 msgstr "フォローアップの提案を有効にしました"
+
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/tasks/components/task-card.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "follows your time zone"
+msgstr "あなたのタイムゾーンに追従"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/appearance/components/appearance-controls.tsx
@@ -22066,6 +22107,10 @@ msgstr "残す"
 msgid "Keep"
 msgstr "残す"
 
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Keep {savedZone}"
+msgstr "{savedZone} のままにする"
+
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Keep {title}"
 msgstr "{title} を残す"
@@ -25550,9 +25595,13 @@ msgid "Mon"
 msgstr "月"
 
 #: src/features/tasks/components/task-form-dialog.tsx
+msgid "Mondays at 09:00"
+msgstr "毎週月曜日 09:00"
+
+#: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Mondays at 09:00 UTC"
-msgstr "毎週月曜日 09:00 UTC"
+#~ msgid "Mondays at 09:00 UTC"
+#~ msgstr "毎週月曜日 09:00 UTC"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Mongolia"
@@ -25976,6 +26025,10 @@ msgstr "マイ MCP サーバー"
 msgid "My skills"
 msgstr "マイスキル"
 
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "My time zone, wherever I am ({personZone})"
+msgstr "自分がいる場所のタイムゾーン（{personZone}）"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "My Windows PC"
 msgstr "マイ Windows PC"
@@ -26064,6 +26117,10 @@ msgstr "名前は 32 文字以内で入力してください"
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Name of tag {0}"
 msgstr "タグ {0} の名前"
+
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Name of the time zone"
+msgstr "タイムゾーン名"
 
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Name:"
@@ -26739,6 +26796,11 @@ msgstr "次の質問"
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Next run for you: {nextRunText}"
 msgstr ""
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Next run: {moment}"
+msgstr "次回の実行: {moment}"
 
 #: ../../packages/ui/src/components/carousel.tsx
 #: ../../packages/ui/src/components/file-renderers/pptx-preview.tsx
@@ -33722,12 +33784,16 @@ msgstr "繰り返し"
 
 #. placeholder {0}: task.cronExpression
 #: src/features/tasks/components/task-card.tsx
-msgid "Repeats ({0} UTC)"
-msgstr "繰り返し（{0} UTC）"
+#~ msgid "Repeats ({0} UTC)"
+#~ msgstr "繰り返し（{0} UTC）"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Repeats ({cronExpression} UTC)"
-msgstr "繰り返し（{cronExpression} UTC）"
+#~ msgid "Repeats ({cronExpression} UTC)"
+#~ msgstr "繰り返し（{cronExpression} UTC）"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Repeats ({cronExpression}, {zone})"
+msgstr "繰り返し（{cronExpression}、{zone}）"
 
 #: src/features/projects/components/project-team-notes.tsx
 #: src/features/settings/components/chat/api-keys-settings.tsx
@@ -35370,6 +35436,7 @@ msgstr "シーンの説明"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/trigger-type-picker.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Schedule"
 msgstr "スケジュール"
 
@@ -39728,6 +39795,10 @@ msgstr "スイートスポットのピント、夢のような描写"
 msgid "Swirly bokeh, vintage"
 msgstr "渦巻くボケ、ヴィンテージ"
 
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Switch"
+msgstr "切り替える"
+
 #: src/features/auth/components/settings/account/account-cell.tsx
 msgid "Switch Account"
 msgstr "アカウントを切り替え"
@@ -42440,6 +42511,10 @@ msgstr "このターンの保存済みの状態は期限切れです。"
 msgid "The saved state for this turn is gone."
 msgstr "このターンの保存済みの状態は失われました。"
 
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "The schedule keeps its time of day when your time zone changes. A run whose time has already passed there happens once, right away."
+msgstr "タイムゾーンが変わっても、スケジュールの時刻は変わりません。移動先でその時刻をすでに過ぎている実行は、すぐに一度だけ行われます。"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "The screenshot could not be saved."
 msgstr "スクリーンショットを保存できませんでした。"
@@ -43488,6 +43563,10 @@ msgstr "この会話は利用できません"
 msgid "This CSV file appears to be empty or invalid."
 msgstr "この CSV ファイルは空か、無効のようです。"
 
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "This device is in the time zone {deviceZone}."
+msgstr "このデバイスは {deviceZone} のタイムゾーンにあります。"
+
 #: src/features/develop/components/files-tab.tsx
 msgid "This diff is cut short."
 msgstr "この差分は途中で切れています。"
@@ -44063,6 +44142,10 @@ msgstr "このレビューは長すぎて保持できません。保持できる
 msgid "This run is no longer available."
 msgstr "この実行は利用できなくなりました。"
 
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "This schedule never runs."
+msgstr "このスケジュールは実行されることがありません。"
+
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
 msgstr ""
@@ -44515,6 +44598,10 @@ msgstr "ティルトシフト"
 msgid "time zone"
 msgstr "タイムゾーン"
 
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Time zone"
+msgstr "タイムゾーン"
+
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "timed out"
 msgstr "タイムアウト"
@@ -44532,7 +44619,6 @@ msgid "Timestamps enabled"
 msgstr "タイムスタンプを表示しました"
 
 #: src/features/settings/components/account/account-settings.tsx
-#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Timezone"
 msgstr "タイムゾーン"
@@ -45156,6 +45242,10 @@ msgstr "法務、財務、技術タスクのための透明な思考"
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Trashed, temporary, being deleted or orphaned"
 msgstr "ゴミ箱内、一時的、削除中、または孤立"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "travel"
+msgstr "旅行"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Triangle"
@@ -46026,6 +46116,11 @@ msgstr "期間を更新"
 msgid "Update failed"
 msgstr "更新に失敗しました"
 
+#: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Update my time zone automatically"
+msgstr "タイムゾーンを自動的に更新する"
+
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Update Project"
 msgstr "プロジェクトを更新"
@@ -46407,6 +46502,11 @@ msgstr "スキルの実行時に渡される値には {VARIABLE_PLACEHOLDER} を
 msgid "Use {VARIABLE_PLACEHOLDER} syntax to add dynamic content. Example: \"Hello {EXAMPLE_PLACEHOLDER}!\""
 msgstr "動的な内容を追加するには {VARIABLE_PLACEHOLDER} 構文を使用します。例：「こんにちは、{EXAMPLE_PLACEHOLDER}！」"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Use a time zone name such as Europe/Berlin or UTC."
+msgstr "Europe/Berlin や UTC のようなタイムゾーン名を使ってください。"
+
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 msgid "Use AI to optimize your prompt for better results. Optionally provide specific instructions for how you'd like it improved."
 msgstr "AI でプロンプトを最適化して、より良い結果を得ましょう。どのように改善したいか、具体的な指示を入力することもできます。"
@@ -46454,8 +46554,12 @@ msgid "Use Drawing"
 msgstr "描画を使用"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
-msgstr "5 つの cron フィールドを使用します。例：「0 9 * * 1」は毎週月曜日 09:00 UTC"
+msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00"
+msgstr "5 つの cron フィールドを使ってください。例: 毎週月曜日 09:00 は \"0 9 * * 1\""
+
+#: src/features/tasks/components/task-form-dialog.tsx
+#~ msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
+#~ msgstr "5 つの cron フィールドを使用します。例：「0 9 * * 1」は毎週月曜日 09:00 UTC"
 
 #: src/features/local-models/components/local-server-finder.tsx
 msgid "Use for new chats"
@@ -46554,6 +46658,10 @@ msgstr "{toolName} を使用"
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode."
 msgstr "ボタン、ハイライト、フォーカスリングに使用されます。どのオプションもライトモードとダークモードでテキストの読みやすさを保ちます。"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Used for the dates and times the assistant works with, and for schedules that follow your time zone."
+msgstr "アシスタントが扱う日付と時刻、およびあなたのタイムゾーンに追従するスケジュールに使われます。"
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "Used in this chat"
@@ -47729,13 +47837,21 @@ msgid "Wed"
 msgstr "水"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Weekdays at {time} UTC"
-msgstr "平日 {time} UTC"
+msgid "Weekdays at {time} ({zone})"
+msgstr "平日 {time}（{zone}）"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+#~ msgid "Weekdays at {time} UTC"
+#~ msgstr "平日 {time} UTC"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Weekdays at 09:00"
+msgstr "平日 09:00"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Weekdays at 09:00 UTC"
-msgstr "平日 09:00 UTC"
+#~ msgid "Weekdays at 09:00 UTC"
+#~ msgstr "平日 09:00 UTC"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Weekdays at 8 AM"
@@ -48022,6 +48138,10 @@ msgstr "WhatsApp Verify Token"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "When"
 msgstr "条件"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "When a device you use moves to another time zone, your account follows it and tells you. Off, you are asked first."
+msgstr "使用中のデバイスが別のタイムゾーンに移動すると、アカウントもそれに合わせて変わり、お知らせします。オフの場合は、先に確認します。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "When a new fact conflicts with an old one, the old memory is updated, superseded, or the new fact is ignored."
@@ -49162,6 +49282,10 @@ msgstr "アカウントにはすでに API キーの上限数があるため、�
 msgid "Your account and all associated data are being deleted. This cannot be cancelled."
 msgstr "アカウントと関連するすべてのデータを削除しています。この操作は取り消せません。"
 
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Your account uses {savedZone}. Schedules that follow your time zone move when you switch."
+msgstr "アカウントは {savedZone} を使用しています。切り替えると、あなたのタイムゾーンに追従するスケジュールも移動します。"
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your account on {host} cannot read this repository."
 msgstr "{host} のアカウントではこのリポジトリを読み取れません。"
@@ -49754,17 +49878,34 @@ msgstr "チームメモはまだ保存中です。"
 msgid "Your Team plans will be cancelled"
 msgstr "Team プランは解約されます"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Your time zone could not be changed."
+msgstr "タイムゾーンを変更できませんでした。"
+
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Your time zone is not known yet."
 msgstr ""
+
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Your time zone is now {deviceZone}."
+msgstr "タイムゾーンは {deviceZone} になりました。"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Your time zone no longer updates automatically"
+msgstr "タイムゾーンは自動的に更新されなくなりました"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Your time zone now updates automatically"
+msgstr "タイムゾーンが自動的に更新されるようになりました"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Your time zone: {timeZone}"
 msgstr ""
 
 #: src/features/settings/components/account/account-settings.tsx
-msgid "Your timezone (IANA timezone identifier)."
-msgstr "タイムゾーン（IANA タイムゾーン識別子）。"
+#~ msgid "Your timezone (IANA timezone identifier)."
+#~ msgstr "タイムゾーン（IANA タイムゾーン識別子）。"
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "Your turn"

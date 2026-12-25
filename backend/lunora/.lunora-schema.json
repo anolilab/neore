@@ -42934,6 +42934,12 @@
           "optional": true,
           "unique": false
         },
+        "autoUpdateTimezone": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "backgroundModel": {
           "kind": "string",
           "nullable": false,

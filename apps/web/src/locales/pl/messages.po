@@ -1636,8 +1636,8 @@ msgid "{left} more"
 msgstr "jeszcze {left}"
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
-msgid "{local} your time today"
-msgstr "Dziś {local} twojego czasu"
+#~ msgid "{local} your time today"
+#~ msgstr "Dziś {local} twojego czasu"
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
@@ -2824,6 +2824,10 @@ msgstr "Plik, który może odczytać tylko jego właściciel (brak dostępnego p
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A file read when needed needs a line saying when to read it."
 msgstr "Plik czytany w razie potrzeby wymaga wiersza mówiącego, kiedy go czytać."
+
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "A fixed time zone"
+msgstr "Stała strefa czasowa"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "A follow-up is waiting for the chat owner to approve."
@@ -12270,13 +12274,17 @@ msgstr "Chorwacki"
 msgid "Croatian (Croatia)"
 msgstr "Chorwacki (Chorwacja)"
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Cron expression"
+msgstr "Wyrażenie cron"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Cron Expression"
 msgstr "Wyrażenie cron"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Cron expression (UTC)"
-msgstr "Wyrażenie cron (UTC)"
+#~ msgid "Cron expression (UTC)"
+#~ msgstr "Wyrażenie cron (UTC)"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Cron presets"
@@ -12631,12 +12639,20 @@ msgid "Day"
 msgstr "Dzień"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Day {monthDay} of every month at {time} UTC"
-msgstr "{monthDay}. dnia każdego miesiąca o {time} UTC"
+msgid "Day {monthDay} of every month at {time} ({zone})"
+msgstr "{monthDay}. dnia każdego miesiąca o {time} ({zone})"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Day {monthDay} of the months that have one, at {time} UTC"
-msgstr "{monthDay}. dnia miesięcy, które mają ten dzień, o {time} UTC"
+#~ msgid "Day {monthDay} of every month at {time} UTC"
+#~ msgstr "{monthDay}. dnia każdego miesiąca o {time} UTC"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Day {monthDay} of the months that have one, at {time} ({zone})"
+msgstr "{monthDay}. dnia miesięcy, które go mają, o {time} ({zone})"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+#~ msgid "Day {monthDay} of the months that have one, at {time} UTC"
+#~ msgstr "{monthDay}. dnia miesięcy, które mają ten dzień, o {time} UTC"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 msgid "days"
@@ -13498,8 +13514,12 @@ msgid "Describe the scene or context..."
 msgstr "Opisz scenę lub kontekst..."
 
 #: src/features/marketing/use-cases/use-case-data.ts
-msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
-msgstr "Opisz zadanie, oczekiwany wynik i czas powtarzania: codziennie, co tydzień lub wyrażenie cron w UTC."
+#~ msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
+#~ msgstr "Opisz zadanie, oczekiwany wynik i czas powtarzania: codziennie, co tydzień lub wyrażenie cron w UTC."
+
+#: src/features/marketing/use-cases/use-case-data.ts
+msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression, in the time zone you pick."
+msgstr "Opisz zadanie, oczekiwany wynik i to, kiedy ma się powtarzać: codziennie, co tydzień lub według wyrażenia cron, w wybranej strefie czasowej."
 
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "Describe the video to generate..."
@@ -15871,8 +15891,12 @@ msgid "Events to {0} will stop. Its subscriptions are deleted, and approving the
 msgstr "Zdarzenia do {0} zostaną zatrzymane. Jego subskrypcje zostaną usunięte, a ponowne zatwierdzenie hosta ich nie przywróci."
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Every {weekday} at {time} UTC"
-msgstr "Co tydzień: {weekday}, {time} UTC"
+msgid "Every {weekday} at {time} ({zone})"
+msgstr "Co tydzień: {weekday}, {time} ({zone})"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+#~ msgid "Every {weekday} at {time} UTC"
+#~ msgstr "Co tydzień: {weekday}, {time} UTC"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every 6 hours"
@@ -15891,14 +15915,25 @@ msgid "Every chat, unless its project sets the role."
 msgstr "Każdy czat, chyba że jego projekt ustawia tę rolę."
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
+msgid "Every day at {local}, in your time zone"
+msgstr "Codziennie o {local}, w Twojej strefie czasowej"
+
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Every day at {time} UTC"
-msgstr "Codziennie o {time} UTC"
+msgid "Every day at {time} ({zone})"
+msgstr "Codziennie o {time} ({zone})"
+
+#: src/features/marketing/landing-chat/schedule-answer.tsx
+#~ msgid "Every day at {time} UTC"
+#~ msgstr "Codziennie o {time} UTC"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Every day at 09:00"
+msgstr "Codziennie o 09:00"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Every day at 09:00 UTC"
-msgstr "Codziennie o 09:00 UTC"
+#~ msgid "Every day at 09:00 UTC"
+#~ msgstr "Codziennie o 09:00 UTC"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every day at 8 AM"
@@ -18156,8 +18191,8 @@ msgid "First of each month at 9 AM"
 msgstr "Pierwszego dnia każdego miesiąca o 9:00"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
-msgstr "Pierwsze uruchomienie: {nextRun}, Twój czas. Po zmianie czasu harmonogram pozostaje w UTC."
+#~ msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
+#~ msgstr "Pierwsze uruchomienie: {nextRun}, Twój czas. Po zmianie czasu harmonogram pozostaje w UTC."
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "First slide"
@@ -18334,6 +18369,12 @@ msgstr "Wyłączono sugestie kolejnych pytań"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Follow-up suggestions enabled"
 msgstr "Włączono sugestie kolejnych pytań"
+
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/tasks/components/task-card.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "follows your time zone"
+msgstr "zgodnie z Twoją strefą czasową"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/appearance/components/appearance-controls.tsx
@@ -22066,6 +22107,10 @@ msgstr "zachowaj"
 msgid "Keep"
 msgstr "Zachowaj"
 
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Keep {savedZone}"
+msgstr "Zostaw {savedZone}"
+
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Keep {title}"
 msgstr "Zachowaj: {title}"
@@ -25550,9 +25595,13 @@ msgid "Mon"
 msgstr "Pn"
 
 #: src/features/tasks/components/task-form-dialog.tsx
+msgid "Mondays at 09:00"
+msgstr "W poniedziałki o 09:00"
+
+#: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Mondays at 09:00 UTC"
-msgstr "W poniedziałki o 09:00 UTC"
+#~ msgid "Mondays at 09:00 UTC"
+#~ msgstr "W poniedziałki o 09:00 UTC"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Mongolia"
@@ -25976,6 +26025,10 @@ msgstr "Mój serwer MCP"
 msgid "My skills"
 msgstr "Moje umiejętności"
 
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "My time zone, wherever I am ({personZone})"
+msgstr "Moja strefa czasowa, gdziekolwiek jestem ({personZone})"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "My Windows PC"
 msgstr "Mój komputer z Windows"
@@ -26064,6 +26117,10 @@ msgstr "Nazwa może mieć maksymalnie 32 znaki"
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Name of tag {0}"
 msgstr "Nazwa tagu {0}"
+
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Name of the time zone"
+msgstr "Nazwa strefy czasowej"
 
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Name:"
@@ -26739,6 +26796,11 @@ msgstr "następne pytanie"
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Next run for you: {nextRunText}"
 msgstr ""
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Next run: {moment}"
+msgstr "Następne uruchomienie: {moment}"
 
 #: ../../packages/ui/src/components/carousel.tsx
 #: ../../packages/ui/src/components/file-renderers/pptx-preview.tsx
@@ -33722,12 +33784,16 @@ msgstr "Powtarzaj"
 
 #. placeholder {0}: task.cronExpression
 #: src/features/tasks/components/task-card.tsx
-msgid "Repeats ({0} UTC)"
-msgstr "Powtarza się ({0} UTC)"
+#~ msgid "Repeats ({0} UTC)"
+#~ msgstr "Powtarza się ({0} UTC)"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Repeats ({cronExpression} UTC)"
-msgstr "Powtarza się ({cronExpression} UTC)"
+#~ msgid "Repeats ({cronExpression} UTC)"
+#~ msgstr "Powtarza się ({cronExpression} UTC)"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Repeats ({cronExpression}, {zone})"
+msgstr "Powtarza się ({cronExpression}, {zone})"
 
 #: src/features/projects/components/project-team-notes.tsx
 #: src/features/settings/components/chat/api-keys-settings.tsx
@@ -35370,6 +35436,7 @@ msgstr "Opis sceny"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/trigger-type-picker.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Schedule"
 msgstr "Harmonogram"
 
@@ -39728,6 +39795,10 @@ msgstr "Ostrość w punkcie, marzycielska"
 msgid "Swirly bokeh, vintage"
 msgstr "Wirujące bokeh, vintage"
 
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Switch"
+msgstr "Zmień"
+
 #: src/features/auth/components/settings/account/account-cell.tsx
 msgid "Switch Account"
 msgstr "Przełącz konto"
@@ -42440,6 +42511,10 @@ msgstr "Zapisany stan tej tury wygasł."
 msgid "The saved state for this turn is gone."
 msgstr "Zapisany stan tej tury zniknął."
 
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "The schedule keeps its time of day when your time zone changes. A run whose time has already passed there happens once, right away."
+msgstr "Harmonogram zachowuje swoją godzinę, gdy zmienia się Twoja strefa czasowa. Uruchomienie, którego godzina tam już minęła, odbywa się raz, od razu."
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "The screenshot could not be saved."
 msgstr "Nie udało się zapisać zrzutu ekranu."
@@ -43488,6 +43563,10 @@ msgstr "Ta rozmowa jest niedostępna"
 msgid "This CSV file appears to be empty or invalid."
 msgstr "Ten plik CSV wydaje się pusty lub nieprawidłowy."
 
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "This device is in the time zone {deviceZone}."
+msgstr "To urządzenie jest w strefie czasowej {deviceZone}."
+
 #: src/features/develop/components/files-tab.tsx
 msgid "This diff is cut short."
 msgstr "Ten diff jest ucięty."
@@ -44063,6 +44142,10 @@ msgstr "Ta recenzja jest zbyt długa, aby ją zachować: mieści co najwyżej 10
 msgid "This run is no longer available."
 msgstr "Ten przebieg nie jest już dostępny."
 
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "This schedule never runs."
+msgstr "Ten harmonogram nigdy się nie uruchomi."
+
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
 msgstr ""
@@ -44515,6 +44598,10 @@ msgstr "Tilt-Shift"
 msgid "time zone"
 msgstr "strefa czasowa"
 
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Time zone"
+msgstr "Strefa czasowa"
+
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "timed out"
 msgstr "przekroczono czas"
@@ -44532,7 +44619,6 @@ msgid "Timestamps enabled"
 msgstr "Włączono znaczniki czasu"
 
 #: src/features/settings/components/account/account-settings.tsx
-#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Timezone"
 msgstr "Strefa czasowa"
@@ -45156,6 +45242,10 @@ msgstr "Przejrzyste myślenie przy zadaniach prawnych, finansowych i technicznyc
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Trashed, temporary, being deleted or orphaned"
 msgstr "W koszu, tymczasowe, w trakcie usuwania lub osierocone"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "travel"
+msgstr "podróż"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Triangle"
@@ -46026,6 +46116,11 @@ msgstr "Zmień czas trwania"
 msgid "Update failed"
 msgstr "Aktualizacja nie powiodła się"
 
+#: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Update my time zone automatically"
+msgstr "Aktualizuj moją strefę czasową automatycznie"
+
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Update Project"
 msgstr "Zaktualizuj projekt"
@@ -46407,6 +46502,11 @@ msgstr "Używaj {VARIABLE_PLACEHOLDER} dla wartości podawanych podczas działan
 msgid "Use {VARIABLE_PLACEHOLDER} syntax to add dynamic content. Example: \"Hello {EXAMPLE_PLACEHOLDER}!\""
 msgstr "Użyj składni {VARIABLE_PLACEHOLDER}, aby dodać treść dynamiczną. Przykład: „Cześć {EXAMPLE_PLACEHOLDER}!”"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Use a time zone name such as Europe/Berlin or UTC."
+msgstr "Użyj nazwy strefy czasowej, na przykład Europe/Berlin lub UTC."
+
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 msgid "Use AI to optimize your prompt for better results. Optionally provide specific instructions for how you'd like it improved."
 msgstr "Użyj AI, aby zoptymalizować prompt i uzyskać lepsze wyniki. Opcjonalnie podaj konkretne instrukcje, jak ma zostać ulepszony."
@@ -46454,8 +46554,12 @@ msgid "Use Drawing"
 msgstr "Użyj rysunku"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
-msgstr "Użyj pięciu pól cron, np. „0 9 * * 1” dla poniedziałków o 09:00 UTC"
+msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00"
+msgstr "Użyj pięciu pól cron, np. \"0 9 * * 1\" dla poniedziałków o 09:00"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+#~ msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
+#~ msgstr "Użyj pięciu pól cron, np. „0 9 * * 1” dla poniedziałków o 09:00 UTC"
 
 #: src/features/local-models/components/local-server-finder.tsx
 msgid "Use for new chats"
@@ -46554,6 +46658,10 @@ msgstr "Użyto: {toolName}"
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode."
 msgstr "Używany dla przycisków, wyróżnień i obramowań fokusu. Każda opcja zachowuje czytelność tekstu w trybie jasnym i ciemnym."
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Used for the dates and times the assistant works with, and for schedules that follow your time zone."
+msgstr "Używana do dat i godzin, z którymi pracuje asystent, oraz do harmonogramów zgodnych z Twoją strefą czasową."
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "Used in this chat"
@@ -47729,13 +47837,21 @@ msgid "Wed"
 msgstr "Śr"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Weekdays at {time} UTC"
-msgstr "W dni robocze o {time} UTC"
+msgid "Weekdays at {time} ({zone})"
+msgstr "W dni robocze o {time} ({zone})"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+#~ msgid "Weekdays at {time} UTC"
+#~ msgstr "W dni robocze o {time} UTC"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Weekdays at 09:00"
+msgstr "W dni robocze o 09:00"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Weekdays at 09:00 UTC"
-msgstr "W dni robocze o 09:00 UTC"
+#~ msgid "Weekdays at 09:00 UTC"
+#~ msgstr "W dni robocze o 09:00 UTC"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Weekdays at 8 AM"
@@ -48022,6 +48138,10 @@ msgstr "WhatsApp Verify Token"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "When"
 msgstr "Kiedy"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "When a device you use moves to another time zone, your account follows it and tells you. Off, you are asked first."
+msgstr "Gdy używane urządzenie zmieni strefę czasową, Twoje konto zmieni ją także i poinformuje Cię o tym. Po wyłączeniu najpierw zapytamy."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "When a new fact conflicts with an old one, the old memory is updated, superseded, or the new fact is ignored."
@@ -49162,6 +49282,10 @@ msgstr "Twoje konto ma już maksymalną liczbę kluczy API, więc wiersz polece�
 msgid "Your account and all associated data are being deleted. This cannot be cancelled."
 msgstr "Twoje konto i wszystkie powiązane dane są usuwane. Nie można tego anulować."
 
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Your account uses {savedZone}. Schedules that follow your time zone move when you switch."
+msgstr "Twoje konto używa strefy {savedZone}. Po zmianie przesuną się harmonogramy zgodne z Twoją strefą czasową."
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your account on {host} cannot read this repository."
 msgstr "Twoje konto na {host} nie może odczytać tego repozytorium."
@@ -49754,17 +49878,34 @@ msgstr "Notatka zespołu jest jeszcze zapisywana."
 msgid "Your Team plans will be cancelled"
 msgstr "Twoje plany Team zostaną anulowane"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Your time zone could not be changed."
+msgstr "Nie udało się zmienić Twojej strefy czasowej."
+
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Your time zone is not known yet."
 msgstr ""
+
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Your time zone is now {deviceZone}."
+msgstr "Twoja strefa czasowa to teraz {deviceZone}."
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Your time zone no longer updates automatically"
+msgstr "Twoja strefa czasowa nie jest już aktualizowana automatycznie"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Your time zone now updates automatically"
+msgstr "Twoja strefa czasowa jest teraz aktualizowana automatycznie"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Your time zone: {timeZone}"
 msgstr ""
 
 #: src/features/settings/components/account/account-settings.tsx
-msgid "Your timezone (IANA timezone identifier)."
-msgstr "Twoja strefa czasowa (identyfikator strefy IANA)."
+#~ msgid "Your timezone (IANA timezone identifier)."
+#~ msgstr "Twoja strefa czasowa (identyfikator strefy IANA)."
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "Your turn"

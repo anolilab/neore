@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { CalendarClock, Eye, GitBranch, Pencil, Play, Square, Trash2, Zap } from "lucide-react";
 
+import { useScheduleLabel } from "../hooks/use-schedule-label";
 import type { BoardTask } from "../lib/task-board";
 import { isInFlight } from "../lib/task-board";
 import { TaskStatusBadge } from "./task-status";
@@ -42,6 +43,7 @@ const TaskCard = ({
     task,
 }: TaskCardProps) => {
     const { t } = useLingui();
+    const scheduleLabel = useScheduleLabel();
     const inFlight = isInFlight(task.status);
     const canCancel = inFlight || task.status === "blocked";
     const canRun = RUNNABLE.has(task.status);
@@ -77,7 +79,10 @@ const TaskCard = ({
                 {task.cronExpression && (
                     <li className="flex items-center gap-1">
                         <CalendarClock aria-hidden className="size-3" />
-                        {t`Repeats (${task.cronExpression} UTC)`}
+                        <span>
+                            {scheduleLabel(task.cronExpression, task.timezone ?? undefined)}
+                            {task.timezoneMode === "follow" && ` · ${t`follows your time zone`}`}
+                        </span>
                     </li>
                 )}
                 {task.attemptCount > 0 && <li>{t`Attempts: ${task.attemptCount}`}</li>}

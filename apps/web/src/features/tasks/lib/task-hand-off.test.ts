@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { handOffTask, readTaskHandOff, signUpForTaskHref, takeTaskHandOff } from "./task-hand-off";
 
-const TASK = { cronExpression: "0 1 * * *", instructions: "Read the new support tickets" };
+const TASK = { cronExpression: "0 1 * * *", instructions: "Read the new support tickets", timezone: "Asia/Tokyo" };
 
 describe("task hand-off", () => {
     beforeEach(() => {
