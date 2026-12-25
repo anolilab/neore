@@ -1503,8 +1503,8 @@ msgid "{left} more"
 msgstr "{left} de plus"
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
-msgid "{local} your time today"
-msgstr "Aujourd’hui, {local} à votre heure"
+#~ msgid "{local} your time today"
+#~ msgstr "Aujourd’hui, {local} à votre heure"
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
@@ -2183,6 +2183,10 @@ msgstr "1080p"
 msgid "12 seconds"
 msgstr "12 secondes"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "14 tickets, 3 things to fix"
+msgstr "14 tickets, 3 choses à corriger"
+
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "16:9 (Landscape)"
 msgstr "16:9 (paysage)"
@@ -2308,6 +2312,10 @@ msgstr "MoE de 400 milliards de paramètres dont 13 milliards actifs par jeton"
 #: src/features/marketing/data/models-data.ts
 msgid "4K"
 msgstr "4K"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "5 articles, 1 worth reading"
+msgstr "5 articles, 1 à lire"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "50,000 requests/day"
@@ -2615,6 +2623,7 @@ msgstr "Une clé est enregistrée. Laissez vide pour la conserver. Si vous modif
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "Un outil intégré de la liste n’existe plus. Retirez-le avant d’enregistrer."
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "A loaf coming out of the oven"
 msgstr "Un pain qui sort du four"
@@ -2917,6 +2926,14 @@ msgstr "Une balise, #id, .class, balise.class ou balise#id. Laissez vide pour su
 msgid "A task is stuck"
 msgstr "Une tâche est bloquée"
 
+#: src/features/tasks/components/tasks-page.tsx
+msgid "A task needs an account."
+msgstr "Une tâche nécessite un compte."
+
+#: src/features/marketing/components/landing-chat-provider.tsx
+msgid "A task needs words and cannot take files. Pick “Now” to send a file."
+msgstr "Une tâche a besoin de texte et n’accepte pas de fichiers. Choisissez « Maintenant » pour envoyer un fichier."
+
 #: src/features/projects/components/team-note-entry.tsx
 msgid "A teammate"
 msgstr "Un coéquipier"
@@ -3005,6 +3022,7 @@ msgstr "Un dossier de worktree portant ce nom existe déjà."
 msgid "A worktree for each thread"
 msgstr "Un worktree pour chaque fil"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "A yellow poster for our bakery"
 msgstr "Une affiche jaune pour notre boulangerie"
@@ -4686,6 +4704,10 @@ msgstr "Une erreur s’est produite lors du chargement de la page {routeName}."
 msgid "An event cannot end before it starts."
 msgstr "Un événement ne peut pas se terminer avant de commencer."
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "An example. A second model checks each result."
+msgstr "Un exemple. Un second modèle vérifie chaque résultat."
+
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "An excluded server was removed or its address changed. Until you remove it here, the bot gets none of your own servers' tools."
 msgstr "Un serveur exclu a été supprimé ou son adresse a changé. Tant que tu ne le retires pas ici, le bot ne reçoit aucun outil de tes propres serveurs."
@@ -5529,8 +5551,8 @@ msgid "Ask"
 msgstr "Demander"
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
-msgid "Ask a question, <0>make images</0> and <1>video</1>, or <2>change code</2>. You pick who does it."
-msgstr "Posez une question, <0>créez des images</0> et des <1>vidéos</1>, ou <2>modifiez du code</2>. Vous choisissez qui s’en charge."
+#~ msgid "Ask a question, <0>make images</0> and <1>video</1>, or <2>change code</2>. You pick who does it."
+#~ msgstr "Posez une question, <0>créez des images</0> et des <1>vidéos</1>, ou <2>modifiez du code</2>. Vous choisissez qui s’en charge."
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Ask a quick question…"
@@ -6240,6 +6262,14 @@ msgstr "Taille de lot"
 msgid "Batch size must be between 1 and 1000"
 msgstr "La taille de lot doit être comprise entre 1 et 1000"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Becomes a task once you have a free account."
+msgstr "Devient une tâche dès que vous avez un compte gratuit."
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Becomes a task once you sign in."
+msgstr "Devient une tâche dès que vous vous connectez."
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "bedrock"
 msgstr "bedrock"
@@ -6267,6 +6297,10 @@ msgstr "Avant qu’un outil connecté réglé sur Demander ne mette le chat en p
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Before each reply, the memories most relevant to the message are added to the prompt, weighted by relevance, confidence, importance and recency."
 msgstr "Avant chaque réponse, les souvenirs les plus pertinents pour le message sont ajoutés au prompt, pondérés par pertinence, confiance, importance et récence."
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Before work"
+msgstr "Avant le travail"
 
 #: src/features/workflow/templates/index.ts
 msgid "beginner"
@@ -7733,8 +7767,8 @@ msgid "Chats that would be deleted"
 msgstr "Discussions qui seraient supprimées"
 
 #: src/features/chat/shared/shared-view-switch.tsx
-msgid "Chats to show"
-msgstr "Discussions à afficher"
+#~ msgid "Chats to show"
+#~ msgstr "Discussions à afficher"
 
 #. placeholder {0}: percentFormat.format(percent / 100)
 #: src/features/settings/components/account/account-settings.tsx
@@ -9901,6 +9935,10 @@ msgstr "Continuer avec Google"
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 msgid "Continue without it"
 msgstr "Continuer sans"
+
+#: src/features/tasks/components/tasks-page.tsx
+msgid "Continue, and it opens here ready to save"
+msgstr "Continuez, et elle s’ouvrira ici, prête à enregistrer"
 
 #: src/features/chat/thread/parent-chat-breadcrumb.tsx
 msgid "Continued from {title}"
@@ -12744,8 +12782,12 @@ msgid "Describe the scene or context..."
 msgstr "Décrivez la scène ou le contexte..."
 
 #: src/features/marketing/use-cases/use-case-data.ts
-msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
-msgstr "Décrivez la tâche, le résultat attendu et la fréquence de répétition : quotidienne, hebdomadaire, ou une expression cron en UTC."
+#~ msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
+#~ msgstr "Décrivez la tâche, le résultat attendu et la fréquence de répétition : quotidienne, hebdomadaire, ou une expression cron en UTC."
+
+#: src/features/marketing/use-cases/use-case-data.ts
+msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression, in the time zone you pick."
+msgstr "Décrivez la tâche, le résultat attendu et sa fréquence : chaque jour, chaque semaine ou selon une expression cron, dans le fuseau horaire de votre choix."
 
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "Describe the video to generate..."
@@ -15066,13 +15108,17 @@ msgstr "Chaque chat et chaque exécution planifiée de ce bot ne reçoit que ces
 msgid "Every chat, unless its project sets the role."
 msgstr "Toutes les discussions, sauf si leur projet définit le rôle."
 
+#: src/features/marketing/landing-chat/schedule-answer.tsx
+msgid "Every day at {local}, in your time zone"
+msgstr "Tous les jours à {local}, dans votre fuseau horaire"
+
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Every day at {time} ({zone})"
 msgstr "Tous les jours à {time} ({zone})"
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
-msgid "Every day at {time} UTC"
-msgstr "Tous les jours à {time} UTC"
+#~ msgid "Every day at {time} UTC"
+#~ msgstr "Tous les jours à {time} UTC"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Every day at 09:00"
@@ -15115,6 +15161,14 @@ msgstr "Tous les modèles et outils"
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Every model returns to its default on or off setting."
 msgstr "Chaque modèle retrouve son réglage par défaut (activé ou désactivé)."
+
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "Every Monday at {monday}"
+msgstr "Chaque lundi à {monday}"
+
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "Every night at {night}"
+msgstr "Chaque nuit à {night}"
 
 #: src/features/chat/group/group-mode.ts
 msgid "Every participant answers on its own, without seeing the others; a synthesizer can merge the answers."
@@ -15185,6 +15239,10 @@ msgstr "Correspondance exacte"
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Exactly what it will be told to do, with nobody present"
 msgstr ""
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Examples"
+msgstr "Exemples"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Examples for"
@@ -17219,6 +17277,10 @@ msgstr "Trouver les meilleurs restaurants italiens près de chez moi"
 msgid "Find tutorials on how to learn Python programming"
 msgstr "Trouver des tutoriels pour apprendre la programmation Python"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Find what was written about our trade since yesterday"
+msgstr "Trouve ce qui a été écrit sur notre métier depuis hier"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Finding, reading and comparing sources."
 msgstr "Trouver, lire et comparer des sources."
@@ -17259,6 +17321,10 @@ msgstr "Se déclenche quand un message y arrive depuis un sous-agent, un modèle
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "First of each month at 9 AM"
 msgstr "Le 1er de chaque mois à 9 h"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+#~ msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
+#~ msgstr "Première exécution : {nextRun}, heure locale. L’horaire reste en UTC lors du changement d’heure."
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "First slide"
@@ -17341,6 +17407,10 @@ msgstr "Retourner horizontalement"
 #: src/features/canvas/canvas-panel.tsx
 msgid "Flip Vertical"
 msgstr "Retourner verticalement"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Flour gets cheaper in spring. The other four articles repeat one press release."
+msgstr "La farine sera moins chère au printemps. Les quatre autres articles reprennent un même communiqué."
 
 #: src/features/marketing/data/models-data.ts
 msgid "fluid motion"
@@ -17682,8 +17752,8 @@ msgid "Free tier to start. Scale as you grow. Provider costs passed through at c
 msgstr "Offre gratuite pour commencer. Évoluez selon vos besoins. Les coûts des fournisseurs sont refacturés à prix coûtant — vous ne payez que la passerelle."
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
-msgid "Free to start, with 20 messages a day. No credit card."
-msgstr "Gratuit pour commencer, avec 20 messages par jour. Sans carte bancaire."
+#~ msgid "Free to start, with 20 messages a day. No credit card."
+#~ msgstr "Gratuit pour commencer, avec 20 messages par jour. Sans carte bancaire."
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Freehand Draw"
@@ -18327,6 +18397,11 @@ msgstr "Retour"
 msgid "Go Back"
 msgstr "Retour"
 
+#: src/features/marketing/landing-chat/hero.tsx
+#: src/routes/(public)/index.tsx
+msgid "Go to bed. It’s done."
+msgstr "Allez dormir. C’est fait."
+
 #: src/features/marketing/landing-chat/header-parts.tsx
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Go to chat"
@@ -18480,6 +18555,7 @@ msgstr "Bonne qualité de code à coût réduit"
 msgid "Good for"
 msgstr "Bon pour"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "Good morning, we are open"
 msgstr "Bonjour, nous sommes ouverts"
@@ -18938,6 +19014,10 @@ msgstr "Voix du mode mains libres mise à jour"
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Happens on"
 msgstr "A lieu le"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Harbour Bakery now asks $5.20 for a loaf, up from $4.80. The other two did not change."
+msgstr "La Boulangerie du Port demande maintenant 5,20 $ pour un pain, contre 4,80 $ avant. Les deux autres n’ont pas changé."
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Has a computer"
@@ -20119,6 +20199,10 @@ msgstr "en {0} ms"
 msgid "In a debate, the pro and contra roles argue for up to three rounds, and a synthesizer role writes the outcome."
 msgstr "Dans un débat, les rôles pour et contre défendent leur position pendant trois tours au plus, et un rôle de synthèse rédige le résultat."
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "In a moment"
+msgstr "Dans un instant"
+
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -20170,6 +20254,10 @@ msgstr "Dans le fichier : {skillCount} compétences sur {0}, {1} planifications 
 #: src/features/chat/thread/review-secrets-dialog.tsx
 msgid "In the message, as it was typed"
 msgstr "Dans le message, tel que saisi"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "In the morning"
+msgstr "Au matin"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "In the server settings, turn on \"Enable CORS\"."
@@ -21028,10 +21116,6 @@ msgstr "Kazakh (Kazakhstan)"
 msgid "Kazakhstan"
 msgstr "Kazakhstan"
 
-#: src/features/time-zone/components/travel-zone-prompt.tsx
-msgid "Keep {savedZone}"
-msgstr "Garder {savedZone}"
-
 #: src/features/settings/lib/settings-keywords.ts
 msgid "keep"
 msgstr "conserver"
@@ -21039,6 +21123,10 @@ msgstr "conserver"
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Keep"
 msgstr "Conserver"
+
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Keep {savedZone}"
+msgstr "Garder {savedZone}"
 
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Keep {title}"
@@ -22830,6 +22918,10 @@ msgstr "Le code et le travail intellectuel de longue durée qui demandent l'Opus
 msgid "Longest the answer may take, in milliseconds"
 msgstr "Durée maximale de la réponse, en millisecondes"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Look at the prices of three other bakeries and tell me what changed"
+msgstr "Regarde les prix de trois autres boulangeries et dis-moi ce qui a changé"
+
 #: src/features/develop/lib/fix-prompts.ts
 msgid "Look at the reviews that requested changes on pull request {address}. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review, what you changed."
 msgstr "Examine les revues qui ont demandé des modifications sur la pull request {address}. Confronte chaque modification demandée au code et à l’objectif de la pull request ; applique celles qui tiennent et pousse. Ne fais pas une modification uniquement parce qu’une revue la demande : liste celles que tu as écartées et pourquoi, pour que je confirme. Exécute les tests localement et montre qu’ils passent ; après le push, confirme que les vérifications sont au vert sur la pull request. Résume ensuite, pour chaque revue, ce que tu as modifié."
@@ -23219,12 +23311,12 @@ msgid "Many models in one chat. Ask a question, make images and video, or change
 msgstr "Plusieurs modèles dans un seul chat. Posez une question, créez des images et des vidéos ou modifiez du code, et choisissez le modèle qui s’en charge. Gratuit pour commencer."
 
 #: src/routes/(public)/index.tsx
-msgid "Many models. One chat."
-msgstr "Plusieurs modèles. Un seul chat."
+#~ msgid "Many models. One chat."
+#~ msgstr "Plusieurs modèles. Un seul chat."
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
-msgid "Many models.<0/>One chat."
-msgstr "Plusieurs modèles.<0/>Un seul chat."
+#~ msgid "Many models.<0/>One chat."
+#~ msgstr "Plusieurs modèles.<0/>Un seul chat."
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Many quick tries"
@@ -25444,6 +25536,10 @@ msgstr "Plus récents"
 msgid "newest"
 msgstr "le plus récent"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "News"
+msgstr "Actualités"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Newsletter hero"
 msgstr "Visuel d’en-tête de newsletter"
@@ -26884,6 +26980,10 @@ msgstr "Architecture inédite de modèle de langage basée sur la diffusion"
 msgid "now"
 msgstr "maintenant"
 
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "Now"
+msgstr "Maintenant"
+
 #. placeholder {0}: memory.successor
 #: src/features/settings/components/personalization/retired-memories.tsx
 msgid "Now remembered as: {0}"
@@ -27120,9 +27220,17 @@ msgstr "Activé par défaut"
 msgid "On disk, but in no saved state"
 msgstr "Sur le disque, mais dans aucun état enregistré"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "On Monday"
+msgstr "Lundi"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "On this computer"
 msgstr "Sur cet ordinateur"
+
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "On weekdays at {weekdays}"
+msgstr "En semaine à {weekdays}"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "On WhatsApp a reply is sent only while the 24-hour service window from the contact's last message is open."
@@ -27247,6 +27355,10 @@ msgstr "Un ID de modèle ou de profil d'inférence par ligne, par ex. us.anthrop
 #: src/features/evals/components/case-fields.tsx
 msgid "One per line, matched by file name — for files not in your knowledge base yet."
 msgstr "Un par ligne, identifiés par nom de fichier — pour les fichiers qui ne sont pas encore dans votre base de connaissances."
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "One price went up"
+msgstr "Un prix a augmenté"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "One workspace for chat, images, video, documents, and code. 30+ AI models, one subscription."
@@ -28167,6 +28279,10 @@ msgstr "Ouverture de la page partagée…"
 #: src/features/chat/thread/connector-sign-in-row.tsx
 msgid "Opening…"
 msgstr "Ouverture…"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Opens as a task. You check it before it is saved."
+msgstr "S’ouvre comme tâche. Vous la vérifiez avant de l’enregistrer."
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Operating system"
@@ -29495,6 +29611,7 @@ msgstr "Plan"
 msgid "Plan my week"
 msgstr "Planifier ma semaine"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "Plan two days in Lisbon"
 msgstr "Prévoyez deux jours à Lisbonne"
@@ -30093,6 +30210,10 @@ msgstr "Prix : décroissant"
 #: src/components/model-picker/model-picker.tsx
 msgid "Price: low to high"
 msgstr "Prix : croissant"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Prices"
+msgstr "Prix"
 
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
@@ -31161,6 +31282,7 @@ msgstr "Lire le guide"
 msgid "Read the list again"
 msgstr "Relire la liste"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/schedule-answer.tsx
 msgid "Read the new support tickets and write a summary"
 msgstr "Lire les nouveaux tickets de support et rédiger un résumé"
@@ -33726,6 +33848,10 @@ msgstr "Enregistrement…"
 msgid "Say it in plain words. Claude Code or Codex starts on a fresh copy of your repository, once you approve."
 msgstr "Dites-le avec des mots simples. Claude Code ou Codex commence sur une copie neuve de votre dépôt, dès que vous approuvez."
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Say what should be done, and when. Neore does it with the model you pick, and a second one checks the result."
+msgstr "Dites ce qu’il faut faire, et quand. Neore le fait avec le modèle de votre choix, et un second vérifie le résultat."
+
 #: src/features/projects/lib/team-note-messages.ts
 msgid "Say why it was decided."
 msgstr "Indiquez pourquoi cela a été décidé."
@@ -35807,6 +35933,10 @@ msgstr "Identifiants de sites"
 msgid "Site logins can't be saved, changed or deleted while impersonating."
 msgstr "Impossible d'enregistrer, de modifier ou de supprimer des identifiants de sites pendant l'usurpation d'un compte."
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Six people cannot open their invoice, two orders went to the old address, and the return form fails on phones."
+msgstr "Six personnes ne peuvent pas ouvrir leur facture, deux commandes sont parties à l’ancienne adresse et le formulaire de retour échoue sur téléphone."
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/devices/components/device-tool-call.tsx
 #: src/features/workflow/components/nodes/mask-editor.tsx
@@ -36951,6 +37081,14 @@ msgstr "Le démarrage du travail attend l'état le plus récent de ce {requestNo
 msgid "Starting…"
 msgstr "Démarrage…"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Starts a chat."
+msgstr "Démarre un chat."
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Starts a chat. 20 messages a day are free with an account."
+msgstr "Démarre un chat. Avec un compte, 20 messages par jour sont gratuits."
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Starts in {onlyProject}, the one project this computer may be used in."
 msgstr "Démarre dans {onlyProject}, le seul projet dans lequel cet ordinateur peut être utilisé."
@@ -37905,6 +38043,10 @@ msgstr "Supervisé"
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Supervised: a person at every step"
 msgstr "Supervisé : une personne à chaque étape"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Support tickets"
+msgstr "Tickets d’assistance"
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Supported formats: ChatGPT export (conversations.json), Google Gemini (Takeout ZIP), Claude.ai export, a Neore data export (.json), Claude Code or Codex CLI session files (.jsonl)."
@@ -45907,6 +46049,11 @@ msgstr "Quand l'utiliser"
 msgid "When to use: {0}"
 msgstr "Quand l'utiliser : {0}"
 
+#. placeholder {0}: labels[value]
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "When: {0}"
+msgstr "Quand : {0}"
+
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Where a sub-agent or side chat opens"
 msgstr "Où s’ouvre un sous-agent ou un chat latéral"
@@ -47365,6 +47512,10 @@ msgstr "Votre système peut intercepter cette combinaison de touches avant que N
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"
 msgstr "Vos tags"
+
+#: src/features/tasks/components/tasks-page.tsx
+msgid "Your task is waiting"
+msgstr "Votre tâche vous attend"
 
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Your team note is still saving."
