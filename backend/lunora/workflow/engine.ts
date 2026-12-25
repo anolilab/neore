@@ -37,7 +37,18 @@ import { MAX_LENGTH } from "../lib/validators";
 import { notifyQuietly } from "../notifications/notify";
 import { chargeRound, loadTaskAccount, refundRoundKeys, roundQuotaKeys, roundWindowEnds } from "../tasks/account";
 import { accumulateUsage, createBranchRouter, createEmptyUsage, type ExecutionContext, getExecutionOrder, getLastOutput, getSourceNodes } from "./core";
-import { contextOf, MAX_RUN_NODES, resultOf, type RunGraph, runInlineNode, runsInline, type StepResult, type StepState, WAITING_TYPES } from "./graph";
+import {
+    contextOf,
+    MAX_RUN_NODES,
+    resultOf,
+    type RunGraph,
+    runInlineNode,
+    runsInline,
+    stepsFrom,
+    type StepResult,
+    type StepState,
+    WAITING_TYPES,
+} from "./graph";
 import { MAX_ACTIVE_RUNS, MAX_QUEUED_RUNS, MAX_RUNNING_AGENT_STEPS, poolOf, UNKNOWN_POOL_LIMIT } from "./limits";
 import { placeholderValues } from "./placeholder-values";
 import { vRunOrigin, vTokenUsage } from "./validators";
@@ -82,6 +93,8 @@ const OPEN_STATUSES = new Set<Step["status"]>(["pending", "ready", "running", "w
 
 const isOpen = (step: Pick<Step, "status">): boolean => OPEN_STATUSES.has(step.status);
 
+const runLink = (execution: Execution): string => `/workflow/${execution.projectId}/runs/${execution._id}`;
+
 /** Every step of a run: at most `MAX_RUN_NODES` rows. */
 export const stepsOf = async (db: QueryCtx["db"], executionId: Id<"workflowExecutions">): Promise<Step[]> =>
     await db
@@ -120,7 +133,50 @@ const endRun = async (
     }
 
     await ctx.db.patch("workflowExecutions", execution._id, withoutUndefined({ completedAt: ctx.now, error: end.error, status: end.status, totalUsage }));
+
+    if (end.status === "failed") {
+        await tellOwner(ctx, execution, "failure", end.error);
+    }
+
     await startNextRun(ctx, execution.userId);
+};
+
+const PASSING_FAILURES: ReadonlySet<string> = new Set([
+    STEP_MESSAGES.dailyLimit,
+    STEP_MESSAGES.lost,
+    STEP_MESSAGES.runTooLong,
+    STEP_MESSAGES.tooManyWaiting,
+    STEP_MESSAGES.unanswered,
+]);
+
+/** A run a trigger started has nobody looking at it, so its owner is told how it ended. */
+const tellOwner = async (ctx: MutationCtx, execution: Execution, outcome: "failure" | "success", error?: string): Promise<void> => {
+    if (execution.origin !== "event" && execution.origin !== "schedule" && execution.origin !== "webhook") {
+        return;
+    }
+
+    if (execution.triggerId) {
+        await ctx.scheduler.runAfter(0, internal.triggers.functions.settleWorkflowRun, {
+            // A lost worker, a spent limit and a question nobody answered say nothing about the workflow itself.
+            counts: error === undefined || !PASSING_FAILURES.has(error),
+            ...(error !== undefined && { error }),
+            startedAt: execution.startedAt ?? execution._creationTime,
+            status: outcome === "success" ? "completed" : "failed",
+            triggerId: execution.triggerId,
+            workflowExecutionId: execution._id,
+        });
+    }
+
+    const project = await ctx.db.projects.findFirst({ where: { _id: execution.projectId } });
+
+    await notifyQuietly(ctx, {
+        dedupeKey: `workflow-run:${execution._id}`,
+        link: runLink(execution),
+        outcome,
+        title: project?.title ?? "Workflow",
+        type: "trigger",
+        userId: execution.userId,
+    });
 };
 
 const activeRunsOf = async (ctx: MutationCtx, userId: string): Promise<number> => {
@@ -278,6 +334,7 @@ export const advanceRun = async (ctx: MutationCtx, executionId: Id<"workflowExec
             status: "completed",
             totalUsage: usageOf(current),
         });
+        await tellOwner(ctx, execution, "success");
         await startNextRun(ctx, execution.userId);
 
         return;
@@ -336,7 +393,7 @@ const beginWait = async (
         // Neither the question nor the workflow's name: a notice is shown on a lock screen.
         await notifyQuietly(ctx, {
             dedupeKey: `workflow-question:${step._id}`,
-            link: `/workflow/${execution.projectId}/runs/${execution._id}`,
+            link: runLink(execution),
             title: "Workflow",
             type: "ask_user",
             userId: execution.userId,
@@ -383,6 +440,39 @@ const inlineResult = (
     }
 };
 
+/** The finished steps a repeated run takes over: all but the steps it works again. Their usage stays with the run that paid it. */
+const keptSteps = async (
+    ctx: MutationCtx,
+    userId: string,
+    graph: RunGraph,
+    repeat: { executionId: Id<"workflowExecutions">; nodeId: string; output?: unknown },
+): Promise<Map<string, Partial<Step>>> => {
+    const again = stepsFrom(repeat.nodeId, graph.edges);
+    const kept = new Map<string, Partial<Step>>();
+
+    const earlier = await stepsOf(ctx.db, repeat.executionId);
+
+    for (const step of earlier) {
+        if (again.has(step.nodeId) || !isSettled(step)) {
+            continue;
+        }
+
+        const { branchId, output, status, variables } = step;
+
+        kept.set(step.nodeId, withoutUndefined({ branchId, completedAt: ctx.now, output, status, variables }));
+    }
+
+    if (repeat.output !== undefined) {
+        kept.set(repeat.nodeId, {
+            completedAt: ctx.now,
+            output: await ownedStorageRefsInUrlFields(ctx, userId, repeat.output),
+            status: "completed",
+        });
+    }
+
+    return kept;
+};
+
 /** Writes a run over `graph` and starts it. The caller has checked who may run it and that it can run (`launch.ts`). */
 export const startRun = internalMutation
     .input({
@@ -391,12 +481,15 @@ export const startRun = internalMutation
         organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         origin: vRunOrigin,
         projectId: v.id("projects"),
+        /** Take over the results of an earlier run of the same graph, and work again from one step; with `output`, from the steps after it. */
+        repeat: v.optional(v.object({ executionId: v.id("workflowExecutions"), nodeId: v.string().max(MAX_LENGTH.id), output: v.optional(v.any()) })),
+        triggerId: v.optional(v.id("triggers")),
         userId: v.string().max(MAX_LENGTH.id),
         variables: v.optional(v.record(v.string(), v.string())),
     })
     .output(v.id("workflowExecutions"))
     .mutation(async ({ args, ctx }) => {
-        const { inputs, organizationId, origin, projectId, userId, variables } = args;
+        const { inputs, organizationId, origin, projectId, repeat, triggerId, userId, variables } = args;
         const graph = (await ownedStorageRefsInUrlFields(ctx, userId, args.graph)) as RunGraph;
         const active = await activeRunsOf(ctx, userId);
         const queued = active < MAX_ACTIVE_RUNS ? [] : await queuedRunsOf(ctx, userId, MAX_QUEUED_RUNS);
@@ -406,6 +499,9 @@ export const startRun = internalMutation
         }
 
         const starts = active < MAX_ACTIVE_RUNS;
+        // A run repeated from one a stranger's data started still holds that data, whoever repeats it.
+        const earlier = repeat ? await ctx.db.get("workflowExecutions", repeat.executionId) : null;
+        const untrustedInputs = origin === "webhook" || origin === "event" || earlier?.untrustedInputs === true;
         const executionId = (await ctx.db.insert("workflowExecutions", {
             origin,
             projectId,
@@ -414,14 +510,27 @@ export const startRun = internalMutation
             userId,
             workflowSnapshot: graph,
             ...(inputs && { inputs }),
+            ...(triggerId && { triggerId }),
+            ...(untrustedInputs && { untrustedInputs }),
+            ...(repeat && { repeatOf: { executionId: repeat.executionId, nodeId: repeat.nodeId } }),
             ...(organizationId && { organizationId }),
             ...(variables && { variables }),
         })) as Id<"workflowExecutions">;
 
+        const kept = repeat ? await keptSteps(ctx, userId, graph, repeat) : new Map<string, Partial<Step>>();
+
         for (const node of graph.nodes) {
             const pool = poolOf(node.data);
 
-            await ctx.db.insert("nodeExecutions", { executionId, nodeId: node.id, nodeType: node.type, status: "pending", userId, ...(pool && { pool }) });
+            await ctx.db.insert("nodeExecutions", {
+                executionId,
+                nodeId: node.id,
+                nodeType: node.type,
+                status: "pending",
+                userId,
+                ...(pool && { pool }),
+                ...kept.get(node.id),
+            });
         }
 
         await advanceRun(ctx, executionId);

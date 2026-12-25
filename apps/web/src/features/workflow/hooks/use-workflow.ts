@@ -231,7 +231,7 @@ export const useWorkflowRun = (projectId: string | undefined) => {
         }
     }, [executionId, projectId, status, t]);
 
-    const start = async (variables?: Record<string, string>) => {
+    const start = async (inputs?: Record<string, unknown>) => {
         if (!projectId || useWorkflowStore.getState().nodes.length === 0) {
             return;
         }
@@ -243,7 +243,7 @@ export const useWorkflowRun = (projectId: string | undefined) => {
         setExecutionStatus("pending");
 
         try {
-            const started = await startRun({ projectId: projectId as Id<"projects">, variables });
+            const started = await startRun({ inputs: inputs as Record<string, never> | undefined, projectId: projectId as Id<"projects"> });
 
             watchedRef.current = started.executionId;
             pickedUpRef.current = started.executionId;

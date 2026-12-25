@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { internal } from "../_generated/internal";
 import type { RunGraph } from "./graph";
-import { launchRun } from "./launch";
+import { launchRun, repeatRun } from "./launch";
 
 const node = (id: string, type: string, data: Record<string, unknown> = {}) => {
     return { data, id, position: { x: 0, y: 0 }, type };
@@ -36,6 +36,30 @@ const launch = async (
 };
 
 const withInput = { edges: [], nodes: [node("in", "input", { schema: SCHEMA })] };
+
+describe(repeatRun, () => {
+    const repeat = async (stepType: string | undefined, output?: unknown) => {
+        const graph = { edges: [], nodes: [node("a", "text")] };
+        const written = vi.fn(async () => "run-2");
+        const runQuery = async (reference: unknown) =>
+            reference === internal.chat.pause_scope.pauseScopeForSend ? { ownThread: true } : { ended: true, graph, projectId: "project-1", stepType };
+
+        return await repeatRun({ runMutation: written, runQuery } as never, {
+            account: { isAdmin: false, isAnonymous: false, plan: null },
+            executionId: "run-1" as never,
+            nodeId: "a",
+            output,
+            userId: "user-a",
+        });
+    };
+
+    it("starts from any step, but takes no edited result for a branch or a step that is not there", async () => {
+        await expect(repeat("branch")).resolves.toBe("run-2");
+        await expect(repeat("text", "mine")).resolves.toBe("run-2");
+        await expect(repeat("branch", "mine")).rejects.toThrow("chooses its side by its rule");
+        await expect(repeat(undefined)).rejects.toThrow("not found");
+    });
+});
 
 describe(launchRun, () => {
     it("leaves the canvas's notes and groups out of the run", async () => {

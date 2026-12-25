@@ -12,6 +12,7 @@ import type { OutputNodeData } from "../../types";
 import NODE_CONFIGS from "../../types";
 import { imageUrlOfOutput } from "../../utils/video-frame";
 import BaseNode from "./base-node";
+import ResultTypeSection from "./result-type-section";
 
 const OUTPUT_TYPES = [
     { label: msg`Text`, value: "text" },
@@ -105,6 +106,14 @@ const OutputNodeComponent = (props: NodeProps<Node<OutputNodeData>>) => {
                         </SelectContent>
                     </Select>
                 </div>
+
+                <ResultTypeSection
+                    hint={<Trans>The run fails when its result does not have these fields.</Trans>}
+                    onChange={(schema) => {
+                        updateNode(id, { schema });
+                    }}
+                    schema={data.schema}
+                />
 
                 <div className="space-y-1.5">
                     <Label className="text-muted-foreground text-xs">
