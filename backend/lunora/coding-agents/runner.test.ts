@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { HostDriver } from "../source-control/driver";
+import { githubDriver } from "../source-control/drivers/github";
+import { createGitlabDriver } from "../source-control/drivers/gitlab";
 import type { HostRequest } from "../source-control/origin-fetch";
 import { HostApiError } from "../source-control/origin-fetch";
 import {
@@ -12,9 +14,7 @@ import {
     BASE_INFO_PATH,
     CODEX_LAST_MESSAGE_PATH,
     GIT_AUTH_PATH,
-    githubBasicCredential,
     KEY_WANTED_MARK,
-    parseRepoUrl,
     PATCH_PATH,
     PR_SCRIPT_PATH,
     PROMPT_PATH,
@@ -32,6 +32,7 @@ import {
     KeyHandoverUnconfirmed,
     pollRun,
     pullRequestApiFromDriver,
+    pullRequestBody,
     pullRequestProblem,
     readSetupLogTail,
     startPullRequest,
@@ -41,6 +42,11 @@ import { fakeKey, fakeShapedKey } from "./test-fixtures";
 
 const PROVIDER_KEY = fakeKey("anthropic");
 const GITHUB_TOKEN = fakeKey("github");
+const BASIC = btoa(`x-access-token:${GITHUB_TOKEN}`);
+const REMOTE = {
+    cloneUrl: "https://github.com/anolilab/neore.git",
+    credential: { basic: BASIC, followRedirects: true, scope: "https://github.com", token: GITHUB_TOKEN },
+};
 const BASE_SHA = "0123456789abcdef0123456789abcdef01234567";
 const ADAPTER_ERROR = /adapter/u;
 const TAIL_BYTES = /tail -c (\d+)/u;
@@ -127,10 +133,9 @@ const providerFor = (sandbox: FakeSandbox): SandboxProvider & { created: number 
 const spec = (overrides: Partial<RunSpec> = {}): RunSpec => {
     return {
         agent: "claude_code",
-        githubToken: GITHUB_TOKEN,
         prompt: "Fix the failing test",
         providerKey: PROVIDER_KEY,
-        repo: parseRepoUrl("anolilab/neore"),
+        remote: REMOTE,
         runId: "run123",
         timeoutMs: 20 * 60 * 1000,
         ...overrides,
@@ -186,7 +191,7 @@ describe("startRun (the async hand-off)", () => {
         expect(none.files.get(APPROVED_SETUP_PATH)).toBe("");
     });
 
-    it("gives the script no secret; the GitHub credential goes to a file the clone deletes, the key waits for the poller", async () => {
+    it("gives the script no secret; the git credential goes to a file the clone deletes, the key waits for the poller", async () => {
         const sandbox = fakeSandbox();
 
         await startRun(spec(), { onSandbox: notCancelled, sandboxes: providerFor(sandbox) });
@@ -195,17 +200,17 @@ describe("startRun (the async hand-off)", () => {
         expect(JSON.stringify(sandbox.detached)).not.toContain(PROVIDER_KEY);
         expect([...sandbox.files.values()].join("\n")).not.toContain(PROVIDER_KEY);
         expect(JSON.stringify(sandbox.detached)).not.toContain(GITHUB_TOKEN);
-        expect(JSON.stringify(sandbox.detached)).not.toContain(githubBasicCredential(GITHUB_TOKEN));
-        expect(sandbox.files.get(GIT_AUTH_PATH)).toBe(githubBasicCredential(GITHUB_TOKEN));
+        expect(JSON.stringify(sandbox.detached)).not.toContain(BASIC);
+        expect(sandbox.files.get(GIT_AUTH_PATH)).toBe(BASIC);
         expect(sandbox.files.get(PROMPT_PATH)).toContain("Fix the failing test");
         expect(sandbox.files.get(RUN_SCRIPT_PATH)).not.toContain(GITHUB_TOKEN);
         expect(sandbox.files.get(RUN_SCRIPT_PATH)).not.toContain(PROVIDER_KEY);
     });
 
-    it("writes no credential file without a GitHub token", async () => {
+    it("writes no credential file for a repository reached without one", async () => {
         const sandbox = fakeSandbox();
 
-        await startRun(spec({ githubToken: undefined }), { onSandbox: notCancelled, sandboxes: providerFor(sandbox) });
+        await startRun(spec({ remote: { cloneUrl: "https://git.example.com/octo/hello.git" } }), { onSandbox: notCancelled, sandboxes: providerFor(sandbox) });
 
         expect(sandbox.files.has(GIT_AUTH_PATH)).toBe(false);
     });
@@ -622,8 +627,7 @@ const prSpec = (overrides: Record<string, unknown> = {}) => {
     return {
         baseBranch: "main",
         diff: "diff --git a/x b/x\n",
-        githubToken: GITHUB_TOKEN,
-        repo: parseRepoUrl("anolilab/neore"),
+        remote: REMOTE,
         runId: "run123",
         title: "Coding agent: fix",
         ...overrides,
@@ -631,7 +635,7 @@ const prSpec = (overrides: Record<string, unknown> = {}) => {
 };
 
 describe("pull requests (async: start, poll, then the API)", () => {
-    const secrets = expandSecrets([GITHUB_TOKEN]);
+    const secrets = expandSecrets([GITHUB_TOKEN, BASIC]);
 
     it("starts the PR script detached in a FRESH sandbox and returns without running git", async () => {
         const sandbox = fakeSandbox();
@@ -654,9 +658,9 @@ describe("pull requests (async: start, poll, then the API)", () => {
         await startPullRequest(prSpec() as never, { sandboxes: providerFor(sandbox) });
 
         expect(sandbox.detached[0]?.envs).toBeUndefined();
-        expect(sandbox.files.get(GIT_AUTH_PATH)).toBe(githubBasicCredential(GITHUB_TOKEN));
+        expect(sandbox.files.get(GIT_AUTH_PATH)).toBe(BASIC);
         expect(sandbox.files.get(PR_SCRIPT_PATH)).not.toContain(GITHUB_TOKEN);
-        expect(sandbox.files.get(PR_SCRIPT_PATH)).not.toContain(githubBasicCredential(GITHUB_TOKEN));
+        expect(sandbox.files.get(PR_SCRIPT_PATH)).not.toContain(BASIC);
     });
 
     it("kills the sandbox and redacts the error when starting fails", async () => {
@@ -703,7 +707,7 @@ describe("pull requests (async: start, poll, then the API)", () => {
             return { url: "https://github.com/anolilab/neore/pull/1" };
         });
         const { url } = await openPullRequestForBranch(
-            { baseBranch: "main", body: "summary", branch: "neore/agent-run123", repo: parseRepoUrl("anolilab/neore"), title: "t" },
+            { baseBranch: "main", body: "summary", branch: "neore/agent-run123", repository: "anolilab/neore", title: "t" },
             { createPullRequest },
         );
 
@@ -719,8 +723,7 @@ describe("pull requests (async: start, poll, then the API)", () => {
 });
 
 describe("a pull request that may already exist", () => {
-    const repo = parseRepoUrl("anolilab/neore");
-    const input = { baseBranch: "main", body: "b", branch: "neore/agent-run123", repo, title: "t" };
+    const input = { baseBranch: "main", body: "b", branch: "neore/agent-run123", repository: "anolilab/neore", title: "t" };
 
     it("records the open pull request for the branch instead of creating another", async () => {
         const createPullRequest = vi.fn(async () => {
@@ -767,39 +770,39 @@ describe("a pull request that may already exist", () => {
     });
 });
 
-describe("pullRequestProblem", () => {
-    it("needs a GitHub repo, a token, a base branch and a complete diff", () => {
-        const repo = parseRepoUrl("anolilab/neore");
+describe(pullRequestBody, () => {
+    it("cuts the agent's summary to what the host takes, and keeps the note under it", () => {
+        const summary = "x".repeat(20_000);
+        const cut = pullRequestBody(summary, 4000);
 
-        expect(pullRequestProblem({ baseBranch: "main", githubToken: "t", repo })).toBeUndefined();
-        expect(pullRequestProblem({ baseBranch: "main", githubToken: "t", repo: parseRepoUrl("https://gitlab.com/a/b") })).toContain("github.com");
-        expect(pullRequestProblem({ baseBranch: "main", repo })).toContain("Connectors");
-        expect(pullRequestProblem({ baseBranch: "HEAD", githubToken: "t", repo })).toContain("base branch");
-        expect(pullRequestProblem({ baseBranch: "main", diffTruncated: true, githubToken: "t", repo })).toContain("too large");
+        expect(cut).toHaveLength(4000);
+        expect(cut).toContain("Review the change before merging.");
+        expect(pullRequestBody(summary)).toContain(summary);
     });
 });
 
-describe("pushing the branch carries no credential off the saved origin", () => {
-    it("writes no credential file when the repository is not on the origin the token is for", async () => {
-        const sandbox = fakeSandbox();
-        const onAnotherOrigin = prSpec({ repo: parseRepoUrl("https://git.example.com/octo/hello.git") });
+describe("pullRequestProblem", () => {
+    const server = createGitlabDriver({ basePath: "/gitlab", origin: "https://example.com" });
+    const host = { driver: githubDriver, remote: REMOTE };
 
-        await startPullRequest(onAnotherOrigin, { sandboxes: providerFor(sandbox) });
-
-        expect(sandbox.files.has(GIT_AUTH_PATH)).toBe(false);
-        expect(sandbox.files.get(PR_SCRIPT_PATH)).not.toContain(GITHUB_TOKEN);
-        expect(sandbox.files.get(PR_SCRIPT_PATH)).not.toContain(githubBasicCredential(GITHUB_TOKEN));
+    it("finds none on any host with a sign-in, a base branch and a complete diff", () => {
+        expect(pullRequestProblem({ baseBranch: "main", host })).toBeUndefined();
+        expect(pullRequestProblem({ baseBranch: "main", host: { ...host, driver: server } })).toBeUndefined();
     });
 
-    it("gives a run's clone no credential file either", async () => {
-        const sandbox = fakeSandbox();
-
-        await startRun(spec({ repo: parseRepoUrl("https://git.example.com/octo/hello.git") }), {
-            onSandbox: notCancelled,
-            sandboxes: providerFor(sandbox),
-        });
-
-        expect(sandbox.files.has(GIT_AUTH_PATH)).toBe(false);
+    it.each([
+        ["the host is not one a person connects", { host: { remote: { cloneUrl: "x" } } }, "cannot be opened on this repository's host"],
+        ["GitHub is not connected", { host: { ...host, problem: "not_connected" as const } }, "connect GitHub in Settings"],
+        [
+            "the server is not connected",
+            { host: { driver: server, problem: "not_connected" as const, remote: { cloneUrl: "x" } } },
+            "connect example.com/gitlab in Settings",
+        ],
+        ["the token has ended", { host: { ...host, driver: server, problem: "expired" as const } }, "connect it again"],
+        ["the base branch is unknown", { baseBranch: "HEAD" }, "base branch"],
+        ["the diff was cut", { diffTruncated: true }, "too large"],
+    ])("says why when %s", (_label, input, reason) => {
+        expect(pullRequestProblem({ baseBranch: "main", host, ...input })).toContain(reason);
     });
 });
 
@@ -808,6 +811,7 @@ describe("the pull request goes through the host adapter", () => {
         let seen: { method?: string; requestHeaders?: Record<string, string>; url?: string } | undefined;
         const driver = {
             apiOrigin: "https://api.example.com",
+            authorization: (token: string) => `Basic ${token}`,
             createPullRequest: async (request: HostRequest, input: unknown) => {
                 const response = await request("/new-pull-request", { json: input, method: "POST" });
                 const data = (await response.json()) as { url?: string };
@@ -838,7 +842,7 @@ describe("the pull request goes through the host adapter", () => {
         expect(url).toBe("https://api.example.com/pull/5");
         expect(seen?.url).toBe("https://api.example.com/new-pull-request");
         expect(seen?.method).toBe("POST");
-        expect(seen?.requestHeaders?.Authorization).toBe(`Bearer ${GITHUB_TOKEN}`);
+        expect(seen?.requestHeaders?.Authorization).toBe(`Basic ${GITHUB_TOKEN}`);
         expect(seen?.requestHeaders?.["X-Driver"]).toBe("1");
     });
 
@@ -857,7 +861,6 @@ describe("the pull request goes through the host adapter", () => {
         expect(source).not.toContain("api.github.com");
         expect(source).not.toContain("githubPullRequestCreator");
         expect(source).toContain("pullRequestApiFromDriver");
-        expect(source).toContain("pullRequest.create");
     });
 
     it("links a pull request opened from the button to its thread, and logs a link that fails", async () => {

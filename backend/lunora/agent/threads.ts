@@ -105,6 +105,7 @@ const OWNER_STATE_KEYS = [
     "collectionId",
     // The servers the owner turned off for this chat (`chat/thread-servers.ts`): their choice of accounts, not a reader's to see.
     "disabledConnectors",
+    "inputNeededUntil",
     "lastReplyAt",
     "lastViewedAt",
     "permissionMode",
@@ -1583,8 +1584,10 @@ export const getThreadListDataBatchHandler = async (
                 _id: collection._id as string,
                 color: collection.color,
                 createdAt: collection.createdAt,
+                ...(collection.icon !== undefined && { icon: collection.icon }),
                 name: collection.name,
                 ...(collection.pinnedAt !== undefined && { pinnedAt: collection.pinnedAt }),
+                ...(collection.tinted === true && { tinted: true }),
                 updatedAt: collection.updatedAt,
             };
         }),

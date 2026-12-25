@@ -157,6 +157,8 @@ catalogs:
   cli:
     "@visulima/vis": 6.8.0
     commitizen: ^6.1.0
+    # Terminal cell width of East Asian text for `neore code` (no dependencies of its own).
+    get-east-asian-width: 1.7.0
     jiti: 2.7.0
     plop: 4.0.5
   codemirror:

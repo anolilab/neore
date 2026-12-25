@@ -1,6 +1,7 @@
 /**
- * `neore code`: starts `neore-host agent` on the launch directory and speaks ACP version 1 to it over its standard
- * input and output. Frames are read from the agent's standard output only; its standard error is shown, never parsed.
+ * `neore code`: finds the agent and the keys, then opens the full-screen UI (`tui/app.ts`) or the line client below, which
+ * starts `neore-host agent` on the launch directory and speaks ACP version 1 to it over its standard input and output.
+ * Frames are read from the agent's standard output only; its standard error is shown, never parsed.
  * Answer text goes to standard output; tool lines, notices and permission questions go to standard error.
  */
 import { resolve } from "node:path";
@@ -12,22 +13,15 @@ import type { Context } from "../commands";
 import { promptFrom, refuseUnusedFlags } from "../commands";
 import { paint, shouldUseColor } from "../render";
 import { AcpConnection, AcpError, isRecord } from "./acp";
+import { describeExit, GRACE_MS, handshake, launchAgent, QUESTION_TIMEOUT_MS } from "./agent";
 import { decide } from "./permission";
-import type { AgentExit, CodeHost } from "./process";
-import { agentBinaryName, agentEnvironment, findOnPath, PROVIDER_KEY_NAMES, providerKeys } from "./process";
+import type { CodeHost } from "./process";
+import { agentBinaryName, findOnPath, PROVIDER_KEY_NAMES, providerKeys } from "./process";
 import { Transcript } from "./transcript";
-
-/**
- * How long an agent gets to end what it started after its input closed, before it is ended by force. It must be longer
- * than the agent's own wait for its tool commands to stop (`TOOL_STOP_WAIT`, 5 seconds, `agent/acp/turn.rs`).
- */
-export const GRACE_MS = 8000;
-
-/** After this long the agent declines a request nobody answered (`PERMISSION_TIMEOUT`, `agent/launch_policy.rs`), without telling the client. */
-export const QUESTION_TIMEOUT_MS = 300_000;
+import { canUseUi, CodeApp } from "./tui/app";
 
 /** The flags `code` uses; every flag is shared, so any other one would be dropped while a billed run starts. */
-const CODE_FLAGS: ReadonlySet<string> = new Set(["agent-path", "help", "version"]);
+const CODE_FLAGS: ReadonlySet<string> = new Set(["agent-path", "help", "plain", "version"]);
 
 /** What one prompt is waiting on. A new one for every prompt, so nothing carries over from the turn before. */
 interface Turn {
@@ -36,16 +30,8 @@ interface Turn {
     question?: AbortController;
 }
 
-const describeExit = (exit: AgentExit, file: string): string => {
-    if (exit.error) {
-        return `Could not start ${file}: ${exit.error.code ?? exit.error.message}.`;
-    }
-
-    return exit.signal ? `The agent was ended by ${exit.signal}.` : `The agent stopped (exit code ${String(exit.code)}).`;
-};
-
 export const code = async (context: Context, { args, flags }: ParsedCommand): Promise<number> => {
-    refuseUnusedFlags("code", flags, CODE_FLAGS, "It takes a prompt and --agent-path.");
+    refuseUnusedFlags("code", flags, CODE_FLAGS, "It takes a prompt, --agent-path and --plain.");
 
     const { code: host, io } = context;
     const prompt = await promptFrom(context, args);
@@ -71,6 +57,17 @@ export const code = async (context: Context, { args, flags }: ParsedCommand): Pr
         throw new UsageError(
             "No model key. Set ANTHROPIC_API_KEY or OPENAI_API_KEY (or OPENAI_BASE_URL for a local server). The key saved by `neore login` is not a model key and is not used.",
         );
+    }
+
+    // A person at a terminal gets the full screen; a prompt, a pipe, `--plain` and a terminal that cannot hold it get lines.
+    if (!prompt && !flags.plain && host.terminal && canUseUi(context)) {
+        const exitCode = await new CodeApp(context, host.terminal, { file, keys }).run();
+
+        if (exitCode !== undefined) {
+            return exitCode;
+        }
+
+        io.stderr.write("This terminal does not say what it shows, so the full-screen view is not used (see --plain).\n");
     }
 
     return await runSession(context, host, { file, keys, prompt });
@@ -163,20 +160,15 @@ const runSession = async (context: Context, host: CodeHost, options: { file: str
             return await ask(params);
         },
     });
-    const agent = host.startAgent(
-        options.file,
-        ["agent", "--root", host.cwd, "--secrets-stdin"],
-        { cwd: host.cwd, env: agentEnvironment(env) },
-        {
-            // Shown, never parsed: the agent's own diagnostics.
-            stderr: (text) => {
-                transcript.diagnostic(text);
-            },
-            stdout: (text) => {
-                connection.receiveText(text);
-            },
+    const agent = launchAgent(host, env, options.file, {
+        // Shown, never parsed: the agent's own diagnostics.
+        stderr: (text) => {
+            transcript.diagnostic(text);
         },
-    );
+        stdout: (text) => {
+            connection.receiveText(text);
+        },
+    });
 
     agent.closed
         .then((exit) => {
@@ -231,19 +223,7 @@ const runSession = async (context: Context, host: CodeHost, options: { file: str
     let exitCode: number = EXIT.ok;
 
     try {
-        // The keys are the first line, before any frame: the agent reads them there and nowhere else.
-        agent.write(`${JSON.stringify(options.keys)}\n`);
-
-        const initialized = await connection.request("initialize", {
-            clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-            clientInfo: { name: "neore-cli", title: "Neore CLI" },
-            protocolVersion: 1,
-        });
-        const version = isRecord(initialized) ? initialized["protocolVersion"] : undefined;
-
-        if (version !== 1) {
-            throw new Error(`The agent speaks ACP version ${String(version)}; this CLI speaks version 1.`);
-        }
+        await handshake(agent, connection, options.keys);
 
         const created = await connection.request("session/new", { cwd: host.cwd, mcpServers: [] });
         const id = isRecord(created) ? created["sessionId"] : undefined;

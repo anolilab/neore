@@ -3,7 +3,7 @@
 import { plural } from "@lingui/core/macro";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type { HostCapabilityReportInput } from "@neore/backend/source-control/capabilities";
-import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
+import { areViewedMarksKeptHere, isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
 import type { ReviewThread, ViewedState } from "@neore/backend/source-control/types";
 import { countViewed } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
@@ -17,6 +17,7 @@ import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, 
 import { viewedStatesOf } from "../lib/review";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useDevelopUser, usePullRequestFiles } from "../lib/use-develop";
+import { useReadToEnd } from "../lib/use-read-to-end";
 import { useReviewActions, useReviewDraft, useReviewThreads, useViewedFiles } from "../lib/use-review";
 import type { WriteResult } from "../lib/use-review-messages";
 import { useReviewMessages } from "../lib/use-review-messages";
@@ -147,7 +148,7 @@ const groupByFile = <Item extends { path: string }>(
 };
 
 /**
- * Marks a file viewed or not on the host, keeping its checkbox disabled until the call ends. Module-level: a `finally`
+ * Marks a file viewed or not, keeping its checkbox disabled until the call ends. Module-level: a `finally`
  * inside the component would keep the React Compiler from compiling `FilesTab`.
  */
 const markViewed = async ({
@@ -293,6 +294,9 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
         truncated: t`This diff is cut short.`,
     };
 
+    // A patch without a line is the whole answer (an empty file, a rename alone), and there is nothing in it to draw.
+    const hasNoLines = file.patch === "";
+    const patch = hasNoLines ? null : file.patch;
     const viewedEnabled = isHostCapabilityAvailable(context.capabilities, "review.viewedMarks");
     const checkboxId = useId();
     const reviewable = isHostCapabilityAvailable(context.capabilities, "review.lineComments");
@@ -359,7 +363,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                 )}
             </div>
             <div className={cn(open && "border-border/50 border-t bg-[var(--surface-code)]")} hidden={!open} id={panelId}>
-                {open && showDiff && file.patch !== null && reviewable && (
+                {open && showDiff && patch !== null && reviewable && (
                     <ReviewDiff
                         address={context.address}
                         baseBranch={context.baseBranch}
@@ -371,7 +375,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                         hostLabel={context.hostLabel}
                         locked={review.locked}
                         onLinkFocusLost={focusToggle}
-                        patch={file.patch}
+                        patch={patch}
                         patchBase={context.patchBase}
                         patchBaseSha={context.patchBaseSha}
                         patchSha={context.patchSha}
@@ -382,13 +386,13 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                         threads={review.threads}
                     />
                 )}
-                {open && showDiff && file.patch !== null && !reviewable && (
+                {open && showDiff && patch !== null && !reviewable && (
                     <DiffView
                         baseBranch={context.baseBranch}
                         baseSha={context.baseSha}
                         headSha={context.headSha}
                         onLinkFocusLost={focusToggle}
-                        patch={file.patch}
+                        patch={patch}
                         patchBase={context.patchBase}
                         patchBaseSha={context.patchBaseSha}
                         patchSha={context.patchSha}
@@ -398,7 +402,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                     />
                 )}
                 {open &&
-                    !(showDiff && file.patch !== null && reviewable) &&
+                    !(showDiff && patch !== null && reviewable) &&
                     review.threads.map((thread) => (
                         <ReviewThreadCard
                             address={context.address}
@@ -409,7 +413,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                         />
                     ))}
                 {open &&
-                    !(showDiff && file.patch !== null && reviewable) &&
+                    !(showDiff && patch !== null && reviewable) &&
                     review.draftComments.map((comment) => (
                         <DraftComment
                             address={context.address}
@@ -421,6 +425,9 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                         />
                     ))}
                 {open && notes[file.patchState] && <p className="text-muted-foreground px-4 py-3 text-xs">{notes[file.patchState]}</p>}
+                {open && showDiff && hasNoLines && (
+                    <p className="text-muted-foreground px-4 py-3 text-xs">{t`No lines changed: the file is empty, or it was only renamed.`}</p>
+                )}
                 {open && !showDiff && <p className="text-muted-foreground px-4 py-3 text-xs">{t`Diffs are not available from this host.`}</p>}
             </div>
         </li>
@@ -491,17 +498,9 @@ const FilesTabContent = ({
         listRoot.current?.focus();
     }, []);
 
-    // The host's pages are bounded by its own ceilings, so reading them to the end is bounded too.
-    // A page that failed stays failed: asking again at once would only spend the read budget.
-    useEffect(() => {
-        if (threads.hasNextPage && !threads.isFetchingNextPage && !threads.isError) {
-            threads.fetchNextPage();
-        }
+    useReadToEnd(threads);
+    useReadToEnd(viewed);
 
-        if (viewed.hasNextPage && !viewed.isFetchingNextPage && !viewed.isError) {
-            viewed.fetchNextPage();
-        }
-    }, [threads, viewed]);
     const { fetchNextPage, hasNextPage, isFetchingNextPage } = files;
     // Pages are read one after another, so a push in between can move a file onto a second page: keep its first place.
     const listed = useMemo(
@@ -739,7 +738,13 @@ const FilesTabContent = ({
                     {t`The host lists at most ${plural(fileLimit, { one: "# file", other: "# files" })} for one change. ${plural(leftOut, { one: "# more is not shown here.", other: "# more are not shown here." })}`}
                 </p>
             )}
-            {viewedEnabled && !loading && <p className="text-muted-foreground font-mono text-xs">{t`Viewed ${viewedCount} of ${listed.length} files`}</p>}
+            {viewedEnabled && !loading && (
+                <p className="text-muted-foreground font-mono text-xs">
+                    {areViewedMarksKeptHere(capabilities)
+                        ? t`Viewed ${viewedCount} of ${listed.length} files, kept in Neore`
+                        : t`Viewed ${viewedCount} of ${listed.length} files`}
+                </p>
+            )}
             {viewedError !== null && (
                 <p className="text-destructive text-sm" role="alert">
                     {viewedError}

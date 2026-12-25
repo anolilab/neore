@@ -783,6 +783,15 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                 ),
         );
         await drain(
+            "delete-viewed-marks",
+            async (round) =>
+                await context.run(
+                    internal.source_control.gdpr.deleteUserViewedMarks,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "delete-viewed-marks", round) },
+                ),
+        );
+        await drain(
             "anonymise-gateway-usage-deductions",
             async (round) =>
                 await context.run(

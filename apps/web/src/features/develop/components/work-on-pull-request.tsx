@@ -86,7 +86,10 @@ const WorkOnPullRequest = ({
             return;
         }
 
-        await navigate({ params: { threadId: result.threadId }, to: "/chat/$threadId" });
+        // The chat belongs to the account that asked: another one signed in meanwhile cannot open it.
+        if (isSessionUnder(userId, grant)) {
+            await navigate({ params: { threadId: result.threadId }, to: "/chat/$threadId" });
+        }
     };
 
     return (

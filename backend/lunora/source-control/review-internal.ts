@@ -96,16 +96,32 @@ export const finishDraftSubmit = internalMutation
         return null;
     });
 
-/** The host did not take the review: the draft stays exactly as it was and can be submitted again. Only this claim's own lease is given back. */
+/**
+ * The host did not take the review: the draft stays as it was and can be submitted again. A host that took part of it holds the
+ * comments in `posted`, so those leave the draft whoever holds it by now: kept, they would be posted again. Only this claim's own
+ * lease is given back.
+ */
 export const releaseDraftSubmit = internalMutation
-    .input({ ...address, lease: v.number() })
+    .input({
+        ...address,
+        lease: v.number(),
+        posted: v.optional(v.array(v.object({ body: v.string().max(MAX_LENGTH.long), id: v.string().max(MAX_LENGTH.id) }))),
+    })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const draft = await draftFor(ctx, args.userId, args.repository, args.number);
 
-        if (draft !== null && draft.submittingAt === args.lease) {
-            await ctx.db.patch("reviewDrafts", draft._id, { submittingAt: 0 });
+        if (draft === null) {
+            return null;
         }
+
+        const comments = withoutSent(draft.comments, args.posted ?? []);
+
+        await ctx.db.patch("reviewDrafts", draft._id, {
+            ...(draft.submittingAt === args.lease && { submittingAt: 0 }),
+            // A new revision, so a submit that took the draft meanwhile clears only what it sent itself.
+            ...(comments.length < draft.comments.length && { comments, revision: draft.revision + 1, updatedAt: ctx.now }),
+        });
 
         return null;
     });

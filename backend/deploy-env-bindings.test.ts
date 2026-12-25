@@ -186,6 +186,8 @@ describe("deploy env bindings", () => {
         { key: "documentParser", private: true, worker: "DocumentParser" },
         { key: "llmGateway", private: false, worker: "gateway" },
         { key: "nsfwChecker", private: true, worker: "NsfwChecker" },
+        // Deployed only where a preview domain is set up, and then bound by its control entrypoint.
+        { key: "previewRelay", private: false, worker: "previewRelay" },
     ] as const;
 
     const bindingName = (key: string): string => `SERVICE_${key.replaceAll(/(?<=[a-z0-9])(?=[A-Z])/gu, "_").toUpperCase()}`;
@@ -210,8 +212,8 @@ describe("deploy env bindings", () => {
         const declared = lunoraConfig.services[key] as { dir: string; entrypoint?: string };
         const wranglerEntry = backendWrangler.services?.find((entry) => entry.binding === binding);
 
-        // The gateway's entrypoint lives only in its hand-written wrangler entry (see lunora.config.ts).
-        const entrypoint = key === "llmGateway" ? "InternalApi" : declared.entrypoint;
+        // The entrypoints of the two public ones live only in their hand-written wrangler entries (see lunora.config.ts).
+        const entrypoint = { llmGateway: "InternalApi", previewRelay: "RelayControl" }[key as string] ?? declared.entrypoint;
 
         // Dev: Lunora's reconcile wrote it (run `lunora dev` / `pnpm run prepare:deploy` after editing lunora.config.ts).
         expect(wranglerEntry, `backend/wrangler.jsonc has no services[] entry for ${binding}`).toBeDefined();
@@ -252,6 +254,7 @@ describe("deploy env bindings", () => {
         expect(lunoraConfig.services.llmGateway).toEqual({ dir: "../services/llm-gateway" });
         expect(backendWrangler.services?.find((entry) => entry.binding === "SERVICE_LLM_GATEWAY")?.entrypoint).toBe("InternalApi");
         expect(lunoraOwnedServices).not.toContain("SERVICE_LLM_GATEWAY");
+        expect(lunoraOwnedServices).not.toContain("SERVICE_PREVIEW_RELAY");
         expect(bindingLines).not.toContain("SERVICE_LLM_GATEWAY: gateway,");
     });
 

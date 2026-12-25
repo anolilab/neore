@@ -113,8 +113,8 @@ export const useCollectionActions = () => {
     );
 
     const createCollection = useCallback(
-        async (name: string, color: ThreadTagColor): Promise<string> => {
-            const created = await createMutation({ color, name });
+        async (name: string, color: ThreadTagColor, icon?: string): Promise<string> => {
+            const created = await createMutation({ color, ...(icon !== undefined && { icon }), name });
 
             return created.collectionId;
         },
@@ -122,7 +122,10 @@ export const useCollectionActions = () => {
     );
 
     const updateCollection = useCallback(
-        async (collectionId: string, changes: { color?: ThreadTagColor; name?: string; pinned?: boolean }): Promise<void> => {
+        async (
+            collectionId: string,
+            changes: { color?: ThreadTagColor; icon?: string | null; name?: string; pinned?: boolean; tinted?: boolean },
+        ): Promise<void> => {
             await updateMutation({ collectionId: collectionId as Id<"threadCollections">, ...changes });
         },
         [updateMutation],

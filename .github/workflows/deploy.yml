@@ -477,6 +477,8 @@ jobs:
                   TEAMMATE_STEERING: "${{ vars.TEAMMATE_STEERING }}"
                   # Repository VARIABLE: "true"/"1" lets the agent hand the person a secret on a card, outside the chat.
                   AGENT_SENDS_SECRETS: "${{ vars.AGENT_SENDS_SECRETS }}"
+                  # Repository VARIABLE: "true"/"1" serves machines paired by code (`neore-host run`).
+                  HEADLESS_HOST_SERVICE: "${{ vars.HEADLESS_HOST_SERVICE }}"
                   JWKS: "${{ secrets.JWKS }}"
                   # Services
                   GOOGLE_CLIENT_ID: "${{ secrets.GOOGLE_CLIENT_ID }}"

@@ -17,6 +17,7 @@ import { toast } from "sonner";
 
 import { findModelById } from "@/components/model-picker/utilities";
 import { ReasoningEffortSelector } from "@/features/chat/model-settings/reasoning-effort-selector";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import ProjectRepoPicker from "@/features/projects/components/project-repo-picker";
 import PromptModelSelector from "@/features/prompts/components/prompt-model-selector";
 import DeliverToSelect from "@/features/settings/components/chat/deliver-to-select";
@@ -65,6 +66,7 @@ type BodyProps = Omit<TaskFormDialogProps, "open">;
 
 const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, notice, onClose, onSubmit, prefill, tasks }: BodyProps) => {
     const { i18n, t } = useLingui();
+    const { requestNoun } = useRequestWords();
     const crpc = useCRPC();
     const baseId = useId();
     const [values, setValues] = useState<TaskFormValues>(() => getTaskFormDefaults(editingTask, defaultGoalId, prefill));
@@ -338,7 +340,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                             </Select>
                             <p className="text-muted-foreground text-xs" id={ids.assigneeHint}>
                                 {isCodingAgent
-                                    ? t`Runs in a cloud sandbox for up to 20 minutes on your own ${keyProvider} API key (Settings → API keys). Private GitHub repositories need the GitHub connector.`
+                                    ? t`Runs in a cloud sandbox for up to 20 minutes on your own ${keyProvider} API key (Settings → API keys). A private repository needs its host connected in Settings.`
                                     : t`The chat agent works the task with its tools, optionally following a skill.`}
                             </p>
                         </div>
@@ -395,7 +397,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                 </div>
                                 <Label className="flex cursor-pointer items-center gap-2 font-normal sm:col-span-2">
                                     <Checkbox checked={values.openPr} onCheckedChange={(next) => set("openPr", next === true)} />
-                                    {t`Open a pull request with the change (GitHub, needs the GitHub connector)`}
+                                    {t`Open a ${requestNoun} with the change (needs the repository's host connected)`}
                                 </Label>
                             </div>
                         )}

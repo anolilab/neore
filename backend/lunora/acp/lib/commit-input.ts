@@ -56,8 +56,6 @@ const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 
 export interface CommitDetail {
     branch: string;
-    /** Whether a pull request can be opened for it from here: only a GitHub address. */
-    canOpenPullRequest: boolean;
     /** `https://<host>/<owner>/<name>.git` */
     repository: string;
     sha: string;
@@ -78,7 +76,7 @@ export const parseCommitDetail = (output: string | undefined): CommitDetail | un
         return undefined;
     }
 
-    return { branch, canOpenPullRequest: repo.url.startsWith("https://github.com/"), repository: repo.url, sha };
+    return { branch, repository: repo.url, sha };
 };
 
 /** The reasons the backend itself ends a queued commit with: at the claim (`claimDeviceCall`), or when a stop finds the computer has not taken it. */

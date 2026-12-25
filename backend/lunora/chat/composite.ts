@@ -326,7 +326,16 @@ interface ThreadListDataResult {
     tags: { _id: string; color: ThreadTagColor; name: string; order: number }[];
     temporaryThreads: PaginationResult<ThreadDoc>;
     /** The person's collections, oldest first: the sidebar's section headers. Only ever the caller's own (`where: { userId }`). */
-    threadCollections: { _id: string; color: ThreadTagColor; createdAt: number; name: string; pinnedAt?: number; updatedAt: number }[];
+    threadCollections: {
+        _id: string;
+        color: ThreadTagColor;
+        createdAt: number;
+        icon?: string;
+        name: string;
+        pinnedAt?: number;
+        tinted?: boolean;
+        updatedAt: number;
+    }[];
     threadOrders: ThreadDoc[];
     threads: PaginationResult<ThreadDoc>;
 }
@@ -387,12 +396,14 @@ export const getThreadListData = liteAuthQuery
  * (`by_userId_status_createdAt`), at most `WAITING_DETAILS_READ_LIMIT` rows: past it `complete` is false, the counts are lower bounds
  * and no preview is given. A locked chat gets `since` and `count` only, decided from the chat row now, since a lock can arrive after
  * the request; a missing, deleted or being-deleted chat is left out. A tool approval is never described beyond its count.
+ * `commandWaits` counts the chats that wait only for a background command on the caller's computer.
  */
 export const getWaitingDetails = liteAuthQuery
     .input({})
     .output(
         v.object({
             chats: v.array(v.object({ count: v.number(), preview: v.optional(v.string()), since: v.number(), threadId: v.string() })),
+            commandWaits: v.number(),
             complete: v.boolean(),
         }),
     )
