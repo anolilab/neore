@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -225,6 +226,31 @@ describe(commitAndPush, () => {
         expect(push?.slice(push.indexOf("push"))).toStrictEqual(["push", "--no-follow-tags", "--recurse-submodules=no", "--", REMOTE, `${result.sha}:refs/heads/feature`]);
         expect(push?.join(" ")).not.toMatch(FORCE_OR_TAGS);
         expect(detailOf(result)).toBe(`feature\t${result.sha}\t${REMOTE}`);
+    });
+
+    it.each([
+        ["https://gitlab.com/group/sub/repo.git", "https://gitlab.com/group/sub", "https://gitlab.com/group/sub/repo.git"],
+        // As Azure DevOps offers it: the user name is the organization's, and is not part of where the push goes.
+        ["https://acme@dev.azure.com/acme/My%20Shop/_git/web", "https://dev.azure.com/acme/My%20Shop/_git", "https://dev.azure.com/acme/My%20Shop/_git/web"],
+    ])("pushes a repository at %s to its checked address, with the certificate and redirect settings for it", async (origin, parent, remote) => {
+        const folder = await makeRepo({ origin });
+        const pushes: Pushes = { calls: [] };
+
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        const result = await commitAndPush(request(folder), withPush(pushes));
+        const [push = []] = pushes.calls;
+
+        expect(result.remote).toBe(remote);
+        expect(push.slice(push.indexOf("--"))).toStrictEqual(["--", remote, `${result.sha}:refs/heads/feature`]);
+
+        for (const prefix of [parent, remote]) {
+            expect(push).toContain(`http.${prefix}.sslVerify=true`);
+            expect(push).toContain(`http.${prefix}.followRedirects=false`);
+        }
+
+        // Recorded as pushed, so the next commit on the branch does not find this one on no remote.
+        expect(git(folder, "rev-parse", "refs/remotes/origin/feature").trim()).toBe(result.sha);
     });
 
     it("commits a new file and a deleted one", async () => {
@@ -1146,42 +1172,17 @@ describe("what a commit stages and pushes", () => {
 });
 
 describe(pushAddress, () => {
-    it("gives the one https form for a listed host", () => {
-        for (const address of ["https://github.com/acme/app", "https://github.com/acme/app.git", "https://github.com/acme/app/", " https://github.com/acme/app.git\n"]) {
-            expect(pushAddress(address)).toBe(REMOTE);
-        }
+    // The core's own table (`acp_clone.rs`): what may be cloned is what may be pushed to, in the same form.
+    const table = JSON.parse(
+        readFileSync(path.resolve(import.meta.dirname, "../../../../packages/device-core/tests/common/repo-addresses.json"), "utf8"),
+    ) as { address: string; expect: { url: string } | null }[];
 
-        expect(pushAddress("https://gitlab.com/group/some-repo_2.x")).toBe("https://gitlab.com/group/some-repo_2.x.git");
-        const longest = "r".repeat(100);
-
-        expect(pushAddress(`https://github.com/acme/${longest}.git`)).toBe(`https://github.com/acme/${longest}.git`);
-        expect(pushAddress(`https://github.com/acme/${longest}r`)).toBeUndefined();
+    it.each(table.map((row) => [row.address, row.expect?.url] as const))("judges %j as a clone does", (address, expected) => {
+        expect(pushAddress(address)).toBe(expected);
     });
 
-    it("refuses everything else", () => {
-        for (const address of [
-            "",
-            `${PLAIN_HTTP}://github.com/a/b`,
-            "git@github.com:a/b.git",
-            "ssh://git@github.com/a/b",
-            "file:///opt/x",
-            "/opt/x",
-            "https://user@github.com/a/b",
-            "https://github.com:8443/a/b",
-            "https://github.com.evil.example/a/b",
-            "https://example.com/a/b",
-            "https://github.com/a",
-            "https://github.com/a/b/c",
-            "https://github.com/a/b?x=1",
-            "https://github.com/a/b#x",
-            "https://github.com/../b",
-            "https://github.com/a/.hidden",
-            "https://github.com//b",
-            "https://github.com/a/b\u{0}",
-            `https://github.com/a/${"b".repeat(400)}`,
-        ]) {
-            expect(pushAddress(address), address).toBeUndefined();
-        }
+    it("reads the address as git prints it", () => {
+        expect(pushAddress(" https://github.com/acme/app.git\n")).toBe(REMOTE);
     });
 });
 
