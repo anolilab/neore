@@ -40136,6 +40136,13 @@
           "optional": false,
           "unique": false,
           "ref": "triggers"
+        },
+        "workflowExecutionId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "ref": "workflowExecutions"
         }
       },
       "indexes": {
@@ -41075,6 +41082,39 @@
               "literal": "\"timestamped\""
             }
           ]
+        },
+        "workflow": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "inputs": {
+              "kind": "record",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "key": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              },
+              "of": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
+            },
+            "projectId": {
+              "kind": "id",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "ref": "projects"
+            }
+          }
         }
       },
       "indexes": {
@@ -44084,6 +44124,13 @@
               "unique": false
             }
           }
+        },
+        "triggerId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "ref": "triggers"
         },
         "untrustedInputs": {
           "kind": "boolean",

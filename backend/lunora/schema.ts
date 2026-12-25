@@ -105,7 +105,16 @@ import {
     vUnavailableTools,
     vVerdict,
 } from "./tasks/validators";
-import { vEventSource, vEventState, vPrecheck, vPrecheckSeen, vPrecheckState, vPrecheckUnreadable, vWebhookSignatureScheme } from "./triggers/validators";
+import {
+    vEventSource,
+    vEventState,
+    vPrecheck,
+    vPrecheckSeen,
+    vPrecheckState,
+    vPrecheckUnreadable,
+    vTriggerWorkflow,
+    vWebhookSignatureScheme,
+} from "./triggers/validators";
 
 /** Hoisted so `streamDeltasFields` is readable as a value, not just a type. */
 export const streamDeltasFields = {
@@ -5527,6 +5536,8 @@ export const schema = defineSchema({
         status: v.union(v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("filtered")),
         threadId: v.optional(v.string()),
         triggerId: v.id("triggers"),
+        // The workflow run this one started, whose own end is told by `workflow/engine.ts`.
+        workflowExecutionId: v.optional(v.id("workflowExecutions")),
     })
         .index("by_triggerId_startedAt", ["triggerId", "startedAt"])
         // Finds the executions of one firing of an event trigger, however many runs came after it (`isEventRunOutstanding`).
@@ -5625,6 +5636,8 @@ export const schema = defineSchema({
         // How a webhook delivery is signed; unset = "timestamped" (`triggers/http.ts`).
         // A trigger accepts only its own scheme's headers. Widening this union is additive.
         webhookSignatureScheme: v.optional(vWebhookSignatureScheme),
+        // The workflow the trigger starts instead of an agent (`triggers/workflow-target.ts`).
+        workflow: v.optional(vTriggerWorkflow),
     })
         .shardBy("userId")
         .index("by_userId_organizationId", ["userId", "organizationId"])
@@ -6165,6 +6178,8 @@ export const schema = defineSchema({
         startedAt: v.optional(v.number()),
         status: vExecutionStatus,
         totalUsage: v.optional(v.object({ completionTokens: v.number(), promptTokens: v.number(), totalTokens: v.number() })),
+        // The trigger that started it, whose failure streak its end counts toward.
+        triggerId: v.optional(v.id("triggers")),
         // The inputs came with a webhook or an event, or this run repeats one whose did: an agent is given them as data.
         untrustedInputs: v.optional(v.boolean()),
         userId: v.string(),

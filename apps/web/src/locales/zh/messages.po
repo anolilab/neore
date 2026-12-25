@@ -241,6 +241,7 @@ msgstr "（在新标签页中打开）"
 
 #: src/features/settings/components/chat/mcp/server-form.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/workflow/components/run-inputs-dialog.tsx
 msgid "(optional)"
 msgstr "（可选）"
 
@@ -2529,6 +2530,10 @@ msgstr "先回答几个问题"
 msgid "A few things people like to know before they start."
 msgstr "开始之前，大家常想了解的几件事。"
 
+#: src/features/workflow/components/nodes/placeholder-field.tsx
+msgid "A field of a result: <0>{{step.title}}</0>"
+msgstr "结果中的字段：<0>{{step.title}}</0>"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A file applied when files match needs at least one pattern."
 msgstr "“文件匹配时”应用的规则文件至少需要一个模式。"
@@ -3420,6 +3425,10 @@ msgstr "添加错误处理"
 msgid "Add excerpt"
 msgstr "添加摘录"
 
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Add field"
+msgstr "添加字段"
+
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Add filter"
 msgstr "添加筛选条件"
@@ -3968,6 +3977,7 @@ msgstr "在外部内容之后"
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 #: src/features/tasks/components/task-form-dialog.tsx
+#: src/features/workflow/types/index.ts
 msgid "Agent"
 msgstr "智能体"
 
@@ -4452,6 +4462,10 @@ msgstr "允许“{tool}”吗？"
 msgid "Allow \"delete_files\" from the drafts server?"
 msgstr "允许草稿服务器的“delete_files”吗？"
 
+#: src/features/workflow/components/nodes/ask-node.tsx
+msgid "Allow a typed answer too"
+msgstr "也允许输入回答"
+
 #: src/features/settings/components/chat/kept-chat-mark.tsx
 msgid "Allow deletion"
 msgstr "允许删除"
@@ -4540,6 +4554,10 @@ msgstr "已有账号？"
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Already linked to this thread."
 msgstr "已关联到此对话。"
+
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Also read from connected apps"
+msgstr "也从已连接的应用读取"
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Also these"
@@ -4866,6 +4884,10 @@ msgstr "已回答"
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Answered without the conversation: this chat runs on your computer."
 msgstr "未参考对话即作答：此聊天在你的电脑上运行。"
+
+#: src/features/workflow/components/nodes/ask-node.tsx
+msgid "Answers to choose from, one per line (optional)"
+msgstr "可选的回答，每行一个（可选）"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "anthropic"
@@ -5580,6 +5602,10 @@ msgstr "让智能体撰写文本"
 msgid "Ask this in the chat"
 msgstr "在聊天中提出"
 
+#: src/features/workflow/types/index.ts
+msgid "Ask you and wait for the answer"
+msgstr "向你提问并等待回答"
+
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Ask your other assistant to list what it remembers, paste its answer, and choose which facts to keep. The pasted text is only read as a list of facts."
 msgstr "请你的其他助手列出它记住的内容，粘贴其回答，并选择要保留的事实。粘贴的文本仅会被当作事实列表读取。"
@@ -5676,6 +5702,10 @@ msgstr "两次检查之间至少间隔 {EVENT_MIN_INTERVAL_MINUTES} 分钟。"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "At least {minLength} characters"
 msgstr "至少 {minLength} 个字符"
+
+#: src/features/workflow/components/nodes/wait-node.tsx
+msgid "At most 30 days. The run goes on by itself afterwards."
+msgstr "最多 30 天。之后运行会自动继续。"
 
 #: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/chat/thread/composer-input-area.tsx
@@ -7207,6 +7237,7 @@ msgstr "加拿大"
 #: src/features/workflow/components/nodes/mask-editor.tsx
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx
+#: src/features/workflow/components/run-inputs-dialog.tsx
 #: src/routes/auth/extension.tsx
 msgid "Cancel"
 msgstr "取消"
@@ -7895,6 +7926,14 @@ msgstr "中文（简体）"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Chinese (Traditional)"
 msgstr "中文（繁体）"
+
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Choice"
+msgstr "选项"
+
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Choices, separated by commas"
+msgstr "选项，用逗号分隔"
 
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "Choose .md or .zip"
@@ -11861,6 +11900,8 @@ msgid "Date"
 msgstr "日期"
 
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
+#: src/features/workflow/components/nodes/agent-node.tsx
+#: src/features/workflow/components/nodes/wait-node.tsx
 msgid "Date and time"
 msgstr "日期和时间"
 
@@ -11886,6 +11927,7 @@ msgstr "在有 {monthDay} 日的月份，{monthDay} 日 {time}（{zone}）"
 #~ msgstr "每个有该日期的月份的 {monthDay} 日 {time} UTC"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
+#: src/features/workflow/components/nodes/wait-node.tsx
 msgid "days"
 msgstr "天"
 
@@ -16844,6 +16886,10 @@ msgstr "正在获取链接…"
 msgid "Field in the result (optional)"
 msgstr "结果中的字段（可选）"
 
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Field name"
+msgstr "字段名称"
+
 #: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "Field, for example items.0.title"
 msgstr "字段，例如 items.0.title"
@@ -17438,6 +17484,10 @@ msgstr "对象：{name}"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "For a deleted account"
 msgstr "对象：已删除的账户"
+
+#: src/features/workflow/components/nodes/wait-node.tsx
+msgid "For a while"
+msgstr "一段时间"
 
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "For another member"
@@ -18298,6 +18348,10 @@ msgstr "返回"
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "Go Back"
 msgstr "返回"
+
+#: src/features/workflow/types/index.ts
+msgid "Go on after a while or at a time"
+msgstr "在一段时间后或指定时间继续"
 
 #: src/features/marketing/landing-chat/header-parts.tsx
 #: src/routes/(public)/invite/$inviteToken.tsx
@@ -19344,9 +19398,17 @@ msgstr "小时"
 msgid "Hour of the day"
 msgstr "一天中的时间"
 
+#: src/features/workflow/components/nodes/wait-node.tsx
+msgid "hours"
+msgstr "小时"
+
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Hours"
 msgstr "小时"
+
+#: src/features/workflow/components/nodes/ask-node.tsx
+msgid "Hours to wait for an answer"
+msgstr "等待回答的小时数"
 
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Hover a day, or focus the chart and use the arrow keys."
@@ -19380,6 +19442,10 @@ msgstr "工作原理"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "How long temporary chats are kept before being automatically deleted. Default: 24 hours."
 msgstr "临时聊天在自动删除前保留的时长。默认：24 小时。"
+
+#: src/features/workflow/components/nodes/wait-node.tsx
+msgid "How long to wait"
+msgstr "等待多久"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "How often the agent retries with the verifier's feedback before asking you to review."
@@ -20323,6 +20389,10 @@ msgstr "输入 token"
 msgid "Input:"
 msgstr "输入："
 
+#: src/features/workflow/types/index.ts
+msgid "Inputs"
+msgstr "输入"
+
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Insert a saved prompt"
 msgstr "插入已保存的提示词"
@@ -20347,6 +20417,14 @@ msgstr "在上方插入行"
 #: ../../packages/ui/src/lib/tiptap-table-bubble.tsx
 msgid "Insert row below"
 msgstr "在下方插入行"
+
+#: src/features/workflow/components/nodes/placeholder-field.tsx
+msgid "Insert the result of an earlier step"
+msgstr "插入之前步骤的结果"
+
+#: src/features/workflow/components/nodes/placeholder-field.tsx
+msgid "Insert the result of…"
+msgstr "插入以下结果…"
 
 #: src/features/prompts/components/variable-insertion.tsx
 msgid "Insert Variable"
@@ -20422,6 +20500,7 @@ msgstr "指令"
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
+#: src/features/workflow/components/nodes/agent-node.tsx
 msgid "Instructions"
 msgstr "指令"
 
@@ -20904,6 +20983,10 @@ msgstr "借助实时预览在最终生成前优化结果的迭代式视频创作
 msgid "Its branch is still there. The next message makes the folder again from that branch."
 msgstr "分支仍然存在。下一条消息会根据该分支重新创建文件夹。"
 
+#: src/features/workflow/utils/validate-workflow.ts
+msgid "Its fields cannot be used: {problem}"
+msgstr "无法使用其字段：{problem}"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "此流程已由其所有者编辑，因此在你以其身份操作时无法编辑或删除。"
@@ -21183,6 +21266,7 @@ msgid "Kind of event"
 msgstr "事件类型"
 
 #: src/features/workflow/components/nodes/predicate-fields.tsx
+#: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "Kind of value"
 msgstr "值的类型"
 
@@ -21804,6 +21888,10 @@ msgstr ""
 msgid "Let a quick check approve low-risk calls"
 msgstr "让快速检查批准低风险调用"
 
+#: src/features/workflow/types/index.ts
+msgid "Let an agent work on its own with reading tools"
+msgstr "让智能体使用只读工具自行工作"
+
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Let Claude Code change my repository on GitHub. Repository: … What to do: …"
 msgstr "让 Claude Code 修改我在 GitHub 上的仓库。仓库：… 要做的事：…"
@@ -22075,6 +22163,10 @@ msgstr "列出所有可用模型及价格"
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "List everything you remember about me from our past conversations and your saved memory. Write one fact per line, in the third person, starting with \"The user\" (for example: \"The user works as a nurse in Hamburg.\"). Where you know when you learned a fact, add the date in brackets at the end of its line. Leave out passwords, keys, account numbers and health details. Write no introduction, headings or comments."
 msgstr "列出你从过往对话和已保存记忆中记得的关于我的所有内容。每行写一条事实，使用第三人称，以“用户”开头（例如：“用户在汉堡担任护士。”）。如果你知道某条事实是何时得知的，请在该行末尾用方括号添加日期。省略密码、密钥、账号和健康信息。不要写引言、标题或注释。"
+
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "List of texts"
+msgstr "文本列表"
 
 #: src/features/prompts/components/prompt-list.tsx
 msgid "List view"
@@ -24063,6 +24155,10 @@ msgstr "MiniMax 最强的推理大模型"
 msgid "MiniMax's most refined production model"
 msgstr "MiniMax 最精良的生产模型"
 
+#: src/features/workflow/components/nodes/wait-node.tsx
+msgid "minutes"
+msgstr "分钟"
+
 #: src/features/auth/hooks/use-captcha.tsx
 msgid "Missing captcha response"
 msgstr "缺少人机验证响应"
@@ -24194,6 +24290,7 @@ msgstr "模式：{0}"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
+#: src/features/workflow/components/nodes/agent-node.tsx
 #: src/features/workflow/components/nodes/ai-node.tsx
 #: src/features/workflow/components/nodes/background-removal-node.tsx
 #: src/features/workflow/components/nodes/character-ref-node.tsx
@@ -24812,6 +24909,7 @@ msgid "n/a"
 msgstr "不适用"
 
 #: src/features/settings/lib/settings-keywords.ts
+#: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "name"
 msgstr "名称"
 
@@ -25586,6 +25684,7 @@ msgstr "{label} 的昵称"
 #: src/features/chat/thread/host-questions-record.tsx
 #: src/features/settings/components/privacy/data-access.tsx
 #: src/features/workflow/components/nodes/predicate-fields.tsx
+#: src/features/workflow/components/run-inputs-dialog.tsx
 msgid "No"
 msgstr "否"
 
@@ -25617,6 +25716,14 @@ msgstr "没有收到克隆的回应。请先检查你电脑上的文件夹，再
 #: src/features/chat/thread/host-questions-record.tsx
 msgid "No answer recorded"
 msgstr "没有记录到回答"
+
+#: src/features/workflow/components/nodes/ask-node.tsx
+msgid "No answer: fail the run"
+msgstr "无回答：运行失败"
+
+#: src/features/workflow/components/nodes/ask-node.tsx
+msgid "No answer: go on without one"
+msgstr "无回答：继续运行"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "No aperture selected"
@@ -26464,6 +26571,10 @@ msgstr "不需要。Neore 通过一个账号即可直接通过 API 访问 {0} �
 msgid "Nobody"
 msgstr "无人"
 
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Nobody is there to approve anything, so an agent step can only read."
+msgstr "由于无人审批，智能体步骤只能读取。"
+
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Node content"
 msgstr "节点内容"
@@ -26898,6 +27009,7 @@ msgstr "NSFW 审核后端尚未实现。后端功能可用后，此页面将显�
 
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 #: src/features/workflow/components/nodes/predicate-fields.tsx
+#: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "Number"
 msgstr "数字"
 
@@ -26994,6 +27106,10 @@ msgstr "关闭：在回复流式输出时发送的消息会排队，回复结束
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Off: no tool calls"
 msgstr "关闭：不允许工具调用"
+
+#: src/features/workflow/utils/validate-workflow.ts
+msgid "Offer at most 10 different answers, and wait at most 30 days for one"
+msgstr "最多提供 10 个不同的答案，并且最多等待 30 天"
 
 #: src/features/devices/components/device-scope.tsx
 msgid "Offered only in chats that belong to the projects above. It applies from the next message."
@@ -27235,6 +27351,10 @@ msgstr "每行一个模型 ID。"
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "One model or inference-profile id per line, e.g. us.anthropic.claude-sonnet-4-20250514-v1:0. The model must be enabled in this region."
 msgstr "每行一个模型或推理配置文件 ID，例如 us.anthropic.claude-sonnet-4-20250514-v1:0。该模型必须已在此区域启用。"
+
+#: src/features/workflow/components/run-inputs-dialog.tsx
+msgid "One per line"
+msgstr "每行一个"
 
 #: src/features/evals/components/case-fields.tsx
 msgid "One per line, matched by file name — for files not in your knowledge base yet."
@@ -30784,8 +30904,13 @@ msgid "Query usage analytics and costs"
 msgstr "查询用量分析和成本"
 
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/workflow/types/index.ts
 msgid "Question"
 msgstr "问题"
+
+#: src/features/workflow/components/nodes/ask-node.tsx
+msgid "Question for you"
+msgstr "向你提的问题"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/components/landing-footer.tsx
@@ -31135,6 +31260,10 @@ msgstr "重新读取列表"
 #: src/features/marketing/landing-chat/schedule-answer.tsx
 msgid "Read the new support tickets and write a summary"
 msgstr "阅读新的支持工单并撰写摘要"
+
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Read web pages"
+msgstr "阅读网页"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "read-only"
@@ -31892,6 +32021,10 @@ msgstr "移除检查项 {0}"
 msgid "Remove endpoint?"
 msgstr "移除端点？"
 
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Remove field"
+msgstr "移除字段"
+
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 #: src/features/workflow/components/nodes/file-node.tsx
 msgid "Remove file"
@@ -32361,6 +32494,7 @@ msgstr "必需"
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/prompts/components/variable-definitions.tsx
 #: src/features/prompts/components/variable-fill-dialog.tsx
+#: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "Required"
 msgstr "必填"
 
@@ -32605,6 +32739,10 @@ msgstr "换肤"
 #: src/features/workflow/templates/index.ts
 msgid "Result"
 msgstr "结果"
+
+#: src/features/workflow/components/nodes/result-type-section.tsx
+msgid "Result has fixed fields"
+msgstr "结果具有固定字段"
 
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Result not delivered"
@@ -33129,6 +33267,7 @@ msgstr "规则名称为必填项"
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/tasks/components/task-card.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/components/run-inputs-dialog.tsx
 msgid "Run"
 msgstr "运行"
 
@@ -33215,6 +33354,10 @@ msgstr "用至少两个模型运行此数据集即可进行比较。"
 #: src/features/chat/goal/composer-goal.tsx
 msgid "Run until done"
 msgstr "运行直至完成"
+
+#: src/features/workflow/components/run-inputs-dialog.tsx
+msgid "Run with these inputs"
+msgstr "使用这些输入运行"
 
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 msgid "Run workflow"
@@ -33876,6 +34019,10 @@ msgstr "按名称或邮箱搜索..."
 msgid "Search chats"
 msgstr "搜索聊天"
 
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Search code examples"
+msgstr "搜索代码示例"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "Search columns..."
 msgstr "搜索列..."
@@ -33926,6 +34073,10 @@ msgstr "搜索图标..."
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Search for the latest news about space exploration"
 msgstr "搜索太空探索的最新消息"
+
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Search GitHub"
+msgstr "搜索 GitHub"
 
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Search GitHub repositories and code"
@@ -34004,6 +34155,10 @@ msgstr "搜索或创建变量..."
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Search pages"
 msgstr "搜索页面"
+
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Search papers"
+msgstr "搜索论文"
 
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Search prompts"
@@ -34090,6 +34245,10 @@ msgstr "搜索市场"
 msgid "Search the open thread's messages and highlight the matches. Leave it unbound to keep the browser's find ({0})"
 msgstr "搜索已打开对话中的消息并高亮匹配项。保持未绑定则使用浏览器自带的查找（{0}）"
 
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Search the web"
+msgstr "搜索网络"
+
 #: src/features/chat/thread-list/search-bar.tsx
 msgid "Search thread titles and summaries"
 msgstr "搜索对话标题和摘要"
@@ -34115,6 +34274,10 @@ msgstr "搜索工作流..."
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Search X posts"
 msgstr "搜索 X 帖子"
+
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Search your knowledge base"
+msgstr "搜索你的知识库"
 
 #: src/features/evals/components/dataset-form-dialog.tsx
 msgid "Search your knowledge files and score retrieval (hit rate, MRR, precision, recall) and faithfulness."
@@ -34890,6 +35053,10 @@ msgstr "设为你的 {serverName} MCP 服务器上的 {header} 请求头（{addr
 msgid "Set color to {color}"
 msgstr "将颜色设为 {color}"
 
+#: src/features/workflow/utils/validate-workflow.ts
+msgid "Set how long to wait, at most 30 days"
+msgstr "设置等待时长，最多 30 天"
+
 #: src/features/auth/components/settings/security/change-password-card.tsx
 msgid "Set Password"
 msgstr "设置密码"
@@ -35195,6 +35362,10 @@ msgstr "快捷键"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Shortcuts"
 msgstr "快捷键"
+
+#: src/features/workflow/components/nodes/ask-node.tsx
+msgid "Should this be sent?"
+msgstr "要发送吗？"
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Show {fieldLabel}"
@@ -36809,6 +36980,10 @@ msgstr "开始运行"
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Start test drive"
 msgstr "开始试运行"
+
+#: src/features/workflow/components/run-inputs-dialog.tsx
+msgid "Start the run"
+msgstr "开始运行"
 
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "Start writing..."
@@ -38556,6 +38731,7 @@ msgstr "文本"
 #: src/features/workflow/components/gallery/gallery-card.tsx
 #: src/features/workflow/components/nodes/output-node.tsx
 #: src/features/workflow/components/nodes/predicate-fields.tsx
+#: src/features/workflow/components/nodes/schema-editor.tsx
 #: src/features/workflow/components/nodes/text-node.tsx
 #: src/features/workflow/components/template-picker.tsx
 #: src/features/workflow/types/index.ts
@@ -39067,6 +39243,14 @@ msgstr "智能体循环始终启用，以系统化地执行任务。这些设置
 msgid "The agent made no file changes."
 msgstr "智能体未更改任何文件。"
 
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "The agent must answer with these fields."
+msgstr "智能体必须使用这些字段作答。"
+
+#: src/features/workflow/utils/validate-workflow.ts
+msgid "The agent needs instructions"
+msgstr "智能体需要指令"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent on your computer is reading the change…"
 msgstr "你电脑上的智能体正在读取此变更…"
@@ -39379,6 +39563,10 @@ msgstr "暂时无法检查验证码，请稍后重试。"
 msgid "The code must contain the letters and digits shown in your terminal."
 msgstr "验证码必须包含终端中显示的字母和数字。"
 
+#: src/features/workflow/components/nodes/code-node.tsx
+msgid "The code must return these fields."
+msgstr "代码必须返回这些字段。"
+
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "The coding agent could not start."
 msgstr "编程智能体无法启动。"
@@ -39605,6 +39793,10 @@ msgstr "无法连接扩展。"
 #: src/routes/auth/extension.tsx
 msgid "The extension will be able to read and send chats as {0}. You can disconnect it at any time by signing out in the extension or ending its session in your account settings."
 msgstr "该扩展将能够以 {0} 的身份读取和发送聊天。你可以随时在扩展中退出登录，或在账号设置中结束其会话来断开连接。"
+
+#: src/features/workflow/types/index.ts
+msgid "The fields a run is started with"
+msgstr "启动运行时使用的字段"
 
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 msgid "The file changed since this was suggested, so it can no longer be applied."
@@ -40275,6 +40467,10 @@ msgstr "提供商列表未包含提供 {EMBEDDING_MODEL_ID} 和 {RERANK_MODEL_ID
 msgid "The pull request could not be opened."
 msgstr "无法创建拉取请求。"
 
+#: src/features/workflow/utils/validate-workflow.ts
+msgid "The question is empty"
+msgstr "问题为空"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "The question waited too long. Ask again."
 msgstr "提问等待时间过长。请再试一次。"
@@ -40407,6 +40603,10 @@ msgstr "无法加载规则文件。"
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The rules folder holds {0, plural, one {# more file} other {# more files}} than this list shows."
 msgstr "规则文件夹中还有 {0, plural, other {# 个}}文件未在此列表中显示。"
+
+#: src/features/workflow/components/nodes/output-node.tsx
+msgid "The run fails when its result does not have these fields."
+msgstr "如果结果没有这些字段，运行将失败。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The run goes where you chose: a new chat each time, the same chat as before, or the same chat with a fresh context."
@@ -41566,6 +41766,10 @@ msgstr "内容超过 {maxPasteChars} 个字符。请分段粘贴并分别导入�
 msgid "This is not a valid branch name."
 msgstr "这不是有效的分支名称。"
 
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "This is not valid JSON."
+msgstr "这不是有效的 JSON。"
+
 #: src/features/chat/core/context/chat-context.tsx
 #: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "This is paused, so nothing new starts. Your message is still in the composer."
@@ -42332,6 +42536,10 @@ msgstr "TikTok 视频"
 msgid "Tilt-Shift"
 msgstr "移轴"
 
+#: src/features/workflow/components/nodes/wait-node.tsx
+msgid "Time to wait"
+msgstr "等待时间"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "time zone"
 msgstr "时区"
@@ -42712,6 +42920,10 @@ msgstr "{0} 的工具"
 #: src/features/projects/components/project-tools-option.tsx
 msgid "Tools for this project"
 msgstr "此项目的工具"
+
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Tools it may use"
+msgstr "可使用的工具"
 
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
@@ -43238,6 +43450,10 @@ msgstr "教程"
 msgid "Tutorials — Learn Neore Chat | Neore"
 msgstr "教程 — 学习 Neore Chat | Neore"
 
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Two fields have the same name."
+msgstr "有两个字段的名称相同。"
+
 #: src/features/chat/group/group-mode.ts
 msgid "Two participants argue for and against over several rounds, then a synthesizer weighs both sides."
 msgstr "两位参与者进行多轮正反辩论，然后由汇总者权衡双方观点。"
@@ -43299,6 +43515,10 @@ msgstr "请以 owner/name 的形式输入仓库。"
 #: src/features/develop/components/issue-filters.tsx
 msgid "Type an exact username."
 msgstr "请输入准确的用户名。"
+
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Type as JSON Schema"
+msgstr "JSON Schema 形式的类型"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 msgid "Type into \"{selector}\""
@@ -43550,6 +43770,10 @@ msgstr "已卸载“{0}”"
 msgid "Unique approach to language modeling"
 msgstr "独特的语言建模方法"
 
+#: src/features/workflow/components/nodes/wait-node.tsx
+msgid "Unit"
+msgstr "单位"
+
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "United States"
 msgstr "美国"
@@ -43711,6 +43935,10 @@ msgstr "截至 {until}"
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Until a chat is paired, the bot answers only that it is private. Send /pair with the code from settings to link your contact."
 msgstr "在聊天配对之前，机器人只会回复该聊天为私人聊天。请发送 /pair 并附上设置中的验证码，以关联你的联系人。"
+
+#: src/features/workflow/components/nodes/wait-node.tsx
+msgid "Until a date"
+msgstr "直到某个日期"
 
 #: src/features/pages/components/page-tree-item.tsx
 #: src/features/pages/components/page-view.tsx
@@ -45092,6 +45320,10 @@ msgctxt "width abbreviation"
 msgid "W"
 msgstr "宽"
 
+#: src/features/workflow/types/index.ts
+msgid "Wait"
+msgstr "等待"
+
 #: src/features/chat/files/files-notice.tsx
 msgid "Wait a moment, then try again."
 msgstr "请稍等片刻，然后重试。"
@@ -45451,6 +45683,10 @@ msgstr "威尔士语"
 msgid "Welsh (UK)"
 msgstr "威尔士语（英国）"
 
+#: src/features/workflow/components/nodes/input-node.tsx
+msgid "What a run is started with. Every later step can use these fields."
+msgstr "启动运行时提供的内容。之后的每个步骤都可以使用这些字段。"
+
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "What are some creative date night ideas?"
 msgstr "有哪些有创意的约会点子？"
@@ -45580,6 +45816,10 @@ msgstr "指南应该关注什么？"
 msgid "What the agent asked your devices to do in the last 30 days."
 msgstr "过去 30 天内智能体请求你的设备执行的操作。"
 
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "What the agent should do…"
+msgstr "智能体应做什么…"
+
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "What the agent's browser sees"
 msgstr "代理的浏览器看到的内容"
@@ -45587,6 +45827,10 @@ msgstr "代理的浏览器看到的内容"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "What the agent's browser sees on {site}"
 msgstr "代理的浏览器在 {site} 上看到的内容"
+
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "What the field is (optional)"
+msgstr "字段说明（可选）"
 
 #: src/features/prompts/components/variable-definitions.tsx
 msgid "What this variable represents..."
@@ -45698,6 +45942,10 @@ msgstr "文件匹配时"
 #: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "When needed"
 msgstr "需要时"
+
+#: src/features/workflow/components/nodes/ask-node.tsx
+msgid "When nobody answers in time"
+msgstr "当无人及时回答时"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "When on, no usage analytics, recordings or crash reports about what members do here are sent, whatever they chose themselves. Off: each member's own choice decides."
@@ -46030,6 +46278,7 @@ msgstr "工作流运行完成"
 msgid "Workflow Templates"
 msgstr "工作流模板"
 
+#: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/routes/(chat)/workflow/index.tsx
 msgid "Workflows"
@@ -46292,10 +46541,12 @@ msgstr "黄色"
 #: src/features/chat/thread/host-questions-record.tsx
 #: src/features/settings/components/privacy/data-access.tsx
 #: src/features/workflow/components/nodes/predicate-fields.tsx
+#: src/features/workflow/components/run-inputs-dialog.tsx
 msgid "Yes"
 msgstr "是"
 
 #: src/features/workflow/components/nodes/predicate-fields.tsx
+#: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "Yes or no"
 msgstr "是或否"
 

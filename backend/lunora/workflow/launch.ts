@@ -5,8 +5,11 @@ import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
+import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
+import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { throwPaused } from "../chat/lib/pause-scope";
 import { MAX_LENGTH } from "../lib/validators";
+import { loadTaskAccount } from "../tasks/account";
 import { agentStepErrors } from "./agent-step";
 import { STEP_TYPES, workflowModelRefusals } from "./executor";
 import { graphErrors, inputSchemaOf, runGraphOf, type RunGraph } from "./graph";
@@ -32,6 +35,32 @@ export const getGraphForRun = internalQuery
         // A picture kept by file id gets its URL here, which the run then stores as a reference (`startRun`).
         return await signWorkflowImages(ctx, userId, content);
     });
+
+export const getAccountForRun = internalQuery
+    .input({ organizationId: v.optional(v.string().max(MAX_LENGTH.id)), userId: v.string().max(MAX_LENGTH.id) })
+    .query(async ({ args: { organizationId, userId }, ctx }) => {
+        const account = await loadTaskAccount(ctx, userId);
+        const isMember = organizationId === undefined || (await getMemberByOrganizationAndUser(ctx, organizationId, userId, "primary")) !== null;
+
+        return account && { account, isMember };
+    });
+
+/** Who a run acts for when nobody is signed in to start it: the owner's own plan, in the organization the starter is filed under. */
+export const resolveAccountWithoutSession = async (ctx: LaunchContext, owner: { organizationId?: string; userId: string }): Promise<RunAccount> => {
+    const found = await ctx.runQuery(internal.workflow.launch.getAccountForRun, owner);
+
+    if (!found) {
+        throw new LunoraError("NOT_FOUND", "Your account no longer exists.");
+    }
+
+    if (!found.isMember) {
+        throw new LunoraError("FORBIDDEN", LEFT_ORGANIZATION_MESSAGE);
+    }
+
+    const { isAdmin, isAnonymous, tier } = found.account;
+
+    return { isAdmin, isAnonymous, orgId: owner.organizationId, plan: tier === "premium" ? "premium" : null };
+};
 
 type LaunchContext = Pick<ActionCtx, "runMutation" | "runQuery">;
 
@@ -139,6 +168,7 @@ export const launchRun = async (
         inputs?: Readonly<Record<string, unknown>>;
         origin: RunOrigin;
         projectId: Id<"projects">;
+        triggerId?: Id<"triggers">;
         userId: string;
         variables?: Record<string, string>;
     },
@@ -165,6 +195,7 @@ export const launchRun = async (
         organizationId: account.orgId,
         origin,
         projectId,
+        triggerId: run.triggerId,
         userId,
         // A text template names an input like any other variable.
         variables: { ...Object.fromEntries(Object.entries(inputs).map(([name, value]) => [name, textOf(value)])), ...run.variables },

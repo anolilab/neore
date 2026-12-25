@@ -645,6 +645,58 @@ describe("chat end to end against a fake API", () => {
         expect(context.io.stdout.text()).toContain("kf1");
     });
 
+    describe("workflows run", () => {
+        /** A server whose run goes through `runs`, one look each. */
+        const serving = async (runs: Record<string, unknown>[]) => {
+            await writeConfig({ apiKey: "nk_1", apiUrl: "https://api.test" }, join(directory, "config.json"));
+
+            const bodies: unknown[] = [];
+            let look = 0;
+            const context = contextWith((async (url: string, init: RequestInit) => {
+                if (init.method === "POST") {
+                    bodies.push([new URL(url).pathname, JSON.parse(String(init.body))]);
+
+                    return Response.json({ id: "run1" }, { status: 202 });
+                }
+
+                const found = runs[Math.min(look, runs.length - 1)];
+
+                look += 1;
+
+                return Response.json({ error: null, id: "run1", result: null, steps: [], waitingForAnswer: false, ...found });
+            }) as unknown as typeof fetch);
+
+            return { bodies, context };
+        };
+
+        it("sends name=value words over the JSON object, and does not wait on its own", async () => {
+            const { bodies, context } = await serving([]);
+
+            expect(await run(["workflows", "run", "w1", "topic=a=b", "count=2", "-i", '{"count":1,"deep":true}'], context)).toBe(EXIT.ok);
+            expect(bodies).toEqual([["/api/v1/workflows/w1/runs", { inputs: { count: "2", deep: true, topic: "a=b" } }]]);
+            expect(context.io.stdout.text()).toContain("neore workflows status run1");
+        });
+
+        it.each([
+            ["completed", { result: { out: 3 }, status: "completed" }, 0],
+            ["failed", { error: "No model", status: "failed" }, 1],
+            ["waiting for an answer", { status: "running", waitingForAnswer: true }, 2],
+        ])("with --wait follows the run until it is %s", async (_case, last, exit) => {
+            const { context } = await serving([{ status: "pending" }, { status: "running" }, last]);
+
+            expect(await run(["workflows", "run", "w1", "--wait", "--json"], context)).toBe(exit);
+            expect(JSON.parse(context.io.stdout.text())).toMatchObject(last);
+            expect(context.io.stderr.text()).toContain("run run1");
+        });
+
+        it("refuses a word that is no input before it starts anything", async () => {
+            const { bodies, context } = await serving([]);
+
+            expect(await run(["workflows", "run", "w1", "topic"], context)).toBe(EXIT.usage);
+            expect(bodies).toEqual([]);
+        });
+    });
+
     it("exits 3 with a hint when the key lacks a scope", async () => {
         await writeConfig({ apiKey: "nk_1", apiUrl: "https://api.test" }, join(directory, "config.json"));
 

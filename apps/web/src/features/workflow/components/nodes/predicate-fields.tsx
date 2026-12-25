@@ -2,9 +2,9 @@ import { useLingui } from "@lingui/react/macro";
 import type { BranchPredicate, PredicateOp } from "@neore/backend/workflow/predicates";
 import { INPUT_REFERENCE, PREDICATE_OPS } from "@neore/backend/workflow/predicates";
 import { Input } from "@ui/components/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui/components/select";
 
 import type { UpstreamStep } from "../../utils/upstream-steps";
+import CompactSelect from "./compact-select";
 
 type ValueKind = "boolean" | "number" | "text";
 
@@ -72,29 +72,6 @@ const PredicateFields = ({
         { label: t`No`, value: "false" },
     ];
 
-    const select = <T extends string>(label: string, items: { label: string; value: T }[], value: T, onSelect: (next: T) => void) => (
-        <Select
-            items={items}
-            onValueChange={(next) => {
-                if (next !== null) {
-                    onSelect(next as T);
-                }
-            }}
-            value={value}
-        >
-            <SelectTrigger aria-label={label} className="nodrag h-8 text-sm">
-                <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-                {items.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                        {item.label}
-                    </SelectItem>
-                ))}
-            </SelectContent>
-        </Select>
-    );
-
     const setLeft = (root: string, rest: string) => {
         const cleaned = rest.replaceAll(/\s/g, "");
 
@@ -103,9 +80,14 @@ const PredicateFields = ({
 
     return (
         <div className="space-y-1.5">
-            {select(t`Compare the result of`, sources, source, (next) => {
-                setLeft(next, "");
-            })}
+            <CompactSelect
+                items={sources}
+                label={t`Compare the result of`}
+                onSelect={(next) => {
+                    setLeft(next, "");
+                }}
+                value={source}
+            />
             <Input
                 aria-label={t`Field in the result (optional)`}
                 className="nodrag h-8 text-sm"
@@ -115,18 +97,33 @@ const PredicateFields = ({
                 placeholder={t`Field, for example items.0.title`}
                 value={path.join(".")}
             />
-            {select(t`Comparison`, operators, predicate.op, (op) => {
-                onChange(op === "exists" ? { left: predicate.left, op } : { ...predicate, op, right: predicate.right ?? "" });
-            })}
+            <CompactSelect
+                items={operators}
+                label={t`Comparison`}
+                onSelect={(op) => {
+                    onChange(op === "exists" ? { left: predicate.left, op } : { ...predicate, op, right: predicate.right ?? "" });
+                }}
+                value={predicate.op}
+            />
             {predicate.op !== "exists" && (
                 <div className="grid grid-cols-2 gap-1.5">
-                    {select(t`Kind of value`, kinds, kind, (next) => {
-                        onChange({ ...predicate, right: valueAs(next, predicate.right) });
-                    })}
+                    <CompactSelect
+                        items={kinds}
+                        label={t`Kind of value`}
+                        onSelect={(next) => {
+                            onChange({ ...predicate, right: valueAs(next, predicate.right) });
+                        }}
+                        value={kind}
+                    />
                     {kind === "boolean" ? (
-                        select(t`Value`, answers, String(predicate.right), (next) => {
-                            onChange({ ...predicate, right: next === "true" });
-                        })
+                        <CompactSelect
+                            items={answers}
+                            label={t`Value`}
+                            onSelect={(next) => {
+                                onChange({ ...predicate, right: next === "true" });
+                            }}
+                            value={String(predicate.right)}
+                        />
                     ) : (
                         <Input
                             aria-label={t`Value`}
