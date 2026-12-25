@@ -148,6 +148,8 @@ const stable = vi.hoisted(() => {
                 return noop;
             },
         },
+        /** Stops a voice note that plays. */
+        closeVoice: vi.fn<() => void>(),
         insets: { bottom: 0, left: 0, right: 0, top: 0 },
         offline: { cache: undefined, refreshTick: 0, reportRead: noop },
         router: { setParams: noop },
@@ -270,6 +272,9 @@ vi.mock(import("expo-router"), async () => {
         useRouter: () => stable.router,
     } as never;
 });
+
+// eslint-disable-next-line no-restricted-syntax -- a native module; the player has its own test (`files/voice-note.test.tsx`)
+vi.mock(import("@/chat/files/phone-voice-player"), () => ({ voicePlayer: { close: stable.closeVoice, isHeld: () => false, stateOf: () => undefined, subscribe: () => () => {} } } as never));
 
 // eslint-disable-next-line no-restricted-syntax -- native module
 vi.mock(import("expo-crypto"), () => ({
@@ -2119,6 +2124,17 @@ describe("the chat screen's title", () => {
 
     afterEach(() => {
         harness.showsHeader = false;
+    });
+
+    it("stops a voice note that plays when the chat is left", () => {
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        stable.closeVoice.mockClear();
+
+        act(() => mounted.root?.unmount());
+
+        expect(stable.closeVoice).toHaveBeenCalledTimes(1);
     });
 
     it("closes no other screen when the chat was left before its archive was answered", async () => {

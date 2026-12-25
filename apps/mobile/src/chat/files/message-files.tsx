@@ -10,6 +10,7 @@ import type { OpenOutcome } from "./open-file";
 import { fileOpening, useIsOpeningFile } from "./opening";
 import type { FileText } from "./text";
 import { fileText } from "./text";
+import { VoiceNote } from "./voice-note";
 
 type Problem = Exclude<OpenOutcome, "left" | "opened">;
 
@@ -144,7 +145,22 @@ export const MessageFiles = ({ files, onOpen, threadId }: { files: ReadonlyArray
                 return <HeldCard held={file.held} key={file.url} text={fileText()} />;
             }
 
-            return <FileCard file={file} key={file.url} onOpen={onOpen} text={fileText()} threadId={threadId} />;
+            const card = <FileCard file={file} key={file.url} onOpen={onOpen} text={fileText()} threadId={threadId} />;
+
+            if (!file.isVoiceNote) {
+                return card;
+            }
+
+            // A press on the card says whether its address has ended, which trying to play it again cannot.
+            const failed = (
+                <>
+                    <Text style={{ color: COLORS.error, fontSize: 12 }}>{fileText().failed}</Text>
+                    {card}
+                </>
+            );
+
+            // Keyed without the signature, which is a new one on every read of the chat: the button keeps a screen reader's place.
+            return <VoiceNote failed={failed} file={file} key={file.url.split("?", 1)[0]} threadId={threadId} />;
         })}
     </View>
 );

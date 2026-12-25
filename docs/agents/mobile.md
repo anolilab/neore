@@ -106,6 +106,17 @@ to `apps/mobile` unless they start with a top-level folder.
   uploaded, was removed, its chat was left or its account signed out; a launch deletes what an earlier run left. A shared photo is made
   ready first (`photo-plan.ts`, `prepare-photo.ts`): the server takes no HEIC, so one becomes a JPEG, and a heavy JPEG or PNG is made smaller.
 
+## VOICE NOTES
+
+- **Voice notes** (`src/chat/files/voice-player.ts`, `voice-note.tsx`) — played, not recorded, on the phone: the app always sends to one model, and that one hears no
+  recordings. The phone has ONE player, outside the chat's list, so a note plays on when its message is scrolled away; another note, leaving the chat, a refused chat and
+  a sign-out end it. A press fetches the recording into a folder of our own (`chatRecordings`: at most 8, gone with the pictures), and Play after a failure fetches it again.
+  Each play sets the audio mode first: iOS mutes a player while the ringer is off unless `playsInSilentMode` is said, and a dictation changes the mode. A dictation silences
+  the player before it opens the microphone (`quiet` in `createDictationRouter`), waits 150 ms if a note was playing (iOS switches the session off 100 ms after a pause), and
+  Play stays off until it ends. A paused player is freed in the background, where iOS would resume it by itself on return. What the note says is a marked text part
+  (`isVoiceTranscript` in chat-ui): `voiceTranscriptOf` shows it below the player and `displayTextOf` leaves it out, while a saved row holds it in its text.
+  None of this has run on a phone yet: check the ringer switch, a dictation right after a note, headphones pulled out, VoiceOver and TalkBack.
+
 ## VOICE INPUT
 
 - **Voice input paths** (`src/voice/`) — the cloud by default; "Transcribe on this device" (secure store, read on every

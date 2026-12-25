@@ -86,7 +86,7 @@ const leaveRecordingMode = async (owner: symbol | undefined, stopping?: Promise<
         session.owner = undefined;
 
         try {
-            await setAudioModeAsync({ allowsRecording: false });
+            await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
         } catch {
             // Nothing to do about it.
         }

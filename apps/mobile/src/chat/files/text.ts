@@ -10,7 +10,11 @@ const en = {
     image: "Image",
     loading: "Getting the file",
     open: "Open or save",
+    pause: "Pause",
+    play: "Play",
+    transcript: "Transcript",
     unsupported: "This phone cannot open files from here.",
+    voiceNote: "Voice note",
 };
 
 export type FileText = typeof en;
@@ -24,7 +28,11 @@ const de: FileText = {
     image: "Bild",
     loading: "Datei wird geladen",
     open: "Öffnen oder sichern",
+    pause: "Pausieren",
+    play: "Abspielen",
+    transcript: "Transkript",
     unsupported: "Dieses Telefon kann Dateien von hier nicht öffnen.",
+    voiceNote: "Sprachnotiz",
 };
 
 const es: FileText = {
@@ -36,7 +44,11 @@ const es: FileText = {
     image: "Imagen",
     loading: "Obteniendo el archivo",
     open: "Abrir o guardar",
+    pause: "Pausar",
+    play: "Reproducir",
+    transcript: "Transcripción",
     unsupported: "Este teléfono no puede abrir archivos desde aquí.",
+    voiceNote: "Nota de voz",
 };
 
 const fr: FileText = {
@@ -48,7 +60,11 @@ const fr: FileText = {
     image: "Image",
     loading: "Récupération du fichier",
     open: "Ouvrir ou enregistrer",
+    pause: "Pause",
+    play: "Lire",
+    transcript: "Transcription",
     unsupported: "Ce téléphone ne peut pas ouvrir de fichiers depuis ici.",
+    voiceNote: "Note vocale",
 };
 
 const it: FileText = {
@@ -60,7 +76,11 @@ const it: FileText = {
     image: "Immagine",
     loading: "Recupero del file",
     open: "Apri o salva",
+    pause: "Pausa",
+    play: "Riproduci",
+    transcript: "Trascrizione",
     unsupported: "Questo telefono non può aprire file da qui.",
+    voiceNote: "Nota vocale",
 };
 
 const ja: FileText = {
@@ -72,7 +92,11 @@ const ja: FileText = {
     image: "画像",
     loading: "ファイルを取得中",
     open: "開く／保存",
+    pause: "一時停止",
+    play: "再生",
+    transcript: "文字起こし",
     unsupported: "このスマートフォンでは、ここからファイルを開けません。",
+    voiceNote: "ボイスメモ",
 };
 
 const pl: FileText = {
@@ -84,7 +108,11 @@ const pl: FileText = {
     image: "Obraz",
     loading: "Pobieranie pliku",
     open: "Otwórz lub zapisz",
+    pause: "Pauza",
+    play: "Odtwórz",
+    transcript: "Transkrypcja",
     unsupported: "Ten telefon nie może otwierać stąd plików.",
+    voiceNote: "Notatka głosowa",
 };
 
 const pt: FileText = {
@@ -96,7 +124,11 @@ const pt: FileText = {
     image: "Imagem",
     loading: "A obter o ficheiro",
     open: "Abrir ou guardar",
+    pause: "Pausar",
+    play: "Reproduzir",
+    transcript: "Transcrição",
     unsupported: "Este telemóvel não consegue abrir ficheiros a partir daqui.",
+    voiceNote: "Nota de voz",
 };
 
 const zh: FileText = {
@@ -108,7 +140,11 @@ const zh: FileText = {
     image: "图片",
     loading: "正在获取文件",
     open: "打开或保存",
+    pause: "暂停",
+    play: "播放",
+    transcript: "转写文本",
     unsupported: "此手机无法从这里打开文件。",
+    voiceNote: "语音留言",
 };
 
 const TEXT: Readonly<Record<string, FileText>> & { en: FileText } = { de, en, es, fr, it, ja, pl, pt, zh };

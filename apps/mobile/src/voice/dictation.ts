@@ -53,11 +53,14 @@ export const createDictationRouter = ({
     engine,
     onError,
     onPath,
+    quiet,
     readOnDevice,
 }: {
     engine: (path: DictationPath) => DictationEngine;
     onError: (message: string | undefined) => void;
     onPath: (path: DictationPath) => void;
+    /** Silences what the phone plays, so it is not recorded. Never rejects. */
+    quiet: () => Promise<void>;
     readOnDevice: () => Promise<boolean>;
 }) => {
     let isReading = false;
@@ -87,6 +90,9 @@ export const createDictationRouter = ({
             onError(undefined);
 
             let path: DictationPath;
+
+            // Before the check below, so a button released meanwhile still counts as a tap.
+            await quiet();
 
             try {
                 path = await readOnDevice() ? "on-device" : "cloud";

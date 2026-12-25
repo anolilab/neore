@@ -2,6 +2,7 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-spe
 import { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 
+import { voicePlayer } from "../chat/files/phone-voice-player";
 import type { DictationPath } from "./dictation";
 import { createDictationRouter } from "./dictation";
 import { readOnDeviceDictation } from "./dictation-setting";
@@ -94,10 +95,22 @@ export const useDictation = ({ onText }: { onText: (text: string) => void }) => 
             engine: (chosen) => engines.current[chosen],
             onError: setError,
             onPath: setPath,
+            quiet: voicePlayer.silence,
             readOnDevice: readOnDeviceDictation,
         }),
     );
     const active = engines.current[path];
 
-    return { error: error ?? active.error, finish: router.finish, phase: active.phase, start: router.start };
+    const finish = async (): Promise<void> => {
+        try {
+            await router.finish();
+        } finally {
+            voicePlayer.allow();
+        }
+    };
+
+    // The screen can go while the button is held: its release never comes then.
+    useEffect(() => () => voicePlayer.allow(), []);
+
+    return { error: error ?? active.error, finish, phase: active.phase, start: router.start };
 };

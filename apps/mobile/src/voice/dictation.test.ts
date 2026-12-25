@@ -4,7 +4,7 @@ import type { DictationEngine, DictationPath } from "./dictation";
 import { createDictationRouter, createDictationSetting, SETTING_UNREADABLE_MESSAGE } from "./dictation";
 import type { OnDeviceRecognizer } from "./on-device";
 import { createOnDeviceSession, createRecognizerLock, ON_DEVICE_UNAVAILABLE_MESSAGE, pickSpeechLocale } from "./on-device";
-import { MIC_BUSY_MESSAGE } from "./voice-input";
+import { MIC_BUSY_MESSAGE, TOO_SHORT_MESSAGE } from "./voice-input";
 
 const NOTHING_SENT = /Nothing was sent/u;
 const NOTHING_HEARD = /No speech was heard/u;
@@ -32,7 +32,7 @@ const fakeRecognizer = (hasOnDevice: boolean): OnDeviceRecognizer => {
 };
 
 /** A router over `engines`, with the setting read by `readOnDevice`; `errors` collects what the composer shows. */
-const routed = (readOnDevice: () => Promise<boolean>, engines: Record<DictationPath, DictationEngine>) => {
+const routed = (readOnDevice: () => Promise<boolean>, engines: Record<DictationPath, DictationEngine>, quiet: () => Promise<void> = async () => {}) => {
     const errors: (string | undefined)[] = [];
     const router = createDictationRouter({
         engine: (path) => engines[path],
@@ -40,6 +40,7 @@ const routed = (readOnDevice: () => Promise<boolean>, engines: Record<DictationP
             errors.push(message);
         },
         onPath: () => {},
+        quiet,
         readOnDevice,
     });
 
@@ -61,6 +62,37 @@ describe(createDictationRouter, () => {
         expect(engines[chosen].finish).toHaveBeenCalledOnce();
         expect(engines[other].start).not.toHaveBeenCalled();
         expect(engines[other].finish).not.toHaveBeenCalled();
+    });
+
+    it("opens the microphone only once the phone is quiet, and not at all for a button released meanwhile", async () => {
+        const engines = { cloud: fakeEngine(), "on-device": fakeEngine() };
+        const silence = { fall: () => {} };
+        const quiet = async () =>
+            await new Promise<void>((resolve) => {
+                silence.fall = resolve;
+            });
+        const { errors, router } = routed(async () => false, engines, quiet);
+        const held = router.start();
+
+        await Promise.resolve();
+
+        expect(engines.cloud.start).not.toHaveBeenCalled();
+
+        silence.fall();
+        await held;
+
+        expect(engines.cloud.start).toHaveBeenCalledOnce();
+
+        await router.finish();
+
+        const tapped = router.start();
+
+        await router.finish();
+        silence.fall();
+        await tapped;
+
+        expect(engines.cloud.start).toHaveBeenCalledOnce();
+        expect(errors.at(-1)).toBe(TOO_SHORT_MESSAGE);
     });
 
     it.each([
