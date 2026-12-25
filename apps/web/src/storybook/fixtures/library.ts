@@ -424,6 +424,7 @@ const task = (
         resultSummary: null,
         reviewNote: null,
         runDestination: null,
+        scope: null,
         skillId: null,
         successCriteria: null,
         updatedAt: ago(HOUR),

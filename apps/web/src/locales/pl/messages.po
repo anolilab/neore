@@ -29667,6 +29667,10 @@ msgstr "Otwórz {modelName} w pełnym czacie"
 msgid "Open a {requestNoun} with the change (needs the repository's host connected)"
 msgstr "Otwórz {requestNoun} ze zmianą (host repozytorium musi być połączony)"
 
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "Open a page outside this chat?"
+msgstr "Otworzyć stronę poza tym czatem?"
+
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open a revert of this {requestNoun}?"
 msgstr "Otworzyć cofnięcie tego {requestNoun}?"
@@ -29816,6 +29820,10 @@ msgstr "Otwórz w {0}"
 #: src/features/develop/components/readiness-card.tsx
 msgid "Open on {hostLabel}"
 msgstr "Otwórz w {hostLabel}"
+
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "Open page"
+msgstr "Otwórz stronę"
 
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "Open PDF"
@@ -42100,6 +42108,10 @@ msgstr "Odpowiedź nie zgadza się z tym, co wysłano. Sprawdź listę serwerów
 msgid "The answers stand side by side. Ask the next question to all of them, or open one in full."
 msgstr "Odpowiedzi stoją obok siebie. Zadaj wszystkim kolejne pytanie albo otwórz jedną w całości."
 
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "The app of {serverName} wants to open this page in a new tab. Open it only if you expected that."
+msgstr "Aplikacja {serverName} chce otworzyć tę stronę w nowej karcie. Otwórz ją tylko, jeśli tego oczekujesz."
+
 #: src/features/chat/header/commit-reasons.ts
 msgid "The app on that computer is out of date; update it, then try again."
 msgstr "Aplikacja na tym komputerze jest nieaktualna; zaktualizuj ją i spróbuj ponownie."
@@ -44241,6 +44253,14 @@ msgstr "Ta odpowiedź jest za długa."
 #: src/features/chat/host/host-question-card.tsx
 msgid "This answer is too short or too long."
 msgstr "Ta odpowiedź jest za krótka lub za długa."
+
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "This app could not be loaded."
+msgstr "Nie udało się załadować tej aplikacji."
+
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "This app tried to load another page, so it was closed."
+msgstr "Ta aplikacja próbowała załadować inną stronę, więc została zamknięta."
 
 #: src/features/chat/thread/paused-banner.tsx
 msgid "This bot is paused. Nothing new starts for it until you resume."

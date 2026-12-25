@@ -44,6 +44,9 @@ export class OAuthError extends Error {
 
     readonly providerDescription?: string;
 
+    /** The HTTP status of the token endpoint's answer, when this error is one. */
+    status?: number;
+
     constructor(code: string, message: string, providerDescription?: string) {
         super(message);
         this.code = code;
@@ -54,6 +57,52 @@ export class OAuthError extends Error {
         }
     }
 }
+
+/**
+ * What a provider calls a refresh token or a sign-in that is over, besides the standard `invalid_grant`: GitHub's `bad_refresh_token`, Slack's
+ * `token_revoked` and `invalid_refresh_token`, AWS's `TOKEN_EXPIRED` and `USER_CREDENTIALS_CHANGED`. Compared in lower case with `_`.
+ */
+const ENDED_GRANT = [
+    /^(?:bad|expired|invalid|revoked|unknown)_(?:grant|refresh_token|session|token)$/u,
+    /^(?:grant|refresh_token|session|token)_(?:expired|inactive|invalid|not_found|revoked)$/u,
+    /^(?:account_inactive|refresh_token_reused|user_credentials_changed)$/u,
+];
+
+/** Codes that promise a later try can work, whatever status they come with (the last five are Slack's, sent with a 200). */
+const LATER_CODES = new Set([
+    "fatal_error",
+    "internal_error",
+    "ratelimited",
+    "request_timeout",
+    "server_error",
+    "service_unavailable",
+    "slow_down",
+    "temporarily_unavailable",
+]);
+
+/** Client errors that are about the moment, not about the request. */
+const LATER_STATUSES = new Set([408, 425, 429]);
+
+const NOT_WORD = /[^\da-z]+/gu;
+
+/**
+ * What a failed refresh says about the grant. `ended`: the provider names the token or the sign-in as over. `refused`: it answered and said
+ * no for another reason (a client it no longer knows, a code of its own), which may pass or may be for good. `undefined`: no verdict (a
+ * network failure, a server error, a rate limit, an answer that cannot be read).
+ */
+export const refusalOf = (error: unknown): "ended" | "refused" | undefined => {
+    if (!(error instanceof OAuthError) || error.status === undefined || error.status >= 500 || LATER_STATUSES.has(error.status)) {
+        return undefined;
+    }
+
+    const code = error.code.toLowerCase().replaceAll(NOT_WORD, "_");
+
+    if (ENDED_GRANT.some((pattern) => pattern.test(code))) {
+        return "ended";
+    }
+
+    return LATER_CODES.has(code) || code === "invalid_response" ? undefined : "refused";
+};
 
 /**
  * HTTPS only, and never a private, loopback or metadata address — the same
@@ -636,6 +685,18 @@ const postTokenRequest = async (tokenEndpoint: string, client: OAuthClient, para
     const response = await fetchImpl(assertSafeOAuthUrl(tokenEndpoint, "token_endpoint"), { body: params.toString(), headers, method: "POST" });
     const raw = await response.text();
 
+    try {
+        return readTokenAnswer(response, raw);
+    } catch (error) {
+        if (error instanceof OAuthError) {
+            error.status = response.status;
+        }
+
+        throw error;
+    }
+};
+
+const readTokenAnswer = (response: Response, raw: string): TokenSet => {
     if (!response.ok) {
         // Surface the OAuth `error` code (e.g. `invalid_grant`) when there is one.
         try {

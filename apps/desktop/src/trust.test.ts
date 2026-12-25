@@ -15,6 +15,7 @@ describe("isTrustedUrl", () => {
 
     it("refuses the artifact preview even on the site origin", () => {
         expect(isTrustedUrl(SITE, "https://app.example.com/artifact-preview#abc")).toBe(false);
+        expect(isTrustedUrl(SITE, "https://app.example.com/mcp-app-frame?csp=%7B%7D")).toBe(false);
         expect(isArtifactPreview(new URL("https://app.example.com/artifact-preview?x=1"))).toBe(true);
         expect(isArtifactPreview(new URL("https://app.example.com/chat"))).toBe(false);
     });
@@ -83,6 +84,7 @@ describe("classifyUrl", () => {
 
     it("keeps the artifact preview on the site origin apart from site pages", () => {
         expect(classifyUrl(SITE, "https://app.example.com/artifact-preview#abc")).toBe("artifact");
+        expect(classifyUrl(SITE, "https://app.example.com/mcp-app-frame")).toBe("artifact");
     });
 
     it("calls a same-origin page a site page", () => {

@@ -1,6 +1,7 @@
 import { createMiddleware } from "@tanstack/react-start";
 
 import { createPreviewShellResponse, isArtifactPreviewRequest } from "@/features/canvas/lib/preview-shell";
+import { createMcpAppFrameResponse, isMcpAppFrameRequest } from "@/features/chat/mcp-app-frame/frame";
 import env from "@/lib/env";
 import { OFFLINE_SHELL_PATH } from "@/lib/offline-shell";
 import { referrerPolicyFor } from "@/lib/snapshot-link";
@@ -131,15 +132,12 @@ export const buildCSPDirectives = (nonce: string, isDevelopment: boolean = impor
 
         // Frames
         "frame-src": [
-            // Includes the canvas artifact preview shell (`/artifact-preview`)
+            // Includes the canvas artifact preview shell (`/artifact-preview`) and the frame MCP Apps run in (`/mcp-app-frame`)
             "'self'",
             // OAuth providers
             "https://accounts.google.com",
             // Turnstile captcha
             "https://challenges.cloudflare.com",
-            // MCP Apps sandbox proxy — outer iframe that isolates interactive MCP App UIs
-            // Must be on a different origin from the host app (security requirement)
-            "https://proxy.mcpui.dev",
             // Read-only live view of the agent's cloud browser (`features/chat/browser-live-view`)
             "https://live.browser.run",
             // A dev server on the person's own computer, on a domain of its own
@@ -267,6 +265,11 @@ const securityMiddleware = createMiddleware({ type: "request" }).server(async ({
     // See `features/canvas/lib/preview-shell.ts`.
     if (isArtifactPreviewRequest(request)) {
         return createPreviewShellResponse(request);
+    }
+
+    // The same for the frame MCP Apps run in, whose policy depends on what the app's server declared.
+    if (isMcpAppFrameRequest(request)) {
+        return createMcpAppFrameResponse(request);
     }
 
     // Generate a unique nonce for this request

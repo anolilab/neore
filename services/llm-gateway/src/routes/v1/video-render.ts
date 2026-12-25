@@ -99,11 +99,15 @@ interface RenderWebhookPayload {
     usage?: { cost: string; is_byok: boolean };
 }
 
+/**
+ * Posts a job's end to its callback. The address is the customer's and often carries their secret (a token in the path or the
+ * query, a login), so no log line has any part of it: a line names the job, which holds the address.
+ */
 export const fireWebhook = async (callbackUrl: string, jobId: string, status: JobStatus, payload: RenderWebhookPayload): Promise<void> => {
     const urlError = validateWebhookUrl(callbackUrl);
 
     if (urlError) {
-        console.warn(`[video] callback ${callbackUrl} rejected: ${urlError}`);
+        console.warn(`[video] callback of job ${jobId} rejected: ${urlError}`);
 
         return;
     }
@@ -130,10 +134,11 @@ export const fireWebhook = async (callbackUrl: string, jobId: string, status: Jo
         await response.body?.cancel();
 
         if (!response.ok) {
-            console.warn(`[video] callback ${callbackUrl} returned ${response.status}`);
+            console.warn(`[video] callback of job ${jobId} returned ${response.status}`);
         }
     } catch (error) {
-        console.warn(`[video] callback delivery failed:`, error);
+        // The name only: a fetch error's message can quote the address.
+        console.warn(`[video] callback of job ${jobId} was not delivered: ${error instanceof Error ? error.name : "unknown error"}`);
     }
 };
 

@@ -86,6 +86,14 @@ describe("POST /internal/transcription", () => {
         expect(response.status).toBe(502);
     });
 
+    it("takes ten minutes of audio, and nothing longer than the backend sends", async () => {
+        const long = await post({ ...CLIP, audio: "A".repeat(4_194_304), durationSeconds: 600 });
+        const longer = await post({ ...CLIP, durationSeconds: 700 });
+
+        expect(long.response.status).toBe(200);
+        expect(longer.response.status).toBe(400);
+    });
+
     it("refuses a request without audio", async () => {
         const { response } = await post({ ...CLIP, audio: "" });
 

@@ -78,6 +78,9 @@ export const MAX_VOICE_NOTE_BYTES = (MAX_VOICE_NOTE_SECONDS + 1) * 32_000;
 /** The most characters a note's transcript may hold: well past what is said in the longest note, and no way to send a document. */
 export const MAX_VOICE_TRANSCRIPT_CHARS = 10_000;
 
+/** The longest recording the phone turns into text for its message box. */
+export const MAX_DICTATION_SECONDS = 600;
+
 /** The most a video chat attachment may weigh. */
 export const MAX_CHAT_VIDEO_BYTES = 100 * MEGABYTE;
 
