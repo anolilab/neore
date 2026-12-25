@@ -1321,6 +1321,7 @@ describe("runHeadlessAgent memory in an organization", () => {
 
     const run = async (options: { organizationId: string | null; thread: { threadId: string } | { title: string } }) => {
         await runHeadlessAgent(fakeCtx({ ...PREFS, memoryEnabled: true }), {
+            feature: "sub_agent",
             memory: true,
             model: "test-model",
             origin: "lead",
