@@ -26,6 +26,8 @@ import { modelListOf, policyOrganizationOf, readRunPolicy } from "../auth/lib/ru
 import { syncActiveAgent } from "../agent/agent-switch";
 import { getThreadRow } from "../agent/branch-rows";
 import { saveEditedSiblingHandler } from "../agent/branches";
+import { attachableFile } from "../agent/files";
+import { MAX_ATTACHED_FILES } from "../agent/file-attach-claim";
 import { addMessagesHandler } from "../agent/messages";
 import { maskRowsOnThisShard } from "./sensitive-terms-store";
 import { insertThread, patchThread, takeThreadRunSeq } from "../agent/table-writes";
@@ -43,12 +45,14 @@ import {
     buildLocalReplyMessage,
     deriveLocalThreadTitle,
     loadCustomProviders,
+    type LocalPromptImage,
     type LocalTurnOutcome,
     type LocalTurnUsage,
     MAX_LOCAL_ERROR_CHARS,
     MAX_LOCAL_PROMPT_CHARS,
     MAX_LOCAL_REPLY_CHARS,
     resolveLocalModel,
+    withPromptImages,
 } from "./lib/local-turn";
 import { requireOwnedThread } from "../agent/thread-read-access";
 import {
@@ -73,6 +77,8 @@ export interface SaveLocalTurnArgs {
     /** The prompt holds a composer draft the owner did not type (`lib/not-typed-text.ts`): it is saved marked. */
     draftFrom?: DraftFrom;
     error?: string;
+    /** The prompt's images, uploaded by the composer: each must be a file the caller may attach. */
+    fileIds?: Id<"chatFiles">[];
     language?: string;
     model: string;
     outcome: LocalTurnOutcome;
@@ -96,6 +102,51 @@ export interface SaveLocalTurnResult {
     userMessageId: string;
 }
 
+type FileAccess = { threadId?: Id<"threads">; unlockProof?: string; userId: string };
+
+/** The image `fileId` names, `null` for a file the caller may not attach and for one that is no image. */
+const promptImage = async (ctx: MutationContext, fileId: Id<"chatFiles">, access: FileAccess): Promise<LocalPromptImage | null> => {
+    const file = await attachableFile(ctx, { fileId, ...access });
+
+    return file?.mediaType.startsWith("image/") ? { fileId, mediaType: file.mediaType, storageId: file.storageId } : null;
+};
+
+/**
+ * The images a new prompt names, checked as a hosted send checks them: the caller stored the bytes or they are in this chat, and
+ * no locked chat holds them back. Checks and save share this mutation's transaction on the caller's own shard, so a lock cannot
+ * commit in between and no attach claim is needed (`agent/file-attach-claim.ts`).
+ */
+const newPromptImages = async (ctx: MutationContext, fileIds: ReadonlyArray<Id<"chatFiles">>, access: FileAccess): Promise<LocalPromptImage[]> => {
+    const images: LocalPromptImage[] = [];
+
+    for (const fileId of fileIds) {
+        const image = await promptImage(ctx, fileId, access);
+
+        if (!image) {
+            throw new LunoraError("NOT_FOUND", "Image not found");
+        }
+
+        images.push(image);
+    }
+
+    return images;
+};
+
+/** The images an edited prompt keeps: those of the original the caller can still attach. */
+const keptPromptImages = async (ctx: MutationContext, fileIds: ReadonlyArray<Id<"chatFiles">>, access: FileAccess): Promise<LocalPromptImage[]> => {
+    const images: LocalPromptImage[] = [];
+
+    for (const fileId of fileIds) {
+        const image = await promptImage(ctx, fileId, access);
+
+        if (image) {
+            images.push(image);
+        }
+    }
+
+    return images;
+};
+
 /** Exported for the harness test; the procedure below adds auth and the rate limit. */
 export const saveLocalTurnHandler = async (
     ctx: MutationContext,
@@ -116,7 +167,10 @@ export const saveLocalTurnHandler = async (
     // The browser sends what the person typed or said; hidden characters never become a saved turn.
     const prompt = stripHiddenText(args.prompt).text;
 
-    if (!prompt.trim()) {
+    const fileIds = [...new Set(args.fileIds)];
+
+    // A prompt of images alone has no text; so has a regenerate of one.
+    if (!prompt.trim() && fileIds.length === 0 && args.branch?.kind !== "regenerate") {
         throw new LunoraError("BAD_REQUEST", "The prompt is empty");
     }
 
@@ -138,6 +192,8 @@ export const saveLocalTurnHandler = async (
         throw new LunoraError("FORBIDDEN", ORGANIZATION_ENDPOINT_MESSAGE);
     }
 
+    // Before the thread is written: a refused file leaves no empty chat behind.
+    const images = await newPromptImages(ctx, fileIds, { threadId: args.threadId, unlockProof: args.unlockProof, userId });
     const now = Date.now();
     let threadId: Id<"threads">;
 
@@ -215,7 +271,7 @@ export const saveLocalTurnHandler = async (
         return masked;
     };
     const notTyped = mergeNotTypedMarks(sessionMarks, notTypedMarksOfDraftFrom(args.draftFrom));
-    const userMessage = { ...buildLocalPromptMessage(prompt), message: { content: userTextContent(prompt, notTyped), role: "user" as const } };
+    const userMessage = buildLocalPromptMessage(prompt, notTyped, images);
     const replyMessage = buildLocalReplyMessage({
         error: args.error,
         modelId: resolved.modelId,
@@ -240,15 +296,14 @@ export const saveLocalTurnHandler = async (
             const guestNoteId = guestNoteIdOfMessage(target?.message as Parameters<typeof guestNoteIdOfMessage>[0]);
             // So does text the owner did not type (`lib/not-typed-text.ts`).
             const marks = mergeNotTypedMarks(notTyped, notTypedMarksOfMessage(target?.message as Parameters<typeof notTypedMarksOfMessage>[0]));
-            const message =
-                guestNoteId === undefined
-                    ? { content: userTextContent(prompt, marks), role: "user" as const }
-                    : { content: [withNotTypedMarks(guestTextPart(prompt, guestNoteId), marks)], role: "user" as const };
-
+            const kept = await keptPromptImages(ctx, target?.fileIds ?? [], { threadId, unlockProof: args.unlockProof, userId });
+            const text = guestNoteId === undefined ? userTextContent(prompt, marks) : [withNotTypedMarks(guestTextPart(prompt, guestNoteId), marks)];
+            const message = { content: withPromptImages(text, kept), role: "user" as const };
             const maskedEdit = await maskTurn([{ message }]);
 
             promptId = await saveEditedSiblingHandler(ctx, {
                 ...(maskedEdit.maskOwner !== undefined && { maskOwner: maskedEdit.maskOwner }),
+                ...(kept.length > 0 && { fileIds: kept.map((image) => image.fileId) }),
                 message: maskedEdit.rows[0]!.message,
                 originalMessageId: promptId,
                 userId,
@@ -314,6 +369,8 @@ export const saveLocalTurn = authMutation
         branch: v.optional(v.object({ kind: v.union(v.literal("regenerate"), v.literal("edit")), messageId: v.id("messages") })),
         draftFrom: v.optional(vDraftFrom),
         error: v.optional(v.string().check((value) => value.length <= MAX_LOCAL_ERROR_CHARS * 4, { message: "Error too long" })),
+        /** The prompt's images. Not for a branch: a regenerate and an edit keep the prompt's own. */
+        fileIds: v.optional(v.array(v.id("chatFiles")).max(MAX_ATTACHED_FILES)),
         language: v.optional(v.string().check((value) => value.length <= 20, { message: "Invalid language" })),
         /** `custom:<providerId>/<modelId>` naming the caller's own `local-browser` endpoint. */
         model: v.string().check((value) => value.length <= 300, { message: "Invalid model id" }),

@@ -1,9 +1,11 @@
+import type { LocalModelFacts } from "@neore/ai/models";
 import { describe, expect, it, vi } from "vitest";
 
 import { classifyLocalError } from "./local-errors";
+import { LocalImageError } from "./local-images";
 import { LOCAL_IDLE_TIMEOUT_MS, LOCAL_LINE_REPEAT_LIMIT, LOCAL_REASONING_LIMIT_CHARS } from "./reply-guard";
 import type { RunLocalTurnOptions } from "./run-local-turn";
-import { buildLocalHistory, runLocalTurn } from "./run-local-turn";
+import { buildLocalHistory, LOCAL_HISTORY_IMAGE_LIMIT, runLocalTurn } from "./run-local-turn";
 
 const BASE = ["http", "//localhost:11434/v1"].join(":");
 
@@ -110,6 +112,115 @@ describe(runLocalTurn, () => {
                 usage: { cachedInputTokens: 8, completionTokens: 20, durationMs: 2000, promptTokens: 12, reasoningTokens: 5, ttftMs: 250 },
             }),
         );
+    });
+
+    describe("images", () => {
+        const picture = new Blob(["x"], { type: "image/png" });
+        const encodeImage = async (source: Blob | string) => {
+            if (source === "expired") {
+                throw new LocalImageError();
+            }
+
+            return `data:${typeof source === "string" ? source : source.type}`;
+        };
+        const facts = (known: LocalModelFacts) => async () => known;
+        const earlier = (url: string) => {
+            return { parts: [{ mediaType: "image/png", type: "file", url }], role: "user", text: "earlier" };
+        };
+
+        it("sends the prompt's images and earlier ones as data URLs, with a note for one that can no longer be read", async () => {
+            expect.assertions(1);
+
+            let sent: { messages?: unknown } = {};
+            const { options } = setup(
+                async (_url, init) => {
+                    sent = JSON.parse(init?.body as string) as typeof sent;
+
+                    return sseResponse(["ok"]);
+                },
+                { encodeImage, history: [earlier("kept"), earlier("expired")], images: [picture], readFacts: facts({ vision: true }) },
+            );
+
+            await runLocalTurn(options);
+
+            const text = (value: string) => {
+                return { text: value, type: "text" };
+            };
+            const imageUrl = (url: string) => {
+                return { image_url: { url }, type: "image_url" };
+            };
+
+            expect(sent.messages).toStrictEqual([
+                { content: [text("earlier"), imageUrl("data:kept")], role: "user" },
+                { content: [text("earlier"), text("[Attached image, not included]")], role: "user" },
+                { content: [text("hi"), imageUrl("data:image/png")], role: "user" },
+            ]);
+        });
+
+        it("hands the prompt back, and asks the server nothing, when the model cannot read images", async () => {
+            expect.assertions(3);
+
+            const fetchImpl = vi.fn(async () => sseResponse(["I see a cat"]));
+            const { options, save } = setup(fetchImpl, { encodeImage, images: [picture], readFacts: facts({ vision: false }) });
+
+            await expect(runLocalTurn(options)).resolves.toStrictEqual({ error: { kind: "no-vision" }, saved: false });
+            expect(fetchImpl).not.toHaveBeenCalled();
+            expect(save).not.toHaveBeenCalled();
+        });
+
+        it("still sends the prompt's images to a server that does not say whether the model reads them", async () => {
+            expect.assertions(2);
+
+            const { options } = setup(async () => sseResponse(["ok"]), { encodeImage, images: [picture], readFacts: facts({}) });
+
+            await expect(runLocalTurn(options)).resolves.toMatchObject({ outcome: "complete" });
+            await expect(runLocalTurn({ ...options, images: ["expired"] })).resolves.toStrictEqual({ error: { kind: "image-unreadable" }, saved: false });
+        });
+    });
+
+    it.each([
+        ["nothing at all", [frame({})], { error: { kind: "empty" }, saved: false }],
+        ["reasoning only", [frame({ reasoning: "hm" })], { error: { kind: "empty" }, outcome: "failed", saved: true }],
+        ["a tool call", ['data: {"choices":[{"delta":{"tool_calls":[{"index":0}]}}]}\n\n'], { error: { kind: "tool-format" }, saved: false }],
+    ])("does not call a reply of %s complete", async (_label, frames, expected) => {
+        expect.assertions(1);
+
+        const { options } = setup(async () => new Response(`${frames.join("")}data: [DONE]\n\n`));
+
+        await expect(runLocalTurn(options)).resolves.toMatchObject(expected);
+    });
+
+    it("tells of a wait for a server on the network, and leaves it out of the reply's times", async () => {
+        expect.assertions(2);
+
+        const lines = [
+            '{"neoreWait":{"position":2}}',
+            '{"neoreWait":{"serverDown":"GPU box"}}',
+            '{"neoreWait":{"over":true}}',
+            '{"choices":[{"delta":{"content":"Hi"}}]}',
+            "[DONE]",
+        ];
+        // Request, the two waits, their end, the first token, the end.
+        const now = vi
+            .fn()
+            .mockReturnValueOnce(0)
+            .mockReturnValueOnce(1000)
+            .mockReturnValueOnce(2000)
+            .mockReturnValueOnce(60_000)
+            .mockReturnValueOnce(60_400)
+            .mockReturnValue(61_000);
+        const waits: unknown[] = [];
+        const { options, save } = setup(async () => new Response(lines.map((line) => `data: ${line}\n\n`).join("")), {
+            now,
+            onWait: (wait) => {
+                waits.push(wait);
+            },
+        });
+
+        await runLocalTurn(options);
+
+        expect(waits).toStrictEqual([{ position: 2 }, { serverDown: "GPU box" }, undefined]);
+        expect(save).toHaveBeenCalledWith(expect.objectContaining({ usage: { durationMs: 1000, ttftMs: 400 } }));
     });
 
     it("saves nothing when the server was never reached, so the prompt can go back to the composer", async () => {
@@ -372,11 +483,50 @@ describe(buildLocalHistory, () => {
                     { role: "user", text: "three" },
                 ],
                 undefined,
-                2,
+                { limit: 2 },
             ),
         ).toStrictEqual([
             { content: "two", role: "assistant" },
             { content: "three", role: "user" },
+        ]);
+    });
+
+    const image = (url: string) => {
+        return { mediaType: "image/png", type: "file", url };
+    };
+
+    it("sends only the newest images a person attached, and notes every file it leaves out", () => {
+        expect.assertions(2);
+
+        const messages = [
+            { parts: Array.from({ length: LOCAL_HISTORY_IMAGE_LIMIT }, (_, index) => image(`old-${index}`)), role: "user", text: "old" },
+            { parts: [{ filename: "a.pdf", mediaType: "application/pdf", type: "file", url: "pdf" }, image("new")], role: "user", text: "new" },
+            { parts: [image("drawn")], role: "assistant", text: "" },
+        ];
+        const [old, latest, drawn] = buildLocalHistory(messages, undefined, { withImages: true });
+
+        expect([latest, drawn]).toStrictEqual([
+            {
+                content: [
+                    { text: 'new\n[Attached file "a.pdf", not included]', type: "text" },
+                    { image_url: { url: "new" }, type: "image_url" },
+                ],
+                role: "user",
+            },
+            { content: "[Attached image, not included]", role: "assistant" },
+        ]);
+        expect(old?.content).toStrictEqual([
+            { text: "old\n[Attached image, not included]", type: "text" },
+            ...Array.from({ length: LOCAL_HISTORY_IMAGE_LIMIT - 1 }, (_, index) => {
+                return { image_url: { url: `old-${index}` }, type: "image_url" };
+            }),
+        ]);
+    });
+
+    it("leaves notes instead of images for a model not known to read them", () => {
+        expect.assertions(1);
+        expect(buildLocalHistory([{ parts: [image("x")], role: "user", text: "look" }])).toStrictEqual([
+            { content: "look\n[Attached image, not included]", role: "user" },
         ]);
     });
 });

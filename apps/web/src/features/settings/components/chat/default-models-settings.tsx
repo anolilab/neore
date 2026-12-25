@@ -31,6 +31,7 @@ import { findModelById } from "@/components/model-picker/utilities";
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { useUpdateUserSettings, useUserSettings } from "@/features/auth/hooks/use-user-settings";
+import useCustomModels from "@/features/settings/hooks/use-custom-models";
 import { moveBackupModel, offerableBackupModels } from "@/features/settings/lib/backup-model-options";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useGatewayModels, useGatewayModelsLoaded, useGatewayModelsSettled, useRefetchGatewayModels } from "@/hooks/use-gateway-models";
@@ -527,6 +528,7 @@ const DefaultModelsSettings: FC = () => {
 
     // Feature-flag-aware model lists — models behind a disabled flag are hidden
     const flaggedModels = useFeatureFlaggedModels();
+    const customModels = useCustomModels();
 
     if (isLoading) {
         return <div className="text-muted-foreground text-sm">{t`Loading...`}</div>;
@@ -586,7 +588,7 @@ const DefaultModelsSettings: FC = () => {
                     disabled={isPending}
                     field="textToText"
                     label={t`Text to text`}
-                    models={textModels}
+                    models={[...textModels, ...customModels]}
                     onChange={handleChange}
                     row
                     systemDefaultId={DEFAULT_TEXT_TO_TEXT_MODEL}

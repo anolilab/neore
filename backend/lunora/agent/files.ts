@@ -476,6 +476,62 @@ export const endFileAttach = internalMutation
  * text included, to anyone holding its id, and a `/chat/start` that attached
  * whatever ids the request named.
  */
+export const attachableFile = async (context: QueryCtx, args: { fileId: Id<"chatFiles">; threadId?: Id<"threads">; unlockProof?: string; userId: string }) => {
+    const row = storedRow(await context.db.chatFiles.findFirst({ where: { _id: args.fileId } }));
+    const file = row
+        ? {
+              _id: row._id,
+              extractedText: row.extractedText,
+              extractionStatus: row.extractionStatus,
+              filename: row.filename,
+              hash: row.hash,
+              mediaType: row.mediaType,
+              storageId: row.storageId,
+          }
+        : null;
+
+    if (!file) {
+        return null;
+    }
+
+    // A file read in a locked thread is that thread's content: refused before
+    // the grant shortcut below, which would otherwise return it.
+    if (args.threadId && (await isLockedWithoutProof(context, args.threadId, args.unlockProof))) {
+        return null;
+    }
+
+    const grant = await context.db.chatFileAccess.findFirst({ where: { fileId: args.fileId, userId: args.userId } });
+
+    if (grant) {
+        // The grant proves the caller stored the bytes, not that they may read them here: a file
+        // in another locked chat of theirs is that chat's content, whatever chat it is attached to.
+        if (await fileGatedByLockedChat(context, { fileId: args.fileId, threadId: args.threadId, unlockProof: args.unlockProof, userId: args.userId })) {
+            return null;
+        }
+
+        return file;
+    }
+
+    if (!args.threadId) {
+        return null;
+    }
+
+    const access = await checkThreadAccessBatchHandler(context, { requiredPermission: "read", threadId: args.threadId, userId: args.userId });
+
+    if (!access.hasAccess) {
+        return null;
+    }
+
+    const messages = await context.db
+        .query("messages")
+        .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", args.threadId!))
+        .order("desc")
+        .take(THREAD_FILE_SCAN_LIMIT);
+
+    return messages.some((message) => message.fileIds?.includes(args.fileId)) ? file : null;
+};
+
+/** {@link attachableFile} for an action, which has no database of its own. */
 export const getFileForUser = internalQuery
     .input({
         fileId: v.id("chatFiles"),
@@ -501,60 +557,7 @@ export const getFileForUser = internalQuery
             v.null(),
         ),
     )
-    .query(async ({ args, ctx }) => {
-        const row = storedRow(await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } }));
-        const file = row
-            ? {
-                  _id: row._id,
-                  extractedText: row.extractedText,
-                  extractionStatus: row.extractionStatus,
-                  filename: row.filename,
-                  hash: row.hash,
-                  mediaType: row.mediaType,
-                  storageId: row.storageId,
-              }
-            : null;
-
-        if (!file) {
-            return null;
-        }
-
-        // A file read in a locked thread is that thread's content: refused before
-        // the grant shortcut below, which would otherwise return it.
-        if (args.threadId && (await isLockedWithoutProof(ctx, args.threadId, args.unlockProof))) {
-            return null;
-        }
-
-        const grant = await ctx.db.chatFileAccess.findFirst({ where: { fileId: args.fileId, userId: args.userId } });
-
-        if (grant) {
-            // The grant proves the caller stored the bytes, not that they may read them here: a file
-            // in another locked chat of theirs is that chat's content, whatever chat it is attached to.
-            if (await fileGatedByLockedChat(ctx, { fileId: args.fileId, threadId: args.threadId, unlockProof: args.unlockProof, userId: args.userId })) {
-                return null;
-            }
-
-            return file;
-        }
-
-        if (!args.threadId) {
-            return null;
-        }
-
-        const access = await checkThreadAccessBatchHandler(ctx, { requiredPermission: "read", threadId: args.threadId, userId: args.userId });
-
-        if (!access.hasAccess) {
-            return null;
-        }
-
-        const messages = await ctx.db
-            .query("messages")
-            .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", args.threadId!))
-            .order("desc")
-            .take(THREAD_FILE_SCAN_LIMIT);
-
-        return messages.some((message) => message.fileIds?.includes(args.fileId)) ? file : null;
-    });
+    .query(async ({ args, ctx }) => await attachableFile(ctx, args));
 
 /** `fileId → storage key` for a batch of files (`agent/stored-media.ts`). Missing files are omitted. */
 export const getStorageKeys = internalQuery
