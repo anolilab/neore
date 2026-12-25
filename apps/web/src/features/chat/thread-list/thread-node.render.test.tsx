@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 /** The row's quick actions are icon-only buttons and the rest are menu items; each needs an accessible name of its own. */
-import { forgetUnlockProof, rememberUnlockProof } from "@neore/client-runtime";
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { MouseEventHandler } from "react";
@@ -144,11 +143,15 @@ vi.mock("@/lib/lunora/crpc", () => {
     };
 });
 
+const unlock = vi.hoisted(() => {
+    return { proof: undefined as string | undefined };
+});
+
 vi.mock("@neore/client-runtime", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("@neore/client-runtime")>()),
         forgetUnlockProof: () => {},
-        useUnlockProof: () => undefined,
+        useUnlockProof: () => unlock.proof,
     };
 });
 
@@ -554,11 +557,11 @@ describe("ThreadNode", () => {
         expect(screen.queryByRole("menuitem", { name: COPY_AS_MARKDOWN })).toBeNull();
 
         cleanup();
-        rememberUnlockProof(node.threadId, "proof", Date.now() + 60_000);
+        unlock.proof = "proof";
         renderWithMenu(<ThreadNode {...baseProps} node={node} />);
+        unlock.proof = undefined;
 
         expect(screen.getByRole("menuitem", { name: COPY_AS_MARKDOWN })).toBeTruthy();
-        forgetUnlockProof(node.threadId);
     });
 
     it("words the time since the last activity in short form, in the title's line", () => {
