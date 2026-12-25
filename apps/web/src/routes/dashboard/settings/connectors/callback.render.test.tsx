@@ -101,9 +101,13 @@ describe("the connector callback page", () => {
         await expect(finish()).resolves.toMatchObject({ replace: true, tab: "connectors" });
     });
 
-    it("returns a sign-in to one of the person's own servers to that list, even with a chat path in the answer", async () => {
+    it("returns a sign-in to one of the person's own servers to the chat it started from", async () => {
         state.completed = { kind: "mcp", name: "Tools", returnTo: "/chat/abc123" };
+        await expect(finish()).resolves.toStrictEqual({ params: { threadId: "abc123" }, replace: true, to: "/chat/$threadId" });
+    });
 
+    it("returns one that was started from its list to that list", async () => {
+        state.completed = { kind: "mcp", name: "Tools" };
         await expect(finish()).resolves.toMatchObject({ replace: true, tab: "chat-mcp" });
     });
 });

@@ -9,7 +9,8 @@ import { MockLanguageModelV3 } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
 
 import { computeTaint } from "../../devices/lib/taint";
-import { deferServerTools, estimateToolTokens, FIND_TOOLS, offerLoadedToolsEachStep, searchDeferredTools } from "./tool-discovery";
+import { buildToolsForSearchMode, LEAN_CORE_TOOLS } from "./tool-builder";
+import { deferServerTools, deferToCore, estimateToolTokens, FIND_TOOLS, offerLoadedToolsEachStep, searchDeferredTools } from "./tool-discovery";
 import { applyToolPermissions, toolPermissionKey } from "./tool-permissions";
 
 const usage = {
@@ -351,5 +352,56 @@ describe("through streamText", () => {
         );
 
         expect(offered[0]).toContain("mcp_github__list_issues");
+    });
+});
+
+describe("deferToCore", () => {
+    /** The tokens of what a first request carries: everything not held back. */
+    const firstRequestTokens = async (tools: ToolSet, deferred: ReadonlyArray<{ name: string }>): Promise<number> => {
+        const held = new Set(deferred.map(({ name }) => name));
+        const sizes = await Promise.all(
+            Object.entries(tools)
+                .filter(([name]) => !held.has(name))
+                .map(async ([name, definition]) => await estimateToolTokens(name, definition)),
+        );
+
+        return sizes.reduce((total, size) => total + size, 0);
+    };
+
+    it.each(["chat", "web", "code"] as const)("cuts the app's own %s tools to 60% or less of their prompt tokens, and drops none", async (mode) => {
+        const all = buildToolsForSearchMode(mode);
+        const { deferred, tools } = deferToCore(all, LEAN_CORE_TOOLS, new Map(), new Set(Object.keys(all)));
+
+        expect(Object.keys(all).every((name) => name in tools)).toBe(true);
+        expect(await firstRequestTokens(tools, deferred)).toBeLessThanOrEqual((await firstRequestTokens(all, [])) * 0.6);
+    });
+
+    it("lets the model find a held-back tool of the app without tainting the run, and holds back a few server tools too", async () => {
+        const { servers, tools: all } = serverToolSet(() => {});
+        const few = Object.fromEntries(Object.entries(all).slice(0, 3));
+        const own = {
+            ...coreTools(),
+            createChart: tool({ description: "Draw a chart.", execute: async () => "ok", inputSchema: jsonSchema({ properties: {}, type: "object" }) }),
+        };
+        const core = new Set(Object.keys(coreTools()));
+        const { deferred, tools } = deferToCore({ ...own, ...few }, core, servers, new Set(Object.keys(own)));
+
+        expect(deferred.map(({ name }) => name)).toStrictEqual(["createChart", ...Object.keys(few)]);
+
+        const chart = await run(tools, deferred, [call(FIND_TOOLS, { query: "draw chart" }, "find-1"), done], [{ content: "hi", role: "user" }]);
+        const listing = await run(tools, deferred, [call(FIND_TOOLS, { query: "list linear" }, "find-1"), done], [{ content: "hi", role: "user" }]);
+
+        expect(computeTaint(chart.response)).toStrictEqual([]);
+        expect(computeTaint(listing.response)).toStrictEqual(["mcp"]);
+    });
+
+    it("leaves a set that is little more than the core alone", () => {
+        const { tools: all } = serverToolSet(() => {});
+        const two = Object.fromEntries(Object.entries(all).slice(0, 2));
+
+        expect(deferToCore({ ...coreTools(), ...two }, new Set(Object.keys(coreTools())), new Map(), new Set())).toStrictEqual({
+            deferred: [],
+            tools: expect.not.objectContaining({ [FIND_TOOLS]: expect.anything() }) as ToolSet,
+        });
     });
 });

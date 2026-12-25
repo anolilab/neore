@@ -94,7 +94,7 @@ beforeAll(async () => {
 const as = (userId: string) => harness.withIdentity({ userId } as never);
 
 /** The chat the run stopped in: the person's message, the call with its request, and the request recorded as a pause does. */
-const pause = async (signIn = true): Promise<void> => {
+const pause = async (signIn: boolean | "server" = true): Promise<void> => {
     await harness.run(async (context: any) => {
         await context.db.insert("messages", {
             message: { content: "search", role: "user" },
@@ -123,7 +123,8 @@ const pause = async (signIn = true): Promise<void> => {
         await context.runMutation(recordPendingToolApprovals, {
             approvalIds: [APPROVAL],
             config: CONFIG,
-            ...(signIn && { connectorSignIns: [{ approvalId: APPROVAL, slug: "notion" }] }),
+            ...(signIn === true && { connectorSignIns: [{ approvalId: APPROVAL, slug: "notion" }] }),
+            ...(signIn === "server" && { serverSignIns: [{ approvalId: APPROVAL, name: "Our wiki" }] }),
             threadId,
             userId: OWNER,
         });
@@ -308,14 +309,14 @@ describe("the card's read of a connector sign-in request", () => {
     it("names the connector and says it is signed out while the grant needs the person", async () => {
         await pause();
 
-        await expect(read()).resolves.toStrictEqual({ name: "Notion", signedIn: false, slug: "notion", state: "open" });
+        await expect(read()).resolves.toStrictEqual({ name: "Notion", signedIn: false, slug: "notion", source: "connector", state: "open" });
     });
 
     it("turns to signed in once the grant is usable again: the state the answer accepts", async () => {
         await pause();
         await setStatus("connected");
 
-        await expect(read()).resolves.toStrictEqual({ name: "Notion", signedIn: true, slug: "notion", state: "open" });
+        await expect(read()).resolves.toStrictEqual({ name: "Notion", signedIn: true, slug: "notion", source: "connector", state: "open" });
         await expect(answer("approve")).resolves.toMatchObject({ alreadyResolved: false });
     });
 
@@ -330,7 +331,7 @@ describe("the card's read of a connector sign-in request", () => {
             await context.db.patch("toolApprovalRuns", pending._id, { connectorSignIn: { slug: "notion", source: "connector" } });
         });
 
-        await expect(read()).resolves.toStrictEqual({ name: "Notion", signedIn: false, slug: "notion", state: "open" });
+        await expect(read()).resolves.toStrictEqual({ name: "Notion", signedIn: false, slug: "notion", source: "connector", state: "open" });
         await expect(read("user-other")).resolves.toBeNull();
         await expect(read(OWNER, { approvalId: "nope" })).resolves.toBeNull();
     });
@@ -371,5 +372,77 @@ describe("an abandoned connector sign-in request", () => {
         expect(closed).toMatchObject({ resolvedBy: "abandoned", status: "denied" });
         await expect(answer("approve")).rejects.toMatchObject({ data: { code: "TOOL_REQUEST_ABANDONED" } });
         expect(continuations()).toHaveLength(0);
+    });
+});
+
+describe("a call that waits for one of the person's own servers", () => {
+    const URL = "https://notes.example.com/mcp";
+    const read = async (userId = OWNER) => await as(userId).query(getConnectorSignInRequest as never, { approvalId: APPROVAL, threadId } as never);
+    let grantId: string;
+
+    const setGrant = async (status: string): Promise<void> => {
+        await harness.run(async (context: any) => await context.db.patch("mcpServerGrants", grantId, { status }));
+    };
+
+    beforeEach(async () => {
+        grantId = await harness.run(async (context: any) => {
+            await context.db.insert("aiUserPreferences", { mcpServers: [{ enabled: true, name: "Our wiki", protocol: "http", url: URL }], userId: OWNER });
+
+            return await context.db.insert("mcpServerGrants", {
+                connectedAt: 1,
+                encryptedTokens: "v1:x",
+                hasRefreshToken: false,
+                oauthClient,
+                scopes: [],
+                serverName: "Our wiki",
+                serverUrl: URL,
+                status: "expired",
+                userId: OWNER,
+            });
+        });
+        await pause("server");
+    });
+
+    it("keeps the server's name on the row and nothing else of it, and shows it on the card to its owner alone", async () => {
+        const recorded = (await row()) as unknown as Record<string, unknown>;
+
+        expect(recorded.serverSignIn).toStrictEqual({ name: "Our wiki" });
+        expect(recorded).not.toHaveProperty("connectorSignIn");
+        expect(JSON.stringify(recorded)).not.toContain(URL);
+        await expect(read()).resolves.toStrictEqual({ name: "Our wiki", signedIn: false, slug: "Our wiki", source: "server", state: "open" });
+        await expect(read("user-other")).resolves.toBeNull();
+    });
+
+    it("is approved only once that server is signed in, never as a standing allow", async () => {
+        await expect(answer("approve")).rejects.toMatchObject({ data: { code: CONNECTOR_STILL_SIGNED_OUT } });
+        await expect(answer("always")).rejects.toThrow(ANSWERED_ONCE);
+        await expect(statusOf()).resolves.toBe("pending");
+
+        await setGrant("connected");
+        await expect(answer("approve")).resolves.toMatchObject({ alreadyResolved: false });
+        expect(continuations()).toHaveLength(1);
+        await expect(read()).resolves.toMatchObject({ signedIn: true, state: "continued" });
+    });
+
+    it("is refused when the server was removed meanwhile, and can still be gone on without", async () => {
+        await setGrant("connected");
+        await harness.run(async (context: any) => {
+            const [preferences] = await context.db.query("aiUserPreferences").collect();
+
+            await context.db.patch("aiUserPreferences", preferences._id, { mcpServers: [] });
+        });
+
+        await expect(answer("approve")).rejects.toMatchObject({ data: { code: CONNECTOR_STILL_SIGNED_OUT } });
+        await expect(answer("deny")).resolves.toMatchObject({ alreadyResolved: false });
+
+        const [continuation] = continuations();
+
+        expect(JSON.stringify(continuation?.body)).toContain(CONNECTOR_SIGN_IN_DECLINED);
+    });
+
+    it("is closed with its reply when that is abandoned", async () => {
+        await setGrant("connected");
+        await harness.run(async (context: any) => await discardPausedThreadSecrets(context, { threadId: threadId as never }));
+        await expect(answer("approve")).rejects.toMatchObject({ data: { code: "TOOL_REQUEST_ABANDONED" } });
     });
 });

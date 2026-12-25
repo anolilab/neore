@@ -1,0 +1,23 @@
+# Build context of the native server image (see Dockerfile). The vendored crates under vendor/ are
+# part of it: Cargo.toml's [patch.crates-io] points at them.
+**/target
+build
+dist
+**/node_modules
+.wrangler
+.dev.vars
+.eslint.cache.json
+bench-data
+# The Worker's own files and the wasm tests' fixtures: not in the image.
+scripts
+test
+worker
+wrangler.jsonc
+vitest.config.ts
+eslint.config.js
+tsconfig.json
+package.json
+project.json
+*.md
+!vendor/**/*.md
+**/*.pdf

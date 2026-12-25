@@ -59,6 +59,8 @@ export interface StoredCustomProvider {
     endpoint: string;
     /** Last four characters of the key, for display (keys of 12+ chars only). */
     last4?: string;
+    /** With `supportsTools`: offer the endpoint's models a short core of tools and let them find the rest. */
+    leanTools?: boolean;
     models?: CustomProviderModel[];
     name: string;
     /** Bedrock only. */

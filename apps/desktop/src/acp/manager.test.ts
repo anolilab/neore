@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { UNSUPPORTED_ON_WINDOWS } from "./agent-platform";
 import { SleepLock } from "./keep-awake";
+import type { ManagerOptions } from "./manager";
 import { AcpManager } from "./manager";
 import { firstExisting, portsSupported } from "./ports/system";
 import { spawnAgent } from "./process";
@@ -82,6 +83,66 @@ afterEach(() => {
     scratch.dispose();
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+});
+
+describe("an agent linked to a model server", () => {
+    const linkTo = (links: Partial<NonNullable<ManagerOptions["links"]>> = {}) => {
+        const close = vi.fn();
+        const environments: Record<string, string>[] = [];
+
+        manager.killAll();
+        manager = new AcpManager({
+            appVersion: "9.9.9",
+            links: {
+                isLinked: (key) => key === "fake",
+                start: async () => {
+                    return {
+                        env: { API_KEY: "from-link", LINKED: "yes" },
+                        link: { close, failure: undefined, listen: () => {}, ready: async () => undefined },
+                    };
+                },
+                ...links,
+            },
+            onChange: () => {},
+            plan: (_key, folder) => scratch.plan({ API_KEY: SENTINEL }, folder),
+            spawn: (plan, key, gateway) => {
+                environments.push(plan.env);
+
+                return spawnAgent(plan, key, gateway);
+            },
+            startupTimeoutMs: 8000,
+        });
+
+        return { close, environments };
+    };
+
+    it("gets the link's variables over its own, and gives its address back when the session ends", async () => {
+        const { close, environments } = linkTo();
+        const id = await start();
+
+        expect(environments[0]).toMatchObject({ API_KEY: "from-link", LINKED: "yes" });
+        expect(close).not.toHaveBeenCalled();
+        await manager.close(id);
+        expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it("is not started at all when its server cannot be given to it", async () => {
+        const { environments } = linkTo({
+            start: async () => {
+                throw new Error("no server");
+            },
+        });
+
+        expect(await messageOf(start())).toBe("no server");
+        expect(environments).toHaveLength(0);
+    });
+
+    it("gets nothing for a probe, which takes no prompt", async () => {
+        const { environments } = linkTo();
+
+        await manager.probe("fake");
+        expect(environments[0]).not.toHaveProperty("LINKED");
+    });
 });
 
 describe("a session", () => {
@@ -1061,7 +1122,8 @@ describe("starts that wait for their plan", () => {
         } finally {
             target.killAll();
         }
-    });
+        // Nine processes one after the other: more than the usual limit on a busy machine.
+    }, 30_000);
 
     it("hold their place, so overlapping starts cannot pass the session limit together", async () => {
         const target = make({}, { plan: () => new Promise<SpawnPlan>(() => {}) });

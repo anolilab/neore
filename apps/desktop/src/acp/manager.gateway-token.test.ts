@@ -565,6 +565,7 @@ describe("the token in what the person and the backend are shown", () => {
 
                 return allow === undefined ? { outcome: "cancelled" as const } : { optionId: allow.optionId, outcome: "selected" as const };
             },
+            cancelRequest: () => false,
             cancelSession: () => {},
         };
         const rigged = rig({ gate });

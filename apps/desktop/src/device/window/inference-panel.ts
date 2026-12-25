@@ -5,9 +5,10 @@
  */
 import type { InferenceMessage } from "../../inference/channels";
 import type { InferenceUseView, ServerUse } from "../../inference/host";
+import type { AgentLinkView } from "../../inference/links";
 import type { FoundView } from "../../inference/registry";
 import { $, element, ipcMessage } from "./dom";
-import { loadLine, modelLines, statusLine, useLines } from "./inference-text";
+import { linkChoices, linkLine, loadLine, modelLines, statusLine, useLines } from "./inference-text";
 
 /** How often an open window asks the servers again. Nothing is asked while it is hidden or closed. */
 const REFRESH_MS = 30_000;
@@ -249,6 +250,44 @@ const foundItem = (found: FoundView): HTMLLIElement => {
     return item;
 };
 
+/** One agent: what it is linked to, and a choice of every ready server's models. Choosing one links it. */
+const agentItem = (agent: AgentLinkView, view: InferenceUseView): HTMLLIElement => {
+    const item = element("li");
+    const row = element("div", undefined, "row");
+    const label = element("label", "Use server");
+    const select = element("select");
+    const choices = linkChoices(view.servers, agent.link);
+    const chosen = agent.link && choices.findIndex(({ link }) => link.serverId === agent.link?.serverId && link.model === agent.link.model);
+
+    select.id = `inference-agent-${agent.key}`;
+    select.disabled = !view.agentLinks.enabled || (agent.taken !== undefined && agent.link === undefined);
+    label.htmlFor = select.id;
+
+    for (const [index, name] of [["", "none, its own settings"], ...choices.map(({ name: text }, at) => [String(at), text])] as [string, string][]) {
+        const option = element("option", name);
+
+        option.value = index;
+        option.selected = index === (chosen === undefined ? "" : String(chosen));
+        select.append(option);
+    }
+
+    select.addEventListener("change", async () => {
+        const choice = choices[Number(select.value)];
+        const isUnlink = select.value === "" || choice === undefined;
+
+        select.blur();
+
+        if (!(await request(isUnlink ? { action: "unlink", agentKey: agent.key } : { action: "link", agentKey: agent.key, id: choice.link.serverId, model: choice.link.model }))) {
+            // Refused: the list is drawn again as it still is.
+            render(view);
+        }
+    });
+    row.append(label, select);
+    item.append(element("strong", agent.label), element("span", linkLine(agent, view), "muted"), row);
+
+    return item;
+};
+
 const renderFound = (): void => {
     $("inference-found").replaceChildren(...(panel.found ?? []).map((found) => foundItem(found)));
 };
@@ -258,6 +297,8 @@ const render = (view: InferenceUseView): void => {
     $<HTMLInputElement>("inference-enabled").checked = view.enabled;
     $<HTMLInputElement>("inference-enabled").disabled = false;
     $<HTMLInputElement>("inference-chats").checked = view.chats;
+    $<HTMLInputElement>("inference-agents").checked = view.agentLinks.enabled;
+    $("inference-agents-none").hidden = view.agentLinks.agents.length > 0;
     $("inference-body").hidden = !view.enabled;
     $("inference-no-keys").hidden = view.keysAvailable;
     $<HTMLInputElement>("inference-key").disabled = !view.keysAvailable;
@@ -281,6 +322,10 @@ const render = (view: InferenceUseView): void => {
         );
     }
 
+    if (!isInUse || !$("inference-agent-links").contains(activeElement)) {
+        $("inference-agent-links").replaceChildren(...view.agentLinks.agents.map((agent) => agentItem(agent, view)));
+    }
+
     renderFound();
 };
 
@@ -296,6 +341,9 @@ export const initInference = async (): Promise<void> => {
     });
     $("inference-chats").addEventListener("change", async (event) => {
         await request({ action: "chats", enabled: (event.target as HTMLInputElement).checked });
+    });
+    $("inference-agents").addEventListener("change", async (event) => {
+        await request({ action: "agents", enabled: (event.target as HTMLInputElement).checked });
     });
     $("inference-find").addEventListener("click", async () => await search());
     $("inference-add").addEventListener("submit", async (event) => {

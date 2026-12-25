@@ -57,15 +57,20 @@ const { buildAgentTools } = await import("./agent-tools");
 const NOTION = { kind: "signed_out" as const, name: "Notion", slug: "notion" };
 const LINEAR = { kind: "error" as const, name: "Linear", slug: "linear" };
 
+const WIKI = { kind: "signed_out" as const, name: "Our wiki", slug: "Our wiki", source: "server" as const };
+
 let listed: unknown[] | "fail";
 let listReads: number;
+/** The servers the person added. One signed in to carries its grant (`oauth`). */
+let own: { enabled: true; name: string; oauth?: unknown; url: string }[];
+let serverReads: number;
 
 const ctx = () =>
     ({
         runQuery: vi.fn(async (reference: string) => {
             switch (reference) {
                 case "auth_functions:getMCPServersQuery": {
-                    return [];
+                    return own;
                 }
                 case "auth_organization_policy:getPermissionCapQuery": {
                     return "auto";
@@ -82,6 +87,11 @@ const ctx = () =>
 
                     return listed;
                 }
+                case "connectors_signed_out:listSignedOutServers": {
+                    serverReads += 1;
+
+                    return [WIKI];
+                }
                 default: {
                     return null;
                 }
@@ -97,6 +107,8 @@ beforeEach(() => {
     flag.on = true;
     listed = [NOTION, LINEAR];
     listReads = 0;
+    own = [];
+    serverReads = 0;
 });
 
 describe("the connectors a run could not use", () => {
@@ -147,5 +159,22 @@ describe("the connectors a run could not use", () => {
 
         expect(result).not.toHaveProperty("signedOutConnectors");
         expect(result.tools).toStrictEqual({});
+    });
+
+    it("names a server the person added too, when the run has it without a sign-in", async () => {
+        own = [{ enabled: true, name: "Our wiki", url: "https://notes.example.com/mcp" }];
+
+        const result = await buildAgentTools(ctx(), { ...base, reportSignedOutConnectors: true });
+
+        expect(result.signedOutConnectors).toStrictEqual([NOTION, LINEAR, WIKI]);
+    });
+
+    it("reads no server's grant when each has its sign-in, or the run has none", async () => {
+        own = [{ enabled: true, name: "Our wiki", oauth: {}, url: "https://notes.example.com/mcp" }];
+
+        const result = await buildAgentTools(ctx(), { ...base, reportSignedOutConnectors: true });
+
+        expect(result.signedOutConnectors).toStrictEqual([NOTION, LINEAR]);
+        expect(serverReads).toBe(0);
     });
 });

@@ -40,7 +40,7 @@ import { decryptKey } from "../lib/encryption";
 import {
     ACP_CLAIM_LEASE_MS,
     DEVICE_SIGNATURE_WINDOW_MS,
-    isGlobalInstructionsTool,
+    isSettingsTool,
     MAX_APP_VERSION_INPUT_LENGTH,
     MAX_DEVICE_OUTPUT_BYTES,
     MAX_DEVICE_SCOPE_PROJECTS,
@@ -1157,9 +1157,7 @@ export const listDeviceCalls = authQuery
         return page.map((call) => {
             // A restore's output is a list of the person's relative paths until it is acknowledged: no audit list previews it, whoever asks.
             const output =
-                (impersonatedBy && isGlobalInstructionsTool(call.toolName)) || call.toolName === "acp_restore" || call.toolName === "acp_move"
-                    ? undefined
-                    : call.output;
+                (impersonatedBy && isSettingsTool(call.toolName)) || call.toolName === "acp_restore" || call.toolName === "acp_move" ? undefined : call.output;
 
             return {
                 _id: call._id as string,

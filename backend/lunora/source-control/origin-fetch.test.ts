@@ -266,6 +266,21 @@ describe("createBoundRequester", () => {
             await expect(ask('{"errors":[{"message":"cut')).rejects.toMatchObject({ detail: undefined, status: 422 });
         });
 
+        it.each([
+            [
+                { message: ["Another open merge request already exists for this source branch: !5"] },
+                "Another open merge request already exists for this source branch: !5",
+            ],
+            [{ message: { base: ["Reviewers is invalid"] } }, "Reviewers is invalid"],
+            [{ message: { title: ["can't be blank"] } }, "title can't be blank"],
+            [{ error: "sha is missing" }, "sha is missing"],
+            [{ message: {} }, undefined],
+        ])("reads the reason GitLab words as %j", async (body, detail) => {
+            const via = async () => Response.json(body, { status: 409 });
+
+            await expect(createBoundRequester({ origin: ORIGIN, token: "tkn", via })("/x", { json: {}, method: "POST" })).rejects.toMatchObject({ detail });
+        });
+
         it("marks a write whose answer never came as unconfirmed, and a read as not", async () => {
             const via = async (): Promise<Response> => {
                 throw new DOMException("timed out", "TimeoutError");

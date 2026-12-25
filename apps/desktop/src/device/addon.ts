@@ -1,6 +1,11 @@
+import type { AgentRuns } from "../acp/process";
 import type { DeviceCoreConstructor } from "./types";
 
 interface Addon {
+    agentRunEnd: (mark: string) => Promise<void>;
+    agentRunMark: () => [name: string, value: string, mark: string] | null;
+    agentRunsKill: () => void;
+    agentRunWatch: (pid: number, mark: string) => void;
     DeviceCore: DeviceCoreConstructor;
     isSecretPath: (path: string) => boolean;
     toolIdentity: (path: string) => string | null;
@@ -25,3 +30,23 @@ export const loadToolIdentity = (): Addon["toolIdentity"] => loadAddon().toolIde
 
 /** The core's `isSecretPath`: whether a relative path holds a credential name on the shared list (`secret_names.rs`). */
 export const loadSecretPath = (): Addon["isSecretPath"] => loadAddon().isSecretPath;
+
+/** The core's hold on what the agents start (`agent_run.rs`). `killAll` ends every agent and terminal with it, before it returns. */
+export const loadAgentRuns = (): AgentRuns & { killAll: () => void } => {
+    const addon = loadAddon();
+
+    return {
+        end: (mark) => addon.agentRunEnd(mark),
+        killAll: () => {
+            addon.agentRunsKill();
+        },
+        mark: () => {
+            const made = addon.agentRunMark();
+
+            return made && { mark: made[2], name: made[0], value: made[1] };
+        },
+        watch: (pid, mark) => {
+            addon.agentRunWatch(pid, mark);
+        },
+    };
+};

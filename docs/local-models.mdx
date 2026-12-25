@@ -37,11 +37,23 @@ The window shows for each server whether it answers, its models with their conte
 
 **If a server got a new address**, choose **Find server** beside it. The app looks for the same model on your network and offers the new address. A kept key is sent there only after you agree.
 
+### Link a Coding Agent
+
+A coding agent on your computer can use one of these servers instead of its cloud account. Codex, OpenCode and Pi can be linked, once you have added them to Neore.
+
+1. Under **Coding agents** in the same part of the window, turn on **Let coding agents use these servers**.
+2. Choose a server and model beside the agent. Its next session uses it. A running session keeps what it started with.
+
+A linked agent sends its model requests to that server and never to a cloud model, also when you pick another model inside the agent. While the server is down or busy, a message waits, for up to ten minutes, and the chat says so. **Stop** ends the wait. When the server breaks off during an answer, the turn ends with that reason and what was written so far; nothing is sent again by itself. Replies are marked **Local, linked server**.
+
+The agent's own settings are not changed: choose **none, its own settings**, or turn the switch off, and it works as before, with its own account. If you remove the server, a linked agent does not start until you pick another one or none. Only model requests are covered. The agent's updates, its own telemetry and the tools it runs still use the internet. Codex needs a server with the Responses API, which current versions of Ollama, LM Studio, llama.cpp and vLLM have. Pick a model that can use tools and has a context window of 16,000 tokens or more.
+
 ### Privacy
 
 - Neore's servers never connect to your network and never learn an address or a key. Your account stores only a name, the model list and a loopback address of your own computer.
 - Only private addresses are accepted. A name that points to the internet is refused when the app connects.
 - Keys are kept in your system's secret storage. Over `http://` a key and your prompts cross your network unencrypted.
+- A linked coding agent gets an address of your own computer, never the server's address or key. Your account learns only that a reply ran on a linked server.
 - While servers are offered to chats, other programs that run under your account on the same computer could use them through the app.
 
 ## What a Local Chat Can Do
