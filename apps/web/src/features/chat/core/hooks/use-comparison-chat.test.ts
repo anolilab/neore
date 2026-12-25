@@ -522,8 +522,8 @@ describe("useComparisonChat first send refused by a child", () => {
         });
         // A resend from the parent reaches only the linked column, so the draft is not handed over.
         expect(parentDraft()).toBeUndefined();
-        // The thread made for the column whose link failed is trashed.
-        expect(deletedIds()).toStrictEqual(["thread-3"]);
+        // The thread made for the column whose link failed stays: the link may have been saved.
+        expect(deletedIds()).toStrictEqual([]);
     });
 
     it("names both groups and hands the draft over when one column was refused and another was never added", async () => {
@@ -554,8 +554,8 @@ describe("useComparisonChat first send refused by a child", () => {
 
         expect(harness.navigate).not.toHaveBeenCalled();
         expect(useChatUIStore.getState().composerText).toBe("compare these");
-        // The parent this send made, and both children whose links failed.
-        expect(deletedIds().toSorted((a, b) => String(a).localeCompare(String(b)))).toStrictEqual(["thread-1", "thread-2", "thread-3"]);
+        // Only the parent this send made; the children whose links failed stay.
+        expect(deletedIds()).toStrictEqual(["thread-1"]);
         expect(parentDraft()).toBeUndefined();
     });
 
@@ -570,9 +570,8 @@ describe("useComparisonChat first send refused by a child", () => {
             await result.current.sendComparisonMessage("compare these", ["model-a", "model-b"]);
         });
 
-        // Only the unlinked children go; the parent from props stays.
-        expect(deletedIds()).not.toContain("existing");
-        expect(deletedIds()).toHaveLength(2);
+        // The parent from props stays.
+        expect(deletedIds()).toStrictEqual([]);
         expect(useChatUIStore.getState().composerText).toBe("compare these");
         expect(harness.navigate).not.toHaveBeenCalled();
     });
