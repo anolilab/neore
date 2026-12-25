@@ -126,11 +126,7 @@ export const InputNeeded: Story = {
     parameters: {
         msw: {
             handlers: {
-                lunora: lunoraHandlers(
-                    ...userFixtures(),
-                    ...shellFixtures(),
-                    ...chatFixtures({ threads: [THREADS.main, INPUT_NEEDED_THREAD] }),
-                ),
+                lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures({ threads: [THREADS.main, INPUT_NEEDED_THREAD] })),
             },
         },
     },

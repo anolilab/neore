@@ -153,6 +153,8 @@ const XAI_FILE_MIME_TYPES = DEFAULT_FILE_MIME_TYPES;
  *  - Set listed: true + slug/name/desc/displayProvider/tier to show on marketing pages.
  *  - Set enabled: false to hide from BOTH the picker and marketing catalog.
  *  - Set provider: "external" for models we don't have API access to (marketing only).
+ *    TODO(owner): /models lists 36 of these (4 text, 15 image, 17 video) next to models the chat can run. As models
+ *    are added, give each its real provider and `modelApiId`, or set `enabled: false` if it is not coming.
  *  - Never write "vision" in filterCapabilities: `supportsImages: true` yields it (see MODEL_REGISTRY).
  */
 const REGISTRY_ENTRIES: ModelDefinition[] = [

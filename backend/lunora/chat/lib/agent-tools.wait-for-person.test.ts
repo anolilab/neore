@@ -89,7 +89,15 @@ const TOOL = "waitForPerson";
 const offeredTo = async (offers: string[], options: Partial<Parameters<typeof buildAgentTools>[1]> = {}): Promise<string[]> => {
     deviceTools = offers;
 
-    const { tools } = await buildAgentTools(ctx(), { model: "m", organizationId: null, searchMode: "chat", deviceThreadId: "thread-1", threadId: "thread-1", userId: "owner", ...options });
+    const { tools } = await buildAgentTools(ctx(), {
+        deviceThreadId: "thread-1",
+        model: "m",
+        organizationId: null,
+        searchMode: "chat",
+        threadId: "thread-1",
+        userId: "owner",
+        ...options,
+    });
 
     return Object.keys(tools);
 };

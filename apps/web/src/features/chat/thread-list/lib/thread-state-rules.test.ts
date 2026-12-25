@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { customSnoozeUntil, hasUnreadReply, hasUnseenReply, isSnoozed, nextSnoozeChoiceAt, snoozeUntil,waitOf } from "./thread-state-rules";
+import { customSnoozeUntil, hasUnreadReply, hasUnseenReply, isSnoozed, nextSnoozeChoiceAt, snoozeUntil, waitOf } from "./thread-state-rules";
 
 const idle = { isOpen: false, isStreaming: false };
 
