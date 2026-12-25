@@ -1,6 +1,6 @@
 /**
- * Opens the pull request for a branch the computer pushed. The base is the repository's own default branch, read from the host with the
- * caller's token (sent only to the host's origin); an open pull request from that branch is returned instead of a second one
+ * Opens the pull request for a branch the computer pushed. The base is the default branch the project sets for the
+ * repository, else the repository's own, read from the host with the caller's token (sent only to the host's origin); an open pull request from that branch is returned instead of a second one
  * (`openPullRequestForBranch`). A failure is told in the host's own words with the token redacted, and the branch stays pushed.
  */
 import { describePullRequestFailure, openPullRequestForBranch } from "../../coding-agents/runner";
@@ -17,7 +17,7 @@ export interface CommitPullRequest {
 
 export interface CommitPullRequestDependencies {
     api: PullRequestApi;
-    /** The repository's default branch on the host. */
+    /** The branch the pull request goes into: the project's for this repository, else the repository's own default on the host. */
     defaultBranch: () => Promise<string>;
     /** Secrets to redact from a failure's text: the token. */
     secrets: string[];

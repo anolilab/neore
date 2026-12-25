@@ -226,6 +226,10 @@ The rules are summarized in `packages/device-core/AGENTS.md` (and, for Neore's o
   APPROVED folder in `folderPath` (where the worktree is made beside); the agent runs in the worktree only, whose folder is `acp_session_root`'s
   answer after `acp_worktree_register`. An older build reads the named keys of a start and drops the rest, so it would start in the approved
   folder: the backend therefore never signs the key for a computer below `MIN_WORKTREE_PROTOCOL` (6, the `BACKEND_PROTOCOL_VERSION` that ships it).
+  A NEW worktree may also carry `startBranches: [{ branch, repository }]` (protocol 14, `MIN_START_BRANCH_PROTOCOL`): the default branches of the
+  project's repositories. The backend does not know which repository the folder is, so the desktop compares the addresses with the folder's
+  `origin` (`worktree.ts#projectStartOf`), fetches nothing, and starts from the folder's own commit when none fits or the branch is not there:
+  a setting of the project never stops a start. It is refused beside `branch`, `baseBranch` and `handoff`.
   The desktop's one choice of a start's folder is `startFolderOf` (`apps/desktop/src/acp/worktree-start.ts`): no worktree asked, the approved
   folder; asked, the worktree, made or found again from the thread's branch, and a failure starts no agent. The one start that asks for a worktree
   and runs in the approved folder is a folder that is no repository with a commit: the session then opens without a branch and the backend

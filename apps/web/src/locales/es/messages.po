@@ -9598,8 +9598,12 @@ msgid "Coding tasks requiring Mistral's specialized development-focused model"
 msgstr "Tareas de programación que requieren el modelo especializado en desarrollo de Mistral"
 
 #: src/features/projects/components/project-repositories.tsx
-msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
-msgstr "Las ejecuciones de agentes de código en este proyecto ofrecen estos repositorios, con el predeterminado preseleccionado."
+#~ msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
+#~ msgstr "Las ejecuciones de agentes de código en este proyecto ofrecen estos repositorios, con el predeterminado preseleccionado."
+
+#: src/features/projects/components/project-repositories.tsx
+msgid "Coding-agent runs in this project offer these repositories, with the default preselected. New worktrees and pull requests start from and go into a repository's default branch."
+msgstr "Las ejecuciones de agentes de código de este proyecto ofrecen estos repositorios, con el predeterminado preseleccionado. Los nuevos worktrees parten de la rama predeterminada del repositorio y las pull requests van a ella."
 
 #: src/lib/model-descriptions.ts
 msgid "Coding-specialized model from Alibaba"
@@ -22428,8 +22432,12 @@ msgid "It runs this once. Next time, it asks again."
 msgstr "Se ejecuta solo esta vez. La próxima vez vuelve a preguntar."
 
 #: src/features/chat/host/host-worktree.tsx
-msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
-msgstr "Parte del último commit de la carpeta. Los cambios de la carpeta que no están confirmados y los archivos que el repositorio ignora no están incluidos."
+msgid "It starts from the default branch the project sets for this repository, if the folder has that branch, and from the folder's last commit otherwise. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+msgstr "Parte de la rama predeterminada que el proyecto define para este repositorio, si la carpeta tiene esa rama, y si no, del último commit de la carpeta. No incluye los cambios de la carpeta sin confirmar ni los archivos que el repositorio ignora."
+
+#: src/features/chat/host/host-worktree.tsx
+#~ msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+#~ msgstr "Parte del último commit de la carpeta. Los cambios de la carpeta que no están confirmados y los archivos que el repositorio ignora no están incluidos."
 
 #: src/features/develop/components/start-on-computer-dialog.tsx
 msgid "It starts now, from the folder {folderLabel}. It is asked to change the code, run the tests, push a branch and open a {requestNoun}."

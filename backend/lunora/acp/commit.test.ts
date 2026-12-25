@@ -683,6 +683,22 @@ describe("readCommitForPullRequest", () => {
         await expect(read(threadId, "not-an-id")).resolves.toBeNull();
     });
 
+    it("names the branch the chat's project sets for that repository, which the pull request goes into", async () => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await start(threadId)) as { callId: string };
+
+        await answer(device, callId, { output: DETAIL, status: "completed" });
+        await run(async (ctx) => {
+            const projectId = await ctx.db.insert("projects", { createdAt: 0, title: "Neore", userId: ownerId });
+
+            await ctx.db.insert("projectRepositories", { createdAt: 0, defaultBranch: "trunk", projectId, url: "https://github.com/anolilab/other" });
+            await ctx.db.insert("projectRepositories", { createdAt: 0, defaultBranch: "develop", projectId, url: "https://github.com/Anolilab/neore" });
+            await ctx.db.patch("threads", threadId, { projectId });
+        });
+
+        await expect(read(threadId, callId)).resolves.toMatchObject({ baseBranch: "develop", branch: "feature" });
+    });
+
     it("gives nothing once the chat is locked or deleted", async () => {
         const locked = await readySession();
         const { callId } = (await start(locked.threadId)) as { callId: string };

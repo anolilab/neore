@@ -6,7 +6,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
+import { MIN_START_BRANCH_PROTOCOL, MIN_WORKTREE_PROTOCOL } from "../devices/lib/constants";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -422,5 +422,44 @@ describe("the session read", () => {
         const started = await startIn(device, undefined);
 
         expect(((await as(ownerId).query(functions.getHostSession as never, { threadId: started.threadId } as never)) as Row).worktree).toBeUndefined();
+    });
+});
+
+describe("the project's default branches", () => {
+    const withBranches = async () => {
+        const projectId = await insertProject({ hostWorktrees: true });
+
+        await run(async (ctx) => {
+            await ctx.db.insert("projectRepositories", { createdAt: 0, defaultBranch: "develop", projectId, url: "https://github.com/acme/app" });
+            // One without a branch of its own says nothing, as does one whose branch was cleared.
+            await ctx.db.insert("projectRepositories", { createdAt: 0, projectId, url: "https://github.com/acme/docs" });
+            await ctx.db.insert("projectRepositories", { createdAt: 0, defaultBranch: "", projectId, url: "https://github.com/acme/site" });
+        });
+
+        return projectId;
+    };
+    const worktreeSent = async (): Promise<Row | undefined> => {
+        const call = await lastStartCall();
+        const { worktree } = JSON.parse(call?.input as string) as { worktree?: Row };
+
+        return worktree;
+    };
+
+    it("go with a new thread's worktree, for the computer to start from", async () => {
+        const device = await pairedDevice(MIN_START_BRANCH_PROTOCOL);
+        const { threadId } = await startIn(device, await withBranches());
+
+        expect(await worktreeSent()).toEqual({
+            id: await worktreeIdOf(threadId as never),
+            startBranches: [{ branch: "develop", repository: "https://github.com/acme/app" }],
+        });
+    });
+
+    it("are left out for a computer that would refuse the key, which then starts as before", async () => {
+        const device = await pairedDevice(MIN_START_BRANCH_PROTOCOL - 1);
+        const { started, threadId } = await startIn(device, await withBranches());
+
+        expect(started).toBe(true);
+        expect(await worktreeSent()).toEqual({ id: await worktreeIdOf(threadId as never) });
     });
 });

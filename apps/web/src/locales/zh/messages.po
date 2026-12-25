@@ -9598,8 +9598,12 @@ msgid "Coding tasks requiring Mistral's specialized development-focused model"
 msgstr "需要 Mistral 开发专用模型的编程任务"
 
 #: src/features/projects/components/project-repositories.tsx
-msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
-msgstr "此项目中的编码代理运行会提供这些仓库，并预先选中默认仓库。"
+#~ msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
+#~ msgstr "此项目中的编码代理运行会提供这些仓库，并预先选中默认仓库。"
+
+#: src/features/projects/components/project-repositories.tsx
+msgid "Coding-agent runs in this project offer these repositories, with the default preselected. New worktrees and pull requests start from and go into a repository's default branch."
+msgstr "此项目中的编码代理运行会提供这些仓库,并预先选中默认仓库。新的工作树从仓库的默认分支开始,拉取请求也会合并到该分支。"
 
 #: src/lib/model-descriptions.ts
 msgid "Coding-specialized model from Alibaba"
@@ -22428,8 +22432,12 @@ msgid "It runs this once. Next time, it asks again."
 msgstr "仅运行这一次。下次会再次询问。"
 
 #: src/features/chat/host/host-worktree.tsx
-msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
-msgstr "它从文件夹的最新提交开始。文件夹中尚未提交的更改和仓库忽略的文件不会包含在内。"
+msgid "It starts from the default branch the project sets for this repository, if the folder has that branch, and from the folder's last commit otherwise. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+msgstr "如果文件夹中有项目为此仓库设置的默认分支,则从该分支开始,否则从文件夹的最后一次提交开始。文件夹中未提交的更改以及仓库忽略的文件不包含在内。"
+
+#: src/features/chat/host/host-worktree.tsx
+#~ msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+#~ msgstr "它从文件夹的最新提交开始。文件夹中尚未提交的更改和仓库忽略的文件不会包含在内。"
 
 #: src/features/develop/components/start-on-computer-dialog.tsx
 msgid "It starts now, from the folder {folderLabel}. It is asked to change the code, run the tests, push a branch and open a {requestNoun}."

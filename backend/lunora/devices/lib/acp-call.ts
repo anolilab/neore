@@ -62,14 +62,14 @@ export type AcpCallKind =
     | "acp_set_config"
     | "acp_start";
 
-/** What a call's input may hold: text, a flag, a list of ids, or one object of text (a start's `worktree`, whose `handoff` is one more). */
+/** What a call's input may hold: text, a flag, a list of ids, or one object of text (a start's `worktree`, whose `handoff` is one more and whose `startBranches` are a list of them). */
 type CallInputValue =
     | ReadonlyArray<number>
     | ReadonlyArray<string>
     | ReadonlyArray<{ id: string; value: boolean | number | ReadonlyArray<number> | string }>
     | boolean
     | number
-    | Readonly<Record<string, Readonly<Record<string, string>> | string | undefined>>
+    | Readonly<Record<string, Readonly<Record<string, string>> | ReadonlyArray<Readonly<Record<string, string>>> | string | undefined>>
     | string;
 
 export type AcpCallResult = { callId: string } | { error: "busy" | "context_unsupported" | "ineligible" | "input_too_large" | "offline" | "outdated" };

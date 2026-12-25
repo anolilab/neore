@@ -1,6 +1,6 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { isWorktreeCapable } from "../../devices/lib/state";
+import { isStartBranchCapable, isWorktreeCapable } from "../../devices/lib/state";
 import { sha256Hex } from "../../lib/crypto";
 import { LunoraError } from "lunorash/server";
 import type { HandoffStart } from "./handoff-work";
@@ -110,6 +110,15 @@ export type WorktreeStart = {
     /** The work of another computer the new worktree begins with (`handoff-work.ts`). Never set with `branch` or `baseBranch`. */
     handoff?: HandoffStart;
     id: string;
+    /** The branch new work starts from in each repository of the project; the computer picks the one of its folder. Never set with another start. */
+    startBranches?: StartBranch[];
+};
+
+/** The branch new work in one repository of a project starts from (`projectRepositories.defaultBranch`). */
+export type StartBranch = {
+    branch: string;
+    /** The repository's address, as the project lists it. */
+    repository: string;
 };
 
 /** What a caller that starts a session says about a worktree: that it wants one (and, for a fork, what it forks), or the id and branch it wants it to have. */
@@ -122,6 +131,8 @@ export interface WorktreeAsk {
     handoff?: HandoffStart;
     /** The worktree's id, for a caller that makes it from more than the thread (eight lower-case hex digits). Only for a thread that has no worktree yet. */
     id?: string;
+    /** The project's branches ({@link StartBranch}), for a new thread of it. A computer that does not know them starts from the folder's commit. */
+    startBranches?: ReadonlyArray<StartBranch>;
 }
 
 const WORKTREE_ID_SHAPE = /^[\da-f]{8}$/u;
@@ -224,7 +235,17 @@ export const worktreeStartFor = async (
             ? undefined
             : await pendingHandoffStart(ctx, { deviceId: args.device._id, folderId: args.folderId, threadId: args.threadId, worktreeId: id }));
 
-    return { id, ...(branch !== undefined && { branch }), ...(baseBranch !== undefined && { baseBranch }), ...(handoff !== undefined && { handoff }) };
+    const isNew = carried === undefined && branch === undefined && baseBranch === undefined && handoff === undefined;
+    // One the computer would refuse is left out: the start goes on without it.
+    const startBranches = isNew && isStartBranchCapable(args.device) ? (ask?.startBranches ?? []).filter((entry) => isWorktreeBranch(entry.branch)) : [];
+
+    return {
+        id,
+        ...(branch !== undefined && { branch }),
+        ...(baseBranch !== undefined && { baseBranch }),
+        ...(handoff !== undefined && { handoff }),
+        ...(startBranches.length > 0 && { startBranches }),
+    };
 };
 
 /** `error.data.code` of a start refused because the computer cannot make a worktree. */
