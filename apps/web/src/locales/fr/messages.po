@@ -31553,6 +31553,11 @@ msgstr "Rebaser et fusionner"
 msgid "Recent"
 msgstr "Récents"
 
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts
+msgctxt "section of the chat list"
+msgid "Recent"
+msgstr "Récentes"
+
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/home/components/home-page.tsx
 msgid "Recent chats"
