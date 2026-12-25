@@ -27,7 +27,7 @@ const stable = vi.hoisted(() => {
                 return args.deviceId === undefined ? harness.computers : harness.auth;
             },
         },
-        offline: { refreshTick: 0, reportRead: () => {} },
+        offline: { refreshTick: 0, reportRead: vi.fn() },
         session: { hasToken: true, status: "signed-in" },
         writeControl: { disabled: false, reason: undefined as string | undefined },
     };
@@ -90,7 +90,7 @@ const auth = (over: { agents?: unknown[]; attempts?: unknown[]; remoteAllowed?: 
         ...over,
     };
 };
-const waiting = (over: { link?: string; message?: string } = {}) => {
+const waiting = (over: { link?: string; message?: string; state?: string } = {}) => {
     return { agentKey: "a1", attemptId: "t1", deadline: Date.now() + 60_000, methodName: "Device code", revision: 1, state: "waiting", ...over };
 };
 
@@ -206,12 +206,37 @@ describe(SignInScreen, () => {
         expect(button(text.check)).toBeUndefined();
     });
 
-    it("keeps every button off for an offline computer and while offline", async () => {
+    it("keeps every button off for an offline computer", async () => {
         harness.computers = [computer({ lastSeenAt: 1 })];
         await open();
 
+        const buttons = [...mounted.container.querySelectorAll("button")];
+
         expect(content()).toContain(`(${text.offline})`);
+        expect(buttons).toHaveLength(2);
+        expect(buttons.every((entry) => entry.disabled)).toBe(true);
+    });
+
+    it("keeps every button off while the phone is offline, and says why", async () => {
+        stable.writeControl = { disabled: true, reason: "Unavailable offline. Reconnect to send." };
+        await open();
+
+        expect(content()).toContain("Unavailable offline");
         expect([...mounted.container.querySelectorAll("button")].every((entry) => entry.disabled)).toBe(true);
+    });
+
+    it("tells the offline provider a read answered, which is what turns the write buttons on after a reconnect", async () => {
+        await open();
+
+        expect(stable.offline.reportRead).toHaveBeenCalledWith("succeeded");
+    });
+
+    it("offers Cancel once the sign-in waits, not while it is starting (the backend refuses it then)", async () => {
+        harness.auth = auth({ attempts: [waiting({ state: "starting" })] });
+        await open();
+
+        expect(content()).toContain(text.starting);
+        expect(button(text.cancel)).toBeUndefined();
     });
 
     it("words a refused call in the phone's language", async () => {
@@ -225,8 +250,11 @@ describe(SignInScreen, () => {
         expect(content()).toContain(text.refusal.SIGN_IN_OFF);
     });
 
-    it("lists no server (a computer reached over SSH)", async () => {
-        harness.computers = [computer({ transport: "ssh", viaDeviceId: "d0" })];
+    it.each([
+        ["a server reached over SSH", { transport: "ssh" }],
+        ["a server that belongs to a desktop", { viaDeviceId: "d0" }],
+    ])("lists no computer that is %s", async (_case, over) => {
+        harness.computers = [computer(over)];
         await open();
 
         expect(content()).toContain(text.noComputer);

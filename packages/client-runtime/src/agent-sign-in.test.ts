@@ -94,7 +94,7 @@ describe(signInAgentRow, () => {
 
     it("offers a sign-in for an unknown state too", () => {
         expect(signInAgentRow(agent({ state: "unknown" }), undefined).signInMethods).toEqual([DEVICE]);
-        expect(signInAgentRow(agent({ methods: [], state: undefined }), undefined).signInMethods).toEqual([]);
+        expect(signInAgentRow(agent({ state: undefined }), undefined).signInMethods).toEqual([DEVICE]);
     });
 
     it("shows a waiting attempt's link and words and hides every other button", () => {

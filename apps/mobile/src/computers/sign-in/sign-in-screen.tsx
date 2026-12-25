@@ -1,7 +1,7 @@
 import type { SignInUnavailableReason } from "@neore/client-runtime";
 import { agentSignInEndReason, isDeviceOnline, signInAgentRow, signInAvailability } from "@neore/client-runtime";
 import { Stack } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Pressable, ScrollView, Share, Text, View } from "react-native";
 
 import { useAuth } from "@/auth/auth-state";
@@ -9,20 +9,16 @@ import { fill } from "@/chat/collections/text";
 import { useIsAppActive } from "@/chat/use-app-active";
 import { COLORS } from "@/lib/colors";
 import { withCatch } from "@/lib/guarded";
-import { getClient } from "@/lib/lunora";
-import { useOffline, useWriteControl } from "@/offline/offline-context";
+import { useWriteControl } from "@/offline/offline-context";
 import { settleQuietly } from "@/offline/quietly";
 
 import type { Computer } from "../api";
-import { readComputers } from "../api";
+import { useComputersRead } from "../use-computers-read";
 import type { AgentAuth } from "./api";
 import { openSignInLink } from "./open-link";
 import type { SignInText } from "./text";
 import { signInText } from "./text";
 import { useAgentAuth } from "./use-agent-auth";
-
-/** A computer counts as online for 75 s after its heartbeat, so the list is read well within that. */
-const REFRESH_MS = 15_000;
 
 type AgentView = AgentAuth["agents"][number];
 type Attempt = AgentAuth["attempts"][number];
@@ -118,7 +114,7 @@ const PendingSignIn = ({
                     />
                 </View>
                 )}
-            <ActionButton disabled={busy || disabled} label={text.cancel} onPress={onCancel} />
+            {pending.state === "waiting" ? <ActionButton disabled={busy || disabled} label={text.cancel} onPress={onCancel} /> : null}
         </View>
     );
 };
@@ -226,54 +222,13 @@ const ComputerBlock = ({ computer, now, text }: { computer: Computer; now: numbe
     );
 };
 
-interface Read {
-    at: number;
-    computers: Computer[];
-}
-
 /** Each of the person's computers with its coding agents' sign-in. Only while `isEnabled` (this build's switch, `isAgentSignInRelayOn`); nothing is read without it. */
 export const SignInScreen = ({ isEnabled }: { isEnabled: boolean }) => {
     const { hasToken, status } = useAuth();
     const isAppActive = useIsAppActive();
-    const { refreshTick, reportRead } = useOffline();
-    const [read, setRead] = useState<Read>();
-    const [hasFailed, setHasFailed] = useState(false);
     const text = signInText();
     const canRead = isEnabled && status === "signed-in" && hasToken && isAppActive;
-
-    useEffect(() => {
-        if (!canRead) {
-            return undefined;
-        }
-
-        let isActive = true;
-        const refresh = async () => {
-            const at = Date.now();
-            const computers = await withCatch(
-                async () => await readComputers(getClient()),
-                () => undefined,
-            );
-
-            if (!isActive) {
-                return;
-            }
-
-            setHasFailed(computers === undefined);
-
-            if (computers !== undefined) {
-                setRead({ at, computers });
-                reportRead("succeeded");
-            }
-        };
-        const timer = setInterval(refresh, REFRESH_MS);
-
-        refresh();
-
-        return () => {
-            isActive = false;
-            clearInterval(timer);
-        };
-    }, [canRead, refreshTick, reportRead]);
+    const { hasFailed, read } = useComputersRead(canRead);
 
     const computers = signInComputers(read?.computers ?? []);
     let notice: string | undefined;

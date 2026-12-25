@@ -15,6 +15,8 @@ import { cancelSignIn, checkAgent, readAgentAuth, signOutAgent, startSignIn } fr
 /** How often a computer's agents are read, and how often while a sign-in runs (the person is waiting on the page's link). */
 const IDLE_MS = 15_000;
 const RUNNING_MS = 2000;
+/** After Check or Sign out nothing is "running", but the computer answers a moment later: read at the quick rate this long. */
+const AFTER_WRITE_MS = 30_000;
 
 /** What a failed call says: a code the backend gave, or nothing known. */
 export type SignInFailure = AgentSignInRefusalCode | "failed";
@@ -45,6 +47,7 @@ export const useAgentAuth = (deviceId: string): AgentAuthState => {
     const [readAgain, setReadAgain] = useState(0);
     const isMounted = useRef(true);
     const isBusy = useRef(false);
+    const quickUntil = useRef(0);
     const canRead = status === "signed-in" && hasToken && isAppActive;
     const isRunning = data?.attempts.some((attempt) => attempt.state === "starting" || attempt.state === "waiting") ?? false;
 
@@ -80,7 +83,7 @@ export const useAgentAuth = (deviceId: string): AgentAuthState => {
                 reportRead("succeeded");
             }
 
-            timer = setTimeout(read, isRunning ? RUNNING_MS : IDLE_MS);
+            timer = setTimeout(read, isRunning || Date.now() < quickUntil.current ? RUNNING_MS : IDLE_MS);
         };
 
         read();
@@ -98,6 +101,7 @@ export const useAgentAuth = (deviceId: string): AgentAuthState => {
         }
 
         isBusy.current = true;
+        quickUntil.current = Date.now() + AFTER_WRITE_MS;
         setBusy(true);
         setFailure(undefined);
 

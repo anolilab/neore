@@ -65,11 +65,7 @@
   a project it is limited to (`startTargets` in client-runtime, shared with the web). The list is read every 15 s, since "online" is the age of a heartbeat.
   One start at a time, kept outside the screen (`agent-starts.ts`); one whose answer was lost is asked for again under the same `clientId`, which finds the
   first agent's chat, and keeps that id through a refusal of a later try.
-- **Signing a coding agent in** (`src/computers/sign-in/`, `app/computer-sign-in.tsx`, [reference](../../docs/agents/mobile.md#signing-a-coding-agent-in)) — the web's
-  per-agent rows on the phone, only in a build with `EXPO_PUBLIC_AGENT_SIGN_IN_RELAY=true` (`isAgentSignInRelayOn`; the phone's PostHog reads no flags) and for
-  the person's own desktops. The state mapping, the https-only link check and the fixed code lists are `agent-sign-in.ts` in client-runtime, shared with the web.
-  The link and the agent's words are read, never subscribed or saved: screen state only, shown whole, never parsed, and the link opens in the system browser
-  (re-checked at the press), never in `src/browser`. Words are per-language tables keyed by those codes. Every write is `onlineOnly: true`, one at a time.
+- **Signing a coding agent in** (`src/computers/sign-in/`, [reference](../../docs/agents/mobile.md#signing-a-coding-agent-in)) — the web's rows, own desktops only, in a build with `EXPO_PUBLIC_AGENT_SIGN_IN_RELAY=true`; the link and the agent's words are read, never saved, shown whole, opened in the system browser; writes are `onlineOnly: true`.
 - **A coding agent's permission requests** (`src/chat/host-permissions/`) — followed (`getHostPendingPermissions`) only while the chat's live reply is a
   computer's turn (`useStopReply().isHost`, which the server never reports for a locked chat). The card shows the request whole and offers Allow once
   and Decline, never an "always"; decline only when it was cut, came after outside content, is of a resumed session, or is an `execute` call that names no

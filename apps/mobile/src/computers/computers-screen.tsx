@@ -1,5 +1,5 @@
 import { Link, Stack, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, Pressable, ScrollView, Text, View } from "react-native";
 
 import { useAuth } from "@/auth/auth-state";
@@ -7,28 +7,20 @@ import { fill } from "@/chat/collections/text";
 import { useIsAppActive } from "@/chat/use-app-active";
 import { COLORS } from "@/lib/colors";
 import { isAgentSignInRelayOn } from "@/lib/config";
-import { withCatch } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
 import { isDefiniteRefusal } from "@/notifications/host-permission-answer";
-import { useOffline, useWriteControl } from "@/offline/offline-context";
+import { useWriteControl } from "@/offline/offline-context";
 import { settleQuietly } from "@/offline/quietly";
 import { writeErrorMessage } from "@/projects/projects-api";
 
 import type { StartResult } from "./agent-starts";
 import { agentStarts } from "./agent-starts";
-import type { Computer, StartChoice } from "./api";
-import { readComputers, startableComputers, startAgent } from "./api";
+import type { StartChoice } from "./api";
+import { startableComputers, startAgent } from "./api";
 import { signInText } from "./sign-in/text";
 import type { ComputersText } from "./text";
 import { computersText } from "./text";
-
-/** A computer counts as online for 75 s after its heartbeat, so the list is read well within that. */
-const REFRESH_MS = 15_000;
-
-interface Read {
-    at: number;
-    computers: Computer[];
-}
+import { useComputersRead } from "./use-computers-read";
 
 /** Why no chat opened. A start that may have gone through is never told as failed. */
 const failureWords = (result: StartResult<unknown>, text: ComputersText): string => {
@@ -49,49 +41,13 @@ export const ComputersScreen = () => {
     const navigation = useNavigation();
     const router = useRouter();
     const { hasToken, status } = useAuth();
-    const { refreshTick, reportRead } = useOffline();
     const startControl = useWriteControl("start");
     const isAppActive = useIsAppActive();
-    const [read, setRead] = useState<Read>();
-    const [hasFailed, setHasFailed] = useState(false);
     const [error, setError] = useState<string>();
     const startingKey = useSyncExternalStore(agentStarts.subscribe, agentStarts.startingKey);
     const text = computersText();
     const canRead = status === "signed-in" && hasToken && isAppActive;
-
-    useEffect(() => {
-        if (!canRead) {
-            return undefined;
-        }
-
-        let isActive = true;
-        const refresh = async () => {
-            const at = Date.now();
-            const computers = await withCatch(
-                async () => await readComputers(getClient()),
-                () => undefined,
-            );
-
-            if (!isActive) {
-                return;
-            }
-
-            setHasFailed(computers === undefined);
-
-            if (computers !== undefined) {
-                setRead({ at, computers });
-                reportRead("succeeded");
-            }
-        };
-        const timer = setInterval(refresh, REFRESH_MS);
-
-        refresh();
-
-        return () => {
-            isActive = false;
-            clearInterval(timer);
-        };
-    }, [canRead, refreshTick, reportRead]);
+    const { hasFailed, read } = useComputersRead(canRead);
 
     const start = async (choice: StartChoice) => {
         const result = await agentStarts.run(choice.key, async (clientId) => {
