@@ -22,7 +22,7 @@ import { SUBMIT_POST_BY_MS } from "./draft-logic";
 import { openHost } from "./open-host";
 import { requireComparison } from "./files-read";
 import { HostApiError } from "./origin-fetch";
-import { reviewStandingOf } from "./pr-status";
+import { ownVerdictOf, reviewStandingOf } from "./pr-status";
 import { readFromHost } from "./read-host";
 import { submitDraft } from "./submit-review";
 import { vDiffSide, vFailed, vThreadComment, vWriteFailed } from "./validators";
@@ -110,6 +110,20 @@ export const getReviewStanding = authAction
                 status: v.literal("ok"),
                 /** Approvals the host names no commit for: of this one or of an earlier one. */
                 undatedApprovals: v.number(),
+                /** Who the user is on the host and what their own latest verdict says; `null` when the host did not say who they are. */
+                viewer: v.union(
+                    v.object({
+                        login: v.string(),
+                        verdict: v.union(
+                            v.literal("approved"),
+                            v.literal("changes_requested"),
+                            v.literal("earlier_approval"),
+                            v.literal("none"),
+                            v.literal("unknown"),
+                        ),
+                    }),
+                    v.null(),
+                ),
             }),
             vFailed,
         ),
@@ -121,9 +135,18 @@ export const getReviewStanding = authAction
 
         const token = await readToken();
         const outcome = await readFromHost(driver, token, async (request) => {
-            const reviews = await driver.listReviews(request, args, { commits: true });
+            const [reviews, login] = await Promise.all([
+                driver.listReviews(request, args, { commits: true }),
+                // Only the approve button needs it: without it the counts still stand.
+                driver.readLogin(request).catch(() => ""),
+            ]);
+            const complete = reviews.total <= reviews.items.length;
 
-            return { ...reviewStandingOf(reviews.items, args.headSha), complete: reviews.total <= reviews.items.length };
+            return {
+                ...reviewStandingOf(reviews.items, args.headSha),
+                complete,
+                viewer: login === "" ? null : { login, verdict: ownVerdictOf(reviews.items, login, args.headSha, complete) },
+            };
         });
 
         ctx.log.event("source_control.get_review_standing", { status: outcome.status });

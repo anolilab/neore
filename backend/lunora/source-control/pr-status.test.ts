@@ -6,6 +6,7 @@ import {
     changeRequestsOf,
     failingCheckNamesOf,
     readUnresolvedDiscussions,
+    ownVerdictOf,
     reviewStandingOf,
     STATUS_MAX_DISCUSSION_PAGES,
     STATUS_REVIEW_BODY_MAX_CHARS,
@@ -74,6 +75,24 @@ describe(changeRequestsOf, () => {
         ];
 
         expect(changeRequestsOf(reviews)).toStrictEqual([]);
+    });
+});
+
+describe(ownVerdictOf, () => {
+    const mine = (state: Parameters<typeof review>[1], commitSha?: string) => {
+        return { ...review("me", state, "", "NONE"), ...(commitSha !== undefined && { commitSha }) };
+    };
+
+    it.each([
+        ["an approval of this head", [mine("commented"), mine("approved", "head"), mine("changes_requested")], true, "approved"],
+        ["an approval the host keeps without a commit", [mine("approved")], true, "approved"],
+        ["an approval from before a push", [mine("approved", "before")], true, "earlier_approval"],
+        ["a request for changes", [mine("changes_requested"), mine("approved", "head")], true, "changes_requested"],
+        ["a dismissed approval", [mine("dismissed"), mine("approved", "head")], true, "none"],
+        ["nothing of theirs", [review("ann", "approved")], true, "none"],
+        ["nothing of theirs in a list that is cut", [review("ann", "approved")], false, "unknown"],
+    ] as const)("reads %s", (_name, reviews, complete, verdict) => {
+        expect(ownVerdictOf(reviews, "Me", "head", complete)).toBe(verdict);
     });
 });
 

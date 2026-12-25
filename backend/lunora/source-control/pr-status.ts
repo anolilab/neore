@@ -178,6 +178,32 @@ export const reviewStandingOf = (
     };
 };
 
+/** What the signed-in user's own reviews say about the head on screen. */
+export type OwnVerdict = "approved" | "changes_requested" | "earlier_approval" | "none" | "unknown";
+
+/**
+ * The latest verdict `login` gave, whatever standing they have on the repository. An approval counts for `headSha` when it was given on it,
+ * or when the host names no commit (it takes an approval back itself when that no longer holds). `unknown` when the host has reviews this
+ * list leaves out and none of the listed ones is theirs: a verdict may be among the others.
+ */
+export const ownVerdictOf = (reviews: ReadonlyArray<PullRequestReview>, login: string, headSha: string, complete: boolean): OwnVerdict => {
+    const latest = reviews.find(
+        (review) =>
+            review.authorLogin.toLowerCase() === login.toLowerCase() &&
+            (review.state === "approved" || review.state === "changes_requested" || review.state === "dismissed"),
+    );
+
+    if (latest === undefined) {
+        return complete ? "none" : "unknown";
+    }
+
+    if (latest.state === "approved") {
+        return latest.commitSha === undefined || latest.commitSha === headSha ? "approved" : "earlier_approval";
+    }
+
+    return latest.state === "changes_requested" ? "changes_requested" : "none";
+};
+
 /**
  * The names of the checks that block the merge: failed or cancelled, and not optional. The same checks Develop's rollup
  * counts as failing (`checks-logic.ts#rollupOf`), so the chip and Develop agree.

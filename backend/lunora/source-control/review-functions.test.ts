@@ -138,8 +138,25 @@ describe("where the reviews stand", () => {
             total: 2,
         });
 
-        expect(await readStanding()).toEqual({ approvals: 1, changesRequested: 0, complete: true, earlierApprovals: 1, status: "ok", undatedApprovals: 0 });
+        vi.spyOn(DEVELOP_DRIVER, "readLogin").mockResolvedValue("Ann");
+
+        expect(await readStanding()).toEqual({
+            approvals: 1,
+            changesRequested: 0,
+            complete: true,
+            earlierApprovals: 1,
+            status: "ok",
+            undatedApprovals: 0,
+            viewer: { login: "Ann", verdict: "approved" },
+        });
         expect(listReviews.mock.calls[0]?.[2]).toEqual({ commits: true });
+    });
+
+    it("still counts the reviews when the host does not say who the user is", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "listReviews").mockResolvedValue({ items: [], total: 0 });
+        vi.spyOn(DEVELOP_DRIVER, "readLogin").mockRejectedValue(new Error("no"));
+
+        expect(await readStanding()).toMatchObject({ approvals: 0, status: "ok", viewer: null });
     });
 
     it("is not asked of a host that does not offer it", async () => {
