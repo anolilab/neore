@@ -294,7 +294,7 @@ describe("replies and resolving", () => {
             return { data: { [name]: { thread: { id: "T", isResolved: name === "resolveReviewThread" } } } };
         });
 
-        await githubDriver.setThreadResolved(request, "PRRT_kwDOA", resolved);
+        await githubDriver.setThreadResolved(request, REF, "PRRT_kwDOA", resolved);
 
         expect(sent[0]?.json.variables).toEqual({ threadId: "PRRT_kwDOA" });
         expect(sent[0]?.json.query).toContain(resolved ? "resolveReviewThread" : "unresolveReviewThread");
@@ -305,7 +305,7 @@ describe("replies and resolving", () => {
             return { data: { resolveReviewThread: { thread: { id: "T", isResolved: false } } } };
         });
 
-        await expect(githubDriver.setThreadResolved(request, "PRRT_kwDOA", true)).rejects.toBeInstanceOf(HostApiError);
+        await expect(githubDriver.setThreadResolved(request, REF, "PRRT_kwDOA", true)).rejects.toBeInstanceOf(HostApiError);
     });
 
     it("refuses a thread id that is not an id before any call", async () => {
@@ -313,7 +313,7 @@ describe("replies and resolving", () => {
             return {};
         });
 
-        await expect(githubDriver.setThreadResolved(request, "x } mutation { evil", true)).rejects.toMatchObject({ status: 404 });
+        await expect(githubDriver.setThreadResolved(request, REF, "x } mutation { evil", true)).rejects.toMatchObject({ status: 404 });
         expect(sent).toEqual([]);
     });
 });

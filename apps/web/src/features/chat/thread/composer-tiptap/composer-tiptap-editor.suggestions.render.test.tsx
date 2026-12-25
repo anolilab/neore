@@ -13,7 +13,13 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComposerTiptapEditorRef } from "./composer-tiptap-editor";
 
 const handed = vi.hoisted(() => {
-    return { file: [] as unknown[], slash: [] as unknown[], variable: [] as unknown[] };
+    return {
+        file: [] as unknown[],
+        onPrepend: (_text: string): void => {},
+        onReplace: (_from: number, _to: number, _text: string): void => {},
+        slash: [] as unknown[],
+        variable: [] as unknown[],
+    };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -71,8 +77,10 @@ vi.mock("@/features/layout/components/sidebar-shortcut", () => {
 
 vi.mock("./slash-command-popup", () => {
     return {
-        default: ({ match }: { match: unknown }) => {
+        default: ({ match, onPrepend, onReplace }: { match: unknown; onPrepend: (text: string) => void; onReplace: typeof handed.onReplace }) => {
             handed.slash.push(match);
+            handed.onPrepend = onPrepend;
+            handed.onReplace = onReplace;
 
             return null;
         },
@@ -142,6 +150,24 @@ describe("ComposerTiptapEditor suggestions", () => {
         await waitFor(() => {
             expect(opened(handed.slash) || opened(handed.file) || opened(handed.variable)).toBe(true);
         });
+    });
+
+    it("opens the skill list for a $, and puts a command at the start with the caret left where the person types", async () => {
+        const ref = createRef<ComposerTiptapEditorRef>();
+
+        render(<ComposerTiptapEditor onChange={() => {}} onSubmit={() => {}} ref={ref} value="" />);
+        await typeInto(ref, "check this $rev");
+        await waitFor(() => expect(handed.slash.at(-1)).toMatchObject({ command: "skill", query: "rev", startOffset: 11, trigger: "$" }));
+
+        const { from, to } = handed.slash.at(-1) as { from: number; to: number };
+
+        act(() => {
+            handed.onReplace(from, to, "");
+            handed.onPrepend("/review ");
+        });
+        await typeInto(ref, "please");
+
+        expect(ref.current!.getEditor()!.getText()).toBe("/review check this please");
     });
 
     it.each(["/", "@", "{{"])("opens no popup for %o when suggestions are off", async (text) => {

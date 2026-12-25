@@ -53,6 +53,7 @@ import { useReducedMotion } from "motion/react";
 import type { FC, ReactNode } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
+import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatActions, useChatError, useChatIsStreaming, useChatThread } from "@/features/chat/core/context/chat-context";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
@@ -974,16 +975,21 @@ const ComposerPromptQueue: FC = () => {
     // Not before Lunora confirms the session: the chat layout paints before that (`OptimisticAuthGate`), and a queue
     // left by a session that has since ended is not this visitor's to read.
     const { isAuthenticated } = useLunoraAuth();
+    // The account a queue is kept for once its tab closes.
+    const { data: sessionData } = useAuthSession();
+    const queueOwnerId = sessionData?.user?.id;
 
-    // Restores a queue left in sessionStorage by a reload; it arrives paused.
+    // Restores a queue left in sessionStorage by a reload, or by a tab that was closed; it arrives paused.
     useEffect(() => {
         if (!threadId || !isAuthenticated) {
-            return;
+            return undefined;
         }
 
-        allowPromptQueueRestore();
+        allowPromptQueueRestore(queueOwnerId);
         usePromptQueueStore.getState().hydrate(threadId);
-    }, [isAuthenticated, threadId]);
+
+        return usePromptQueueStore.getState().takeOverClosedTabs(threadId);
+    }, [isAuthenticated, queueOwnerId, threadId]);
 
     // A steered prompt the running reply has taken is in the thread now: retire its chip.
     useEffect(() => {

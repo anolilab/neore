@@ -472,6 +472,11 @@ msgstr "{0, plural, one {# résultat} other {# résultats}}, {1}"
 msgid "{0, plural, one {# rule file imported.} other {# rule files imported.}} Review, then save."
 msgstr "{0, plural, one {# fichier de règles importé.} other {# fichiers de règles importés.}} Vérifiez, puis enregistrez."
 
+#. placeholder {0}: held.length
+#: src/features/develop/components/held-runs.tsx
+msgid "{0, plural, one {# run is waiting for approval} other {# runs are waiting for approval}}"
+msgstr "{0, plural, one {# exécution attend une approbation} other {# exécutions attendent une approbation}}"
+
 #. placeholder {0}: executions.length
 #: src/features/workflow/components/canvas/execution-history-panel.tsx
 msgid "{0, plural, one {# run} other {# runs}}"
@@ -1041,6 +1046,10 @@ msgstr "{chats, plural, one {# discussion. Ouvrez pour la voir ou la conserver.}
 #: src/features/workflow/components/nodes/group-node.tsx
 msgid "{childCount, plural, one {# node} other {# nodes}}"
 msgstr "{childCount, plural, one {# nœud} other {# nœuds}}"
+
+#: src/features/chat/recent/recent-chat-switcher.tsx
+msgid "{chosenName}, {position} of {total}"
+msgstr "{chosenName}, {position} sur {total}"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "{commentCount, plural, one {# comment is waiting to be submitted} other {# comments are waiting to be submitted}}"
@@ -1696,6 +1705,10 @@ msgstr "{name} réactivé"
 msgid "{name} wants to run \"{tool}\""
 msgstr "{name} veut exécuter « {tool} »"
 
+#: src/features/develop/components/held-runs.tsx
+msgid "{name} was allowed to run."
+msgstr "L'exécution de {name} a été autorisée."
+
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "{name}, {pages, plural, one {# page} other {# pages}}"
 msgstr "{name}, {pages, plural, one {# page} other {# pages}}"
@@ -1707,6 +1720,10 @@ msgstr "{name}, aperçu indisponible"
 #: src/features/chat/shared/shared-thread-list.tsx
 msgid "{name}: no longer shared with you."
 msgstr "{name} : n'est plus partagée avec vous."
+
+#: src/features/chat/core/hooks/use-comparison-refusal-message.ts
+msgid "{names} could not be added to the comparison."
+msgstr "Impossible d'ajouter à la comparaison : {names}."
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{namesText}, +{more} more"
@@ -2795,6 +2812,10 @@ msgstr "Le nom d’un fichier de règles ne peut pas commencer par « id: ». Re
 msgid "A run never writes into a chat that is locked or shared by link. It starts a new chat instead, and the task says why."
 msgstr "Une exécution n’écrit jamais dans une conversation verrouillée ou partagée par lien. Elle ouvre à la place une nouvelle conversation, et la tâche en indique la raison."
 
+#: src/features/develop/components/held-runs.tsx
+msgid "A run uses the code of this change at commit {commit}. Read the changed files, workflow files above all, before you let it start."
+msgstr "Une exécution utilise le code de cette modification au commit {commit}. Lisez les fichiers modifiés, surtout ceux des workflows, avant de la laisser démarrer."
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A run's thread is filed in this project. Moving the task to another project starts a new thread."
 msgstr "Le fil d'une exécution est classé dans ce projet. Déplacer la tâche vers un autre projet démarre un nouveau fil."
@@ -2819,6 +2840,10 @@ msgstr "Un second dossier de ce worktree, se terminant par .undo, se trouve à c
 msgid "A secret belongs to its client ID: with a new client ID and no new secret, the saved secret is removed."
 msgstr "Un secret appartient à son ID client : avec un nouvel ID client et sans nouveau secret, le secret enregistré est supprimé."
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "A secret for you"
+msgstr "Un secret pour vous"
+
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "A secret is saved. Type a new one to replace it."
 msgstr "Un secret est enregistré. Saisissez-en un nouveau pour le remplacer."
@@ -2838,6 +2863,10 @@ msgstr "Une conversation partagée ou temporaire ne peut pas démarrer une conve
 #: src/features/notifications/components/notification-settings.tsx
 msgid "A short summary each morning of what finished, what is running and what needs you. It counts toward your daily usage."
 msgstr "Un court résumé chaque matin de ce qui est terminé, de ce qui tourne et de ce qui vous attend. Compte dans votre utilisation quotidienne."
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "A sign-in is already running on this computer."
+msgstr "Une connexion est déjà en cours sur cet ordinateur."
 
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "A sign-in you already have keeps working. Sign in again to use the change."
@@ -3247,6 +3276,7 @@ msgstr "Ajouter {WORKERS_AI_PROVIDER}"
 msgid "Add a backup model"
 msgstr "Ajouter un modèle de secours"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Add a comment"
 msgstr "Ajouter un commentaire"
@@ -5085,7 +5115,6 @@ msgstr "Application..."
 msgid "approval"
 msgstr "approbation"
 
-#: src/features/chat/thread-list/thread-node.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Approval"
 msgstr "Approbation"
@@ -7118,11 +7147,13 @@ msgstr "Canada"
 #: src/features/chat/thread/fork-branch-dialog.tsx
 #: src/features/chat/thread/generation-model-menu.tsx
 #: src/features/chat/thread/review-secrets-dialog.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 #: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-reviewers-action.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/features/evals/components/case-form-dialog.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/evals/components/import-cases-dialog.tsx
@@ -7543,6 +7574,7 @@ msgstr "chat"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/chat/collections/use-collection-actions.tsx
+#: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/chat-split-view.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/split/split-layout-store.ts
@@ -7733,6 +7765,10 @@ msgstr "Le niveau qualité moyenne le moins cher de Hailuo 2.3 — meilleur rapp
 msgid "Cheapest medium-quality video model"
 msgstr "Le modèle vidéo de qualité moyenne le moins cher"
 
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Check"
+msgstr "Vérifier"
+
 #. placeholder {0}: String(index + 1)
 #: src/features/evals/components/case-fields.tsx
 msgid "Check {0} type"
@@ -7759,6 +7795,10 @@ msgstr ""
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Check for old packages"
 msgstr "Chercher les paquets anciens"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "Check the agent first, then start the sign-in."
+msgstr "Vérifiez d'abord l'agent, puis lancez la connexion."
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "Check this answer."
@@ -8837,6 +8877,7 @@ msgstr "Commandes"
 msgid "Commands from {agentLabel}"
 msgstr "Commandes de {agentLabel}"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-panel.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 #: src/features/pages/components/page-view.tsx
@@ -9954,6 +9995,10 @@ msgstr "ControlNet"
 msgid "ControlNet Model"
 msgstr "Modèle ControlNet"
 
+#: src/features/develop/components/conversation.tsx
+msgid "Conversation"
+msgstr "Conversation"
+
 #: src/features/prompts/lib/prompt-variables.ts
 msgid "Conversation data"
 msgstr "Données de la conversation"
@@ -10026,6 +10071,7 @@ msgstr "cookies"
 
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/develop/components/files-tab.tsx
 #: src/features/local-models/components/local-setup-guide.tsx
 #: src/features/pages/components/page-kept-draft.tsx
@@ -10060,7 +10106,9 @@ msgstr "Copié !"
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Copy"
@@ -10230,6 +10278,10 @@ msgstr "Copier l’URL du webhook"
 #: src/features/pages/components/page-kept-draft.tsx
 msgid "Copy your unsaved version"
 msgstr "Copier votre version non enregistrée"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Copying was not allowed. Show the secret and select it instead."
+msgstr "La copie n’a pas été autorisée. Affichez le secret et sélectionnez-le."
 
 #: src/features/develop/components/guide-view.tsx
 msgid "Core change"
@@ -11031,6 +11083,10 @@ msgstr "Impossible de changer d'agent. Veuillez réessayer."
 #: src/features/chat/model-settings/use-model-combobox.ts
 msgid "Could not switch the model. Please try again."
 msgstr "Impossible de changer de modèle. Veuillez réessayer."
+
+#: src/features/chat/thread/use-attachment-extraction.ts
+msgid "Could not try reading this document again. Try again in a moment."
+msgstr "Impossible de relire ce document. Réessayez dans un instant."
 
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Could not turn on the Daily Brief. Try again."
@@ -12157,6 +12213,7 @@ msgstr "Le travail de {0} délégué s’exécute sur ce modèle."
 #: src/features/chat/checkpoints/restore-copy.ts
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/evals-page.tsx
@@ -12288,6 +12345,10 @@ msgstr "Supprimer le jeu de données « {0} » ?"
 #: src/features/vault/components/item-actions.tsx
 msgid "Delete File"
 msgstr "Supprimer le fichier"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Delete for good"
+msgstr "Supprimer définitivement"
 
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Delete goal \"{deleteTitle}\"?"
@@ -12497,6 +12558,10 @@ msgstr "Les discussions supprimées ne peuvent pas être récupérées. Un avis 
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Deleted user"
 msgstr "Utilisateur supprimé"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Deleted."
+msgstr "Supprimé."
 
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Deletes 3 files in /drafts"
@@ -13779,6 +13844,7 @@ msgstr "Détection des contours"
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/chat/thread/message-item.tsx
+#: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/pages/components/page-version-panel.tsx
 #: src/features/projects/components/project-team-notes.tsx
@@ -13995,6 +14061,15 @@ msgstr "Modifier le déclencheur"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "edit video"
 msgstr "modifier la vidéo"
+
+#: src/features/develop/components/comment-item.tsx
+msgid "Edit your comment"
+msgstr "Modifier votre commentaire"
+
+#. placeholder {0}: new Date(comment.createdAt).toLocaleString()
+#: src/features/develop/components/comment-item.tsx
+msgid "Edit your comment of {0}"
+msgstr "Modifier votre commentaire du {0}"
 
 #: src/features/chat/thread/edit-composer.tsx
 msgid "Edit your message..."
@@ -15362,6 +15437,10 @@ msgstr "Expiré — reconnecter"
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "Expired Sessions ({0})"
 msgstr "Sessions expirées ({0})"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Expired. Ask the assistant for a new one."
+msgstr "Expiré. Demandez-en un nouveau à l’assistant."
 
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
@@ -18960,6 +19039,7 @@ msgstr "Masqué à git"
 msgid "Hidden in Model Picker"
 msgstr "Masqué dans le sélecteur de modèle"
 
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "Hide"
 msgstr "Masquer"
@@ -21716,6 +21796,11 @@ msgstr "Type d’objectif"
 msgid "Less"
 msgstr "Moins"
 
+#. placeholder {0}: target?.name ?? ""
+#: src/features/develop/components/held-runs.tsx
+msgid "Let {0} run?"
+msgstr "Autoriser l'exécution de {0} ?"
+
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Let a model decide too"
 msgstr ""
@@ -21732,6 +21817,15 @@ msgstr "Laisse Claude Code modifier mon dépôt sur GitHub. Dépôt : … À fai
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Let Codex find out why the login test fails once in a while."
 msgstr "Laisse Codex trouver pourquoi le test de connexion échoue de temps en temps."
+
+#: src/features/develop/components/held-runs.tsx
+msgid "Let it run"
+msgstr "Autoriser l'exécution"
+
+#. placeholder {0}: run.name
+#: src/features/develop/components/held-runs.tsx
+msgid "Let it run: {0}"
+msgstr "Autoriser l'exécution : {0}"
 
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Let replies use tools"
@@ -22076,6 +22170,7 @@ msgid "Load from a file"
 msgstr "Charger depuis un fichier"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/inbox-list.tsx
 #: src/features/develop/components/issue-list.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
@@ -22132,6 +22227,7 @@ msgid "Loaded {0} of {1, plural, one {# file} other {# files}}…"
 msgstr "{0} chargés sur {1, plural, one {# fichier} other {# fichiers}}…"
 
 #: ../../packages/ui/src/components/spinner.tsx
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/develop-page.tsx
 #: src/features/develop/components/inbox-list.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -22483,6 +22579,7 @@ msgstr "Chargement..."
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/thread/memory-usage-action.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/code/components/code-workspace.tsx
 #: src/features/develop/components/issue-filters.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -22563,6 +22660,7 @@ msgid "Locked"
 msgstr "Verrouillée"
 
 #: src/features/chat/header/chat-header.tsx
+#: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
@@ -23884,7 +23982,6 @@ msgstr "Jalon : {0}"
 msgid "Min"
 msgstr "Min"
 
-#: src/features/chat/shared/shared-view-switch.tsx
 #: src/features/develop/components/inbox-list.tsx
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Mine"
@@ -25621,6 +25718,7 @@ msgstr "Aucune exécution d’agent de code pour l’instant."
 msgid "No columns found."
 msgstr "Aucune colonne trouvée."
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No comments yet."
 msgstr "Aucun commentaire pour l’instant."
@@ -25678,10 +25776,6 @@ msgstr "Aucune donnée"
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "No Data"
 msgstr "Aucune donnée"
-
-#: src/features/chat/header/thread-download-button.tsx
-msgid "No data to export"
-msgstr "Aucune donnée à exporter"
 
 #: src/features/evals/components/evals-page.tsx
 msgid "No datasets yet"
@@ -26151,6 +26245,10 @@ msgstr "Aucun souvenir retiré."
 msgid "No runs yet. Start one to score every case."
 msgstr "Aucune exécution pour l’instant. Lancez-en une pour noter chaque cas."
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "No secret was sent."
+msgstr "Aucun secret n’a été envoyé."
+
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "No sensitive terms yet."
 msgstr "Aucun terme sensible pour le moment."
@@ -26260,6 +26358,10 @@ msgstr "Aucun contenu texte sur cette diapositive"
 #: ../../packages/chat-ui/src/chat/page-context-chip.tsx
 msgid "No text to show."
 msgstr "Aucun texte à afficher."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "No text was found in this document."
+msgstr "Aucun texte n’a été trouvé dans ce document."
 
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "No thread has worked on this {requestNoun} yet."
@@ -26498,6 +26600,10 @@ msgstr "Pas avant le {when}"
 #: src/features/develop/components/pull-request-reviewers-action.tsx
 msgid "Not changed"
 msgstr "Non modifié"
+
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Not checked"
+msgstr "Non vérifié"
 
 #: src/features/chat/thread/host-questions-record.tsx
 msgid "Not collected"
@@ -27319,6 +27425,10 @@ msgstr "Seul le propriétaire du chat peut démarrer un nouveau contexte."
 msgid "Only the owner of the chat can answer. Everyone else in a shared chat sees that the owner has to decide."
 msgstr "Seul le propriétaire de la conversation peut répondre. Les autres membres d’une conversation partagée voient que le propriétaire doit décider."
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Only the owner of this chat can read it."
+msgstr "Seul le propriétaire de cette discussion peut le lire."
+
 #: src/features/projects/components/project-repositories.tsx
 msgid "Only the project's owner can change its repositories."
 msgstr "Seul le propriétaire du projet peut modifier ses dépôts."
@@ -27358,6 +27468,10 @@ msgstr "Uniquement si elle contient (facultatif)"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Only when:"
 msgstr "Uniquement si :"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Only you can read it, until {until}. It is not in the chat."
+msgstr "Vous seul pouvez le lire, jusqu’au {until}. Il n’est pas dans la discussion."
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Only you can see and use it."
@@ -27706,6 +27820,10 @@ msgstr "Ouvrir la conversation de l’exécution"
 msgid "Open the side-question panel without interrupting a running reply ({0})"
 msgstr "Ouvrir le panneau des questions annexes sans interrompre une réponse en cours ({0})"
 
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Open the sign-in page"
+msgstr "Ouvrir la page de connexion"
+
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Open the sub-agent's thread"
 msgstr "Ouvrir la conversation du sous-agent"
@@ -27722,6 +27840,11 @@ msgstr "Ouvrez ce chat dans l'application de bureau"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Open this model's chat on its own to take control of its browser."
 msgstr "Ouvrez le chat de ce modèle seul pour prendre le contrôle de son navigateur."
+
+#. placeholder {0}: link.host
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Open this page to finish signing in. It opens {0}."
+msgstr "Ouvrez cette page pour terminer la connexion. Elle ouvre {0}."
 
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Open thread"
@@ -28393,6 +28516,11 @@ msgstr "Autres modèles de texte"
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Other video models"
 msgstr "Autres modèles vidéo"
+
+#. placeholder {0}: device.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Other ways to sign in are finished in the Neore app on {0}."
+msgstr "Les autres modes de connexion se terminent dans l'application Neore sur {0}."
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Our checkout test has failed since yesterday. Find out why and fix it."
@@ -29565,6 +29693,10 @@ msgstr "Détection de pose"
 msgid "Position"
 msgstr "Position"
 
+#: src/features/develop/components/conversation.tsx
+msgid "Post comment"
+msgstr "Publier le commentaire"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Postcard"
 msgstr "Carte postale"
@@ -29701,6 +29833,10 @@ msgstr "Préparation d'une question…"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Preparing a request…"
 msgstr "Préparation d’une requête…"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Preparing a secret for you…"
+msgstr "Préparation d’un secret pour vous…"
 
 #: src/features/knowledge/components/knowledge-import-actions.tsx
 msgid "Preparing the import…"
@@ -30681,10 +30817,6 @@ msgstr "Niveaux de complexité des requêtes attribués par le moteur de routage
 msgid "Query usage analytics and costs"
 msgstr "Interroger l’analyse d’utilisation et les coûts"
 
-#: src/features/chat/thread-list/thread-node.tsx
-msgid "Question"
-msgstr "Question"
-
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/marketing/components/model-detail-page.tsx
@@ -31065,6 +31197,10 @@ msgstr "Ordre de lecture"
 msgid "Reading the folder on your computer…"
 msgstr "Lecture du dossier sur votre ordinateur…"
 
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Reading this document took too long."
+msgstr "La lecture de ce document a pris trop de temps."
+
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Reading…"
 msgstr "Lecture…"
@@ -31212,6 +31348,7 @@ msgstr "Rebaser et fusionner"
 msgid "Recent"
 msgstr "Récents"
 
+#: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/home/components/home-page.tsx
 msgid "Recent chats"
 msgstr "Discussions récentes"
@@ -32008,6 +32145,7 @@ msgid "Renames, lockfiles, snapshots and generated files. Read last, and only as
 msgstr "Renommages, fichiers de verrouillage, snapshots et fichiers générés. À lire en dernier, et seulement autant que nécessaire."
 
 #: src/features/chat/split/split-layout-store.ts
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reopen"
@@ -32141,6 +32279,7 @@ msgstr "Réponses, jetons et dépenses par projet pour la période sélectionné
 msgid "Replies, tokens and spend per skill or agent for the selected period"
 msgstr "Réponses, tokens et dépenses par compétence ou agent pour la période sélectionnée"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reply"
@@ -32386,6 +32525,7 @@ msgstr "Redimensionner les volets"
 msgid "Resolution"
 msgstr "Résolution"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Resolve"
@@ -32399,6 +32539,7 @@ msgstr "Résoudre les conflits"
 msgid "Resolve the merge conflicts between pull request {address} and its base branch. Bring the base branch into the pull request's branch, resolve each conflict so both sides' changes keep working, and push. Run the tests locally after resolving and show that they pass; then confirm the pull request no longer reports a conflict and its checks are green."
 msgstr "Résous les conflits de fusion entre la pull request {address} et sa branche de base. Intègre la branche de base dans la branche de la pull request, résous chaque conflit pour que les modifications des deux côtés continuent de fonctionner, puis pousse. Exécute les tests localement après la résolution et montre qu’ils passent ; confirme ensuite que la pull request ne signale plus de conflit et que ses vérifications sont au vert."
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 msgid "Resolved"
 msgstr "Résolu"
@@ -33319,6 +33460,7 @@ msgstr "Arabie saoudite"
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
@@ -34517,6 +34659,7 @@ msgstr "Envoyer maintenant"
 msgid "Send queued message {0} now"
 msgstr "Envoyer maintenant le message en file {0}"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 msgid "Send reply now"
 msgstr "Envoyer la réponse maintenant"
@@ -34943,7 +35086,7 @@ msgstr "Partagez votre workflow avec la communauté. Les autres pourront le parc
 msgid "shared"
 msgstr "partagée"
 
-#: src/features/chat/shared/shared-view-switch.tsx
+#: src/features/chat/thread-list/section-bar.tsx
 msgid "Shared"
 msgstr "Partagées"
 
@@ -35068,6 +35211,10 @@ msgstr "raccourci"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Shortcuts"
 msgstr "Raccourcis"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Show"
+msgstr ""
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Show {fieldLabel}"
@@ -35458,6 +35605,11 @@ msgstr "Connectez-vous à votre compte"
 msgid "Sign in to your account to use it."
 msgstr "Connectez-vous à votre compte pour l’utiliser."
 
+#. placeholder {0}: method.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Sign in with {0}"
+msgstr "Se connecter avec {0}"
+
 #: src/features/auth/components/auth/email-otp-button.tsx
 msgid "Sign in with email code"
 msgstr "Se connecter avec un code par e-mail"
@@ -35474,6 +35626,10 @@ msgstr "Se connecter avec une clé d’accès"
 #: src/features/auth/components/auth/magic-link-button.tsx
 msgid "Sign in with password"
 msgstr "Se connecter avec un mot de passe"
+
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Sign out"
+msgstr "Se déconnecter"
 
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
@@ -35516,6 +35672,11 @@ msgstr "Inscrivez-vous pour débloquer tous les modèles"
 msgid "Sign-in expired"
 msgstr "Connexion expirée"
 
+#. placeholder {0}: device.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Sign-in of the coding agents on {0}"
+msgstr "Connexion des agents de code sur {0}"
+
 #: src/features/vault/components/site-logins.tsx
 msgid "Sign-in page (optional)"
 msgstr "Page de connexion (facultatif)"
@@ -35541,6 +35702,7 @@ msgstr "L’inscription nécessite une invitation"
 msgid "Signature"
 msgstr "Signature"
 
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Signed in"
 msgstr "Connecté"
@@ -35563,6 +35725,7 @@ msgid "Signed in. Return to the Neore app — you can close this tab."
 msgstr "Connecté. Retournez dans l’application Neore — vous pouvez fermer cet onglet."
 
 #: src/features/auth/components/auth/signed-out.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/routes/auth/signed-out.tsx
 msgid "Signed out"
 msgstr "Déconnecté"
@@ -35578,6 +35741,14 @@ msgstr "Améliorations significatives des capacités par rapport à Gemini 2.5 P
 #: src/features/marketing/data/models-data.ts
 msgid "Significant improvements over Gemini 3 Pro"
 msgstr "Améliorations significatives par rapport à Gemini 3 Pro"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "Signing in from other devices is switched off on this computer. Turn it on in the Neore app there."
+msgstr "La connexion depuis d'autres appareils est désactivée sur cet ordinateur. Activez-la dans l'application Neore de cet ordinateur."
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "Signing in from other devices was switched off on the computer."
+msgstr "La connexion depuis d'autres appareils a été désactivée sur l'ordinateur."
 
 #: src/lib/native/native-bridge.tsx
 msgid "Signing in through your browser did not work. Try again."
@@ -36760,6 +36931,10 @@ msgstr "Démarrage de l’agent sur votre ordinateur. Un message envoyé mainten
 msgid "Starting the coding agent…"
 msgstr "Démarrage de l’agent de code…"
 
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Starting the sign-in…"
+msgstr "Démarrage de la connexion…"
+
 #: src/features/chat/thread/composer-voice-input.tsx
 msgid "Starting voice input…"
 msgstr "Démarrage de la saisie vocale…"
@@ -37815,6 +37990,10 @@ msgstr "Passer en {label}"
 msgid "Switch to {name}?"
 msgstr "Passer à {name} ?"
 
+#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+msgid "Switch to a recent chat (hold Ctrl, press again for the next)"
+msgstr "Passer à un chat récent (maintenez Ctrl, appuyez à nouveau pour le suivant)"
+
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Switch to a text model to send this message."
 msgstr "Passez à un modèle de texte pour envoyer ce message."
@@ -38616,6 +38795,7 @@ msgid "That did not work. Please try again."
 msgstr "Cela n’a pas fonctionné. Veuillez réessayer."
 
 #: src/features/develop/components/guide-tab.tsx
+#: src/features/devices/lib/agent-sign-in-text.ts
 msgid "That did not work. Try again."
 msgstr "Cela n’a pas fonctionné. Réessayez."
 
@@ -38754,6 +38934,14 @@ msgstr "Cette demande n'était pas valide. Fermez cette fenêtre et réessayez."
 msgid "that session no longer exists"
 msgstr "cette session n’existe plus"
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "That sign-in is finished on the computer itself."
+msgstr "Cette connexion se termine sur l'ordinateur lui-même."
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "That sign-in is no longer running."
+msgstr "Cette connexion n'est plus en cours."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "That suggestion cannot be added any more."
 msgstr "Cette suggestion ne peut plus être ajoutée."
@@ -38834,6 +39022,10 @@ msgstr "L’agent a confirmé. En attente que {0} affiche {1}."
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "The agent could not be started on that computer."
 msgstr "L'agent n'a pas pu être démarré sur cet ordinateur."
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The agent could not finish the sign-in. Its own message is on the computer."
+msgstr "L'agent n'a pas pu terminer la connexion. Son propre message est sur l'ordinateur."
 
 #: src/features/chat/host/host-options.tsx
 msgid "the agent did not accept the change"
@@ -38928,9 +39120,17 @@ msgstr "La boucle d’agent est toujours activée pour une exécution méthodiqu
 msgid "The agent made no file changes."
 msgstr "L’agent n’a modifié aucun fichier."
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The agent offered a sign-in link that is not a plain https address, so it was not shown."
+msgstr "L'agent a proposé un lien de connexion qui n'est pas une simple adresse https, il n'a donc pas été affiché."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent on your computer is reading the change…"
 msgstr "L’agent sur votre ordinateur lit la modification…"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The agent sent no sign-in link. Sign in on the computer instead."
+msgstr "L'agent n'a envoyé aucun lien de connexion. Connectez-vous plutôt sur l'ordinateur."
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "The agent starts a new session with a summary of this chat."
@@ -39240,6 +39440,10 @@ msgstr "Le code n’a pas pu être vérifié pour le moment. Réessayez dans un 
 msgid "The code must contain the letters and digits shown in your terminal."
 msgstr "Le code doit contenir les lettres et chiffres affichés dans votre terminal."
 
+#: src/features/develop/components/held-runs.tsx
+msgid "The code of commit {targetCommit} runs on the repository's runners."
+msgstr "Le code du commit {targetCommit} s'exécute sur les runners du dépôt."
+
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "The coding agent could not start."
 msgstr "L’agent de code n’a pas pu démarrer."
@@ -39293,6 +39497,7 @@ msgid "The computer could not commit and push."
 msgstr "L'ordinateur n'a pas pu commiter et pousser."
 
 #: src/features/chat/header/commit-reasons.ts
+#: src/features/devices/lib/agent-sign-in-text.ts
 msgid "The computer did not answer."
 msgstr "L'ordinateur n'a pas répondu."
 
@@ -39311,6 +39516,10 @@ msgstr "L'ordinateur crée un dossier propre à ce fil. L'agent démarre quand i
 #: src/features/projects/components/project-worktree-option.tsx
 msgid "The computer must allow worktrees for the folder (Folder features, in the Neore desktop app), and run a version that supports them. Otherwise a new thread here does not start, and says why."
 msgstr "L'ordinateur doit autoriser les worktrees pour le dossier (Fonctions du dossier, dans l'application de bureau Neore) et exécuter une version qui les prend en charge. Sinon, un nouveau fil ne démarre pas ici et en explique la raison."
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The computer's answer could not be read."
+msgstr "La réponse de l'ordinateur n'a pas pu être lue."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
@@ -39412,6 +39621,10 @@ msgstr "Le diff est trop volumineux pour être conservé. Les fichiers et leur n
 #: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 msgid "The document is valid."
 msgstr "Le document est valide."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "The document reader is not available right now."
+msgstr "Le lecteur de documents n’est pas disponible pour le moment."
 
 #: src/features/evals/components/case-fields.tsx
 msgid "The documents the answer should be retrieved from. Used for hit rate, MRR, precision and recall."
@@ -40301,6 +40514,18 @@ msgstr "La capture d'écran n'a pas pu être enregistrée."
 msgid "The search failed. Try again."
 msgstr "La recherche a échoué. Réessayez."
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "The secret could not be checked. Reload the page to try again."
+msgstr "Impossible de vérifier le secret. Rechargez la page pour réessayer."
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "The secret could not be deleted. Try again."
+msgstr "Impossible de supprimer le secret. Réessayez."
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "The secret could not be read. Try again."
+msgstr "Impossible de lire le secret. Réessayez."
+
 #: src/features/chat/thread/review-secrets-dialog.tsx
 msgid "The secret could not be saved. Try again."
 msgstr "Le secret n’a pas pu être enregistré. Réessayez."
@@ -40333,9 +40558,21 @@ msgstr "Le dossier partagé n'est pas disponible sur cet ordinateur."
 msgid "The sharing history could not be loaded."
 msgstr "Impossible de charger l'historique de partage."
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The sign-in finished but the agent still shows no account."
+msgstr "La connexion est terminée, mais l'agent n'affiche toujours aucun compte."
+
 #: src/features/vault/components/site-logins.tsx
 msgid "The sign-in page must be an https:// address on the same site, with no username or password in it."
 msgstr "La page de connexion doit être une adresse https:// du même site, sans nom d'utilisateur ni mot de passe."
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The sign-in took too long and was stopped."
+msgstr "La connexion a pris trop de temps et a été arrêtée."
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The sign-in was cancelled."
+msgstr "La connexion a été annulée."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The size of the repository could not be read."
@@ -40773,6 +41010,10 @@ msgstr "Cette action est irréversible. Tous les membres de l’équipe seront r
 msgid "This action cannot be undone. This will permanently delete the organization and all associated data."
 msgstr "Cette action est irréversible. L’organisation et toutes les données associées seront définitivement supprimées."
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "This agent cannot be signed out from Neore. Use the agent's own sign-out on the computer."
+msgstr "Neore ne peut pas déconnecter cet agent. Utilisez la déconnexion propre à l'agent sur l'ordinateur."
+
 #: src/features/chat/host/host-composer.tsx
 msgid "This agent cannot fork a session."
 msgstr "Cet agent ne peut pas dupliquer une session."
@@ -41083,6 +41324,11 @@ msgstr "Cette collection vous est partagée par un membre de votre organisation.
 msgid "This command name is reserved"
 msgstr "Ce nom de commande est réservé"
 
+#: src/features/develop/components/comment-item.tsx
+msgid "This comment changed on {hostLabel} since you opened it. Copy your text, cancel, and edit the new version."
+msgstr "Ce commentaire a changé sur {hostLabel} depuis que vous l'avez ouvert. Copiez votre texte, annulez et modifiez la nouvelle version."
+
+#: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/issue-view.tsx
 msgid "This comment is cut short."
 msgstr "Ce commentaire est tronqué."
@@ -41129,6 +41375,10 @@ msgstr "Cet ordinateur n’a pas repris sa propre session, la conversation a don
 msgid "This computer has no settings file for the agents you picked."
 msgstr "Cet ordinateur n’a aucun fichier de réglages pour les agents choisis."
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "This computer is busy. Try again in a moment."
+msgstr "Cet ordinateur est occupé. Réessayez dans un instant."
+
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "This computer is limited to projects that are not available to you."
 msgstr "Cet ordinateur est limité à des projets qui ne vous sont pas accessibles."
@@ -41156,6 +41406,10 @@ msgstr "Cet ordinateur n'est pas encore associé."
 #: src/features/chat/files/files-notice.tsx
 msgid "This computer is offline"
 msgstr "Cet ordinateur est hors ligne"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "This computer is offline."
+msgstr "Cet ordinateur est hors ligne."
 
 #. placeholder {0}: pairedHere.name
 #: src/features/devices/components/devices-settings.tsx
@@ -41238,6 +41492,26 @@ msgstr "Cet appareil est dans le fuseau horaire {deviceZone}."
 msgid "This diff is cut short."
 msgstr "Ce diff est tronqué."
 
+#: src/features/chat/thread/use-attachment-extraction.ts
+msgid "This document can no longer be read again."
+msgstr "Ce document ne peut plus être relu."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This document could not be read."
+msgstr "Ce document n’a pas pu être lu."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This document could not be read. It may be damaged or protected."
+msgstr "Ce document n’a pas pu être lu. Il est peut-être endommagé ou protégé."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This document has too many pages to be read. Split it into smaller files."
+msgstr "Ce document comporte trop de pages pour être lu. Divisez-le en fichiers plus petits."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This document is too large to be read."
+msgstr "Ce document est trop volumineux pour être lu."
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "This does not look right: it must start with {prefix}."
 msgstr "Cela ne semble pas correct : la valeur doit commencer par {prefix}."
@@ -41313,6 +41587,10 @@ msgstr "Ce fichier est trop volumineux (~{0} tokens) et dépasse la fenêtre de 
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "This file is too large to copy."
 msgstr "Ce fichier est trop volumineux pour être copié."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This file type is not supported, so its text could not be read."
+msgstr "Ce type de fichier n’est pas pris en charge, son texte n’a donc pas pu être lu."
 
 #: src/features/chat/move/move-copy.ts
 msgid "This folder already has as many worktrees as Neore keeps. Remove one, then try again."
@@ -41411,6 +41689,10 @@ msgstr "C’est ainsi que votre organisation apparaît aux membres"
 msgid "This is longer than {maxPasteChars} characters. Paste it in parts and bring in each one."
 msgstr "Ce texte dépasse {maxPasteChars} caractères. Collez-le par parties et importez chacune d’elles."
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "This is more than one plain line. Check it before you copy it, above all for a terminal."
+msgstr "C’est plus d’une simple ligne. Vérifiez avant de copier, surtout pour un terminal."
+
 #: src/features/projects/components/project-repositories.tsx
 msgid "This is not a valid branch name."
 msgstr "Ce nom de branche n'est pas valide."
@@ -41479,6 +41761,10 @@ msgstr "Cet identifiant a été modifié ailleurs et a été rechargé. Vos modi
 #: src/features/vault/components/site-logins.tsx
 msgid "This login was changed elsewhere. Reload the page to see it before saving again."
 msgstr "Cet identifiant a été modifié ailleurs. Rechargez la page pour le voir avant d'enregistrer à nouveau."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This looks like a scan without a text layer, so it could not be read."
+msgstr "Il semble s’agir d’un scan sans couche de texte, il n’a donc pas pu être lu."
 
 #: src/features/chat/thread/composer-secret-notice.tsx
 msgid "This looks like a secret. Save it, remove it, or send it anyway."
@@ -41745,6 +42031,10 @@ msgstr ""
 msgid "This secret has several lines or is too long, so it cannot be saved as a key or a header."
 msgstr "Ce secret comporte plusieurs lignes ou est trop long : il ne peut pas être enregistré comme clé ou en-tête."
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "This secret is no longer available."
+msgstr "Ce secret n’est plus disponible."
+
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "This selection is too large to import at once. Import fewer files at a time."
 msgstr "Cette sélection est trop volumineuse pour être importée en une fois. Importez moins de fichiers à la fois."
@@ -41802,6 +42092,10 @@ msgstr "Cette feuille semble vide."
 #: src/routes/auth/extension.tsx
 msgid "This sign-in link is incomplete. Start signing in from the extension again."
 msgstr "Ce lien de connexion est incomplet. Relancez la connexion depuis l’extension."
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "This sign-in method is finished on the computer itself."
+msgstr "Cette méthode de connexion se termine sur l'ordinateur lui-même."
 
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 #: src/features/skills/components/skill-list.tsx
@@ -42249,6 +42543,15 @@ msgstr "À faire"
 #: src/features/download/components/download-page.tsx
 msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen."
 msgstr "Pour installer Neore sur iPhone ou iPad, appuyez sur Partager dans Safari, puis sur « Sur l'écran d'accueil »."
+
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts
+msgid "To review"
+msgstr ""
+
+#. placeholder {0}: device.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "To sign in to the coding agents on {0} from here, turn on \"Let my other devices sign in coding agents on this computer\" in the Neore app on that computer."
+msgstr "Pour connecter d'ici les agents de code de {0}, activez « Autoriser mes autres appareils à connecter les agents de code de cet ordinateur » dans l'application Neore de cet ordinateur."
 
 #: src/features/marketing/landing-chat/memory-answer.tsx
 msgid "today"
@@ -42892,6 +43195,7 @@ msgstr "Essayez d’ajuster vos termes de recherche."
 #: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
@@ -42932,6 +43236,10 @@ msgstr "Réessayer"
 #: src/features/chat/thread/chat-error.tsx
 msgid "Try again in {retryMinutes}m"
 msgstr "Réessayez dans {retryMinutes} min"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Try again to read {name}"
+msgstr "Réessayer de lire {name}"
 
 #: src/features/vault/components/empty-states.tsx
 msgid "Try another search term"
@@ -43397,6 +43705,7 @@ msgstr "inconnu"
 
 #: src/features/admin/components/user-sessions-dialog.tsx
 #: src/features/auth/components/team/team-member-cell.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 msgid "Unknown"
 msgstr "Inconnu"
 
@@ -43567,6 +43876,7 @@ msgstr "Discussion sans titre"
 
 #: src/components/command-palette.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/recent/recent-chat-switcher.tsx
 msgid "Untitled Thread"
 msgstr "Conversation sans titre"
 
@@ -43643,6 +43953,15 @@ msgstr "Mettez d'abord à jour l'application de bureau sur cet ordinateur."
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Update the instructions and settings for this skill."
 msgstr "Modifiez les instructions et les paramètres de cette compétence."
+
+#. placeholder {0}: device.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Update the Neore app on {0} to sign in to its coding agents from here."
+msgstr "Mettez à jour l'application Neore sur {0} pour connecter d'ici ses agents de code."
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "Update the Neore app on this computer to sign in from here."
+msgstr "Mettez à jour l'application Neore sur cet ordinateur pour vous connecter d'ici."
 
 #: src/features/chat/files/files-notice.tsx
 msgid "Update the Neore desktop app on this computer to see its files here."
@@ -43920,6 +44239,7 @@ msgstr "Uruguay"
 msgid "US"
 msgstr "États-Unis"
 
+#: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/projects/components/project-usage-summary.tsx
@@ -44989,6 +45309,10 @@ msgstr "En attente que l’agent modifie {changeName} en {changeValueName}."
 msgid "Waiting for the agent…"
 msgstr "En attente de l’agent…"
 
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Waiting for the agent's sign-in link…"
+msgstr "En attente du lien de connexion de l'agent…"
+
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Waiting for the owner"
@@ -45870,7 +46194,6 @@ msgstr "Workflows"
 
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
-#: src/features/chat/thread-list/section-bar.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
@@ -46614,6 +46937,14 @@ msgstr "Votre abonnement Claude ou ChatGPT"
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Your clicks, typing and scrolling in the view go to the browser. The agent waits until you hand it back."
 msgstr "Vos clics, votre saisie et votre défilement dans la vue vont au navigateur. L'agent attend que vous lui rendiez la main."
+
+#: src/features/develop/components/conversation.tsx
+msgid "Your comment was posted."
+msgstr "Votre commentaire a été publié."
+
+#: src/features/develop/components/conversation.tsx
+msgid "Your comment was posted. It is at the end: load more to see it."
+msgstr "Votre commentaire a été publié. Il est à la fin : chargez la suite pour le voir."
 
 #: src/features/develop/components/review-diff.tsx
 msgid "Your comments from an earlier revision ({earlierCommit}); their line numbers refer to that revision, not to this diff"

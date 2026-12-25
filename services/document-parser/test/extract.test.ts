@@ -36,6 +36,38 @@ const responseBytesBeforeDrop = (error: unknown): number => {
     return 0;
 };
 
+/** A PDF of `pages` empty pages, with a valid cross-reference table. */
+const pdfWithPages = (pages: number): Uint8Array => {
+    const objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        `<< /Type /Pages /Kids [${Array.from({ length: pages }, (_, index) => `${String(index + 3)} 0 R`).join(" ")}] /Count ${String(pages)} >>`,
+    ];
+
+    for (let page = 0; page < pages; page += 1) {
+        objects.push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>");
+    }
+
+    let out = "%PDF-1.4\n";
+    const offsets: number[] = [];
+
+    for (const [index, object] of objects.entries()) {
+        offsets.push(out.length);
+        out += `${String(index + 1)} 0 obj\n${object}\nendobj\n`;
+    }
+
+    const xref = out.length;
+
+    out += `xref\n0 ${String(objects.length + 1)}\n0000000000 65535 f \n`;
+
+    for (const offset of offsets) {
+        out += `${String(offset).padStart(10, "0")} 00000 n \n`;
+    }
+
+    out += `trailer\n<< /Size ${String(objects.length + 1)} /Root 1 0 R >>\nstartxref\n${String(xref)}\n%%EOF\n`;
+
+    return new TextEncoder().encode(out);
+};
+
 /** 25 MiB — `MAX_DOCUMENT_BYTES` in `src/shape.rs`. */
 const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
 
@@ -45,6 +77,7 @@ interface ExtractBody {
     mimeType: string;
     pages?: { content: string; pageNumber: number }[];
     tables: { markdown: string; pageNumber: number }[];
+    warnings?: { message: string; source: string }[];
 }
 
 if (!existsSync(new URL("../build/index.js", import.meta.url))) {
@@ -253,11 +286,81 @@ describe("document-parser Worker", () => {
     });
 
     it("accepts a document of exactly 25 MB past the size check", async () => {
-        // Not a real document, so extraction fails — but with a 500, not a 413.
+        // Not a real document, so extraction fails — but with a 415, not a 413.
         const response = await extract(new Uint8Array(MAX_DOCUMENT_BYTES), "application/x-unknown");
 
-        expect(response.status).toBe(500);
-        await expect(response.json()).resolves.toMatchObject({ error: "Extraction failed" });
+        expect(response.status).toBe(415);
+        await expect(response.json()).resolves.toMatchObject({ error: "Unsupported format" });
+    });
+
+    it("answers 415 for a format it cannot read", async () => {
+        const response = await extract(new Uint8Array([0, 1, 2, 3]), "application/x-unknown");
+
+        expect(response.status).toBe(415);
+        await expect(response.json()).resolves.toStrictEqual({ error: "Unsupported format" });
+    });
+
+    it("answers 422 for a corrupt document, without xberg's wording", async () => {
+        const response = await extract(new TextEncoder().encode("%PDF-1.4 not a pdf"), "application/pdf");
+
+        expect(response.status).toBe(422);
+        await expect(response.json()).resolves.toStrictEqual({ error: "Could not parse this document" });
+    });
+
+    it("answers 422 no_text and scanned for a PDF that is only images", async () => {
+        const response = await extract(fixture("scanned.pdf"), "application/pdf");
+
+        expect(response.status).toBe(422);
+        await expect(response.json()).resolves.toMatchObject({ error: "No text in this document", reason: "no_text", scanned: true });
+    });
+
+    it("answers 422 too_many_pages for a PDF over 600 pages, before reading any text", async () => {
+        const response = await extract(pdfWithPages(601), "application/pdf");
+
+        expect(response.status).toBe(422);
+        await expect(response.json()).resolves.toStrictEqual({
+            details: "This document has more than 600 pages. Split it into smaller files.",
+            error: "Too many pages",
+            maxPages: 600,
+            reason: "too_many_pages",
+        });
+    });
+
+    it("reads Latin-1 text", async () => {
+        const response = await extract(new Uint8Array(Buffer.from("Gr\u{FC}\u{DF}e aus K\u{F6}ln", "latin1")), "text/plain");
+        const body = (await response.json()) as ExtractBody;
+
+        expect(response.status).toBe(200);
+        expect(body.content.trim()).toBe("Grüße aus Köln");
+    });
+
+    it("reads UTF-16 text with a byte-order mark", async () => {
+        const response = await extract(new Uint8Array([0xff, 0xfe, ...Buffer.from("Grüße aus Köln", "utf16le")]), "text/plain");
+        const body = (await response.json()) as ExtractBody;
+
+        expect(response.status).toBe(200);
+        expect(body.content.trim()).toBe("Grüße aus Köln");
+    });
+
+    it("leaves a Shift_JIS CSV to the parser's own charset detection", async () => {
+        const csv = new Uint8Array([0x96, 0xbc, 0x91, 0x4f, 0x2c, 0x94, 0x4e, 0x97, 0xee, 0x0a, 0x8e, 0x52, 0x93, 0x63, 0x2c, 0x34, 0x32, 0x0a]);
+        const response = await extract(csv, "text/csv");
+        const body = (await response.json()) as ExtractBody;
+
+        expect(response.status).toBe(200);
+        expect(body.content).toContain("名前");
+    });
+
+    it("returns xberg's warnings, and none when there are none", async () => {
+        const warnedResponse = await extract('{"a": ', "application/json");
+        const cleanResponse = await extract(fixture("sample.pdf"), "application/pdf");
+        const warned = (await warnedResponse.json()) as ExtractBody;
+        const clean = (await cleanResponse.json()) as ExtractBody;
+
+        expect(warned.warnings?.[0]?.source).toBe("parse-fallback");
+        // A fixed message, not the parser's own wording.
+        expect(warned.warnings?.[0]?.message).not.toContain("EOF");
+        expect(clean).not.toHaveProperty("warnings");
     });
 
     // LAST: the Worker answers 413 while the client is still sending, and the

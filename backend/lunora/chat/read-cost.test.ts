@@ -209,7 +209,7 @@ describe("thread list and thread page cost", () => {
         }
     });
 
-    it("getThreadWithData reads usage off the usage rows only", async () => {
+    it("getThreadWithData reads its page, and sums the usage of that page only", async () => {
         const harness = lunoraTest(schema as never);
 
         try {
@@ -221,18 +221,13 @@ describe("thread list and thread page cost", () => {
                 async () => (await harness.withIdentity({ userId: OWNER }).query(getThreadWithData as never, { threadId } as never)) as any,
             );
 
-            expect(result.usage).toEqual({ cachedInputTokens: 0, inputTokens: 450, outputTokens: 300, reasoningTokens: 0, totalTokens: 750 });
+            expect(result.usage).toEqual({ cachedInputTokens: 0, inputTokens: 15, outputTokens: 10, reasoningTokens: 0, totalTokens: 25 });
             expect(result.suggestions).toEqual({ lastMessageId: "m-last", suggestions: ["next?"] });
             expect(result.messages.page).toHaveLength(10);
 
-            // The usage scan used to read all 300 messages (content included);
-            // now it reads the 150 that carry usage. The page read reads its
-            // page: the thread is admitted, so it goes past the policy
-            // (`readerForAdmittedThread`), which behind `rls()` read all 300.
-            expect(cost.byTable.messages).toBe(2);
-            // 11 (the page + lookahead) + 150 (usage) + 1 (suggestions) + 1 (the thread).
-            // +1 over the pre-lock count: the page reads its thread once to see whether it is locked (agent/messages.ts withoutLockedThreads).
-            expect(cost.rowsRead).toBe(164);
+            expect(cost.byTable.messages).toBe(1);
+            // 11 (the page + lookahead) + 1 (suggestions) + 1 (the thread) + 1 (the page reads its thread once to see whether it is locked).
+            expect(cost.rowsRead).toBe(14);
         } finally {
             harness.close();
         }
@@ -324,7 +319,8 @@ describe("thread list and thread page cost", () => {
             // Was 829 rows at 400 messages (and 229 at 100): each `.first()` of
             // the walk read the rest of the thread. Now the same at any length.
             // +1: the page reads its thread once to see whether it is locked (agent/messages.ts withoutLockedThreads).
-            expect(cost.rowsRead).toBe(30);
+            // One read asks which rows of the page are branch points at all; the rest are not looked at for siblings.
+            expect(cost.rowsRead).toBe(15);
             // 37 (was 35): the passcode lock check adds two statements to a branched page (follow-up: pass the lock state down instead of re-reading).
             expect(cost.statements, JSON.stringify(cost.byTable)).toBeLessThanOrEqual(37);
         } finally {

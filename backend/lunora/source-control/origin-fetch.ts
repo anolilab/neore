@@ -107,6 +107,8 @@ export interface HostRequestOptions {
 export type HostRequest = (path: string, options?: HostRequestOptions) => Promise<Response>;
 
 export interface BoundRequesterConfig {
+    /** The `Authorization` header for the token; `Bearer <token>` when left out. */
+    authorization?: (token: string) => string;
     headers?: Record<string, string>;
     /** Redirects followed (same origin only) before giving up. */
     maxRedirects?: number;
@@ -139,7 +141,10 @@ export const retryAtOf = (headers: Headers, now = Date.now()): number | undefine
     return headers.get("x-ratelimit-remaining") === "0" && Number.isFinite(reset) ? reset * 1000 : undefined;
 };
 
+const bearer = (token: string): string => `Bearer ${token}`;
+
 export const createBoundRequester = ({
+    authorization = bearer,
     headers = {},
     maxRedirects = 2,
     origin,
@@ -189,7 +194,7 @@ export const createBoundRequester = ({
                     ...headers,
                     ...(body !== undefined && { "Content-Type": "application/json" }),
                     ...(options.ifNoneMatch !== undefined && { "If-None-Match": options.ifNoneMatch }),
-                    Authorization: `Bearer ${token}`,
+                    Authorization: authorization(token),
                 },
                 method,
                 // Followed by hand below, so a Location header cannot carry the token elsewhere.

@@ -4,13 +4,13 @@ import { insertCommand, matchingCommands, slashAtCursor } from "./host-slash";
 
 describe("slashAtCursor", () => {
     it("finds a slash that starts the text, with the query typed after it", () => {
-        expect(slashAtCursor("/com", 4)).toEqual({ end: 4, query: "com", start: 0 });
-        expect(slashAtCursor("/", 1)).toEqual({ end: 1, query: "", start: 0 });
+        expect(slashAtCursor("/com", 4)).toEqual({ end: 4, query: "com", start: 0, trigger: "/" });
+        expect(slashAtCursor("/", 1)).toEqual({ end: 1, query: "", start: 0, trigger: "/" });
     });
 
     it("finds a slash after a space, and only the text before the cursor counts", () => {
-        expect(slashAtCursor("fix this /re", 12)).toEqual({ end: 12, query: "re", start: 9 });
-        expect(slashAtCursor("/review the code", 3)).toEqual({ end: 7, query: "re", start: 0 });
+        expect(slashAtCursor("fix this /re", 12)).toEqual({ end: 12, query: "re", start: 9, trigger: "/" });
+        expect(slashAtCursor("/review the code", 3)).toEqual({ end: 7, query: "re", start: 0, trigger: "/" });
     });
 
     it("does not treat a slash inside a word, or a query with a space in it, as a menu", () => {

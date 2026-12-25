@@ -202,13 +202,13 @@ export const eraseThreadPinsAndTagsBatch = async (ctx: MutationCtx, userId: stri
 
 /**
  * Tool-approval snapshots, requested secrets (ciphertext the user handed the
- * agent) and goals, then a stream per reply and every chunk of it. The approval
+ * agent), sent ones (the agent handed the user) and goals, then a stream per reply and every chunk of it. The approval
  * snapshots carry the run's final system prompt, which can hold memory and
  * personalisation text; a goal carries the goal text and every verdict. One batch
  * of each per call.
  */
 export const erasePersistentStreamsForUser = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
-    const [streams, approvalRuns, secrets, goals, guestMessages, guestLinks, skillRows, indexState] = await Promise.all([
+    const [streams, approvalRuns, secrets, sentSecrets, goals, guestMessages, guestLinks, skillRows, indexState] = await Promise.all([
         ctx.db
             .query("persistentStreams")
             .withIndex("by_userId_status", (q) => q.eq("userId", userId))
@@ -220,6 +220,10 @@ export const erasePersistentStreamsForUser = async (ctx: MutationCtx, userId: st
         ctx.db
             .query("requestedSecrets")
             .withIndex("by_userId", (q) => q.eq("userId", userId))
+            .take(BATCH),
+        ctx.db
+            .query("sentSecrets")
+            .withIndex("by_userId_threadId_toolCallId", (q) => q.eq("userId", userId))
             .take(BATCH),
         ctx.db
             .query("threadGoals")
@@ -248,6 +252,7 @@ export const erasePersistentStreamsForUser = async (ctx: MutationCtx, userId: st
     await Promise.all([
         ...approvalRuns.map(async (row) => await ctx.db.delete("toolApprovalRuns", row._id)),
         ...secrets.map(async (row) => await ctx.db.delete("requestedSecrets", row._id)),
+        ...sentSecrets.map(async (row) => await ctx.db.delete("sentSecrets", row._id)),
         ...goals.map(async (row) => await ctx.db.delete("threadGoals", row._id)),
         ...guestMessages.map(async (row) => await ctx.db.delete("threadGuestMessages", row._id)),
         ...skillRows.map(async (row) => await ctx.db.delete("groupChatSkills", row._id)),
@@ -285,6 +290,7 @@ export const erasePersistentStreamsForUser = async (ctx: MutationCtx, userId: st
             streamsLeft ||
             approvalRuns.length >= BATCH ||
             secrets.length >= BATCH ||
+            sentSecrets.length >= BATCH ||
             goals.length >= BATCH ||
             guestMessages.length >= BATCH ||
             skillRows.length >= BATCH ||
@@ -352,7 +358,7 @@ export const erasePinsNamingDocuments = async (ctx: MutationCtx, documents: Read
 };
 
 /**
- * A deleted thread takes its pins and the collaborator routes that name it: both sit on the thread owner's shard (the routes in the
+ * A deleted thread takes its pins, the secrets the agent handed over in it and the collaborator routes that name it: all sit on the thread owner's shard (the routes in the
  * global table), so the owner's hard delete removes them. One batch of each per call, so no call grows with the thread: the caller
  * repeats it while `hasMore` (the thread's delete chain, `agent/threads.ts`, reschedules itself).
  */
@@ -368,6 +374,16 @@ export const eraseThreadPinsAndRoutesBatch = async (
 
     for (const pin of pins) {
         await ctx.db.delete("threadPins", pin._id);
+    }
+
+    // A secret the agent handed over in the chat goes with it, before its 24 hours: the card that could open it is gone.
+    const sentSecrets = await ctx.db
+        .query("sentSecrets")
+        .withIndex("by_threadId", (q) => q.eq("threadId", threadId))
+        .take(BATCH);
+
+    for (const secret of sentSecrets) {
+        await ctx.db.delete("sentSecrets", secret._id);
     }
 
     // `rows` is the part of this call's global budget the caller has not already spent (the first page of a purge ends the chat's
@@ -399,5 +415,5 @@ export const eraseThreadPinsAndRoutesBatch = async (
     }
 
     // A full routes page means the budget went to routes and more may remain; the owed restores are read only if the budget was not spent.
-    return { hasMore: pins.length >= BATCH || page.length === rows || owedFull };
+    return { hasMore: pins.length >= BATCH || sentSecrets.length >= BATCH || page.length === rows || owedFull };
 };
