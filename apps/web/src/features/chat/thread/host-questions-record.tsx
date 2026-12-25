@@ -6,6 +6,7 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import { writtenNote } from "@neore/backend/acp/question-answers";
 import type { SavedHostQuestion } from "@neore/backend/agent/ui-messages";
 import type { FC } from "react";
 
@@ -35,10 +36,12 @@ const HostQuestionsRecord: FC<{ questions: ReadonlyArray<SavedHostQuestion> }> =
         <ul aria-label={t`Questions the agent asked`} className="my-2 flex flex-col gap-2">
             {questions.map((question) => {
                 const entries: AskUserAnswerEntry[] = (question.answers ?? []).map((answer) => {
+                    const note = writtenNote(answer, i18n.locale);
+
                     return {
                         question: answer.question,
                         selected: answer.value === undefined ? answer.selected : [wordsOf(answer.value)],
-                        ...(answer.note !== undefined && { note: answer.note }),
+                        ...(note !== undefined && { note }),
                     };
                 });
 

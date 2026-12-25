@@ -147,7 +147,7 @@ msgstr "（添付ファイルのみ）"
 msgid "(broken link: what it links to could not be found)"
 msgstr "（壊れたリンク：リンク先が見つかりません）"
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "(default)"
 msgstr "（既定）"
 
@@ -2627,6 +2627,10 @@ msgstr "スキルフォルダまたはその SKILL.md への GitHub リンク、
 msgid "A goal groups tasks. Its progress follows from how many of them are done."
 msgstr "目標はタスクをまとめるものです。進捗は完了したタスクの数で決まります。"
 
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "a goal is pinned"
+msgstr "目標がピン留めされています"
+
 #: src/features/marketing/use-cases/visuals/group-chats-visual.tsx
 msgid "A group chat. A question from the owner is answered by three agents in turn: a security reviewer, a performance reviewer, and a lead who sums up."
 msgstr "グループチャットです。所有者の質問には、セキュリティレビュアー、パフォーマンスレビュアー、そして要点をまとめるリードの 3 つのエージェントが順番に答えます。"
@@ -4956,6 +4960,10 @@ msgstr "回答の準備ができました"
 msgid "Answer sent — continuing"
 msgstr "回答を送信しました — 続行中"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Answer soon: expires in {time}"
+msgstr "お早めに回答してください: 残り {time}"
+
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Answer the supplier"
 msgstr "仕入れ先に返信"
@@ -5933,7 +5941,6 @@ msgstr "自動"
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/composer-model-selector.tsx
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
@@ -5948,6 +5955,10 @@ msgstr "自動"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Auto Media Enrichment"
 msgstr "自動メディア補強"
+
+#: src/features/chat/thread/composer-model-selector.tsx
+msgid "Auto model"
+msgstr "モデルの自動選択"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Auto pricing"
@@ -9387,21 +9398,9 @@ msgstr "視覚入力に対する透明な思考を必要とする複雑な視覚
 msgid "Composer"
 msgstr "コンポーザー"
 
-#: src/features/chat/thread/composer-phone-overflow.tsx
+#: src/features/chat/thread/composer-options-overflow.tsx
 msgid "Composer options"
 msgstr "コンポーザーのオプション"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is filling up"
-msgstr "コンポーザーのオプション、コンテキストが埋まりつつあります"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is full"
-msgstr "コンポーザーのオプション、コンテキストが満杯です"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is nearly full"
-msgstr "コンポーザーのオプション、コンテキストがほぼ満杯です"
 
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Composer status"
@@ -15631,6 +15630,10 @@ msgstr "{expires} に期限切れ"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Expires in {remainingTime}"
 msgstr "{remainingTime} 後に期限切れ"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Expires in {time}"
+msgstr "残り {time}"
 
 #. placeholder {0}: formatDate(exportStatus.expiresAt, i18n.locale)
 #: src/features/settings/components/privacy/data-export.tsx
@@ -22023,6 +22026,14 @@ msgstr "レンズの種類"
 msgid "Less"
 msgstr "少ない"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than 5 minutes left to answer."
+msgstr "回答の残り時間は 5 分未満です。"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than a minute left to answer."
+msgstr "回答の残り時間は 1 分未満です。"
+
 #. placeholder {0}: target?.name ?? ""
 #: src/features/develop/components/held-runs.tsx
 msgid "Let {0} run?"
@@ -22576,7 +22587,7 @@ msgstr "メモリを読み込み中…"
 msgid "Loading messenger connections..."
 msgstr "メッセンジャー接続を読み込んでいます..."
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "Loading models…"
 msgstr "モデルを読み込み中…"
 
@@ -24728,6 +24739,10 @@ msgstr "サブエージェントのスレッドで、ほかのリクエストが
 msgid "More steps = higher quality, longer generation"
 msgstr "ステップ数が多い = 高品質、生成に時間がかかる"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "More than 5 minutes left to answer."
+msgstr "回答の残り時間は 5 分以上です。"
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "More than one of your MCP servers is named {serverName}. Rename one in Settings first, or decline."
 msgstr "{serverName} という名前の MCP サーバーが複数あります。先に設定でどちらかの名前を変更するか、拒否してください。"
@@ -25271,6 +25286,10 @@ msgstr "ネガティブプロンプト — 除外したい要素"
 #: src/features/workflow/components/nodes/outpaint-node.tsx
 msgid "Negative Prompt (optional)"
 msgstr "ネガティブプロンプト (任意)"
+
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Neore"
+msgstr "Neore"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
@@ -26282,7 +26301,7 @@ msgstr "マイクが見つかりません。接続してから、もう一度お
 msgid "No model server answered. Start Ollama, LM Studio or llama.cpp and search again, or add an endpoint with its address."
 msgstr "応答したモデルサーバーはありません。Ollama、LM Studio、llama.cpp のいずれかを起動して再検索するか、アドレスを指定してエンドポイントを追加してください。"
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "No models available"
 msgstr "利用可能なモデルがありません"
 
@@ -29581,6 +29600,10 @@ msgstr "色を選択"
 msgid "Pick one from the inbox to read it."
 msgstr "受信トレイから 1 つ選ぶと、内容を読めます。"
 
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Pick one of your local models to write them on your computer. They are then never sent to a cloud model for it, also when your model cannot be reached."
+msgstr "ローカルモデルを選ぶと、あなたのコンピューター上で作成されます。モデルに接続できないときも、このためにクラウドモデルへ送信されることはありません。"
+
 #: src/features/chat/host/host-question-card.tsx
 msgid "Pick one option."
 msgstr "オプションを1つ選んでください。"
@@ -31864,6 +31887,7 @@ msgid "Regenerate title"
 msgstr "タイトルを再生成"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
+#: src/features/chat/thread-list/use-regenerate-title.ts
 msgid "Regenerating the title"
 msgstr "タイトルを再生成中"
 
@@ -32831,6 +32855,10 @@ msgstr "応答に失敗しました - もう一度お試しください"
 #: src/features/chat/thread/composer-language-selector.tsx
 msgid "Response language: {0}"
 msgstr "応答言語: {0}"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "response language: {languageName}"
+msgstr "応答言語: {languageName}"
 
 #. placeholder {0}: osLabels[key]
 #: src/features/local-models/components/local-setup-guide.tsx
@@ -38391,7 +38419,7 @@ msgstr "システム"
 msgid "System (default)"
 msgstr "システム（既定）"
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "System default"
 msgstr "システムの既定"
 
@@ -39729,6 +39757,10 @@ msgstr "チャットを残します"
 msgid "The chat is locked."
 msgstr "チャットはロックされています。"
 
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "The chat kept its title: it has no message to title it from, or it was renamed meanwhile."
+msgstr "チャットのタイトルは変わっていません。元になるメッセージがないか、その間に名前が変更されました。"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
 msgstr "チャットには、ツール名、提供元のサーバー、および正確な入力を含む「送信内容を表示」セクションを持つカードが表示されます。"
@@ -39894,6 +39926,18 @@ msgstr "接続は完了しませんでした：{reason}"
 #: src/routes/dashboard/settings/connectors/callback.tsx
 msgid "The connection was not completed."
 msgstr "接続は完了しませんでした。"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is filling up"
+msgstr "コンテキストが埋まりつつあります"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is full"
+msgstr "コンテキストがいっぱいです"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is nearly full"
+msgstr "コンテキストがほぼいっぱいです"
 
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "The conversation is being condensed. Try again in a moment."
@@ -40495,6 +40539,10 @@ msgstr "モデル選択に {1} の {0} 個のモデルが表示されるよう�
 msgid "The model selection changed while the uploads ran, so the message was not sent. Press send to send it."
 msgstr "アップロード中にモデルの選択が変更されたため、メッセージは送信されませんでした。送信ボタンを押して送信してください。"
 
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "The model you chose is no longer one of your local models, so new chats are named after your first message. Pick another one, or let Neore write them."
+msgstr "選択したモデルはローカルモデルにもうありません。新しいチャットには最初のメッセージの冒頭が名前として付きます。別のモデルを選ぶか、Neore に任せてください。"
+
 #: src/features/chat/core/hooks/use-comparison-parent-submit.ts
 msgid "The models of this comparison are still loading. Try again in a moment."
 msgstr "この比較のモデルはまだ読み込み中です。少し待ってからもう一度お試しください。"
@@ -40938,6 +40986,10 @@ msgstr "サーバーがこのポリシーを受け付けませんでした"
 msgid "The server lists no models yet — pull or load one first"
 msgstr "サーバーにはまだモデルがありません — 先にモデルを取得または読み込んでください"
 
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "The setting was not saved. Please try again."
+msgstr "設定を保存できませんでした。もう一度お試しください。"
+
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "The shard footprint could not be measured."
 msgstr "シャードの使用量を測定できませんでした。"
@@ -41064,6 +41116,10 @@ msgstr "本文が長すぎます。上限は {bodyLimit} バイトです。"
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
 msgstr "それまでの間、スレッドはアクティブなリストから外れます。承認、質問、失敗した実行があると、より早く戻ってきます。"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "The time to answer is up. You can still send, but the agent may have moved on."
+msgstr "回答の時間が過ぎました。まだ送信できますが、エージェントは先に進んでいる可能性があります。"
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "The title could not be saved. Try again."
@@ -42955,6 +43011,10 @@ msgstr "タイトルは {TITLE_MAX} 文字以内で入力してください"
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Title Slide"
 msgstr "タイトルスライド"
+
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Titles, commit and pull request text"
+msgstr "タイトル、コミットとプルリクエストの文章"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "To"
@@ -46811,6 +46871,10 @@ msgstr "音声に読ませる文を書いてください..."
 msgid "Write what you want to see. Or add up to four pictures of your own and say what to change: cut something out, make it larger, give it another style."
 msgstr "見たいものを書いてください。自分の画像を 4 枚まで渡し、切り抜く、大きくする、別のスタイルにするなど、変えたい点を伝えることもできます。"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Write with my local model"
+msgstr "ローカルモデルで作成"
+
 #: src/features/marketing/components/models-page.tsx
 msgid "Write, draw and film in one chat. Switch whenever you want a second opinion."
 msgstr "文章も、絵も、動画も、ひとつのチャットで。別の意見がほしいときは、いつでも切り替えられます。"
@@ -47612,6 +47676,22 @@ msgstr "前回のインポートは完了する前に停止しました。再開
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "Your latest changes are not saved yet."
 msgstr "最新の変更はまだ保存されていません。"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Your local model is writing…"
+msgstr "ローカルモデルが作成中…"
+
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "Your local model wrote a new title"
+msgstr "ローカルモデルが新しいタイトルを作成しました"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Your local model's answer could not be used as a commit text. Try again, or pick a larger model in the settings."
+msgstr "ローカルモデルの回答をコミットの文章として使用できませんでした。もう一度試すか、設定でより大きなモデルを選んでください。"
+
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "Your local model's answer was no title. Try again, or pick a larger model in the settings."
+msgstr "ローカルモデルの回答はタイトルではありませんでした。もう一度試すか、設定でより大きなモデルを選んでください。"
 
 #: src/features/local-models/lib/local-errors.ts
 msgid "Your local server answered, but refused this site (CORS). Allow this site's origin — for Ollama set OLLAMA_ORIGINS, for LM Studio turn on \"Enable CORS\" — then restart the server."
