@@ -63,6 +63,7 @@
         "./document-limits": "./lunora/lib/document-limits.ts",
         "./extraction-reason": "./lunora/lib/extraction-reason.ts",
         "./feedback-limits": "./lunora/feedback/limits.ts",
+        "./chat/arrange-chats-input": "./lunora/chat/lib/arrange-chats-input.ts",
         "./follow-up-input": "./lunora/chat/lib/follow-up-input.ts",
         "./follow-up-time": "./lunora/chat/lib/follow-up-time.ts",
         "./guest-text": "./lunora/lib/guest-text.ts",

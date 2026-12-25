@@ -2733,6 +2733,10 @@ msgstr "Uno strumento integrato con il suo nome, lo strumento di un server come 
 msgid "a change is waiting to be read"
 msgstr "una modifica è in attesa di essere letta"
 
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "A change to the chat list is waiting for the chat owner to approve."
+msgstr "Una modifica all’elenco delle chat attende l’approvazione del proprietario della chat."
+
 #: src/features/chat/thread/project-update-details.tsx
 msgid "A change to the project is waiting for the chat owner to approve."
 msgstr "Una modifica al progetto attende l’approvazione del proprietario della chat."
@@ -2780,6 +2784,10 @@ msgstr "Una risposta della chat non è riuscita"
 #: src/features/notifications/hooks/use-chat-run-toasts.ts
 msgid "A chat reply finished"
 msgstr "Una risposta della chat è terminata"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "A chat that is no longer available"
+msgstr "Una chat non più disponibile"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "A chat that runs on your computer cannot start a side chat."
@@ -5848,6 +5856,7 @@ msgid "archive"
 msgstr "archivia"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Archive"
@@ -6042,6 +6051,10 @@ msgstr "Disponi la selezione in una griglia"
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Arrange selection in a grid (G)"
 msgstr "Disponi la selezione in una griglia (G)"
+
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Arrange your chats?"
+msgstr "Riordinare le tue chat?"
 
 #: src/features/chat/thread/widgets/flight-widget.tsx
 msgid "Arrive:"
@@ -7330,6 +7343,10 @@ msgstr "Luminosità"
 msgid "Bring back"
 msgstr "Ripristina"
 
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Bring back from the archive"
+msgstr "Ripristina dall’archivio"
+
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Bring Forward"
 msgstr "Porta avanti"
@@ -8240,6 +8257,10 @@ msgstr "Modifiche richieste da {reviewers}"
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Changes to {0}"
 msgstr "Modifiche a {0}"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Changes to your chats"
+msgstr "Modifiche alle tue chat"
 
 #: src/features/workflow/components/version-history.tsx
 msgid "Changes will appear here"
@@ -15551,6 +15572,10 @@ msgstr "fotogramma finale"
 #: src/features/marketing/data/models-data.ts
 msgid "End frame support for precise control"
 msgstr "Supporto del fotogramma finale per un controllo preciso"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "End the snooze"
+msgstr "Termina il posticipo"
 
 #: src/features/marketing/data/models-data.ts
 msgid "End-frame and reference-image conditioning support"
@@ -24049,6 +24074,10 @@ msgstr "Caricamento della tabella…"
 msgid "Loading tasks…"
 msgstr "Caricamento delle attività…"
 
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Loading the chats…"
+msgstr "Caricamento delle chat…"
+
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "Loading the cost by model…"
 msgstr "Caricamento del costo per modello…"
@@ -24270,6 +24299,7 @@ msgstr "Bloccata"
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Locked chat"
@@ -28675,6 +28705,10 @@ msgstr "Nulla in questa raccolta ha potuto essere posticipato."
 msgid "Nothing in this collection is snoozed."
 msgstr "In questa raccolta non c’è nulla di posticipato."
 
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Nothing is deleted. You can undo each of these in the sidebar."
+msgstr "Non viene eliminato nulla. Puoi annullare ogni modifica nella barra laterale."
+
 #: src/features/local-models/lib/local-errors.ts
 msgid "Nothing is listening at that address. Start Ollama or LM Studio's server, check the port, and make sure the URL ends in /v1."
 msgstr "Nessun servizio è in ascolto a quell'indirizzo. Avvia Ollama o il server di LM Studio, controlla la porta e assicurati che l'URL termini con /v1."
@@ -31403,6 +31437,7 @@ msgstr "Pika Labs 2.2 — modello video incentrato sulla narrazione, con storyte
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/group-header.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
 msgid "Pin"
 msgstr "Fissa"
@@ -32850,6 +32885,18 @@ msgstr "Notifiche push su questo browser"
 #: src/features/chat/header/direct-commit.tsx
 msgid "Pushed {0} as {1}."
 msgstr "Push di {0} eseguito come {1}."
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Put in “{name}”"
+msgstr "Metti in «{name}»"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Put in a collection that is no longer there"
+msgstr "Metti in una raccolta che non esiste più"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Put in a new collection, “{name}”"
+msgstr "Metti in una nuova raccolta: «{name}»"
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Put one question to up to six models, and see who disagrees."
@@ -38606,6 +38653,10 @@ msgstr "Posticipa thread"
 msgid "Snooze until"
 msgstr "Posticipa fino a"
 
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Snooze until {when}"
+msgstr "Posticipa fino a {when}"
+
 #: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until I wake it"
 msgstr "Posticipa finché non lo riattivo"
@@ -38623,6 +38674,10 @@ msgstr "Posticipa alla prossima settimana"
 #: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until tomorrow 09:00"
 msgstr "Posticipa a domani alle 09:00"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Snooze until you wake them"
+msgstr "Posticipa finché non le riattivi"
 
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/snooze-menu-items.tsx
@@ -40739,6 +40794,10 @@ msgstr "Prendi il controllo, supera la verifica e poi restituisci il browser."
 msgid "Take the first branch when"
 msgstr "Prendi il primo ramo quando"
 
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Take out of their collection"
+msgstr "Togli dalla raccolta"
+
 #: src/features/chat/group/group-mode.ts
 msgid "Take turns"
 msgstr "A turno"
@@ -42066,6 +42125,10 @@ msgstr "Non è stato possibile leggere lo stato della chat, quindi i messaggi in
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "The chats could not be counted, so this cannot be turned on now. Try again."
 msgstr "Non è stato possibile contare le chat, quindi ora non si può attivare. Riprova."
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "The chats could not be loaded."
+msgstr "Impossibile caricare le chat."
 
 #: src/features/chat/collections/collection-dialogs.tsx
 msgid "The chats leave your active list until then. An approval, a question or a failed run brings one back sooner."
@@ -46213,6 +46276,7 @@ msgstr "Prova a modificare i termini di ricerca."
 #: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
@@ -46844,6 +46908,7 @@ msgstr "Fluidità di movimento senza pari"
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Unpin"
 msgstr "Sblocca"
 
@@ -46964,6 +47029,7 @@ msgstr "Chat senza titolo"
 #: src/components/command-palette.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
 #: src/features/chat/recent/recent-chat-switcher.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Untitled Thread"
 msgstr "Conversazione senza titolo"
 

@@ -80,6 +80,8 @@ export const ALWAYS_AVAILABLE_TOOLS = [
     "updateSlide",
     "searchMemory",
     "searchPastChats",
+    "listChats",
+    "arrangeChats",
     "remember",
     "forget",
     "knowledgeSearch",

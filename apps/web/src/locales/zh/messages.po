@@ -2733,6 +2733,10 @@ msgstr "内置工具用其名称，服务器的工具用 server:tool，整个服
 msgid "a change is waiting to be read"
 msgstr "有变更等待查看"
 
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "A change to the chat list is waiting for the chat owner to approve."
+msgstr "对话列表的一项更改正在等待对话所有者批准。"
+
 #: src/features/chat/thread/project-update-details.tsx
 msgid "A change to the project is waiting for the chat owner to approve."
 msgstr "对项目的更改正在等待聊天所有者批准。"
@@ -2780,6 +2784,10 @@ msgstr "聊天回复失败"
 #: src/features/notifications/hooks/use-chat-run-toasts.ts
 msgid "A chat reply finished"
 msgstr "聊天回复已完成"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "A chat that is no longer available"
+msgstr "已不可用的对话"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "A chat that runs on your computer cannot start a side chat."
@@ -5848,6 +5856,7 @@ msgid "archive"
 msgstr "归档"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Archive"
@@ -6042,6 +6051,10 @@ msgstr "将所选内容排列成网格"
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Arrange selection in a grid (G)"
 msgstr "将所选内容排列成网格 (G)"
+
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Arrange your chats?"
+msgstr "整理你的对话？"
 
 #: src/features/chat/thread/widgets/flight-widget.tsx
 msgid "Arrive:"
@@ -7330,6 +7343,10 @@ msgstr "亮度"
 msgid "Bring back"
 msgstr "恢复"
 
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Bring back from the archive"
+msgstr "从归档中恢复"
+
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Bring Forward"
 msgstr "上移一层"
@@ -8240,6 +8257,10 @@ msgstr "{reviewers} 请求了更改"
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Changes to {0}"
 msgstr "对 {0} 的更改"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Changes to your chats"
+msgstr "对你的对话的更改"
 
 #: src/features/workflow/components/version-history.tsx
 msgid "Changes will appear here"
@@ -15551,6 +15572,10 @@ msgstr "尾帧"
 #: src/features/marketing/data/models-data.ts
 msgid "End frame support for precise control"
 msgstr "支持尾帧，精确控制"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "End the snooze"
+msgstr "取消搁置"
 
 #: src/features/marketing/data/models-data.ts
 msgid "End-frame and reference-image conditioning support"
@@ -24049,6 +24074,10 @@ msgstr "正在加载表格…"
 msgid "Loading tasks…"
 msgstr "正在加载任务…"
 
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Loading the chats…"
+msgstr "正在加载对话…"
+
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "Loading the cost by model…"
 msgstr "正在加载按模型的费用…"
@@ -24270,6 +24299,7 @@ msgstr "已锁定"
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Locked chat"
@@ -28675,6 +28705,10 @@ msgstr "此集合中没有可搁置的内容。"
 msgid "Nothing in this collection is snoozed."
 msgstr "此合集中没有被搁置的对话。"
 
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Nothing is deleted. You can undo each of these in the sidebar."
+msgstr "不会删除任何内容。你可以在侧边栏撤销每项更改。"
+
 #: src/features/local-models/lib/local-errors.ts
 msgid "Nothing is listening at that address. Start Ollama or LM Studio's server, check the port, and make sure the URL ends in /v1."
 msgstr "该地址上没有服务在监听。请启动 Ollama 或 LM Studio 的服务器，检查端口，并确保 URL 以 /v1 结尾。"
@@ -31403,6 +31437,7 @@ msgstr "Pika Labs 2.2 — 注重叙事的视频模型，具备出色的故事表
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/group-header.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
 msgid "Pin"
 msgstr "置顶"
@@ -32850,6 +32885,18 @@ msgstr "此浏览器上的推送通知"
 #: src/features/chat/header/direct-commit.tsx
 msgid "Pushed {0} as {1}."
 msgstr "已将 {0} 推送为 {1}。"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Put in “{name}”"
+msgstr "放入“{name}”"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Put in a collection that is no longer there"
+msgstr "放入已不存在的合集"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Put in a new collection, “{name}”"
+msgstr "放入新合集“{name}”"
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Put one question to up to six models, and see who disagrees."
@@ -38606,6 +38653,10 @@ msgstr "暂时搁置对话"
 msgid "Snooze until"
 msgstr "暂时搁置至"
 
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Snooze until {when}"
+msgstr "搁置到 {when}"
+
 #: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until I wake it"
 msgstr "暂时搁置，直到我取消"
@@ -38623,6 +38674,10 @@ msgstr "暂时搁置至下周"
 #: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until tomorrow 09:00"
 msgstr "暂时搁置至明天 09:00"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Snooze until you wake them"
+msgstr "搁置，直到你取消"
 
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/snooze-menu-items.tsx
@@ -40739,6 +40794,10 @@ msgstr "接管控制，完成验证，然后把浏览器交还。"
 msgid "Take the first branch when"
 msgstr "满足以下条件时走第一个分支"
 
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Take out of their collection"
+msgstr "移出合集"
+
 #: src/features/chat/group/group-mode.ts
 msgid "Take turns"
 msgstr "轮流发言"
@@ -42066,6 +42125,10 @@ msgstr "无法读取聊天状态，因此排队的消息等待中。"
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "The chats could not be counted, so this cannot be turned on now. Try again."
 msgstr "无法统计聊天数量，因此现在无法开启。请重试。"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "The chats could not be loaded."
+msgstr "无法加载对话。"
 
 #: src/features/chat/collections/collection-dialogs.tsx
 msgid "The chats leave your active list until then. An approval, a question or a failed run brings one back sooner."
@@ -46213,6 +46276,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
@@ -46844,6 +46908,7 @@ msgstr "无与伦比的运动流畅度"
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Unpin"
 msgstr "取消置顶"
 
@@ -46964,6 +47029,7 @@ msgstr "未命名对话"
 #: src/components/command-palette.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
 #: src/features/chat/recent/recent-chat-switcher.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Untitled Thread"
 msgstr "无标题对话"
 

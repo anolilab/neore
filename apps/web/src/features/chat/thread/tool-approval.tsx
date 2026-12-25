@@ -21,6 +21,7 @@ import type { ArgsOf } from "@lunora/react";
 import { MODEL_LOOKUP } from "@neore/ai/models";
 import type { AgentInput } from "@neore/backend/agent-creation-input";
 import type { api } from "@neore/backend/api";
+import type { ChatMove } from "@neore/backend/chat/arrange-chats-input";
 import { isSendOrPayTool } from "@neore/backend/chat/send-pay-tools";
 import type { Id } from "@neore/backend/dataModel";
 import type { FollowUpInput } from "@neore/backend/follow-up-input";
@@ -41,6 +42,7 @@ import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
+import ArrangeChatsDetails, { readChatMoves } from "./arrange-chats-details";
 import ConnectorSignInGate from "./connector-sign-in-approval";
 import CreateAgentDetails, { readCreateAgentInput } from "./create-agent-details";
 import FollowUpDetails, { readFollowUpInput } from "./follow-up-details";
@@ -146,6 +148,46 @@ const forgetEntries = (input: unknown): { key: string; text: string }[] => {
 
         return { key: sharesId ? `${entry.id}:${String(index)}` : entry.id, text: entry.text };
     });
+};
+
+interface ArrangeChatsApprovalProps {
+    approvalId: string | undefined;
+    input: unknown;
+    isOwner: boolean;
+    moves: ChatMove[];
+    threadId: string | undefined;
+    tool: string;
+}
+
+/** The card of an `arrangeChats` call. Approve waits for the chats' titles: without them the person would approve a list of ids. */
+const ArrangeChatsApproval: FC<ArrangeChatsApprovalProps> = ({ approvalId, input, isOwner, moves, threadId, tool }) => {
+    const { t } = useLingui();
+    const crpc = useCRPC();
+    const named = {
+        chatIds: [...new Set(moves.flatMap((move) => move.chatIds))],
+        collectionIds: [...new Set(moves.flatMap(({ collectionId }) => collectionId ?? []))],
+    };
+    const { data, isError, refetch } = useQuery(
+        crpc.chat.sidebar_agent.describeArrangement.queryOptions(isOwner && threadId ? { ...named, threadId: threadId as Id<"threads"> } : skipToken),
+    );
+    const retry = (): void => {
+        refetch().catch(() => undefined);
+    };
+
+    return (
+        <ToolApprovalCard
+            approvalId={approvalId}
+            approveBlocked={data === undefined}
+            canAllowForAPeriod={false}
+            details={<ArrangeChatsDetails isOwner={isOwner} moves={moves} names={data} onRetry={isError ? retry : undefined} />}
+            heading={t`Arrange your chats?`}
+            input={input}
+            isOwner={isOwner}
+            onceOnly
+            threadId={threadId}
+            tool={tool}
+        />
+    );
 };
 
 /** The longest the card waits before it reads the time again. */
@@ -435,6 +477,12 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
 
     if (agent !== null) {
         return <CreateAgentApproval agent={agent} approvalId={part.approval?.id} input={part.input} isOwner={isOwner} threadId={threadId} tool={tool} />;
+    }
+
+    const moves = !mcp && tool === "arrangeChats" ? readChatMoves(part.input) : null;
+
+    if (moves !== null) {
+        return <ArrangeChatsApproval approvalId={part.approval?.id} input={part.input} isOwner={isOwner} moves={moves} threadId={threadId} tool={tool} />;
     }
 
     if (!mcp && tool === "delegateToSubAgent") {

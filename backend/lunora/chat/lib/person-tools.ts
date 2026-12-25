@@ -19,12 +19,15 @@ export const BUILTIN_TOOLS_NEEDING_A_PERSON: ReadonlySet<string> = new Set(["ask
  * nobody is at has nobody to hand it to. `keepChatAfterMerge` changes what the owner's archive setting does to their chat, in a
  * turn they started.
  * `waitForPerson` says that a command on the person's computer needs them: a run nobody is at has no such command.
+ * `listChats` and `arrangeChats` read and move the chats of the owner's sidebar, for the owner who asked.
  */
 export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set([
+    "arrangeChats",
     "createAgent",
     "forget",
     "keepChatAfterMerge",
     "linkIssue",
+    "listChats",
     "remember",
     "scheduleFollowUp",
     "sendSecret",
@@ -39,8 +42,10 @@ export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set([
  * refusal there.
  */
 export const BUILTIN_TOOLS_PRIVATE_CHAT_ONLY = [
+    "arrangeChats",
     "createAgent",
     "forget",
+    "listChats",
     "procedure_read",
     "remember",
     "scheduleFollowUp",
