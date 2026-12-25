@@ -47,6 +47,12 @@ pub(crate) const PPTX: &str =
 pub(crate) const DOCX: &str =
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
+pub(crate) const ODP: &str = "application/vnd.oasis.opendocument.presentation";
+
+pub fn is_odp(mime: &str) -> bool {
+    mime == ODP
+}
+
 pub fn is_docx(mime: &str) -> bool {
     mime == DOCX
 }
@@ -633,6 +639,8 @@ pub fn warning_message(source: &str) -> &'static str {
         "text" => "Some bytes were not valid text and were replaced.",
         "comments" => "The comments of this document were cut short.",
         "notes" => "The speaker notes of this presentation were cut short.",
+        "odp" => "The slide text of this presentation was cut short.",
+        "ocr-confidence" => "Text recognition was unsure of many words on some pages.",
         "ocr" | "paddle-ocr" => "Text recognition did not fully succeed.",
         "chunking" | "embedding" | "language_detection" | "token_reduction" => {
             "An optional processing step was skipped."
@@ -696,6 +704,10 @@ pub struct ExtractResponse {
     /// Stages that degraded without failing the extraction. Absent when there are none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<ExtractWarning>,
+    /// What became of each page of a PDF or image (native server only; the Worker never sets it).
+    #[cfg(feature = "native")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_outcomes: Option<super::outcomes::PageOutcomes>,
 }
 
 impl ExtractResponse {
@@ -708,6 +720,11 @@ impl ExtractResponse {
 
         for table in &mut self.tables {
             table.page_number += by;
+        }
+
+        #[cfg(feature = "native")]
+        if let Some(outcomes) = &mut self.page_outcomes {
+            outcomes.offset(by);
         }
     }
 }
@@ -939,6 +956,8 @@ mod tests {
             tables: Vec::new(),
             metadata: serde_json::json!({}),
             warnings: Vec::new(),
+            #[cfg(feature = "native")]
+            page_outcomes: None,
         };
         assert!(serde_json::to_value(&plain).unwrap().get("pages").is_none());
 

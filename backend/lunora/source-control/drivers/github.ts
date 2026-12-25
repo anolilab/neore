@@ -1097,6 +1097,17 @@ const commitStatusSchema = z.object({
 
 const statusSchema = z.object({ context: z.string(), state: z.string(), target_url: z.string().nullable().optional() });
 
+const finishedRunSchema = z.object({ completed_at: z.string() });
+const finishedStatusSchema = z.object({ state: z.enum(["error", "failure", "success"]), updated_at: z.string() });
+
+/** When the newest check run or commit status finished; 0 when none did. */
+const newestFinishOf = (runs: ReadonlyArray<unknown>, statuses: ReadonlyArray<unknown>): number => {
+    const finishedRuns = runs.map((run) => finishedRunSchema.safeParse(run).data?.completed_at);
+    const finishedStatuses = statuses.map((status) => finishedStatusSchema.safeParse(status).data?.updated_at);
+
+    return Math.max(0, ...[...finishedRuns, ...finishedStatuses].map((at) => toMs(at)));
+};
+
 const CONCLUSIONS: Record<string, CheckState> = {
     action_required: "failure",
     cancelled: "cancelled",
@@ -1394,6 +1405,7 @@ const listChecks = async (request: HostRequest, ref: PullRequestRef, headSha: st
     }
 
     const required = await requiredChecksOf(request, ref);
+    const finishedAt = newestFinishOf(runs.check_runs, statuses.statuses);
     const checks: CheckRun[] = [
         ...runs.check_runs.flatMap((value) => {
             const run = checkRunSchema.safeParse(value);
@@ -1428,7 +1440,12 @@ const listChecks = async (request: HostRequest, ref: PullRequestRef, headSha: st
         }),
     ];
 
-    return { checks, required, total: runs.total_count + (statuses.total_count ?? statuses.statuses.length) };
+    return {
+        checks,
+        ...(finishedAt > 0 && { finishedAt }),
+        required,
+        total: runs.total_count + (statuses.total_count ?? statuses.statuses.length),
+    };
 };
 
 const runAppSchema = z.object({ app: z.object({ slug: z.string() }).nullable().optional() });

@@ -2,6 +2,7 @@ import type { LunoraClient } from "@lunora/client";
 import { api } from "@neore/backend/api";
 import type { ThreadTagColor } from "@neore/backend/chat/tags";
 import type { Id } from "@neore/backend/dataModel";
+import type { SnoozeEnd } from "@neore/client-runtime";
 
 import { isRateLimited } from "@/browser/browser-view-state";
 
@@ -92,16 +93,18 @@ export const deleteCollection = async (client: CollectionClient, collectionId: s
     await client.mutation(api.chat.collections.functions.deleteThreadCollection, { collectionId: collection(collectionId) }, { onlineOnly: true });
 };
 
-/** One call, one charge: snoozes every member that can be, with the one stamp `chosenAt`. */
-export const snoozeAll = async (client: CollectionClient, collectionId: string, until: number, chosenAt: number): Promise<string[]> => {
-    const answer = await client.mutation(
+/** One call, one charge: snoozes every member that can be, with the one stamp `chosenAt`. A snooze for a pull request leaves out the members with no open one. */
+export const snoozeAll = async (
+    client: CollectionClient,
+    collectionId: string,
+    until: SnoozeEnd,
+    chosenAt: number,
+): Promise<{ snoozed: string[]; withoutPullRequest: number }> =>
+    await client.mutation(
         api.chat.collections.functions.snoozeCollectionThreads,
         { chosenAt, collectionId: collection(collectionId), until },
         { onlineOnly: true },
     );
-
-    return answer.snoozed;
-};
 
 /** One call, one charge: ends the snooze of every member that has one. A newer choice made on a chat elsewhere wins. */
 export const wakeAll = async (client: CollectionClient, collectionId: string, chosenAt: number): Promise<string[]> => {

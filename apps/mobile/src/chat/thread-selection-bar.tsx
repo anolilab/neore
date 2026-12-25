@@ -2,6 +2,8 @@ import type { SnoozeChoice } from "@neore/client-runtime";
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, Text, View } from "react-native";
 
+import type { PullRequestCountClient } from "./open-pull-requests";
+import { useOpenPullRequests } from "./open-pull-requests";
 import { SNOOZE_CHOICES, threadText } from "./thread-text";
 
 /** What the bar asks for. `snooze` carries its choice; `delete` is confirmed by the screen. */
@@ -10,7 +12,7 @@ export type BarAction = { choice: SnoozeChoice; kind: "snooze" } | { kind: "arch
 interface ThreadSelectionBarProps {
     /** The words of the "Add to collection" button, in the phone's language. */
     addToCollectionLabel?: string;
-    count: number;
+    client: () => PullRequestCountClient;
     /** The actions write to the server, so they follow the write gate: off while offline or checking the connection. */
     disabled: boolean;
     onAction: (action: BarAction) => void;
@@ -20,6 +22,7 @@ interface ThreadSelectionBarProps {
     onSelectAll: () => void;
     /** Why the actions are off; read out with them. */
     reason: string | undefined;
+    threadIds: ReadonlySet<string>;
 }
 
 const BarButton = ({ disabled, expanded, label, onPress }: { disabled: boolean; expanded?: boolean; label: string; onPress: () => void }) => (
@@ -42,8 +45,23 @@ const countLabel = (count: number): string => {
     return `${String(count)} chats selected`;
 };
 
+const SnoozeButtons = ({ client, onChoose, threadIds }: Pick<ThreadSelectionBarProps, "client" | "threadIds"> & { onChoose: (choice: SnoozeChoice) => void }) => {
+    const text = threadText();
+    const hasOpenPullRequest = useOpenPullRequests(client, [...threadIds]) > 0;
+
+    return (
+        <View accessibilityLabel="Snooze until" style={{ flexDirection: "row", flexWrap: "wrap" }}>
+            {SNOOZE_CHOICES.map((choice) => (
+                <BarButton disabled={false} key={choice} label={text[choice]} onPress={() => onChoose(choice)} />
+            ))}
+            {hasOpenPullRequest ? <BarButton disabled={false} label={text.pullRequestsOfAll} onPress={() => onChoose("pullRequestChange")} /> : null}
+        </View>
+    );
+};
+
 /** The actions for the chats picked in the list. */
-export const ThreadSelectionBar = ({ addToCollectionLabel, count, disabled, onAction, onAddToCollection, onCancel, onSelectAll, reason }: ThreadSelectionBarProps) => {
+export const ThreadSelectionBar = ({ addToCollectionLabel, client, disabled, onAction, onAddToCollection, onCancel, onSelectAll, reason, threadIds }: ThreadSelectionBarProps) => {
+    const { size: count } = threadIds;
     const [isChoosingSnooze, setIsChoosingSnooze] = useState(false);
 
     // Android reads the live region below; iOS has no such prop, so VoiceOver is told each new count.
@@ -70,19 +88,14 @@ export const ThreadSelectionBar = ({ addToCollectionLabel, count, disabled, onAc
             </View>
             {isChoosingSnooze && !disabled
                 ? (
-                <View accessibilityLabel="Snooze until" style={{ flexDirection: "row", flexWrap: "wrap" }}>
-                    {SNOOZE_CHOICES.map((choice) => (
-                        <BarButton
-                            disabled={false}
-                            key={choice}
-                            label={threadText()[choice]}
-                            onPress={() => {
-                                setIsChoosingSnooze(false);
-                                onAction({ choice, kind: "snooze" });
-                            }}
-                        />
-                    ))}
-                </View>
+                <SnoozeButtons
+                    client={client}
+                    onChoose={(choice) => {
+                        setIsChoosingSnooze(false);
+                        onAction({ choice, kind: "snooze" });
+                    }}
+                    threadIds={threadIds}
+                />
                 )
                 : null}
             <View style={{ flexDirection: "row" }}>

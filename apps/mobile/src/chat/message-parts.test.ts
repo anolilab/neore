@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { displayTextOf, shareTextOf } from "./message-parts";
+import { displayTextOf, shareTextOf, voiceTranscriptOf } from "./message-parts";
 import { shareableMessageText, shareLabel } from "./share-message";
 
 describe("message parts", () => {
@@ -10,6 +10,14 @@ describe("message parts", () => {
         expect(displayTextOf(parts)).toBe("[Attachment]");
         expect(shareTextOf(parts)).toBe("");
         expect(shareableMessageText({ text: shareTextOf(parts) })).toBeUndefined();
+    });
+
+    it("says where a coding agent went on by itself, and shares nothing for it", () => {
+        const parts = [{ data: { agentLabel: "Claude Code" }, id: "s1", type: "data-ownTurn" }];
+
+        expect(displayTextOf(parts)).toBe("Claude Code continued on its own");
+        expect(displayTextOf([{ type: "data-ownTurn" }])).toBe("The agent continued on its own");
+        expect(shareTextOf(parts)).toBe("");
     });
 
     it("shares the text of a mixed message without the attachment label", () => {
@@ -26,6 +34,16 @@ describe("message parts", () => {
         ];
 
         expect(shareTextOf(parts)).toBe("Summarise this");
+    });
+
+    it("keeps what a voice note says apart from what was typed, and shares both", () => {
+        const spoken = { providerMetadata: { neore: { voiceTranscript: true } }, text: "Move the review", type: "text" };
+        const parts = [{ text: "About the launch", type: "text" }, spoken, { type: "file" }];
+
+        expect(displayTextOf(parts, (part) => part === parts[2])).toBe("About the launch");
+        expect(voiceTranscriptOf(parts)).toBe("Move the review");
+        expect(shareTextOf(parts)).toBe("About the launch Move the review");
+        expect(voiceTranscriptOf([null, { text: "typed", type: "text" }])).toBeUndefined();
     });
 
     it("joins adjacent text parts with a space, as the server does", () => {

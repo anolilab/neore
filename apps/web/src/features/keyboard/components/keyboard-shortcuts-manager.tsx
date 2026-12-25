@@ -645,6 +645,12 @@ const KeyboardShortcutsHandler: React.FC<{
             <RecordedShortcut command="nextTurn" description="Go to the next turn" onShortcut={onShortcut} shortcut={shortcuts.nextTurn} />
             <RecordedShortcut command="previousTurn" description="Go to the previous turn" onShortcut={onShortcut} shortcut={shortcuts.previousTurn} />
             <RecordedShortcut
+                command="readAloud"
+                description="Read the latest reply aloud, or stop reading"
+                onShortcut={onShortcut}
+                shortcut={shortcuts.readAloud}
+            />
+            <RecordedShortcut
                 command="toggleThreadRead"
                 description="Mark the open chat as unread or read"
                 onShortcut={onShortcut}

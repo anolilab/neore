@@ -343,6 +343,35 @@ describe(pipeToPersistentChunks, () => {
             expect(closed.value).toBe(true);
         });
 
+        it("keeps polling after a poll threw, so a later stop is still found", async () => {
+            const status = { current: "streaming" };
+            let calls = 0;
+            const ctx = {
+                runMutation: async () => undefined,
+                // A throw before a promise exists is not caught by the status read's own `.catch`.
+                runQuery: () => {
+                    calls += 1;
+
+                    if (calls === 1) {
+                        throw new Error("shard busy");
+                    }
+
+                    return Promise.resolve(status.current);
+                },
+            };
+            const tool = new AbortController();
+            const ran = { toolSignalAborted: false };
+            const piping = pipeToPersistentChunks(ctx as never, "stream-1", quietAfterText(tool.signal, ran), { stopPollMs: 10 }).catch(
+                (error: unknown) => error,
+            );
+
+            await vi.waitFor(() => expect(calls).toBeGreaterThanOrEqual(2));
+            status.current = "done";
+
+            expect(isStreamWriteRefused(await piping)).toBe(true);
+            tool.abort();
+        });
+
         it("does not poll while parts keep arriving, nor after the stream ended", async () => {
             const { ctx, polls } = ctxWithStatus({ current: "done" });
 

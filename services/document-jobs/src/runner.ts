@@ -13,6 +13,7 @@ import {
     MAX_ATTEMPTS,
     MAX_EVENT_LINE_BYTES,
     MAX_JOB_BYTES,
+    MAX_PROBLEM_PAGES_PER_JOB,
     MAX_WARNINGS_PER_JOB,
     MAX_WARNINGS_PER_SLICE,
     PART_BYTES,
@@ -21,7 +22,7 @@ import {
     STALL_MS,
 } from "./constants";
 import { LineTooLongError, readLines } from "./lines";
-import type { ExtractionMessage, JobRecord, JobSpec, JobStatus, JsonObject, Manifest, SliceEntry } from "./messages";
+import type { ExtractionMessage, JobRecord, JobSpec, JobStatus, JsonObject, Manifest, PageOutcomeCounts, ProblemPage, SliceEntry } from "./messages";
 import { isTerminal, manifestKey, sliceKey } from "./messages";
 
 export interface ContainerClient {
@@ -59,6 +60,7 @@ export interface BeginResult {
 
 const JOB_KEY = "job";
 const SLICES_KEY = "slices";
+const PROBLEMS_KEY = "problems";
 
 type Outcome = "finished" | "retry";
 
@@ -96,6 +98,41 @@ const warningsOf = (event: JsonObject): SliceEntry["warnings"] =>
               })
         : [];
 
+const COUNT_KEYS = ["degraded", "empty", "failed", "succeeded"] as const;
+
+const PROBLEM_REASON = /^[a-z_]{1,40}$/u;
+
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+const isProblem = (listed: unknown): listed is ProblemPage =>
+    isRecord(listed) &&
+    (listed.outcome === "degraded" || listed.outcome === "failed") &&
+    typeof listed.page === "number" &&
+    Number.isSafeInteger(listed.page) &&
+    listed.page >= 1 &&
+    typeof listed.reason === "string" &&
+    PROBLEM_REASON.test(listed.reason);
+
+/** The page outcomes of a `slice` event: the four counts, and the pages that are degraded or failed. Nothing for an event without them. */
+const outcomesOf = (event: JsonObject): { counts: PageOutcomeCounts; problems: ProblemPage[] } | undefined => {
+    const found = event.pageOutcomes;
+
+    if (!isRecord(found) || COUNT_KEYS.some((key) => !isCount(found[key]))) {
+        return undefined;
+    }
+
+    const listed: unknown[] = Array.isArray(found.pages) ? found.pages : [];
+
+    return {
+        counts: { degraded: found.degraded as number, empty: found.empty as number, failed: found.failed as number, succeeded: found.succeeded as number },
+        problems: listed
+            .filter((page) => isProblem(page))
+            .map(({ outcome, page, reason }) => {
+                return { outcome, page, reason };
+            }),
+    };
+};
+
 const warningKey = ({ message, source }: { message: string; source: string }): string => `${source}\u{0}${message}`;
 
 /** The warnings of a new slice that no stored slice has, as long as the job's total stays under its cap. */
@@ -115,6 +152,25 @@ const newWarnings = (stored: SliceEntry[], found: SliceEntry["warnings"]): Slice
     }
 
     return fresh;
+};
+
+/** The manifest's page outcomes: the counts of the slices that reported them, added up, and the problem pages. Nothing when none did. */
+const pageOutcomesOf = (slices: SliceEntry[], problems: ProblemPage[]): Pick<Manifest, "pageOutcomes" | "problemPages"> => {
+    const reported = slices.flatMap((slice) => (slice.outcomes === undefined ? [] : [slice.outcomes]));
+
+    if (reported.length === 0) {
+        return { pageOutcomes: undefined, problemPages: undefined };
+    }
+
+    const total: PageOutcomeCounts = { degraded: 0, empty: 0, failed: 0, succeeded: 0 };
+
+    for (const outcomes of reported) {
+        for (const key of COUNT_KEYS) {
+            total[key] += outcomes[key];
+        }
+    }
+
+    return { pageOutcomes: total, problemPages: problems.length > 0 ? problems : undefined };
 };
 
 const decoder = new TextDecoder();
@@ -140,6 +196,8 @@ export class JobRunner {
     #lastProgressAt = -Infinity;
 
     #running: Promise<void> | undefined;
+
+    #problems: ProblemPage[] | undefined;
 
     #slices: SliceEntry[] | undefined;
 
@@ -205,7 +263,9 @@ export class JobRunner {
 
         this.#job = job;
         this.#slices = [];
+        this.#problems = [];
         await this.#deps.store.put(SLICES_KEY, []);
+        await this.#deps.store.put(PROBLEMS_KEY, []);
         await this.#save(job);
         await this.#deps.arm();
         this.#start();
@@ -295,6 +355,12 @@ export class JobRunner {
         this.#slices ??= (await this.#deps.store.get<SliceEntry[]>(SLICES_KEY)) ?? [];
 
         return this.#slices;
+    }
+
+    async #loadProblems(): Promise<ProblemPage[]> {
+        this.#problems ??= (await this.#deps.store.get<ProblemPage[]>(PROBLEMS_KEY)) ?? [];
+
+        return this.#problems;
     }
 
     async #save(job: JobRecord): Promise<void> {
@@ -621,10 +687,12 @@ export class JobRunner {
             return false;
         }
 
+        const outcomes = isRecord(event) ? outcomesOf(event) : undefined;
         const entry: SliceEntry = {
             chars: isRecord(event) ? countChars(event) : 0,
             from,
             key,
+            outcomes: outcomes?.counts,
             to,
             warnings: newWarnings(
                 slices.filter((slice) => slice.from !== from),
@@ -641,6 +709,18 @@ export class JobRunner {
 
         slices.sort((a, b) => a.from - b.from);
         await this.#deps.store.put(SLICES_KEY, slices);
+
+        if (outcomes !== undefined) {
+            // A slice read again replaces what its first read listed; only the counts are exact past the cap.
+            const stored = await this.#loadProblems();
+            const others = stored.filter(({ page }) => page < from || page > to);
+            const problems = [...others, ...outcomes.problems.filter(({ page }) => page >= from && page <= to)]
+                .toSorted((a, b) => a.page - b.page)
+                .slice(0, MAX_PROBLEM_PAGES_PER_JOB);
+
+            this.#problems = problems;
+            await this.#deps.store.put(PROBLEMS_KEY, problems);
+        }
 
         job.pagesDone = Math.max(job.pagesDone, to);
         job.slicesDone = slices.length;
@@ -670,6 +750,7 @@ export class JobRunner {
             return;
         }
 
+        const outcomeFields = pageOutcomesOf(slices, await this.#loadProblems());
         const manifest: Manifest = {
             completedAt: this.#deps.now(),
             fileId: job.fileId,
@@ -677,6 +758,7 @@ export class JobRunner {
             jobId: job.jobId,
             mime: job.mime,
             ocr: job.ocr,
+            ...outcomeFields,
             pagesDone: job.pagesDone,
             pagesTotal: Math.max(job.pagesTotal, job.pagesDone),
             slices: slices.map(({ chars, from, key, to }) => {

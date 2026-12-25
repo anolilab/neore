@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "python",
+  "hidden": [
+    "tests/test_hidden_retry.py"
+  ],
+  "required": [
+    "test_a_probe_that_works_the_first_time_never_sleeps",
+    "test_file_source_reads_after_a_late_file_appears",
+    "test_file_source_retries_only_os_errors",
+    "test_file_source_waits_between_attempts_and_gives_up",
+    "test_http_source_gives_up_with_the_address_in_the_message",
+    "test_http_source_retries_every_kind_of_error",
+    "test_jsonl_sink_retries_os_errors_only",
+    "test_the_probe_command_still_waits",
+    "test_wait_until_ready",
+    "test_zero_attempts_is_refused"
+  ],
+  "minPassed": 67,
+  "pythonPaths": [
+    "vendor"
+  ]
+}

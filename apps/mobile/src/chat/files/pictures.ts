@@ -15,7 +15,7 @@ export interface PictureTools {
 const MAX_KEPT = 40;
 
 /** A stored file keeps its path; what follows is the signature, which is a new one on every read of the chat. */
-const keyOf = (url: string): string => url.split("?", 1)[0] ?? url;
+export const keyOf = (threadId: string, url: string): string => `${threadId} ${url.split("?", 1)[0] ?? url}`;
 
 export interface PictureRequest {
     mediaType: string;
@@ -50,6 +50,10 @@ export const createPictures = (tools: PictureTools, maxKept: number = MAX_KEPT) 
 
             await tools.clear();
         },
+        /** Drops one whose file turned out to be unreadable: the next ask fetches it anew. */
+        discard: ({ threadId, url }: Omit<PictureRequest, "mediaType">): void => {
+            drop(keyOf(threadId, url));
+        },
         /** Removes the pictures of chats the reader may no longer see. */
         forget: (threadIds: ReadonlyArray<string>): void => {
             const refused = new Set(threadIds);
@@ -62,7 +66,7 @@ export const createPictures = (tools: PictureTools, maxKept: number = MAX_KEPT) 
         },
         /** The picture's address on the phone, or `undefined` when it could not be fetched: the next ask tries again. Never rejects. */
         get: async ({ mediaType, threadId, url }: PictureRequest): Promise<string | undefined> => {
-            const key = `${threadId} ${keyOf(url)}`;
+            const key = keyOf(threadId, url);
             const known = kept.get(key);
 
             if (known !== undefined) {

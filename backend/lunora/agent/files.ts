@@ -40,7 +40,7 @@ const addFileFields = {
     userId: v.optional(v.string()),
 };
 
-/** Rows scanned for one hash when no filename narrows it (one per filename the bytes were stored under). */
+/** Rows read for one hash and name: the live row, and the rows a delete marked before a store wrote its own. */
 const HASH_ROWS_LIMIT = 50;
 
 /**
@@ -49,7 +49,11 @@ const HASH_ROWS_LIMIT = 50;
  * (`discardingAt`) is not handed out: it is going.
  */
 const findChatFile = async (context: Pick<MutationContext, "db">, hash: string, filename: string | undefined) => {
-    const { page } = await context.db.chatFiles.findMany({ limit: HASH_ROWS_LIMIT, where: filename ? { filename, hash } : { hash } });
+    // The name is part of the read: the rows of other names would fill the page and hide the one stored without a name.
+    const { page } = await context.db.chatFiles.findMany({
+        limit: HASH_ROWS_LIMIT,
+        where: filename ? { filename, hash } : { filename: { isNull: true }, hash },
+    });
 
     return page.find((row) => row.filename === filename && storedRow(row).discardingAt === undefined) ?? null;
 };
@@ -364,7 +368,7 @@ const threadHoldsFileByScan = async (context: Pick<QueryCtx, "db">, threadId: Id
  */
 export const fileGatedByLockedChat = async (
     context: Pick<QueryCtx, "db">,
-    { fileId, threadId, unlockProof, userId }: { fileId: Id<"chatFiles">; threadId?: Id<"threads">; unlockProof?: string; userId: string },
+    { fileId, threadId, unlockProof, userId }: { fileId: Id<"chatFiles">; threadId?: Id<"threads">; unlockProof: string | undefined; userId: string },
 ): Promise<boolean> => {
     const passcodes = await context.db
         .query("threadPasscodes")
@@ -410,7 +414,7 @@ export const fileGatedByLockedChat = async (
  */
 export const gatedFileIdsOnCallerShard = async (
     context: Pick<QueryCtx, "db">,
-    { fileIds, threadId, unlockProof, userId }: { fileIds: Id<"chatFiles">[]; threadId?: Id<"threads">; unlockProof?: string; userId: string },
+    { fileIds, threadId, unlockProof, userId }: { fileIds: Id<"chatFiles">[]; threadId?: Id<"threads">; unlockProof: string | undefined; userId: string },
 ): Promise<Id<"chatFiles">[]> => {
     const gated: Id<"chatFiles">[] = [];
 
@@ -441,7 +445,7 @@ export const beginFileAttach = internalMutation
     })
     .output(v.object({ claimedAt: v.optional(v.number()), gated: v.array(v.id("chatFiles")) }))
     .mutation(async ({ args, ctx }) => {
-        const gated = await gatedFileIdsOnCallerShard(ctx, args);
+        const gated = await gatedFileIdsOnCallerShard(ctx, { ...args, unlockProof: args.unlockProof });
 
         if (gated.length > 0 || args.fileIds.length === 0) {
             return { gated };
@@ -471,7 +475,10 @@ export const endFileAttach = internalMutation
     });
 
 /** The file `args.userId` may read (see {@link getFileForUser}); `null` otherwise. */
-export const fileForUser = async (ctx: QueryCtx, args: { fileId: Id<"chatFiles">; threadId?: Id<"threads">; unlockProof?: string; userId: string }) => {
+export const fileForUser = async (
+    ctx: QueryCtx,
+    args: { fileId: Id<"chatFiles">; threadId?: Id<"threads">; unlockProof: string | undefined; userId: string },
+) => {
     const row = storedRow(await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } }));
     const file = row
         ? {
@@ -514,7 +521,12 @@ export const fileForUser = async (ctx: QueryCtx, args: { fileId: Id<"chatFiles">
         return null;
     }
 
-    const access = await checkThreadAccessBatchHandler(ctx, { requiredPermission: "read", threadId: args.threadId, userId: args.userId });
+    const access = await checkThreadAccessBatchHandler(ctx, {
+        requiredPermission: "read",
+        threadId: args.threadId,
+        unlockProof: args.unlockProof,
+        userId: args.userId,
+    });
 
     if (!access.hasAccess) {
         return null;
@@ -567,7 +579,7 @@ export const getFileForUser = internalQuery
             v.null(),
         ),
     )
-    .query(async ({ args, ctx }) => await fileForUser(ctx, args));
+    .query(async ({ args, ctx }) => await fileForUser(ctx, { ...args, unlockProof: args.unlockProof }));
 
 /**
  * The attached document `userId` may read through the chat `threadId` the run is in: the file must be on THAT chat (a link written by a
@@ -603,7 +615,7 @@ export const getThreadDocument = internalQuery
             return null;
         }
 
-        const file = await fileForUser(ctx, args);
+        const file = await fileForUser(ctx, { ...args, unlockProof: undefined });
 
         if (!file || (file.extractedText === undefined && file.extractedTextKey === undefined)) {
             return null;

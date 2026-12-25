@@ -50,10 +50,30 @@ export interface JobRecord extends JobSpec {
 /** What `GET /jobs/:id` answers. */
 export type JobStatus = Omit<JobRecord, "attempts" | "containerUsed" | "notified">;
 
+/** What became of the pages of a PDF or an image, as the native server counts them. */
+export interface PageOutcomeCounts {
+    /** Text was read, but not well: an OCR failure another route recovered, or many words the recognition was unsure of. */
+    degraded: number;
+    /** No text, and nothing went wrong. */
+    empty: number;
+    /** No text because reading failed, or xberg dropped the page without a word. */
+    failed: number;
+    succeeded: number;
+}
+
+/** A page that is `degraded` or `failed`, with the server's fixed reason (`ocr_failed`, `dropped`, `doubtful_words`, ...). */
+export interface ProblemPage {
+    outcome: "degraded" | "failed";
+    page: number;
+    reason: string;
+}
+
 export interface SliceEntry {
     chars: number;
     from: number;
     key: string;
+    /** Absent when the server sent none (an older one, or a document that is not paged). */
+    outcomes?: PageOutcomeCounts;
     to: number;
     warnings: { message: string; source: string }[];
 }
@@ -65,8 +85,12 @@ export interface Manifest {
     jobId: string;
     mime: string;
     ocr: boolean;
+    /** The slices' page outcomes added up; absent when no slice reported any. */
+    pageOutcomes?: PageOutcomeCounts;
     pagesDone: number;
     pagesTotal: number;
+    /** The pages that are `degraded` or `failed`, in page order, at most `MAX_PROBLEM_PAGES_PER_JOB`. */
+    problemPages?: ProblemPage[];
     slices: { chars: number; from: number; key: string; to: number }[];
     totalChars: number;
     warnings: { message: string; source: string }[];

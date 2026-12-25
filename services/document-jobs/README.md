@@ -112,7 +112,9 @@ extracted/<fileId>/<jobId>/manifest.json             on done only
 ```
 
 The manifest: `{ fileId, jobId, mime, format, ocr, pagesDone, pagesTotal, totalChars, slices: [{ from, to, key, chars }] (in page order),
-warnings: [{ source, message }] (distinct; at most 20 kept per slice and 100 per job), completedAt }`. A failed or cancelled job leaves its slices and
+warnings: [{ source, message }] (distinct; at most 20 kept per slice and 100 per job), completedAt,
+pageOutcomes?: { succeeded, empty, degraded, failed } (the slices' counts of a PDF or an image, added up), problemPages?: [{ page, outcome: "degraded" | "failed", reason }]
+(in page order, at most 500; the counts are complete, the list is not) }`. `pageOutcomes` and `problemPages` are absent when the native server sent none. A failed or cancelled job leaves its slices and
 no manifest. A job whose slices all hold no text (a scan, also one read in several runs) ends `failed` with `no_text`. Erasing a file must erase
 `extracted/<fileId>/` too.
 

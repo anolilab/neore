@@ -8,10 +8,14 @@ import type { ChatFile } from "./chat-files";
 import { safeFileName } from "./chat-files";
 import type { FileTools, OpenOutcome } from "./open-file";
 import { openChatFile } from "./open-file";
+import { voicePlayer } from "./phone-voice-player";
+import type { PictureTools } from "./pictures";
 import { createPictures } from "./pictures";
 
-/** Inside the cache folder, which no backup copies: `opened` holds the file handed to another app, `shown` the pictures the chat draws. */
-const folder = (name: "opened" | "shown"): Directory => new Directory(Paths.cache, "chat-files", name);
+/** Inside the cache folder, which no backup copies: `opened` holds the file handed to another app, `shown` the pictures the chat draws, `played` its voice notes. */
+type FolderName = "opened" | "played" | "shown";
+
+const folder = (name: FolderName): Directory => new Directory(Paths.cache, "chat-files", name);
 
 /**
  * `File.downloadFileAsync` keeps no file for an answer that is not a success, and says the status only in its message. The whole phrase: a
@@ -19,7 +23,7 @@ const folder = (name: "opened" | "shown"): Directory => new Directory(Paths.cach
  */
 const REFUSED = /response has status:? 4\d{2}\b/u;
 
-const clearFolder = (name: "opened" | "shown"): void => {
+const clearFolder = (name: FolderName): void => {
     const kept = folder(name);
 
     if (kept.exists) {
@@ -40,10 +44,11 @@ export const sweepChatFiles = (): void => {
     // What cannot be removed lies in the cache directory: the next launch, or the system, takes it.
     settleQuietly(async () => clearFolder("opened"));
     settleQuietly(async () => clearFolder("shown"));
+    settleQuietly(async () => clearFolder("played"));
 };
 
 /** Downloads into a folder of its own, so the file keeps its name whatever else is there. */
-const downloadInto = async (name: "opened" | "shown", url: string, fileName: string): Promise<string> => {
+const downloadInto = async (name: FolderName, url: string, fileName: string): Promise<string> => {
     sweepChatFiles();
 
     const target = new Directory(folder(name), randomUUID());
@@ -77,11 +82,18 @@ export const fileTools: FileTools = {
     },
 };
 
-export const chatPictures = createPictures({
-    clear: async () => clearFolder("shown"),
-    download: async (url, mediaType) => await downloadInto("shown", url, safeFileName(undefined, mediaType)),
-    remove: (uri) => new File(uri).parentDirectory.delete(),
-});
+const keptIn = (name: "played" | "shown"): PictureTools => {
+    return {
+        clear: async () => clearFolder(name),
+        download: async (url, mediaType) => await downloadInto(name, url, safeFileName(undefined, mediaType)),
+        remove: (uri) => new File(uri).parentDirectory.delete(),
+    };
+};
+
+export const chatPictures = createPictures(keptIn("shown"));
+
+/** The voice notes that were played, kept as the pictures are. Two minutes of one are 4 MB, so only a few. */
+export const chatRecordings = createPictures(keptIn("played"), 8);
 
 /** The chat whose file was handed out last, and when. */
 const opened: { at: number; threadId?: string } = { at: 0 };
@@ -97,6 +109,8 @@ export const openThreadFile = async (threadId: string, file: ChatFile, isShown: 
 /** Removes the files of chats the reader may no longer see. */
 export const forgetChatFiles = (threadIds: ReadonlyArray<string>): void => {
     chatPictures.forget(threadIds);
+    voicePlayer.forget(threadIds);
+    chatRecordings.forget(threadIds);
 
     if (opened.threadId !== undefined && threadIds.includes(opened.threadId)) {
         settleQuietly(fileTools.clear());
@@ -106,6 +120,7 @@ export const forgetChatFiles = (threadIds: ReadonlyArray<string>): void => {
 /** Removes the files of every chat that the complete chat list, read from `readStartedAt` on, does not hold. */
 export const keepChatFiles = (liveThreadIds: ReadonlyArray<string>, { readStartedAt }: { readStartedAt: number }): void => {
     chatPictures.keepOnly(liveThreadIds, { readStartedAt });
+    chatRecordings.keepOnly(liveThreadIds, { readStartedAt });
 
     if (opened.threadId !== undefined && opened.at <= readStartedAt && !liveThreadIds.includes(opened.threadId)) {
         settleQuietly(fileTools.clear());
@@ -114,8 +129,10 @@ export const keepChatFiles = (liveThreadIds: ReadonlyArray<string>, { readStarte
 
 /** Removes every chat file on the phone: a sign-out. */
 export const clearChatFiles = async (): Promise<void> => {
-    // Both are tried, whatever becomes of the other.
-    const results = await Promise.allSettled([chatPictures.clear(), fileTools.clear()]);
+    voicePlayer.close();
+
+    // Each is tried, whatever becomes of the others.
+    const results = await Promise.allSettled([chatPictures.clear(), chatRecordings.clear(), fileTools.clear()]);
     const failure = results.find((result) => result.status === "rejected");
 
     if (failure) {

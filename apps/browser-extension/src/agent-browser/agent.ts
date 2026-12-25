@@ -248,12 +248,22 @@ const reading = async (
     const answer = await ports.inPage(page, { do: "read", maxChars: MAX_PAGE_CHARS, ...(address !== undefined && { address }) }, aborted);
     const after = await ports.pageOf(call.thread);
 
-    // The page can have moved on while it was read: what came back is kept only when it says itself that it is of this site, and the tab is still there.
-    if (!answer.ok || !("document" in answer) || parseAddress(answer.address)?.host !== host || "refused" in after || after.host !== host) {
+    const read = answer.ok && "document" in answer ? parseAddress(answer.address) : undefined;
+
+    // The page can have moved on while it was read: what came back is kept only when it says itself that it is of this site, and of the page that was asked
+    // about, and the tab is still there.
+    if (
+        !answer.ok ||
+        !("document" in answer) ||
+        read?.host !== host ||
+        (address !== undefined && read.href.split("#", 1)[0] !== address.split("#", 1)[0]) ||
+        "refused" in after ||
+        after.host !== host
+    ) {
         throw new Refusal("The page moved on while it was read. Read it again.");
     }
 
-    return { document: answer.document, output: `Page: ${answer.title}\nAddress: ${plainAddress(after.url)}\n\n${answer.text}` };
+    return { document: answer.document, output: `Page: ${answer.title}\nAddress: ${plainAddress(read)}\n\n${answer.text}` };
 };
 
 /** What a signed answer says beside its ids. */

@@ -187,12 +187,13 @@ export const listPinnedProjectsHandler = async (ctx: QueryCtx, args: { organizat
     if (args.organizationId && (await getMemberByOrganizationAndUser(ctx, args.organizationId, identity.userId))) {
         admitOrganization(ctx, args.organizationId);
 
-        const { page: allProjects } = await ctx.db.projects.findMany({
+        // Pinned in the read itself: taking the first 200 projects and keeping the pinned ones would miss a pin on any later one.
+        const { page: pinnedProjects } = await ctx.db.projects.findMany({
             limit: 200,
-            orderBy: [{ _creationTime: "asc" }],
-            where: { organizationId: args.organizationId },
+            orderBy: [{ pinnedAt: "asc" }, { _creationTime: "asc" }],
+            where: { organizationId: args.organizationId, pinnedAt: { gte: 0 } },
         });
-        const pinned = allProjects.filter((p) => p.pinnedAt !== undefined).toSorted((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0));
+        const pinned = pinnedProjects.toSorted((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0));
 
         return pinned.map((item) => publicProject(forViewer(item, identity.userId)));
     }

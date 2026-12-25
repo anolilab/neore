@@ -201,6 +201,18 @@ ingestion.
   attributes are stripped, `null` metadata dropped, and an unsupported `text/*`
   type is retried as `text/plain`.
 
+- Presentations (ODP). xberg 1.5.5 reads a LibreOffice-made ODP as `page1`, `page2` and, at best, the
+  speaker notes: the text of a `draw:custom-shape` is lost
+  ([upstream issue 5137](https://github.com/xberg-io/xberg/issues/5137)). `src/odp.rs` reads `content.xml`
+  itself, on the Worker and the native server alike: every `text:p` and `text:h` of a `draw:page`, in document
+  order, one slide per block. Notes (`presentation:notes`), forms (`office:forms`) and hidden text
+  (`text:hidden-paragraph`, `text:hidden-text`) are left out, and `text:s` runs are capped. The part is bounded as the DOCX
+  readers' are (16 MiB inflated, 4 MiB compressed, depth 256, 1 MiB of text per slide, the slide count under `max_pages`, entries that share
+  bytes refused), and a cap that is hit says so in a `warnings` entry (`odp`). It is used only when some line of the slides is
+  not in xberg's own text (compared by its letters and digits, so Markdown emphasis does not matter): then the
+  slides come first, and what xberg has beyond them (its notes) follows under `Notes:`. An ODP that xberg reads
+  completely is left as it was.
+
 ## Native server
 
 The same extraction, in a container, for documents the Worker cannot hold: no 25 MB or 600-page
@@ -209,7 +221,9 @@ this is its step 2. The front Worker, the Durable Object and the Alchemy resourc
 **not wired to the backend yet**. The wasm Worker above is unchanged and stays the default build.
 
 Cargo features: `worker-rt` (default: the Worker's entry points), `native` (the axum server; xberg's
-`excel` and `tokio-runtime` instead of `excel-wasm`) and `ocr` (adds Tesseract; implies `native`). The
+`excel` and `tokio-runtime` instead of `excel-wasm`, and `email`) and `ocr` (adds Tesseract and images; implies `native`).
+Everything below that is "native" or "OCR" is behind those features: the wasm dependency tree is the same as before
+(`cargo tree --target wasm32-unknown-unknown` is identical), and the Worker's only change is the ODP reader above. The
 native build is always `--no-default-features --features native`: the default features carry
 `worker-rt` and `excel-wasm`, which have no place in it. The library is a `cdylib` only (an `rlib`
 grows the wasm), so `src/bin/server.rs` compiles `lib.rs` as a module, and `src/native/` is the server.
@@ -220,7 +234,7 @@ grows the wasm), so `src/bin/server.rs` compiles `lib.rs` as a module, and `src/
 cd services/document-parser
 cargo build --locked --profile native --no-default-features --features native --bin server
 docker build -t neore-document-parser .                          # about 180 MB
-docker build --build-arg OCR=1 -t neore-document-parser:ocr .    # adds Tesseract (eng, deu), about 360 MB
+docker build --build-arg OCR=1 -t neore-document-parser:ocr .    # adds Tesseract (eng, deu) and images, about 360 MB
 docker run --rm -p 18080:8080 neore-document-parser
 ```
 
@@ -301,7 +315,7 @@ minutes, and a write that fails is how the server learns the client has gone. A 
 
 A PDF over the slice size is cut with `qpdf --empty --pages in a-b -- slice.pdf` (which drops the
 objects a slice does not use: memory stays flat, 97 MiB for 4,397 pages), each slice is read on its
-own, its file is deleted once read, and a `slice` event is sent. The slice size is 200 pages, and 25
+own, its file is deleted once read, and a `slice` event is sent. The slice size is 200 pages, and 10
 when OCR is on (`DOC_PARSER_SLICE_PAGES`, `DOC_PARSER_OCR_SLICE_PAGES`). A PDF qpdf cannot count
 (corrupt, encrypted) is read whole, so xberg gives the failure and the status, as for any document.
 Slicing costs about 1.6 times the wall time of a whole read and buys flat memory, progress, cancel and
@@ -315,13 +329,107 @@ read. A caller whose container was killed sends the parts again and asks for `fr
 ([`services/document-jobs`](../document-jobs/README.md)). A job resumed this way never answers `no_text`: the pages before were the caller's.
 A document with no page count (not a PDF, or one qpdf cannot count) ignores it and is read whole.
 
+### Email (`message/rfc822`, `application/vnd.ms-outlook`)
+
+`.eml` and `.msg` are read by xberg's `email` reader. The text is the headers a reader sees first (Subject, From,
+To, CC, Date), then the body (HTML is turned into text; Markdown keeps bold and lists), then an `Attachments:`
+list of names and sizes. With `max_archive_depth: 0` no attachment is opened, nested messages included: an
+attachment's bytes are never read as a document, with one exception: the text bodies of an attached
+`message/rfc822` are joined into the email's body by xberg's reader (`collect_nested_message_text`), before this
+server sees the text, and `max_archive_depth` does not switch that off. They cannot be told apart from the body
+afterwards, so they stay in the text. What xberg also writes (BCC, Reply-To, Message-ID, In-Reply-To,
+References, List-*) is cut from the text and from `metadata` (`src/native/email.rs`): BCC is a name the other
+recipients never saw, and the rest is routing detail. An email over 64 MiB is refused (`413 email_too_large`):
+xberg decodes each attachment of a message to size it.
+
+The `email` feature also registers xberg's **PST** reader, which copies the whole file to a temporary file. A PST
+is refused (`415 unsupported_format`), by its type and by its first bytes (`!BDN`), so that reader never runs;
+`.eml` and `.msg` write nothing. Whatever else writes a temporary file (Tesseract does) lands in the job's own
+directory: a child gets `TMPDIR=<jobs dir>/<id>`, deleted with the job, and not the instance's `/tmp`.
+
+### Images (OCR build)
+
+PNG, JPEG, TIFF and WebP are read with Tesseract when the request has `ocr=1`; without it an image has no text
+(`no_text`). The format is told from the first bytes, not from the declared type, since xberg prefers a content
+signature: a PNG sent as `application/octet-stream` is a PNG, and GIF, BMP, JPEG 2000, HEIF, AVIF, JBIG2, PNM
+and BigTIFF are `415 unsupported_format`. Before any pixel is decoded the pixel count of the image (of **every
+frame** of a TIFF) is read from its header and refused over 100 megapixels (`422 image_too_large`, with the size in
+`details`), and a TIFF over 40 frames is refused (`422 too_many_frames`): a TIFF is one slice, a frame costs
+about 2 s of OCR at half a vCPU, and a slice has 120 s. A TIFF with JPEG compression (Compression 6 or 7) is
+refused (`422 unsupported_image`): the decoder sizes its strip by the JPEG's own header, not by the directory's, so
+a 1 MB file declaring 1x1 pixels could hold a 16384 x 16384 JPEG. A BMP is refused whatever its reserved bytes hold. Each frame is a page (`pageOutcomes`).
+The pictures inside a DOCX or PPTX are not read as pages of their own (`ocr_embedded_images: false`), which
+would go past the OCR page cap.
+
 ### OCR
 
-"OCR on" is the request's `ocr=1` on an image built with the `ocr` feature, and nothing else. With it
-Tesseract (English and German) reads pages that have no text, slices are 25 pages, and the job may have
-at most 2,000 pages in all (`too_many_ocr_pages`, 422, from the page count before any slice is cut).
-Without it xberg's OCR is off (`disable_ocr`) in an `ocr` build, so a scan answers `no_text` as on the
-Worker and a slice never takes minutes (a scanned page costs about 2.4 s at half a vCPU).
+"OCR on" is the request's `ocr=1` on an image built with the `ocr` feature, and nothing else. Without it
+xberg's OCR is off (`disable_ocr`) in an `ocr` build, so a scan answers `no_text` as on the Worker and a slice
+never takes minutes. With it, a job may have at most 2,000 pages in all (`too_many_ocr_pages`, 422, from the page
+count before any slice is cut), and a slice is 10 pages (`DOC_PARSER_OCR_SLICE_PAGES`).
+
+What is set, and where it comes from (`ocr_config` in `src/lib.rs`):
+
+- **Which pages are read.** xberg's own triage, `OcrStrategy::Auto`: a PDF page goes to Tesseract only when its
+  text layer is missing or fails the quality checks (a visible page label and nothing else under a full-page picture,
+  glyphs no font maps to characters, letters that are no language), and a scanner's good invisible text layer is
+  kept (it costs milliseconds, not seconds). `ScannedPages` would read that layer again, so it is not used. Tests
+  cover five cases in both formats (`native/ocr_tests.rs`), since Markdown reads a PDF by another path.
+- **Languages: `eng+deu`.** `DOC_PARSER_OCR_LANGUAGES` (`+`-joined traineddata names) changes them for a
+  measurement or another market. Measured through the server, in the image, `--cpus 0.5 --network` internal, on one German page
+  (umlauts, ß, §, thousands separators; `scripts/make-scan-fixtures.sh` makes the first two scans, the others are the same page
+  degraded further, 150 down to 75 DPI, skewed, blurred, noisy, JPEG 35 to 55), by character accuracy against the known text:
+
+    | model set (Debian package)    | clean 200 DPI | degraded 150 DPI | 3 harder scans   | 6 more degraded scans, mean | s a page |
+    | ----------------------------- | ------------- | ---------------- | ---------------- | --------------------------- | -------- |
+    | `eng+deu`                     | 100.00%       | 100.00%          | 100, 94.0, 100   | 98.83%                      | 0.8-1.1  |
+    | `Latin` (script model, 90 MB) | 100.00%       | 100.00%          | 100, 94.0, 100   | 98.83%                      | 1.5-1.8  |
+    | `deu`                         | 99.83%        | 99.83%           | 99.8, 93.8, 99.8 | 98.77%                      | 0.8-1.1  |
+    | `eng`                         | 81.30%        | 82.16%           | 75, 76, 75       | not run                     | 0.8-1.1  |
+
+    `eng+deu` and the single `Latin` script model read the same and `Latin` took 1.9 times as long, so the script
+    model is not installed. `eng` alone loses the umlauts and turns ß into `fs`.
+
+- **216 DPI** (`images.target_dpi`; xberg's default is 150). `auto_adjust_dpi` is off, so the scan's own density does
+  not change it.
+- **Confidence.** xberg returns every word with its confidence (`element_config`, `min_confidence: 0`, so doubtful
+  words are counted and not dropped). A word under 60 is doubtful. More than 5% of a page's words doubtful makes the
+  page `degraded` (`doubtful_words`; `mostly_doubtful` when more than half are) and adds one `ocr-confidence`
+  warning to the slice; a mean confidence under 60 is `degraded` too (`low_confidence`).
+- **Rotation: not retried.** xberg 1.5.5's own recovery of a low-confidence page
+  (`extractors/pdf/ocr/orientation_retry.rs`) is compiled only with its `auto-rotate` feature (an ONNX
+  classifier that downloads its model), and this build has neither, so a page turned a quarter is read as noise: it
+  comes out `degraded` with `mostly_doubtful`, which is how a caller finds it. Tesseract's own orientation detection
+  (`psm: 1`, with `osd.traineddata`, which the image has) does recover such a page, but as a setting for every page it
+  was slower (1.4 against 0.9 s a page) and made one degraded scan worse (68% against 93%), so it is not on. A retry of
+  only the `mostly_doubtful` pages (a second read with `force_ocr_pages` and `psm: 1`, keeping the better page) would
+  avoid that cost. It is possible and not built: a plain-text response is one string from xberg, so the second read's
+  page would have to be spliced into it. A caller that sees `mostly_doubtful` can turn the file and send it again.
+- **Cancel.** xberg's `cancel_token` is honoured between pages (a test cancels 300 ms into a 3-page PDF and gets
+  `Cancelled`; the page in hand finishes first), and the server kills the child as soon as the client leaves or the
+  job is deleted, so a cancel never waits for a slice. What a slice timeout (`extraction_timeout_secs`) loses is the
+  whole slice: hence 10 pages, not 25. Measured at 0.5 vCPU, 216 DPI: 1.3 to 1.9 s a page for a full A4 scan, so
+  a 10-page slice is about 20 s of the 120 s budget (2.35 s a page was the 150 DPI figure of the plan 041 spike).
+  Cutting a slice with qpdf cost 22 ms from a 1,000-page file. A 2,000-page job is 200 slices, and
+  `services/document-jobs` keeps 200 small entries.
+
+Where xberg has no setting, the part is skipped (the rotation retry above).
+
+### Page outcomes
+
+A slice event of a PDF or an image carries what became of each of its pages:
+
+```json
+"pageOutcomes": { "succeeded": 8, "empty": 1, "degraded": 1, "failed": 0,
+  "pages": [{ "page": 2, "outcome": "empty", "reason": "blank" }, { "page": 9, "outcome": "degraded", "reason": "mostly_doubtful" }] }
+```
+
+`failed`: xberg recorded an OCR failure no other route recovered (`ocr_failed`), or returned no entry for the page
+(`dropped`: a page xberg drops silently counts as failed, not as blank). `degraded`: text was read badly
+(`ocr_failed_recovered`, `doubtful_words`, `mostly_doubtful`, `low_confidence`). `empty`: no text and nothing wrong
+(`blank`). Pages that are not `succeeded` are listed (at most 200 a slice) by the document's page number; the counts
+are always complete. The Worker never sends the field. `services/document-jobs` adds the counts of every slice to the
+manifest as `pageOutcomes`, and the `degraded` and `failed` pages (at most 500) as `problemPages`.
 
 ### Limits
 
@@ -344,7 +452,7 @@ and `max_archive_depth: 0`. The deck reread budget (`MAX_REREAD_BYTES` in `src/s
 Each slice is read in a child process of the same binary (`server --extract-slice`), under
 `RLIMIT_AS` and `RLIMIT_CPU`, and qpdf runs under the same two, `RLIMIT_FSIZE` (no file past a job's
 2 GiB) and a wall time of 300 s a call (`DOC_PARSER_QPDF_TIMEOUT_SECS`). Both start with an empty
-environment but `PATH`, `TESSDATA_PREFIX` and `OMP_THREAD_LIMIT`, and the child gets its arguments as
+environment but `PATH`, `TESSDATA_PREFIX`, `OMP_THREAD_LIMIT` and `DOC_PARSER_OCR_LANGUAGES` (and the child gets `TMPDIR`, its job's directory), and the child gets its arguments as
 one JSON line on stdin, not on a command line other processes can read. qpdf copies a slice's streams
 as they are (`--stream-data=preserve`): the same slice, a quarter of the time. A crash or an exhausted limit gives an
 `error` event for that job and does not touch the server. The child cancels itself (xberg's
@@ -369,7 +477,13 @@ slice, not per job. The two functions are one-way and off by default: the Worker
 cargo test --locked                                            # the Worker's build, as before
 cargo test --locked --no-default-features --features native   # the same unit tests on tokio, plus tests/native_server.rs (also `pnpm test:native`)
 cargo clippy --locked --all-targets -- -D warnings             # and with --no-default-features --features native
+TESSDATA_PREFIX=<dir with eng, deu, osd> cargo test --locked --no-default-features --features native,ocr   # the OCR build; its OCR tests skip, saying so, without the data
 ```
+
+The OCR tests (`src/native/ocr_tests.rs`) read the German scans in `test/fixtures/` (`bash scripts/make-scan-fixtures.sh`
+regenerates them; it needs ImageMagick 7 and Liberation Serif, and the JPEG is not byte-for-byte reproducible). An OCR build needs `cmake` and libclang to compile
+Tesseract. One test, `omits_warnings_when_there_are_none`, is ignored in the OCR build: an OCR build warns about a PDF page without
+text even with OCR off (xberg 1.5.5, also on main).
 
 `tests/native_server.rs` runs the real binary on a loopback port. Its slicing tests need `qpdf` (they
 fail, not skip, when `CI` is set). The tests of a child that crashes or hangs use mime types that
@@ -471,6 +585,7 @@ Edge-case ledger (what each case guards; every case is a row of the one test,
 | `docx-footnote-comment`  | headings, the footnote text and the comment text are kept. Known defects: the hidden run is still in the output, and comments come out as `[^cmtN]` notes (#1717 moves them under `Comments:`) |
 | `xlsx-two-sheets`        | each sheet is its own heading and table                                                                                                                                                        |
 | `pptx-notes`             | one page per slide, each with its speaker notes under a `Notes:` line, in the plain and the Markdown output                                                                                    |
+| `odp-two-slides`         | a LibreOffice-style ODP (its text in `draw:custom-shape`) gives its slide text, not xberg's `page1`, `page2`; the speaker notes follow under `Notes:`. See "Presentations (ODP)"               |
 | `csv-utf8`, `csv-utf16`  | UTF-8 and UTF-16 (with a BOM) text give the same table                                                                                                                                         |
 | `csv-cp1252-german`      | German umlauts and ß from cp1252 are not mojibake. The short case below keeps the misreading on record                                                                                         |
 | `csv-cp1252-short`       | three lines of cp1252 are misread as GBK (`M黮ler`); known defect, fixed by #1717                                                                                                              |

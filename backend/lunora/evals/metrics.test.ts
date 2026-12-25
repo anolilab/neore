@@ -122,6 +122,14 @@ describe("validateJsonSchema", () => {
         expect(validateJsonSchema(value, schema)).toContain(message);
     });
 
+    it("does not take an inherited object member for a property the value has", () => {
+        expect(validateJsonSchema({}, { required: ["toString"], type: "object" })).toContain('missing required property "toString"');
+        expect(validateJsonSchema({ constructor: 1 }, { additionalProperties: false, properties: { name: {} }, type: "object" })).toContain(
+            'unexpected property "constructor"',
+        );
+        expect(validateJsonSchema({}, { properties: { toString: { type: "string" } }, type: "object" })).toBeUndefined();
+    });
+
     it("distinguishes integer from number and supports anyOf and const", () => {
         expect(validateJsonSchema(1.5, { type: "integer" })).toBeDefined();
         expect(validateJsonSchema(2, { type: "integer" })).toBeUndefined();

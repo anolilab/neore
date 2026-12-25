@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "rust",
+  "hidden": [
+    "tests/cli.rs",
+    "tests/hidden_rename.rs"
+  ],
+  "required": [
+    "balance_lists_accounts_and_their_parents",
+    "check_and_strict_check",
+    "decimal_mark_from_the_environment",
+    "european_decimal_mark_by_flag",
+    "european_decimal_mark_from_a_settings_file",
+    "export_as_csv_and_json",
+    "help_and_mistakes",
+    "hidden_the_documentation_and_the_sample_follow",
+    "hidden_the_environment_takes_the_new_name_only",
+    "hidden_the_help_text_names_the_new_setting",
+    "hidden_the_new_flag_works_and_the_old_one_says_where_it_went",
+    "hidden_the_settings_file_takes_the_new_key_only",
+    "unbalanced_journals_fail_with_the_line"
+  ],
+  "minPassed": 14
+}

@@ -113,7 +113,7 @@ const ColorPicker = ({
                         }}
                     />
                     <Hue
-                        className="[&>div:first-child]:overflow-hidden [&>div:first-child]:!rounded"
+                        className="[&>div:first-child]:overflow-hidden [&>div:first-child]:rounded!"
                         hue={colorHsv.h}
                         onChange={(newHue: { h: number }) => {
                             handleValueChange({ ...colorHsv, ...newHue });

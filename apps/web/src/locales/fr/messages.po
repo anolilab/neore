@@ -1033,6 +1033,10 @@ msgstr "{address}/groupe/nom"
 msgid "{agent} has a question"
 msgstr "{agent} a une question"
 
+#: src/features/chat/thread/own-turn-divider.tsx
+msgid "{agentLabel} continued on its own"
+msgstr "{agentLabel} a continué de lui-même"
+
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "{agentLabel} in {folderLabel} on {computer}"
@@ -1062,6 +1066,18 @@ msgstr "{agentName} a atteint sa limite d'utilisation. Vous pouvez continuer ave
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again."
 msgstr "{agentName} n’a pas démarré : ce projet a des réglages d’agent qui peuvent exécuter des programmes (hooks, serveurs MCP ou plugins) et n’est pas encore approuvé. Ouvrez Neore sur l’ordinateur où il s’exécute, approuvez le projet sous « Coding agents », puis renvoyez votre message."
+
+#: src/features/tasks/hooks/use-wait-label.ts
+msgid "{amount, plural, one {# day after each run} other {# days after each run}}"
+msgstr "{amount, plural, one {# jour après chaque exécution} other {# jours après chaque exécution}}"
+
+#: src/features/tasks/hooks/use-wait-label.ts
+msgid "{amount, plural, one {# hour after each run} other {# hours after each run}}"
+msgstr "{amount, plural, one {# heure après chaque exécution} other {# heures après chaque exécution}}"
+
+#: src/features/tasks/hooks/use-wait-label.ts
+msgid "{amount, plural, one {# minute after each run} other {# minutes after each run}}"
+msgstr "{amount, plural, one {# minute après chaque exécution} other {# minutes après chaque exécution}}"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
@@ -1695,6 +1711,10 @@ msgstr "{label}, {count}"
 msgid "{LAST_SECONDS} seconds left"
 msgstr "Encore {LAST_SECONDS} secondes"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "{left, plural, one {# chat has no open {requestNoun} and was left as it is.} other {# chats have no open {requestNoun} and were left as they are.}}"
+msgstr "{left, plural, one {# conversation n’a aucune {requestNoun} ouverte et est restée telle quelle.} other {# conversations n’ont aucune {requestNoun} ouverte et sont restées telles quelles.}}"
+
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "{left} de plus"
@@ -2200,6 +2220,46 @@ msgstr "{stateLabel} Arrêter le mode vocal mains libres"
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
 msgstr "{subAgents, plural, one {Comprend le travail de # sous-agent.} other {Comprend le travail de # sous-agents.}}"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: can no longer be read"
+msgstr "{subject} : ne peut plus être lue"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: changed"
+msgstr "{subject} : modifiée"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: checks failed"
+msgstr "{subject} : vérifications échouées"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: checks passed"
+msgstr "{subject} : vérifications réussies"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: closed"
+msgstr "{subject} : fermée"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: conflict with its base branch"
+msgstr "{subject} : conflit avec sa branche de base"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: merged"
+msgstr "{subject} : fusionnée"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new comment"
+msgstr "{subject} : nouveau commentaire"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new commit"
+msgstr "{subject} : nouveau commit"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new review"
+msgstr "{subject} : nouvelle revue"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{success, plural, one {# {requestNoun} linked.} other {# {requestNouns} linked.}}"
@@ -3163,7 +3223,7 @@ msgstr "Une nouvelle version de l’application est disponible."
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A page"
-msgstr ""
+msgstr "Une page"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A page changes"
@@ -3315,6 +3375,10 @@ msgstr "Un serveur trouvé dans le fichier d’un dossier est ajouté à tout vo
 msgid "A server or app you add later is left out until you tick it here."
 msgstr "Un serveur ou une application que vous ajoutez plus tard reste exclu tant que vous ne le cochez pas ici."
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "A set time after the last run ends"
+msgstr "Un délai fixe après la fin de la dernière exécution"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "A shared or temporary chat cannot start a side chat."
 msgstr "Une conversation partagée ou temporaire ne peut pas démarrer une conversation parallèle."
@@ -3371,7 +3435,7 @@ msgstr "Simple suggestion. Ajoutez vous-même l’étiquette sur {hostLabel} si 
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the routine is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector."
-msgstr ""
+msgstr "Une balise, #id, .class, tag.class ou tag#id. Laissez vide pour toute la page. Seul le premier Mio d'une page est lu, et la routine ne voit que les 2 000 premiers caractères de ce qui est lu : pour une longue page, restreignez avec un sélecteur."
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the run is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector."
@@ -3829,7 +3893,7 @@ msgstr "Ajouter un serveur via SSH"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Add a source"
-msgstr ""
+msgstr "Ajouter une source"
 
 #: src/features/prompts/components/prompt-tags-field.tsx
 msgid "Add a tag"
@@ -6769,6 +6833,10 @@ msgctxt "history navigation"
 msgid "Back"
 msgstr "Retour"
 
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "Back from its snooze."
+msgstr "N’est plus reportée."
+
 #: src/features/connection/components/offline-banner.tsx
 msgid "Back online"
 msgstr "De retour en ligne"
@@ -8716,7 +8784,7 @@ msgstr "Vérifier toutes les (minutes)"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Check first, run only for what changed"
-msgstr ""
+msgstr "Vérifier d'abord, n'exécuter que si quelque chose a changé"
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Check for old packages"
@@ -13102,6 +13170,7 @@ msgid "Day {monthDay} of the months that have one, at {time} ({zone})"
 msgstr "Le {monthDay} des mois qui en ont un, à {time} ({zone})"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
+#: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "days"
 msgstr "jours"
@@ -15925,6 +15994,10 @@ msgstr "Saisissez une région AWS valide, par ex. us-east-1"
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a web address, such as https://example.com."
 msgstr "Saisissez une adresse web, par exemple https://example.com."
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Enter a whole number, for a wait of {MIN_WAIT_MINUTES} minutes to 365 days"
+msgstr "Saisis un nombre entier, pour un délai de {MIN_WAIT_MINUTES} minutes à 365 jours"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a whole number."
@@ -20900,6 +20973,7 @@ msgstr "Heure de la journée"
 msgid "Hourly from 9 AM to 5 PM on weekdays"
 msgstr "Toutes les heures de 9 h à 17 h en semaine"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "hours"
 msgstr "heures"
@@ -23577,7 +23651,7 @@ msgstr "Autoriser l'exécution de {0} ?"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Let a model decide too"
-msgstr ""
+msgstr "Laisser aussi un modèle décider"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
@@ -24732,7 +24806,7 @@ msgstr "Recherche..."
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Looks at the sources below before each scheduled run and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the routine runs."
-msgstr ""
+msgstr "Consulte les sources ci-dessous avant chaque exécution planifiée et ignore l'exécution s'il n'y a rien de nouveau. Une exécution ignorée ne crée aucune discussion, n'envoie aucune notification et ne coûte rien. Une source illisible ne compte jamais comme « rien de nouveau » : la routine s'exécute."
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Looks at the sources below each time the task is due and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the task runs. While this is on, its runs get no shell, file, code or coding agent tools."
@@ -26001,6 +26075,7 @@ msgstr "Le LLM de raisonnement le plus performant de MiniMax"
 msgid "MiniMax's most refined production model"
 msgstr "Le modèle de production le plus abouti de MiniMax"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "minutes"
 msgstr "minutes"
@@ -27554,6 +27629,10 @@ msgstr ""
 #: src/features/time-zone/components/schedule-zone-field.tsx
 msgid "Next run: {moment}"
 msgstr "Prochaine exécution : {moment}"
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "Next run: {next}"
+msgstr "Prochaine exécution : {next}"
 
 #: ../../packages/ui/src/components/carousel.tsx
 #: ../../packages/ui/src/components/file-renderers/pptx-preview.tsx
@@ -29735,7 +29814,7 @@ msgstr "Seule cette vérification est relancée sur {hostLabel}, pas le reste de
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Only this part (optional)"
-msgstr ""
+msgstr "Seulement cette partie (facultatif)"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Only use providers that guarantee zero data retention — your prompts are never stored."
@@ -33587,6 +33666,10 @@ msgstr "Lire à voix haute chaque réponse de l’assistant une fois terminée, 
 msgid "Read how the import works"
 msgstr "Lire comment fonctionne l’import"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Read Latest Reply Aloud"
+msgstr "Lire la dernière réponse à voix haute"
+
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Read only"
 msgstr "Lecture seule"
@@ -33611,6 +33694,14 @@ msgstr "Lire la documentation"
 #: src/features/onboarding/components/setup-checklist.tsx
 msgid "Read the guide"
 msgstr "Lire le guide"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Read the latest reply aloud, or stop reading"
+msgstr "Lire la dernière réponse à voix haute, ou arrêter la lecture"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Read the latest reply of the open chat aloud, or stop reading. The message box keeps the focus. Not bound by default."
+msgstr "Lit à voix haute la dernière réponse de la discussion ouverte, ou arrête la lecture. Le champ de message garde le focus. Non attribué par défaut."
 
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -34553,7 +34644,7 @@ msgstr "Supprimer le tri (avec le focus)"
 #. placeholder {0}: index + 1
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Remove source {0}"
-msgstr ""
+msgstr "Retirer la source {0}"
 
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Remove tag {tag}"
@@ -39030,6 +39121,14 @@ msgid "Snooze until {when}"
 msgstr "Reporter jusqu’au {when}"
 
 #: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until any of its {requestNouns} changes"
+msgstr "Reporter jusqu’à ce que l’une de ses {requestNouns} change"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Snooze until any of their open {requestNouns} changes"
+msgstr "Reporter jusqu’à ce que l’une de leurs {requestNouns} ouvertes change"
+
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until I wake it"
 msgstr "Reporter jusqu’à ce que je le réactive"
 
@@ -39037,10 +39136,18 @@ msgstr "Reporter jusqu’à ce que je le réactive"
 msgid "Snooze until I wake them"
 msgstr "Reporter jusqu’à ce que je les réactive"
 
+#: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until its {requestNoun} changes"
+msgstr "Reporter jusqu’à ce que sa {requestNoun} change"
+
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until next week"
 msgstr "Reporter à la semaine prochaine"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Snooze until their {requestNouns} change"
+msgstr "Reporter jusqu’à ce que leurs {requestNouns} changent"
 
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/snooze-menu-items.tsx
@@ -39063,12 +39170,20 @@ msgstr "Reporté"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-marks.tsx
 msgid "Snoozed until {when}"
 msgstr "Reporté jusqu’à {when}"
 
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
-#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snoozed until its {requestNoun} changes"
+msgstr "Reportée jusqu’à ce que sa {requestNoun} change"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snoozed until their {requestNouns} change."
+msgstr "Reportées jusqu’à ce que leurs {requestNouns} changent."
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+#: src/features/chat/thread-list/snooze-marks.tsx
 msgid "Snoozed until you wake it"
 msgstr "Reporté jusqu’à ce que vous le réactiviez"
 
@@ -39271,7 +39386,7 @@ msgstr "Texte source"
 #. placeholder {0}: index + 1
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Source {0}"
-msgstr ""
+msgstr "Source {0}"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/thread/message-content.tsx
@@ -43221,6 +43336,10 @@ msgstr "la dernière fois"
 msgid "The last turn stopped before it finished."
 msgstr "Le dernier tour s’est arrêté avant d’être terminé."
 
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "The latest reply has no text to read aloud"
+msgstr "La dernière réponse ne contient aucun texte à lire à voix haute"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "The limit has reset"
 msgstr "La limite a été réinitialisée"
@@ -43486,6 +43605,10 @@ msgstr "La nouvelle politique ne fixe aucune limite : les membres n'auront donc 
 msgid "The new query is indexed. No extra round trip."
 msgstr "La nouvelle requête est indexée. Aucun aller-retour supplémentaire."
 
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "The next run starts when the tasks it waits on are done."
+msgstr "La prochaine exécution démarre quand les tâches dont elle dépend sont terminées."
+
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "The note you are writing is not saved. Closing drops it."
 msgstr "La note que vous écrivez n’est pas enregistrée. La fermeture la supprime."
@@ -43717,6 +43840,10 @@ msgstr "La réponse s’est terminée par une erreur."
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The reply goes back to the same chat. Files are fetched when the reply is made, with a 20 MB limit and a list of allowed types."
 msgstr "La réponse revient dans la même conversation. Les fichiers sont récupérés au moment de la réponse, avec une limite de 20 Mo et une liste de types autorisés."
+
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "The reply is still being written"
+msgstr "La réponse est encore en cours d'écriture"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "The reply is still running. Add it when the reply finishes."
@@ -44022,6 +44149,10 @@ msgstr "Le texte contient une formulation réservée aux notes d’équipe. Refo
 msgid "The text is too long. The limit is {bodyLimit} bytes."
 msgstr "Le texte est trop long. La limite est de {bodyLimit} octets."
 
+#: src/features/tasks/components/wait-after-run-field.tsx
+msgid "The time counts from the end of a run, also of one that failed. A result that needs your review counts from your decision. The first run starts after one wait, or when you press Run."
+msgstr "Le délai compte à partir de la fin d'une exécution, même en cas d'échec. Si un résultat demande ta vérification, il compte à partir de ta décision. La première exécution démarre après un délai, ou quand tu appuies sur Exécuter."
+
 #: src/features/chat/host/host-question-countdown.tsx
 msgid "The time to answer is up. You can still send, but the agent may have moved on."
 msgstr "Le temps pour répondre est écoulé. Vous pouvez encore envoyer, mais l’agent a peut-être déjà continué."
@@ -44106,6 +44237,14 @@ msgstr "La note vocale reste avec ce message."
 #: src/features/chat/thread/voice-note/use-voice-note-recording.ts
 msgid "The voice note was discarded because you left the chat."
 msgstr "La note vocale a été supprimée car vous avez quitté la discussion."
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "The wait starts when this run ends."
+msgstr "Le délai commence à la fin de cette exécution."
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "The wait starts when you decide on the result."
+msgstr "Le délai commence quand tu décides du résultat."
 
 #: src/features/evals/components/case-fields.tsx
 msgid "The whole answer, exactly"
@@ -44227,6 +44366,10 @@ msgstr "Il n'y a encore aucune réponse terminée à partir de laquelle duplique
 #: src/components/not-found.tsx
 msgid "There is no page here"
 msgstr "Il n’y a pas de page ici"
+
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "There is no reply to read yet"
+msgstr "Il n'y a pas encore de réponse à lire"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "There is no saved state for this turn."
@@ -44506,6 +44649,10 @@ msgstr "Cette branche a été modifiée entre-temps. Vérifiez-la et enregistrez
 msgid "This branch's condition is written as code, which no longer runs. Choose a rule instead."
 msgstr "La condition de cette branche est écrite sous forme de code, qui ne s'exécute plus. Choisissez plutôt une règle."
 
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "This browser cannot read text aloud"
+msgstr "Ce navigateur ne peut pas lire de texte à voix haute"
+
 #: src/features/notifications/components/notification-settings.tsx
 msgid "This browser cannot receive push notifications here."
 msgstr "Ce navigateur ne peut pas recevoir de notifications push ici."
@@ -44647,6 +44794,10 @@ msgstr "Ce chat est resté inactif, le cache du modèle a donc expiré. Condense
 #: src/features/chat/sharing/copy-shared-chat-button.tsx
 msgid "This chat has no messages to copy."
 msgstr "Cette conversation ne contient aucun message à copier."
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "This chat has no open {requestNoun} to wait for."
+msgstr "Cette conversation n’a aucune {requestNoun} ouverte à attendre."
 
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
@@ -46849,7 +47000,7 @@ msgstr "Désactiver"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Turn off \"Only post when there is something to report\" to check first: the sources already decide when the routine runs."
-msgstr ""
+msgstr "Désactivez « Publier uniquement quand il y a quelque chose à signaler » pour vérifier d'abord : les sources décident déjà quand la routine s'exécute."
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
 #: src/features/chat/thread/connector-sign-in-row.tsx
@@ -46870,7 +47021,7 @@ msgstr "Désactiver pour ce chat"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Turn off the bot's computer to check first: text from a page or a shared chat must never drive a shell."
-msgstr ""
+msgstr "Désactivez l'ordinateur du bot pour vérifier d'abord : le texte d'une page ou d'une discussion partagée ne doit jamais piloter un shell."
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "Turn on"
@@ -47263,6 +47414,10 @@ msgstr "Une approche unique de la modélisation du langage"
 msgid "Unit"
 msgstr "Unité"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
+msgid "Unit of the wait"
+msgstr "Unité du délai"
+
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "United States"
 msgstr "États-Unis"
@@ -47470,6 +47625,10 @@ msgstr "Jusqu’au bout, au plus"
 #: src/features/chat/goal/composer-goal.tsx
 msgid "Until done, at most {maxRounds} rounds"
 msgstr "Jusqu’au bout, au plus {maxRounds} tours"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "Until its {requestNoun} changes"
+msgstr "Jusqu’à ce que sa {requestNoun} change"
 
 #: src/features/pages/components/page-tree-item.tsx
 #: src/features/pages/components/page-view.tsx
@@ -48926,6 +49085,10 @@ msgstr "Attendre"
 msgid "Wait a moment, then try again."
 msgstr "Patientez un instant, puis réessayez."
 
+#: src/features/tasks/components/wait-after-run-field.tsx
+msgid "Wait after each run"
+msgstr "Délai après chaque exécution"
+
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Wait after it fires (minutes)"
 msgstr "Attente après le déclenchement (minutes)"
@@ -49355,7 +49518,7 @@ msgstr "Que peut-il créer ?"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "What changed is given to the run as data, ahead of its input. To be woken the moment a single page or chat changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work."
-msgstr ""
+msgstr "Ce qui a changé est donné à l'exécution sous forme de données, avant son entrée. Pour un déclenchement dès qu'une seule page ou discussion change, utilisez plutôt un déclencheur d'événement : ceci est destiné à une routine qui s'exécute selon un horaire et lit ces sources dans le cadre de son travail."
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "What changed is given to the run as data, ahead of the task. Starting the task yourself, or sending a result back, never checks."
@@ -49610,7 +49773,7 @@ msgstr "Quand un nouveau fait contredit un ancien, l’ancien souvenir est mis �
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "When a page changed, one short call to a background model can find that there is nothing for this routine to do. It only judges a page it can be shown in full; a long page or a chat always runs the routine. It is free and counted in a daily limit; past it, the routine simply runs. Your model filter rules apply."
-msgstr ""
+msgstr "Quand une page a changé, un court appel à un modèle d'arrière-plan peut constater que cette routine n'a rien à faire. Il ne juge qu'une page qui peut lui être montrée en entier ; une longue page ou une discussion lance toujours la routine. C'est gratuit et compté dans une limite quotidienne ; au-delà, la routine s'exécute simplement. Vos règles de filtre de modèle s'appliquent."
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "When a page changed, one short call to a background model can find that there is nothing for this task to do. It only judges a page it can be shown in full; a long page or a chat always runs the task. It is free and counted in a daily limit; past it, the task simply runs. Your model filter rules apply."

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import type { HostSession, HostSessionClient } from "./host-session";
-import { isHostChat, isMoving, isSessionClosed, watchHostSession } from "./host-session";
+import { isHostChat, isMoving, isSessionClosed, startFailureOf, watchHostSession } from "./host-session";
 import type { HostRunText } from "./text";
 
 /** Why the chat's session takes no message now, or `undefined` when it does. */
@@ -18,7 +18,7 @@ const sessionBlock = (session: HostSession | null | undefined, text: HostRunText
         return undefined;
     }
 
-    return session.signedOut === undefined ? text.session_ended : text.signedOut;
+    return text[startFailureOf(session) ?? "session_ended"];
 };
 
 export interface HostSessionState {

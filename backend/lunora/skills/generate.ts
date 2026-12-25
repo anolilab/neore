@@ -9,6 +9,7 @@
  * against their skill limit or land in their list.
  */
 import { DEFAULT_PROMPT_IMPROVEMENT_MODEL } from "@neore/ai/constants";
+import { stripHiddenText } from "@neore/ai/utils";
 import type { LanguageModel } from "ai";
 import { generateText, Output } from "ai";
 import { LunoraError, v } from "lunorash/server";
@@ -95,7 +96,7 @@ export const generateSkillDraft = authAction
         const agent = await getAgent(model, { gateway: gatewayFetch(ctx), modelFilterRules, userId: ctx.user.userId });
 
         const tools = getToolRegistry();
-        const { prompt, system } = buildSkillGeneratorPrompt(trimmed, tools);
+        const { prompt, system } = buildSkillGeneratorPrompt(stripHiddenText(trimmed).text, tools);
 
         const result = await generateText({
             maxOutputTokens: 4000,

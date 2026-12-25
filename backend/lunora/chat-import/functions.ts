@@ -170,7 +170,7 @@ export const startImportJob = authMutation
         });
 
         // Schedule the workflow to start immediately
-        ctx.scheduler.runAfter(0, internal.chat_import.workflow_actions.startImportWorkflow, {
+        await ctx.scheduler.runAfter(0, internal.chat_import.workflow_actions.startImportWorkflow, {
             jobId,
             provider: input.provider,
             r2Key,
@@ -242,7 +242,7 @@ export const restartImportJob = authMutation
             status: "processing",
         });
 
-        ctx.scheduler.runAfter(0, internal.chat_import.workflow_actions.startImportWorkflow, {
+        await ctx.scheduler.runAfter(0, internal.chat_import.workflow_actions.startImportWorkflow, {
             jobId,
             provider: job.provider,
             r2Key: job.r2Key ?? "",

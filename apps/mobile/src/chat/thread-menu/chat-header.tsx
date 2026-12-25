@@ -8,7 +8,7 @@ import { Alert, Pressable, Text } from "react-native";
 
 import type { ThreadAction } from "@/chat/thread-actions";
 import { applyThreadAction, describeResult } from "@/chat/thread-actions";
-import { snoozedWords, threadText } from "@/chat/thread-text";
+import { snoozeLineOf, threadText } from "@/chat/thread-text";
 import { settleQuietly } from "@/offline/quietly";
 
 import type { ThreadSheet } from "./thread-action-sheet";
@@ -17,7 +17,7 @@ import { threadChanges } from "./thread-changes";
 
 type Thread = NonNullable<ReturnOf<typeof api.chat.functions.getThread>>;
 
-export type HeaderClient = Pick<LunoraClient, "action" | "mutation" | "subscribe">;
+export type HeaderClient = Pick<LunoraClient, "action" | "mutation" | "query" | "subscribe">;
 
 interface ChatHeaderProps {
     accountId: string | undefined;
@@ -114,7 +114,7 @@ export const ChatHeader = ({ accountId, canWrite, client, onPutAway, threadId }:
             <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: "600" }}>
                 {isOwner ? `${title} ▾` : title}
             </Text>
-            {snoozedUntil === undefined || snoozedUntil === null ? null : <Text numberOfLines={1} style={{ fontSize: 11 }}>{snoozedWords(snoozedUntil, text)}</Text>}
+            {snoozedUntil === undefined || snoozedUntil === null ? null : <Text numberOfLines={1} style={{ fontSize: 11 }}>{snoozeLineOf({ snoozedUntil, snoozePullRequestSince: thread?.snoozePullRequestSince ?? undefined }, text)}</Text>}
         </Pressable>
     );
 
@@ -124,12 +124,14 @@ export const ChatHeader = ({ accountId, canWrite, client, onPutAway, threadId }:
             {sheet !== undefined && isOwner && !isDisabled
                 ? (
                 <ThreadActionSheet
+                    client={client}
                     isArchived={thread.status === "archived"}
                     isSnoozed={snoozedUntil !== undefined && snoozedUntil !== null}
                     onAction={(action) => settleQuietly(act(action))}
                     onClose={() => setSheet(undefined)}
                     onOpen={setSheet}
                     sheet={sheet}
+                    threadId={threadId ?? ""}
                     title={title}
                 />
                 )

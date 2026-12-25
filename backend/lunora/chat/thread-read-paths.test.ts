@@ -135,8 +135,12 @@ describe("resolveThreadReadAccess", () => {
 describe("former public fast paths", () => {
     it("checkThreadAccessBatchHandler and getThreadWithAccess give a stranger nothing", async () => {
         await withHarness(async (harness, threadId) => {
-            const batch = await harness.run(async (context: any) => checkThreadAccessBatchHandler(context, { threadId: threadId as never, userId: STRANGER }));
-            const owner = await harness.run(async (context: any) => checkThreadAccessBatchHandler(context, { threadId: threadId as never, userId: OWNER }));
+            const batch = await harness.run(async (context: any) =>
+                checkThreadAccessBatchHandler(context, { threadId: threadId as never, unlockProof: undefined, userId: STRANGER }),
+            );
+            const owner = await harness.run(async (context: any) =>
+                checkThreadAccessBatchHandler(context, { threadId: threadId as never, unlockProof: undefined, userId: OWNER }),
+            );
 
             expect(batch).toEqual({ hasAccess: false, permission: null, thread: null });
             expect(owner).toMatchObject({ hasAccess: true, permission: "admin", thread: { customSystemPrompt: SECRET_PROMPT } });
@@ -206,7 +210,14 @@ describe("vault", () => {
 });
 
 describe("the owner's thread state on the reads a grantee reaches", () => {
-    const OWNER_STATE = { awaitingInput: "approval", lastReplyAt: 11, lastViewedAt: 22, snoozedUntil: 33 } as const;
+    const OWNER_STATE = {
+        awaitingInput: "approval",
+        lastReplyAt: 11,
+        lastViewedAt: 22,
+        snoozedUntil: 33,
+        snoozePullRequestSince: 44,
+        snoozeWake: { at: 55, number: 7, reason: "commit", repository: "octo/hello" },
+    } as const;
     const stateKeys = Object.keys(OWNER_STATE);
 
     const withState = async (harness: ReturnType<typeof lunoraTest>, threadId: string) =>
@@ -226,7 +237,7 @@ describe("the owner's thread state on the reads a grantee reaches", () => {
     const reads = (harness: ReturnType<typeof lunoraTest>, threadId: string, streamId: string) => {
         const run = async (userId: string) =>
             await harness.run(async (context: any) => {
-                const batch = await checkThreadAccessBatchHandler(context, { threadId: threadId as never, userId });
+                const batch = await checkThreadAccessBatchHandler(context, { threadId: threadId as never, unlockProof: undefined, userId });
                 const withData = await context.runQuery(checkThreadAccessWithData, { threadId, userId });
 
                 return {

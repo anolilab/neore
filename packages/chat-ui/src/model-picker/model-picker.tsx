@@ -310,7 +310,7 @@ const ModelRow = memo<{
                 <CommandItem
                     aria-disabled={isDisabled || undefined}
                     className={cn(
-                        "flex-row !items-center rounded-md py-2 pl-2 transition-colors duration-100",
+                        "flex-row items-center! rounded-md py-2 pl-2 transition-colors duration-100",
                         onToggleFavorite ? "pr-8" : "pr-2",
                         isSelected && selectionMode === "single" ? "bg-accent/60" : "",
                         isParallelSelected && selectionMode === "parallel" ? "bg-accent/40" : "",

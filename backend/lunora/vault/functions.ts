@@ -5,7 +5,7 @@ import { LunoraError } from "lunorash/server";
 
 import { api } from "../_generated/api";
 import { internal } from "../_generated/internal";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx as MutationContext, type QueryCtx as QueryContext } from "../_generated/server";
 import { orgReaderAttachment } from "../agent/org-reader-projection";
 import { meetsThreadPermission, resolveThreadReadAccess, type ThreadAccessVia } from "../agent/thread-read-access";
@@ -14,6 +14,7 @@ import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { ERROR_CODES, getErrorMessage } from "../lib/error-codes";
 import { throwBadRequest, throwForbidden, throwUnauthorized } from "../lib/error-helpers";
 import { takeStagedUpload } from "../lib/chat-upload";
+import { type ScanPage, scanPages } from "../lib/scan-pages";
 import { r2 } from "../lib/r2";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
 import { MAX_FILE_SIZE, UPLOAD_ALLOWED_MIME } from "./lib/file-constants";
@@ -511,6 +512,49 @@ export const getDownloadUrl = authAction
         return { fileName: attachment.fileName, url };
     });
 
+/** The most attachments one listing returns. */
+const MAX_LISTED_ATTACHMENTS = 500;
+const ATTACHMENT_PAGE_SIZE = 100;
+/** The most attachments one `deleteAttachments` call names. */
+const MAX_ATTACHMENTS_DELETED_AT_ONCE = 100;
+
+/**
+ * The caller's chat attachments, newest first, from two reads that each cover what the other misses. The newest unfiled files, which
+ * hold the newest attachments whatever chat they are in; and the index of the files that name a chat, so a person's many plain uploads
+ * never use up the read. The page budget of `scanPages` bounds each, so a person with more than that many of both lists the newest
+ * attachments of the first read and the lowest chat ids of the second.
+ */
+const ownAttachments = async (ctx: Pick<QueryContext, "db">, userId: string): Promise<Doc<"files">[]> => {
+    const attachments = new Map<string, Doc<"files">>();
+    const keep = (row: Doc<"files">) => {
+        if (row.chatId !== undefined) {
+            attachments.set(row._id, row);
+        }
+
+        return false;
+    };
+
+    await scanPages(
+        async (cursor) =>
+            (await ctx.db
+                .query("files")
+                .withIndex("by_user_and_folder", (q) => q.eq("userId", userId).eq("folderId", null))
+                .order("desc")
+                .paginate({ cursor, numItems: ATTACHMENT_PAGE_SIZE })) as ScanPage<Doc<"files">>,
+        keep,
+    );
+    await scanPages(
+        async (cursor) =>
+            (await ctx.db
+                .query("files")
+                .withIndex("by_user_and_chatId", (q) => q.eq("userId", userId).gt("chatId", ""))
+                .paginate({ cursor, numItems: ATTACHMENT_PAGE_SIZE })) as ScanPage<Doc<"files">>,
+        keep,
+    );
+
+    return [...attachments.values()].toSorted((a, b) => b._creationTime - a._creationTime).slice(0, MAX_LISTED_ATTACHMENTS);
+};
+
 /**
  * Fetches the caller's own chat attachments.
  *
@@ -522,19 +566,9 @@ export const getDownloadUrl = authAction
 export const getAttachmentsForUser = authQuery.output(v.from(v.array(v.object(vAttachmentFields)))).query(async ({ ctx }) => {
     const { userId } = ctx.user;
 
-    // Limit to most recent 500 attachments to prevent timeout
-    const MAX_ATTACHMENTS = 500;
-
     // The caller's OWN uploads only. This used to merge in every file tagged with
     // the active organization — other members' chat attachments included.
-    const personalFiles = await ctx.db
-        .query("files")
-        .withIndex("by_user_and_folder", (q) => q.eq("userId", userId))
-        .order("desc")
-        .take(MAX_ATTACHMENTS);
-
-    // Chat attachments (chatId defined), most recent first
-    const uniqueAttachments = personalFiles.filter((f) => f.chatId !== undefined).toSorted((a, b) => b._creationTime - a._creationTime);
+    const uniqueAttachments = await ownAttachments(ctx, userId);
 
     const displayRows = await withDisplayUrls(() => ctx.storage, uniqueAttachments);
 
@@ -551,27 +585,28 @@ export const getAttachmentsForUser = authQuery.output(v.from(v.array(v.object(vA
 export const deleteAttachments = authMutation
     .use(rateLimit("vault/delete"))
     .input({
-        attachmentIds: v.array(v.string().max(MAX_LENGTH.id)),
+        // Each id is read on its own, so the list is bounded.
+        attachmentIds: v.array(v.string().max(MAX_LENGTH.id)).max(MAX_ATTACHMENTS_DELETED_AT_ONCE),
     })
     .mutation(async ({ args: { attachmentIds }, ctx }) => {
         const { userId } = ctx.user;
 
-        // Create a Set for O(1) lookup of attachment IDs to delete
-        const attachmentIdsToDelete = new Set(attachmentIds);
+        // Deleting is the UPLOADER's alone, so only the caller's own files are candidates. Org membership grants
+        // nothing on another member's file; it used to let them delete other members' uploads. Each id is read
+        // itself, so an attachment is found however many other files the person has.
+        const validAttachments: Doc<"files">[] = [];
 
-        // Limit to most recent files to prevent timeout
-        const MAX_FILES = 2000;
+        const requested = new Set(attachmentIds);
 
-        // Deleting is the UPLOADER's alone, so only the caller's own files are
-        // candidates. Org membership grants nothing on another member's file; it
-        // used to let them delete other members' uploads.
-        const personalFiles = await ctx.db
-            .query("files")
-            .withIndex("by_user_and_folder", (q) => q.eq("userId", userId))
-            .take(MAX_FILES);
+        for (const attachmentId of requested) {
+            const id = ctx.db.normalizeId("files", attachmentId);
+            const attachment = id === null ? null : await ctx.db.get("files", id);
 
-        // Chat attachments (chatId defined) that are in the deletion list
-        const validAttachments = personalFiles.filter((attachment) => attachment.chatId !== undefined && attachmentIdsToDelete.has(attachment._id));
+            // Chat attachments only (chatId defined).
+            if (attachment?.userId === userId && attachment.chatId !== undefined) {
+                validAttachments.push(attachment);
+            }
+        }
 
         const keysToDelete = validAttachments.map((a) => a.key).filter((key): key is string => key !== undefined);
         const idsToDelete = validAttachments.map((a) => a._id);

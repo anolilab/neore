@@ -80,7 +80,7 @@ describe("the saved record", () => {
     it("keeps every question, without its answers where they do not fit", () => {
         const fields = Array.from({ length: QUESTION_MAX_FIELDS }, (_, index): HostQuestionField => {
             return {
-                choices: Array.from({ length: QUESTION_MAX_CHOICES }, (_unused, choice) => `${String(choice)}`.padEnd(200, "x")),
+                choices: Array.from({ length: QUESTION_MAX_CHOICES }, (_unused, choice) => String(choice).padEnd(200, "x")),
                 id: `f${String(index)}`,
                 kind: "multi_choice",
                 label: `L${String(index)}`,

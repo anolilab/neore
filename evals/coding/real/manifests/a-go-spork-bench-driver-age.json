@@ -1,0 +1,72 @@
+{
+    "schema": 1,
+    "track": "a",
+    "id": "a-go-spork-bench-driver-age",
+    "repository": "bambash/spork",
+    "pullRequest": 711,
+    "mergedAt": "2026-12-24",
+    "mergeCommit": "662e772f8505ec88478f0bde2e3e4dfa0a2d13a9",
+    "parent": "2c13adbeac309ca36b2c72df9d244753e64a7ca3",
+    "language": "go",
+    "kind": "multi-file",
+    "licence": {
+        "spdx": "MIT",
+        "file": "LICENSE",
+        "copyright": "Copyright (c) 2026 The Spork Authors"
+    },
+    "files": {
+        "source": ["internal/bench/machines.go", "internal/bench/report.go"],
+        "other": ["docs/decisions/1699-a-kept-driver-version-is-left-out.md"]
+    },
+    "changedSourceLines": 21,
+    "hidden": ["internal/bench/bench_test.go", "internal/bench/machines_test.go", "internal/bench/report_test.go"],
+    "modelCutoff": "2026-10-31",
+    "canary": "NEORE-EVAL-CANARY-8567ab94-9e00-407e-b513-669e57d58594",
+    "prompt": "The machine profile can hold the facts of the devices from an earlier read (the field `DevicesReadAt` is then set), for example the GPU, because the tool that reads them did not answer in time. The driver version in such a profile can be out of date: the driver may have been updated between that read and now. Today a benchmark run (`internal/bench`) and the device report still state that version as if it had been read for this run.\n\nChange this so that a profile with `DevicesReadAt` set gives no driver version:\n- A benchmark run made from such a profile records no driver version (an empty text). It still records the GPU name and the GPU memory share, and the other facts of the machine as before.\n- A run without a driver version still counts as a run of the same machine as a run of the same profile that did read its own version: the comparison of two machines must not call them different.\n- The device report shows \"Not read\" for the NVIDIA driver, in the table and in the form field for the driver, and states no driver version of the earlier read anywhere else in the machine part of the report. A run that recorded its own driver version keeps it in the table of runs, and a run without one shows the \"not recorded\" cell.\nA profile without `DevicesReadAt` keeps the behavior it has now. Saved runs and their file format do not change.",
+    "failing": [
+        "TestARunRecordsTheSystem/GPU_facts_of_an_earlier_read",
+        "TestARunRecordsTheSystem",
+        "TestMachineOf/GPU_facts_of_an_earlier_read",
+        "TestMachineOf",
+        "TestARunWithoutADriverVersionIsOfTheSameMachine",
+        "TestReportLeavesOutADriverVersionOfAnEarlierRead"
+    ],
+    "passingSample": [
+        "TestARunLeavesOutTheLinuxText",
+        "TestAnOldRunWithoutTheLoadTimeReadsAndSaysNotRecorded",
+        "TestCleanerPathRulesWithoutAPrivateWord/a_mail_address",
+        "TestCleanerPathRulesWithoutAPrivateWord/two_slashes_and_a_host",
+        "TestCleanerWithholds/a_double_slash_at_the_start_of_a_token",
+        "TestCleanerWithholds/a_model_ID_with_a_slash",
+        "TestCleanerWithholds/a_speed_with_two_decimals",
+        "TestCleanerWithholds/a_version_with_a_v",
+        "TestCleanerWithholds/an_address_after_an_underscore",
+        "TestCleanerWithholdsAKey",
+        "TestCleanerWithholdsAKey/a_key_of_an_API",
+        "TestCleanerWithholdsAKey/a_model_name_with_spaces",
+        "TestCleanerWithholdsEachKeyPrefix/a_key_of_GitHub,_prefix_ghs",
+        "TestCleanerWithholdsEachKeyPrefix/a_token_of_Slack,_prefix_xoxp",
+        "TestCompareMachinesIsSymmetric/Windows_and_WSL2",
+        "TestCompareMachinesIsSymmetric/every_fact",
+        "TestCompareMachinesReadsTheSharedCases/Windows_and_WSL2",
+        "TestCompareMachinesReadsTheSharedCases/every_fact",
+        "TestDoctorCutsOnlyTheListingSummaries/device.wifi_lists_more_adapters",
+        "TestLaunchSettingWithholdsAShortKey/16_small_letters_and_digits",
+        "TestMachineOf/Linux",
+        "TestMedian/odd_count",
+        "TestMemoryTextByTheKindOfMemory/unknown",
+        "TestRenderReportEscapesTableCells",
+        "TestRenderReportPromptPrefersTheLongestCase/no_prompt",
+        "TestRenderReportSkipsAnUnusableLoadTime/a_negative_stored_value",
+        "TestReportMarksARunOfAnotherMachine",
+        "TestReportOnLinux/x86-64_with_a_device_and_a_discrete_GPU",
+        "TestSampleOfSubtractsOneToken",
+        "TestStrictFieldsKeepTheirForm"
+    ],
+    "reviewedAgainstPrompt": true,
+    "contentHash": "d11bef0c40aed365b6352c55813387668749896ac5a8cbbea8b610eef356a144",
+    "mergeFilesSha256": "8c2b65872c0047a40dac2169a197234c2f614b3621a3268cffaa2a67ae90111b",
+    "test": {
+        "command": ["go", "test", "-json", "-count=1", "./internal/bench/"]
+    }
+}

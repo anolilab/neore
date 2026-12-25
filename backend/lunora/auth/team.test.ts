@@ -526,6 +526,20 @@ describe("reads", () => {
         expect(teams).toMatchObject([{ id: own, memberCount: 1 }]);
     });
 
+    it("counts the members of a team with more than 100", async () => {
+        const own = await insertTeam();
+
+        for (let index = 0; index < 101; index += 1) {
+            await insertTeamMember(own, `member-${String(index)}`);
+        }
+
+        const teams = (await as(OWNER).query(listTeams as never, {} as never)) as { id: string; memberCount: number }[];
+        const team = (await as(OWNER).query(getTeam as never, { teamId: own } as never)) as { memberCount: number };
+
+        expect(teams).toMatchObject([{ id: own, memberCount: 101 }]);
+        expect(team.memberCount).toBe(101);
+    });
+
     it("lists no teams for a caller with no active organization", async () => {
         sessions.set(OWNER, null);
         await insertTeam();

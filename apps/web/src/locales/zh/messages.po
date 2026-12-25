@@ -1033,6 +1033,10 @@ msgstr "{address}/group/name"
 msgid "{agent} has a question"
 msgstr "{agent}有一个问题"
 
+#: src/features/chat/thread/own-turn-divider.tsx
+msgid "{agentLabel} continued on its own"
+msgstr "{agentLabel} 自行继续了工作"
+
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "{agentLabel} in {folderLabel} on {computer}"
@@ -1062,6 +1066,18 @@ msgstr "{agentName} 已达到使用上限。您可以改用其他代理或云端
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again."
 msgstr "{agentName} 未启动：此项目包含可以运行程序的智能体设置（钩子、MCP 服务器或插件），且尚未受信任。请在运行它的电脑上打开 Neore，在“Coding agents”下信任该项目，然后重新发送消息。"
+
+#: src/features/tasks/hooks/use-wait-label.ts
+msgid "{amount, plural, one {# day after each run} other {# days after each run}}"
+msgstr "{amount, plural, other {每次运行后 # 天}}"
+
+#: src/features/tasks/hooks/use-wait-label.ts
+msgid "{amount, plural, one {# hour after each run} other {# hours after each run}}"
+msgstr "{amount, plural, other {每次运行后 # 小时}}"
+
+#: src/features/tasks/hooks/use-wait-label.ts
+msgid "{amount, plural, one {# minute after each run} other {# minutes after each run}}"
+msgstr "{amount, plural, other {每次运行后 # 分钟}}"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
@@ -1695,6 +1711,10 @@ msgstr "{label}，{count}"
 msgid "{LAST_SECONDS} seconds left"
 msgstr "还剩 {LAST_SECONDS} 秒"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "{left, plural, one {# chat has no open {requestNoun} and was left as it is.} other {# chats have no open {requestNoun} and were left as they are.}}"
+msgstr "{left, plural, other {# 个聊天没有打开的{requestNoun}，保持不变。}}"
+
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "还有 {left} 个"
@@ -2200,6 +2220,46 @@ msgstr "{stateLabel} 停止免提语音模式"
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
 msgstr "{subAgents, plural, other {包含 # 个子智能体的工作。}}"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: can no longer be read"
+msgstr "{subject}：已无法读取"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: changed"
+msgstr "{subject}：有变化"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: checks failed"
+msgstr "{subject}：检查失败"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: checks passed"
+msgstr "{subject}：检查通过"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: closed"
+msgstr "{subject}：已关闭"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: conflict with its base branch"
+msgstr "{subject}：与基础分支冲突"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: merged"
+msgstr "{subject}：已合并"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new comment"
+msgstr "{subject}：新评论"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new commit"
+msgstr "{subject}：新提交"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new review"
+msgstr "{subject}：新评审"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{success, plural, one {# {requestNoun} linked.} other {# {requestNouns} linked.}}"
@@ -3163,7 +3223,7 @@ msgstr "应用有新版本可用。"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A page"
-msgstr ""
+msgstr "页面"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A page changes"
@@ -3315,6 +3375,10 @@ msgstr "在文件夹的文件中找到的服务器会添加到你的整个账户
 msgid "A server or app you add later is left out until you tick it here."
 msgstr "之后添加的服务器或应用会被排除在外，直到你在此处勾选它。"
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "A set time after the last run ends"
+msgstr "上次运行结束后的固定时间"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "A shared or temporary chat cannot start a side chat."
 msgstr "共享或临时聊天无法开启侧边聊天。"
@@ -3371,7 +3435,7 @@ msgstr "仅为建议。如果你同意，请自行在 {hostLabel} 上添加该�
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the routine is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector."
-msgstr ""
+msgstr "标签、#id、.class、tag.class 或 tag#id。留空则为整个页面。只读取页面的前 1 MiB，例程只会看到所读内容的前 2,000 个字符：页面较长时，请用选择器缩小范围。"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the run is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector."
@@ -3829,7 +3893,7 @@ msgstr "通过 SSH 添加服务器"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Add a source"
-msgstr ""
+msgstr "添加来源"
 
 #: src/features/prompts/components/prompt-tags-field.tsx
 msgid "Add a tag"
@@ -6769,6 +6833,10 @@ msgctxt "history navigation"
 msgid "Back"
 msgstr "后退"
 
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "Back from its snooze."
+msgstr "已不再搁置。"
+
 #: src/features/connection/components/offline-banner.tsx
 msgid "Back online"
 msgstr "已恢复在线"
@@ -8716,7 +8784,7 @@ msgstr "检查间隔（分钟）"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Check first, run only for what changed"
-msgstr ""
+msgstr "先查看，仅在有变化时运行"
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Check for old packages"
@@ -13102,6 +13170,7 @@ msgid "Day {monthDay} of the months that have one, at {time} ({zone})"
 msgstr "在有 {monthDay} 日的月份，{monthDay} 日 {time}（{zone}）"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
+#: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "days"
 msgstr "天"
@@ -15925,6 +15994,10 @@ msgstr "请输入有效的 AWS 区域，例如 us-east-1"
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a web address, such as https://example.com."
 msgstr "请输入网址,例如 https://example.com。"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Enter a whole number, for a wait of {MIN_WAIT_MINUTES} minutes to 365 days"
+msgstr "请输入整数，等待时间为 {MIN_WAIT_MINUTES} 分钟到 365 天"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a whole number."
@@ -20900,6 +20973,7 @@ msgstr "一天中的时间"
 msgid "Hourly from 9 AM to 5 PM on weekdays"
 msgstr "工作日上午 9 点至下午 5 点每小时一次"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "hours"
 msgstr "小时"
@@ -23577,7 +23651,7 @@ msgstr "允许 {0} 运行吗？"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Let a model decide too"
-msgstr ""
+msgstr "也让模型来判断"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
@@ -24732,7 +24806,7 @@ msgstr "正在查找..."
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Looks at the sources below before each scheduled run and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the routine runs."
-msgstr ""
+msgstr "每次计划运行前先查看下面的来源，没有新内容就跳过运行。跳过的运行不会创建对话、不会发送通知，也不产生费用。无法读取的来源绝不算作“没有新内容”：例程会照常运行。"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Looks at the sources below each time the task is due and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the task runs. While this is on, its runs get no shell, file, code or coding agent tools."
@@ -26001,6 +26075,7 @@ msgstr "MiniMax 最强的推理大模型"
 msgid "MiniMax's most refined production model"
 msgstr "MiniMax 最精良的生产模型"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "minutes"
 msgstr "分钟"
@@ -27554,6 +27629,10 @@ msgstr ""
 #: src/features/time-zone/components/schedule-zone-field.tsx
 msgid "Next run: {moment}"
 msgstr "下次运行：{moment}"
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "Next run: {next}"
+msgstr "下次运行：{next}"
 
 #: ../../packages/ui/src/components/carousel.tsx
 #: ../../packages/ui/src/components/file-renderers/pptx-preview.tsx
@@ -29735,7 +29814,7 @@ msgstr "在 {hostLabel} 上只会重新启动此项检查，而不是其工作�
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Only this part (optional)"
-msgstr ""
+msgstr "仅此部分（可选）"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Only use providers that guarantee zero data retention — your prompts are never stored."
@@ -33587,6 +33666,10 @@ msgstr "每条助手回复完成后，使用浏览器的声音朗读出来。"
 msgid "Read how the import works"
 msgstr "了解导入如何工作"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Read Latest Reply Aloud"
+msgstr "朗读最新回复"
+
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Read only"
 msgstr "只读"
@@ -33611,6 +33694,14 @@ msgstr "阅读文档"
 #: src/features/onboarding/components/setup-checklist.tsx
 msgid "Read the guide"
 msgstr "阅读指南"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Read the latest reply aloud, or stop reading"
+msgstr "朗读最新回复，或停止朗读"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Read the latest reply of the open chat aloud, or stop reading. The message box keeps the focus. Not bound by default."
+msgstr "朗读当前聊天的最新回复，或停止朗读。焦点保留在消息输入框中。默认未绑定。"
 
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -34553,7 +34644,7 @@ msgstr "移除排序（聚焦时）"
 #. placeholder {0}: index + 1
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Remove source {0}"
-msgstr ""
+msgstr "移除来源 {0}"
 
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Remove tag {tag}"
@@ -39030,6 +39121,14 @@ msgid "Snooze until {when}"
 msgstr "搁置到 {when}"
 
 #: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until any of its {requestNouns} changes"
+msgstr "搁置，直到其任一{requestNouns}有变化"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Snooze until any of their open {requestNouns} changes"
+msgstr "搁置，直到它们任一打开的{requestNouns}有变化"
+
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until I wake it"
 msgstr "暂时搁置，直到我取消"
 
@@ -39037,10 +39136,18 @@ msgstr "暂时搁置，直到我取消"
 msgid "Snooze until I wake them"
 msgstr "全部暂时搁置，直到我取消"
 
+#: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until its {requestNoun} changes"
+msgstr "搁置，直到其{requestNoun}有变化"
+
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until next week"
 msgstr "暂时搁置至下周"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Snooze until their {requestNouns} change"
+msgstr "搁置，直到它们的{requestNouns}有变化"
 
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/snooze-menu-items.tsx
@@ -39063,12 +39170,20 @@ msgstr "已暂时搁置"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-marks.tsx
 msgid "Snoozed until {when}"
 msgstr "已暂时搁置至 {when}"
 
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
-#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snoozed until its {requestNoun} changes"
+msgstr "已搁置，直到其{requestNoun}有变化"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snoozed until their {requestNouns} change."
+msgstr "已全部搁置，直到它们的{requestNouns}有变化。"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+#: src/features/chat/thread-list/snooze-marks.tsx
 msgid "Snoozed until you wake it"
 msgstr "已暂时搁置，直到你取消"
 
@@ -39271,7 +39386,7 @@ msgstr "源文本"
 #. placeholder {0}: index + 1
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Source {0}"
-msgstr ""
+msgstr "来源 {0}"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/thread/message-content.tsx
@@ -43221,6 +43336,10 @@ msgstr "登录"
 msgid "The last turn stopped before it finished."
 msgstr "上一轮在完成前就停止了。"
 
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "The latest reply has no text to read aloud"
+msgstr "最新回复没有可朗读的文本"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "The limit has reset"
 msgstr "上限已重置"
@@ -43486,6 +43605,10 @@ msgstr "新策略没有设置任何限制，因此成员将不受任何限制。
 msgid "The new query is indexed. No extra round trip."
 msgstr "新查询已建立索引，无需额外往返。"
 
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "The next run starts when the tasks it waits on are done."
+msgstr "它所等待的任务完成后，下一次运行开始。"
+
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "The note you are writing is not saved. Closing drops it."
 msgstr "你正在写的笔记尚未保存。关闭后会丢失。"
@@ -43717,6 +43840,10 @@ msgstr "回复因错误而结束。"
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The reply goes back to the same chat. Files are fetched when the reply is made, with a 20 MB limit and a list of allowed types."
 msgstr "回复会返回到同一聊天。文件在生成回复时获取，上限 20 MB，并限定允许的类型。"
+
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "The reply is still being written"
+msgstr "回复仍在生成中"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "The reply is still running. Add it when the reply finishes."
@@ -44022,6 +44149,10 @@ msgstr "文本中含有团队笔记的保留措辞。请换一种说法。"
 msgid "The text is too long. The limit is {bodyLimit} bytes."
 msgstr "正文过长。上限为 {bodyLimit} 字节。"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
+msgid "The time counts from the end of a run, also of one that failed. A result that needs your review counts from your decision. The first run starts after one wait, or when you press Run."
+msgstr "时间从一次运行结束时算起，失败的运行也一样。需要你审核的结果从你做出决定时算起。第一次运行在一次等待之后开始，或在你点击“运行”时开始。"
+
 #: src/features/chat/host/host-question-countdown.tsx
 msgid "The time to answer is up. You can still send, but the agent may have moved on."
 msgstr "回答时间已到。你仍可发送，但代理可能已继续执行。"
@@ -44106,6 +44237,14 @@ msgstr "语音留言会保留在此消息中。"
 #: src/features/chat/thread/voice-note/use-voice-note-recording.ts
 msgid "The voice note was discarded because you left the chat."
 msgstr "你离开了聊天，语音留言已放弃。"
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "The wait starts when this run ends."
+msgstr "本次运行结束后，等待时间开始。"
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "The wait starts when you decide on the result."
+msgstr "你对结果做出决定后，等待时间开始。"
 
 #: src/features/evals/components/case-fields.tsx
 msgid "The whole answer, exactly"
@@ -44227,6 +44366,10 @@ msgstr "目前还没有已完成的回复可供复刻。"
 #: src/components/not-found.tsx
 msgid "There is no page here"
 msgstr "这里没有页面"
+
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "There is no reply to read yet"
+msgstr "还没有可朗读的回复"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "There is no saved state for this turn."
@@ -44506,6 +44649,10 @@ msgstr "此分支在此期间已被更改。请检查后重新保存。"
 msgid "This branch's condition is written as code, which no longer runs. Choose a rule instead."
 msgstr "此分支的条件是用代码编写的，已不再运行。请改为选择规则。"
 
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "This browser cannot read text aloud"
+msgstr "此浏览器无法朗读文本"
+
 #: src/features/notifications/components/notification-settings.tsx
 msgid "This browser cannot receive push notifications here."
 msgstr "此浏览器无法在此处接收推送通知。"
@@ -44647,6 +44794,10 @@ msgstr "此聊天已闲置，模型缓存已过期。精简较早的消息可使
 #: src/features/chat/sharing/copy-shared-chat-button.tsx
 msgid "This chat has no messages to copy."
 msgstr "此聊天没有可复制的消息。"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "This chat has no open {requestNoun} to wait for."
+msgstr "此聊天没有可等待的打开的{requestNoun}。"
 
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
@@ -46849,7 +47000,7 @@ msgstr "关闭"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Turn off \"Only post when there is something to report\" to check first: the sources already decide when the routine runs."
-msgstr ""
+msgstr "要先查看，请关闭“仅在有内容可报告时发布”：例程何时运行已由来源决定。"
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
 #: src/features/chat/thread/connector-sign-in-row.tsx
@@ -46870,7 +47021,7 @@ msgstr "在此聊天中关闭"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Turn off the bot's computer to check first: text from a page or a shared chat must never drive a shell."
-msgstr ""
+msgstr "要先查看，请关闭机器人的计算机：来自页面或共享对话的文本绝不能驱动 shell。"
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "Turn on"
@@ -47263,6 +47414,10 @@ msgstr "独特的语言建模方法"
 msgid "Unit"
 msgstr "单位"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
+msgid "Unit of the wait"
+msgstr "等待时间的单位"
+
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "United States"
 msgstr "美国"
@@ -47470,6 +47625,10 @@ msgstr "直到完成，最多"
 #: src/features/chat/goal/composer-goal.tsx
 msgid "Until done, at most {maxRounds} rounds"
 msgstr "直到完成，最多 {maxRounds} 轮"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "Until its {requestNoun} changes"
+msgstr "直到其{requestNoun}有变化"
 
 #: src/features/pages/components/page-tree-item.tsx
 #: src/features/pages/components/page-view.tsx
@@ -48926,6 +49085,10 @@ msgstr "等待"
 msgid "Wait a moment, then try again."
 msgstr "请稍等片刻，然后重试。"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
+msgid "Wait after each run"
+msgstr "每次运行后的等待时间"
+
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Wait after it fires (minutes)"
 msgstr "触发后的等待时间（分钟）"
@@ -49355,7 +49518,7 @@ msgstr "它能做什么？"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "What changed is given to the run as data, ahead of its input. To be woken the moment a single page or chat changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work."
-msgstr ""
+msgstr "变化的内容会作为数据放在输入之前提供给运行。如果希望在单个页面或对话变化的那一刻就启动，请改用事件触发器：此选项适用于按计划运行并在工作中读取这些来源的例程。"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "What changed is given to the run as data, ahead of the task. Starting the task yourself, or sending a result back, never checks."
@@ -49610,7 +49773,7 @@ msgstr "当新事实与旧事实冲突时，旧记忆会被更新、取代，或
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "When a page changed, one short call to a background model can find that there is nothing for this routine to do. It only judges a page it can be shown in full; a long page or a chat always runs the routine. It is free and counted in a daily limit; past it, the routine simply runs. Your model filter rules apply."
-msgstr ""
+msgstr "页面有变化时，对后台模型的一次简短调用可以判断此例程无事可做。它只判断能完整展示给它的页面；页面较长或来源为对话时，例程总会运行。该调用免费，计入每日上限；超出后例程直接运行。您的模型筛选规则同样适用。"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "When a page changed, one short call to a background model can find that there is nothing for this task to do. It only judges a page it can be shown in full; a long page or a chat always runs the task. It is free and counted in a daily limit; past it, the task simply runs. Your model filter rules apply."

@@ -106,7 +106,7 @@ export interface SaveLocalTurnResult {
     userMessageId: string;
 }
 
-type FileAccess = { threadId?: Id<"threads">; unlockProof?: string; userId: string };
+type FileAccess = { threadId?: Id<"threads">; unlockProof: string | undefined; userId: string };
 
 /** The image `fileId` names, `null` for a file the caller may not attach and for one that is no image. */
 const promptImage = async (ctx: MutationContext, fileId: Id<"chatFiles">, access: FileAccess): Promise<LocalPromptImage | null> => {

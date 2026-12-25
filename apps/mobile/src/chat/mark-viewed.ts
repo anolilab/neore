@@ -13,6 +13,8 @@ export interface ViewedChat {
     lastViewedAt?: number | null;
     /** Set on a locked chat the phone has no proof for: the server shows it as a stub. */
     lockedAt?: number | null;
+    /** Its pull request brought the chat back from a snooze: looking at it takes the note off its row. */
+    snoozeWake?: { at: number } | null;
     status?: string;
 }
 
@@ -24,7 +26,15 @@ export interface ViewContext {
     isRunning: boolean;
 }
 
-/** Whether the person is looking at a finished reply they have not seen. The same unread rule as the list row (`memberStateOf`). */
+/** When what the person has not seen yet came: a reply, or the end of a snooze. Undefined when there is neither. */
+const unseenSince = (chat: ViewedChat): number | undefined => {
+    const replyAt = (chat.lastReplyAt ?? 0) > (chat.lastViewedAt ?? 0) ? chat.lastReplyAt ?? 0 : 0;
+    const latest = Math.max(replyAt, chat.snoozeWake?.at ?? 0);
+
+    return latest > 0 ? latest : undefined;
+};
+
+/** Whether the person is looking at something they have not seen in a chat at rest. The same unread rule as the list row (`memberStateOf`). */
 const shouldMarkViewed = ({ chat, isAppActive, isFocused, isRunning }: ViewContext): boolean =>
     chat !== undefined
     && isFocused
@@ -32,34 +42,32 @@ const shouldMarkViewed = ({ chat, isAppActive, isFocused, isRunning }: ViewConte
     && !isRunning
     && chat.status !== "running"
     && (chat.lockedAt === undefined || chat.lockedAt === null)
-    && chat.lastReplyAt !== undefined
-    && chat.lastReplyAt !== null
-    && chat.lastReplyAt > (chat.lastViewedAt ?? 0);
+    && unseenSince(chat) !== undefined;
 
 /** The write: online only, so offline it fails at once and is never queued and replayed on reconnect. */
 export const markChatViewed = async (client: MarkViewedClient, threadId: string): Promise<unknown> =>
     await client.mutation(api.chat.thread_state.markThreadViewed, { threadId: threadId as Id<"threads"> }, { onlineOnly: true });
 
 /**
- * One call per new reply: a reply already asked for is not asked for again while the screen re-renders. A failed call
+ * One call per new reply (or end of a snooze): one already asked for is not asked for again while the screen re-renders. A failed call
  * (offline, rate limited) says nothing and is forgotten, so the next time the chat is seen asks again; nothing retries by itself.
  */
 export const createViewMarker = (mark: (threadId: string) => Promise<unknown>) => {
     const asked = new Map<string, number>();
 
     return (threadId: string, context: ViewContext): void => {
-        const replyAt = context.chat?.lastReplyAt;
+        const since = context.chat && unseenSince(context.chat);
 
-        if (replyAt === undefined || replyAt === null || !shouldMarkViewed(context) || asked.get(threadId) === replyAt) {
+        if (since === undefined || !shouldMarkViewed(context) || asked.get(threadId) === since) {
             return;
         }
 
-        asked.set(threadId, replyAt);
+        asked.set(threadId, since);
         settleQuietly(async () => {
             try {
                 await mark(threadId);
             } catch {
-                if (asked.get(threadId) === replyAt) {
+                if (asked.get(threadId) === since) {
                     asked.delete(threadId);
                 }
             }

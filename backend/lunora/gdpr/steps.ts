@@ -239,6 +239,8 @@ const projectThread = (
         | "orgSharedWith"
         | "snoozeChosenAt"
         | "snoozedUntil"
+        | "snoozePullRequestSince"
+        | "snoozeWake"
         | "summary"
         | "tagIds"
         | "tags"
@@ -272,6 +274,10 @@ const projectThread = (
         // When the owner last chose a snooze, or the thread last woke from one.
         snoozeChosenAt: thread.snoozeChosenAt,
         snoozedUntil: thread.snoozedUntil,
+        // When the owner snoozed the thread until its pull request changes. Unset for any other snooze.
+        snoozePullRequestSince: thread.snoozePullRequestSince,
+        // Why such a snooze ended, until the owner looked.
+        snoozeWake: thread.snoozeWake,
         summary: thread.summary,
         tags: thread.tags,
         title: thread.title,

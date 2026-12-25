@@ -975,13 +975,13 @@ export function pageAgent(command: PageCommand): PageAnswer {
 
     /** What the page's fields hold and what is ticked: a click on “Pay now” does with them what they say. Only compared, here. */
     const stateOf = (): string => {
-        const states: string[] = [];
+        const states: unknown[] = [];
         const collect = (root: Document | ShadowRoot): void => {
             for (const element of root.querySelectorAll("*")) {
                 if (element instanceof HTMLInputElement && ["checkbox", "radio"].includes(element.type)) {
-                    states.push(`${String(element.checked)}:${element.value}`);
+                    states.push([element.checked, element.value]);
                 } else if (element instanceof HTMLSelectElement) {
-                    states.push([...element.selectedOptions].map((option) => `${String(option.index)}:${option.label}:${option.value}`).join(","));
+                    states.push([...element.selectedOptions].map((option) => [option.index, option.label, option.value]));
                 } else if (isField(element)) {
                     states.push(element.value);
                 } else if (isEditor(element) && element.parentElement?.isContentEditable !== true) {

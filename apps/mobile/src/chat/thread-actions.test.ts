@@ -77,6 +77,21 @@ describe(applyThreadAction, () => {
         expect(result).toStrictEqual({ done: ["a"], failed: [], skipped: ["b"], unsent: [] });
     });
 
+    it("tells apart the chats with no open pull request to wait for, which stay as they were", async () => {
+        const { client } = fakeClient({
+            mutation: async (_function: unknown, args: { threadId: string }) => {
+                const isPlain = args.threadId === "b";
+
+                return { applied: !isPlain, ...isPlain && { reason: "no_open_pull_request" } };
+            },
+        });
+        const action = { kind: "snooze", until: "pullRequestChange" } as const;
+        const result = await applyThreadAction(client, action, ["a", "b"]);
+
+        expect(result).toStrictEqual({ done: ["a"], failed: [], skipped: [], unsent: [], withoutPullRequest: ["b"] });
+        expect(describeResult(action, result)).toBe("Snoozed 1 of 2 chats. 1 with no open pull request left as before.");
+    });
+
     it("stops at the request limit: the chat that hit it failed, the ones after it were never sent, an earlier refusal stays failed", async () => {
         const { client, mutation } = fakeClient({
             mutation: async (_function: unknown, args: { threadId: string }) => {

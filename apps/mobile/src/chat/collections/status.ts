@@ -41,7 +41,10 @@ export const memberStateOf = (row: ThreadRow, now: number): MemberState => {
         return "failed";
     }
 
-    return row.lastReplyAt !== undefined && row.lastReplyAt > (row.lastViewedAt ?? 0) ? "unread" : "idle";
+    // A chat its pull request brought back asks for a look, as a new reply does.
+    const isUnseen = row.snoozeWake !== undefined || (row.lastReplyAt !== undefined && row.lastReplyAt > (row.lastViewedAt ?? 0));
+
+    return isUnseen ? "unread" : "idle";
 };
 
 export interface CollectionSummary {

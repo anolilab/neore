@@ -133,7 +133,7 @@ const gatedOnCallerShard = async (userId: string, fileIds: string[], options: { 
                 fileIds: fileIds as Id<"chatFiles">[],
                 userId,
                 ...(options.threadId !== undefined && { threadId: options.threadId as Id<"threads"> }),
-                ...(options.unlockProof !== undefined && { unlockProof: options.unlockProof }),
+                unlockProof: options.unlockProof,
             }),
     );
 

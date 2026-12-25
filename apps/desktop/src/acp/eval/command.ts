@@ -19,6 +19,13 @@
  * | `EVAL_ACP_ARM` | dry first-party run (see `EVAL_ACP_AGENT_KIND`): an arm (`s2`, `s3a`, `s4a` or `s4b`, `arms.ts`) to run beside the agent without it, and compared with it by rule 6 (`s3a`: by its own success statistic). The tasks tagged `s3a` run the 60-call long session against a small window. A live run names arms in its agents file |
  * | `EVAL_ACP_POLYGLOT` | a fetched copy of the polyglot benchmark (`evals/coding/polyglot/`): its exercises, converted at run time, replace the first-party tasks; `EVAL_ACP_TASKS` still narrows them |
  * | `EVAL_ACP_POLYGLOT_LANGUAGES`, `_LIMIT`, `_SEED` | with `EVAL_ACP_POLYGLOT`: a comma list of `go,python,rust`; a stratified slice of that many exercises (20 is the smoke test); which ones the slice draws, default 1 |
+ * | `EVAL_ACP_REAL_TRACK` | the harder tracks of plan 050, a comma list of `a` (pinned pull requests), `b` (long sessions) and `c` (first-party fixtures): their tasks replace the first-party set; `EVAL_ACP_TASKS` still narrows them |
+ * | `EVAL_ACP_REAL` | with track `a` or `b`: the folder `evals/coding/real/build.mjs` wrote (their repositories are fetched and built there, never committed) |
+ * | `EVAL_ACP_SCRIPTED_COMMAND` | dry first-party run: the one shell command the scripted model runs instead of its harmless one (`head-to-head/host-tools.sh` probes the tools of the agent's own sandboxed shell with it) |
+ * | `EVAL_ACP_WINDOW` | live: the context window in tokens that the first-party agent is told of (`NEORE_AGENT_CONTEXT`); the third-party agents get the same window from the launcher's `--window` |
+ * | `EVAL_ACP_TAG_RUNS` | live: `1` gives each first-party run its own tag at the metering proxy (the route's address plus `__` and the working copy's name) |
+ * | `EVAL_ACP_PROXY_LOG` | live: the metering proxy's log file: a run that reaches the prompt limit reports no cost, and its cost is read from this file (a run with no line in it is a cost gap and stops the eval) |
+ * | `EVAL_CHECK_IMAGE` | the Docker image the checks of tracks `a` and `b` run their build and tests in, with no network (`head-to-head/Dockerfile.check`) |
  * | `EVAL_ACP_HOST_BUNDLE` | the folder with `neore-host` and its `manifest.json` (default `NEORE_HOST_BUNDLE`, then `apps/desktop/host-bundle`) |
  * | `EVAL_ACP_NETWORK` | the first-party agent's shell network tier: `off` (default), `dependencies` or `on` |
  * | `EVAL_ACP_ALLOW_UNCONFINED` | `1`: where this machine has no shell sandbox, run the first-party agent's commands unconfined anyway ("Require sandbox" off). The file records it |
@@ -37,6 +44,9 @@ import { hostBundleFrom, isNetworkTier, NETWORK_TIERS } from "./first-party";
 import { armOf, parseLiveAgents } from "./live";
 import type { PolyglotLoaded } from "./polyglot";
 import { loadPolyglot, passCounts } from "./polyglot";
+import { recoverFromProxyLog } from "./proxy-log";
+import type { RealLoaded, RealTrack } from "./real";
+import { isRealTrack, loadReal, REAL_TRACKS } from "./real";
 import type { AgentFacts, EvalArm, EvalConfig, RunBudget, RunRecord } from "./runner";
 import { EvalStopError, plannedRuns, runEval } from "./runner";
 import type { BenchmarkInfo, EvalTask } from "./tasks";
@@ -106,12 +116,16 @@ const firstPartySettings = (env: NodeJS.ProcessEnv, loadCore: CoreLoader | undef
 
     const hostBundle = hostBundleFrom(env);
 
+    const windowTokens = numberOf(env, "EVAL_ACP_WINDOW");
+
     return {
         allowUnconfined: env.EVAL_ACP_ALLOW_UNCONFINED === "1",
         ...(hostBundle !== undefined && { hostBundle }),
         ...(loadCore !== undefined && { loadCore }),
         network,
         platform,
+        ...(env.EVAL_ACP_TAG_RUNS === "1" && { tagRuns: true }),
+        ...(windowTokens !== undefined && { windowTokens }),
     };
 };
 
@@ -245,11 +259,12 @@ export const evalCommand = async (env: NodeJS.ProcessEnv, options: EvalCommandOp
 
     const comparison = comparisonNamed(env, settings.arms) ?? settings.comparison;
     const polyglot = polyglotFrom(env, log);
+    const real = await realFrom(env, log, polyglot !== undefined);
 
     try {
-        // The plan's counts are the first-party set's; the tasks of an outside benchmark are as many as the person selected.
-        const all = polyglot?.tasks ?? loadTasks();
-        const problems = polyglot === undefined ? validateTasks(all) : [];
+        // The plan's counts are the first-party set's; the tasks of an outside benchmark, or of the harder tracks, are as many as the person selected.
+        const all = polyglot?.tasks ?? real?.tasks ?? loadTasks();
+        const problems = polyglot === undefined && real === undefined ? validateTasks(all) : [];
 
         if (problems.length > 0) {
             throw new Error(`the task set is not as the plan requires: ${problems.join("; ")}`);
@@ -278,6 +293,7 @@ export const evalCommand = async (env: NodeJS.ProcessEnv, options: EvalCommandOp
                 );
             },
             promptTimeoutMs: numberOf(env, "EVAL_ACP_PROMPT_TIMEOUT_MS"),
+            ...(env.EVAL_ACP_PROXY_LOG !== undefined && env.EVAL_ACP_PROXY_LOG !== "" && { recoverCost: recoverFromProxyLog(env.EVAL_ACP_PROXY_LOG) }),
             requireCost: settings.requireCost,
             runMaxCostUsd: numberOf(env, "EVAL_ACP_RUN_MAX_COST_USD"),
             runs,
@@ -325,6 +341,35 @@ const polyglotFrom = (env: NodeJS.ProcessEnv, log: (line: string) => void): Poly
     for (const skip of loaded.skipped) {
         log(`polyglot: left out ${skip.id}: ${skip.reason}`);
     }
+
+    return loaded;
+};
+
+/**
+ * The tasks of the harder tracks, when `EVAL_ACP_REAL_TRACK` names them (a comma list of `a`, `b`, `c`): Track C is in the repository, Tracks A and B come from the folder
+ * `EVAL_ACP_REAL` names (what `evals/coding/real/build.mjs` wrote). `EVAL_ACP_TASKS` then narrows them. Undefined when the tracks are not asked for.
+ */
+const realFrom = async (env: NodeJS.ProcessEnv, log: (line: string) => void, polyglot: boolean): Promise<RealLoaded | undefined> => {
+    const chosen = env.EVAL_ACP_REAL_TRACK;
+
+    if (chosen === undefined || chosen === "") {
+        return undefined;
+    }
+
+    if (polyglot) {
+        throw new Error("EVAL_ACP_REAL_TRACK and EVAL_ACP_POLYGLOT each replace the task set: name one");
+    }
+
+    const tracks = chosen.split(",").map((entry) => entry.trim());
+    const unknown = tracks.filter((track) => !isRealTrack(track));
+
+    if (unknown.length > 0) {
+        throw new Error(`EVAL_ACP_REAL_TRACK is a comma list of ${REAL_TRACKS.join(", ")}, not ${unknown.join(", ")}`);
+    }
+
+    const loaded = await loadReal(tracks as RealTrack[], env.EVAL_ACP_REAL);
+
+    log(`harder tracks ${tracks.join(", ")}: ${String(loaded.tasks.length)} tasks`);
 
     return loaded;
 };

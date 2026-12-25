@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "go",
+  "hidden": [
+    "internal/limiter/hidden_test.go",
+    "internal/server/hidden_test.go"
+  ],
+  "required": [
+    "TestHiddenBurstOverrideAppliesToOneClient",
+    "TestHiddenLargerBurstRefillsToTheNewCap",
+    "TestHiddenLimitsCountsAsARequest",
+    "TestHiddenLimitsReportsTheCaller",
+    "TestHiddenLimitsUsesTheTokenOwnerAndTheirBurst",
+    "TestHiddenLimitsWithoutLimiterIs404",
+    "TestHiddenOverrideDrivesAllow",
+    "TestHiddenSmallerBurstCapsTheBucket",
+    "TestHiddenZeroOrLessRemovesTheOverride"
+  ],
+  "minPassed": 60
+}

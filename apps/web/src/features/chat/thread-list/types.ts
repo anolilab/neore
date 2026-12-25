@@ -1,4 +1,4 @@
-import type { MemberState } from "@neore/client-runtime";
+import type { MemberState, SnoozeWake } from "@neore/client-runtime";
 
 import type { ThreadTag, ThreadTagColor } from "@/features/chat/tags/thread-tag-logic";
 
@@ -55,6 +55,9 @@ export interface BranchNode {
     /** Something will write to this thread again (a recurring task that keeps it, or a running pull request watch), so it is not idle. Absent while that is not known. */
     scheduled?: boolean;
     snoozedUntil?: number; // Hidden from the main sections until then (owned threads only)
+    snoozePullRequestSince?: number; // The snooze ends when a linked pull request changes; `snoozedUntil` is the latest it may last
+    /** Why such a snooze ended, until the owner opens the chat. */
+    snoozeWake?: SnoozeWake;
     source?: string; // "telegram" | "slack" | "discord" | undefined (web)
     statelessMode?: boolean; // Present if thread is in stateless mode
     status: string;

@@ -1,6 +1,6 @@
 # Windows confinement: measurements and the option study (history)
 
-**History, dated 2026-12-23 and 2026-12-24.** The mechanism, the rules and the reasons are in
+**History, dated 2026-12-23 to 2026-12-25.** The mechanism, the rules and the reasons are in
 [windows-confinement.md](windows-confinement.md); this file keeps the numbers they were chosen from, and what was run on which machine.
 Read it to repeat a measurement or to see why an option was taken or left. Where it disagrees with the other file, the other file wins:
 
@@ -418,6 +418,37 @@ fail before and to work after, what the tool's text would say, the re-apply, `nu
 precedent of `machine.rs`, which already changes `C:\Users` on a hosted runner (disposable, an administrator, a cleanup that takes the entry out if an assertion fails). The task and the
 copy of the program are **not** made on a runner (`NEORE_NUL_TASK_TEST=1` only): see the Defender finding. Hosted-runner behaviour of either leg was not run when this was written
 (not measured: the Server 2025 and Windows 11 ARM images' own descriptor of `NUL`, and whether their Tier B opens it).
+
+## Git inside the confinement (measured on the two guests, recorded 2026-12-25)
+
+**Machines and build.** Windows 11 Pro 26200 and Windows 10 Pro 19045, both x64, a standard user, Tier B (the AppContainer); Tier A is not
+available on either (`processmodel.dll did not load: 126`). The build of `main` at `522ca3d`, running `shell::run_with` as the agent's
+`powershell` tool does, with git for Windows 2.56.1 installed inside each guest.
+
+**Result: every `git` call fails inside the confinement.** 315 calls per guest, all ended the same way, in every variant of the environment:
+
+| Environment of the call                                   | Windows 11 (26200) | Windows 10 (19045) |
+| --------------------------------------------------------- | ------------------ | ------------------ |
+| as shipped (global file, `XDG_CONFIG_HOME`, no-system)    | exit 128           | exit 128           |
+| without `GIT_CONFIG_NOSYSTEM` (what this change ships)    | exit 128           | exit 128           |
+| without the global variables                              | exit 128           | exit 128           |
+| bare (no git variables at all)                            | exit 128           | exit 128           |
+
+Every one prints `fatal: could not open '/dev/null' for reading and writing: Permission denied`.
+
+**Cause as measured.** Inside the AppContainer the `NUL` device cannot be opened (`cmd /c "echo hi > nul"` prints `Access is denied.`), and git
+opens `/dev/null` at startup. Programs of git's own MSYS runtime (`sh.exe`, `uname.exe`) fail earlier, with
+`NtCreateDirectoryObject(\BaseNamedObjects\msys-2.0S5-...): 0xC0000022` (access denied), so git's filters, hooks, ssh and gpg would break too.
+**It is not diagnosed why `NUL` is denied**; nothing here says which part of the container, the grant or the launcher is the reason.
+
+**Unconfined control** (the same guest, no sandbox): git works. With the variables as shipped before this change the system config is ignored;
+with the variables of this change the system file applies (`core.autocrlf`, lfs, the credential helper). A commit with no identity exits 128
+either way, and `git -c user.name=... -c user.email=... commit` works. The person's profile `.gitconfig` is refused to the confined shell with
+`Access is denied`.
+
+**What follows.** This affects every Windows run of the agent's shell today; it is not caused by the git variables and is not changed by them. The
+agent's `powershell` description says that git does not run in the sandbox (and nothing about an identity or a global configuration). A
+repository can be read and edited with the file tools but not committed from the shell, unless the person allows commands outside the sandbox or has made the opt-in NUL entry (the section above: with it, git ran in the same confinement).
 
 ## Not measured
 
