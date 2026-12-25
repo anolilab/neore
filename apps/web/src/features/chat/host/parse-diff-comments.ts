@@ -111,12 +111,13 @@ export const parseDiffComments = (message: string): { comments: SentComment[]; i
  */
 const locate = (range: DiffLineRange, file: DiffFile): DiffLineRange | undefined => {
     const kept = range.quoted.filter((line) => !LEFT_OUT.test(line));
-    const count = range.quoted.reduce((sum, line) => sum + Number(LEFT_OUT.exec(line)?.[1] ?? 1), 0);
-    const selectable = file.lines.filter((line) => line.selectable);
 
     if (kept.length === 0) {
         return undefined;
     }
+
+    const count = range.quoted.reduce((sum, line) => sum + Number(LEFT_OUT.exec(line)?.[1] ?? 1), 0);
+    const selectable = file.lines.filter((line) => line.selectable);
 
     for (let start = 0; start + count <= selectable.length; start += 1) {
         if (kept.every((line, index) => selectable[start + index]?.text === line)) {
