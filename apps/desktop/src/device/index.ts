@@ -125,6 +125,7 @@ import {
     readRequestIds,
     readSearchQuery,
     readSecretAnswer,
+    readServerIds,
     readServerPath,
     readSessionId,
     readSessionTitle,
@@ -1596,6 +1597,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     // Stopping is all it does, so the page needs no more than the trusted sender every relay channel checks.
     relay(DEVICE_CHANNEL.stopShellJobs, async () => {
         await requireCore().stopShellJobs();
+    });
+
+    relay(DEVICE_CHANNEL.shellServers, () => JSON.parse(requireCore().shellServers()) as unknown);
+
+    // It only puts off the end of a server the person allowed, and never past the longest it may live (`jobs.rs`).
+    relay(DEVICE_CHANNEL.keepShellServers, (_event, ids) => {
+        requireCore().keepShellServers(readServerIds(ids));
     });
 
     relay(DEVICE_CHANNEL.openSettings, () => {

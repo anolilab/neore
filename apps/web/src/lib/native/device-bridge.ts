@@ -127,6 +127,24 @@ export const stopNativeShellJobs = async (): Promise<void> => {
     }
 };
 
+/** The commands this computer runs as servers in the background, each with its chat. None outside the shell and in one too old to say. */
+export const getNativeShellServers = async (): Promise<{ id: string; threadId: string }[]> => {
+    try {
+        return (await getDeviceBridge()?.shellServers?.()) ?? [];
+    } catch {
+        return [];
+    }
+};
+
+/** Lets these servers go on without a read for some more minutes. One the shell hears nothing about ends by itself. */
+export const keepNativeShellServers = async (ids: ReadonlyArray<string>): Promise<void> => {
+    try {
+        await getDeviceBridge()?.keepShellServers?.(ids);
+    } catch {
+        // They end on their own.
+    }
+};
+
 /** Signed progress reports for calls this page relayed; a no-op until the shell advertises `device`. */
 export const onNativeDeviceProgress = (handler: (report: NativeDeviceProgress) => void): UnlistenFunction =>
     getDeviceBridge()?.onProgress(handler) ?? (() => {});

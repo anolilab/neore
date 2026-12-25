@@ -80,4 +80,15 @@ describe("<DeviceToolCall> with a command left running", () => {
         // The computer may never answer: the person can ask again.
         expect(stop.hasAttribute("disabled")).toBe(false);
     });
+
+    it("says when the command ends on a computer that cannot be reached now", async () => {
+        stopDeviceJob.mockResolvedValueOnce({ noted: true, requested: false } as never);
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <DeviceToolCall part={part as never} />
+            </QueryClientProvider>,
+        );
+        fireEvent.click(await screen.findByRole("button", { name: "Stop command" }));
+        await expect(screen.findByRole("alert")).resolves.toHaveProperty("textContent", expect.stringContaining("The command ends soon after it is back."));
+    });
 });

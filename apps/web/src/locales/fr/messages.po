@@ -1268,6 +1268,10 @@ msgid "{days}d ago"
 msgstr "il y a {days} j"
 
 #: src/features/devices/components/device-tool-call.tsx
+msgid "{device} can't be reached now. The command ends soon after it is back."
+msgstr "{device} est injoignable pour le moment. La commande s’arrêtera peu après son retour."
+
+#: src/features/devices/components/device-tool-call.tsx
 msgid "{device} can't be reached, so nothing was stopped."
 msgstr "{device} est injoignable, rien n’a donc été arrêté."
 

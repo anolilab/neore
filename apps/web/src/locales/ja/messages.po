@@ -1268,6 +1268,10 @@ msgid "{days}d ago"
 msgstr "{days} 日前"
 
 #: src/features/devices/components/device-tool-call.tsx
+msgid "{device} can't be reached now. The command ends soon after it is back."
+msgstr "{device} に現在接続できません。接続が戻ると、コマンドはまもなく終了します。"
+
+#: src/features/devices/components/device-tool-call.tsx
 msgid "{device} can't be reached, so nothing was stopped."
 msgstr "{device} に接続できないため、何も停止されませんでした。"
 
