@@ -59,6 +59,7 @@ import { PROCEDURE_READ_TOOL } from "./person-tools";
 import { SCHEDULE_FOLLOW_UP_TOOL_NAME as FOLLOW_UP_TOOL } from "./follow-up-input";
 import { admittedKnowledgeSearchTool } from "../tools/knowledge-search";
 import { INSTRUCTION_READ_TOOL, type RunInstruction } from "../../projects/rule-files";
+import { UPDATE_PROJECT_TOOL_NAME } from "../../projects/agent-update-input";
 import { CREATE_AGENT_TOOL_NAME } from "../../skills/agent-creation-input";
 import { getToolsForModelAndMode, LEAN_CORE_TOOLS, listBuiltInTools, PULL_REQUEST_TOOLS } from "./tool-builder";
 import { readRunCeiling, readRunPermissionSpace } from "./run-permission-cap";
@@ -317,15 +318,40 @@ const readBotToolSelection = async (
     }
 };
 
-/** They join a run only when it has what they act on: a chat that may take an issue link, a computer that can leave a command running. */
-const THREAD_CHECKED_TOOLS: ReadonlySet<string> = new Set([ToolName.LinkIssue, ToolName.WaitForPerson]);
+/** The tools that write a mark on the chat itself. */
+const CHAT_MARK_TOOLS: ReadonlySet<string> = new Set([ToolName.KeepChatAfterMerge, ToolName.LinkIssue]);
 
 /**
- * The tools offered only for a person at their own chat: `scheduleFollowUp` and `createAgent`. A run nobody is at, an outside
+ * The chat's own marks a run in this thread may write: both in the threads the pull request tools may run in, with or without a
+ * linked pull request, and `keepChatAfterMerge` only while the owner archives merged chats. A failed read leaves its tool out.
+ */
+const offeredChatMarkTools = async (ctx: ActionCtx, threadId: string, userId: string): Promise<string[]> => {
+    const offer = async (name: ToolName, read: Promise<boolean>): Promise<string[]> => {
+        try {
+            return (await read) ? [name] : [];
+        } catch (error) {
+            toolsLogger.warn(`[TOOLS] Eligibility of ${name} unavailable:`, error);
+
+            return [];
+        }
+    };
+    const offered = await Promise.all([
+        offer(ToolName.LinkIssue, ctx.runQuery(internal.source_control.issue_agent.issueLinkAllowed, { threadId, userId })),
+        offer(ToolName.KeepChatAfterMerge, ctx.runQuery(internal.source_control.merge_keep.keepAfterMergeOffered, { threadId, userId })),
+    ]);
+
+    return offered.flat();
+};
+
+/** They join a run only when it has what they act on: a chat that may take the mark, a computer that can leave a command running. */
+const THREAD_CHECKED_TOOLS: ReadonlySet<string> = new Set([...CHAT_MARK_TOOLS, ToolName.WaitForPerson]);
+
+/**
+ * The tools offered only for a person at their own chat: `scheduleFollowUp`, `createAgent` and `updateProject`. A run nobody is at, an outside
  * agent's run and a group turn (no thread of its own) are never offered them; a continuation is offered one only when its paused
  * run had it, and only while the read still says yes. A failed read offers nothing.
  */
-const OWNER_CHAT_TOOLS: ReadonlySet<string> = new Set([CREATE_AGENT_TOOL_NAME, FOLLOW_UP_TOOL]);
+const OWNER_CHAT_TOOLS: ReadonlySet<string> = new Set([CREATE_AGENT_TOOL_NAME, FOLLOW_UP_TOOL, UPDATE_PROJECT_TOOL_NAME]);
 
 const offeredOwnerChatTools = async (
     ctx: ActionCtx,
@@ -354,6 +380,7 @@ const offeredOwnerChatTools = async (
     const offered = await Promise.all([
         offer(FOLLOW_UP_TOOL, async () => await ctx.runQuery(internal.chat.follow_ups.followUpOffered, args)),
         offer(CREATE_AGENT_TOOL_NAME, async () => await ctx.runQuery(internal.skills.agent_creation.agentCreationOffered, args)),
+        offer(UPDATE_PROJECT_TOOL_NAME, async () => await ctx.runQuery(internal.projects.agent_update.projectUpdateOffered, args)),
     ]);
 
     return offered.flat();
@@ -398,7 +425,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     // skill's extra tool is not in the mode's set, and the narrowing below keeps
     // this from ever exceeding the snapshot). Unavailable tools are never added.
     const availableBuiltIns = new Set(listBuiltInTools().flatMap((tool) => (tool.available ? [tool.name as string] : [])));
-    // A skill never adds the pull request tools, `linkIssue` or `waitForPerson`: they join a run only through the checks below (a
+    // A skill never adds the pull request tools or the `THREAD_CHECKED_TOOLS`: they join a run only through the checks below (a
     // snapshot rebuild keeps the ones its run had, and each tool checks the thread again when it runs).
     // Nor the owner-chat tools: they join only on a positive read below (`offeredOwnerChatTools`), never because a skill or a
     // snapshot names them.
@@ -459,7 +486,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     const [allMcpServers, overrides, timedGrants] = await preferences;
 
     const selectionRead = readBotToolSelection(ctx, botLookup, userId);
-    const [quickCheckOn, connectorRun, pullRequestTools, issueTools, threadRead, runToolSelection, ownerChatTools, projectChoice, threadOff, runCeiling] =
+    const [quickCheckOn, connectorRun, pullRequestTools, markTools, threadRead, runToolSelection, ownerChatTools, projectChoice, threadOff, runCeiling] =
         await Promise.all([
             // Nobody answers in a headless run, and an outside agent's calls stay `ask` because only the app approves them.
             // Under a cap below `auto` the quick check is off anyway, so its eligibility and trusted servers are not read.
@@ -515,17 +542,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
 
                           return [];
                       }),
-            // `linkIssue` joins the threads the pull request tools may run in, with or without a linked pull request.
-            snapshot || linkThreadId === undefined
-                ? []
-                : ctx
-                      .runQuery(internal.source_control.issue_agent.issueLinkAllowed, { threadId: linkThreadId, userId })
-                      .then((allowed) => (allowed ? [ToolName.LinkIssue] : []))
-                      .catch((error: unknown) => {
-                          toolsLogger.warn("[TOOLS] Issue link eligibility unavailable:", error);
-
-                          return [];
-                      }),
+            snapshot || linkThreadId === undefined ? [] : offeredChatMarkTools(ctx, linkThreadId, userId),
             // A headless run ignores the thread's mode, so it does not read it. A failed read fails closed (supervised) even for a
             // thread with no stored mode: the read cannot tell, and restoring the automatic defaults could undo a mode the owner chose.
             headless || modeThreadId === undefined
@@ -562,7 +579,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     const effectiveUnattendedMode = runCeiling === "supervised" ? ("supervised" as const) : unattendedMode;
 
     const botToolSelection = runToolSelection?.selection ?? null;
-    const extraBuiltIns = [...baseExtraBuiltIns, ...pullRequestTools, ...issueTools, ...(snapshot ? [] : [ToolName.WaitForPerson]), ...ownerChatTools].filter(
+    const extraBuiltIns = [...baseExtraBuiltIns, ...pullRequestTools, ...markTools, ...(snapshot ? [] : [ToolName.WaitForPerson]), ...ownerChatTools].filter(
         (name) => availableBuiltIns.has(name),
     );
     const builtInTools = withAdmittedBuiltIns(

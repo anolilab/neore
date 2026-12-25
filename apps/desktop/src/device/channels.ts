@@ -87,6 +87,10 @@ export const LOCAL_CHANNEL = {
     browserImport: "neore:device-local:browser-import",
     browserImportSources: "neore:device-local:browser-import-sources",
     browserProfiles: "neore:device-local:browser-profiles",
+    browserRecordings: "neore:device-local:browser-recordings",
+    browserRecordingsDelete: "neore:device-local:browser-recordings-delete",
+    browserRecordingsOpen: "neore:device-local:browser-recordings-open",
+    browserRecordingsSet: "neore:device-local:browser-recordings-set",
     browserSet: "neore:device-local:browser-set",
     checkpointsDelete: "neore:device-local:checkpoints-delete",
     checkpointsInterrupted: "neore:device-local:checkpoints-interrupted",
@@ -132,6 +136,8 @@ export const LOCAL_CHANNEL = {
 export const LOCAL_EVENT = {
     /** A coding-agent session changed: read the sessions again. */
     acp: "neore:device-local:acp",
+    /** A recording of the browser panel was kept or deleted: read `browserRecordings`. */
+    browserRecordings: "neore:device-local:browser-recordings-changed",
     changed: "neore:device-local:changed",
     /** A review of servers found in other tools' config files is waiting: read `mcpImportCurrent`. */
     mcpImport: "neore:device-local:mcp-import",

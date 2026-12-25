@@ -37,6 +37,10 @@ export interface HostTransport {
     hostForgetKey: (deviceId: string) => void;
     /** Deletes Neore's own agent's saved sessions on a connected server (one by id, or all), over its live connection only: how many went. */
     hostForgetSessions: (deviceId: string, ids: string[]) => Promise<number>;
+    /** Makes a port the server serves to itself reachable from this computer alone, over the connection that is up; resolves the port here. */
+    hostForward: (deviceId: string, port: number) => Promise<number>;
+    /** Ends every forward to a server. */
+    hostForwardClose: (deviceId: string) => Promise<void>;
     /** Creates an absolute folder (and its parents) on a connected server. */
     hostMakeDir: (deviceId: string, path: string) => Promise<CreatedFolder>;
     /** Stores a probed server as a device of its own, after a local confirmation. */
@@ -92,6 +96,8 @@ export const createLocalTransport = (dataDirectory: string, onEvent: (event: Cor
         hostForgetAllSessions: async (deviceId) => await core.hostForgetAllSessions(deviceId),
         hostForgetKey: (deviceId) => core.hostForgetKey(deviceId),
         hostForgetSessions: async (deviceId, ids) => await core.hostForgetSessions(deviceId, ids),
+        hostForward: async (deviceId, port) => await core.hostForward(deviceId, port),
+        hostForwardClose: async (deviceId) => await core.hostForwardClose(deviceId),
         hostMakeDir: async (deviceId, path) => JSON.parse(await core.hostMakeDir(deviceId, path)) as CreatedFolder,
         hostPair: (spec, deviceId, secret) => core.hostPair(JSON.stringify(spec), deviceId, secret),
         hostProbe: async (spec) => JSON.parse(await core.hostProbe(JSON.stringify(spec))) as HostProbe,

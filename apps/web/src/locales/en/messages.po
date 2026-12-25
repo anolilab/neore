@@ -1619,10 +1619,7 @@ msgstr "{local} your time today"
 msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
 msgstr "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
 
-#: src/features/develop/components/pull-request-reviewers-action.tsx
-
 #: src/features/develop/components/pull-request-labels-action.tsx
-
 msgid "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
 msgstr "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
 
@@ -2621,6 +2618,10 @@ msgstr "A built-in tool by its name, a server's tool as server:tool, or a whole 
 msgid "a change is waiting to be read"
 msgstr "a change is waiting to be read"
 
+#: src/features/chat/thread/project-update-details.tsx
+msgid "A change to the project is waiting for the chat owner to approve."
+msgstr "A change to the project is waiting for the chat owner to approve."
+
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "A chat"
 msgstr "A chat"
@@ -2648,6 +2649,10 @@ msgstr "A chat needs your input or approval"
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "A chat on a custom endpoint cannot start a side chat."
 msgstr "A chat on a custom endpoint cannot start a side chat."
+
+#: src/features/settings/components/account/open-at-last-message-setting.tsx
+msgid "A chat opens with the last message sent to the assistant at the top, so you read the reply from its start. When this is off, it opens at the end. Saved in this browser only."
+msgstr "A chat opens with the last message sent to the assistant at the top, so you read the reply from its start. When this is off, it opens at the end. Saved in this browser only."
 
 #: src/features/notifications/hooks/use-chat-run-toasts.ts
 msgid "A chat reply failed"
@@ -7004,6 +7009,10 @@ msgstr "Bots"
 msgid "Bots that may use it"
 msgstr "Bots that may use it"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "bottom"
+msgstr "bottom"
+
 #: src/features/workflow/components/nodes/outpaint-node.tsx
 msgid "Bottom"
 msgstr "Bottom"
@@ -7914,6 +7923,10 @@ msgstr "Change suggested"
 msgid "Change the pinned goal: {0}"
 msgstr "Change the pinned goal: {0}"
 
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Change the project of this chat?"
+msgstr "Change the project of this chat?"
+
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Change the prompt and settings, then run it or use it in the composer"
 msgstr "Change the prompt and settings, then run it or use it in the composer"
@@ -8201,8 +8214,8 @@ msgid "Chats that would be deleted"
 msgstr "Chats that would be deleted"
 
 #: src/features/chat/shared/shared-view-switch.tsx
-msgid "Chats to show"
-msgstr "Chats to show"
+#~ msgid "Chats to show"
+#~ msgstr "Chats to show"
 
 #. placeholder {0}: percentFormat.format(percent / 100)
 #: src/features/settings/components/account/account-settings.tsx
@@ -11278,13 +11291,13 @@ msgstr "Could not load statistics for this thread."
 msgid "Could not load the agent's questions."
 msgstr "Could not load the agent's questions."
 
-#: src/features/settings/components/chat/archived-retention-card.tsx
-msgid "Could not load the chats that will be deleted."
-msgstr "Could not load the chats that will be deleted."
-
 #: src/features/develop/components/work-on-issue.tsx
 msgid "Could not load the chats for this issue."
 msgstr "Could not load the chats for this issue."
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Could not load the chats that will be deleted."
+msgstr "Could not load the chats that will be deleted."
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Could not load the linked {requestNouns}."
@@ -11650,6 +11663,10 @@ msgstr "Could not save the setting"
 #: src/features/develop/components/review-panel.tsx
 msgid "Could not save the summary, so nothing was submitted. Try again."
 msgstr "Could not save the summary, so nothing was submitted. Try again."
+
+#: src/features/chat/sidebar/keep-after-merge.tsx
+msgid "Could not save this for the chat. Try again."
+msgstr "Could not save this for the chat. Try again."
 
 #: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/lib/use-review-messages.ts
@@ -13482,6 +13499,7 @@ msgstr "Describe your workflow... e.g., 'Generate an image from text, upscale it
 
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/thread/create-agent-details.tsx
+#: src/features/chat/thread/project-update-details.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -15814,6 +15832,10 @@ msgstr "Every 6 hours"
 msgid "Every chat and scheduled run of this bot gets only these tools. Your tool permissions still apply."
 msgstr "Every chat and scheduled run of this bot gets only these tools. Your tool permissions still apply."
 
+#: src/features/chat/thread/project-update-details.tsx
+msgid "Every chat of the project follows its instructions from the next message on."
+msgstr "Every chat of the project follows its instructions from the next message on."
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Every chat, unless its project sets the role."
 msgstr "Every chat, unless its project sets the role."
@@ -17841,7 +17863,7 @@ msgstr "Files partly restored to before this message"
 msgid "Files restored to before this message"
 msgstr "Files restored to before this message"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Files that often hold keys or passwords are listed but never opened."
 msgstr "Files that often hold keys or passwords are listed but never opened."
 
@@ -19912,6 +19934,7 @@ msgstr "Hidden from git"
 msgid "Hidden in Model Picker"
 msgstr "Hidden in Model Picker"
 
+#: src/features/chat/host/host-preview.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "Hide"
@@ -21721,7 +21744,7 @@ msgstr "It does not exist, or your {hostLabel} account cannot see it."
 msgid "It does not exist, or your {label} account cannot see it."
 msgstr "It does not exist, or your {label} account cannot see it."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It has another name elsewhere on the computer, so it is not opened here."
 msgstr "It has another name elsewhere on the computer, so it is not opened here."
 
@@ -21731,11 +21754,11 @@ msgid "It is {0} and is not text, an image or a PDF, so the files view cannot sh
 msgstr "It is {0} and is not text, an image or a PDF, so the files view cannot show it."
 
 #. placeholder {0}: formatFileSize(size)
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It is {0}, more than the files view opens."
 msgstr "It is {0}, more than the files view opens."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It is a link, a device or a file the computer could not read."
 msgstr "It is a link, a device or a file the computer could not read."
 
@@ -21743,7 +21766,7 @@ msgstr "It is a link, a device or a file the computer could not read."
 msgid "It is larger than 48 KB."
 msgstr "It is larger than 48 KB."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It is more than the files view opens."
 msgstr "It is more than the files view opens."
 
@@ -21763,7 +21786,7 @@ msgstr "It is saved encrypted in your settings and used from your next message. 
 msgid "It may have been deleted, or you no longer have access."
 msgstr "It may have been deleted, or you no longer have access."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It may have been moved or removed. Reload the folder."
 msgstr "It may have been moved or removed. Reload the folder."
 
@@ -21866,7 +21889,7 @@ msgstr "Its branch is still there. The next message makes the folder again from 
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Its path is not one the files view can read."
 msgstr "Its path is not one the files view can read."
 
@@ -22069,6 +22092,10 @@ msgstr "Keep the files as uncategorised, or delete them together with the collec
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 msgid "Keep the full history"
 msgstr "Keep the full history"
+
+#: src/features/chat/sidebar/keep-after-merge.tsx
+msgid "Keep this chat open after the merge"
+msgstr "Keep this chat open after the merge"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Kenya"
@@ -25913,6 +25940,7 @@ msgstr "name"
 #: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
+#: src/features/chat/thread/project-update-details.tsx
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
@@ -26461,6 +26489,11 @@ msgstr "New group chat"
 msgid "New high quality model for photorealism and text rendering"
 msgstr "New high quality model for photorealism and text rendering"
 
+#. placeholder {0}: addInstructions.title
+#: src/features/chat/thread/project-update-details.tsx
+msgid "New instructions: {0}"
+msgstr "New instructions: {0}"
+
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "New line in message"
 msgstr "New line in message"
@@ -26536,6 +26569,10 @@ msgstr "New Temporary Chat"
 #: src/components/command-palette.tsx
 msgid "New temporary thread"
 msgstr "New temporary thread"
+
+#: src/features/chat/thread/project-update-details.tsx
+msgid "New text"
+msgstr "New text"
 
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "New this week"
@@ -28849,6 +28886,11 @@ msgstr "Open chat"
 msgid "Open chats"
 msgstr "Open chats"
 
+#: src/features/settings/components/account/open-at-last-message-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Open chats at the last message sent"
+msgstr "Open chats at the last message sent"
+
 #: src/features/develop/components/readiness-card.tsx
 msgid "Open checks"
 msgstr "Open checks"
@@ -29122,7 +29164,7 @@ msgstr "Open the sub-agent's thread"
 msgid "Open the thread list search and focus it ({0})"
 msgstr "Open the thread list search and focus it ({0})"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Open this chat in the desktop app"
 msgstr "Open this chat in the desktop app"
 
@@ -31020,6 +31062,10 @@ msgstr "Portuguese (Portugal)"
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 msgid "Pose Detection"
 msgstr "Pose Detection"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "position"
+msgstr "position"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Position"
@@ -33154,7 +33200,7 @@ msgstr "Reliable video generation for complex scenes using Kling's proven previo
 msgid "Reload"
 msgstr "Reload"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Reload in a moment."
 msgstr "Reload in a moment."
 
@@ -34969,6 +35015,10 @@ msgstr "Save & Close"
 msgid "Save 25%"
 msgstr "Save 25%"
 
+#: src/features/chat/files/file-save-button.tsx
+msgid "Save a copy"
+msgstr "Save a copy"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Save Alert"
 msgstr "Save Alert"
@@ -35164,6 +35214,10 @@ msgstr "Saved to \"{0}\""
 msgid "Saved."
 msgstr "Saved."
 
+#: src/features/chat/files/file-save-button.tsx
+msgid "Saving a copy…"
+msgstr "Saving a copy…"
+
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 msgid "Saving locks this procedure: the assistant won't rewrite it, and it is never archived to make room."
 msgstr "Saving locks this procedure: the assistant won't rewrite it, and it is never archived to make room."
@@ -35312,6 +35366,10 @@ msgstr "Screen capture failed. Please try again."
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Screenshot"
 msgstr "Screenshot"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "scroll"
+msgstr "scroll"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 msgid "Scroll"
@@ -36065,7 +36123,7 @@ msgstr "Send a message first. There is nothing to fork yet."
 msgid "Send a message to begin"
 msgstr "Send a message to begin"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Send a message to start the agent again, then reload."
 msgstr "Send a message to start the agent again, then reload."
 
@@ -36089,6 +36147,10 @@ msgstr "Send answer"
 #: src/features/chat/thread/composer-secret-notice.tsx
 msgid "Send anyway"
 msgstr "Send anyway"
+
+#: src/features/chat/host/diff-comments-draft.tsx
+msgid "Send as a new message"
+msgstr "Send as a new message"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Send Backward"
@@ -36119,6 +36181,10 @@ msgstr "Send from any mode"
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Send from any mode (in a chat: {0})"
 msgstr "Send from any mode (in a chat: {0})"
+
+#: src/features/chat/thread/edit-composer.tsx
+msgid "Send from here"
+msgstr "Send from here"
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 #: src/features/auth/components/organization/organization-members-card.tsx
@@ -36968,7 +37034,7 @@ msgstr "Showing {0}-{1} of {2} prompts"
 msgid "Showing {firstShown} to {lastShown} of {totalRows} rows"
 msgstr "Showing {firstShown} to {lastShown} of {totalRows} rows"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Showing files was declined"
 msgstr "Showing files was declined"
 
@@ -40303,6 +40369,10 @@ msgstr "Text to image"
 msgid "Text to Image"
 msgstr "Text to Image"
 
+#: src/features/chat/thread/project-update-details.tsx
+msgid "Text to replace"
+msgstr "Text to replace"
+
 #: src/features/workflow/components/nodes/audio-node.tsx
 msgid "Text to Speak"
 msgstr "Text to Speak"
@@ -40513,6 +40583,7 @@ msgid "That message is no longer waiting."
 msgstr "That message is no longer waiting."
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/thread/edit-composer.tsx
 msgid "That message is too long to send from here."
 msgstr "That message is too long to send from here."
 
@@ -40744,7 +40815,7 @@ msgstr "The agent is private to you and starts switched off. Turn it on under Sk
 msgid "The agent is signed out. Open the device settings to sign it in."
 msgstr "The agent is signed out. Open the device settings to sign it in."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The agent is starting"
 msgstr "The agent is starting"
 
@@ -40914,6 +40985,10 @@ msgstr "The assistant needs a secret"
 msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
 msgstr "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
 
+#: src/features/chat/sidebar/keep-after-merge.tsx
+msgid "The assistant turned this on because work is left to do here."
+msgstr "The assistant turned this on because work is left to do here."
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "The base branch has moved on since you opened this page, so nothing was merged. Look at the list again."
 msgstr "The base branch has moved on since you opened this page, so nothing was merged. Look at the list again."
@@ -41038,6 +41113,10 @@ msgstr "The chat could not be copied"
 #: src/features/chat/move/move-copy.ts
 msgid "The chat could not be found."
 msgstr "The chat could not be found."
+
+#: src/features/chat/thread/edit-composer.tsx
+msgid "The chat goes on from this message: what came after it leaves the chat. The agent still remembers it, and its files stay as they are."
+msgstr "The chat goes on from this message: what came after it leaves the chat. The agent still remembers it, and its files stay as they are."
 
 #: src/features/chat/move/move-copy.ts
 msgid "The chat is archived."
@@ -41189,7 +41268,7 @@ msgstr "The computer did not answer."
 msgid "The computer did not answer. Check the repository there before trying again."
 msgstr "The computer did not answer. Check the repository there before trying again."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The computer did not show the files"
 msgstr "The computer did not show the files"
 
@@ -41271,6 +41350,10 @@ msgstr "The dataset, its cases and every run of it are removed."
 msgid "The description is cut short."
 msgstr "The description is cut short."
 
+#: src/features/chat/thread/project-update-details.tsx
+msgid "The description is removed."
+msgstr "The description is removed."
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "The description of \"{name}\" must be at most {limit} characters on one line."
 msgstr "The description of \"{name}\" must be at most {limit} characters on one line."
@@ -41283,7 +41366,7 @@ msgstr "The description was not saved: {hostLabel} shortened it, so it cannot be
 msgid "The desktop app gives the assistant the folders you share. It asks before it acts."
 msgstr "The desktop app gives the assistant the folders you share. It asks before it acts."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The desktop app is too old"
 msgstr "The desktop app is too old"
 
@@ -41442,19 +41525,19 @@ msgstr "The files in your folder changed since the list was made. Read the list 
 msgid "The files of a folder you shared"
 msgstr "The files of a folder you shared"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files of this folder cannot be shown right now."
 msgstr "The files of this folder cannot be shown right now."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files show again once the computer is back online."
 msgstr "The files show again once the computer is back online."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files stay on your computer, so only the Neore desktop app can show them."
 msgstr "The files stay on your computer, so only the Neore desktop app can show them."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files view is off for this folder"
 msgstr "The files view is off for this folder"
 
@@ -42600,6 +42683,10 @@ msgstr "There are no credits left to answer this. Add credits and try again."
 msgid "There are no items to display."
 msgstr "There are no items to display."
 
+#: src/features/chat/thread/edit-composer.tsx
+msgid "There are too many drafted comments to open this review beside them. Send or discard those first."
+msgstr "There are too many drafted comments to open this review beside them. Send or discard those first."
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There are too many worktrees; remove one first."
 msgstr "There are too many worktrees; remove one first."
@@ -42676,6 +42763,10 @@ msgstr "These rule files were changed meanwhile. Discard your changes to see the
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "These skills"
 msgstr "These skills"
+
+#: src/features/chat/host/diff-comments-draft.tsx
+msgid "These take the place of your earlier review: what came after it leaves the chat. The agent still remembers it."
+msgstr "These take the place of your earlier review: what came after it leaves the chat. The agent still remembers it."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
@@ -43213,7 +43304,7 @@ msgstr "This computer is no longer paired. Pair it again in Settings → Devices
 msgid "This computer is not paired yet."
 msgstr "This computer is not paired yet."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This computer is offline"
 msgstr "This computer is offline"
 
@@ -43358,11 +43449,11 @@ msgstr "This file could not be read."
 msgid "This file could not be uploaded. Check its type and size, then try again."
 msgstr "This file could not be uploaded. Check its type and size, then try again."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is gone"
 msgstr "This file is gone"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is kept private"
 msgstr "This file is kept private"
 
@@ -43379,11 +43470,11 @@ msgstr "This file is not a readable ZIP archive."
 msgid "This file is not a workflow export."
 msgstr "This file is not a workflow export."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is not shown"
 msgstr "This file is not shown"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is too large"
 msgstr "This file is too large"
 
@@ -43401,6 +43492,10 @@ msgstr "This file is too large (~{0} tokens) and exceeds the model's context win
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "This file is too large to copy."
 msgstr "This file is too large to copy."
+
+#: src/features/chat/files/file-save-button.tsx
+msgid "This file is too large to save from here. Copy it from the folder on your computer."
+msgstr "This file is too large to save from here. Copy it from the folder on your computer."
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "This file type is not supported, so its text could not be read."
@@ -43667,6 +43762,10 @@ msgstr "This message is over the limit of {limit} characters. Shorten it."
 msgid "This message is too long to copy as a prompt link."
 msgstr "This message is too long to copy as a prompt link."
 
+#: src/features/chat/host/host-send-errors.ts
+msgid "This message went to an earlier session of the agent, so the chat cannot go on from it. Send it as a new message."
+msgstr "This message went to an earlier session of the agent, so the chat cannot go on from it. Send it as a new message."
+
 #: ../../packages/ui/src/components/countdown-toast-card.tsx
 msgid "This message will close in {value, plural, one {# second} other {# seconds}}"
 msgstr "This message will close in {value, plural, one {# second} other {# seconds}}"
@@ -43906,7 +44005,7 @@ msgstr "This server's address changed. Check the server and try again."
 msgid "This server's registry entry asks for the values below. They fill in the URL and headers."
 msgstr "This server's registry entry asks for the values below. They fill in the URL and headers."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This session has ended"
 msgstr "This session has ended"
 
@@ -44001,6 +44100,10 @@ msgstr "This task has not run yet."
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."
 msgstr "This text is only hidden characters, so there is nothing to save."
+
+#: src/features/chat/thread/project-update-details.tsx
+msgid "This text is removed."
+msgstr "This text is removed."
 
 #: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 msgid "This text is too long to check for secrets, so it was not inserted."
@@ -44637,7 +44740,7 @@ msgstr "Too many projects have this turned on. Turn it off in one first."
 #~ msgid "Too many pull requests were opened lately. The branch is pushed; try again in a while."
 #~ msgstr "Too many pull requests were opened lately. The branch is pushed; try again in a while."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Too many requests"
 msgstr "Too many requests"
 
@@ -45229,7 +45332,7 @@ msgstr "Turn on memory"
 msgid "Turn on memory to import a file."
 msgstr "Turn on memory to import a file."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Turn on the files view for this folder in the Neore app's computer window, under Folder features."
 msgstr "Turn on the files view for this folder in the Neore app's computer window, under Folder features."
 
@@ -45875,7 +45978,7 @@ msgstr "Update the Neore app on {0} to sign in to its coding agents from here."
 msgid "Update the Neore app on this computer to sign in from here."
 msgstr "Update the Neore app on this computer to sign in from here."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Update the Neore desktop app on this computer to see its files here."
 msgstr "Update the Neore desktop app on this computer to see its files here."
 
@@ -47190,7 +47293,7 @@ msgctxt "width abbreviation"
 msgid "W"
 msgstr "W"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Wait a moment, then try again."
 msgstr "Wait a moment, then try again."
 
@@ -48012,6 +48115,10 @@ msgstr "Which providers are supported?"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Which settings?"
 msgstr "Which settings?"
+
+#: src/features/chat/sidebar/keep-after-merge.tsx
+msgid "While this is on, a merged pull request does not archive this chat. It can still be archived for inactivity."
+msgstr "While this is on, a merged pull request does not archive this chat. It can still be archived for inactivity."
 
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Who a {requestNoun}'s commits are made as"
@@ -48854,17 +48961,17 @@ msgstr "You no longer have control of the browser."
 msgid "You pay for the Team plan of these organizations. Deleting your account cancels it immediately, and their members lose Team features:"
 msgstr "You pay for the Team plan of these organizations. Deleting your account cancels it immediately, and their members lose Team features:"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "You said no when Neore asked. Restart the Neore app to be asked again."
 msgstr "You said no when Neore asked. Restart the Neore app to be asked again."
-
-#: src/features/auth/components/organization/organization-retention-card.tsx
-msgid "You see how many chats would be deleted, never whose they are or what they are called."
-msgstr "You see how many chats would be deleted, never whose they are or what they are called."
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "You see how many chats were found, and the first ten. You can close the window while the import runs."
 msgstr "You see how many chats were found, and the first ten. You can close the window while the import runs."
+
+#: src/features/auth/components/organization/organization-retention-card.tsx
+msgid "You see how many chats would be deleted, never whose they are or what they are called."
+msgstr "You see how many chats would be deleted, never whose they are or what they are called."
 
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "You signed in with"
@@ -49334,13 +49441,13 @@ msgstr "Your next message will start a self-destructing chat."
 msgid "Your notes could not be loaded. They are still there; try again in a moment."
 msgstr "Your notes could not be loaded. They are still there; try again in a moment."
 
-#: src/features/settings/components/chat/archived-retention-card.tsx
-msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
-msgstr "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
-
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Your old conversations open in Neore, and you go on with any model, not one maker’s."
 msgstr "Your old conversations open in Neore, and you go on with any model, not one maker’s."
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
+msgstr "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
 
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/host/host-send-errors.ts
