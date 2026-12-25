@@ -1,4 +1,5 @@
-import { rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -9,6 +10,19 @@ import { CheckpointStore, removeFolderStores, removeUnapprovedStores } from "./s
 import type { PlanRow } from "./types";
 
 const world = trackedWorlds();
+
+/** Whether the disk the tests run on takes `Foo` and `foo` for one name, as macOS does by default. */
+const foldsCase = ((): boolean => {
+    const folder = mkdtempSync(path.join(tmpdir(), "case-"));
+
+    writeFileSync(path.join(folder, "probe"), "");
+
+    const folds = existsSync(path.join(folder, "PROBE"));
+
+    rmSync(folder, { force: true, recursive: true });
+
+    return folds;
+})();
 
 /** One agent turn: the state before, what `change` does to the folder, the state after. Returns the checkpoint's id. */
 const turn = async (made: World, name: string, change: () => void, sessionId = "s1"): Promise<string> => {
@@ -522,6 +536,157 @@ describe("a restore that does not finish, and undoing one", () => {
             "c.txt": "written by a background process, longer than before\n",
             "unrelated.txt": "mine\n",
         });
+    });
+});
+
+/**
+ * One name taking the place of another: the row that writes a file and the row that deletes one meet at the same place on disk. `before` is
+ * what the chosen state holds, `after` what the turn left.
+ */
+interface Clash {
+    after: Record<string, string>;
+    before: Record<string, string>;
+    change: (made: World) => void;
+    name: string;
+    runs: boolean;
+}
+
+const renamed =
+    (from: string, to: string) =>
+    (made: World): void => {
+        renameSync(path.join(made.folder, from), path.join(made.folder, to));
+    };
+
+const clashes: Clash[] = [
+    { after: { "readme.md": "text\n" }, before: { "README.md": "text\n" }, change: renamed("README.md", "readme.md"), name: "a file renamed only in case", runs: foldsCase },
+    {
+        after: { "Src/a.ts": "a\n", "Src/b.ts": "b\n" },
+        before: { "src/a.ts": "a\n", "src/b.ts": "b\n" },
+        change: renamed("src", "Src"),
+        name: "a folder renamed only in case",
+        runs: foldsCase,
+    },
+    {
+        after: { "readme.md": "text v2\n" },
+        before: { "README.md": "text\n" },
+        change: (made) => {
+            renamed("README.md", "readme.md")(made);
+            made.write("readme.md", "text v2\n");
+        },
+        name: "a file renamed only in case and edited",
+        runs: foldsCase,
+    },
+    {
+        after: { "a/b.txt": "inside\n" },
+        before: { a: "file a\n" },
+        change: (made) => {
+            rmSync(path.join(made.folder, "a"));
+            made.write("a/b.txt", "inside\n");
+        },
+        name: "a file replaced by a folder",
+        runs: true,
+    },
+    {
+        after: { a: "file a\n" },
+        before: { "a/b.txt": "inside\n" },
+        change: (made) => {
+            rmSync(path.join(made.folder, "a"), { recursive: true });
+            made.write("a", "file a\n");
+        },
+        name: "a folder replaced by a file",
+        runs: true,
+    },
+];
+
+describe.each(clashes.filter((clash) => clash.runs))("a restore over $name", ({ after, before, change }) => {
+    const planned = async () => {
+        const made = world();
+
+        for (const [file, content] of Object.entries(before)) {
+            made.write(file, content);
+        }
+
+        const id = await turn(made, "t1", () => change(made));
+
+        expect(made.readAll()).toEqual(after);
+
+        return { id, made, plan: await planOf(made, id) };
+    };
+
+    it("undoes one that finished", async () => {
+        const { id, made, plan } = await planned();
+        const done = await made.checkpoints.apply(made.root, id, plan.token, everything(plan.rows));
+
+        if (done.status !== "done") {
+            throw new Error("the restore was refused");
+        }
+
+        expect(made.readAll()).toEqual(before);
+        expect(await made.checkpoints.undo(made.root, done.result.restoreId)).toMatchObject({ phrase: "restored", skipped: 0 });
+        expect(made.readAll()).toEqual(after);
+    });
+
+    /** Stops the app at a point of the restore: before a change lands (`failWriteAfter`) or after one lands that no journal heard of (`crashIn`). */
+    const interruptedAt = async (step: number, landed: boolean) => {
+        const { id, made, plan } = await planned();
+
+        if (landed) {
+            made.crashIn(step + 1);
+        } else {
+            made.set.failWriteAfter = step;
+        }
+
+        await expect(made.checkpoints.apply(made.root, id, plan.token, everything(plan.rows))).rejects.toThrow("the app stopped here");
+        made.set.crashAfterWrite = undefined;
+        made.set.failWriteAfter = undefined;
+
+        const [journal] = await made.checkpoints.interrupted(made.root);
+
+        return { journalId: journal?.id ?? "", made };
+    };
+    // Every file of one state is a row, and every file of the other: none has the same name in both.
+    const changes = Object.keys(before).length + Object.keys(after).length;
+    const points = Array.from({ length: changes }, (_point, step) => step).flatMap((step) => [{ landed: false, step }, { landed: true, step }]);
+
+    it.each(points)("finishes one the app stopped in at change $step (landed: $landed)", async ({ landed, step }) => {
+        const at = await interruptedAt(step, landed);
+
+        expect(await at.made.checkpoints.finish(at.made.root, at.journalId)).toMatchObject({ phrase: "restored", skipped: 0 });
+        expect(at.made.readAll()).toEqual(before);
+    });
+
+    it.each(points)("undoes one the app stopped in at change $step (landed: $landed)", async ({ landed, step }) => {
+        const at = await interruptedAt(step, landed);
+
+        await at.made.checkpoints.undo(at.made.root, at.journalId);
+        expect(at.made.readAll()).toEqual(after);
+    });
+});
+
+describe("a row that was skipped, beside one that writes the same name in another case", () => {
+    it.runIf(foldsCase)("keeps the person's file when the restore is undone", async () => {
+        const made = world();
+
+        made.write("README.md", "text\n");
+
+        const id = await turn(made, "t1", () => renamed("README.md", "readme.md")(made));
+        const plan = await planOf(made, id);
+
+        // The file is saved again, unchanged, after the capture: the delete is skipped, and so must be everything about this file.
+        made.set.beforeWrite = (relativePath) => {
+            if (relativePath === "readme.md") {
+                writeFileSync(path.join(made.folder, "readme.md"), "text\n");
+            }
+        };
+        made.set.failWriteAfter = 1;
+        await expect(made.checkpoints.apply(made.root, id, plan.token, everything(plan.rows))).rejects.toThrow("the app stopped here");
+        made.set.beforeWrite = undefined;
+        made.set.failWriteAfter = undefined;
+
+        const [journal] = await made.checkpoints.interrupted(made.root);
+
+        await made.checkpoints.undo(made.root, journal?.id ?? "");
+        expect(made.readAll()).toEqual({ "readme.md": "text\n" });
     });
 });
 
