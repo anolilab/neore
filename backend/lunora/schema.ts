@@ -3209,6 +3209,8 @@ export const schema = defineSchema({
         // waiting on the person for, which keep the reaper off the stream: a permission request's id as posted (escaped where it reads like a question's), and a form question's
         // as `question:<seq>:<id>` (`acp/lib/question-pause.ts`), since the two have separate id spaces on the computer.
         hostEndReason: v.optional(vHostEndReason),
+        // An admin acting as the person began this host turn: it calls nothing with the person's accounts (`acp/connected-servers.ts`).
+        hostImpersonated: v.optional(v.boolean()),
         hostPendingPermissions: v.optional(v.array(v.string())),
         // The `seq` of the newest plan chunk, so the turn's end reads it however long ago it was posted (`acp/lib/work-checkpoint.ts`).
         hostPlanSeq: v.optional(v.number()),
@@ -6168,6 +6170,9 @@ export const schema = defineSchema({
         codeFont: v.optional(v.string()),
         codeHighlightTheme: v.optional(v.string()),
         codeLineNumbers: v.optional(v.boolean()),
+        // The MCP servers and connected apps this person lets coding agents on their own computers use, as server keys (see `projectToolChoices`), so they can carry
+        // an address. Absent = none. Written only by `setCodingAgentServer` (`acp/connected-servers.ts`), read by the proxy (`acp/mcp-proxy.ts`).
+        codingAgentServers: v.optional(v.array(v.string())),
         // Opt-in composer ghost-text completions (`chat/autocomplete.ts`). Absent = off.
         composerAutocompleteEnabled: v.optional(v.boolean()),
         // Opt-in Vim keys in the chat composer. Absent = off.

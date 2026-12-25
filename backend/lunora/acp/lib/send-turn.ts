@@ -35,6 +35,8 @@ export const queueHostTurn = async (
         context?: HostContextForTurn;
         /** What an agent that took the thread over is told first (`pending-handoff.ts`): sent in the call, never saved as the user's message. */
         handoff?: string;
+        /** An admin acting as the person began the turn. A prompt the app wrote carries no mark that says so. */
+        impersonated?: boolean;
         /** The not-typed marks of a prompt the person did not type. */
         marks?: NotTypedMarks;
         /** An edit or a resend of an earlier prompt: the row the new prompt hangs off (`BRANCH_ROOT` for the first), so it is saved beside the original and becomes the leaf. */
@@ -125,6 +127,7 @@ export const queueHostTurn = async (
             carriesRestoreNotice: Boolean(restoreNotice),
             context: carried && { digest: carried.digest, stamp: carried.stamp },
             hostState: "accepted",
+            impersonated: args.impersonated === true || args.marks?.impersonated === true,
             messageId: prompt._id,
             threadId,
             turnId,
