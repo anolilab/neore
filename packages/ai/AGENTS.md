@@ -9,7 +9,7 @@ The rules for working in `packages/ai/`. The detail and reasoning (including the
 
 ## STRUCTURE
 
-- `models/` (`registry.ts` holds every model, `MODEL_LOOKUP`, `buildAgents()`, `buildDynamicAgent()`), `capabilities/` (runner capabilities), `design/`, `constants/`, `prompts/`, `providers/` (thin re-exports), `tools/`, `gateway.ts`, `types/`, `utils/`.
+- `models/` (`registry.ts` holds every model, `MODEL_LOOKUP`, `buildAgents()`, `buildDynamicAgent()`), `capabilities/` (runner capabilities), `design/`, `constants/`, `prompts/`, `providers/` (thin re-exports), `tools/`, `gateway.ts`, `types/`, `utils/`, `organization-policy/` (the pure organization-policy parser the backend, the web editor and `neore policy check` share: no I/O, no backend imports).
 
 ## MODEL CONFIGURATION — ONE FILE ONLY
 

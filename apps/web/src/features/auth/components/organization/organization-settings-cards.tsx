@@ -12,6 +12,7 @@ import type { AuthCardProps } from "../../types/ui-config-types";
 import DeleteOrganizationCard from "../organization/delete-organization-card";
 import OrganizationLogoCard from "../organization/organization-logo-card";
 import OrganizationNameCard from "../organization/organization-name-card";
+import OrganizationPolicyCard from "../organization/organization-policy-card";
 import OrganizationSlugCard from "../organization/organization-slug-card";
 
 const OrganizationSettingsCards = ({ className, classNames }: AuthCardProps) => {
@@ -41,6 +42,8 @@ const OrganizationSettingsCards = ({ className, classNames }: AuthCardProps) => 
             <OrganizationNameCard classNames={classNames} />
 
             <OrganizationSlugCard classNames={classNames} />
+
+            <OrganizationPolicyCard classNames={classNames} />
 
             <SharingHistoryCard classNames={classNames} />
 
