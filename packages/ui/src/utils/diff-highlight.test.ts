@@ -86,6 +86,27 @@ describe(highlightDiff, () => {
         expect(colorOf(tokens[1], "const")).toStrictEqual(KEYWORD);
         expect(tokens.at(-1)).toBeUndefined();
     });
+
+    it("draws a block that overflows the tokenizer's stack as plain text", () => {
+        const interpolation = ["`", "$", '{"}"+'].join("");
+        const lines = `${interpolation.repeat(50)}\n`.repeat(40).split("\n");
+        const tokens = run(added(lines), "a.ts");
+
+        expect(tokens.every((line) => line === undefined)).toBe(true);
+    });
+
+    // With the JSX grammar this does not end: its time doubles with every tag that is not closed.
+    it.each(["a.tsx", "a.jsx", "a.md"])("reads nested tags that do not close in %s without a JSX grammar", (path) => {
+        const fence = path.endsWith(".md") ? "```tsx" : "";
+        const tokens = run(added([fence, "<a b=".repeat(90), "<a b=".repeat(90)]), path);
+
+        expect(
+            tokens
+                .at(-1)
+                ?.map((token) => token.value)
+                .join(""),
+        ).toBe("<a b=".repeat(90));
+    });
 });
 
 describe(languageOfPath, () => {

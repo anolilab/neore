@@ -23,7 +23,7 @@ vi.mock("@lingui/react/macro", () => {
 });
 
 const COPY_LINK = /Copy link/;
-const PATCH = "@@ -1,2 +1,2 @@\n keep\n-old\n+new\n";
+const PATCH = "@@ -1,2 +1,2 @@\n keep\n-old\n+fresh\n";
 const PULL = "https://github.com/octo/hello/pull/7";
 const SHA = "a".repeat(40);
 
@@ -229,7 +229,7 @@ describe("DiffView copy link", () => {
         await screen.findByTitle("Copy link to the new file, line 2");
 
         // eslint-disable-next-line testing-library/no-node-access -- the row is the focus holder
-        const row = screen.getByText("+new").closest(".group") as HTMLElement;
+        const row = screen.getByText("+fresh").closest(".group") as HTMLElement;
 
         act(() => {
             row.focus();

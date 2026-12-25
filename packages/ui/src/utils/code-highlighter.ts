@@ -69,9 +69,19 @@ export const resolveLanguage = (language: string): string | undefined => {
     return alias !== undefined && SUPPORTED.has(alias) ? alias : undefined;
 };
 
-/** Tokenizes without the cache below, which is kept for chat code blocks. `language` comes from `resolveLanguage`. */
-export const tokenizeCode = (source: string, language: string): ReadonlyArray<{ className?: string; value: string }> =>
-    highlighter.tokenize(source, { lang: language }).tokens;
+/**
+ * The JSX grammars read a tag that does not close again from every tag inside it, so their time doubles with each one: 3,000 characters can
+ * hold the page for minutes. Read as plain TypeScript, the same code takes milliseconds and loses only the colours of tags and attributes.
+ */
+const JSX_LANGUAGES: ReadonlySet<string> = new Set(["jsx", "tsrx", "tsx"]);
+const untrustedHighlighter = createHighlighter({
+    fallbackLanguage: "plaintext",
+    languages: Object.values(languages).map((language) => (JSX_LANGUAGES.has(language.name) ? { ...language, tokenize: languages.ts.tokenize } : language)),
+});
+
+/** Tokenizes text from an untrusted source, without the cache below, which is kept for chat code blocks. `language` comes from `resolveLanguage`. */
+export const tokenizeUntrusted = (source: string, language: string): ReadonlyArray<{ className?: string; value: string }> =>
+    untrustedHighlighter.tokenize(source, { lang: language }).tokens;
 
 const CACHE_LIMIT = 64;
 const cache = new Map<string, HighlightResult>();

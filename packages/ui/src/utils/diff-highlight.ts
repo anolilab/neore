@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 
 import { resolveCodeTheme } from "./code-highlight-themes";
-import { resolveLanguage, tokenizeCode } from "./code-highlighter";
+import { resolveLanguage, tokenizeUntrusted } from "./code-highlighter";
 
 /** A piece of a diff line. Without a style it takes the row's own text colour. */
 export interface DiffToken {
@@ -153,6 +153,15 @@ interface SideLine {
     index: number;
 }
 
+/** The tokenizer recurses, so a crafted line can overflow its stack: that block is plain text, and the diff is still drawn. */
+const tokenizeBlock = (code: string, language: string): ReturnType<typeof tokenizeUntrusted> | undefined => {
+    try {
+        return tokenizeUntrusted(code, language);
+    } catch {
+        return undefined;
+    }
+};
+
 /** The lines from the start of a side that keep within the limits. */
 const safePrefix = (side: ReadonlyArray<SideLine>): ReadonlyArray<SideLine> => {
     let blanks = 0;
@@ -215,9 +224,15 @@ export const highlightDiff = (patch: string, path: string | undefined, themes: r
 
         charsLeft -= code.length;
 
+        const tokens = tokenizeBlock(code, language);
+
+        if (tokens === undefined) {
+            return;
+        }
+
         const tokenLines: DiffToken[][] = [[]];
 
-        for (const { className, value } of tokenizeCode(code, language)) {
+        for (const { className, value } of tokens) {
             const parts = value.split("\n");
 
             for (const [position, part] of parts.entries()) {
