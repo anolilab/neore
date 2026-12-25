@@ -2819,6 +2819,10 @@ msgstr "共享或临时聊天无法开启侧边聊天。"
 msgid "A short summary each morning of what finished, what is running and what needs you. It counts toward your daily usage."
 msgstr "每天早上简要汇总已完成、正在运行和需要你处理的事项。计入每日用量。"
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "A sign-in is already running on this computer."
+msgstr "这台电脑上已有登录在进行中。"
+
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "A sign-in you already have keeps working. Sign in again to use the change."
 msgstr "你已有的登录仍然有效。再次登录即可使用此更改。"
@@ -7069,6 +7073,7 @@ msgstr "加拿大"
 #: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-reviewers-action.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/features/evals/components/case-form-dialog.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/evals/components/import-cases-dialog.tsx
@@ -7674,6 +7679,10 @@ msgstr "Hailuo 2.3 最便宜的中等质量档 — 最佳性价比"
 msgid "Cheapest medium-quality video model"
 msgstr "最便宜的中等品质视频模型"
 
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Check"
+msgstr "检查"
+
 #. placeholder {0}: String(index + 1)
 #: src/features/evals/components/case-fields.tsx
 msgid "Check {0} type"
@@ -7700,6 +7709,10 @@ msgstr ""
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Check for old packages"
 msgstr "检查过时的软件包"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "Check the agent first, then start the sign-in."
+msgstr "请先检查智能体，再开始登录。"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "Check this answer."
@@ -10004,6 +10017,7 @@ msgstr "已复制！"
 #: src/features/chat/thread/message-item.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Copy"
@@ -26345,6 +26359,10 @@ msgstr "本次运行中不可用：{list}。这些工具可以发送内容或付
 msgid "Not changed"
 msgstr "未更改"
 
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Not checked"
+msgstr "未检查"
+
 #: src/features/chat/thread/host-questions-record.tsx
 msgid "Not collected"
 msgstr "未收集"
@@ -27556,6 +27574,10 @@ msgstr "打开此次运行的对话"
 msgid "Open the side-question panel without interrupting a running reply ({0})"
 msgstr "在不打断正在运行的回复的情况下打开旁支问题面板（{0}）"
 
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Open the sign-in page"
+msgstr "打开登录页面"
+
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Open the sub-agent's thread"
 msgstr "打开子代理的对话"
@@ -27572,6 +27594,11 @@ msgstr "请在桌面应用中打开此聊天"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Open this model's chat on its own to take control of its browser."
 msgstr "请单独打开此模型的聊天，以接管它的浏览器。"
+
+#. placeholder {0}: link.host
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Open this page to finish signing in. It opens {0}."
+msgstr "打开此页面完成登录。它会打开 {0}。"
 
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Open thread"
@@ -28243,6 +28270,11 @@ msgstr "其他文本模型"
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Other video models"
 msgstr "其他视频模型"
+
+#. placeholder {0}: device.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Other ways to sign in are finished in the Neore app on {0}."
+msgstr "其他登录方式需在 {0} 上的 Neore 应用中完成。"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Our checkout test has failed since yesterday. Find out why and fix it."
@@ -35305,6 +35337,11 @@ msgstr "登录你的账号"
 msgid "Sign in to your account to use it."
 msgstr "登录你的账户即可使用。"
 
+#. placeholder {0}: method.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Sign in with {0}"
+msgstr "使用 {0} 登录"
+
 #: src/features/auth/components/auth/email-otp-button.tsx
 msgid "Sign in with email code"
 msgstr "使用邮箱验证码登录"
@@ -35321,6 +35358,10 @@ msgstr "使用通行密钥登录"
 #: src/features/auth/components/auth/magic-link-button.tsx
 msgid "Sign in with password"
 msgstr "使用密码登录"
+
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Sign out"
+msgstr "退出登录"
 
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
@@ -35363,6 +35404,11 @@ msgstr "注册以解锁所有模型"
 msgid "Sign-in expired"
 msgstr "登录已过期"
 
+#. placeholder {0}: device.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Sign-in of the coding agents on {0}"
+msgstr "{0} 上编程智能体的登录"
+
 #: src/features/vault/components/site-logins.tsx
 msgid "Sign-in page (optional)"
 msgstr "登录页面（可选）"
@@ -35388,6 +35434,7 @@ msgstr "注册需要邀请"
 msgid "Signature"
 msgstr "签名"
 
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Signed in"
 msgstr "已登录"
@@ -35410,6 +35457,7 @@ msgid "Signed in. Return to the Neore app — you can close this tab."
 msgstr "已登录。返回 Neore 应用——你可以关闭此标签页。"
 
 #: src/features/auth/components/auth/signed-out.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/routes/auth/signed-out.tsx
 msgid "Signed out"
 msgstr "已退出登录"
@@ -35425,6 +35473,14 @@ msgstr "相比 Gemini 2.5 Pro 能力显著提升"
 #: src/features/marketing/data/models-data.ts
 msgid "Significant improvements over Gemini 3 Pro"
 msgstr "相比 Gemini 3 Pro 显著提升"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "Signing in from other devices is switched off on this computer. Turn it on in the Neore app there."
+msgstr "此电脑已关闭来自其他设备的登录。请在该电脑的 Neore 应用中开启。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "Signing in from other devices was switched off on the computer."
+msgstr "电脑上已关闭来自其他设备的登录。"
 
 #: src/lib/native/native-bridge.tsx
 msgid "Signing in through your browser did not work. Try again."
@@ -36606,6 +36662,10 @@ msgstr "正在你的电脑上启动智能体。你现在发送的消息会在其
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "Starting the coding agent…"
 msgstr "正在启动编程智能体…"
+
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Starting the sign-in…"
+msgstr "正在开始登录…"
 
 #: src/features/chat/thread/composer-voice-input.tsx
 msgid "Starting voice input…"
@@ -38455,6 +38515,7 @@ msgid "That did not work. Please try again."
 msgstr "操作未成功。请重试。"
 
 #: src/features/develop/components/guide-tab.tsx
+#: src/features/devices/lib/agent-sign-in-text.ts
 msgid "That did not work. Try again."
 msgstr "未成功。请重试。"
 
@@ -38593,6 +38654,14 @@ msgstr "该请求无效。请关闭后重试。"
 msgid "that session no longer exists"
 msgstr "该会话已不存在"
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "That sign-in is finished on the computer itself."
+msgstr "此登录需在电脑本机上完成。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "That sign-in is no longer running."
+msgstr "该登录已不在进行。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "That suggestion cannot be added any more."
 msgstr "该建议已无法再添加。"
@@ -38673,6 +38742,10 @@ msgstr "智能体已确认。正在等待 {0} 显示 {1}。"
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "The agent could not be started on that computer."
 msgstr "无法在那台电脑上启动代理。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The agent could not finish the sign-in. Its own message is on the computer."
+msgstr "智能体无法完成登录。它自己的消息显示在电脑上。"
 
 #: src/features/chat/host/host-options.tsx
 msgid "the agent did not accept the change"
@@ -38767,9 +38840,17 @@ msgstr "智能体循环始终启用，以系统化地执行任务。这些设置
 msgid "The agent made no file changes."
 msgstr "智能体未更改任何文件。"
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The agent offered a sign-in link that is not a plain https address, so it was not shown."
+msgstr "智能体给出的登录链接不是普通的 https 地址，因此未显示。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent on your computer is reading the change…"
 msgstr "你电脑上的智能体正在读取此变更…"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The agent sent no sign-in link. Sign in on the computer instead."
+msgstr "智能体没有发送登录链接。请改为在电脑上登录。"
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "The agent starts a new session with a summary of this chat."
@@ -39124,6 +39205,7 @@ msgid "The computer could not commit and push."
 msgstr "电脑无法完成提交和推送。"
 
 #: src/features/chat/header/commit-reasons.ts
+#: src/features/devices/lib/agent-sign-in-text.ts
 msgid "The computer did not answer."
 msgstr "电脑没有响应。"
 
@@ -39142,6 +39224,10 @@ msgstr "电脑正在为此对话创建独立的文件夹。准备好后智能体
 #: src/features/projects/components/project-worktree-option.tsx
 msgid "The computer must allow worktrees for the folder (Folder features, in the Neore desktop app), and run a version that supports them. Otherwise a new thread here does not start, and says why."
 msgstr "电脑必须允许该文件夹使用工作树（在 Neore 桌面应用的“文件夹功能”中），并且运行支持工作树的版本。否则这里的新对话无法启动，并会说明原因。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The computer's answer could not be read."
+msgstr "无法读取电脑的回复。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
@@ -40160,9 +40246,21 @@ msgstr "此电脑上无法使用该共享文件夹。"
 msgid "The sharing history could not be loaded."
 msgstr "无法加载共享历史。"
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The sign-in finished but the agent still shows no account."
+msgstr "登录已结束，但智能体仍未显示任何账户。"
+
 #: src/features/vault/components/site-logins.tsx
 msgid "The sign-in page must be an https:// address on the same site, with no username or password in it."
 msgstr "登录页面必须是同一网站的 https:// 地址，且不含用户名或密码。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The sign-in took too long and was stopped."
+msgstr "登录用时过长，已被停止。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The sign-in was cancelled."
+msgstr "登录已取消。"
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The size of the repository could not be read."
@@ -40596,6 +40694,10 @@ msgstr "此操作无法撤销。所有团队成员都将被移除。"
 msgid "This action cannot be undone. This will permanently delete the organization and all associated data."
 msgstr "此操作无法撤销。这将永久删除该组织及所有相关数据。"
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "This agent cannot be signed out from Neore. Use the agent's own sign-out on the computer."
+msgstr "Neore 无法让此智能体退出登录。请在电脑上使用智能体自己的退出登录。"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "This agent cannot fork a session."
 msgstr "此智能体无法复刻会话。"
@@ -40948,6 +41050,10 @@ msgstr "这台电脑未能恢复其自身会话，因此已移交对话"
 msgid "This computer has no settings file for the agents you picked."
 msgstr "这台电脑上没有你所选智能体的设置文件。"
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "This computer is busy. Try again in a moment."
+msgstr "这台电脑正忙。请稍后再试。"
+
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "This computer is limited to projects that are not available to you."
 msgstr "这台电脑仅限你无法使用的项目。"
@@ -40975,6 +41081,10 @@ msgstr "此计算机尚未配对。"
 #: src/features/chat/files/files-notice.tsx
 msgid "This computer is offline"
 msgstr "这台电脑已离线"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "This computer is offline."
+msgstr "这台电脑已离线。"
 
 #. placeholder {0}: pairedHere.name
 #: src/features/devices/components/devices-settings.tsx
@@ -41646,6 +41756,10 @@ msgstr "此工作表似乎为空。"
 msgid "This sign-in link is incomplete. Start signing in from the extension again."
 msgstr "此登录链接不完整。请从扩展中重新开始登录。"
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "This sign-in method is finished on the computer itself."
+msgstr "此登录方式需在电脑本机上完成。"
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 #: src/features/skills/components/skill-list.tsx
 msgid "This skill is no longer available."
@@ -42089,6 +42203,11 @@ msgstr "待办"
 #: src/features/download/components/download-page.tsx
 msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen."
 msgstr "要在 iPhone 或 iPad 上安装 Neore，请在 Safari 中点按“分享”，然后点按“添加到主屏幕”。"
+
+#. placeholder {0}: device.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "To sign in to the coding agents on {0} from here, turn on \"Let my other devices sign in coding agents on this computer\" in the Neore app on that computer."
+msgstr "要从这里登录 {0} 上的编程智能体，请在那台电脑的 Neore 应用中开启“允许我的其他设备登录这台电脑上的编程智能体”。"
 
 #: src/features/marketing/landing-chat/memory-answer.tsx
 msgid "today"
@@ -43229,6 +43348,7 @@ msgstr "未知"
 
 #: src/features/admin/components/user-sessions-dialog.tsx
 #: src/features/auth/components/team/team-member-cell.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 msgid "Unknown"
 msgstr "未知"
 
@@ -43468,6 +43588,15 @@ msgstr "请先更新这台电脑上的桌面应用。"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Update the instructions and settings for this skill."
 msgstr "更新此技能的指令和设置。"
+
+#. placeholder {0}: device.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Update the Neore app on {0} to sign in to its coding agents from here."
+msgstr "请更新 {0} 上的 Neore 应用，以便从这里登录其编程智能体。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "Update the Neore app on this computer to sign in from here."
+msgstr "请更新这台电脑上的 Neore 应用，以便从这里登录。"
 
 #: src/features/chat/files/files-notice.tsx
 msgid "Update the Neore desktop app on this computer to see its files here."
@@ -44796,6 +44925,10 @@ msgstr "正在等待智能体将 {changeName} 更改为 {changeValueName}。"
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "Waiting for the agent…"
 msgstr "正在等待智能体…"
+
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Waiting for the agent's sign-in link…"
+msgstr "正在等待智能体的登录链接…"
 
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx

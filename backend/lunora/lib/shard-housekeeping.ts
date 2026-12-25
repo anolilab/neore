@@ -115,6 +115,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "pruneOldNotifications", ref: internal.notifications.functions.pruneOldNotifications },
     { name: "dispatchOutcomeEmails", ref: internal.notifications.task_email.dispatchOutcomeEmails },
     { name: "sweepDeviceCalls", ref: internal.devices.internal.sweepDeviceCalls },
+    // A sign-in of a coding agent that passed its deadline, and rows a week old (`devices/auth.ts`).
+    { name: "sweepAgentSignIns", ref: internal.devices.auth.sweepAgentSignIns },
     // A pairing whose owner was never told (`devices/internal.ts`): the alert does not depend on the caller staying around.
     { name: "sweepPendingDeviceAlerts", ref: internal.devices.internal.sweepPendingDeviceAlerts },
     { name: "sweepKnowledgeFiles", ref: internal.knowledge.housekeeping.sweepKnowledgeFiles },

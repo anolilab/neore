@@ -42,6 +42,8 @@ import { vCodingAgentAssignment, vCodingAgentId, vCodingAgentRunStatus } from ".
 import { vOAuthClientRecord, vOAuthFlow, vOAuthTarget } from "./connectors/lib/validators";
 import {
     vAcpOffer,
+    vAgentAuth,
+    vAttemptState,
     vDeviceCallPhase,
     vDeviceCallStatus,
     vDeviceManifestTool,
@@ -412,6 +414,36 @@ export const schema = defineSchema({
         .index("by_name", ["name"])
         .index("by_expiresAt", ["expiresAt"])
         .global(),
+
+    // One sign-in of a coding agent on a paired computer, started from another device (`devices/auth.ts`). A mirror for the clients: the state,
+    // the method's name and a fixed reason. The link and the agent's words beside it are in the row ONLY while it waits (`link`, `message`), cleared
+    // on every end (`devices/lib/auth-end.ts`, the reaper, a revoke, an erasure) and never written to `deviceCalls`, a log or an audit row.
+    // Not in `AUDIT_TABLES`. A row is deleted a week after it started.
+    agentSignIns: defineTable({
+        agentKey: v.string().max(128),
+        // The desktop's own id for the attempt; "" until the start's answer names it.
+        attemptId: v.string().max(128),
+        // The start call, so its answer finds the row before the attempt has an id.
+        callId: v.id("deviceCalls"),
+        deadline: v.number(),
+        deviceId: v.id("devices"),
+        // A fixed word for why it ended, never text of the agent's.
+        error: v.optional(v.string().max(40)),
+        // The `https` address the person opens, and the agent's own capped words beside it. Only while `state` is `waiting`.
+        link: v.optional(v.string().max(2048)),
+        message: v.optional(v.string().max(400)),
+        methodName: v.string().max(80),
+        revision: v.number(),
+        startedAt: v.number(),
+        state: vAttemptState,
+        updatedAt: v.number(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_deviceId_agentKey", ["deviceId", "agentKey"])
+        .index("by_state_deadline", ["state", "deadline"])
+        .index("by_startedAt", ["startedAt"])
+        .index("by_userId", ["userId"]),
 
     aiUserPreferences: defineTable({
         // Opt-in quick check that approves low-risk `ask` tool calls (chat/lib/low-risk-approval.ts). Absent = off.
@@ -1169,7 +1201,6 @@ export const schema = defineSchema({
                 userConnectors: r.many("userConnectors", { field: "connectorDefinitionId" }),
             };
         }),
-
     /**
      * The text of one suggestion, apart from its header so lists never read it. Written once. It names no one itself: whose it is, its
      * header says, and it is erased and moved with it.
@@ -1356,6 +1387,11 @@ export const schema = defineSchema({
         // The (agent, folder) pairs the user approved for coding agents, from the signed manifest
         // (`updateDeviceManifest`); unset until a shell that knows coding agents has sent one.
         acpOffers: v.optional(v.array(vAcpOffer)),
+        // The computer's own switch for sign-ins from the person's other devices, from the signed manifest (`acpSignIn`); unset until a build that
+        // reports it has sent one. Read by `devices/auth.ts`, never on its own for anything else.
+        acpRemoteSignIn: v.optional(v.boolean()),
+        // What each coding agent last said about its account (`devices/lib/auth-end.ts`): state, methods and when, no token or link.
+        agentAuth: v.optional(v.array(vAgentAuth).max(50)),
         // Set by the registration that creates the row, cleared once its owner alert is written (`devices/lib/register.ts`).
         // The housekeeping sweep announces any still set, so an alert never depends on the caller staying around to make it.
         alertPending: v.optional(v.boolean()),

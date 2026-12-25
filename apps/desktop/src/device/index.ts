@@ -38,6 +38,7 @@ import { openPreviewWindow } from "../acp/preview/window";
 import { acpSupported, spawnAgent } from "../acp/process";
 import { coreQuestionGate } from "../acp/question";
 import { AgentRegistry } from "../acp/registry";
+import { RemoteAuth } from "../acp/remote-auth";
 import { RemoteAgents } from "../acp/remote-process";
 import { runRequestedStart } from "../acp/requested-start";
 import { ServerAgents } from "../acp/servers";
@@ -1013,6 +1014,24 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const server = call.deviceId === undefined ? undefined : requireServers().get(call.deviceId);
 
         switch (command.kind) {
+            case "authStart":
+            case "authStatus":
+            case "authStep": {
+                // The core refused a server and judged the person's switch when it prepared the call; the receipt was written since, so the switch and
+                // the pairing are read again, as for guidance: a switch turned off in between, or a new pairing, stops it.
+                if (server !== undefined || pairingMoved(call)) {
+                    throw new Error(PAIRING_CHANGED);
+                }
+
+                if (requireTransport().settingsGet().acpRemoteSignIn !== true) {
+                    throw new Error("sign_in_off");
+                }
+
+                // The document stays in memory until the core signs it: it may hold a sign-in link.
+                return (async () => {
+                    return { list: await remoteAuth.answer(command) };
+                })();
+            }
             case "cancel": {
                 // The turn may have ended already; that is not a refusal.
                 (server?.acp ?? requireAcp()).cancelTurn(command.sessionId, command.turnId, { keepQueue: command.keepQueue === true });
@@ -1266,6 +1285,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             work.push("A coding agent is being installed.");
         }
 
+        if (state.signIn?.hasRunning() === true) {
+            work.push("A coding agent is being signed in.");
+        }
+
         return work;
     });
 
@@ -1298,6 +1321,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             // Sessions opened before pairing stayed on this computer; they open on the backend now.
             // A declined pairing keeps the existing one: nothing to open.
             if (paired) {
+                // The pairing switched sign-in from other devices off: a sign-in one of them started and that still waits is ended.
+                state.signIn?.cancelRemote();
+
                 // A pairing resets the consent for account guidance, for this computer and for the servers it keeps: what was held under
                 // the last one is not handed over. The pairing is made; a revocation that could not be written is reported, not undone.
                 try {
@@ -1735,6 +1761,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
                 unpaired = unpair === true;
 
+                // Nobody may finish a sign-in another device started once the person turned that off (or an unpair did).
+                if (view.acpRemoteSignIn !== true) {
+                    state.signIn?.cancelRemote();
+                }
+
                 try {
                     // Guidance off for this computer or a server (switched off, or reset by an unpair): a message still held for its session with
                     // guidance in it is removed and fails, rather than reaching the agent later, and its envelope leaves the command log before
@@ -2010,6 +2041,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         return state.signIn;
     };
+
+    const remoteAuth = new RemoteAuth(requireSignIn);
 
     local(LOCAL_CHANNEL.acpSignInStatus, (agentKey) => requireSignIn().status(readAgentKey(agentKey)));
 
