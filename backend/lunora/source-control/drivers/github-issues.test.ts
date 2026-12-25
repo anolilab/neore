@@ -10,6 +10,7 @@ const BASE = { labels: [], repository: REPO, state: "open" as const };
 
 interface Sent {
     path: string;
+    query?: string;
     variables: Record<string, unknown>;
 }
 
@@ -17,7 +18,9 @@ interface Sent {
 const host = (...answers: unknown[]) => {
     const sent: Sent[] = [];
     const request: HostRequest = async (path, options) => {
-        sent.push({ path, variables: (options?.json as { variables?: Record<string, unknown> } | undefined)?.variables ?? {} });
+        const body = options?.json as { query?: string; variables?: Record<string, unknown> } | undefined;
+
+        sent.push({ path, ...(body?.query !== undefined && { query: body.query }), variables: body?.variables ?? {} });
 
         if (path === "/user") {
             return Response.json({ login: "octocat" });
@@ -80,6 +83,20 @@ describe("issueSearch", () => {
             'repo:octo/hello is:issue state:open "repo:other/private" "is:pr" "-bug" a "OR" b x sort:updated-desc',
         );
     });
+});
+
+it("reads the newest comments in one request, oldest of them first", async () => {
+    const comment = (id: string) => {
+        return { author: { login: "ada" }, body: id, createdAt: "2026-11-01T00:00:00Z", id, isMinimized: false };
+    };
+    const comments = { nodes: [comment("99"), comment("100")], pageInfo: { endCursor: "end", hasNextPage: false } };
+    const { request, sent } = host({ data: { repository: { issue: { comments } } } });
+
+    const newest = await githubIssueReader.listNewestComments?.(request, { number: 12, repository: REPO });
+
+    expect(newest?.map(({ body }) => body)).toEqual(["99", "100"]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.query).toContain("comments(last: 100)");
 });
 
 describe("listIssues", () => {

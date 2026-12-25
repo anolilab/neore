@@ -15,6 +15,7 @@ import { pathToFileURL } from "node:url";
 
 import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, WebContents } from "electron";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker, safeStorage, shell } from "electron";
+import { WebSocket } from "ws";
 
 import type { CheckpointRoot } from "../acp/checkpoints";
 import { Checkpoints, CHECKPOINTS_NOT_DELETED, coreWriter, removeFolderStores, removeUnapprovedStores, runRestore } from "../acp/checkpoints";
@@ -45,6 +46,7 @@ import { ServerAgents } from "../acp/servers";
 import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
 import { shellPolicyChange } from "../acp/shell-policy";
 import { AgentSignIn } from "../acp/sign-in";
+import { postSigned } from "../acp/signed-post";
 import { withSudoSession } from "../acp/sudo-session";
 import { coreTerminals } from "../acp/terminals";
 import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, QuestionView, SpawnPlan } from "../acp/types";
@@ -66,7 +68,7 @@ import { InferenceServers } from "../inference/registry";
 import { handleInferenceRequest } from "../inference/requests";
 import { systemVault } from "../inference/vault";
 import type { LocalFolders } from "../open-folder";
-import { backendOrigin, gatewayOrigin, siteOrigin } from "../site";
+import { backendOrigin, gatewayOrigin, previewDomain, siteOrigin } from "../site";
 import type { TerminalOpener } from "../terminal/index";
 import { loadAgentRuns, loadSecretPath } from "./addon";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
@@ -142,6 +144,9 @@ const archiveName = (serverPath: string): string => {
 
 /** Stopping idle MCP servers runs once a minute. */
 const REAP_INTERVAL_MS = 60_000;
+/** How long the backend may take to answer a post about a shared preview: the person waits for the first one. */
+const PREVIEW_POST_MS = 12_000;
+
 /** How long the ends of turns that were withdrawn on an unpair get to reach the backend, and how often that is looked at. */
 const HOST_FLUSH_MS = 3000;
 const HOST_FLUSH_POLL_MS = 25;
@@ -182,6 +187,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     } = {};
     /** The gateway's address from this build (`NEORE_GATEWAY_URL`): the only one a token is ever given to; `undefined` when the build has none. Read once. */
     const gatewayUrl = gatewayOrigin();
+    /** The relay's domain from this build (`NEORE_PREVIEW_DOMAIN`); `undefined` when it has none, and no preview is shared then. */
+    const previewRelay = previewDomain();
     /** Every site window that has made a trusted relay call and is still open: progress and changes go to each. */
     const sites = new Set<WebContents>();
     /** Relayed device calls and agent installs under way: a quit would cut them off (`onRunningWork`). */
@@ -528,6 +535,35 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return state.host;
     };
 
+    /** What sharing a preview needs of this computer (`acp/preview/share.ts`): the person's yes, the core's signature, and a way out to the relay. */
+    const shareThrough = (core: DeviceCore, domain: string): NonNullable<ConstructorParameters<typeof AcpManager>[0]["previewShare"]> => {
+        return {
+            confirm: async (port) =>
+                await askNative({
+                    accept: "Share",
+                    detail: `You, signed in to Neore on another device, can click, type and send forms in this page for up to 60 minutes. It can change data through the server on port ${String(port)}. What passes goes through Neore's relay, which does not store it.\n\nNobody else gets in. You can stop it here or on the other device at any time.`,
+                    message: `Share the server on port ${String(port)} with your other devices?`,
+                }),
+            connect: (url, ticket) =>
+                new WebSocket(url, { allowSynchronousEvents: false, followRedirects: false, handshakeTimeout: 15_000, headers: { Authorization: `Bearer ${ticket}` }, maxPayload: 256 * 1024, perMessageDeflate: false }),
+            domain,
+            post: async (claims) => {
+                const { deviceId } = JSON.parse(core.status()) as { deviceId: string | null };
+
+                if (deviceId === null) {
+                    throw new Error("not paired");
+                }
+
+                const payload = JSON.stringify({ ...claims, deviceId, issuedAt: Date.now(), kind: "preview", v: 1 });
+                const response = await postSigned({ sign: (text) => core.signPreview(text) }, new URL("hosts/preview", backendOrigin()), payload, PREVIEW_POST_MS);
+                // eslint-disable-next-line unicorn/prefer-await -- a refusal without a body is still a refusal
+                const body: unknown = await response.json().catch(() => null);
+
+                return { body, status: response.status };
+            },
+        };
+    };
+
     /**
      * This computer's gateway tokens (`gateway-token.ts`): the revokes a run left owed are sent as soon as the computer is paired. None for a build with no
      * gateway address. The requests are signed by the core like a turn post.
@@ -680,6 +716,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             },
             onSavedSession: (nativeSessionId) => requireSavedSessions().record(HERE, nativeSessionId),
             openPreviewWindow,
+            ...previewRelay !== undefined && { previewShare: shareThrough(core, previewRelay) },
             openSessions: { closed: (sessionId) => core.acpSessionClosed(sessionId), opened: (sessionId) => core.acpSessionOpened(sessionId) },
             // Off the main thread: the plan hashes an installed npm agent's files before it answers.
             // The token is the core's to place: on the first stdin line, in the plan's `secrets` for masking, never in the environment.
@@ -1856,6 +1893,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // The marker for this computer's saved sessions goes down directly before the unpair, no await in between: an app that quits before it
                 // is paired still, and one that quits after it deletes at its next start.
                 if (unpair === true) {
+                    // What this computer shares was for the account's devices: ended while the core can still sign that it is.
+                    state.acp?.unshareAll();
                     requireSavedSessions().beginUnpair();
                 }
 
@@ -2216,6 +2255,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpPreviewOpen, async (id, pid, startedAt, name, port) => await requireAcp().openPreview(readSessionId(id), readPreviewRequest(pid, startedAt, name, port)));
 
     local(LOCAL_CHANNEL.acpPreviewClose, (id) => requireAcp().closePreview(readSessionId(id)));
+
+    // Sharing an open preview: this window only, like opening it, and a question of the system's on top (`sharePreview`).
+    local(LOCAL_CHANNEL.acpPreviewShareOffered, () => requireAcp().canSharePreviews);
+    local(LOCAL_CHANNEL.acpPreviewShare, async (id) => await requireAcp().sharePreview(readSessionId(id)));
+    local(LOCAL_CHANNEL.acpPreviewUnshare, (id) => requireAcp().unsharePreview(readSessionId(id)));
 
     local(LOCAL_CHANNEL.acpSession, (id) => requireAcp().snapshot(readSessionId(id)));
 

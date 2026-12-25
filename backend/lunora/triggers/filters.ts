@@ -80,19 +80,19 @@ const segmentsOf = (path: string): string[] | null => {
  */
 export const assertValidFilters = (filters: ReadonlyArray<PayloadFilter>): void => {
     if (filters.length > MAX_FILTERS) {
-        throw new LunoraError("INVALID_ARGUMENT", `A trigger takes at most ${String(MAX_FILTERS)} payload filters.`);
+        throw new LunoraError("BAD_REQUEST", `A trigger takes at most ${String(MAX_FILTERS)} payload filters.`);
     }
 
     for (const filter of filters) {
         if (segmentsOf(filter.path) === null) {
             throw new LunoraError(
-                "INVALID_ARGUMENT",
+                "BAD_REQUEST",
                 `A filter path is dotted property names, at most ${String(MAX_PATH_DEPTH)} deep and ${String(MAX_PATH_LENGTH)} characters.`,
             );
         }
 
         if (NEEDS_VALUE.has(filter.op) && (filter.value === undefined || filter.value.length > MAX_FILTER_VALUE_LENGTH)) {
-            throw new LunoraError("INVALID_ARGUMENT", `The "${filter.op}" filter needs a value of at most ${String(MAX_FILTER_VALUE_LENGTH)} characters.`);
+            throw new LunoraError("BAD_REQUEST", `The "${filter.op}" filter needs a value of at most ${String(MAX_FILTER_VALUE_LENGTH)} characters.`);
         }
     }
 };

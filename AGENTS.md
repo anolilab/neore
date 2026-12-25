@@ -91,7 +91,7 @@ the files from the root down to their working directory, so **read the file for 
 | Web auth (session reads), chat UI, local models                                     | `apps/web/src/features/{auth,chat,local-models}/AGENTS.md` |
 | Desktop shell, dictation, ACP registry installs, port preview, browser panel; mobile app; UI components | `apps/desktop/AGENTS.md`, `apps/desktop/src/{acp/preview,browser}/AGENTS.md`, `apps/mobile/AGENTS.md`, `packages/ui/AGENTS.md` |
 | Preview relay: a dev server on a computer, on the owner's other devices             | `services/preview-relay/AGENTS.md`                      |
-| Browser extension: sign-in through the app grant, no cookies                        | `apps/browser-extension/AGENTS.md`                      |
+| Browser extension: sign-in through the app grant, no cookies; `neore` CLI: `neore code` and its full-screen view | `apps/browser-extension/AGENTS.md`, `apps/cli/AGENTS.md` |
 | Device execution, sandbox, SSH servers, `neore-host`, Neore's own agent             | `packages/device-core/AGENTS.md`, `packages/device-core/src/agent/AGENTS.md` |
 | Dev servers, build, deploy, pnpm, vis; review checklist and test rules for a PR      | `docs/agents/{local-dev,build-and-deploy,tooling,review-checklist,testing}.md` |
 

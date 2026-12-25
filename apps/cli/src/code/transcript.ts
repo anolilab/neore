@@ -1,14 +1,19 @@
 /**
  * What `neore code` shows of the agent's words. Everything that comes from the agent (the model's text, a tool's title, the
  * agent's diagnostics) passes through here: control characters are removed, key values are replaced, and on a terminal where
- * a person can be asked something every line of it starts with a gutter, so a line without the gutter is always this program's
+ * a person can be asked something every row of it starts with a gutter, so a row without the gutter is always this program's
  * own. Without that, model text could print a copy of a question and have a typed answer count for the real one.
  */
 import type { Writer } from "../render";
 import { oneLine, terminalText } from "../render";
 import { isRecord } from "./acp";
+import { reveal, widestCells } from "./tui/text";
 
 export const GUTTER = "| ";
+/** The gutter of a row that goes on with the line above it, where the terminal would have wrapped it to a row of nobody's. */
+const CONTINUED = "|+";
+/** A tab ends at most this many cells further. */
+const TAB_CELLS = 8;
 
 /** Values shorter than this are not removed: they would also remove ordinary words. The agent's `MIN_SECRET_CHARS` (`agent/secrets.rs`). */
 const MIN_SECRET_CHARS = 4;
@@ -58,7 +63,8 @@ export class Redactor {
 
 /** One stream of agent text: cleaned, redacted and, with a gutter, marked line by line. */
 class Channel {
-    private isAtLineStart = true;
+    /** The cells the open row has already; 0 at the start of a line. */
+    private used = 0;
 
     private readonly redactor: Redactor;
 
@@ -75,9 +81,16 @@ class Channel {
             return;
         }
 
-        const shown = this.hasGutter ? markLines(text, this.isAtLineStart) : text;
+        if (!this.hasGutter) {
+            this.used = text.endsWith("\n") ? 0 : 1;
+            this.writer.write(text);
 
-        this.isAtLineStart = text.endsWith("\n");
+            return;
+        }
+
+        const { shown, used } = markRows(text, this.used, this.writer.columns);
+
+        this.used = used;
         this.writer.write(shown);
     }
 
@@ -89,27 +102,48 @@ class Channel {
     public endLine(): void {
         this.show(this.redactor.flush());
 
-        if (!this.isAtLineStart) {
+        if (this.used > 0) {
             this.writer.write("\n");
-            this.isAtLineStart = true;
+            this.used = 0;
         }
     }
 }
 
-/** `text` with the gutter at the start of every line, the first one only when `isAtLineStart`. */
-const markLines = (text: string, isAtLineStart: boolean): string => {
+/**
+ * `text` with the gutter at the start of every row, going on where a row has `from` cells already. A line longer than the
+ * terminal is wide is broken here, with a gutter of its own, since the terminal would begin the next row with bare text.
+ */
+const markRows = (text: string, from: number, columns = Infinity): { shown: string; used: number } => {
     const lines = text.split("\n");
     const last = lines.length - 1;
+    let used = from;
+    let shown = "";
 
-    return lines
-        .map((line, index) => {
-            if (index === last && line === "") {
-                return "";
+    for (const [index, line] of lines.entries()) {
+        if (used === 0 && (line !== "" || index < last)) {
+            shown += GUTTER;
+            used = GUTTER.length;
+        }
+
+        for (const cell of widestCells(line)) {
+            const width = cell.text === "\t" ? TAB_CELLS : cell.width;
+
+            if (used > CONTINUED.length && used + width > columns) {
+                shown += `\n${CONTINUED}`;
+                used = CONTINUED.length;
             }
 
-            return isAtLineStart || index > 0 ? `${GUTTER}${line}` : line;
-        })
-        .join("\n");
+            shown += cell.text;
+            used += width;
+        }
+
+        if (index < last) {
+            shown += "\n";
+            used = 0;
+        }
+    }
+
+    return { shown, used };
 };
 
 export interface TranscriptOptions {
@@ -160,13 +194,16 @@ export class Transcript {
         this.options.stderr.write(`${line}\n`);
     }
 
-    /** Agent text shown on standard error for the person to read before answering, each line marked by the gutter. */
+    /**
+     * Agent text shown on standard error for the person to read before answering, each line marked by the gutter. Nothing is
+     * taken out of it but the keys: a character nobody could see is spelled out.
+     */
     public quote(text: string): void {
-        const lines = this.redactor.whole(terminalText(text)).split("\n");
+        const { stderr } = this.options;
 
-        for (const line of lines) {
-            this.options.stderr.write(`${GUTTER}${line}\n`);
-        }
+        const { text: revealed } = reveal(this.redactor.whole(text));
+
+        stderr.write(markRows(`${revealed}\n`, 0, stderr.columns).shown);
     }
 
     /** A `session/update` from the agent. */

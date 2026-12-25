@@ -11,6 +11,7 @@ import { toast } from "sonner";
 
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import SetupApprovalsSettings from "./setup-approvals-settings";
@@ -32,6 +33,7 @@ const toBrowserClickMode = (value: unknown): BrowserClickMode => {
  */
 const AgentSettings: FC = () => {
     const { t } = useLingui();
+    const { requestNoun, requestNouns } = useRequestWords();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
     const {
@@ -45,11 +47,11 @@ const AgentSettings: FC = () => {
     const setCommitIdentityMutation = useMutation(
         crpc.coding_agents.functions.setCodingAgentCommitIdentity.mutationOptions({
             onError: () => {
-                toast.error(t`Failed to update pull request settings`);
+                toast.error(t`Settings for ${requestNouns} could not be updated`);
             },
             onSuccess: () => {
                 void queryClient.invalidateQueries({ queryKey: crpc.auth.functions.getAIUserPreferences.queryKey({}) });
-                toast.success(t`Pull request settings updated`);
+                toast.success(t`Settings for ${requestNouns} updated`);
             },
         }),
     );
@@ -191,7 +193,7 @@ const AgentSettings: FC = () => {
                 />
             </SettingsCard>
 
-            <SettingsCard description={t`Who a pull request's commits are made as`} title={t`Coding Agent Pull Requests`}>
+            <SettingsCard description={t`Who a ${requestNoun}'s commits are made as`} title={t`Coding agent ${requestNouns}`}>
                 <SettingsRow
                     control={
                         <Switch

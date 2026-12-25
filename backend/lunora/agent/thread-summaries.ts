@@ -62,6 +62,8 @@ import { internal } from "../_generated/internal";
 import { type ActionCtx, internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { policyOrganizationOf, readRunSetting } from "../auth/lib/run-settings";
 import { computeTaint, type DeviceTaintSource, mergeTaint } from "../devices/lib/taint";
+import { TAINT_VERSION } from "../devices/lib/taint-version";
+import { summaryRowTaint } from "./thread-summary-taint";
 import { askUserShowedFiles, messagesCarryAttachedText } from "../chat/lib/attached-text";
 import { vDeviceTaintSource } from "../devices/validators";
 import { claimedAtOf, claimFence, releaseClaim } from "../lib/claim-once";
@@ -420,8 +422,11 @@ export const prepareThreadSummary = internalMutation
             ...(base && previousSummary !== undefined && { previousSummary, previousSummaryId: base.summary._id }),
             // Whatever untrusted content the folded rows held, and the previous notes already carried.
             taintedBy: mergeTaint(
-                mergeTaint(foldedTaint(slice.slice(0, consumed).map((row) => row.message as { content?: unknown; role?: unknown })), base?.summary.taintedBy),
-                older?.summary.taintedBy,
+                mergeTaint(
+                    foldedTaint(slice.slice(0, consumed).map((row) => row.message as { content?: unknown; role?: unknown })),
+                    base && (await summaryRowTaint(ctx, base.summary)),
+                ),
+                older && (await summaryRowTaint(ctx, older.summary)),
             ),
             transcript: text,
             userId: thread.userId,
@@ -555,6 +560,7 @@ export const finishThreadSummary = internalMutation
             ...(args.kind && { kind: args.kind }),
             summary: args.summary,
             taintedBy: args.taintedBy,
+            taintVersion: TAINT_VERSION,
             threadId: args.threadId,
             userId: thread.userId,
         });

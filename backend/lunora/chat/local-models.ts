@@ -29,6 +29,8 @@ import { saveEditedSiblingHandler } from "../agent/branches";
 import { fileForUser } from "../agent/files";
 import { MAX_ATTACHED_FILES } from "../agent/file-attach-claim";
 import { addMessagesHandler } from "../agent/messages";
+import type { Message } from "../agent/validators";
+import { splitAttachedParts } from "../lib/attached-parts";
 import { maskRowsOnThisShard } from "./sensitive-terms-store";
 import { insertThread, patchThread, takeThreadRunSeq } from "../agent/table-writes";
 import { authMutation, rateLimit } from "../lib/crpc";
@@ -52,7 +54,6 @@ import {
     MAX_LOCAL_PROMPT_CHARS,
     MAX_LOCAL_REPLY_CHARS,
     resolveLocalModel,
-    withPromptImages,
 } from "./lib/local-turn";
 import { requireOwnedThread } from "../agent/thread-read-access";
 import {
@@ -65,6 +66,9 @@ import {
     withNotTypedMarks,
 } from "../lib/not-typed-text";
 import { vDraftFrom } from "../lib/not-typed-text-validator";
+
+/** A part of a stored prompt that goes into its edit as it is. */
+type AttachedPart = Exclude<Extract<Message, { role: "user" }>["content"], string>[number];
 
 /** Regenerate the reply to `messageId` (a prompt), or save an edit of it. Requires `threadId`. */
 export interface LocalTurnBranch {
@@ -127,21 +131,6 @@ const newPromptImages = async (ctx: MutationContext, fileIds: ReadonlyArray<Id<"
         }
 
         images.push(image);
-    }
-
-    return images;
-};
-
-/** The images an edited prompt keeps: those of the original the caller can still attach. */
-const keptPromptImages = async (ctx: MutationContext, fileIds: ReadonlyArray<Id<"chatFiles">>, access: FileAccess): Promise<LocalPromptImage[]> => {
-    const images: LocalPromptImage[] = [];
-
-    for (const fileId of fileIds) {
-        const image = await promptImage(ctx, fileId, access);
-
-        if (image) {
-            images.push(image);
-        }
     }
 
     return images;
@@ -296,15 +285,24 @@ export const saveLocalTurnHandler = async (
             const guestNoteId = guestNoteIdOfMessage(target?.message as Parameters<typeof guestNoteIdOfMessage>[0]);
             // So does text the owner did not type (`lib/not-typed-text.ts`).
             const marks = mergeNotTypedMarks(notTyped, notTypedMarksOfMessage(target?.message as Parameters<typeof notTypedMarksOfMessage>[0]));
-            const kept = await keptPromptImages(ctx, target?.fileIds ?? [], { threadId, unlockProof: args.unlockProof, userId });
-            const text = guestNoteId === undefined ? userTextContent(prompt, marks) : [withNotTypedMarks(guestTextPart(prompt, guestNoteId), marks)];
-            const message = { content: withPromptImages(text, kept), role: "user" as const };
-            const maskedEdit = await maskTurn([{ message }]);
+            const message =
+                guestNoteId === undefined
+                    ? { content: userTextContent(prompt, marks), role: "user" as const }
+                    : { content: [withNotTypedMarks(guestTextPart(prompt, guestNoteId), marks)], role: "user" as const };
+
+            // What was attached stays with the edited prompt, as with `/chat/edit`. A masked row's parts are masked already, so they are not masked again.
+            const { attached } = splitAttachedParts<AttachedPart>((target?.message as { content?: unknown } | undefined)?.content);
+            const isMasked = target?.maskOwner !== undefined;
+            const typed = typeof message.content === "string" ? [{ text: message.content, type: "text" as const }] : message.content;
+            const maskedEdit = await maskTurn([
+                attached.length === 0 ? { message } : { message: { ...message, content: [...(isMasked ? [] : attached), ...typed] } },
+            ]);
+            const edited = maskedEdit.rows[0]!.message;
 
             promptId = await saveEditedSiblingHandler(ctx, {
+                ...(target?.fileIds && { fileIds: target.fileIds as Id<"chatFiles">[] }),
                 ...(maskedEdit.maskOwner !== undefined && { maskOwner: maskedEdit.maskOwner }),
-                ...(kept.length > 0 && { fileIds: kept.map((image) => image.fileId) }),
-                message: maskedEdit.rows[0]!.message,
+                message: isMasked && Array.isArray(edited.content) ? { ...edited, content: [...attached, ...edited.content] } : edited,
                 originalMessageId: promptId,
                 userId,
             });

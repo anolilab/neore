@@ -6,8 +6,9 @@
  * A watch is silent at its first read (its baseline): whatever is already failing, passing, conflicting or reviewed when it
  * starts is recorded, not reported. After that, each occurrence wakes the thread once: a failing head, a head whose checks
  * pass, the remaining checks of a failing head finishing, the base branch moving (once per head), a conflict on a head, a
- * newer review by someone other than the watcher, a change of who approves or asks for changes, or a merge (which ends
- * the watch once it was delivered). An occurrence seen during a cooldown is kept as pending and
+ * rebase the host asks for before it merges (once per head), a newer review by someone other than the watcher, a comment
+ * someone else wrote or edited, a change of who approves or asks for changes, or a merge (which ends the watch once it was
+ * delivered). An occurrence seen during a cooldown is kept as pending and
  * delivered once the cooldown has passed. A watch that has reached its wake cap ends on its next read, and the caller
  * stops it.
  */
@@ -15,7 +16,7 @@
 export const PR_WATCH_MAX_WAKES = 5;
 export const PR_WATCH_WAKE_COOLDOWN_MS = 10 * 60 * 1000;
 
-export type WatchWakeReason = "approval" | "base" | "checks" | "conflict" | "merged" | "passed" | "review" | "settled";
+export type WatchWakeReason = "approval" | "base" | "checks" | "conflict" | "merged" | "note" | "passed" | "rebase" | "review" | "settled";
 
 /** What the watch keeps between reads. Every key is optional: an absent key means nothing was seen yet. */
 export interface PullRequestWatchState {
@@ -42,10 +43,14 @@ export interface PullRequestWatchState {
     lastWakeAt?: number;
     /** Set once a merge was seen: the watch ends when its wake is delivered. */
     merged?: boolean;
+    /** When the newest comment seen was last written or edited, by the host's clock. Absent: comments have no baseline yet. */
+    noteAt?: number;
     /** The head whose passing checks were already seen. */
     passedHeadSha?: string;
     /** Occurrences seen during a cooldown, delivered once it has passed. */
     pending?: WatchWakeReason[];
+    /** The head whose need of a rebase was already seen; empty when the first read asked for none. Absent: no baseline yet. */
+    rebaseHeadSha?: string;
     /** The newest review by someone other than the watcher that the watch has seen, by id. */
     reviewId?: string;
     /** The head whose checks were already seen all finished after a failure (or finished when the failure was seen). */
@@ -69,6 +74,13 @@ export interface PullRequestObservation {
     headSha: string;
     /** Whether the host can merge the head. `unknown` while the host has not computed it. */
     mergeable: "clean" | "conflicting" | "unknown";
+    /**
+     * When the newest comment by another person was last written or edited; for a watch without {@link PullRequestWatchState.noteAt},
+     * when this read began. Absent when the comments could not be read.
+     */
+    noteAt?: number;
+    /** Whether the host merges the head only after a rebase on its base branch. Absent while the host has not worked that out. */
+    rebaseNeeded?: boolean;
     /** Every submitted review, newest first, as the host lists them now. */
     reviews: ReadonlyArray<{ authorLogin: string; id: string; submittedAt?: number }>;
     /**
@@ -229,6 +241,34 @@ const noteExtended = (
     }
 };
 
+/** The baseline of the rebase and comment triggers, also for a watch that ran before they existed. */
+const followedBaseline = (previous: PullRequestWatchState, observed: PullRequestObservation): PullRequestWatchState => {
+    return {
+        ...(previous.noteAt === undefined && observed.noteAt !== undefined && { noteAt: observed.noteAt }),
+        ...(previous.rebaseHeadSha === undefined && observed.rebaseNeeded !== undefined && { rebaseHeadSha: observed.rebaseNeeded ? observed.headSha : "" }),
+    };
+};
+
+/** A rebase the host asks for, and a comment written or edited, against what was seen. */
+const noteFollowed = (
+    previous: PullRequestWatchState,
+    observed: PullRequestObservation,
+    next: PullRequestWatchState,
+    owe: (reason: WatchWakeReason) => void,
+): void => {
+    Object.assign(next, followedBaseline(previous, observed));
+
+    if (observed.rebaseNeeded === true && previous.rebaseHeadSha !== undefined && previous.rebaseHeadSha !== observed.headSha) {
+        next.rebaseHeadSha = observed.headSha;
+        owe("rebase");
+    }
+
+    if (observed.noteAt !== undefined && previous.noteAt !== undefined && observed.noteAt > previous.noteAt) {
+        next.noteAt = observed.noteAt;
+        owe("note");
+    }
+};
+
 /**
  * A pull request that is no longer open. Closing ends the watch silently. A merge seen by a running watch wakes the thread
  * once: the watch stays until that wake was delivered (its reason left `pending`), then ends.
@@ -266,6 +306,7 @@ export const decideWatch = (previous: PullRequestWatchState, observed: PullReque
                 ...(observed.mergeable === "conflicting" && { conflictHeadSha: observed.headSha }),
                 ...(review !== undefined && { reviewId: review.id }),
                 ...extendedBaseline(observed),
+                ...followedBaseline({}, observed),
                 ...(previous.wakes !== undefined && { wakes: previous.wakes }),
             },
         };
@@ -276,9 +317,9 @@ export const decideWatch = (previous: PullRequestWatchState, observed: PullReque
         return { action: "end", reason: "cap", state: previous };
     }
 
-    // A pass or a finish still waiting out a cooldown says nothing about a newer head, so a push drops it.
+    // A pass, a finish or a rebase still waiting out a cooldown says nothing about a newer head, so a push drops it.
     const owed: WatchWakeReason[] = (previous.pending ?? []).filter(
-        (reason) => previous.headSha === observed.headSha || (reason !== "passed" && reason !== "settled"),
+        (reason) => previous.headSha === observed.headSha || (reason !== "passed" && reason !== "rebase" && reason !== "settled"),
     );
     const next: PullRequestWatchState = { ...previous, headSha: observed.headSha };
     const owe = (reason: WatchWakeReason): void => {
@@ -292,6 +333,8 @@ export const decideWatch = (previous: PullRequestWatchState, observed: PullReque
     } else {
         Object.assign(next, extendedBaseline(observed));
     }
+
+    noteFollowed(previous, observed, next, owe);
 
     if (observed.checks === "failing" && previous.checksHeadSha !== observed.headSha) {
         next.checksHeadSha = observed.headSha;

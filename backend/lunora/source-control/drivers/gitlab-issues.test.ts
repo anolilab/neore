@@ -134,6 +134,15 @@ describe("one issue", () => {
             [NOTES]: page([note(1), note(2, { system: true }), note(3, { body: "x".repeat(30_000) })], 31, "2"),
         });
 
+    it("gives its newest comments, oldest first", async () => {
+        const { calls, request } = host({ [NOTES]: page([note(9), note(8, { system: true }), note(7)], 40, "2") });
+
+        const newest = await issues.listNewestComments?.(request, { number: 7, repository: REF.repository });
+
+        expect(newest?.map(({ id }) => id)).toEqual(["7", "9"]);
+        expect(calls.at(-1)?.query).toMatchObject({ page: 1, per_page: 100, sort: "desc" });
+    });
+
     it("comes with its first comments and what would close it", async () => {
         const { comments, detail } = await issues.getIssue(detailHost().request, { number: 7, repository: REF.repository });
 

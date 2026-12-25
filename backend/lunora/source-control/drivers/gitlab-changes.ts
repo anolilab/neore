@@ -1,6 +1,6 @@
 /**
- * Changing a merge request on GitLab: opening one, its title and description, its reviewers, and a new one that takes a merged one
- * back. Descriptions go out as plain text (`plainText`): GitLab would run a line such as `/merge` in one.
+ * Changing a merge request on GitLab: opening one, its title and description, its labels and reviewers, whether maintainers may push
+ * to a fork's branch, and a new one that takes a merged one back. Descriptions go out as plain text (`plainText`): GitLab would run a line such as `/merge` in one.
  */
 import z from "zod/v4";
 
@@ -23,6 +23,7 @@ import {
     readWritten,
     refused,
     unconfirmed,
+    userSchema,
 } from "./gitlab-host";
 import type { GitlabReviewer } from "./gitlab-review";
 import { BODY_MAX_CHARS, BODY_TOO_LONG_REASON } from "./shared";
@@ -36,6 +37,8 @@ const MAX_BRANCH_PAGES = 10;
 /** GitLab's rule for a username: no dash first, no dot or `.git` last. */
 const USERNAME = /^\w$|^[\w.][\w.-]{0,253}[\w-]$/u;
 const RESERVED_ENDING = /\.(?:atom|git)$/iu;
+
+const reviewersSchema = z.array(userSchema);
 
 const createdSchema = z.object({ iid: z.int().positive(), web_url: z.string().nullable().optional() });
 const openSchema = createdSchema.extend({ source_project_id: z.int().nullable(), target_project_id: z.int() });
@@ -62,7 +65,17 @@ interface NewMergeRequest {
 }
 
 type GitlabChanges = Required<
-    Pick<HostDriver, "createPullRequest" | "editPullRequest" | "findOpenPullRequest" | "isReviewerLogin" | "requestReviewers" | "revertPullRequest">
+    Pick<
+        HostDriver,
+        | "changeLabelsAndReviewers"
+        | "createPullRequest"
+        | "editPullRequest"
+        | "findOpenPullRequest"
+        | "isReviewerLogin"
+        | "requestReviewers"
+        | "revertPullRequest"
+        | "setMaintainerEdits"
+    >
 >;
 
 export const gitlabChanges = (host: GitlabHost, listReviewers: (request: HostRequest, ref: PullRequestRef) => Promise<GitlabReviewer[]>): GitlabChanges => {
@@ -157,7 +170,80 @@ export const gitlabChanges = (host: GitlabHost, listReviewers: (request: HostReq
         throw refused(`The branch ${branch} already exists and holds other commits. Delete or rename it on GitLab, then revert again.`);
     };
 
+    /** Where one reviewer is the limit, GitLab keeps the first and says nothing about the rest. */
+    const requireRoomFor = async (request: HostRequest, mergeRequest: MergeRequest, count: number): Promise<void> => {
+        if (count <= 1) {
+            return;
+        }
+
+        const { mergeRequest: found } = await host.askGraphql(request, REVIEWERS_QUERY, byId(mergeRequest), allowsSchema);
+
+        if (found?.allowsMultipleReviewers !== true) {
+            throw refused("This GitLab project allows one reviewer on a merge request.");
+        }
+    };
+
+    /** GitLab makes up a label it does not know, so a name is looked up first: a typo would stay in the project for everyone. */
+    const requireLabel = async (request: HostRequest, repo: string, label: string): Promise<void> => {
+        try {
+            await discard(await request(`${host.projectPath(repo)}/labels/${encodeURIComponent(label)}`));
+        } catch (error) {
+            throw error instanceof HostApiError && error.status === 404 ? refused(`This project has no label "${label}".`) : error;
+        }
+    };
+
+    const findUser = async (request: HostRequest, login: string): Promise<number> => {
+        const found = parse(reviewersSchema, await readJson(await request(`${host.api}/users`, { query: { username: login } })));
+        const user = found.find(({ username }) => username.toLowerCase() === login.toLowerCase());
+
+        if (user === undefined) {
+            throw refused(`GitLab knows no user "${login}".`);
+        }
+
+        return user.id;
+    };
+
     return {
+        changeLabelsAndReviewers: async (request, ref, change) => {
+            const { addLabels, addReviewers, removeLabels, removeReviewers } = change;
+
+            // The call takes names in one text, parted by commas; no label can hold one.
+            if ([...addLabels, ...removeLabels].some((label) => label.includes(","))) {
+                throw refused("A GitLab label has no comma in its name.");
+            }
+
+            const path = host.mergeRequestPath(ref);
+            const [mergeRequest] = await Promise.all([
+                host.readMergeRequest(request, ref),
+                ...addLabels.map(async (label) => await requireLabel(request, ref.repository, label)),
+            ]);
+            const removed = new Set(removeReviewers.map((login) => login.toLowerCase()));
+            const before = mergeRequest.reviewers ?? [];
+            const present = new Set(before.map(({ username }) => username.toLowerCase()));
+            const added = await Promise.all(
+                addReviewers.filter((login) => !present.has(login.toLowerCase())).map(async (login) => await findUser(request, login)),
+            );
+            const reviewerIds = [...before.filter(({ username }) => !removed.has(username.toLowerCase())).map(({ id }) => id), ...added];
+
+            await requireRoomFor(request, mergeRequest, added.length === 0 ? 0 : reviewerIds.length);
+            await discard(
+                await host.write(request, path, {
+                    json: {
+                        ...(addLabels.length > 0 && { add_labels: addLabels.join(",") }),
+                        ...(removeLabels.length > 0 && { remove_labels: removeLabels.join(",") }),
+                        // The whole list, and 0 for none.
+                        ...(addReviewers.length + removeReviewers.length > 0 && { reviewer_ids: reviewerIds.length === 0 ? [0] : reviewerIds }),
+                    },
+                    method: "PUT",
+                }),
+            );
+
+            const after = await host.readMergeRequest(request, ref).catch(() => {
+                throw unconfirmed("The host took the change, but it could not be read again");
+            });
+
+            return { labels: after.labels ?? [], reviewers: (after.reviewers ?? []).map(({ username }) => username) };
+        },
         createPullRequest: async (request, input) => {
             const { url } = await open(request, input.repository, { description: input.body, source: input.head, target: input.base, title: input.title });
 
@@ -216,12 +302,7 @@ export const gitlabChanges = (host: GitlabHost, listReviewers: (request: HostReq
                 return;
             }
 
-            // Where one reviewer is the limit, GitLab keeps the first and says nothing about the rest.
-            const { mergeRequest: found } = await host.askGraphql(request, REVIEWERS_QUERY, byId(mergeRequest), allowsSchema);
-
-            if (found?.allowsMultipleReviewers !== true && before.length + wanted.length > 1) {
-                throw refused("This GitLab project allows one reviewer on a merge request.");
-            }
+            await requireRoomFor(request, mergeRequest, before.length + wanted.length);
 
             const input = { iid: String(ref.number), operationMode: "APPEND", projectPath: projectPathOf(mergeRequest), reviewerUsernames: wanted };
             const { mergeRequestSetReviewers: set } = await host.mutate(request, SET_REVIEWERS_MUTATION, { input }, setReviewersSchema);
@@ -289,6 +370,19 @@ export const gitlabChanges = (host: GitlabHost, listReviewers: (request: HostReq
                 }
 
                 throw error;
+            }
+        },
+        setMaintainerEdits: async (request, ref, allowed) => {
+            const response = await host.write(request, host.mergeRequestPath(ref), { json: { allow_collaboration: allowed }, method: "PUT" });
+            const { allow_collaboration: kept } = await readWritten(
+                response,
+                z.object({ allow_collaboration: z.boolean().nullable().optional() }),
+                "the change",
+            );
+
+            // GitLab passes over it for a branch of the project itself, and for someone who may not push to the fork.
+            if ((kept ?? false) !== allowed) {
+                throw refused("GitLab did not change who may push to this branch. Only someone who can push to the fork may.");
             }
         },
     };

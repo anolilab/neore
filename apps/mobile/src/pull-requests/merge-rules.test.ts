@@ -24,7 +24,7 @@ const snapshot = ({
         leftOut: { commits: 0, files: 0 },
         merge: {
             status: "ok",
-            value: { autoMergeAllowed: false, autoMergeEnabled: false, methods: ["merge"], stack: null, state: "clean", status: "ok", ...merge },
+            value: { autoMergeAllowed: false, autoMergeEnabled: false, branchDeletion: "none", methods: ["merge"], stack: null, state: "clean", status: "ok", ...merge },
         },
     };
 };

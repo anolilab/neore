@@ -18,12 +18,13 @@ const quiet: PullRequestObservation = {
     failingCheckNames: [],
     headSha: "aaa",
     mergeable: "clean",
+    rebaseNeeded: false,
     reviews: [],
     state: "open",
     watcherLogin: "dev",
 };
 
-const baselined: PullRequestWatchState = { baselined: true, extended: true, headSha: "aaa", wakes: 0 };
+const baselined: PullRequestWatchState = { baselined: true, extended: true, headSha: "aaa", rebaseHeadSha: "", wakes: 0 };
 
 describe("decideWatch", () => {
     it("ends the watch when the pull request is no longer open", () => {
@@ -40,17 +41,28 @@ describe("decideWatch", () => {
         );
 
         expect(decision.action).toBe("baseline");
-        expect(decision.state).toStrictEqual({ baselined: true, checksHeadSha: "aaa", conflictHeadSha: "aaa", extended: true, headSha: "aaa", reviewId: "r1" });
+        expect(decision.state).toStrictEqual({
+            baselined: true,
+            checksHeadSha: "aaa",
+            conflictHeadSha: "aaa",
+            extended: true,
+            headSha: "aaa",
+            rebaseHeadSha: "",
+            reviewId: "r1",
+        });
     });
 
     it("keeps no undefined keys in the baseline of a quiet pull request", () => {
-        expect(decideWatch({}, quiet, NOW)).toStrictEqual({ action: "baseline", state: { baselined: true, extended: true, headSha: "aaa" } });
+        expect(decideWatch({}, quiet, NOW)).toStrictEqual({
+            action: "baseline",
+            state: { baselined: true, extended: true, headSha: "aaa", rebaseHeadSha: "" },
+        });
     });
 
     it("a restart keeps the wake count, so it cannot reset the cap", () => {
         expect(decideWatch({ wakes: 3 }, quiet, NOW)).toStrictEqual({
             action: "baseline",
-            state: { baselined: true, extended: true, headSha: "aaa", wakes: 3 },
+            state: { baselined: true, extended: true, headSha: "aaa", rebaseHeadSha: "", wakes: 3 },
         });
     });
 
@@ -517,5 +529,54 @@ describe("approvalsOf", () => {
         ];
 
         expect(approvalsOf(reviews, "me")).toBe("amy:changes_requested,bob:approved");
+    });
+});
+
+describe("decideWatch: a rebase and comments", () => {
+    const seen: PullRequestWatchState = { ...baselined, noteAt: 1000 };
+    const later = (times: number): number => NOW + times * (PR_WATCH_WAKE_COOLDOWN_MS + 1);
+    const behind = { ...quiet, rebaseNeeded: true };
+
+    it("wakes once per head when the host asks for a rebase", () => {
+        const first = decideWatch(seen, behind, NOW);
+
+        expect(first).toMatchObject({ action: "wake", reasons: ["rebase"], state: { rebaseHeadSha: "aaa" } });
+        expect(decideWatch(first.state, behind, later(1)).action).toBe("none");
+        expect(decideWatch(first.state, { ...behind, headSha: "bbb" }, later(1))).toMatchObject({ action: "wake", reasons: ["rebase"] });
+    });
+
+    it("wakes once for a comment written or edited after the last one seen", () => {
+        const first = decideWatch(seen, { ...quiet, noteAt: 2000 }, NOW);
+
+        expect(first).toMatchObject({ action: "wake", reasons: ["note"], state: { noteAt: 2000 } });
+        expect(decideWatch(first.state, { ...quiet, noteAt: 2000 }, later(1)).action).toBe("none");
+        // Nothing newer, or the comments could not be read: the time stays.
+        expect(decideWatch(first.state, quiet, later(1))).toMatchObject({ action: "none", state: { noteAt: 2000 } });
+    });
+
+    it("starts from what is already so, for a new watch and for one that ran before it followed these", () => {
+        const already = { ...behind, noteAt: 5000 };
+
+        for (const state of [{}, { baselined: true, extended: true, headSha: "aaa" }]) {
+            const decision = decideWatch(state, already, NOW);
+
+            expect(decision.action).not.toBe("wake");
+            expect(decision.state).toMatchObject({ noteAt: 5000, rebaseHeadSha: "aaa" });
+            expect(decideWatch(decision.state, already, later(1)).action).toBe("none");
+        }
+    });
+
+    it("takes no baseline from a read the host had not worked out, so a rebase needed all along is not news", () => {
+        const first = decideWatch({}, { ...quiet, noteAt: 1000, rebaseNeeded: undefined }, NOW);
+        const second = decideWatch(first.state, { ...behind, noteAt: 1000 }, later(1));
+
+        expect(second).toMatchObject({ action: "none", state: { rebaseHeadSha: "aaa" } });
+    });
+
+    it("drops a rebase that waited out a cooldown when a push came, and keeps a comment", () => {
+        const waiting = decideWatch({ ...seen, lastWakeAt: NOW }, { ...behind, noteAt: 2000 }, NOW + 1);
+
+        expect(waiting.state.pending).toStrictEqual(["rebase", "note"]);
+        expect(decideWatch(waiting.state, { ...quiet, headSha: "bbb" }, later(1))).toMatchObject({ action: "wake", reasons: ["note"] });
     });
 });

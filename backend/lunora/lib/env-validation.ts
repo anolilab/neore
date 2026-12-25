@@ -150,6 +150,8 @@ const optionalEnvSchema = z.object({
     GOOGLE_CONNECTOR_CLIENT_ID: z.string().trim().optional(),
     GOOGLE_CONNECTOR_CLIENT_SECRET: z.string().trim().optional(),
     GOOGLE_GENERATIVE_AI_API_KEY: z.string().trim().optional(),
+    // "true"/"1" serves machines paired by code (`env.ts`).
+    HEADLESS_HOST_SERVICE: z.string().trim().optional(),
     MICROSOFT_CLIENT_ID: z.string().trim().optional(),
     MICROSOFT_CLIENT_SECRET: z.string().trim().optional(),
     MICROSOFT_TENANT_ID: z.string().trim().optional(),
