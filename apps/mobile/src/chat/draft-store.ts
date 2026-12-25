@@ -12,6 +12,8 @@ export interface DraftStore {
     /** Puts words the person did not type into an empty composer, marked with where they came from. A composer that holds text keeps it. */
     fill: (text: string, from: DraftFrom) => void;
     get: () => string;
+    /** Starts a new draft with `text`, in one write: the message before it was sent, and its mark ends with it. */
+    restart: (text: string) => void;
     set: (update: string | ((current: string) => string)) => void;
     subscribe: (listener: () => void) => () => void;
 }
@@ -39,6 +41,13 @@ export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => 
             write(text);
         },
         get: () => value,
+        restart: (text) => {
+            origin = undefined;
+
+            if (text !== value) {
+                write(text);
+            }
+        },
         set: (update) => {
             const next = typeof update === "function" ? update(value) : update;
 

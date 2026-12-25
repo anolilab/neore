@@ -745,6 +745,8 @@ msgid "{0} items were created. Skills, schedules and webhooks are switched off; 
 msgstr "{0} 件のアイテムを作成しました。スキル、スケジュール、Webhook はオフになっています。準備ができたら、それぞれオンにしてください。"
 
 #. placeholder {0}: formatNumber(Math.max(1, Math.ceil(bytes / 1024)), i18n.locale)
+#. placeholder {0}: formatNumber(Math.max(1, Math.round(bytes / 1024)), i18n.locale)
+#: src/features/chat/host/host-guidance.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{0} KB"
 msgstr "{0} KB"
@@ -2460,6 +2462,10 @@ msgstr "お使いのコンピューターで実行されているチャットで
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent needs a repository to work on"
 msgstr "コーディングエージェントには作業対象のリポジトリが必要です"
+
+#: src/features/projects/components/project-rule-files.tsx
+msgid "A coding agent on your computer gets them too, if you let Neore share them there."
+msgstr "コンピューター側で Neore に共有を許可すると、そのコーディングエージェントにも渡されます。"
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A coding-agent chat runs on your computer and cannot be shared."
@@ -7551,6 +7557,10 @@ msgstr "管理者が変更しました"
 msgid "Changed on {hostLabel}"
 msgstr "{hostLabel} で変更されました"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Changed since it was last sent ({deliveredAt}). The agent gets the new version with your next message."
+msgstr "前回の送信（{deliveredAt}）から変更されています。次のメッセージで新しい内容がエージェントに渡されます。"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Changed since this turn"
 msgstr "このターン以降に変更あり"
@@ -10774,6 +10784,10 @@ msgstr "この設定を読み込めませんでした。ページを再読み込
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Could not load tools: {error}"
 msgstr "ツールを読み込めませんでした：{error}"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Could not load what the agent was told."
+msgstr "エージェントに伝えた内容を読み込めませんでした。"
 
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Could not load where this memory came from."
@@ -18487,6 +18501,10 @@ msgstr "目標: 完了するまで実行"
 msgid "Goals"
 msgstr "目標"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Goes to the agent with your next message."
+msgstr "次のメッセージと一緒にエージェントに渡されます。"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Good balance of cost and capability"
 msgstr "コストと性能のバランスが良い"
@@ -21799,6 +21817,14 @@ msgstr "空欄の場合は今日になります。"
 msgid "Left organization successfully"
 msgstr "組織から退出しました"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "left out: its file pattern looks like a secret"
+msgstr "除外：ファイルパターンがシークレットのように見えます"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "left out: too large to send"
+msgstr "除外：大きすぎて送信できません"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Left to Right (LTR)"
 msgstr "左から右（LTR）"
@@ -22601,6 +22627,7 @@ msgstr "読み込んでいます..."
 #: src/features/auth/components/device-approval.tsx
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/files/files-tree.tsx
+#: src/features/chat/host/host-guidance.tsx
 #: src/features/chat/thread/memory-usage-action.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
@@ -22623,10 +22650,6 @@ msgstr "ローカル"
 #: src/features/chat/thread/message-item.tsx
 msgid "Local"
 msgstr "ローカル"
-
-#: src/features/chat/core/context/chat-context.tsx
-#~ msgid "Local models are text only. Remove the attachments to send."
-#~ msgstr "ローカルモデルはテキストのみに対応しています。送信するには添付ファイルを削除してください。"
 
 #: src/features/chat/core/context/chat-context.tsx
 #: src/features/local-models/components/local-composer-notice.tsx
@@ -26621,6 +26644,10 @@ msgstr "このコンピューターでは承認されていません。"
 msgid "Not attached:"
 msgstr "添付されなかったファイル："
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Not available for this chat."
+msgstr "このチャットでは利用できません。"
+
 #: src/features/tasks/components/task-unavailable-tools.tsx
 msgid "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
 msgstr "この実行では使用できませんでした: {list}。これらのツールは送信や支払いができるため承認が必要ですが、承認できる人がいませんでした。"
@@ -26851,6 +26878,10 @@ msgstr "返信、タスク、ルーティン、メッセンジャーの応答な
 #: src/features/marketing/landing-chat/site-links.ts
 msgid "Nothing to install"
 msgstr "インストール不要"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Nothing to send: you have no enabled skills of your own, and no rule files or team notes of yours apply to this chat."
+msgstr "送信するものはありません。有効な自分のスキルがなく、このチャットに適用される自分のルールファイルやチームメモもありません。"
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Nothing to start, and no credit card. Pro is $20 a month for every model."
@@ -27627,10 +27658,6 @@ msgstr "コネクタを開く"
 msgid "Open current URL"
 msgstr "現在の URL を開く"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Develop"
-msgstr "Develop を開く"
-
 #: src/features/chat/thread/host-changes.tsx
 msgid "Open diff"
 msgstr "差分を開く"
@@ -27638,10 +27665,6 @@ msgstr "差分を開く"
 #: src/features/chat/pins/document-pin-body.tsx
 msgid "Open document"
 msgstr "ドキュメントを開く"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Evals"
-msgstr "評価を開く"
 
 #: src/features/chat/host/host-folder-chip.tsx
 msgid "Open folder {folderLabel}"
@@ -27657,10 +27680,6 @@ msgstr "Open Graph 画像"
 
 #: src/features/notifications/components/notification-bell.tsx
 msgid "Open home"
-msgstr "ホームを開く"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Home"
 msgstr "ホームを開く"
 
 #: src/features/slides/components/presentation-slide-card.tsx
@@ -27698,10 +27717,6 @@ msgstr "メニューを開く"
 msgid "Open message"
 msgstr "メッセージを開く"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open messages"
-msgstr "メッセージを開く"
-
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Open model picker"
 msgstr "モデルピッカーを開く"
@@ -27728,10 +27743,6 @@ msgstr "{0} で開く"
 msgid "Open on {hostLabel}"
 msgstr "{hostLabel} で開く"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Pages"
-msgstr "ページを開く"
-
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "Open PDF"
 msgstr "PDF を開く"
@@ -27743,10 +27754,6 @@ msgstr "印刷するには PDF を新しいタブで開く"
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Open preview in new tab"
 msgstr "新しいタブでプレビューを開く"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Prompts"
-msgstr "プロンプトを開く"
 
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open revert"
@@ -27770,10 +27777,6 @@ msgstr "設定を開く"
 msgid "Open Settings"
 msgstr "設定を開く"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Skills"
-msgstr "スキルを開く"
-
 #: src/features/slides/components/presentation-slide-card.tsx
 msgid "Open slide {slideNumber} in full screen"
 msgstr "スライド {slideNumber} を全画面で開く"
@@ -27793,10 +27796,6 @@ msgstr "幅広いコミュニティに支えられたオープンソース基盤
 #: src/features/code/components/code-workspace.tsx
 msgid "Open tabs"
 msgstr "開いているタブ"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Tasks"
-msgstr "タスクを開く"
 
 #: src/features/code/components/host-details.tsx
 msgid "Open terminal"
@@ -27909,10 +27908,6 @@ msgstr "最大 3 つのチャットを並べて開きます。このブラウザ
 msgid "Open user menu"
 msgstr "ユーザーメニューを開く"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Vault"
-msgstr "ボールトを開く"
-
 #: src/features/marketing/data/models-data.ts
 msgid "Open weights available for private deployment"
 msgstr "プライベートデプロイ向けにオープンウェイトを提供"
@@ -27924,10 +27919,6 @@ msgstr "柔軟なデプロイのためのオープンウェイト"
 #: src/features/marketing/data/models-data.ts
 msgid "Open weights for flexible deployment options"
 msgstr "柔軟なデプロイオプションのためのオープンウェイト"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Workflows"
-msgstr "ワークフローを開く"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Open-source access to state-of-the-art Alibaba AI"
@@ -28008,10 +27999,6 @@ msgstr "最小規模のモデルで OpenAI の信頼性"
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose \"On this computer\": your browser then talks to it directly — no tools, not billed, and only in this browser."
 msgstr "OpenAI および Anthropic 互換のエンドポイントは当社のサーバーから呼び出されるため、公開 HTTPS URL である必要があります。このコンピューター上の Ollama や LM Studio には「このコンピューター」を選んでください。ブラウザーが直接通信し、ツールなし、課金なしで、このブラウザーでのみ使えます。"
-
-#: src/features/settings/components/chat/custom-providers-settings.tsx
-#~ msgid "OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose \"On this computer\": your browser then talks to it directly — text only, not billed, and only in this browser."
-#~ msgstr "OpenAI および Anthropic 互換のエンドポイントは当社のサーバーから呼び出されるため、公開された HTTPS URL である必要があります。このコンピューター上の Ollama や LM Studio を使う場合は「このコンピューター上」を選択してください。ブラウザーが直接通信します（テキストのみ、課金なし、このブラウザーのみ）。"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "OpenAI-compatible"
@@ -33211,10 +33198,18 @@ msgstr "rtl"
 msgid "Rubric"
 msgstr "ルーブリック"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Rule file"
+msgstr "ルールファイル"
+
 #. placeholder {0}: index + 1
 #: src/features/projects/components/project-rule-files.tsx
 msgid "Rule file {0}"
 msgstr "ルールファイル {0}"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Rule file, name only"
+msgstr "ルールファイル（名前のみ）"
 
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/sharing-history/components/history-filters.tsx
@@ -35909,6 +35904,7 @@ msgid "Sizes of the largest shards"
 msgstr "最大のシャードのサイズ"
 
 #: src/features/chat/forward/forward-dialog.tsx
+#: src/features/chat/host/host-guidance.tsx
 #: src/features/evals/components/run-dialog.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Skill"
@@ -36006,6 +36002,10 @@ msgstr "{0} のスキル"
 #: src/features/skills/components/skills-page.tsx
 msgid "Skills views"
 msgstr "スキルの表示"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Skills, rules and notes"
+msgstr "スキル、ルール、メモ"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
@@ -38471,6 +38471,10 @@ msgstr "チーム名"
 msgid "Team name is required"
 msgstr "チーム名は必須です"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Team note"
+msgstr "チームメモ"
+
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Team notes"
 msgstr "チームメモ"
@@ -38761,10 +38765,6 @@ msgstr "テキスト生成モデル"
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Text generation with streaming support"
 msgstr "ストリーミング対応のテキスト生成"
-
-#: src/features/local-models/components/local-setup-guide.tsx
-#~ msgid "Text only: no web search, tools, or file and image input."
-#~ msgstr "テキストのみ：Web 検索、ツール、ファイルや画像の入力には対応していません。"
 
 #: src/features/workflow/templates/index.ts
 msgid "text processing"
@@ -39180,6 +39180,14 @@ msgstr "エージェントがセッションを開いていませんでした。
 msgid "The agent has not opened its session, or it has ended. Wait until it is ready, then try again."
 msgstr "エージェントがセッションを開いていないか、セッションが終了しています。準備ができるまで待ってから、もう一度お試しください。"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "The agent has this."
+msgstr "エージェントはこれを受け取っています。"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "The agent has this. Last sent {deliveredAt}."
+msgstr "エージェントはこれを受け取っています。前回の送信：{deliveredAt}"
+
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "エージェントがブラウザー操作を終えるところです。1 分以上かかることがあります。少ししてからもう一度お試しください。"
@@ -39255,6 +39263,10 @@ msgstr "エージェントは、このチャットの要約を添えて新しい
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "エージェントは、その後のターンを含め会話全体を引き続き覚えています。次のメッセージで、ファイルが復元されたことが伝えられます。"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "The agent was told that earlier skills and rules no longer apply. They are withdrawn, not removed from its memory, until its session ends."
+msgstr "以前のスキルとルールはもう適用されないとエージェントに伝えました。取り消し済みですが、セッションが終わるまで記憶からは消えません。"
 
 #: src/features/chat/move/move-copy.ts
 msgid "The agent was working on a message."
@@ -39864,10 +39876,6 @@ msgstr "このターンの前にファイルは記録されていませんでし
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "The filters and the signature come from the event. Only the provider's own deliveries for it run."
 msgstr "フィルターと署名はイベントから取得されます。そのプロバイダ自身の配信のみが実行されます。"
-
-#: src/features/local-models/components/local-setup-guide.tsx
-#~ msgid "The finished text of each turn is saved to your chat history, like any other chat."
-#~ msgstr "各ターンの完成したテキストは、通常のチャットと同様にチャット履歴に保存されます。"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "The finished text of each turn, and the images you attach, are saved to your chat history, like any other chat."
@@ -41529,6 +41537,10 @@ msgstr "このコンピュータはその設定を読み取れませんでした
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "このコンピュータは自身のセッションを再開しなかったため、会話を引き継ぎました"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "This computer does not share your skills and rule files with its agents. To change that, open the Neore app there, go to This computer, and turn on “Let Neore send my skills and project rules to coding agents on this computer”."
+msgstr "このコンピューターは、スキルとルールファイルをエージェントと共有していません。変更するには、そのコンピューターで Neore アプリを開き、「This computer」で「Let Neore send my skills and project rules to coding agents on this computer」をオンにしてください。"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "This computer has no settings file for the agents you picked."
 msgstr "このコンピュータには、選んだエージェントの設定ファイルがありません。"
@@ -41589,6 +41601,10 @@ msgstr "このコンピューターは一部のプロジェクトでのみ使用
 #: src/features/devices/components/devices-settings.tsx
 msgid "This computer may only be used in some projects. Choose the project to start the agent in."
 msgstr "このコンピューターは一部のプロジェクトでのみ使用できます。エージェントを開始するプロジェクトを選択してください。"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "This computer may only work on other projects, so its agent is told nothing here."
+msgstr "このコンピューターは他のプロジェクトでのみ作業できるため、ここではエージェントに何も伝えません。"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This computer must be paired first."
@@ -42834,6 +42850,10 @@ msgstr "独自のエンドポイントで使用したトークンはクレジッ
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Tokyo"
 msgstr "東京"
+
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Told to the agent"
+msgstr "エージェントに伝えた内容"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "tone"
@@ -47227,6 +47247,10 @@ msgstr "ダウンロードの準備ができました。開かない場合は、
 #: src/features/chat/core/hooks/use-prompt-link-draft.ts
 msgid "Your draft is kept. The prompt from the link was not added."
 msgstr "下書きは保持されています。リンクのプロンプトは追加されませんでした。"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Your enabled skills are too large to send. Turn some off, and the rest go with your next message."
+msgstr "有効なスキルが大きすぎて送信できません。いくつかオフにすると、残りは次のメッセージで送信されます。"
 
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Your export will include: profile, settings, conversations, files metadata, prompts, and usage history. The download link expires in 7 days."

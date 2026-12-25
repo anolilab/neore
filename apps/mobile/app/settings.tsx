@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { AccessibilityInfo, Platform, ScrollView, Switch, Text, View } from "react-native";
 
 import { readReopenLastChat, writeReopenLastChat } from "@/chat/last-thread-store";
+import { SwipeSettings } from "@/chat/swipe/swipe-settings";
+import { swipeSetting, useSwipeActions } from "@/chat/swipe/use-swipe-actions";
 import { loadConfig } from "@/lib/config";
 import { crashReportStore } from "@/lib/crash-report-store";
 import { changeCrashReports, crashReportsOn, UnsavedOptOutError } from "@/lib/crash-reporting";
@@ -33,6 +35,7 @@ const SettingsScreen = () => {
     const [isOnDeviceLoaded, setIsOnDeviceLoaded] = useState(false);
     const [isOnDeviceChanging, setIsOnDeviceChanging] = useState(false);
     const [onDeviceFailure, setOnDeviceFailure] = useState<string | null>(null);
+    const swipeActions = useSwipeActions();
     const isConfigured = loadConfig().posthog !== undefined;
 
     useEffect(() => {
@@ -227,6 +230,7 @@ const SettingsScreen = () => {
                 </Text>
                 )
                 : null}
+            <SwipeSettings actions={swipeActions} onChange={swipeSetting.set} />
             <View style={{ alignItems: "center", flexDirection: "row", gap: 12, justifyContent: "space-between" }}>
                 <Text style={{ flex: 1 }}>Send crash reports</Text>
                 <Switch
