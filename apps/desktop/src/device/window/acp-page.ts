@@ -1071,6 +1071,12 @@ const requestLine = (request: PermissionView): HTMLElement => {
     details.open = request.command !== null;
     actions.className = "row";
 
+    // Allow once stays on offer here: the person may know what the agent is doing. The card must not look like it told them.
+    const unsaid = document.createElement("div");
+
+    unsaid.className = "warning";
+    unsaid.textContent = "The agent did not send everything about this request, or it was too long to show whole. Allow it only if you know what it does.";
+
     for (const option of request.options) {
         const label = request.options.length > 1 ? `Allow once: ${option.name}` : "Allow once";
 
@@ -1078,7 +1084,7 @@ const requestLine = (request: PermissionView): HTMLElement => {
     }
 
     actions.append(button("Deny", `Deny: ${request.tool}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionDecline(request.id))));
-    box.append(line, details, actions);
+    box.append(line, ...(request.detailsComplete ? [] : [unsaid]), details, actions);
 
     return box;
 };

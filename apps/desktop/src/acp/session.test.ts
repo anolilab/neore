@@ -307,6 +307,50 @@ describe("the end of a turn", () => {
     });
 });
 
+describe("a request that names its call and says nothing else", () => {
+    it("is asked with what the agent said of the call before, its own words first and a child's call too", async () => {
+        const asked: Record<string, unknown>[] = [];
+        const gate: PermissionGate = {
+            ask: async (request) => {
+                asked.push(request.params.toolCall as Record<string, unknown>);
+
+                return { outcome: "cancelled" };
+            },
+            cancelRequest: () => false,
+            cancelSession: () => {},
+        };
+        const { agent, session } = await setup(gate);
+        const update = (body: Record<string, unknown>): void => agent.say({ method: "session/update", params: { sessionId: "sess_1", update: body } });
+        const request = (id: number, toolCall: Record<string, unknown>): void =>
+            agent.say({ id, method: "session/request_permission", params: { options: [], sessionId: "sess_1", toolCall } });
+        const rm = { kind: "execute", rawInput: { command: "rm -rf build" }, title: "Clean up" };
+        const child = { _meta: { claudeCode: { parentToolUseId: "spawn" } } };
+
+        session.send("go");
+        await expect.poll(() => agent.written.length).toBe(3);
+        update({ sessionUpdate: "tool_call", status: "pending", title: "Shell", toolCallId: "c1" });
+        update({ ...rm, sessionUpdate: "tool_call_update", toolCallId: "c1" });
+        request(9, { toolCallId: "c1" });
+        request(10, { content: null, rawInput: {}, title: "Remove build", toolCallId: "c1" });
+        update({ ...child, ...rm, sessionUpdate: "tool_call", toolCallId: "c2" });
+        request(11, { toolCallId: "c2" });
+        // The id is used again for another call: nothing of the first is shown for it.
+        update({ sessionUpdate: "tool_call", title: "Read", toolCallId: "c1" });
+        request(12, { toolCallId: "c1" });
+        update({ ...rm, sessionUpdate: "tool_call_update", status: "completed", toolCallId: "c2" });
+        request(13, { toolCallId: "c2" });
+        await expect.poll(() => asked.length).toBe(5);
+
+        expect(asked).toEqual([
+            { ...rm, toolCallId: "c1" },
+            { ...rm, content: null, title: "Remove build", toolCallId: "c1" },
+            { ...rm, toolCallId: "c2" },
+            { title: "Read", toolCallId: "c1" },
+            { toolCallId: "c2" },
+        ]);
+    });
+});
+
 describe("a request the user declined", () => {
     const ask = (id: number, toolCallId: string) => {
         return {

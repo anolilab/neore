@@ -30,6 +30,7 @@ import type { AgentOption, AgentUsage, QuestionResolvedEvent, TerminalExit, Turn
 import { questionFitsOnePost } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { JsonRpcConnection } from "./jsonrpc";
+import { KnownCalls } from "./known-calls";
 import type { PermissionGate, PermissionOutcome } from "./permission";
 import { describePermission, offeredOptions, remoteOptions } from "./permission";
 import { planOf } from "./plan";
@@ -442,6 +443,9 @@ export class AgentSession {
     private readonly toolOwner = new Map<string, Turn>();
 
     private readonly tools = new Map<string, ToolState>();
+
+    /** What the agent said of each call that has not ended, for a request that names one and says no more. */
+    private readonly knownCalls = new KnownCalls();
 
     /** What each call printed, raw (`tool-output.ts`); masked and cut only when it is posted, and never shown in the window. */
     private readonly toolOutput = new Map<string, string>();
@@ -1744,6 +1748,7 @@ export class AgentSession {
         // output stays in memory with the session object the manager keeps until it is removed.
         this.terminals?.releaseAll();
         this.toolOutput.clear();
+        this.knownCalls.clear();
         this.toolTerminal.clear();
 
         this.children.endAll(this.cancelRequested ? "cancelled" : "failed");
@@ -2152,6 +2157,8 @@ export class AgentSession {
         const turn = this.current ?? this.turns.at(-1);
         const parent = childParentOf(update);
 
+        this.knownCalls.note(update);
+
         // What a child says is not the agent's reply: kept out of the turn's text and tools whether or not it is shown.
         if (parent !== undefined) {
             this.onChildUpdate(parent, update);
@@ -2514,7 +2521,7 @@ export class AgentSession {
             agentLabel: this.options.agentLabel,
             folder: this.options.folder,
             localOnly: terminal,
-            params,
+            params: this.knownCalls.complete(params),
             // The id the backend and the phone know this request by, so a remote answer can find it here.
             requestId,
             scrub: this.options.process.scrub,
