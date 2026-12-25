@@ -81,6 +81,7 @@ pub mod origin;
 pub mod outbox;
 pub mod powershell;
 pub mod protect;
+pub mod reads;
 pub mod sandbox;
 pub mod secret_names;
 pub mod shell;
@@ -90,6 +91,16 @@ pub mod ssh;
 pub mod ssh_route;
 #[cfg(feature = "keychain")]
 pub mod store;
+#[cfg(all(unix, feature = "keychain"))]
+pub mod sudo;
+#[cfg(unix)]
+pub mod sudo_client;
+#[cfg(unix)]
+pub mod sudo_command;
+#[cfg(unix)]
+pub mod sudo_process;
+#[cfg(unix)]
+pub mod sudo_wire;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub mod test_dir;

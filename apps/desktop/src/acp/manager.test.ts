@@ -1061,7 +1061,8 @@ describe("starts that wait for their plan", () => {
         } finally {
             target.killAll();
         }
-    });
+        // Nine processes one after the other: more than the usual limit on a busy machine.
+    }, 30_000);
 
     it("hold their place, so overlapping starts cannot pass the session limit together", async () => {
         const target = make({}, { plan: () => new Promise<SpawnPlan>(() => {}) });

@@ -39,10 +39,13 @@ pub(in crate::agent::acp) enum Record {
     Reply { message: Message },
     /// A call is about to run (written before it does).
     Start { id: String },
+    /// A call's result. `handle` (arm `s3a`, only when the line is kept for the `recall` tool): the number the folded note and
+    /// the summary name this result by, so the one line is also where the original is read back from.
     Result {
         id: String,
         content: String,
         is_error: bool,
+        handle: Option<u32>,
     },
     /// The turn is over; `why` is a stop reason, a failure code or `abandoned`.
     End { why: String },
@@ -97,8 +100,16 @@ impl Record {
                 id,
                 content,
                 is_error,
+                handle,
             } => {
-                json!({ "t": "result", "id": id, "content": content, "error": is_error })
+                let mut line =
+                    json!({ "t": "result", "id": id, "content": content, "error": is_error });
+
+                if let Some(handle) = handle {
+                    line["h"] = json!(handle);
+                }
+
+                line
             }
             Record::End { why } => json!({ "t": "end", "why": why }),
             Record::Splice { cut, lead } => {
@@ -137,6 +148,10 @@ impl Record {
                 id: text("id")?,
                 content: text("content")?,
                 is_error: line.get("error").and_then(Value::as_bool).unwrap_or(false),
+                handle: line
+                    .get("h")
+                    .and_then(Value::as_u64)
+                    .and_then(|handle| u32::try_from(handle).ok()),
             },
             "end" => Record::End { why: text("why")? },
             "splice" => {
@@ -208,6 +223,10 @@ pub(super) struct Restored {
     pub(super) turn_start: usize,
     /// Why the saving of this session stopped, when it did: the record is not complete.
     pub(super) stopped: Option<String>,
+    /// The handles the record gave to the results in `history`, by where they sit (arm `s3a`), and the number the next one
+    /// takes.
+    pub(super) handles: HashMap<fold::Spot, u32>,
+    pub(super) next_handle: u32,
 }
 
 /// Where a derivation of a session stands. Every line, and every line a load adds, goes through [`State::apply`].
@@ -224,7 +243,10 @@ struct State {
     /// The calls of the last reply that have no result yet, in order, and what is known of them.
     calls: Vec<String>,
     started: HashSet<String>,
-    answers: HashMap<String, (String, bool)>,
+    answers: HashMap<String, (String, bool, Option<u32>)>,
+    /// The handles of the results in `history`, and the highest handle the record has given.
+    handles: HashMap<fold::Spot, u32>,
+    last_handle: u32,
     /// The last turn has no `End`.
     turn_open: bool,
     /// The message that holds the opening prompt of the open turn.
@@ -300,10 +322,13 @@ impl State {
                 id,
                 content,
                 is_error,
+                handle,
             } => {
+                self.last_handle = self.last_handle.max(handle.unwrap_or(0));
+
                 if self.calls.contains(id) {
                     self.answers
-                        .insert(id.clone(), (content.clone(), *is_error));
+                        .insert(id.clone(), (content.clone(), *is_error, *handle));
 
                     if self
                         .calls
@@ -321,6 +346,7 @@ impl State {
                 // refused too.
                 if why == "blocked" {
                     self.history.truncate(self.turn_start);
+                    self.keep_handles();
 
                     // A summary with no message left to head is not in the history any more.
                     if self.history.is_empty() {
@@ -334,6 +360,7 @@ impl State {
             }
             Record::Splice { cut, lead } => {
                 if (1..=self.history.len()).contains(cut) {
+                    self.handles = fold::after_cut_handles(&self.handles, *cut);
                     self.history.splice(..*cut, [fold::leading(lead)]);
                     self.lead = Some(lead.clone());
                     // Where the open turn's prompt is now: still after the splice, or inside the summary.
@@ -354,6 +381,7 @@ impl State {
 
                 self.history
                     .truncate((self.turn_start + 1).min(self.history.len()));
+                self.keep_handles();
                 self.transcript.push(message.clone());
                 self.history.push(message);
                 self.turn_open = false;
@@ -365,21 +393,34 @@ impl State {
         Ok(())
     }
 
+    /// The history was cut back: the handles of the messages that are gone go with them.
+    fn keep_handles(&mut self) {
+        let length = self.history.len();
+
+        self.handles.retain(|&(at, _), _| at < length);
+    }
+
     /// Every call of the last reply is answered: the answers are the user message that follows it.
     fn answered(&mut self) {
-        let blocks = self
-            .calls
-            .drain(..)
-            .filter_map(|id| {
-                let (content, is_error) = self.answers.remove(&id)?;
+        let at = self.history.len();
+        let mut blocks = Vec::new();
 
-                Some(Block::ToolResult {
-                    id,
-                    content,
-                    is_error,
-                })
-            })
-            .collect();
+        for id in self.calls.drain(..) {
+            let Some((content, is_error, handle)) = self.answers.remove(&id) else {
+                continue;
+            };
+
+            if let Some(handle) = handle {
+                self.handles.insert((at, blocks.len()), handle);
+            }
+
+            blocks.push(Block::ToolResult {
+                id,
+                content,
+                is_error,
+            });
+        }
+
         let message = Message {
             role: Role::User,
             blocks,
@@ -401,6 +442,7 @@ impl State {
         let lines: Vec<Record> = open
             .into_iter()
             .map(|id| Record::Result {
+                handle: None,
                 content: if self.started.contains(&id) {
                     UNKNOWN_OUTCOME
                 } else {
@@ -465,6 +507,8 @@ impl State {
             join_next_prompt: self.join,
             turn_start,
             stopped: self.stopped,
+            handles: self.handles,
+            next_handle: self.last_handle + 1,
         })
     }
 }

@@ -50,7 +50,7 @@ const DETACH = String.raw`${SETSID} /bin/sh -c '(/bin/sh -c "echo \$\$ > job; wh
 
 /** Whether it runs: one that has ended and that nobody has collected yet (state `Z`) does not. */
 const isAlive = (pid: number): boolean => {
-    const { stdout } = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" });
+    const { stdout } = spawnSync("/bin/ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" });
     const state = stdout.trim();
 
     return state !== "" && !state.startsWith("Z");
@@ -74,7 +74,9 @@ const jobOf = async (): Promise<number> => {
 let agent: AgentProcess | undefined;
 
 beforeEach(() => {
-    folder = realpathSync(mkdtempSync(path.join(tmpdir(), "neore-runs-")));
+    const base = path.join(realpathSync(tmpdir()), "neore-runs-");
+
+    folder = mkdtempSync(base);
 });
 
 afterEach(() => {
