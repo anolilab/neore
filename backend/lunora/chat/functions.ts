@@ -58,6 +58,7 @@ import type { MessageDoc, ThreadDoc } from "../agent/validators";
 import { restoreOwnTexts, viewRowsFor } from "./sensitive-terms-store";
 import type { UIMessage } from "../agent/ui-messages";
 import { docsToModelMessages, listMessagesByThreadIdHandler, storeFile, toUIMessages } from "../agent/client";
+import { publicMessage } from "../agent/messages";
 import { discardUnsavedFiles } from "../agent/client/tool-approval";
 import { autoRepairJsonMiddleware } from "../agent/client/middleware";
 import { listActivePathPage, withBranchInfo } from "../agent/branches";
@@ -77,7 +78,8 @@ import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
 import { viaAdminOf } from "../sharing-history/record";
 import { GOAL_CONTINUATION_AGENT } from "./goals/shared";
 import { readChildThreads } from "./lib/child-threads";
-import { capSearchTerms, hasCjkPair, matchesQueryTerms, queryTerms } from "./lib/search-terms";
+import { withoutQuotes } from "./lib/search-phrases";
+import { capSearchTerms, hasCjkPair, matchesPhrases, matchesQueryTerms, phraseTermsOf, queryTerms } from "./lib/search-terms";
 import { callerRestrictsFull, ownerNewChatMode } from "./lib/new-chat-mode";
 import { gateOutcomeOf, lockedAfterCreation, threadGateOutcome, threadRowForList, throwUnlessGranted, type ThreadGateOutcome } from "./lib/thread-gate";
 import { type TypedPromptRow, vMessageDoc, vThreadDoc, vThreadDocFields as vThreadDocumentFields } from "../agent/validators";
@@ -123,7 +125,7 @@ import { byokPaysFor, paidModelRefusal } from "./lib/paid-model";
 import { TEXT_TO_VIDEO_PROVIDERS } from "./lib/video-providers";
 import { viewText } from "./lib/sensitive-terms";
 import { callModelFor, holdsSensitiveTerm, mediaMaskFor } from "./lib/sensitive-terms-read";
-import { gatewayFetch, NO_SERVICE_FETCH, type ServiceFetch } from "../lib/services";
+import { gatewayFetch, type ServiceFetch } from "../lib/services";
 import { assertPaidModel, requireEnabledModel } from "./lib/enabled-model";
 import getAgent from "./lib/get-agent";
 import { claimFence, claimRow, holdTtlFrom, recordClaimResult } from "../lib/claim-once";
@@ -144,6 +146,7 @@ import {
     falVideoOptionInput,
 } from "./lib/fal-reference-mapping";
 import { getAgentForUser } from "./lib/thread-helpers";
+import { isChildRunThread, ownChatsFirst } from "./lib/typed-chat-kind";
 import { assertStartClaimHeld, recordStartSaved, vStartClaim } from "./start-claim";
 import { savePromptInTransaction } from "./lib/save-prompt";
 import { statelessPromptWithNote } from "./lib/voice-note";
@@ -2871,8 +2874,7 @@ export const createThreadRelationshipPublic = authMutation
         threadId: v.id("threads"),
     })
     .mutation(async ({ args, ctx: context }) => {
-        // Both ends must be the caller's: readers (`getFullThreadForExport`,
-        // `getChildThreads`) follow a relationship into the OTHER thread, so a
+        // Both ends must be the caller's: readers (`getChildThreads`) follow a relationship into the OTHER thread, so a
         // link to a stranger's thread would be a read grant on it.
         await Promise.all([
             requireOwnedThread(context, args.parentThreadId, context.user.userId),
@@ -3410,6 +3412,11 @@ export const searchThreads = liteAuthQuery
                 })) as PaginationResult<ThreadDoc>;
             }
 
+            // Only quotation marks so far: they ask for nothing yet, and an empty needle would be in every title.
+            if (withoutQuotes(searchQuery) === "") {
+                return { continueCursor: null, isDone: true, page: [] };
+            }
+
             // A query that names a pull request or an issue (`4127`, `owner/repo#12`, `ENG-12`, its link) lists the threads linked to it
             // first, on the first page; no later page lists them again.
             const linked = includeLinkedPullRequests ? await threadsLinkedToReference(context, userId, searchQuery, organizationId) : [];
@@ -3438,9 +3445,9 @@ export const searchThreads = liteAuthQuery
                     userId,
                 });
 
-                const query = searchQuery.toLowerCase();
+                const query = withoutQuotes(searchQuery).toLowerCase();
                 // A locked chat is never matched: its title and summary are its content.
-                const filteredThreads = allThreads.page.filter((thread) => {
+                const matching = allThreads.page.filter((thread) => {
                     if (isThreadLocked(thread)) {
                         return false;
                     }
@@ -3450,6 +3457,7 @@ export const searchThreads = liteAuthQuery
 
                     return titleMatch || summaryMatch;
                 });
+                const filteredThreads = ownChatsFirst(matching, isChildRunThread);
 
                 const startIndex = paginationOpts.cursor ? filteredThreads.findIndex((t) => t._id === paginationOpts.cursor) + 1 : 0;
                 const endIndex = Math.min(startIndex + paginationOpts.numItems, filteredThreads.length);
@@ -3520,16 +3528,20 @@ export const searchMessages = authQuery
 
         const text = searchQuery.trim();
 
+        const phrases = phraseTermsOf(searchQuery);
+
         // The index returns its best `limit` hits before the branch filter runs, so inactive replies
         // can fill the window and hide a displayable hit behind them. Widen the window while hits
         // were dropped and the page is not yet full.
         const collect = async (limit: number) => {
-            const { filled, messages: searchResults } = await context.runQuery(internal.agent.messages.textSearch, {
+            const { filled, messages: indexHits } = await context.runQuery(internal.agent.messages.textSearch, {
                 limit,
                 searchAllMessagesForUserId: userId,
                 text,
             });
 
+            // The index finds the words anywhere in a message; a quoted phrase wants them together.
+            const searchResults = indexHits.filter((message) => matchesPhrases(message.text, phrases));
             const threadIds = [...new Set(searchResults.map((message) => message.threadId))];
 
             // Batch fetch all threads in parallel to avoid N+1 queries
@@ -3559,6 +3571,8 @@ export const searchMessages = authQuery
                         threadId as Id<"threads">,
                         thread.activeLeafMessageId,
                         searchResults.filter((message) => message.threadId === threadId),
+                        // A hit further up than the walk reaches is shown: leaving it out would hide a chat's older turns from the search.
+                        { beyond: "on" },
                     );
                 }),
             );
@@ -3591,10 +3605,10 @@ export const searchMessages = authQuery
         let window = SEARCH_WINDOW;
         let { filled, found: threadsWithMessages } = await collect(window);
 
-        // Widen only while the caller's page is short of threads: a full index window whose survivors
-        // already fill the page needs no second pass. `filled` stops the loop once the index has nothing
+        // Widen only while the caller's page is short of their own chats: a full index window whose survivors
+        // already fill the page needs no second pass. A sub-agent's chat does not count, so it cannot fill the window unseen. `filled` stops the loop once the index has nothing
         // more to give: a repeat would redo the fetches and the path walks for the same rows.
-        while (filled && threadsWithMessages.length < paginationOpts.numItems && window < SEARCH_WINDOW_MAX) {
+        while (filled && threadsWithMessages.filter((thread) => !isChildRunThread(thread)).length < paginationOpts.numItems && window < SEARCH_WINDOW_MAX) {
             window *= 4;
             ({ filled, found: threadsWithMessages } = await collect(window));
         }
@@ -3610,6 +3624,7 @@ export const searchMessages = authQuery
 
             return b._creationTime - a._creationTime;
         });
+        threadsWithMessages = ownChatsFirst(threadsWithMessages, isChildRunThread);
 
         const startIndex = paginationOpts.cursor ? threadsWithMessages.findIndex((t) => t._id === paginationOpts.cursor) + 1 : 0;
         const endIndex = Math.min(startIndex + paginationOpts.numItems, threadsWithMessages.length);
@@ -3706,12 +3721,13 @@ export const searchSentPrompts = authQuery
             return { prompts: [], truncated: false };
         }
 
+        const phrases = phraseTermsOf(searchQuery);
         // The index already holds only typed words; this keeps a hit only when they match as the query reads them.
         const typedHits = (hits: ReadonlyArray<TypedPromptRow>) =>
             hits.flatMap((message) => {
                 const prompt = sentPromptOf(message);
 
-                return prompt !== undefined && matchesQueryTerms(prompt.typed, terms) ? [{ ...prompt, message }] : [];
+                return prompt !== undefined && matchesQueryTerms(prompt.typed, terms) && matchesPhrases(prompt.typed, phrases) ? [{ ...prompt, message }] : [];
             });
         // Kept across both windows, so widening looks up only the threads the first window did not reach.
         const threads = new Map<string, ThreadDoc | null>();
@@ -4161,13 +4177,20 @@ export const iteratePrompt = internalAction
         return { improvedPrompt };
     });
 
-export const getFullThreadForExport = authQuery
+/** The rows one export page holds. */
+const EXPORT_PAGE_ROWS = 100;
+
+/**
+ * One page of a chat for its owner's download: every row of the thread, regenerated alternatives included, newest first. The
+ * client pages until `isDone`. A branch or side chat holds its own copy of the history it started from, so its parent is not read.
+ */
+export const getThreadExportPage = authQuery
     .input({
-        model: v.string().max(MAX_LENGTH.short),
+        cursor: v.optional(v.string().max(MAX_LENGTH.cursor)),
         threadId: v.id("threads"),
         unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
     })
-    .query(async ({ args: { model, threadId, unlockProof }, ctx: context }) => {
+    .query(async ({ args: { cursor, threadId, unlockProof }, ctx: context }) => {
         const { userId } = context.user;
 
         const thread = await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> });
@@ -4183,62 +4206,20 @@ export const getFullThreadForExport = authQuery
         // Owner, admitted for the rows below; a locked thread needs its proof.
         await requireOwnedThread(context, threadId, userId, unlockProof);
 
-        // A query: the agent only reads the thread here, it never generates.
-        const agent = await getAgent(model as string, { gateway: NO_SERVICE_FETCH, media: true });
-
-        const threadRelationship = await context.runQuery(internal.chat.functions.getThreadRelationship, {
+        const listed = await listMessagesByThreadIdHandler(context, {
+            order: "desc",
+            paginationOpts: { cursor: cursor ?? null, numItems: EXPORT_PAGE_ROWS },
             threadId,
             unlockProof,
         });
 
-        let allMessages: MessageDoc[];
-
-        // The parent's messages are read only when the caller owns the parent too:
-        // a relationship row is not a read grant on the other thread.
-        const parentThread = threadRelationship
-            ? await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadRelationship.parentThreadId as Id<"threads"> })
-            : null;
-
-        // A locked parent is not exported: the proof covers this thread only. A side chat already holds its own copy of the
-        // parent's settled history (`side-chat.ts`), so its parent is not prefixed again.
-        if (threadRelationship && threadRelationship.branchType !== "side" && parentThread?.userId === userId && !isThreadLocked(parentThread)) {
-            const parentMessages = await agent.listMessages(context, {
-                paginationOpts: { cursor: null, numItems: 10_000 },
-                threadId: threadRelationship.parentThreadId,
-            });
-
-            const currentMessages = await agent.listMessages(context, {
-                paginationOpts: { cursor: null, numItems: 10_000 },
-                threadId,
-                unlockProof,
-            });
-
-            // `branchPoint` is a DISPLAY position on the parent's active path
-            // (`branchThread`), so cut there, not at a raw row index that would
-            // also count off-path siblings and tool rows.
-            const forkContextIds = new Set<string>(
-                await context.runQuery(internal.agent.branches.getForkContextIds, {
-                    index: threadRelationship.branchPoint ?? 0,
-                    threadId: threadRelationship.parentThreadId as Id<"threads">,
-                }),
-            );
-            const parentMessagesUpToBranch = parentMessages.page
-                .filter((message) => forkContextIds.has(message._id))
-                .toSorted((a, b) => a.order - b.order || a.stepOrder - b.stepOrder);
-
-            allMessages = [...parentMessagesUpToBranch, ...currentMessages.page];
-        } else {
-            const messages = await agent.listMessages(context, {
-                paginationOpts: { cursor: null, numItems: 10_000 }, // Fetch all
-                threadId,
-                unlockProof,
-            });
-
-            allMessages = messages.page;
-        }
-
-        // Derived data is not exported: the palette-search vector ids (`agent/thread-search.ts`) are rebuilt from the text.
-        return { messages: allMessages, thread: withoutSearchVectors(thread) };
+        return {
+            continueCursor: listed.continueCursor,
+            isDone: listed.isDone,
+            messages: listed.page.map((row) => publicMessage(row)),
+            // Derived data is not exported: the palette-search vector ids (`agent/thread-search.ts`) are rebuilt from the text.
+            thread: withoutSearchVectors(thread),
+        };
     });
 
 export const branchThread = authAction
@@ -4355,8 +4336,7 @@ export const branchThread = authAction
 
         // Create the relationship record (for UI display of branch hierarchy)
         await context.runMutation(internal.chat.functions.createThreadRelationship, {
-            // The fork's DISPLAY position on the parent's active path, which
-            // `getForkContextIds` resolves back to exactly the copied rows.
+            // The fork's DISPLAY position on the parent's active path (`resolveForkEnd` maps it back to the last copied row).
             branchPoint: forkEnd?.index ?? 0,
             branchType: "branch",
             parentThreadId: threadId,

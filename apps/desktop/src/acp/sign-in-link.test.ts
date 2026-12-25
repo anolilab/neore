@@ -28,6 +28,8 @@ describe("a sign-in link", () => {
         ["no address at all", "not a url"],
         ["nothing", ""],
         ["a very long address", `https://auth.example.com/${"a".repeat(3000)}`],
+        // Short as read, but longer once normalized (each é is sent as six bytes): the core refuses a link over its limit.
+        ["an address that grows past the limit once normalized", `https://auth.example.com/${"é".repeat(400)}`],
     ])("refuses %s", (_name, raw) => {
         expect(parseSignInLink(raw)).toBeUndefined();
     });

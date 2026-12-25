@@ -132,6 +132,30 @@
                 </label>
                 <p id="mcp-import-error" class="error" hidden></p>
 
+                <h2 id="browser-heading">Browser panel</h2>
+                <p id="browser-help" class="muted">
+                    Off by default. When on, web links you click open in a browser beside your chats, and View → Browser Panel shows or hides it. It keeps its own cookies on this
+                    computer, apart from your Neore sign-in, and right-clicking a link still offers your system browser. Turning this off closes every page.
+                </p>
+                <label class="check touch">
+                    <input type="checkbox" id="browser-enabled" aria-describedby="browser-help" />
+                    Use the browser panel
+                </label>
+                <p id="browser-error" class="error" role="alert"></p>
+
+                <h2 id="sign-in-remote-heading">Sign in to coding agents from my other devices</h2>
+                <p id="sign-in-remote-help" class="muted">
+                    Off by default. When on, your other signed-in devices (the web app, your phone) can check whether an agent on this computer is signed in, start a
+                    sign-in that the agent finishes with a link you open on that device, cancel it, and sign the agent out. Only an agent you approved for a folder here,
+                    and only a method that sends a link. The link and the agent's words beside it are shown on that device while the sign-in waits and are not kept after.
+                    A login that needs a code pasted is always finished here, in the agent's own terminal. Turning this off, or pairing or unpairing, ends a sign-in that is waiting.
+                </p>
+                <label class="check touch">
+                    <input type="checkbox" id="sign-in-remote" aria-describedby="sign-in-remote-help" disabled />
+                    Let my other devices sign in coding agents on this computer
+                </label>
+                <p id="sign-in-remote-error" class="error" hidden></p>
+
                 <h2 id="hosts-heading">Servers over SSH</h2>
                 <p class="muted">
                     Servers this computer speaks for. Add one from Settings → Devices in the Neore app. The server holds no secret of yours:

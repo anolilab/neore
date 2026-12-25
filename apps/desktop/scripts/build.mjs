@@ -41,6 +41,7 @@ rmSync(dist, { force: true, recursive: true });
 mkdirSync(path.join(dist, "quick-composer"), { recursive: true });
 mkdirSync(path.join(dist, "device-window"), { recursive: true });
 mkdirSync(path.join(dist, "terminal-window"), { recursive: true });
+mkdirSync(path.join(dist, "browser-window"), { recursive: true });
 mkdirSync(path.join(dist, "dictation-window"), { recursive: true });
 mkdirSync(path.join(dist, "dictation-settings-window"), { recursive: true });
 
@@ -80,6 +81,7 @@ const preloadEntries = [
     ["Quick Composer preload", path.join(root, "src/quick-composer/preload.ts"), path.join(dist, "quick-composer", "preload.cjs")],
     ["device window preload", path.join(root, "src/device/window/preload.ts"), path.join(dist, "device-window", "preload.cjs")],
     ["terminal window preload", path.join(root, "src/terminal/window/preload.ts"), path.join(dist, "terminal-window", "preload.cjs")],
+    ["browser controls preload", path.join(root, "src/browser/window/preload.ts"), path.join(dist, "browser-window", "preload.cjs")],
     ["dictation window preload", path.join(root, "src/dictation/window/preload.ts"), path.join(dist, "dictation-window", "preload.cjs")],
     [
         "dictation settings window preload",
@@ -148,6 +150,22 @@ copyFileSync(
     path.join(path.dirname(createRequire(import.meta.url).resolve("@xterm/xterm/package.json")), "css", "xterm.css"),
     path.join(dist, "terminal-window", "xterm.css"),
 );
+
+// The browser panel's controls, built like the device window's.
+await esbuild.build({
+    bundle: true,
+    format: "iife",
+    platform: "browser",
+    target: "es2022",
+    entryPoints: [path.join(root, "src/browser/window/browser.ts")],
+    outfile: path.join(dist, "browser-window", "browser.js"),
+    sourcemap: !release,
+    logLevel: "info",
+});
+
+for (const file of ["browser.html", "browser.css"]) {
+    copyFileSync(path.join(root, "src/browser/window", file), path.join(dist, "browser-window", file));
+}
 
 // The dictation window's page: a classic script too, bundled the same way.
 await esbuild.build({

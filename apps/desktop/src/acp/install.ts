@@ -17,9 +17,13 @@ import type { NodeTools } from "./node-tools";
 import { findNodeTools, resolveNodeTools } from "./node-tools";
 import type { NpmIndexEntry } from "./npm-index";
 import { lookupNpmIntegrity, NPM_HOST } from "./npm-index";
-import type { AgentRegistry, ResolvedInstall, ResolvedNpmInstall } from "./registry";
+import type { PypiWheel } from "./pypi-index";
+import { lookupPypiWheel, PYPI_FILES_HOST } from "./pypi-index";
+import type { AgentRegistry, ResolvedInstall, ResolvedNpmInstall, ResolvedUvInstall } from "./registry";
 import { fetchHttps } from "./registry";
 import type { AcpView } from "./types";
+import type { UvTools } from "./uv-tools";
+import { findUv, resolveUvTools } from "./uv-tools";
 
 /** Longer than any agent should need on a slow line, and the end of a stalled one. */
 const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
@@ -85,15 +89,46 @@ export const npmConsentText = ({ agent, args, env, name, version }: ResolvedNpmI
     };
 };
 
+/** What the user is asked for a Python agent; as for an npm one, the hash is the index's and the text says so. */
+export const uvConsentText = ({ agent, args, env, name, version }: ResolvedUvInstall, wheel: PypiWheel, tools: UvTools): ConsentText => {
+    return {
+        detail: [
+            `Publisher (as listed in the registry): ${agent.publisher}`,
+            `Package: ${name}`,
+            `Version: ${version}`,
+            `License: ${agent.license}`,
+            agent.repository === "" ? undefined : `Repository: ${agent.repository}`,
+            `SHA-256: ${wheel.sha256}`,
+            `Download: ${wheel.url}`,
+            // Each part quoted, so an argument with a space is one argument on screen as it is to the core.
+            `Runs: ${[tools.python, "<the package's program>", ...args].map((part) => JSON.stringify(part)).join(" ")}`,
+            Object.keys(env).length === 0 ? undefined : `Sets: ${Object.keys(env).join(", ")}`,
+            "",
+            "The registry publishes no hash for this agent. This hash came from the Python Package Index just now, not from the publisher: you are trusting the index as it is today (trust on first use). Neore downloads the package, checks it against this hash and refuses to install it if it differs.",
+            "",
+            `${tools.uv} installs it into Neore's own app data, from ready-built packages only, so no package's build step runs. The files it installs, its dependencies included, are hashed after the install and checked before every start: if one changes, Neore will not start the agent. The Python it runs on is the one above, which is not checked: an upgrade of that Python changes what the agent runs on.`,
+            "",
+            "The agent runs on this computer with your rights, outside the shell sandbox. Installing approves no folder for it, and Neore never updates it on its own: a newer version is a new install you confirm.",
+        ]
+            .filter((line) => line !== undefined)
+            .join("\n"),
+        message: `Install “${agent.name}” ${version} from the Python Package Index (${name})?`,
+    };
+};
+
 export interface InstallerOptions {
     confirm: (text: ConsentText) => Promise<boolean>;
-    core: () => Pick<DeviceCore, "acpInstall" | "acpInstallNpm" | "acpInstallStage">;
+    core: () => Pick<DeviceCore, "acpInstall" | "acpInstallNpm" | "acpInstallStage" | "acpInstallUv">;
     fetch?: typeof fetch;
     /** Where node and npm are; the default searches `PATH` and the usual package-manager folders. */
     locateTools?: () => NodeTools | undefined;
+    /** Where uv is; the default searches `PATH` and the folders uv installs itself into. */
+    locateUv?: () => string | undefined;
     registry: AgentRegistry;
     /** The Node.js binary behind what was found, and its npm (`resolveNodeTools`). */
     resolveTools?: (found: NodeTools) => Promise<NodeTools>;
+    /** A Python on this computer for a version specifier (`resolveUvTools`). */
+    resolveUv?: (uv: string, requiresPython: string) => Promise<UvTools>;
     /** The core's `toolIdentity`; the default loads it from the addon. */
     toolIdentity?: (file: string) => string | null;
 }
@@ -146,6 +181,10 @@ export class AgentInstaller {
 
             if (resolved.kind === "npm") {
                 return await this.installNpm(resolved);
+            }
+
+            if (resolved.kind === "uv") {
+                return await this.installUv(resolved);
             }
 
             if (!await this.options.confirm(consentText(resolved))) {
@@ -216,6 +255,64 @@ export class AgentInstaller {
                         package: resolved.name,
                         publisher: resolved.agent.publisher,
                         source: entry.tarball,
+                        version: resolved.version,
+                    }),
+                ),
+            ) as AcpView;
+        } finally {
+            await rm(stage, { force: true, recursive: true });
+        }
+    }
+
+    /** As `installNpm`: the wheel, its hash, uv and a Python are found before the dialog, and nothing is downloaded until the answer is yes. */
+    private async installUv(resolved: ResolvedUvInstall): Promise<AcpView | null> {
+        const uv = (this.options.locateUv ?? (() => findUv()))();
+
+        if (uv === undefined) {
+            throw new Error("uv was not found. Install uv (https://docs.astral.sh/uv), then try again.");
+        }
+
+        const fetchImpl = this.options.fetch ?? globalThis.fetch;
+        const wheel = await lookupPypiWheel(fetchImpl, resolved.name, resolved.version);
+        const tools = await (this.options.resolveUv ?? resolveUvTools)(uv, wheel.requiresPython);
+        // Taken as the dialog opens: the core refuses a uv or Python that is no longer the file the person confirmed.
+        const identify = this.options.toolIdentity ?? loadToolIdentity();
+        const uvIdentity = identify(tools.uv);
+        const pythonIdentity = identify(tools.python);
+
+        if (uvIdentity === null || pythonIdentity === null) {
+            throw new Error("uv or the Python it found is gone. Try again.");
+        }
+
+        if (!await this.options.confirm(uvConsentText(resolved, wheel, tools))) {
+            return null;
+        }
+
+        const core = this.options.core();
+        const stage = core.acpInstallStage();
+
+        try {
+            const archive = path.join(stage, "download");
+
+            await download(fetchImpl, wheel.url, archive, PYPI_FILES_HOST);
+
+            return JSON.parse(
+                await core.acpInstallUv(
+                    JSON.stringify({
+                        archive,
+                        args: resolved.args,
+                        env: resolved.env,
+                        fileName: wheel.fileName,
+                        key: resolved.agent.id,
+                        label: resolved.agent.name,
+                        package: resolved.name,
+                        publisher: resolved.agent.publisher,
+                        python: tools.python,
+                        pythonIdentity,
+                        sha256: wheel.sha256,
+                        source: wheel.url,
+                        uv: tools.uv,
+                        uvIdentity,
                         version: resolved.version,
                     }),
                 ),

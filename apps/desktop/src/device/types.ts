@@ -134,6 +134,8 @@ export interface HostView {
     /** Whether the host software on the server runs coding agents; null while not connected. */
     agentsSupported: boolean | null;
     allowShellNetwork: boolean;
+    /** Its other addresses, tried first when connecting. */
+    alternates: string[];
     connected: boolean;
     deviceId: string;
     forwardAgent: boolean;
@@ -148,6 +150,8 @@ export interface HostView {
     reconnect: ReconnectView | null;
     requireShellSandbox: boolean;
     roots: string[];
+    /** The address the open connection uses; null while not connected. */
+    route: string | null;
     sandboxDetail: string | null;
     user: string;
 }
@@ -205,6 +209,8 @@ export interface SettingsView {
     accountLabel: string | null;
     /** Whether the backend may hand this computer's coding agents a block of account guidance (skills, project rules) with a prompt. Off until the person turns it on here. */
     acpContext: boolean;
+    /** Whether the person's other devices may check, start and cancel a coding agent's sign-in on this computer. Off until the person turns it on here. */
+    acpRemoteSignIn: boolean;
     allowRules: string[];
     /** `shellNetwork === "on"`; kept for the Rust view's older readers. */
     allowShellNetwork: boolean;
@@ -256,6 +262,7 @@ export interface DeviceCore {
     acpInstallNpm: (request: string) => Promise<string>;
     acpInstallPrune: (agentKey: string) => void;
     acpInstallStage: () => string;
+    acpInstallUv: (request: string) => Promise<string>;
     /** Moving a thread's uncommitted work into a worktree (`acp/move/`): the roots come from the approval by ids, only while the folder's worktrees switch is on, and no link is followed. Each throws a fixed phrase. */
     acpMoveCopyAsync: (folderId: string, worktreeId: string, relativePath: string, expect: string) => Promise<string>;
     acpMoveObserveAsync: (folderId: string, worktreeId: string | undefined, relativePath: string) => Promise<string>;

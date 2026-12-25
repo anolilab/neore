@@ -27,6 +27,7 @@ import type { TooLargeFolder } from "../checkpoints-too-large";
 import type { LoadWarnings } from "../load";
 import type { CommandsResult, CommandsView } from "../mcp-commands";
 import type { ReviewView } from "../mcp-import";
+import type { OverlayResult } from "../overlay-peers";
 import type { ServerRemoval } from "../saved-sessions";
 import type { Download, FileRead, FilesPage, HostProbe, HostUpgrade, Prompt, SettingsView } from "../types";
 
@@ -110,6 +111,10 @@ export interface DeviceWindowApi {
     /** Development builds only: the cleanup as of this time (epoch milliseconds). Refused in a packaged app. */
     acpWorktreeRunCleanup: (asOf: number) => Promise<CleanupWindow>;
     auditTail: () => Promise<string[]>;
+    /** Whether the browser panel is switched on. */
+    browserGet: () => Promise<boolean>;
+    /** Switches it on or off; off closes every page. */
+    browserSet: (enabled: boolean) => Promise<boolean>;
     /** Deletes the file checkpoints kept for a folder (and its worktrees); how many stores went. */
     checkpointsDelete: (folderId: string) => Promise<number>;
     /** The restores the app stopped in, by folder id; a folder with none is absent. */
@@ -161,6 +166,8 @@ export interface DeviceWindowApi {
     openHostTerminal: (deviceId: string) => Promise<void>;
     /** Opens a terminal for the folder; `null` asks for one. */
     openTerminal: (folder: string | null) => Promise<void>;
+    /** The computers on the person's Tailscale and NetBird networks, asked of the clients installed here. */
+    overlayPeers: () => Promise<OverlayResult>;
     pickFolder: () => Promise<string | null>;
     promptAnswer: (id: number, answer: "always" | "deny" | "once") => Promise<void>;
     promptCurrent: () => Promise<Prompt | null>;

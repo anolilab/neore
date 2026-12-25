@@ -6,6 +6,7 @@
  *
  * Tools not listed here have no external API dependency and are always available.
  */
+import { SEND_SECRET_TOOL_NAME } from "./send-secret-constants";
 
 /**
  * Standard requirements: ALL listed env vars must be set.
@@ -37,6 +38,7 @@ export const TOOL_ENV_REQUIREMENTS: Partial<Record<string, string[]>> = {
     nearbyPlacesSearch: ["GOOGLE_MAPS_API_KEY"],
     peopleSearch: ["TAVILY_API_KEY"],
     redditSearch: ["PARALLEL_API_KEY"],
+    sendSecret: ["E2B_API_KEY"],
     shellExecution: ["E2B_API_KEY"],
     spotifySearch: ["SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET"],
     stockChart: ["VALYU_API_KEY"],
@@ -92,11 +94,21 @@ export const ALWAYS_AVAILABLE_TOOLS = [
     "deepfakeDetection",
 ];
 
+/** A rollout switch, read as `env.ts` reads it: only `true` and `1` are on. */
+const isSwitchedOn = (name: string): boolean => process.env[name] === "true" || process.env[name] === "1";
+
+/** Whether a tool is past its rollout switch. One that is not is shown nowhere, unlike one that only lacks a key. */
+export const isToolReleased = (toolName: string): boolean => toolName !== SEND_SECRET_TOOL_NAME || isSwitchedOn("AGENT_SENDS_SECRETS");
+
 /**
  * Check if a tool's required env vars are configured.
  * Tools with no requirements are always available.
  */
 export const isToolAvailable = (toolName: string): boolean => {
+    if (!isToolReleased(toolName)) {
+        return false;
+    }
+
     // Check OR-logic requirements first (multi-provider tools)
     const orRequirements = TOOL_ENV_REQUIREMENTS_OR[toolName];
 

@@ -8,10 +8,12 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { useState } from "react";
 
+import { useKeptText } from "../lib/kept-text";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useReviewActions } from "../lib/use-review";
 import { useReviewMessages } from "../lib/use-review-messages";
 import CommentComposer from "./comment-composer";
+import CommentItem from "./comment-item";
 
 /** One conversation on a line: its comments as text, a reply, and resolve or reopen. */
 const ReviewThread = ({
@@ -28,7 +30,7 @@ const ReviewThread = ({
     const { t } = useLingui();
     const messages = useReviewMessages(hostLabel);
     const actions = useReviewActions(address);
-    const [replying, setReplying] = useState(false);
+    const reply = useKeptText(`reply:${thread.id}`);
     const [resolveError, setResolveError] = useState<string | null>(null);
     const topComment = thread.comments[0];
     const canReply = topComment !== undefined && isHostCapabilityAvailable(capabilities, "review.replies");
@@ -47,30 +49,22 @@ const ReviewThread = ({
             <ul className="divide-border/50 divide-y">
                 {thread.comments.map((comment) => (
                     <li className="py-2 first:pt-0 last:pb-0" key={comment.id}>
-                        <p className="text-muted-foreground font-mono text-xs">
-                            {comment.url === undefined ? (
-                                `${comment.authorLogin} · ${new Date(comment.createdAt).toLocaleString()}`
-                            ) : (
-                                <a className="underline-offset-2 hover:underline" href={comment.url} rel="noopener noreferrer" target="_blank">
-                                    {`${comment.authorLogin} · ${new Date(comment.createdAt).toLocaleString()}`}
-                                </a>
-                            )}
-                        </p>
-                        {/* The comment is text from the host: shown as text, never parsed as markup. */}
-                        <p className="break-words whitespace-pre-wrap">{comment.body}</p>
+                        <CommentItem address={address} capabilities={capabilities} comment={comment} hostLabel={hostLabel} />
                     </li>
                 ))}
             </ul>
-            {replying && topComment !== undefined ? (
+            {reply.box !== null && topComment !== undefined ? (
                 <div className="space-y-1">
                     <CommentComposer
+                        initial={reply.box.text}
                         label={t`Reply`}
-                        onCancel={() => setReplying(false)}
+                        onCancel={reply.close}
+                        onChange={reply.change}
                         onSubmit={async (body) => {
                             const outcome = await actions.reply.mutateAsync({ body, commentId: topComment.id });
 
                             if (outcome.status === "ok") {
-                                setReplying(false);
+                                reply.close();
 
                                 return null;
                             }
@@ -86,7 +80,7 @@ const ReviewThread = ({
             ) : (
                 <div className="flex gap-2">
                     {canReply && (
-                        <Button onClick={() => setReplying(true)} size="sm" variant="outline">
+                        <Button onClick={() => reply.open()} size="sm" variant="outline">
                             {t`Reply`}
                         </Button>
                     )}

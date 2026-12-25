@@ -126,6 +126,13 @@ describe("getMemoriesForKey", () => {
         expect(await textsOf([learned, quoted])).toEqual([]);
     });
 
+    it("leaves out a fact learned in an organization: a key names none", async () => {
+        const own = await insert("likes tea");
+        const learned = await insert("leads the Acme merger", { organizationId: "org-a" });
+
+        expect(await textsOf([learned, own])).toEqual(["likes tea"]);
+    });
+
     it("answers no rows while memory is off", async () => {
         const tea = await insert("likes tea");
 
@@ -156,6 +163,15 @@ describe("listMemoriesForKey", () => {
         expect(memories.map((row) => row.memory)).toEqual(["lives in Berlin", "likes tea"]);
     });
 
+    it("lists no fact learned in an organization", async () => {
+        await insert("likes tea");
+        await insert("leads the Acme merger", { organizationId: "org-a" });
+
+        const { memories } = await list();
+
+        expect(memories.map((row) => row.memory)).toEqual(["likes tea"]);
+    });
+
     it("answers no rows while memory is off", async () => {
         await insert("likes tea");
         await setMemoryEnabled(false);
@@ -181,6 +197,14 @@ describe("searchMemoriesForKey", () => {
         const { memories } = await search(2);
 
         expect(memories.map((row) => row.memory)).toEqual(["likes tea", "likes mint tea"]);
+    });
+
+    it("leaves out a fact learned in an organization, even when the search ranks it first", async () => {
+        found.splice(0, Infinity, await insert("leads the Acme merger", { organizationId: "org-a" }), await insert("likes tea"));
+
+        const { memories } = await search(5);
+
+        expect(memories.map((row) => row.memory)).toEqual(["likes tea"]);
     });
 
     it("is limited per user", async () => {

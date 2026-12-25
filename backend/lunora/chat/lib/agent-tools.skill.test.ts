@@ -628,6 +628,8 @@ describe("buildAgentTools quick-check trust", () => {
             .mockResolvedValueOnce(false)
             .mockResolvedValueOnce(false)
             .mockResolvedValueOnce(false)
+            // Whether the chat holds a document with text (`readDocument`).
+            .mockResolvedValueOnce(false)
             .mockResolvedValueOnce(trusted);
 
         const { tools } = await buildAgentTools(noBot(runQuery), {
@@ -682,6 +684,8 @@ describe("buildAgentTools quick-check trust", () => {
             .mockResolvedValueOnce(false)
             .mockResolvedValueOnce(false)
             .mockResolvedValueOnce(false)
+            .mockResolvedValueOnce(false)
+            // Whether the chat holds a document with text (`readDocument`).
             .mockResolvedValueOnce(false)
             .mockResolvedValueOnce([mcpTrustId("files", second)]);
 

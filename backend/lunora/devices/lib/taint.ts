@@ -39,6 +39,7 @@ const OWN_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
     "requestSecret",
     "saveSecretAsProviderKey",
     "scheduleFollowUp",
+    "sendSecret",
     "setMcpServerSecret",
     "taskList",
     "updateDesign",

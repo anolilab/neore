@@ -65,6 +65,7 @@ vi.mock("../tools", () => {
         "scheduleFollowUp",
         "searchMemory",
         "searchPastChats",
+        "sendSecret",
         "setMcpServerSecret",
         "signInWithSavedLogin",
         "shellExecution",

@@ -34,6 +34,18 @@ export const SECRET_REF_MAX = 64;
 /** The providers the settings page takes a key for (`api-keys-settings.tsx`'s `AI_PROVIDERS`). */
 export const SECRET_PROVIDERS = ["openrouter", "groq", "xai", "requesty", "anthropic", "openai"] as const;
 
+/** Whose key it is, as the settings page names it. Not the model registry's display name, which is the maker of a model the provider serves. */
+const SECRET_PROVIDER_NAMES: Record<string, string> = {
+    anthropic: "Anthropic",
+    groq: "Groq",
+    openai: "OpenAI",
+    openrouter: "OpenRouter",
+    requesty: "Requesty",
+    xai: "xAI",
+} satisfies Record<(typeof SECRET_PROVIDERS)[number], string>;
+
+export const secretProviderName = (provider: string): string => SECRET_PROVIDER_NAMES[provider] ?? provider;
+
 /** An HTTP header field name (RFC 9110 token). */
 export const SECRET_HEADER_NAME_RE = /^[\w!#$%&'*+.^`|~-]+$/u;
 

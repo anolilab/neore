@@ -24,6 +24,7 @@ export const BUILTIN_TOOLS_SAFE_TO_REPEAT: ReadonlySet<string> = new Set([
     "instruction_read",
     "knowledgeSearch",
     "listChats",
+    "readDocument",
     "retrieve",
     "searchMemory",
     "searchPastChats",

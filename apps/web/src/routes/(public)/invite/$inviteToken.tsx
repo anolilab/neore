@@ -1,15 +1,24 @@
-import { Trans, useLingui } from "@lingui/react/macro";
+import { useLingui } from "@lingui/react/macro";
 import { noteThreadShard } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@neore/ui/components/card";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { CheckCircle, XCircle } from "lucide-react";
 import { useState } from "react";
 
+import { LinkButton } from "@/components/link-button";
+import { AUTH_TITLE } from "@/features/auth/components/auth/auth-styles";
+import GatePage from "@/features/auth/components/auth/gate-page";
+import { errorCode } from "@/features/chat/guest-links/error-code";
 import { invalidateSharedThreads } from "@/features/chat/shared/use-shared-threads";
 import { requireSession } from "@/lib/auth/route-guard";
 import { useCRPC } from "@/lib/lunora/crpc";
+
+/** What the backend refuses an invitation with. It answers CONFLICT while a guest's chats move to the account they signed in to. */
+const REFUSALS = new Map<unknown, "invalid" | "moving">([
+    ["BAD_REQUEST", "invalid"],
+    ["CONFLICT", "moving"],
+    ["NOT_FOUND", "invalid"],
+]);
 
 const InvitePage = () => {
     const { t } = useLingui();
@@ -17,8 +26,7 @@ const InvitePage = () => {
     const crpc = useCRPC();
     const queryClient = useQueryClient();
     const navigate = useNavigate();
-    const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
-    const [errorMessage, setErrorMessage] = useState<string>("");
+    const [status, setStatus] = useState<"error" | "invalid" | "loading" | "moving" | "success">("loading");
 
     const acceptInviteMutation = useMutation(crpc.chat.sharing.acceptThreadInvite.mutationOptions());
 
@@ -28,7 +36,7 @@ const InvitePage = () => {
 
             // The thread lives on its owner's shard (`packages/client-runtime/src/shard-routing.ts`).
             noteThreadShard(result.threadId, result.ownerId);
-            // The accepted chat is now in the Shared list, and may be the first grant: the Mine / Shared switch appears.
+            // The accepted chat is now in the Shared list, and may be the first grant: the Shared section appears.
             void invalidateSharedThreads(queryClient);
             setStatus("success");
             // Redirect to the thread after a short delay
@@ -36,47 +44,40 @@ const InvitePage = () => {
                 void navigate({ params: { threadId: result.threadId }, to: "/chat/$threadId" });
             }, 2000);
         } catch (error) {
-            setStatus("error");
-            setErrorMessage(error instanceof Error ? error.message : t`Failed to accept invite`);
+            setStatus(REFUSALS.get(errorCode(error)) ?? "error");
         }
     };
 
     return (
-        <div className="bg-background flex min-h-screen items-center justify-center">
-            <Card className="w-full max-w-md">
-                <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                        {status === "loading" && t`Thread Invite`}
-                        {status === "success" && <CheckCircle className="h-5 w-5 text-green-500" />}
-                        {status === "error" && <XCircle className="h-5 w-5 text-red-500" />}
-                        {status === "success" && t`Invite Accepted!`}
-                        {status === "error" && t`Invite Error`}
-                    </CardTitle>
-                    <CardDescription>
-                        {status === "loading" && t`You've been invited to join a thread. Click the button below to accept.`}
-                        {status === "success" && t`You've successfully joined the thread. Redirecting...`}
-                        {status === "error" && errorMessage}
-                    </CardDescription>
-                </CardHeader>
-                <CardContent>
-                    {status === "loading" && (
-                        <Button className="w-full" onClick={handleAcceptInvite}>
-                            <Trans>Accept Invite</Trans>
-                        </Button>
-                    )}
-                    {status === "success" && (
-                        <div className="text-muted-foreground text-center text-sm">
-                            <Trans>Redirecting to the thread...</Trans>
-                        </div>
-                    )}
-                    {status === "error" && (
-                        <Button className="w-full" onClick={() => globalThis.location.assign("/chat")} variant="outline">
-                            <Trans>Go to Chat</Trans>
-                        </Button>
-                    )}
-                </CardContent>
-            </Card>
-        </div>
+        <GatePage gate="open">
+            <div className="flex flex-col items-start gap-7">
+                <div aria-live="polite">
+                    <h1 className={AUTH_TITLE}>
+                        {status === "loading" && t`You are invited to a chat`}
+                        {status === "success" && t`Invitation accepted`}
+                        {status === "invalid" && t`This invite is not valid`}
+                        {(status === "error" || status === "moving") && t`Failed to accept invite`}
+                    </h1>
+                    <p className="text-muted-foreground mt-4 text-lg text-pretty">
+                        {status === "loading" && t`Accept the invitation, and the chat opens.`}
+                        {status === "success" && t`Opening the chat…`}
+                        {status === "invalid" && t`It may have expired, been revoked, or already been used. Ask for a new link.`}
+                        {status === "moving" && t`An account is moving right now. Sign in to your own account, or try again in a minute.`}
+                        {status === "error" && t`Something went wrong. Try again.`}
+                    </p>
+                </div>
+                {status !== "success" && status !== "invalid" && (
+                    <Button disabled={acceptInviteMutation.isPending} onClick={handleAcceptInvite} size="xl">
+                        {t`Accept invitation`}
+                    </Button>
+                )}
+                {status === "invalid" && (
+                    <LinkButton size="xl" to="/chat" variant="outline">
+                        {t`Go to chat`}
+                    </LinkButton>
+                )}
+            </div>
+        </GatePage>
     );
 };
 

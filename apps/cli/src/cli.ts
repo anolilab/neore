@@ -12,6 +12,8 @@ import {
     login,
     logout,
     models,
+    policyCheck,
+    policyShow,
     reportError,
     skillsList,
     skillsRun,
@@ -26,6 +28,7 @@ import {
     threadStart,
     whoami,
 } from "./commands";
+import usage from "./usage";
 
 export const VERSION = "0.1.0";
 
@@ -40,6 +43,10 @@ Account
   logout                              Forget the saved key
   whoami                              Show the key's user and scopes
   doctor                              Check config, connectivity and the key
+  usage [--days N] [--by day|model|project|skill]
+                                      Replies, tokens and cost of the last 30 days (or N: up
+                                      to 365, 90 by model), and what is left of today's
+                                      limits. The key needs usage:read
 
 Chat
   chat [prompt]                       Send a prompt and stream the reply;
@@ -88,6 +95,14 @@ Knowledge base
   kb ls
   kb search <query>
 
+Organization policy
+  policy show [--org ID]              Show the policy of each organization you belong to (or one).
+                                      Needs a key with the models:read scope.
+  policy check <file|->               Check a policy document offline, with the rules the server
+                                      applies to a save ("-" reads stdin). Exit 0: the document is valid
+                                      (a warning names what would leave search on keywords); 1: invalid.
+                                      Whether a save succeeds is still the server's call.
+
 Global options
   --json            Machine-readable output (NDJSON for streams)
   --api-url URL     Override the API URL      (env NEORE_API_URL)
@@ -117,6 +132,8 @@ const HANDLERS: Record<string, Handler> = {
     login,
     logout,
     models,
+    "policy check": policyCheck,
+    "policy show": policyShow,
     "skills ls": skillsList,
     "skills run": skillsRun,
     "tasks create": tasksCreate,
@@ -128,6 +145,7 @@ const HANDLERS: Record<string, Handler> = {
     "threads rm": threadsRm,
     "threads show": threadsShow,
     "thread start": threadStart,
+    usage,
     whoami,
 };
 

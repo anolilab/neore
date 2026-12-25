@@ -20,6 +20,7 @@ use std::time::Duration;
 use device_core::acp::AcpUpdate;
 use device_core::acp_install::InstallRequest;
 use device_core::acp_install_npm::NpmInstallRequest;
+use device_core::acp_install_uv::UvInstallRequest;
 use device_core::acp_permission::PermissionRequest;
 use device_core::acp_question::{Answer as QuestionAnswer, QuestionRequest};
 use device_core::acp_terminal::TerminalRequest;
@@ -1174,6 +1175,27 @@ impl DeviceCore {
 
         blocking(env, move || {
             let view = state.acp_install_npm(request)?;
+
+            serde_json::to_string(&view).map_err(|error| error.to_string())
+        })
+    }
+
+    /// Verifies a downloaded Python wheel against the package index's SHA-256, installs it and its dependencies with uv from
+    /// wheels alone, and registers the agent pinned, with the hash of the installed files (`UvInstallRequest`, JSON). Not
+    /// reachable through `acp_update`. Validation is in Rust. Asynchronous, as `acpInstallNpm` is.
+    #[napi]
+    pub fn acp_install_uv<'env>(
+        &self,
+        env: &'env Env,
+        request: String,
+    ) -> Result<PromiseRaw<'env, String>> {
+        // The request can carry variable values; a parse error must not quote them.
+        let request: UvInstallRequest = serde_json::from_str(&request)
+            .map_err(|_| Error::from_reason("invalid install request"))?;
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            let view = state.acp_install_uv(request)?;
 
             serde_json::to_string(&view).map_err(|error| error.to_string())
         })

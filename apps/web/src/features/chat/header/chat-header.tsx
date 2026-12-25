@@ -178,7 +178,7 @@ const ChatSiteHeader: FC<{ split?: SplitHeaderSlots; threadId?: string }> = ({ s
         <>
             <ThreadImagesButton label={t`Images in this chat`} threadId={actualThreadId} />
             <KBAttachmentButton label={t`Knowledge base`} threadId={actualThreadId} />
-            <ThreadDownloadButton label={t`Chat actions`} model={model} threadId={actualThreadId} />
+            <ThreadDownloadButton label={t`Chat actions`} threadId={actualThreadId} />
             <ThemeRow />
             {/* Last, and only once its answer is in: a row that appears later never shifts the ones above it under the pointer. */}
             {threadData?.runner === "host" && validThreadId && <MoveAction key={validThreadId} threadId={validThreadId} />}

@@ -42,6 +42,33 @@ export const zModelSchema = z.object({
     tier: z.string().nullable(),
 });
 
+const zAllowListSchema = z.object({ allowed: z.array(z.string()) });
+
+export const zOrganizationPolicySchema = z.object({
+    maxThreadMode: z.enum(["supervised", "auto"]).optional(),
+    models: zAllowListSchema.optional(),
+    permissionCap: z.enum(["off", "ask", "auto"]).optional(),
+    providers: zAllowListSchema.optional(),
+    schemaVersion: z.literal(1),
+    settings: z.record(z.string(), z.object({ locked: z.boolean(), value: z.boolean() })).optional(),
+});
+
+export const zOrganizationPolicyEntrySchema = z.object({
+    canEdit: z.boolean().meta({ description: "The key's owner is an owner of the organization, the only role that can change its policy." }),
+    organizationId: z.string(),
+    organizationName: z.string(),
+    organizationSlug: z.string().nullable(),
+    policy: zOrganizationPolicySchema.nullable().meta({ description: "`null`: the organization has set no policy (or `unreadable` is true)." }),
+    revision: z.number().nullable(),
+    role: z.string(),
+    unreadable: z.boolean().meta({ description: "A stored policy that no longer parses. Runs treat it as fail-closed." }),
+    updatedAt: z.number().nullable(),
+});
+
+export const zOrganizationPolicyQuerySchema = zListQuerySchema.extend({
+    organization: z.string().optional().meta({ description: "Only this organization (id). Without it, every organization the key's owner belongs to." }),
+});
+
 export const zThreadSchema = z.object({
     createdAt: z.number(),
     id: z.string(),
@@ -341,6 +368,52 @@ export const zSearchQuerySchema = z.object({
 
 export const zMemorySearchQuerySchema = zSearchQuerySchema.extend({
     limit: z.string().optional().meta({ description: "Most memories to return, 1-10 (default 10)." }),
+});
+
+export const zUsageQuerySchema = z.object({
+    by: z
+        .enum(["model", "project", "skill"])
+        .optional()
+        .meta({ description: "Also break the period down by model, project or skill. `model` covers at most 90 days." }),
+    days: z.string().optional().meta({ description: "Length of the period in days, 1-365, today included. Default 30." }),
+});
+
+const zUsageTotals = {
+    costMicrodollars: z.number().meta({ description: "Cost in millionths of a US dollar." }),
+    replies: z.number(),
+    tokens: z.number(),
+};
+
+const zUsageBreakdownCounts = {
+    costMicrodollars: zUsageTotals.costMicrodollars,
+    replies: z.number().optional(),
+    requests: z.number().optional(),
+    tokens: z.number(),
+};
+
+export const zUsageSchema = z.object({
+    breakdown: z
+        .object({
+            by: z.enum(["model", "project", "skill"]),
+            items: z.array(z.object({ ...zUsageBreakdownCounts, id: z.string().nullable(), name: z.string().nullable() })).meta({
+                description:
+                    "Costliest first. By model, an item has `requests` instead of `replies`: every model call the gateway served in the last `days` times 24 hours, titles and tool steps included, so it does not add up to `total`. An item with no `id` is what no project or skill accounts for, or the projects past the 100 costliest. A project the account can no longer open has no `name`.",
+            }),
+            truncated: z.boolean().meta({ description: "The period held more rows than one read takes: the oldest days are left out." }),
+        })
+        .nullable(),
+    days: z.array(z.object({ ...zUsageTotals, date: z.string() })).meta({ description: "Days with at least one reply, oldest first." }),
+    from: z.string(),
+    limits: z
+        .array(z.object({ kind: z.enum(["messages", "images", "videos", "audio"]), limit: z.number(), remaining: z.number(), resetsAt: z.number().nullable() }))
+        .nullable()
+        .meta({
+            description:
+                "What is left of today's limits, as a message sent with an API key is charged: by the account's own plan. The app charges a chat in a paid organization to that organization's higher limits, which are not listed. `resetsAt` is null for a limit not touched yet. `null` for an account with no daily limits.",
+        }),
+    to: z.string().meta({ description: "Today in the account's own time zone (its setting), which decides the day a reply counts on." }),
+    total: z.object(zUsageTotals),
+    trackingSince: z.string().nullable().meta({ description: "The first day usage was recorded for the account." }),
 });
 
 export const zMeSchema = z.object({

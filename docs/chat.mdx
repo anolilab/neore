@@ -460,6 +460,15 @@ Type `@` in the composer to search your files and your recent chats. Picking a c
 For a spoken back-and-forth, use hands-free voice mode — you talk and
 replies are read aloud. See [Voice](/docs/voice).
 
+### Queued Messages
+
+A message you send while a reply is running waits above the message box and goes out when the reply ends.
+
+- **They survive closing the tab.** Open the chat again in the same browser and they are back, paused: choose **Send next** when you are ready. If the chat is already open in another tab, they move there
+- Each tab sends only its own queue. A tab that comes back after another took its messages over leaves them there, so no message goes out twice
+- They are kept on this device for your account, for up to 30 days. They are removed when you sign out or lock the chat
+- A message that quotes lines of a file on your computer is not kept, and neither is an attachment that had not finished uploading
+
 ### Message Editing
 
 Edit your messages after sending:
@@ -547,6 +556,7 @@ Use slash commands in the composer for quick actions:
 - `/model` - Switch AI model
 - `/prompt` - Insert a saved prompt
 - `/skill-name` - Invoke a custom skill (see [Skills](/docs/skills))
+- `$` - List your skills: type `$` at the start of the message, or `$` and the first letters anywhere (`$rev`). In a chat with a coding agent it lists the agent's own commands and skills
 
 **How to Use:**
 1. Type `/` in the composer
@@ -705,6 +715,8 @@ Categories are assigned automatically and shown in the thread list for quick vis
 **Search:**
 - Search across all threads
 - Search within messages
+- Put words in double quotes to find them together and in that order: `"rollout date"` finds "the rollout date moved", not "the date of the rollout". This works in the sidebar, the command palette, the search of your sent prompts and when the assistant looks through your past chats
+- Chats your sub-agents ran in come after your own chats
 - Filter by tags
 - Focus the search box with `Ctrl+F` (Mac: `Cmd+F`), or open the command palette with `Ctrl+K` (Mac: `Cmd+K`)
 - Click the empty search box to run one of your last ten searches again. Use the arrow keys and `Enter` to pick one, `Delete` to remove one, or **Clear all**. They are kept on this device for your account and removed when you sign out or switch accounts
@@ -899,6 +911,7 @@ appear in the **Canvas** — a side panel that opens next to the conversation.
 - Edit content directly in the panel
 - Download or share artifacts
 - Switch between edit and preview modes
+- A page the assistant builds to answer you, such as a chart or a set of options, takes the app's colors and follows your light or dark theme while it is open
 
 **How it works:**
 1. Ask the AI to create a document, spreadsheet, or code file

@@ -9,14 +9,18 @@
 import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
+import { internal } from "../_generated/internal";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { enqueueJob } from "../lib/job-queue";
+import { toolsLogger } from "../lib/logger";
 import { patchRow, withoutUndefined } from "../lib/patch";
+import { canRevokeGrant } from "./lib/mcp-oauth";
 import { checkOAuthState } from "./lib/oauth-state";
 import { LAST_USED_WRITE_INTERVAL_MS, REFRESH_LEASE_MS } from "./lib/refresh-timing";
 import { needsSignInAgain } from "./lib/grant-status";
-import type { GrantRef, OAuthTarget } from "./lib/validators";
-import { vConnectorStatus, vGrantRef, vOAuthClientRecord, vOAuthFlow, vOAuthTarget } from "./lib/validators";
+import type { GrantRef, GrantServer, OAuthTarget } from "./lib/validators";
+import { vConnectorStatus, vGrantRef, vGrantServer, vOAuthClientRecord, vOAuthFlow, vOAuthTarget } from "./lib/validators";
 
 /** Open flows one user may hold at once; starting more evicts the oldest. */
 const MAX_OPEN_FLOWS_PER_USER = 10;
@@ -468,23 +472,27 @@ export const listMcpServerGrants = internalQuery
         });
     });
 
-/** Delete one of `userId`'s MCP server grants by server name; returns what to revoke, or null when there was none. */
+/**
+ * Delete one of `userId`'s MCP server grants by server name; `false` when there was none. `revokedTokens` is the pair the provider has revoked:
+ * any other one, renewed since or not taken by the provider, is revoked by a queued job.
+ */
 export const deleteMcpServerGrant = internalMutation
-    .input({ serverName: v.string(), userId: v.string() })
-    .output(v.union(v.object({ encryptedTokens: v.string(), oauthClient: vOAuthClientRecord }), v.null()))
-    .mutation(async ({ args: { serverName, userId }, ctx }) => {
+    .input({ revokedTokens: v.optional(v.string()), serverName: v.string(), userId: v.string() })
+    .output(v.boolean())
+    .mutation(async ({ args: { revokedTokens, serverName, userId }, ctx }) => {
         const row = await ctx.db
             .query("mcpServerGrants")
             .withIndex("by_user_and_server", (q) => q.eq("userId", userId).eq("serverName", serverName))
             .first();
 
         if (!row) {
-            return null;
+            return false;
         }
 
+        await queueRevocation({ id: row._id, table: "mcpServerGrants" }, row, revokedTokens === undefined ? [] : [revokedTokens]);
         await ctx.db.delete("mcpServerGrants", row._id);
 
-        return { encryptedTokens: row.encryptedTokens, oauthClient: row.oauthClient };
+        return true;
     });
 
 // ---------------------------------------------------------------------------
@@ -494,6 +502,35 @@ export const deleteMcpServerGrant = internalMutation
 
 const getGrantRow = async (ctx: Pick<MutationCtx | QueryCtx, "db">, grant: GrantRef): Promise<Doc<"mcpServerGrants"> | Doc<"userConnectors"> | null> =>
     await ctx.db.get(grant.table, grant.id as Id<typeof grant.table>);
+
+/** The {@link vGrantServer} of a grant of the person's own server; a catalogue connector keeps its row, so it needs none. */
+const serverOf = (row: Doc<"mcpServerGrants"> | Doc<"userConnectors">): GrantServer | undefined =>
+    "serverName" in row ? { clientId: row.oauthClient.clientId, issuer: row.oauthClient.issuer, serverName: row.serverName, userId: row.userId } : undefined;
+
+/**
+ * Whether the person has signed in again where a dropped grant was: revoking what is left of the old one could end the new one too, since some
+ * providers end every token of the app for a revocation of one. Not so for another address under the same name, or another app of the same server.
+ */
+const isSignedInAgain = async (ctx: Pick<MutationCtx | QueryCtx, "db">, grant: GrantRef, server: GrantServer | undefined): Promise<boolean> => {
+    const row = await getGrantRow(ctx, grant);
+
+    if (row !== null || server === undefined) {
+        return row?.encryptedTokens !== undefined;
+    }
+
+    const next = await ctx.db
+        .query("mcpServerGrants")
+        .withIndex("by_user_and_server", (q) => q.eq("userId", server.userId).eq("serverName", server.serverName))
+        .first();
+
+    return next !== null && next.oauthClient.issuer === server.issuer && next.oauthClient.clientId === server.clientId;
+};
+
+/** Asks {@link isSignedInAgain} before each queued revocation: minutes can lie between two of them. */
+export const grantIsSignedInAgain = internalQuery
+    .input({ grant: vGrantRef, server: v.optional(vGrantServer) })
+    .output(v.boolean())
+    .query(async ({ args: { grant, server }, ctx }) => await isSignedInAgain(ctx, grant, server));
 
 /** The stored ciphertext right now — for a refresher that lost a race to tell "revoked" from "rotated by someone else". */
 export const getCurrentEncryptedTokens = internalQuery
@@ -531,14 +568,16 @@ export const storeRefreshedTokens = internalMutation
         expectedEncryptedTokens: v.string(),
         grant: vGrantRef,
         hasRefreshToken: v.boolean(),
+        server: v.optional(vGrantServer),
         tokenExpiresAt: v.optional(v.number()),
     })
-    .output(v.object({ applied: v.boolean(), current: v.union(v.string(), v.null()) }))
+    // `superseded`: the grant is gone and the person has signed in to the same server again, under another row.
+    .output(v.object({ applied: v.boolean(), current: v.union(v.string(), v.null()), superseded: v.optional(v.boolean()) }))
     .mutation(async ({ args, ctx }) => {
         const row = await getGrantRow(ctx, args.grant);
 
         if (!row) {
-            return { applied: false, current: null };
+            return { applied: false, current: null, ...((await isSignedInAgain(ctx, args.grant, args.server)) && { superseded: true }) };
         }
 
         if (row.encryptedTokens !== args.expectedEncryptedTokens) {
@@ -564,7 +603,14 @@ export const storeRefreshedTokens = internalMutation
  */
 export const claimRefreshLease = internalMutation
     .input({ expectedEncryptedTokens: v.string(), grant: vGrantRef })
-    .output(v.object({ claimed: v.boolean(), current: v.union(v.string(), v.null()), leaseUntil: v.optional(v.number()) }))
+    .output(
+        v.object({
+            claimed: v.boolean(),
+            current: v.union(v.string(), v.null()),
+            leaseUntil: v.optional(v.number()),
+            server: v.optional(vGrantServer),
+        }),
+    )
     .mutation(async ({ args: { expectedEncryptedTokens, grant }, ctx }) => {
         const row = await getGrantRow(ctx, grant);
 
@@ -583,7 +629,9 @@ export const claimRefreshLease = internalMutation
 
         await patchRow(ctx.db, grant.table, row, { refreshLeaseUntil: leaseUntil });
 
-        return { claimed: true, current, leaseUntil };
+        const server = serverOf(row);
+
+        return { claimed: true, current, leaseUntil, ...(server && { server }) };
     });
 
 /**
@@ -634,26 +682,89 @@ export const touchGrantUsed = internalMutation
         return null;
     });
 
-/** Disconnect: drop every secret, keep the row (and its stats) as history. */
+/** Queues the revocation of a pair a mutation is dropping and nobody has revoked: from the mutation itself, so no answer has to come back for it. */
+const queueRevocation = async (grant: GrantRef, row: Doc<"mcpServerGrants"> | Doc<"userConnectors">, revokedTokens: ReadonlyArray<string>): Promise<void> => {
+    const { encryptedTokens, oauthClient } = row;
+
+    if (encryptedTokens === undefined || oauthClient === undefined || revokedTokens.includes(encryptedTokens) || !canRevokeGrant(oauthClient)) {
+        return;
+    }
+
+    const server = serverOf(row);
+
+    try {
+        await enqueueJob(internal.connectors.refresh_sweep.revokePairLater, { attempt: 0, encryptedTokens, grant, oauthClient, ...(server && { server }) });
+    } catch {
+        // The person asked for the credentials to go from here: that never waits on the queue.
+        toolsLogger.error("[connectors] a dropped pair was not revoked, and its revocation could not be queued");
+    }
+};
+
+/** What a grant of the catalogue loses when it is disconnected. */
+const NO_CREDENTIALS = {
+    encryptedTokens: undefined,
+    hasRefreshToken: undefined,
+    kvTokenKey: undefined,
+    lastError: undefined,
+    oauthClient: undefined,
+    refreshLeaseUntil: undefined,
+    status: "disconnected" as const,
+    tokenExpiresAt: undefined,
+};
+
+/**
+ * Disconnect: drop every secret, keep the row (and its stats) as history. `revokedTokens` is the pair the caller has revoked: another one, renewed
+ * since the caller read it, is revoked by a queued job.
+ */
 export const clearConnectorGrant = internalMutation
-    .input({ connectorId: v.id("userConnectors"), userId: v.string() })
+    .input({ connectorId: v.id("userConnectors"), revokedTokens: v.optional(v.string()), userId: v.string() })
     .output(v.boolean())
-    .mutation(async ({ args: { connectorId, userId }, ctx }) => {
+    .mutation(async ({ args: { connectorId, revokedTokens, userId }, ctx }) => {
         const row = await ctx.db.get("userConnectors", connectorId);
 
         if (!row || row.userId !== userId) {
             return false;
         }
 
-        await patchRow(ctx.db, "userConnectors", row, {
-            encryptedTokens: undefined,
-            hasRefreshToken: undefined,
-            kvTokenKey: undefined,
-            lastError: undefined,
-            oauthClient: undefined,
-            status: "disconnected",
-            tokenExpiresAt: undefined,
-        });
+        await queueRevocation({ id: row._id, table: "userConnectors" }, row, revokedTokens === undefined ? [] : [revokedTokens]);
+        await patchRow(ctx.db, "userConnectors", row, NO_CREDENTIALS);
 
         return true;
+    });
+
+/**
+ * Account erasure, right after the providers were asked to revoke every grant (`revokedTokens`: those that did): the credentials go now, not with the rows many steps
+ * later, so a refresh that ends meanwhile finds nothing to store in and revokes its own pair. One that stored in between, and one whose provider did not answer, is
+ * revoked by a queued job.
+ */
+export const dropGrantsOfUser = internalMutation
+    .input({ revokedTokens: v.array(v.string()), userId: v.string() })
+    .output(v.null())
+    .mutation(async ({ args: { revokedTokens, userId }, ctx }) => {
+        const [connectors, servers] = await Promise.all([
+            ctx.db
+                .query("userConnectors")
+                .withIndex("by_user_and_definition", (q) => q.eq("userId", userId))
+                .collect(),
+            ctx.db
+                .query("mcpServerGrants")
+                .withIndex("by_user_and_server", (q) => q.eq("userId", userId))
+                .collect(),
+        ]);
+
+        for (const row of connectors) {
+            if (row.encryptedTokens === undefined) {
+                continue;
+            }
+
+            await queueRevocation({ id: row._id, table: "userConnectors" }, row, revokedTokens);
+            await patchRow(ctx.db, "userConnectors", row, NO_CREDENTIALS);
+        }
+
+        for (const row of servers) {
+            await queueRevocation({ id: row._id, table: "mcpServerGrants" }, row, revokedTokens);
+            await ctx.db.delete("mcpServerGrants", row._id);
+        }
+
+        return null;
     });

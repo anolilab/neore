@@ -100,6 +100,35 @@ describe("documentParser", () => {
         expect(mocks.extractDocument).toHaveBeenCalledOnce();
     });
 
+    it.each([415, 422])("does not retry a %i, which the Markdown render would answer the same", async (status) => {
+        mocks.extractDocument.mockResolvedValue(answer(status));
+
+        await expect(parse(1024)).rejects.toThrow(`Parser returned ${String(status)}`);
+        expect(mocks.extractDocument).toHaveBeenCalledOnce();
+    });
+
+    it("words a document with no text as an empty extraction", async () => {
+        mocks.extractDocument.mockResolvedValue({
+            data: undefined,
+            error: { error: "No text in this document", reason: "no_text", scanned: true },
+            response: { ok: false, status: 422 },
+        });
+
+        await expect(parse(1024)).rejects.toThrow("No text content could be extracted from the file");
+        expect(mocks.extractDocument).toHaveBeenCalledOnce();
+    });
+
+    it("says why a document of too many pages is refused, without a plain retry", async () => {
+        mocks.extractDocument.mockResolvedValue({
+            data: undefined,
+            error: { error: "Too many pages", maxPages: 600, reason: "too_many_pages" },
+            response: { ok: false, status: 422 },
+        });
+
+        await expect(parse(1024)).rejects.toThrow("more than 600 pages");
+        expect(mocks.extractDocument).toHaveBeenCalledOnce();
+    });
+
     it("refuses an over-size document with its own message", async () => {
         mocks.extractDocument.mockResolvedValue(answer(413));
 

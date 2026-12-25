@@ -57,6 +57,7 @@ import { saveSecretAsProviderKeyTool, setMcpServerSecretTool } from "./use-secre
 import searchMemoryTool from "./search-memory";
 import searchPastChatsTool from "./search-past-chats";
 import signInWithSavedLoginTool from "./site-login";
+import sendSecretTool from "./send-secret";
 import shellExecutionTool from "./shell-execution";
 import spotifySearchTool from "./spotify-search";
 import stockChartTool from "./stock-chart";
@@ -147,6 +148,7 @@ export { default as retrieveTool } from "./retrieve";
 export { default as scheduleFollowUpTool } from "./schedule-follow-up";
 export { default as searchMemoryTool } from "./search-memory";
 export { default as searchPastChatsTool } from "./search-past-chats";
+export { default as sendSecretTool } from "./send-secret";
 export { default as shellExecutionTool } from "./shell-execution";
 export { default as signInWithSavedLoginTool } from "./site-login";
 export type { SpotifyAlbum, SpotifyArtist, SpotifyPlaylist, SpotifyShow, SpotifyTrack } from "./spotify-search";
@@ -294,6 +296,8 @@ export enum ToolName {
     ScheduleFollowUp = "scheduleFollowUp",
     SearchMemory = "searchMemory",
     SearchPastChats = "searchPastChats",
+    // Handing the person a secret made in the sandbox
+    SendSecret = "sendSecret",
     SetMcpServerSecret = "setMcpServerSecret",
 
     // Sandbox Tools
@@ -422,6 +426,7 @@ export const getAllTools = () => {
         [ToolName.ScheduleFollowUp]: scheduleFollowUpTool,
         [ToolName.SearchMemory]: searchMemoryTool,
         [ToolName.SearchPastChats]: searchPastChatsTool,
+        [ToolName.SendSecret]: sendSecretTool,
         [ToolName.SetMcpServerSecret]: setMcpServerSecretTool,
         [ToolName.ShellExecution]: shellExecutionTool,
         [ToolName.SignInWithSavedLogin]: signInWithSavedLoginTool,

@@ -20,9 +20,11 @@ afterEach(() => {
 
 const BYTES = Buffer.from("not really an archive");
 
+type Sent = string | URL | Request;
+
 /** Answers the registry URL with the fixture and everything else with `body`. */
 const makeFetch = (body: () => Response | Promise<Response> = () => new Response(BYTES)) =>
-    vi.fn(async (url: string | URL | Request, _init?: RequestInit) => String(url).endsWith("registry.json") ? Response.json(REGISTRY_FIXTURE) : body());
+    vi.fn(async (url: Sent, _init?: RequestInit) => String(url).endsWith("registry.json") ? Response.json(REGISTRY_FIXTURE) : body());
 
 const setup = async (options: { accept?: boolean; body?: () => Response | Promise<Response>; install?: (request: string) => string; installNpm?: (request: string) => Promise<string> | string } = {}) => {
     const fetchSpy = makeFetch(options.body);
@@ -38,6 +40,7 @@ const setup = async (options: { accept?: boolean; body?: () => Response | Promis
 
             return folder;
         }),
+        acpInstallUv: vi.fn(async (_request: string) => JSON.stringify({ agents: [], consents: [], envNames: [] })),
     };
     const confirm = vi.fn(async () => options.accept ?? true);
     const installer = new AgentInstaller({ confirm, core: () => core, fetch: fetchSpy as unknown as typeof fetch, registry });
@@ -217,7 +220,7 @@ describe("an npm agent", () => {
     const metadata = { dist: { integrity: INTEGRITY, tarball: TARBALL }, name: "thing", version: "1.0.0" };
 
     const setupNpm = async (options: { accept?: boolean; index?: () => Response; tools?: typeof TOOLS | null } = {}) => {
-        const fetchSpy = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
+        const fetchSpy = vi.fn(async (url: Sent, _init?: RequestInit) => {
             const text = String(url);
 
             if (text.endsWith("registry.json")) {
@@ -238,6 +241,7 @@ describe("an npm agent", () => {
 
                 return folder;
             }),
+            acpInstallUv: vi.fn(async (_request: string) => "{}"),
         };
         const confirm = vi.fn(async (_text: { detail: string; message: string }) => options.accept ?? true);
         const installer = new AgentInstaller({
@@ -377,5 +381,103 @@ describe("an npm agent", () => {
         expect(text.detail).toContain("Runs: \"/opt/node/bin/node\" \"<the package's program>\" \"--acp\"");
         expect(text.detail).toContain("Sets: A");
         expect(text.detail).not.toContain("SHA-256 the registry published");
+    });
+});
+
+describe("a Python agent", () => {
+    const FILE = "acme_agent-1.2.3-py3-none-any.whl";
+    const WHEEL = `https://files.pythonhosted.org/packages/aa/bb/${FILE}`;
+    const SHA256 = "ab".repeat(32);
+    const TOOLS = { python: "/opt/python/bin/python3.13", uv: "/opt/uv/bin/uv" };
+    const listed = {
+        agents: [{ authors: ["Acme"], distribution: { uvx: { args: ["acp"], env: { MODE: "x" }, package: "acme-agent==1.2.3" } }, id: "acme", license: "MIT", name: "Acme", version: "1.2.3" }],
+    };
+    const metadata = {
+        info: { name: "acme-agent", requires_python: ">=3.12", version: "1.2.3" },
+        urls: [{ digests: { sha256: SHA256 }, filename: FILE, packagetype: "bdist_wheel", url: WHEEL }],
+    };
+
+    const setupUv = async (options: { accept?: boolean; hash?: string | null; uv?: string | null } = {}) => {
+        const answers: Record<string, () => Response> = {
+            "https://pypi.org/pypi/acme-agent/1.2.3/json": () => Response.json(options.hash === null ? { ...metadata, urls: [] } : metadata),
+            [WHEEL]: () => new Response(BYTES),
+        };
+        const fetchSpy = vi.fn(async (url: Sent, _init?: RequestInit) => answers[String(url)]?.() ?? Response.json(listed));
+        const registry = new AgentRegistry({ arch: "arm64", fetch: fetchSpy as unknown as typeof fetch, platform: "darwin" });
+        const stage = mkdtempSync(path.join(scratch, "stage-"));
+        const core = {
+            acpInstall: vi.fn(() => "{}"),
+            acpInstallNpm: vi.fn(async () => "{}"),
+            acpInstallStage: vi.fn(() => stage),
+            acpInstallUv: vi.fn(async (_request: string) => JSON.stringify({ agents: [], consents: [], envNames: [] })),
+        };
+        const confirm = vi.fn(async (_text: { detail: string; message: string }) => options.accept ?? true);
+        const resolveUv = vi.fn(async () => TOOLS);
+        const installer = new AgentInstaller({
+            confirm,
+            core: () => core,
+            fetch: fetchSpy as unknown as typeof fetch,
+            locateUv: () => options.uv === null ? undefined : TOOLS.uv,
+            registry,
+            resolveUv,
+            toolIdentity: (file) => `identity of ${file}`,
+        });
+
+        await registry.search("");
+
+        return { confirm, core, fetched: () => fetchSpy.mock.calls.map(([url]) => String(url)), installer, resolveUv, stage };
+    };
+
+    it("shows the index's hash and says whose word it is, and downloads nothing on a no", async () => {
+        const { confirm, core, fetched, installer } = await setupUv({ accept: false });
+
+        await expect(installer.install("acme", "1.2.3")).resolves.toBeNull();
+
+        const [{ detail, message }] = confirm.mock.calls[0];
+
+        expect(message).toBe("Install “Acme” 1.2.3 from the Python Package Index (acme-agent)?");
+        expect(detail).toContain(`SHA-256: ${SHA256}`);
+        expect(detail).toContain(`Download: ${WHEEL}`);
+        expect(detail).toContain("Runs: \"/opt/python/bin/python3.13\" \"<the package's program>\" \"acp\"");
+        expect(detail).toContain("Sets: MODE");
+        expect(detail).toContain("not from the publisher");
+        expect(fetched()).not.toContain(WHEEL);
+        expect(core.acpInstallStage).not.toHaveBeenCalled();
+    });
+
+    it("hands the core the wheel's hash and the tools as confirmed, and removes the staging folder", async () => {
+        const { core, installer, resolveUv, stage } = await setupUv();
+
+        await expect(installer.install("acme", "1.2.3")).resolves.not.toBeNull();
+
+        expect(resolveUv).toHaveBeenCalledWith(TOOLS.uv, ">=3.12");
+        expect(JSON.parse(core.acpInstallUv.mock.calls[0][0])).toEqual({
+            archive: path.join(stage, "download"),
+            args: ["acp"],
+            env: { MODE: "x" },
+            fileName: FILE,
+            key: "acme",
+            label: "Acme",
+            package: "acme-agent",
+            publisher: "Acme",
+            python: TOOLS.python,
+            pythonIdentity: `identity of ${TOOLS.python}`,
+            sha256: SHA256,
+            source: WHEEL,
+            uv: TOOLS.uv,
+            uvIdentity: `identity of ${TOOLS.uv}`,
+            version: "1.2.3",
+        });
+        expect(existsSync(stage)).toBe(false);
+    });
+
+    it("asks nothing when uv is missing or the index has no wheel", async () => {
+        const noUv = await setupUv({ uv: null });
+        const noWheel = await setupUv({ hash: null });
+
+        await expect(noUv.installer.install("acme", "1.2.3")).rejects.toThrow("uv was not found");
+        await expect(noWheel.installer.install("acme", "1.2.3")).rejects.toThrow("no ready-to-run package");
+        expect(noUv.confirm).not.toHaveBeenCalled();
+        expect(noWheel.confirm).not.toHaveBeenCalled();
     });
 });

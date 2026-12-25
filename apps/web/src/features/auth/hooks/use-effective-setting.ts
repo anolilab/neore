@@ -104,7 +104,8 @@ export const useEffectiveSetting = () => {
         }
     }, [answeredForAnother, dataUpdatedAt, refetchOrganization]);
 
-    const unavailable = (organizationId !== null && isError) || (organizationUnknown && organizationPending !== true);
+    // A stored policy that no longer parses is answered as `unreadable`: not "no policy", so the switches stay as a failed read leaves them.
+    const unavailable = (organizationId !== null && (isError || policy?.unreadable === true)) || (organizationUnknown && organizationPending !== true);
     // The first answer has not arrived: a lock may be there, so nothing is offered for edit yet.
     const pending = (organizationId !== null && (isPending || answeredForAnother) && !isError) || (organizationUnknown && organizationPending === true);
 

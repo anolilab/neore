@@ -7,7 +7,7 @@ import type { IdempotencyRecord, IdempotencyStore } from "./idempotency";
 import { decideIdempotency, idempotencyStorageKey, parseIdempotencyKey, requestFingerprint, withIdempotency } from "./idempotency";
 import { extractApiKey, isPublicApiPath, readApiKeyIdentity, resolveApiKeyIdentity } from "./identity";
 import { decodeNativeCursor, encodeNativeCursor, MAX_PAGE_SIZE, paginateArray, parseLimit } from "./pagination";
-import { DEFAULT_API_SCOPES, hasScope, parseScopes, scopesFromStrings, scopesToStrings } from "./scopes";
+import { CLI_DEVICE_SCOPES, DEFAULT_API_SCOPES, hasScope, parseScopes, scopesFromStrings, scopesToStrings } from "./scopes";
 import type { StreamChunk, StreamSource } from "./stream";
 import { blockingPollDelay, chunkToEvents, collectStream, pollStream, STREAM_MAX_READS } from "./stream";
 
@@ -30,6 +30,9 @@ describe("scopes", () => {
         expect(Object.values(DEFAULT_API_SCOPES).flat()).not.toContain("write");
         expect(hasScope(DEFAULT_API_SCOPES, "memories", "read")).toBe(true);
         expect(hasScope(DEFAULT_API_SCOPES, "triggers", "read")).toBe(false);
+        expect(hasScope(DEFAULT_API_SCOPES, "usage", "read")).toBe(false);
+        // `neore login --device` gets the defaults and its own usage, still nothing that writes.
+        expect(CLI_DEVICE_SCOPES).toEqual({ ...DEFAULT_API_SCOPES, usage: ["read"] });
         // A new resource is not granted to default keys by being added: extend this list on purpose.
         expect(DEFAULT_API_SCOPES).toEqual({
             chat: ["read"],

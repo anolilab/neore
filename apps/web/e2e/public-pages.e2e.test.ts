@@ -10,16 +10,14 @@ test.describe("Models page (public)", () => {
     });
 
     test("renders the hero heading", async ({ page }) => {
-        await expect(page.getByText("Every model.").first()).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1, name: "Every model" })).toBeVisible();
     });
 
     test("lists the model category sections", async ({ page }) => {
-        // Headings, not bare text: "Image generation" also appears inside model
-        // descriptions, and a loose getByText matches three nodes and fails
-        // strict mode.
-        await expect(page.getByRole("heading", { name: "Text & chat" })).toBeVisible();
-        await expect(page.getByRole("heading", { name: "Image generation" })).toBeVisible();
-        await expect(page.getByRole("heading", { name: "Video generation" })).toBeVisible();
+        // Exact headings: the words also appear in model names and in the site menu.
+        await expect(page.getByRole("heading", { exact: true, name: "Text" })).toBeVisible();
+        await expect(page.getByRole("heading", { exact: true, name: "Images" })).toBeVisible();
+        await expect(page.getByRole("heading", { exact: true, name: "Video" })).toBeVisible();
     });
 
     test("offers a sign-up call to action", async ({ page }) => {

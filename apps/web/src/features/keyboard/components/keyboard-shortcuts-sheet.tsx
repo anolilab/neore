@@ -101,6 +101,7 @@ const KeyboardShortcutsSheet = ({ shortcuts }: { shortcuts: Partial<KeyboardShor
         prevItem: t`Previous item`,
         previousTab: t`Previous chat tab (split view)`,
         promptSearch: t`Search sent prompts (in the composer)`,
+        recentChat: t`Switch to a recent chat (hold Ctrl, press again for the next)`,
         sendAndNextThread: t`Send and open next thread`,
         sidebarLeft: t`Toggle left sidebar`,
         sidebarRight: t`Toggle right sidebar`,

@@ -20,3 +20,5 @@ export const APPS = [
     { detail: msg`Telegram, WhatsApp, Slack or Discord`, doc: "messenger", label: msg`Messenger` },
     { detail: msg`Neore in your own code`, doc: "api", label: msg`API` },
 ] as const;
+
+export const SALES_HREF = "mailto:sales@neore.ai";
