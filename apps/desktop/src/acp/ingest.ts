@@ -537,6 +537,11 @@ export class HostPoster implements SessionObserver {
         }
     }
 
+    /** The turn runs on the linked server, and whether it waits for it now. Queued by itself, like a checkpoint. */
+    public linkedServer(_sessionId: string, turnId: string, waiting: boolean): void {
+        this.channels.get(turnId)?.enqueue({ kind: "linked_server", waiting });
+    }
+
     public text(_sessionId: string, turnId: string, delta: string): void {
         const channel = this.channels.get(turnId);
 
@@ -620,7 +625,7 @@ export class HostPoster implements SessionObserver {
     // A form question's events are posted alone, like a checkpoint, in the order they are queued (after `turn_start`, the request before its end, both
     // before `turn_end`): a backend that refuses one costs the question's events and not the turn's output (`turn-channel.ts#dropRefusedApart`).
     public questionRequested(_sessionId: string, turnId: string, event: QuestionRequestEvent): void {
-        this.channels.get(turnId)?.enqueue(event);
+        this.channels.get(turnId)?.enqueue({ ...event, askedAt: this.now() });
     }
 
     public questionResolved(_sessionId: string, turnId: string, event: QuestionResolvedEvent): void {
@@ -1249,7 +1254,7 @@ export class HostPoster implements SessionObserver {
 
         const payload = JSON.stringify({
             deviceId,
-            ...wirePost(events),
+            ...wirePost(events, this.now()),
             firstSeq,
             issuedAt: this.now(),
             kind: "turn",

@@ -361,6 +361,30 @@ describe("useComparisonChat not-typed mark", () => {
     const bodies = (): Record<string, unknown>[] =>
         vi.mocked(fetch).mock.calls.map(([, init]) => JSON.parse(String((init as RequestInit | undefined)?.body)) as Record<string, unknown>);
 
+    it("sends a voice note's words to every column, new and existing", async () => {
+        const { result } = renderHook(() => useComparisonChat({ jwtToken: "jwt" }));
+        const note = {
+            file: new File([], "voice-note.wav"),
+            fileId: "f1",
+            id: "a1",
+            name: "voice-note.wav",
+            status: "complete",
+            type: "file",
+            voiceNote: { transcript: "Move it" },
+        } as const;
+
+        await act(async () => {
+            await result.current.sendComparisonMessage("", ["model-a", "model-b"], [note]);
+            await result.current.sendToExistingChildren("", [{ model: "model-a", threadId: "child-1" }], [note]);
+        });
+
+        expect(bodies().map((body) => [body.fileIds, body.voiceTranscript])).toStrictEqual([
+            [["f1"], "Move it"],
+            [["f1"], "Move it"],
+            [["f1"], "Move it"],
+        ]);
+    });
+
     it("names the draft's origin in every column's request, and nothing for the owner's own words", async () => {
         const { result } = renderHook(() => useComparisonChat({ jwtToken: "jwt" }));
 

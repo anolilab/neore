@@ -10,6 +10,7 @@ const calls = vi.hoisted(() => {
         restore: vi.fn(),
         setThreads: vi.fn(),
         snooze: vi.fn(),
+        unsnooze: vi.fn(),
     };
 });
 
@@ -58,6 +59,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                             restoreCollectionThreads: procedure((arguments_) => calls.restore(arguments_)),
                             setThreadsCollection: procedure((arguments_) => calls.setThreads(arguments_)),
                             snoozeCollectionThreads: procedure((arguments_) => calls.snooze(arguments_)),
+                            unsnoozeCollectionThreads: procedure((arguments_) => calls.unsnooze(arguments_)),
                             updateThreadCollection: procedure(async () => null),
                         },
                     },
@@ -185,6 +187,25 @@ describe("snooze all", () => {
 
         expect(toast.showInfo).toHaveBeenCalledOnce();
         expect(toast.showSuccess).not.toHaveBeenCalled();
+    });
+});
+
+describe("unsnooze all", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it("is one call for the whole collection, and says when nothing was snoozed", async () => {
+        calls.unsnooze.mockResolvedValueOnce({ unsnoozed: ["a"] }).mockResolvedValueOnce({ unsnoozed: [] });
+
+        await actions().unsnoozeAll("c1");
+
+        expect(calls.unsnooze).toHaveBeenCalledExactlyOnceWith({ chosenAt: expect.any(Number), collectionId: "c1" });
+        expect(toast.showSuccess).toHaveBeenCalledOnce();
+
+        await actions().unsnoozeAll("c1");
+
+        expect(toast.showInfo).toHaveBeenCalledOnce();
     });
 });
 

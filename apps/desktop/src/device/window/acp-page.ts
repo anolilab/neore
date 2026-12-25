@@ -1164,6 +1164,9 @@ const STATUS_TEXT: Record<SessionSnapshot["status"], string> = {
     starting: "Starting…",
 };
 
+const sessionStatusText = ({ status, waitsForServer }: Pick<SessionSummary, "status" | "waitsForServer">): string =>
+    waitsForServer === true ? "waiting for the server it is linked to" : STATUS_TEXT[status];
+
 /** Why a turn stopped, with the reset time a usage limit came with. */
 const stoppedText = (reason: string, resetAt: number | undefined): string =>
     `Stopped: ${reason.replaceAll("_", " ")}${resetAt === undefined || reason !== "usage_limit" ? "" : `, resets ${new Date(resetAt).toLocaleString()}`}`;
@@ -1232,7 +1235,7 @@ const renderSession = (snapshot: SessionSnapshot | undefined): void => {
     const ended = snapshot.status === "ended";
 
     $("acp-session-title").textContent = `${snapshot.agentLabel} in ${snapshot.folder}`;
-    $("acp-session-status").textContent = ended && snapshot.endReason !== undefined ? `Ended: ${snapshot.endReason}` : STATUS_TEXT[snapshot.status];
+    $("acp-session-status").textContent = ended && snapshot.endReason !== undefined ? `Ended: ${snapshot.endReason}` : sessionStatusText(state.sessions.find((session) => session.id === snapshot.id) ?? snapshot);
     renderTranscript(snapshot);
     $("acp-queued").replaceChildren(...snapshot.queued.map((prompt, index) => item(`Waiting (${String(index + 1)}): ${prompt}`)));
     $<HTMLButtonElement>("acp-send").disabled = ended || snapshot.status === "starting";
@@ -1919,7 +1922,7 @@ const refreshSessions = async (): Promise<void> => {
         ...state.sessions.length === 0
             ? [item("None.")]
             : state.sessions.map((session) => {
-                const label = `${session.agentLabel} in ${session.folder} — ${STATUS_TEXT[session.status]}${session.queued > 0 ? `, ${String(session.queued)} waiting` : ""}`;
+                const label = `${session.agentLabel} in ${session.folder} — ${sessionStatusText(session)}${session.queued > 0 ? `, ${String(session.queued)} waiting` : ""}`;
 
                 return item(
                     label,

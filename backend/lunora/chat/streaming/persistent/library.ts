@@ -26,7 +26,7 @@ import { planPause, RATE_LIMIT_RESUME_SLACK_MS } from "../../lib/rate-limit-paus
 import { assertCurrentRun, epochOf, RUN_REPLACED } from "../../lib/run-epoch";
 import { runStreamingAgentFields } from "../../lib/streaming-run-args";
 import { streamLockedAfterStart } from "../../lib/thread-gate";
-import { type OpenToolProgress, openToolProgress } from "../../lib/mcp-progress";
+import { type OpenToolProgress, openToolProgress, storedToolProgress, toolProgressOf } from "../../lib/mcp-progress";
 import { cancelHeldWork, HELD_PAUSE_TTL_MS, releaseHeldWork } from "../../lib/held-run";
 import { discardPausedThreadSecrets, discardThreadSecrets, replyKeyOfStream } from "../../lib/secret-requests";
 import { recordRunEnd } from "../../../public-api/events-log";
@@ -190,6 +190,7 @@ export const addChunk = internalMutation
             v.object({
                 ended: v.optional(v.boolean()),
                 message: v.optional(v.string().max(MAX_LENGTH.short)),
+                phase: v.optional(v.union(v.literal("running"), v.literal("writing"))),
                 progress: v.optional(v.number()),
                 serverName: v.string().max(MAX_LENGTH.short),
                 toolCallId: v.string().max(MAX_LENGTH.id),
@@ -235,7 +236,7 @@ export const addChunk = internalMutation
             ...(args.speaker && { speaker: args.speaker }),
             streamId: args.streamId,
             text: args.text,
-            ...(args.toolProgress && { toolProgress: args.toolProgress }),
+            ...(args.toolProgress && storedToolProgress(args.toolProgress)),
         });
 
         // The stream row changes only when its status does: on the first chunk
@@ -781,6 +782,7 @@ export const getStreamText = internalQuery
                             toolKind: v.string().max(64),
                         }),
                     ),
+                    waitsForServer: v.optional(v.literal(true)),
                 }),
             ),
             /** A coding agent's turn only (`acp/`). */
@@ -810,6 +812,7 @@ export const getStreamText = internalQuery
                 v.array(
                     v.object({
                         message: v.optional(v.string().max(MAX_LENGTH.short)),
+                        phase: v.optional(v.union(v.literal("running"), v.literal("writing"))),
                         progress: v.number(),
                         serverName: v.string().max(MAX_LENGTH.short),
                         toolCallId: v.string().max(MAX_LENGTH.id),
@@ -965,6 +968,7 @@ export const getChunksAfter = internalQuery
                         v.object({
                             ended: v.optional(v.boolean()),
                             message: v.optional(v.string().max(MAX_LENGTH.short)),
+                            phase: v.optional(v.union(v.literal("running"), v.literal("writing"))),
                             progress: v.optional(v.number()),
                             serverName: v.string().max(MAX_LENGTH.short),
                             toolCallId: v.string().max(MAX_LENGTH.id),
@@ -1016,13 +1020,15 @@ export const getChunksAfter = internalQuery
             return lockedAnswer;
         }
 
-        const toChunk = (c: Pick<Doc<"persistentChunks">, "reasoning" | "restart" | "speaker" | "text" | "toolProgress">) => {
+        const toChunk = (c: Pick<Doc<"persistentChunks">, "reasoning" | "restart" | "speaker" | "text" | "toolPhase" | "toolProgress">) => {
+            const toolProgress = toolProgressOf(c);
+
             return {
                 reasoning: c.reasoning ?? undefined,
                 ...(c.restart && { restart: true }),
                 ...(c.speaker && { speaker: c.speaker }),
                 text: c.text,
-                ...(c.toolProgress && { toolProgress: c.toolProgress }),
+                ...(toolProgress && { toolProgress }),
             };
         };
 

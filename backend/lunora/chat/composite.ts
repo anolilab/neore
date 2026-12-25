@@ -49,6 +49,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { MAX_ACTIVE_PULL_REQUEST_WATCHES } from "../source-control/pr-watch";
 import { MAX_RECURRING_TASKS_PER_USER } from "../tasks/logic";
 import { collectResumableThreadIds } from "./lib/resumable-threads";
+import { loadWaitingDetails } from "./lib/waiting-details";
 
 // Type definitions for composite query results
 interface FollowupSuggestions {
@@ -379,6 +380,25 @@ export const getThreadListData = liteAuthQuery
             }),
         } as unknown as ThreadListDataResult;
     });
+
+/**
+ * What the sidebar shows for each of the caller's chats that waits for them (`lib/waiting-details.ts`): since when, how many
+ * requests wait, and the question itself when every request of the chat is a question. Only the caller's own pending requests are read
+ * (`by_userId_status_createdAt`), at most `WAITING_DETAILS_READ_LIMIT` rows: past it `complete` is false, the counts are lower bounds
+ * and no preview is given. A locked chat gets `since` and `count` only, decided from the chat row now, since a lock can arrive after
+ * the request; a missing, deleted or being-deleted chat is left out. A tool approval is never described beyond its count.
+ */
+export const getWaitingDetails = liteAuthQuery
+    .input({})
+    .output(
+        v.object({
+            chats: v.array(v.object({ count: v.number(), preview: v.optional(v.string()), since: v.number(), threadId: v.string() })),
+            complete: v.boolean(),
+        }),
+    )
+    // The clock is read here as `connector-sign-in-request` reads it: an expired request is dropped, and a result that goes stale with
+    // no write in between is replaced at the next one (the purge and every pause write).
+    .query(async ({ ctx: context }) => await loadWaitingDetails(context, context.user.userId, Date.now()));
 
 /**
  * The caller's chats that something will write to again: a recurring task that keeps one chat, or a running pull request watch

@@ -93,6 +93,9 @@ vi.mock("@/components/model-picker", () => {
 vi.mock("@/components/programmable-sidebar-provider", () => {
     return { default: ({ children }: { children: ReactNode }) => children };
 });
+vi.mock("@/features/chat/recent/recent-chat-switcher", () => {
+    return { default: () => null };
+});
 vi.mock("@/features/auth/components/sign-in-redirect", () => {
     return { default: () => <p>redirecting to sign in</p> };
 });

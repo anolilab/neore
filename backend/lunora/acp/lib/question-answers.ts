@@ -339,6 +339,8 @@ export const validateAnswers = (
 
 /** One answered field as the thread keeps it: the ask-user card's shape (`question`, `selected`, `note`), and a yes or no or a number beside it as a value. */
 export interface HostQuestionEntry {
+    /** Set when `note` is a date or a time, so the client can write it as the reader does (`writtenNote`). */
+    format?: "date" | "date-time";
     note?: string;
     question: string;
     selected: string[];
@@ -364,9 +366,25 @@ export const composeAnswerRecord = (fields: ReadonlyArray<HostQuestionField>, an
         } else if (Array.isArray(value)) {
             entries.push({ question: field.label, selected: value.flatMap((pick) => field.choices?.[pick] ?? []) });
         } else {
-            entries.push({ note: value, question: field.label, selected: [] });
+            const format = field.format === "date" || field.format === "date-time" ? field.format : undefined;
+
+            entries.push({ note: value, question: field.label, selected: [], ...(format !== undefined && { format }) });
         }
     }
 
     return entries;
+};
+
+/** An answer's text as the reader writes it: a date or a time in their language and zone, anything else as it was typed. */
+export const writtenNote = ({ format, note }: Pick<HostQuestionEntry, "format" | "note">, locale: string | undefined): string | undefined => {
+    if (note === undefined || format === undefined) {
+        return note;
+    }
+
+    // A date has no zone: read as local midnight, it stays the day that was picked.
+    const at = new Date(format === "date" ? `${note}T00:00:00` : note);
+
+    return Number.isNaN(at.getTime())
+        ? note
+        : new Intl.DateTimeFormat(locale, { dateStyle: "medium", ...(format === "date-time" && { timeStyle: "short" }) }).format(at);
 };

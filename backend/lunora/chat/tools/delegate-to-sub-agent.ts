@@ -87,6 +87,7 @@ This tool returns as soon as the sub-agent has started. By default do not wait: 
             dispatchedBy: context.dispatchOrigin,
             // A headless run cannot be asked to approve: a worker on a computer is out of its reach (checked at admission).
             ...(context.headless && { headless: true }),
+            ...(context.runTurn?.impersonated && { impersonated: true }),
             ...(context.organizationId && { organizationId: context.organizationId }),
             ...(input.host && { host: input.host }),
             ...(parentModel !== undefined && { parentModel }),
@@ -136,9 +137,34 @@ This tool returns as soon as the sub-agent has started. By default do not wait: 
                 .meta({ description: "Restrict the sub-agent to these tool names; omit for its normal tool set" }),
         })
         .strict(),
-    // Starting a worker on a computer needs a click whatever the tool's mode, a timed allow included. A headless run has
-    // nobody to click: it is not asked, and the mutation refuses instead.
-    needsApproval: (context, input) => context.headless !== true && input.host !== undefined,
+    // Starting a worker on a computer needs a click whatever the tool's mode, a timed allow included, and so does work that
+    // would run on another model than this reply (`sub-agents/delegation-model.ts`). A headless run has nobody to click: it is
+    // not asked, and the mutation refuses a computer instead.
+    needsApproval: async (context, input) => {
+        if (context.headless === true) {
+            return false;
+        }
+
+        if (input.host) {
+            return true;
+        }
+
+        // `execute` refuses a call with no user or no chat, so there is nothing to ask about.
+        if (!context.userId || !context.threadId) {
+            return false;
+        }
+
+        const parentModel = parentModelOf(context);
+
+        return await context.runQuery(internal.sub_agents.delegation_model.asksForOtherModel, {
+            ...(context.organizationId && { organizationId: context.organizationId }),
+            ...(parentModel !== undefined && { parentModel }),
+            ...(input.role && { role: input.role }),
+            ...(input.skill && { skill: input.skill }),
+            threadId: context.threadId,
+            userId: context.userId,
+        });
+    },
     title: "Delegate to Sub-Agent",
 });
 

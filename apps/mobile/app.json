@@ -24,6 +24,51 @@
             "expo-web-browser",
             "expo-notifications",
             "@bacons/apple-targets",
+            "./plugins/with-share-in",
+            [
+                "expo-sharing",
+                {
+                    "android": {
+                        "enabled": true,
+                        "multipleShareMimeTypes": [
+                            "text/*",
+                            "image/*",
+                            "application/pdf",
+                            "application/json",
+                            "application/xml",
+                            "application/msword",
+                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                            "application/vnd.ms-excel",
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            "application/vnd.ms-powerpoint",
+                            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                        ],
+                        "singleShareMimeTypes": [
+                            "text/*",
+                            "image/*",
+                            "application/pdf",
+                            "application/json",
+                            "application/xml",
+                            "application/msword",
+                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                            "application/vnd.ms-excel",
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            "application/vnd.ms-powerpoint",
+                            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                        ]
+                    },
+                    "ios": {
+                        "activationRule": {
+                            "supportsFileWithMaxCount": 20,
+                            "supportsImageWithMaxCount": 20,
+                            "supportsText": true,
+                            "supportsWebUrlWithMaxCount": 1
+                        },
+                        "appGroupId": "group.ai.neore.mobile",
+                        "enabled": true
+                    }
+                }
+            ],
             [
                 "expo-audio",
                 {
