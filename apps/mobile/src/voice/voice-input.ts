@@ -9,7 +9,7 @@ export type VoicePhase = "failed" | "idle" | "recording" | "transcribing";
 
 /** How a recording stands, read by whoever shows it. */
 export interface VoiceProgress {
-    /** The system took the microphone (a call, another app in front): what was said is kept, and it goes on after. */
+    /** The system took the microphone (a call, another app that records): what was said is kept, and it goes on after. */
     isPaused: boolean;
     limitSeconds: number;
     seconds: number;
@@ -26,6 +26,7 @@ export const MIC_DENIED_MESSAGE = "Voice input needs the microphone. Allow it in
 export const TOO_SHORT_MESSAGE = "That was too short. Tap the microphone and speak, or hold it while you speak.";
 export const NOTHING_HEARD_MESSAGE = "No speech was heard in the recording.";
 export const RECORDING_FAILED_MESSAGE = "The recording could not be made. Try again, or type your message.";
+export const KEPT_MESSAGE = "This recording is not in your message yet. Try again, or discard it.";
 const OFFLINE_MESSAGE = "The recording did not reach Neore. It is still on this phone: check your connection, then try again.";
 const TRANSCRIBE_FAILED_MESSAGE = "The recording could not be turned into text. It is still on this phone: try again, or discard it.";
 
@@ -75,9 +76,12 @@ const refusalOf = (error: unknown): string | undefined => {
     return message !== "" && (code === FORBIDDEN_CODE || code === LIMIT_CODE) ? message : undefined;
 };
 
+/** No answer came back: the recording was cut off, or never arrived. */
+export const didNotArrive = (error: unknown): boolean => codeOf(error) === VOICE_NETWORK_CODE || isNetworkFailure(error);
+
 /** What to tell the person when a recording could not be turned into text. Their draft is kept either way. */
 export const voiceErrorMessage = (error: unknown): string => {
-    if (codeOf(error) === VOICE_NETWORK_CODE || isNetworkFailure(error)) {
+    if (didNotArrive(error)) {
         return OFFLINE_MESSAGE;
     }
 

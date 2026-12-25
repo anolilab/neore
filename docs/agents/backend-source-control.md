@@ -53,4 +53,4 @@ comes back by it if every read were lost. No client prints it (`snoozeEndOf`, `s
   comes back.
 - **The mark** (`threads.snoozeWake`) is fixed words, the number and the repository; `markThreadViewed` removes it. A locked chat's stub keeps
   only the reason. A time snooze ends without a notification, and so does this one.
-- A pull request linked while the chat is snoozed is not waited on: the choice named the ones there were.
+- A pull request linked while the chat is snoozed is waited on too (`waitOnNewLink`), and only what happens after the link counts (`countsFrom`).

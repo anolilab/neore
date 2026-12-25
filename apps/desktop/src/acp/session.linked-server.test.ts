@@ -17,6 +17,7 @@ const setup = async () => {
         close: vi.fn(),
         failure: undefined as string | undefined,
         listen: vi.fn<SessionLink["listen"]>(),
+        ownTurn: vi.fn(),
         ready: vi.fn<SessionLink["ready"]>(async (signal) => {
             signal.addEventListener("abort", () => {
                 readiness.resolve(undefined);

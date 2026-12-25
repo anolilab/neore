@@ -5,6 +5,7 @@ import { Button } from "@neore/ui/components/button";
 import { CalendarClock, Eye, GitBranch, Pencil, Play, Square, Trash2, Zap } from "lucide-react";
 
 import { useScheduleLabel } from "../hooks/use-schedule-label";
+import { useWaitLabel } from "../hooks/use-wait-label";
 import type { BoardTask } from "../lib/task-board";
 import { isInFlight } from "../lib/task-board";
 import { TaskStatusBadge } from "./task-status";
@@ -44,6 +45,7 @@ const TaskCard = ({
 }: TaskCardProps) => {
     const { t } = useLingui();
     const scheduleLabel = useScheduleLabel();
+    const waitLabel = useWaitLabel();
     const inFlight = isInFlight(task.status);
     const canCancel = inFlight || task.status === "blocked";
     const canRun = RUNNABLE.has(task.status);
@@ -85,6 +87,12 @@ const TaskCard = ({
                         </span>
                     </li>
                 )}
+                {task.waitAfterRunMinutes ? (
+                    <li className="flex items-center gap-1">
+                        <CalendarClock aria-hidden className="size-3" />
+                        {waitLabel(task.waitAfterRunMinutes)}
+                    </li>
+                ) : null}
                 {task.attemptCount > 0 && <li>{t`Attempts: ${task.attemptCount}`}</li>}
             </ul>
 

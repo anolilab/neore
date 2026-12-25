@@ -4,6 +4,7 @@ import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { deleted, disk, fileSystem } from "./disk-test-kit";
 import { useVoiceInput } from "./use-voice-input";
 import { VOICE_NETWORK_CODE, VoiceError } from "./voice-input";
 
@@ -23,10 +24,12 @@ const native = vi.hoisted(() => {
         created: 0,
         /** The options each recorder was made with, as the hook passed them to the native constructor. */
         createdWith: [] as unknown[],
-        /** The clip files deleted, by path. */
-        deleted: [] as string[],
         prepare: undefined as Promise<void> | undefined,
+        /** Each time it was started, or went on, with the options it got. */
+        records: [] as unknown[],
         released: 0,
+        /** Tells the hook what the recorder reports by itself. */
+        report: (_event: { isFinished: boolean }) => {},
         /** What the recorder says of itself while it records. */
         status: { canRecord: true, durationMillis: 0, isRecording: true, mediaServicesDidReset: false },
     };
@@ -40,7 +43,8 @@ const audio = vi.hoisted(() => {
         requestRecordingPermissionsAsync: vi.fn(async () => {
             return { granted: true };
         }),
-        setAudioModeAsync: vi.fn(async (_mode: { allowsRecording: boolean }) => {}),
+        setAudioModeAsync: vi.fn(async (_mode: { allowsBackgroundRecording?: boolean; allowsRecording: boolean }) => {}),
+        setIsAudioActiveAsync: vi.fn(async (_isActive: boolean) => {}),
     };
 });
 
@@ -58,11 +62,17 @@ vi.mock(import("expo-audio"), () => {
         let isReleased = false;
 
         return {
+            addListener: (_event: string, listener: typeof native.report) => {
+                native.report = listener;
+            },
             getStatus: () => native.status,
+            pause: () => {},
             prepareToRecordAsync: async () => {
                 await native.prepare;
             },
-            record: () => {},
+            record: (start?: unknown) => {
+                native.records.push(start);
+            },
             release: () => {
                 isReleased = true;
                 native.released += 1;
@@ -97,24 +107,26 @@ const platform = vi.hoisted(() => {
 vi.mock(import("expo"), () => ({ Platform: platform }) as never);
 
 // eslint-disable-next-line no-restricted-syntax -- the file system is a native module; no clip is written here
-vi.mock(import("expo-file-system"), () => {
-    // Called with `new` by the hook, like the recorder above.
-    const File = function File(uri: string) {
-        return {
-            delete: () => {
-                native.deleted.push(uri);
-            },
-            exists: true,
-            name: uri.split("/").at(-1) ?? "",
-            get parentDirectory() {
-                return { list: () => [] };
-            },
-            uri,
-        };
-    };
+vi.mock(import("expo-file-system"), () => fileSystem as never);
 
-    return { File } as never;
+/** Whether the app is in front, and what hears that it moved. */
+const app = vi.hoisted(() => {
+    return { listeners: new Set<() => void>(), state: "active" };
 });
+
+// eslint-disable-next-line no-restricted-syntax -- react-native cannot load in Node
+vi.mock(import("react-native"), () => ({
+    AppState: {
+        addEventListener: (_event: string, listener: () => void) => {
+            app.listeners.add(listener);
+
+            return { remove: () => app.listeners.delete(listener) };
+        },
+        get currentState() {
+            return app.state;
+        },
+    },
+}) as never);
 
 /** Recordings on their way to the server, each settled by the test. */
 const sending = vi.hoisted(() => {
@@ -147,8 +159,8 @@ const addText = (text: string) => {
     texts.push(text);
 };
 
-const Composer = () => {
-    keep(useVoiceInput({ onText: addText }));
+const Composer = ({ chatKey }: { chatKey?: string }) => {
+    keep(useVoiceInput({ chatKey, onText: addText }));
 
     return null;
 };
@@ -156,9 +168,9 @@ const Composer = () => {
 describe(useVoiceInput, () => {
     const mounted: { root?: Root } = {};
 
-    const mount = () => {
+    const mount = (chatKey?: string) => {
         act(() => {
-            mounted.root?.render(createElement(Composer));
+            mounted.root?.render(createElement(Composer, { chatKey }));
         });
     };
 
@@ -173,8 +185,12 @@ describe(useVoiceInput, () => {
         native.createdWith = [];
         platform.OS = "ios";
         native.released = 0;
-        native.deleted = [];
+        deleted.length = 0;
         native.prepare = undefined;
+        native.records = [];
+        disk.clear();
+        disk.set("file:///clip.m4a", 0);
+        app.state = "active";
         native.status = { canRecord: true, durationMillis: 0, isRecording: true, mediaServicesDidReset: false };
         sending.calls = [];
         texts.length = 0;
@@ -258,7 +274,7 @@ describe(useVoiceInput, () => {
         await pressing;
 
         expect(native.released).toBe(1);
-        expect(native.deleted).toStrictEqual(["file:///clip.m4a"]);
+        expect(deleted).toStrictEqual(["file:///clip.m4a"]);
     });
 
     it.each([
@@ -335,12 +351,12 @@ describe(useVoiceInput, () => {
 
             expect(hook.phase).toBe("transcribing");
             expect(sending.calls).toMatchObject([{ durationMs: 420_000, uri: CLIP }]);
-            expect(native.deleted).toStrictEqual([]);
+            expect(deleted).toStrictEqual([]);
 
             await settled(() => sending.calls[0]?.resolve(" seven minutes of words "));
 
             expect(texts).toStrictEqual([" seven minutes of words "]);
-            expect(native.deleted).toStrictEqual([CLIP]);
+            expect(deleted).toStrictEqual([CLIP]);
             expect(hook.phase).toBe("idle");
         });
 
@@ -365,7 +381,7 @@ describe(useVoiceInput, () => {
 
             expect(hook.error).toBe("You've used today's voice input allowance.");
             expect(hook.phase).toBe("idle");
-            expect(native.deleted).toStrictEqual([CLIP]);
+            expect(deleted).toStrictEqual([CLIP]);
             expect(sending.calls).toStrictEqual([]);
         });
 
@@ -375,7 +391,7 @@ describe(useVoiceInput, () => {
 
             expect(hook.phase).toBe("failed");
             expect(hook.error).toContain("still on this phone");
-            expect(native.deleted).toStrictEqual([]);
+            expect(deleted).toStrictEqual([]);
 
             // A new press does not record over it.
             await settled(() => hook.start?.());
@@ -392,7 +408,7 @@ describe(useVoiceInput, () => {
             await settled(() => sending.calls[1]?.resolve("got through"));
 
             expect(texts).toStrictEqual(["got through"]);
-            expect(native.deleted).toStrictEqual([CLIP]);
+            expect(deleted).toStrictEqual([CLIP]);
         });
 
         it("is not kept for a person who may not use voice input", async () => {
@@ -400,14 +416,14 @@ describe(useVoiceInput, () => {
             await settled(() => sending.calls[0]?.reject(new VoiceError("Create an account to use voice input.", "FORBIDDEN")));
 
             expect(hook.phase).toBe("idle");
-            expect(native.deleted).toStrictEqual([CLIP]);
+            expect(deleted).toStrictEqual([CLIP]);
         });
 
         it("leaves nothing when it is discarded while it runs, and the next press records", async () => {
             await record();
             await settled(() => hook.discard?.());
 
-            expect(native.deleted).toStrictEqual([CLIP]);
+            expect(deleted).toStrictEqual([CLIP]);
             expect(hook.phase).toBe("idle");
             expect(hook.error).toBeUndefined();
             expect(audio.setAudioModeAsync.mock.lastCall?.[0].allowsRecording).toBe(false);
@@ -428,7 +444,7 @@ describe(useVoiceInput, () => {
 
             expect(texts).toStrictEqual([]);
             expect(hook.phase).toBe("idle");
-            expect(native.deleted).toContain(CLIP);
+            expect(deleted).toContain(CLIP);
         });
 
         it("is stopped on its way, and deleted, when the chat is left", async () => {
@@ -436,7 +452,128 @@ describe(useVoiceInput, () => {
             unmount();
 
             expect(sending.calls[0]?.signal.aborted).toBe(true);
-            expect(native.deleted).toStrictEqual([CLIP]);
+            expect(deleted).toStrictEqual([CLIP]);
+        });
+
+        describe("when the app is left", () => {
+            const moveTo = (state: "active" | "background") => {
+                app.state = state;
+
+                for (const listener of app.listeners) {
+                    listener();
+                }
+            };
+
+            /** Ends the recorder by itself: its limit, or Stop on the notification. An ended one has no length any more. */
+            const endByItself = () => {
+                native.status = { ...native.status, canRecord: false, durationMillis: 0, isRecording: false };
+                native.report({ isFinished: true });
+            };
+
+            it("goes on: every mode allows it, and the recorder holds the limit itself, as no timer may run then", async () => {
+                allowance.action.mockResolvedValue({ secondsLeft: 90 });
+                await record();
+                await settled(() => moveTo("background"));
+
+                expect(hook.phase).toBe("recording");
+                expect(audio.setAudioModeAsync.mock.calls.every(([mode]) => mode.allowsBackgroundRecording === true)).toBe(true);
+                expect(native.records).toStrictEqual([{ forDuration: 600 }, { forDuration: 90 }]);
+            });
+
+            it("is sent whole on the return when it ended meanwhile, with the length it had", async () => {
+                await record(5000);
+                await settled(() => vi.advanceTimersByTimeAsync(250));
+                await settled(() => moveTo("background"));
+
+                // Android runs no timer of the app now: the length is only known from the clock.
+                vi.setSystemTime(Date.now() + 60_000);
+                await settled(endByItself);
+
+                expect(sending.calls).toStrictEqual([]);
+                expect(deleted).toStrictEqual([]);
+
+                await settled(() => moveTo("active"));
+
+                expect(sending.calls).toMatchObject([{ durationMs: 65_000, uri: CLIP }]);
+
+                await settled(() => sending.calls[0]?.resolve("all of it"));
+
+                expect(texts).toStrictEqual(["all of it"]);
+            });
+
+            it("is sent once more when leaving cut it off on its way, and only then", async () => {
+                await recordAndFinish();
+                await settled(() => moveTo("background"));
+                await settled(() => sending.calls[0]?.reject(new VoiceError("cut off", VOICE_NETWORK_CODE)));
+
+                expect(sending.calls).toHaveLength(1);
+
+                await settled(() => moveTo("active"));
+
+                expect(sending.calls).toHaveLength(2);
+
+                await settled(() => sending.calls[1]?.reject(new VoiceError("offline", VOICE_NETWORK_CODE)));
+
+                expect(sending.calls).toHaveLength(2);
+                expect(hook.phase).toBe("failed");
+            });
+
+            it("goes on after a call that paused it, which iOS may not do by itself", async () => {
+                await record();
+                native.status = { ...native.status, isRecording: false };
+                await settled(() => moveTo("background"));
+
+                expect(native.records).toHaveLength(1);
+
+                await settled(() => moveTo("active"));
+
+                expect(audio.setIsAudioActiveAsync).toHaveBeenCalledWith(true);
+                expect(native.records).toHaveLength(2);
+            });
+
+            it("is offered again in its chat after the system ended the app, and in no other", async () => {
+                mount("thread-1");
+                await settled(() => hook.start?.());
+                native.status = { ...native.status, durationMillis: 42_000 };
+                await settled(() => {
+                    hook.finish?.();
+                });
+
+                const kept = disk.keys().find((uri) => uri.includes("kept-recordings"));
+
+                expect(sending.calls).toMatchObject([{ uri: kept }]);
+
+                // The app ends without a word to the screen: what is on the disk is all there is.
+                const left = disk.keys().toArray();
+
+                unmount();
+
+                for (const uri of left) {
+                    disk.set(uri, Date.now());
+                }
+
+                sending.calls = [];
+                mounted.root = createRoot(document.createElement("div"));
+                mount("thread-2");
+
+                expect(hook.phase).toBe("idle");
+
+                mount("thread-1");
+
+                expect(hook.phase).toBe("failed");
+                expect(hook.error).toContain("not in your message yet");
+
+                await settled(() => {
+                    hook.retry?.();
+                });
+
+                expect(sending.calls).toMatchObject([{ durationMs: 42_000, uri: kept }]);
+
+                await settled(() => sending.calls[0]?.resolve("still here"));
+
+                expect(texts).toStrictEqual(["still here"]);
+                expect(disk.size).toBe(0);
+            });
         });
     });
 });

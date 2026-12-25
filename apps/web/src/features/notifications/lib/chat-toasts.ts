@@ -103,19 +103,21 @@ export const waitingApprovalIds = (messages: ReadonlyArray<ToastMessage>): strin
 export type ReplyOutcome = "failed" | "finished";
 
 /**
- * The reply of the newest turn: the newest assistant message that comes after the last user message. `undefined` while that turn
+ * The reply of the newest turn: the newest assistant message that comes after the last user message, or after the divider of a turn a coding agent
+ * began itself. `undefined` while that turn
  * has no reply in the thread yet, which is when a stream has ended but its reply is not written: the newest assistant message
  * before the user's is an earlier turn's, and says nothing about this one.
  */
 const newestTurnReply = (messages: ReadonlyArray<ToastMessage>): ToastMessage | undefined => {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
-        const role = messages[index]?.role;
+        const message = messages[index];
+        const role = message?.role;
 
         if (role === "assistant") {
-            return messages[index];
+            return message;
         }
 
-        if (role === "user") {
+        if (role === "user" || message?.parts?.some((part) => (part as { type?: unknown } | null)?.type === "data-ownTurn") === true) {
             return undefined;
         }
     }

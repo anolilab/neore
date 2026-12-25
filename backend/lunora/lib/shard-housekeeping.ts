@@ -788,9 +788,10 @@ export const runShardTick = internalMutation
                 .query("triggers")
                 .withIndex("by_enabled_nextTriggerAt", (q) => q.eq("enabled", true).gt("nextTriggerAt", 0))
                 .first(),
+            // `gt(0)` for the same reason: a stopped schedule has no `nextRunAt`, sorts first and would hide every other task's next run.
             ctx.db
                 .query("tasks")
-                .withIndex("by_recurring_and_nextRunAt", (q) => q.eq("recurring", true))
+                .withIndex("by_recurring_and_nextRunAt", (q) => q.eq("recurring", true).gt("nextRunAt", 0))
                 .first(),
             // The earliest armed poll of a watched repository (Develop): `gt(0)` leaves out a row nothing armed.
             ctx.db

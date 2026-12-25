@@ -172,15 +172,17 @@ export interface PlanEvent {
 }
 
 /**
- * The events of one post, for the wire: a `turn_start` that carries the chat's pending handoff says so once, on the post (`carriesHandoff`), and the event
- * itself is what the backend stores. A form question says how long it still waits as of `now`, so one held up by an outage does not promise the whole
+ * The events of one post, for the wire: a `turn_start` that carries the chat's pending handoff says so once, on the post (`carriesHandoff`), as does one of a
+ * turn the agent began itself (`ownTurn`), and the event itself is what the backend stores. A form question says how long it still waits as of `now`, so one held up by an outage does not promise the whole
  * wait. Never changes the events a channel keeps: the backend drops a repeated slot, whatever it says then.
  */
-export const wirePost = (events: HostEvent[], now: number): { carriesHandoff?: true; events: WireEvent[] } => {
+export const wirePost = (events: HostEvent[], now: number): { carriesHandoff?: true; events: WireEvent[]; ownTurn?: true } => {
     const carriesHandoff = events.some((event) => event.kind === "turn_start" && event.carriesHandoff === true);
+    const isOwnTurn = events.some((event) => event.kind === "turn_start" && event.own === true);
 
     return {
         ...(carriesHandoff && { carriesHandoff: true }),
+        ...(isOwnTurn && { ownTurn: true }),
         events: events.map((event): WireEvent => {
             if (event.kind === "turn_start") {
                 return { kind: event.kind, text: event.text };
@@ -221,7 +223,7 @@ export type HostEvent =
     | { exit?: TerminalExit; id: string; kind: "tool_output"; output: string }
     | { id: string; kind: "tool"; status: string; title: string; toolKind: string }
     | { kind: "permission_resolved"; outcome: PermissionOutcomeKind; requestId: string }
-    | { carriesHandoff?: boolean; kind: "turn_start"; text: string }
+    | { carriesHandoff?: boolean; kind: "turn_start"; own?: boolean; text: string }
     | { kind: "reasoning" | "text"; text: string };
 
 /** An event as it is posted. */
@@ -288,6 +290,8 @@ export interface SessionObserver {
     forkHold?: (sessionId: string) => Promise<ForkHold | ForkHoldReserved>;
     /** The turn runs on a model server the person linked the agent to; `isWaiting` while it waits for that server. Said at least once per such turn. */
     linkedServer?: (sessionId: string, turnId: string, isWaiting: boolean) => void;
+    /** The agent began a turn itself, between two prompts (`own-turn.ts`): told in place of `turnStarted`. */
+    ownTurnStarted?: (sessionId: string, turnId: string) => void;
 
     permissionRequested: (sessionId: string, turnId: string, request: PermissionRequestEvent) => void;
     permissionResolved: (sessionId: string, turnId: string, requestId: string, outcome: PermissionOutcomeKind) => void;

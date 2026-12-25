@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import schema from "../schema";
 import { selectableTextModels } from "../skills/builder-logic";
 import { ANONYMOUS_TASKS_MESSAGE } from "./account";
-import { cancelTask, createTask, reviewTask, runTask, TASK_SPACE_UNKNOWN_MESSAGE, updateTask } from "./functions";
+import { cancelTask, createTask, getTaskBoard, reviewTask, runTask, TASK_SPACE_UNKNOWN_MESSAGE, updateTask } from "./functions";
 import { checkDueTasks } from "./internal";
 import { MAX_RECURRING_TASKS_PER_USER } from "./logic";
 
@@ -367,6 +367,72 @@ describe("recurring tasks", () => {
         await markSkipped();
         await as(USER).mutation(updateTask as never, definition({ taskId }) as never);
         expect(await skipOf()).toStrictEqual([undefined, undefined]);
+    });
+});
+
+describe("a task that waits after each run", () => {
+    const HOUR = 60 * 60_000;
+    const row = async (taskId: string): Promise<any> => await harness.run(async (ctx: any) => await ctx.db.get("tasks", taskId));
+    const create = async (overrides: Record<string, unknown> = {}): Promise<string> => {
+        const { taskId } = (await as(USER).mutation(createTask as never, definition({ waitAfterRunMinutes: 60, ...overrides }) as never)) as { taskId: string };
+
+        return taskId;
+    };
+
+    it("first starts after one wait, repeats, and takes no clock schedule, zone or wait out of range", async () => {
+        const before = Date.now();
+        const task = await row(await create());
+
+        expect(task).toMatchObject({ recurring: true, waitAfterRunMinutes: 60 });
+        expect(task.nextRunAt).toBeGreaterThanOrEqual(before + HOUR);
+        expect(task.nextRunAt).toBeLessThanOrEqual(Date.now() + HOUR);
+
+        await expect(create({ cronExpression: "0 9 * * *" })).rejects.toThrow("not both");
+        await expect(create({ timezone: "Europe/Berlin" })).rejects.toThrow("on a schedule has a time zone");
+        await expect(create({ waitAfterRunMinutes: 14 })).rejects.toThrow("whole number of minutes");
+        await expect(create({ waitAfterRunMinutes: 60.5 })).rejects.toThrow("whole number of minutes");
+        await expect(create({ waitAfterRunMinutes: 365 * 24 * 60 + 1 })).rejects.toThrow("whole number of minutes");
+    });
+
+    it("keeps its schedule when a client that does not know the wait saves it, and drops it only when asked", async () => {
+        const taskId = await create();
+        const { nextRunAt } = await row(taskId);
+
+        await as(USER).mutation(updateTask as never, definition({ taskId, title: "Renamed" }) as never);
+        expect(await row(taskId)).toMatchObject({ nextRunAt, recurring: true, title: "Renamed", waitAfterRunMinutes: 60 });
+
+        await as(USER).mutation(updateTask as never, definition({ taskId, waitAfterRunMinutes: 120 }) as never);
+        expect(await row(taskId)).toMatchObject({ nextRunAt: expect.toSatisfy((at: number) => at > nextRunAt) });
+
+        await as(USER).mutation(updateTask as never, definition({ cronExpression: "0 9 * * *", taskId }) as never);
+        expect(await row(taskId)).toMatchObject({ cronExpression: "0 9 * * *", recurring: true });
+        expect(await row(taskId)).not.toHaveProperty("waitAfterRunMinutes");
+
+        await as(USER).mutation(updateTask as never, definition({ taskId, waitAfterRunMinutes: 60 }) as never);
+        expect(await row(taskId)).not.toHaveProperty("cronExpression");
+
+        await as(USER).mutation(updateTask as never, definition({ taskId, waitAfterRunMinutes: null }) as never);
+        expect(await row(taskId)).toMatchObject({ recurring: false });
+        expect(await row(taskId)).not.toHaveProperty("nextRunAt");
+    });
+
+    it.each([
+        ["an approval", "needs_review", reviewTask, { decision: "approve" }],
+        ["a rejection", "needs_review", reviewTask, { decision: "reject" }],
+        ["a cancel", "running", cancelTask, {}],
+    ])("counts the wait again from %s, and shows no next run until then", async (_name, status, procedure, args) => {
+        const taskId = await create();
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("tasks", taskId, { nextRunAt: 1000, status }));
+
+        const shown = async () => ((await as(USER).query(getTaskBoard as never, {} as never)) as { tasks: { nextRunAt: number | null }[] }).tasks[0]?.nextRunAt;
+
+        expect(await shown()).toBeNull();
+
+        const before = Date.now();
+
+        await as(USER).mutation(procedure as never, { ...args, taskId } as never);
+        expect(await shown()).toBeGreaterThanOrEqual(before + HOUR);
     });
 });
 

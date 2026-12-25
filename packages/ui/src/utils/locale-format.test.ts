@@ -53,5 +53,7 @@ describe(formatFixed, () => {
         expect(formatFixed(1.5, "de", 2)).toBe("1,50");
         expect(formatFixed(0.125, "fr", 1)).toBe("0,1");
         expect(formatFixed(2, "de", 0)).toBe("2");
+        // Rounds as toFixed does (2.55 is a little under), not as Intl does, so no figure on a page changes.
+        expect(formatFixed(2.55, "en", 1)).toBe("2.5");
     });
 });

@@ -867,6 +867,21 @@ describe("a stalled guest merge behind more active shards", () => {
         expect(await dispatchWith(dispatchDueShards)).toStrictEqual([{ path: "lib_shard_housekeeping:runShardTick", shardKey: "failing" }]);
     });
 
+    it("wakes the shard for the next recurring task when another one's schedule was stopped", async () => {
+        const task = { attemptCount: 0, createdAt: 1, dependsOn: [], instructions: "Read", maxRepairRounds: 0, recurring: true, title: "News", updatedAt: NOW };
+
+        await runInShard("user", async () => {
+            await harness.run(async (ctx: any) => {
+                await ctx.db.insert("shardActivity", { lastActiveAt: NOW, shardKey: "user" });
+                await ctx.db.insert("tasks", { ...task, cronExpression: "0 9 * * *", status: "todo", userId: "user" });
+                await ctx.db.insert("tasks", { ...task, nextRunAt: NOW + 60_000, status: "done", userId: "user", waitAfterRunMinutes: 30 });
+                await ctx.runMutation(runShardTick, {});
+            });
+        });
+
+        expect(await dueOf("user")).toBe(NOW + 60_000);
+    });
+
     it("stops arming the tick once the shard holds no merge record", async () => {
         await runInShard("user", async () => {
             await harness.run(async (ctx: any) => {

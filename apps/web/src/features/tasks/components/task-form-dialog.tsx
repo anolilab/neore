@@ -37,9 +37,11 @@ import {
     exceedsInstructionsLimit,
     getTaskFormDefaults,
     INSTRUCTIONS_MAX,
+    isRepeating,
     limitsAnything,
     MAX_REPAIR_ROUNDS,
     presetForCron,
+    REPEAT_CHOICES,
     RUN_DESTINATIONS,
     SCHEDULE_PRESETS,
     selectableRelatives,
@@ -47,9 +49,11 @@ import {
     toTaskPayload,
     validateTaskForm,
 } from "../lib/task-board";
+import { DEFAULT_WAIT_MINUTES, MIN_WAIT_MINUTES } from "../lib/wait-after-run";
 import InstructionsLimitNote from "./instructions-limit-note";
 import ScheduleFields from "./schedule-fields";
 import TaskScopeFields from "./task-scope-fields";
+import WaitAfterRunField from "./wait-after-run-field";
 
 const NONE = "__none__";
 
@@ -93,7 +97,9 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
     // The preview is worked out from when the form opened: it says which day and hour, not a countdown.
     const [openedAt] = useState(() => Date.now());
     const [values, setValues] = useState<TaskFormValues>(() => getTaskFormDefaults(editingTask, personZone.zone, defaultGoalId, prefill));
-    const [preset, setPreset] = useState<SchedulePresetKey>(() => presetForCron(values.cronExpression));
+    const [preset, setPreset] = useState<SchedulePresetKey>(() =>
+        values.waitAfterRunMinutes === undefined ? presetForCron(values.cronExpression) : "afterRun",
+    );
     // A text over the limit (a long chat draft) shows its error on open: it is never cut, and the person sees at once why it cannot be saved.
     const [submitted, setSubmitted] = useState(() => exceedsInstructionsLimit(prefill?.instructions));
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -155,6 +161,9 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
             case "titleTooLong": {
                 return t`Title must be ${TITLE_MAX} characters or less`;
             }
+            case "waitInvalid": {
+                return t`Enter a whole number, for a wait of ${MIN_WAIT_MINUTES} minutes to 365 days`;
+            }
             default: {
                 return undefined;
             }
@@ -174,6 +183,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
         });
 
     const presetLabels: Record<SchedulePresetKey, string> = {
+        afterRun: t`A set time after the last run ends`,
         custom: t`Custom (cron)`,
         daily: t`Every day at 09:00`,
         hourly: t`Every hour`,
@@ -640,7 +650,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                             <div className="space-y-2">
                                 <Label id={ids.schedule}>{t`Repeat`}</Label>
                                 <Select
-                                    items={(["none", ...SCHEDULE_PRESETS.map((entry) => entry.key), "custom"] as SchedulePresetKey[]).map((key) => {
+                                    items={REPEAT_CHOICES.map((key) => {
                                         return { label: presetLabels[key], value: key };
                                     })}
                                     onValueChange={(value) => {
@@ -648,11 +658,16 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
 
                                         setPreset(next);
 
-                                        if (next === "none") {
-                                            set("cronExpression", "");
-                                        } else if (next !== "custom") {
-                                            set("cronExpression", SCHEDULE_PRESETS.find((entry) => entry.key === next)?.cron ?? "");
-                                        }
+                                        setValues((previous) => {
+                                            const cron = SCHEDULE_PRESETS.find((entry) => entry.key === next)?.cron ?? "";
+
+                                            return {
+                                                ...previous,
+                                                // Custom starts from the schedule that was chosen before it.
+                                                cronExpression: next === "custom" ? previous.cronExpression : cron,
+                                                waitAfterRunMinutes: next === "afterRun" ? DEFAULT_WAIT_MINUTES : undefined,
+                                            };
+                                        });
                                     }}
                                     value={preset}
                                 >
@@ -660,7 +675,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        {(["none", ...SCHEDULE_PRESETS.map((entry) => entry.key), "custom"] as SchedulePresetKey[]).map((key) => (
+                                        {REPEAT_CHOICES.map((key) => (
                                             <SelectItem key={key} value={key}>
                                                 {presetLabels[key]}
                                             </SelectItem>
@@ -691,7 +706,14 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                 {(preset === "monthly" || preset === "window") && (
                                     <ScheduleFields cron={values.cronExpression} onChange={(cron) => set("cronExpression", cron)} />
                                 )}
-                                {preset !== "none" && (
+                                {preset === "afterRun" && values.waitAfterRunMinutes !== undefined && (
+                                    <WaitAfterRunField
+                                        error={fieldError("waitAfterRunMinutes")}
+                                        minutes={values.waitAfterRunMinutes}
+                                        onChange={(minutes) => set("waitAfterRunMinutes", minutes)}
+                                    />
+                                )}
+                                {preset !== "none" && preset !== "afterRun" && (
                                     <ScheduleZoneField
                                         mode={values.timezoneMode}
                                         nextRunIn={(zone) =>
@@ -735,7 +757,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                             </div>
 
                             {/* Offered from what is SAVED, not the draft (the server checks the saved task): a recurring task no coding agent works; kept while one has a destination, so it can be seen and cleared. */}
-                            {editingTask && ((editingTask.cronExpression !== null && editingTask.codingAgent === null) || deliverTo !== null) && (
+                            {editingTask && ((isRepeating(editingTask) && editingTask.codingAgent === null) || deliverTo !== null) && (
                                 <DeliverToSelect kind="task" onSaved={setDeliverTo} taskId={editingTask._id} value={deliverTo} />
                             )}
 
