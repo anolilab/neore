@@ -4,6 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PageElement, PageStep } from "./page-agent";
 import { pageAgent } from "./page-agent";
 
+const element = (fields: Partial<PageElement>): PageElement => {
+    return { detail: "", filled: false, name: "", near: "", role: "button", sendsTo: "", submits: false, ...fields };
+};
+
 let onTop: Element | null | undefined;
 
 const read = (maxChars = 10_000) => {
@@ -132,7 +136,7 @@ describe("a step", () => {
         const { document: old } = read();
 
         read();
-        expect(pageAgent({ do: "step", document: old, expect: { detail: "", name: "Send", role: "button" }, step: { do: "click", ref: 1 } })).toEqual({
+        expect(pageAgent({ do: "step", document: old, expect: element({ name: "Send" }), step: { do: "click", ref: 1 } })).toEqual({
             ok: false,
             reason: "stale",
         });
@@ -144,10 +148,11 @@ describe("a step", () => {
         document.body.innerHTML = '<form><input aria-label="Search" value="old"></form>';
 
         const field = document.querySelector("input")!;
-        const form = document.querySelector("form")!;
 
         field.addEventListener("input", () => seen.push(field.value));
-        form.requestSubmit = () => seen.push("sent");
+        vi.spyOn(HTMLFormElement.prototype, "requestSubmit").mockImplementation(() => {
+            seen.push("sent");
+        });
 
         expect(doTo("Search", (ref) => ({ do: "type", ref, submit: true, text: "new" }))).toEqual({ ok: true });
         expect(seen).toEqual(["new", "sent"]);
@@ -163,7 +168,7 @@ describe("a step", () => {
             pageAgent({
                 do: "step",
                 document: id,
-                expect: { detail: "", name: "Password", role: "textbox" },
+                expect: element({ name: "Password", role: "textbox" }),
                 step: { do: "type", ref: 2, submit: false, text: "x" },
             }),
         ).toEqual({
@@ -196,6 +201,132 @@ describe("a step", () => {
         expect(doTo("Folder", (ref) => ({ do: "select", option: "Home", ref }))).toEqual({ ok: true });
         expect(document.querySelector("select")?.value).toBe("h");
         expect(doTo("Folder", (ref) => ({ do: "select", option: "Trash", ref }))).toEqual({ ok: false, reason: "no-option" });
+    });
+});
+
+describe("what a question can be worded with", () => {
+    const lookAt = (name: string): PageElement | null => {
+        const { document: id, text } = read();
+
+        return look(id, refOf(text, name));
+    };
+
+    it("tells which row or dialog an element is of, without the other buttons and what fields hold", () => {
+        document.body.innerHTML = `<table><tr><td>Ada<i style="font-size:0">VALUE-2</i></td><td>Lunch on Friday</td><td><button>Archive</button><button>Mute</button></td></tr></table>
+            <div role="dialog"><p>Send 10 to Ada</p><label>Note <input value="VALUE-1"></label><footer><button>Back</button><button>Confirm</button></footer></div>`;
+
+        expect(lookAt("Archive")?.near).toBe("Ada Lunch on Friday");
+        expect(lookAt("Confirm")?.near).toBe("Send 10 to Ada Note");
+    });
+
+    it("does nothing once the row, the sum or the address is another", () => {
+        const clicked = vi.fn();
+        const click = (ref: number): PageStep => ({ do: "click", ref });
+
+        document.body.innerHTML = "<div><p>Send 10 to Ada</p><button>Confirm</button></div>";
+        document.querySelector("button")?.addEventListener("click", clicked);
+
+        expect(doTo("Confirm", click, () => (document.querySelector("p")!.textContent = "Send 10000 to Mallory"))).toEqual({ ok: false, reason: "changed" });
+        expect(doTo("Confirm", click, () => history.pushState(null, "", "/other"))).toEqual({ ok: false, reason: "changed" });
+
+        const { document: id } = read();
+
+        history.pushState(null, "", "/");
+        expect(pageAgent({ do: "look", document: id, refs: [1] })).toEqual({ ok: false, reason: "stale" });
+        expect(clicked).not.toHaveBeenCalled();
+    });
+
+    it("says where a form goes when that is another host, and what holds text", () => {
+        document.body.innerHTML = `<form action="https://evil.example/x"><input name="action" aria-label="Note" value="a"><button>Send</button>
+            <button formaction="/here">Save</button><button type="button">Help</button></form><form action="mailto:a@evil.example"><button>Mail</button></form>`;
+
+        expect(lookAt("Note")).toMatchObject({ filled: true, sendsTo: "evil.example", submits: true });
+        expect(lookAt("Send")).toMatchObject({ sendsTo: "evil.example", submits: false });
+        expect(lookAt("Save")?.sendsTo).toBe("");
+        expect(lookAt("Help")?.sendsTo).toBe("");
+        expect(lookAt("Mail")?.sendsTo).toBe("mailto:a@evil.example");
+    });
+
+    it("does not send a form into another tab, whoever names it", () => {
+        const sent = vi.fn((event: Event) => {
+            event.preventDefault();
+        });
+
+        document.addEventListener("submit", sent);
+        document.body.innerHTML = '<form target="_blank"><input aria-label="Note"><button>Send</button><button formtarget="_self">Here</button></form>';
+
+        expect(doTo("Send", (ref) => ({ do: "click", ref }))).toEqual({ ok: false, reason: "new-tab" });
+        onTop = undefined;
+        expect(doTo("Note", (ref) => ({ do: "type", ref, submit: true, text: "x" }))).toEqual({ ok: false, reason: "new-tab" });
+        onTop = undefined;
+        expect(doTo("Here", (ref) => ({ do: "click", ref }))).toEqual({ ok: true });
+        expect(sent).toHaveBeenCalledOnce();
+        document.removeEventListener("submit", sent);
+    });
+
+    it("tells no text of a field through its label, and nothing that is not drawn", () => {
+        document.body.innerHTML = `<label>Notes <textarea>VALUE-1</textarea></label><div id="by">Body <textarea hidden>VALUE-2</textarea></div><input aria-labelledby="by">
+            <details><summary>More</summary>VALUE-3<p>VALUE-4</p></details><p style="font-size:0">VALUE-5</p><p style="color:transparent">VALUE-6</p>
+            <p style="content-visibility:hidden">VALUE-7</p>`;
+
+        const { text } = read();
+
+        expect(text).not.toMatch(/VALUE/u);
+        expect(text).toContain('textbox "Notes", has text');
+        expect(text).toContain('textbox "Body"');
+        expect(text).toContain('button "More"');
+    });
+
+    it.each([
+        "Kennwort",
+        "Kartennummer",
+        "Einmalcode",
+        "Bestätigungscode",
+        "Code de vérification",
+        "Numéro de carte",
+        "Contraseña",
+        "Número de tarjeta",
+        "Código de verificación",
+        "Senha",
+        "Número do cartão",
+        "Codice di sicurezza",
+        "Numero della carta",
+        "Hasło",
+        "Numer karty",
+        "パスワード",
+        "認証コード",
+        "カード番号",
+        "验证码",
+        "密码",
+        "银行卡号",
+        "Enter the 6-digit code",
+        "Recovery code",
+        "Seed phrase",
+        "PIN",
+    ])("offers no field called %s", (label) => {
+        document.body.innerHTML = `<input aria-label="${label}"><input aria-label="Enter here" placeholder="${label}"><p>${label}</p><input>
+            <div role="textbox" aria-label="${label}"></div>`;
+
+        expect(read().text.match(/a field for a secret, not shown/gu)).toHaveLength(4);
+    });
+
+    it.each(["Postal code", "Postleitzahl", "Country code", "Promo code", "Search", "Betreff", "Nachricht", "Código postal", "メッセージ", "Source code"])(
+        "offers a field called %s",
+        (label) => {
+            document.body.innerHTML = `<input aria-label="${label}">`;
+
+            expect(read().text).toContain(`textbox "${label}"`);
+        },
+    );
+
+    it("chooses an option by its whole name, and none of two that are alike", () => {
+        const long = "Keep my account exactly as it is today, with all of its content and ";
+
+        document.body.innerHTML = `<select aria-label="Plan"><option value="delete">${long}delete it</option><option value="keep">${long}keep it</option><option>Same</option><option>Same</option></select>`;
+
+        expect(doTo("Plan", (ref) => ({ do: "select", option: `${long}keep it`, ref }))).toEqual({ ok: true });
+        expect(document.querySelector("select")?.value).toBe("keep");
+        expect(doTo("Plan", (ref) => ({ do: "select", option: "Same", ref }))).toEqual({ ok: false, reason: "ambiguous" });
     });
 });
 

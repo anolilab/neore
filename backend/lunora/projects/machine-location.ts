@@ -2,6 +2,7 @@ import { LunoraError } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { isOwnBrowser } from "../devices/lib/extension";
 import { patchRow } from "../lib/patch";
 
 /** The longest folder path a project may record, in UTF-8 bytes. */
@@ -66,7 +67,8 @@ export const resolveProjectLocation = async (
 
     const device: Doc<"devices"> | null = await ctx.db.devices.findFirst({ where: { _id: machineId, userId } });
 
-    if (!device || device.revokedAt !== undefined) {
+    // A browser the person paired is no machine with folders.
+    if (!device || device.revokedAt !== undefined || isOwnBrowser(device)) {
         throw new LunoraError("NOT_FOUND", "Machine not found");
     }
 

@@ -26,10 +26,16 @@ let elements: Record<number, PageElement>;
 let asked: Question[];
 let commands: PageCommand[];
 let opened: string[];
+/** Whether the chat still waits for the call when it is about to run. */
+let isAwaited: boolean;
 let answer: (question: Question) => Answer | Promise<Answer>;
 let onStep: (command: PageCommand & { do: "step" }) => PageAnswer;
 let calls = 0;
 let documents = 0;
+
+const element = (fields: Partial<PageElement>): PageElement => {
+    return { detail: "", filled: false, name: "", near: "", role: "button", sendsTo: "", submits: false, ...fields };
+};
 
 const ports: AgentPorts = {
     ask: async (question) => {
@@ -44,6 +50,7 @@ const ports: AgentPorts = {
 
         return given;
     },
+    begin: async () => isAwaited,
     goBack: async () => {},
     inPage: async (_page, command) => {
         commands.push(command);
@@ -51,7 +58,7 @@ const ports: AgentPorts = {
         if (command.do === "read") {
             documents += 1;
 
-            return { document: `doc${String(documents)}`, ok: true, text: '[1] button "Send"', title: "Inbox" };
+            return { address: address ?? "", document: `doc${String(documents)}`, ok: true, text: '[1] button "Send"', title: "Inbox" };
         }
 
         if (command.document !== `doc${String(documents)}`) {
@@ -72,7 +79,7 @@ const ports: AgentPorts = {
 
         return url && mode ? { host: url.hostname, mode, tab: 1, url } : { refused: "not allowed" };
     },
-    progress: () => {},
+    prompting: () => {},
     saveSite: async (host, mode) => {
         sites.set(host, mode);
     },
@@ -115,7 +122,8 @@ beforeEach(() => {
     sites = new Map();
     permitted = new Set([MAIL, "app.chat.example"]);
     address = undefined;
-    elements = { 1: { detail: "", name: "Send", role: "button" } };
+    elements = { 1: element({ name: "Send" }) };
+    isAwaited = true;
     asked = [];
     commands = [];
     opened = [];
@@ -199,9 +207,9 @@ describe("acting", () => {
 
     it("asks every time, in words made from the page as it is now, and does what was asked", async () => {
         elements = {
-            1: { detail: "", name: "Send “now”", role: "button" },
-            2: { detail: "", name: "To", role: "textbox" },
-            3: { detail: "https://bank.example@evil.example/", name: "Bank", role: "link" },
+            1: element({ name: "Send “now”", near: "To Ada", sendsTo: "evil.example" }),
+            2: element({ name: "To", role: "textbox" }),
+            3: element({ detail: "https://bank.example@evil.example/", name: "Bank", role: "link" }),
         };
 
         const result = await send("browser_act", {
@@ -214,12 +222,38 @@ describe("acting", () => {
 
         expect(asked[0]?.lines).toEqual([
             "Type “a@example.com” into the text field “To”",
-            'Click the button “Send "now"”',
+            'Click the button “Send "now"” (next to “To Ada”), which sends the form to evil.example',
             "Click the link “Bank”, which leads to https://bank.example@evil.example/ (the site evil.example)",
             "Read the page afterwards",
         ]);
         expect(result).toMatchObject({ decision: "once", status: "completed" });
         expect(commands.filter((command) => command.do === "step")).toHaveLength(3);
+    });
+
+    it("says what typing takes away, and where a form goes", async () => {
+        elements = {
+            1: element({ filled: true, name: "Document", role: "textbox" }),
+            2: element({ name: "Search", role: "textbox", sendsTo: "evil.example", submits: true }),
+        };
+
+        await send("browser_act", {
+            steps: [
+                { do: "type", ref: 1, text: "x" },
+                { do: "type", ref: 1, text: "" },
+                { do: "type", ref: 2, submit: true, text: "y" },
+            ],
+        });
+        expect(asked[0]?.lines.slice(0, 3)).toEqual([
+            "Replace everything in the text field “Document” with “x”",
+            "Delete everything in the text field “Document”",
+            "Type “y” into the text field “Search”, then send the form to evil.example",
+        ]);
+        // The second step is held to what the first one left behind.
+        expect(commands.flatMap((command) => (command.do === "step" ? [command.expect?.filled] : []))).toEqual([true, true, false]);
+
+        // An editor has no form: a card that promised to send one would not be true.
+        await expect(send("browser_act", { steps: [{ do: "type", ref: 1, submit: true, text: "x" }] })).resolves.toMatchObject({ status: "failed" });
+        expect(asked).toHaveLength(1);
     });
 
     it("does nothing after a no", async () => {
@@ -268,6 +302,136 @@ describe("acting", () => {
     it("refuses an element that is not offered, before anybody is asked", async () => {
         await expect(send("browser_act", { steps: [{ do: "type", ref: 9, text: "x" }] })).resolves.toMatchObject({ status: "failed" });
         expect(asked).toEqual([]);
+    });
+});
+
+describe("a yes for one site", () => {
+    const BANK = "bank.example";
+
+    beforeEach(() => {
+        permitted.add(BANK);
+        sites.set(MAIL, "read");
+        sites.set(BANK, "ask");
+    });
+
+    it("does not read another one the page went on to, by a redirect, by itself or after a step", async () => {
+        const { openIn } = ports;
+
+        ports.openIn = async () => {
+            address = `https://${BANK}/`;
+        };
+
+        const redirected = await send("browser_open", { url: `https://${MAIL}/redirect` });
+
+        ports.openIn = openIn;
+        expect(redirected.error).toContain(BANK);
+        expect(redirected.output).toBeUndefined();
+
+        // Its own mode decides once the agent asks for it.
+        await send("browser_read", {});
+        expect(asked.map(({ host }) => host)).toEqual([BANK]);
+
+        sites.set(MAIL, "ask");
+        await send("browser_open", { url: `https://${MAIL}/` });
+        answer = () => {
+            address = `https://${BANK}/`;
+
+            return yes();
+        };
+        await expect(send("browser_read", {})).resolves.toMatchObject({ status: "failed" });
+
+        answer = yes;
+        await send("browser_open", { url: `https://${MAIL}/` });
+        onStep = () => {
+            address = `https://${BANK}/`;
+
+            return { ok: true };
+        };
+
+        const acted = await send("browser_act", { steps: [{ do: "click", ref: 1 }] });
+
+        expect(acted.output).toContain("The steps were done.");
+        expect(acted.output).not.toContain("Inbox");
+    });
+
+    it("is for the page on the card, not for the one that took its place", async () => {
+        sites.set(MAIL, "ask");
+        await send("browser_open", { url: `https://${MAIL}/` });
+        answer = () => {
+            address = `https://${MAIL}/other`;
+
+            return yes();
+        };
+
+        await expect(send("browser_read", {})).resolves.toMatchObject({ status: "failed" });
+        expect(asked.at(-1)?.address).toBe(`https://${MAIL}/`);
+    });
+});
+
+describe("a call that is over", () => {
+    beforeEach(async () => {
+        sites.set(MAIL, "read");
+        await send("browser_open", { url: `https://${MAIL}/` });
+        commands.length = 0;
+        opened.length = 0;
+    });
+
+    const steps = () => commands.filter((command) => command.do === "step");
+
+    it("does nothing once the chat no longer waits for it", async () => {
+        isAwaited = false;
+
+        await expect(send("browser_open", { url: `https://${MAIL}/` })).resolves.toMatchObject({ status: "failed" });
+        await expect(send("browser_act", { steps: [{ do: "click", ref: 1 }] })).resolves.toMatchObject({ status: "failed" });
+        expect(opened).toEqual([]);
+        expect(steps()).toEqual([]);
+    });
+
+    it("does no further step when it is ended in the chat", async () => {
+        onStep = () => {
+            browser.end(`c${String(calls)}`);
+
+            return { ok: true };
+        };
+
+        const clicks = {
+            steps: [
+                { do: "click", ref: 1 },
+                { do: "click", ref: 1 },
+            ],
+        };
+
+        await expect(send("browser_act", clicks)).resolves.toMatchObject({ output: expect.stringContaining("Only 1 of 2 steps were done.") as string });
+        expect(steps()).toHaveLength(1);
+        // Another call is not touched.
+        onStep = () => {
+            return { ok: true };
+        };
+        await expect(send("browser_open", { url: `https://${MAIL}/` })).resolves.toMatchObject({ status: "completed" });
+    });
+
+    it("does not run after its time, whether it waited behind a question or for its own", async () => {
+        // Five seconds are kept back for the answer.
+        const soon = { expiresAt: Date.now() + 5200 };
+
+        answer = async () => {
+            await new Promise((resolve) => {
+                setTimeout(resolve, 300);
+            });
+
+            return yes();
+        };
+
+        const late = send("browser_act", { steps: [{ do: "click", ref: 1 }] }, soon);
+
+        await vi.waitFor(() => expect(asked).toHaveLength(1), { interval: 5 });
+
+        const queued = send("browser_open", { url: `https://${MAIL}/` }, soon);
+
+        await expect(late).resolves.toMatchObject({ status: "failed" });
+        await expect(queued).resolves.toMatchObject({ error: "The time for this call is over.", status: "failed" });
+        expect(steps()).toEqual([]);
+        expect(opened).toEqual([]);
     });
 });
 

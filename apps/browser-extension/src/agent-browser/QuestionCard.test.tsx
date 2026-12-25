@@ -12,20 +12,26 @@ let root: Root;
 let place: HTMLElement;
 let grants: boolean;
 const request = vi.fn(async (_wanted: object) => grants);
-const onAnswer = vi.fn();
+const remove = vi.fn(async (_wanted: object) => true);
+const onAnswer = vi.fn((_id: string, _answer: object) => true);
+const onStop = vi.fn();
+/** How much of the list is below what the box shows. */
+let below: number;
 
 const QUESTION: Question = {
+    address: "https://mail.example/inbox",
     agent: "Ada",
     chat: "Invoices",
     host: "mail.example",
     id: "c1",
     lines: ["Type “a” into the text field “To”", "Click the button “Send”"],
     tainted: false,
+    thread: "t1",
 };
 
 const show = async (fields: Partial<Question> = {}) => {
     await act(async () => {
-        root.render(<QuestionCard onAnswer={onAnswer} open={{ question: { ...QUESTION, ...fields }, shownAt: 0, until: 1 }} />);
+        root.render(<QuestionCard onAnswer={onAnswer} onStop={onStop} open={{ question: { ...QUESTION, ...fields }, shownAt: 0, until: 1 }} />);
     });
 };
 
@@ -41,14 +47,35 @@ const click = async (element: HTMLElement) => {
 beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    vi.stubGlobal("chrome", { permissions: { request } });
+    vi.stubGlobal("chrome", {
+        permissions: { getAll: async () => ({ origins: ["https://mail.example/*", "https://backend.example/*", "https://*/*"] }), remove, request },
+        runtime: { getManifest: () => ({ host_permissions: ["https://backend.example/*"] }) },
+        storage: { local: { get: async () => ({}) } },
+    });
+    // jsdom lays nothing out.
+    below = 0;
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => below);
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            public constructor(private readonly changed: () => void) {}
+
+            public disconnect(): void {}
+
+            public observe(): void {
+                this.changed();
+            }
+        },
+    );
     // jsdom has the element and not its methods.
     HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
         this.open = true;
     };
     grants = true;
     request.mockClear();
-    onAnswer.mockClear();
+    remove.mockClear();
+    onAnswer.mockReset().mockReturnValue(true);
+    onStop.mockClear();
     place = document.body.appendChild(document.createElement("div"));
     root = createRoot(place);
 });
@@ -58,6 +85,7 @@ afterEach(async () => {
     place.remove();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
 });
 
 describe("the question before a call", () => {
@@ -92,6 +120,40 @@ describe("the question before a call", () => {
         await click(place.querySelector("input")!);
         await click(button("Allow site"));
         expect(onAnswer).toHaveBeenLastCalledWith("c1", { allowed: true, mode: "read" });
+    });
+
+    it("keeps no permission of the browser that came after the question was over", async () => {
+        onAnswer.mockReturnValue(false);
+        await show({ allowSite: { origin: "https://mail.example/*" } });
+        await act(async () => vi.advanceTimersByTime(SETTLE_MS));
+        await click(button("Allow site"));
+
+        expect(remove).toHaveBeenCalledExactlyOnceWith({ origins: ["https://mail.example/*"] });
+    });
+
+    it("takes no yes before the last step was on screen, and cuts a long one with the rest in reach", async () => {
+        const long = `Type “${"a".repeat(4000)}” into the text field “To”`;
+
+        below = 500;
+        await show({ lines: [long, "Click the button “Delete account”", "Read the page afterwards"] });
+        await act(async () => vi.advanceTimersByTime(SETTLE_MS));
+
+        expect(place.textContent).toContain("3 steps");
+        expect(place.textContent).toContain("https://mail.example/inbox");
+        expect(place.querySelector("li")?.textContent?.length).toBeLessThan(400);
+        await click(button(`Show all ${String(long.length)} characters`));
+        expect(place.querySelector("li")?.textContent).toBe(long);
+
+        expect(button("Allow once").disabled).toBe(true);
+        below = 0;
+        await act(async () => place.querySelector("ol")!.dispatchEvent(new Event("scroll", { bubbles: true })));
+        expect(button("Allow once").disabled).toBe(false);
+    });
+
+    it("has Stop in reach while everything behind it is not", async () => {
+        await show();
+        await click(button("Stop agents"));
+        expect(onStop).toHaveBeenCalledOnce();
     });
 
     it("says when the chat holds outside text, and declines at once", async () => {

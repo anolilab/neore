@@ -147,7 +147,9 @@ export default function App() {
             )}
             {agentBrowser.working !== undefined && <WorkingBar onStop={agentBrowser.stop} thread={agentBrowser.working} />}
             <div className="min-h-0 flex-1">{page}</div>
-            {agentBrowser.question && <QuestionCard key={agentBrowser.question.question.id} onAnswer={answerQuestion} open={agentBrowser.question} />}
+            {agentBrowser.question && (
+                <QuestionCard key={agentBrowser.question.question.id} onAnswer={answerQuestion} onStop={agentBrowser.stop} open={agentBrowser.question} />
+            )}
         </div>
     );
 }

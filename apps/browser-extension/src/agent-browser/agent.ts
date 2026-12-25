@@ -16,6 +16,8 @@ import { shown } from "./words";
 export interface Question {
     /** Who asks: the chat's agent, or the plain assistant. */
     agent: string;
+    /** The page it is about. Empty for one that is still to be opened, which `lines` names. */
+    address: string;
     /** The site is not allowed yet: a yes has to come with the browser's permission for it. */
     allowSite?: { origin: string };
     chat: string;
@@ -25,6 +27,7 @@ export interface Question {
     lines: string[];
     /** The chat has read text the person did not write. */
     tainted: boolean;
+    thread: string;
 }
 
 export type Answer = { allowed: false; reason: "denied" | "stopped" | "timeout" } | { allowed: true; mode?: SiteMode };
@@ -32,14 +35,16 @@ export type Answer = { allowed: false; reason: "denied" | "stopped" | "timeout" 
 /** The browser and the person, as a call needs them; tests stand in for both. */
 export interface AgentPorts {
     ask: (question: Question, until: number, aborted: AbortSignal) => Promise<Answer>;
+    /** Tells the chat that the call runs now. False when it is over there, by its time or by Stop: nothing may be done then. */
+    begin: (callId: string) => Promise<boolean>;
     goBack: (page: AgentPage, aborted: AbortSignal) => Promise<void>;
     inPage: (page: AgentPage, command: Parameters<typeof import("./tab").inPage>[1], aborted: AbortSignal) => Promise<PageAnswer>;
     modeOf: (host: string) => Promise<SiteMode | undefined>;
     now: () => number;
     openIn: (thread: string, url: URL, aborted: AbortSignal) => Promise<void>;
     pageOf: (thread: string) => Promise<AgentPage | { refused: string }>;
-    /** Tells the chat where the call is: the question is shown, or it runs. */
-    progress: (callId: string, phase: "prompting" | "running") => void;
+    /** Tells the chat that the person is asked. */
+    prompting: (callId: string) => void;
     saveSite: (host: string, mode: SiteMode) => Promise<void>;
 }
 
@@ -49,7 +54,6 @@ const MAX_PAGE_CHARS = 30_000;
 /** The answer has to be back before the backend gives the call up. */
 const ANSWER_MARGIN_MS = 5000;
 
-/** The backend takes a stamp this old at most; a call that waited longer than its own time is over anyway. */
 const MAX_ID = 128;
 
 interface Call {
@@ -110,9 +114,40 @@ const readCall = (envelope: string, deviceId: string, now: number): Call => {
     };
 };
 
+/** An address on a card. */
+const MAX_SHOWN_ADDRESS = 500;
+
 const KINDS: Readonly<Record<string, string>> = { listbox: "the list", textbox: "the text field" };
 
 const nameOf = ({ name, role }: PageElement): string => `${KINDS[role] ?? `the ${role}`} “${name === "" ? "(no name)" : shown(name)}”`;
+
+const shownAddress = (address: string): string => {
+    const text = shown(address);
+
+    return text.length > MAX_SHOWN_ADDRESS ? `${text.slice(0, MAX_SHOWN_ADDRESS)}…` : text;
+};
+
+const linkOf = (address: string): string => {
+    const target = parseAddress(address);
+
+    // `https://bank.example@evil.example` is a page of the second.
+    return `, which leads to ${shownAddress(address)}${target?.username ? ` (the site ${target.hostname})` : ""}`;
+};
+
+const typeLineOf = (step: Step & { do: "type" }, element: PageElement, beside: string): string => {
+    if (step.submit && !element.submits) {
+        throw new Refusal("That field has no form to send. Type without `submit`, read the page again and use its button.");
+    }
+
+    const field = `${nameOf(element)}${beside}`;
+    const send = step.submit ? `, then send the form${element.sendsTo === "" ? "" : ` to ${shown(element.sendsTo)}`}` : "";
+
+    if (!element.filled) {
+        return `Type “${shown(step.text)}” into ${field}${send}`;
+    }
+
+    return step.text === "" ? `Delete everything in ${field}${send}` : `Replace everything in ${field} with “${shown(step.text)}”${send}`;
+};
 
 const lineOf = (step: Step, element: PageElement | undefined): string => {
     if (step.do === "back") {
@@ -127,58 +162,86 @@ const lineOf = (step: Step, element: PageElement | undefined): string => {
         throw new Refusal(`There is no element ${String(step.ref)} on this page that can be used. Read the page again.`);
     }
 
+    // Which row, which dialog: two buttons of one name are told apart by what stands around them.
+    const beside = element.near === "" ? "" : ` (next to “${shown(element.near)}”)`;
+
     if (step.do === "select") {
-        return `Choose “${shown(step.option)}” in ${nameOf(element)}`;
+        return `Choose “${shown(step.option)}” in ${nameOf(element)}${beside}`;
     }
 
     if (step.do === "type") {
-        return `Type “${shown(step.text)}” into ${nameOf(element)}${step.submit ? " and send the form" : ""}`;
+        return typeLineOf(step, element, beside);
     }
 
-    if (element.role === "link" && element.detail !== "") {
-        const target = parseAddress(element.detail);
-        const address = shown(element.detail);
+    const sends = element.sendsTo !== "" && !element.submits ? `, which sends the form to ${shown(element.sendsTo)}` : "";
+    const state = element.detail === "" ? "" : `, which is ${element.detail} now`;
 
-        // `https://bank.example@evil.example` is a page of the second.
-        return `Click ${nameOf(element)}, which leads to ${address.length > 500 ? `${address.slice(0, 500)}…` : address}${target?.username ? ` (the site ${target.hostname})` : ""}`;
+    return `Click ${nameOf(element)}${beside}${element.role === "link" && element.detail !== "" ? linkOf(element.detail) : state}${sends}`;
+};
+
+/** What an element is after a step of ours was done on it, so that the next step on it is held to that and not to what it was before. */
+const afterStep = (step: Step, element: PageElement): PageElement => {
+    if (step.do === "type") {
+        return { ...element, filled: step.text !== "" };
     }
 
-    return `Click ${nameOf(element)}${element.detail === "" ? "" : `, which is ${element.detail} now`}`;
+    if (step.do === "click" && element.role !== "link" && element.detail !== "") {
+        return { ...element, detail: element.detail === "off" || element.role === "radio" ? "on" : "off" };
+    }
+
+    return element;
 };
 
 const REASONS: Readonly<Record<string, string>> = {
+    ambiguous: "The list has more than one option of that name, so none was chosen. Ask the user.",
     changed: "The page changed since the user agreed, so the rest was not done. Read it again.",
     covered: "Something else is on top of the element, so it was not used. Read the page again.",
     download: "That link saves a file, which agents do not do here. Ask the user.",
+    "new-tab": "That opens another tab, which agents do not use here. Ask the user.",
     "no-option": "The list has no such option.",
     "not-allowed": "That element takes no text.",
     stale: "The page changed since it was read, so nothing was done. Read it again.",
 };
 
-/** The page as text, after a last look that it is still on an allowed site. */
-const reading = async (call: Call, ports: AgentPorts, aborted: AbortSignal): Promise<{ document: string; output: string }> => {
+/** The page as text. Only of the site the person said yes to: another one they allowed has its own mode, and its own question. */
+const reading = async (call: Call, host: string, ports: AgentPorts, aborted: AbortSignal): Promise<{ document: string; output: string }> => {
     const page = await ports.pageOf(call.thread);
 
     if ("refused" in page) {
         throw new Refusal(page.refused);
     }
 
+    if (page.host !== host) {
+        throw new Refusal(`The page went on to ${page.host}, so it was not read. Use ${READ} to ask for it.`);
+    }
+
     const answer = await ports.inPage(page, { do: "read", maxChars: MAX_PAGE_CHARS }, aborted);
     const after = await ports.pageOf(call.thread);
 
-    // The page can have moved on while it was read: what came back is kept only when the tab is still where it was.
-    if (!answer.ok || !("document" in answer) || "refused" in after || after.host !== page.host) {
+    // The page can have moved on while it was read: what came back is kept only when it says itself that it is of this site, and the tab is still there.
+    if (!answer.ok || !("document" in answer) || parseAddress(answer.address)?.host !== host || "refused" in after || after.host !== host) {
         throw new Refusal("The page moved on while it was read. Read it again.");
     }
 
     return { document: answer.document, output: `Page: ${answer.title}\nAddress: ${plainAddress(after.url)}\n\n${answer.text}` };
 };
 
+/** Two addresses of one page: what follows `#` is a place in it. */
+const isSamePage = (left: URL, right: URL): boolean => left.href.split("#")[0] === right.href.split("#")[0];
+
 export interface AgentBrowser {
+    /** Ends one call, which is over in the chat: its question goes, and no step of it is done any more. */
+    end: (callId: string) => void;
     /** Does one call and signs its answer. Rejects for an envelope that is not the backend's: that is refused, never answered. */
     execute: (signed: { envelope: string; signature: string }) => Promise<{ payload: string; signature: string }>;
     /** Ends what runs and what waits; everything after it is refused. */
     stop: () => void;
+}
+
+/** A call and what ends it: Stop here, Stop in the chat, or its time. */
+interface Running extends Call {
+    /** Aborts with the first of them. */
+    over: AbortSignal;
 }
 
 export const createAgentBrowser = (pairing: { deviceId: string; secret: string }, ports: AgentPorts): AgentBrowser => {
@@ -189,22 +252,52 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
     /** One call after the other: two at once would share a tab, and two questions would cover each other. */
     let last: Promise<unknown> = Promise.resolve();
 
-    const assertRunning = () => {
+    const running = new Map<string, AbortController>();
+
+    /** Why the call may do nothing more. */
+    const endOf = (call: Running): string | undefined => {
         if (stopped.signal.aborted) {
-            throw new Refusal("The user stopped agents in this browser. Do not try again unless they ask.");
+            return "The user stopped agents in this browser. Do not try again unless they ask.";
+        }
+
+        return call.over.aborted || ports.now() >= call.expiresAt - ANSWER_MARGIN_MS ? "The time for this call is over." : undefined;
+    };
+
+    const assertGoing = (call: Running) => {
+        const ended = endOf(call);
+
+        if (ended !== undefined) {
+            throw new Refusal(ended);
         }
     };
 
+    /** From here on something happens: only while the chat still waits for this call. */
+    const begin = async (call: Running): Promise<void> => {
+        assertGoing(call);
+
+        if (!(await ports.begin(call.callId))) {
+            throw new Refusal("The call is over in the chat, so nothing was done.");
+        }
+
+        assertGoing(call);
+    };
+
     /** Asks, unless it need not, and returns how the call was decided. A no ends the call. */
-    const decide = async (call: Call, site: { host: string; mode: SiteMode | undefined }, lines: string[], mustAsk: boolean): Promise<"once" | "rule"> => {
+    const decide = async (
+        call: Running,
+        site: { address: string; host: string; mode: SiteMode | undefined },
+        lines: string[],
+        mustAsk: boolean,
+    ): Promise<"once" | "rule"> => {
         if (!mustAsk && !call.tainted && site.mode === "read") {
             return "rule";
         }
 
-        ports.progress(call.callId, "prompting");
+        ports.prompting(call.callId);
 
         const answer = await ports.ask(
             {
+                address: shownAddress(site.address),
                 agent: shown(call.agent),
                 ...(site.mode === undefined && { allowSite: { origin: originPattern(site.host) } }),
                 chat: shown(call.chat),
@@ -212,12 +305,17 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
                 id: call.callId,
                 lines,
                 tainted: call.tainted,
+                thread: call.thread,
             },
             call.expiresAt - ANSWER_MARGIN_MS,
-            stopped.signal,
+            call.over,
         );
 
-        assertRunning();
+        if (!answer.allowed && answer.reason !== "stopped") {
+            throw new Denial(answer.reason);
+        }
+
+        assertGoing(call);
 
         if (!answer.allowed) {
             throw new Denial(answer.reason);
@@ -230,7 +328,7 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
         return "once";
     };
 
-    const open = async (call: Call, address: string): Promise<{ decision: string; output: string }> => {
+    const open = async (call: Running, address: string): Promise<{ decision: string; output: string }> => {
         const site = siteOf(address);
 
         if ("refused" in site) {
@@ -239,7 +337,7 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
 
         const decision = await decide(
             call,
-            { host: site.host, mode: await ports.modeOf(site.host) },
+            { address: "", host: site.host, mode: await ports.modeOf(site.host) },
             [`Open ${shown(site.url.href)} and read the page`],
             false,
         );
@@ -249,11 +347,11 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
             throw new Denial("denied");
         }
 
-        ports.progress(call.callId, "running");
-        await ports.openIn(call.thread, site.url, stopped.signal);
-        assertRunning();
+        await begin(call);
+        await ports.openIn(call.thread, site.url, call.over);
+        assertGoing(call);
 
-        const { document, output } = await reading(call, ports, stopped.signal);
+        const { document, output } = await reading(call, site.host, ports, call.over);
 
         documents.set(call.thread, document);
 
@@ -270,20 +368,25 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
         return page;
     };
 
-    const read = async (call: Call): Promise<{ decision: string; output: string }> => {
+    const read = async (call: Running): Promise<{ decision: string; output: string }> => {
         const page = await currentPage(call);
-        const decision = await decide(call, page, [`Read the page ${shown(plainAddress(page.url))}`], false);
+        const decision = await decide(call, { ...page, address: page.url.href }, ["Read the page"], false);
 
-        ports.progress(call.callId, "running");
+        await begin(call);
 
-        const { document, output } = await reading(call, ports, stopped.signal);
+        // A yes is for the page on the card, and it can have gone on by itself while the card was open.
+        if (decision === "once" && !isSamePage((await currentPage(call)).url, page.url)) {
+            throw new Refusal("The page moved on while the user was asked, so it was not read. Read it again.");
+        }
+
+        const { document, output } = await reading(call, page.host, ports, call.over);
 
         documents.set(call.thread, document);
 
         return { decision, output };
     };
 
-    const act = async (call: Call, steps: Step[]): Promise<{ decision: string; output: string }> => {
+    const act = async (call: Running, steps: Step[]): Promise<{ decision: string; output: string }> => {
         const page = await currentPage(call);
         const document = documents.get(call.thread);
 
@@ -292,7 +395,7 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
         }
 
         const refs = [...new Set(steps.flatMap((step) => ("ref" in step ? [step.ref] : [])))];
-        const looked = await ports.inPage(page, { do: "look", document, refs }, stopped.signal);
+        const looked = await ports.inPage(page, { do: "look", document, refs }, call.over);
 
         if (!looked.ok || !("elements" in looked)) {
             throw new Refusal(REASONS.stale ?? "");
@@ -300,15 +403,19 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
 
         const elements = new Map(refs.map((ref, index) => [ref, looked.elements[index] ?? undefined]));
         const lines = steps.map((step) => lineOf(step, "ref" in step ? elements.get(step.ref) : undefined));
-        const decision = await decide(call, page, [...lines, "Read the page afterwards"], true);
+        const decision = await decide(call, { ...page, address: page.url.href }, [...lines, "Read the page afterwards"], true);
 
-        ports.progress(call.callId, "running");
+        await begin(call);
 
         let done = 0;
         let problem: string | undefined;
 
         for (const step of steps) {
-            assertRunning();
+            problem = endOf(call);
+
+            if (problem !== undefined) {
+                break;
+            }
 
             // Judged again before every step: the step before may have led to another site.
             // eslint-disable-next-line no-await-in-loop -- one step after the other
@@ -321,33 +428,33 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
 
             if (step.do === "back") {
                 // eslint-disable-next-line no-await-in-loop -- as above
-                await ports.goBack(now, stopped.signal);
+                await ports.goBack(now, call.over);
             } else {
                 const expect = "ref" in step ? elements.get(step.ref) : undefined;
                 // eslint-disable-next-line no-await-in-loop -- as above
-                const answer = await ports.inPage(now, { do: "step", document, step, ...(expect !== undefined && { expect }) }, stopped.signal);
+                const answer = await ports.inPage(now, { do: "step", document, step, ...(expect !== undefined && { expect }) }, call.over);
 
                 if (!answer.ok) {
-                    problem = REASONS[answer.reason];
+                    problem = endOf(call) ?? REASONS[answer.reason];
                     break;
                 }
 
-                // A box that was ticked says so now; the next step on it was agreed to with the words of before.
-                if (expect?.detail === "on" || expect?.detail === "off") {
-                    elements.set((step as { ref: number }).ref, { ...expect, detail: expect.detail === "on" ? "off" : "on" });
+                if (expect !== undefined && "ref" in step) {
+                    elements.set(step.ref, afterStep(step, expect));
                 }
             }
 
             done += 1;
         }
 
-        assertRunning();
         documents.delete(call.thread);
 
         const said = problem === undefined ? "" : `Only ${String(done)} of ${String(steps.length)} steps were done. ${problem}\n\n`;
 
         try {
-            const { document: next, output } = await reading(call, ports, stopped.signal);
+            assertGoing(call);
+
+            const { document: next, output } = await reading(call, page.host, ports, call.over);
 
             documents.set(call.thread, next);
 
@@ -362,9 +469,10 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
         }
     };
 
-    const perform = async (call: Call): Promise<Record<string, unknown>> => {
+    const perform = async (call: Running): Promise<Record<string, unknown>> => {
         try {
-            assertRunning();
+            // It may have waited behind another call's question.
+            assertGoing(call);
 
             const { request } = call;
             const handlers = {
@@ -386,6 +494,9 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
     };
 
     return {
+        end: (callId) => {
+            running.get(callId)?.abort();
+        },
         execute: async ({ envelope, signature }) => {
             if (!(await verifyDevicePayload(pairing.secret, "call", envelope, signature))) {
                 throw new Refusal("the call is not signed for this browser");
@@ -399,11 +510,26 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
 
             seen.add(call.callId);
 
-            const turn = last.then(async () => await perform(call));
+            const ended = new AbortController();
+            const timer = setTimeout(
+                () => {
+                    ended.abort();
+                },
+                call.expiresAt - ANSWER_MARGIN_MS - ports.now(),
+            );
+
+            running.set(call.callId, ended);
+
+            const turn = last.then(async () => await perform({ ...call, over: AbortSignal.any([stopped.signal, ended.signal]) }));
 
             last = turn;
 
-            const payload = JSON.stringify({ ...(await turn), callId: call.callId, deviceId: pairing.deviceId, kind: "result", v: 1 });
+            const result = await turn;
+
+            clearTimeout(timer);
+            running.delete(call.callId);
+
+            const payload = JSON.stringify({ ...result, callId: call.callId, deviceId: pairing.deviceId, kind: "result", v: 1 });
 
             return { payload, signature: await signDevicePayload(pairing.secret, "result", payload) };
         },

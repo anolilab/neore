@@ -518,12 +518,14 @@ export const storeSignedManifest = async (
         throw new LunoraError("BAD_REQUEST", "Manifest tools are invalid");
     }
 
+    // The switches and folders of a computer mean nothing for a browser, so none it signs is kept.
+    const facts: Record<string, unknown> = isOwnBrowser(device) ? {} : manifest;
     // Signed with the rest: a computer that predates the field reports none, which is not "outdated".
-    const protocol = parseProtocol(manifest.protocol);
-    const contextPush = parseAcpContext(manifest.acpContext);
-    const remoteSignIn = parseAcpSignIn(manifest.acpSignIn);
-    const filesFolders = parseFilesFolders(manifest.filesFolders);
-    const { folderRepoKeys, worktreeFolders } = parseFolderFacts(manifest.acpOffers, offers);
+    const protocol = parseProtocol(facts.protocol);
+    const contextPush = parseAcpContext(facts.acpContext);
+    const remoteSignIn = parseAcpSignIn(facts.acpSignIn);
+    const filesFolders = parseFilesFolders(facts.filesFolders);
+    const { folderRepoKeys, worktreeFolders } = parseFolderFacts(facts.acpOffers, offers);
     // Not covered by the signature: display-only, so a value that is not shaped like a version is ignored, never an error.
     const appVersion = args.appVersion !== undefined && isAppVersion(args.appVersion) ? args.appVersion : undefined;
 

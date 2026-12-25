@@ -40,6 +40,7 @@ const functions = await import("./functions");
 const internals = await import("./internal");
 const ownBrowser = await import("./own-browser");
 const { signDevicePayload } = await import("./lib/signing");
+const { resolveProjectLocation } = await import("../projects/machine-location");
 
 registerModule(state.registry, "devices_own_browser", ownBrowser);
 registerModule(state.registry, "devices_internal", internals);
@@ -115,14 +116,29 @@ describe("pairing the person's own browser", () => {
             browser,
             [tool("browser_open"), tool("browser_read"), tool("browser_act"), tool("shell_run", "shell"), tool("browser_open_all"), tool("fs_read", "browser")],
             {
+                acpContext: true,
                 acpOffers: [{ agentKey: "a", agentLabel: "A", folderId: "f", folderLabel: "F" }],
+                acpSignIn: true,
+                filesFolders: ["f"],
+                protocol: 12,
             },
         );
 
         const [device] = (await as(owner).query(functions.listDevices as never, {} as never)) as Record<string, unknown>[];
 
         expect(device).toMatchObject({ toolNames: ["browser_open", "browser_read", "browser_act"], transport: "extension" });
-        expect(device).not.toHaveProperty("acpOffers");
+
+        for (const field of ["acpOffers", "acpRemoteSignIn", "contextPush", "filesFolders", "hostProtocol"]) {
+            expect(device?.[field], field).toBeUndefined();
+        }
+    });
+});
+
+describe("a browser as a project's machine", () => {
+    it("is refused: it has no folders", async () => {
+        const { deviceId } = await pair();
+
+        await expect(run(async (ctx) => await resolveProjectLocation(ctx, owner, deviceId as never, "/work"))).rejects.toThrow("Machine not found");
     });
 });
 

@@ -44,6 +44,12 @@ describe("the sites an agent may be sent to", () => {
             "vault.bitwarden.com",
             "my.1password.com",
             "chromewebstore.google.com",
+            "account.live.com",
+            "mysignins.microsoft.com",
+            "eu-central-1.signin.aws.amazon.com",
+            "vault.zoho.eu",
+            "www.icloud.com",
+            ["ada", "oktapreview", "com"].join("."),
         ]) {
             expect(refused(`https://${host}/`), host).toBe(true);
         }
@@ -51,6 +57,7 @@ describe("the sites an agent may be sent to", () => {
         // Only whole names count.
         expect(refused("https://notonelogin.com/")).toBe(false);
         expect(refused("https://mail.google.com/")).toBe(false);
+        expect(refused("https://outlook.live.com/")).toBe(false);
     });
 
     it("are told to the agent without the values an address carries", () => {

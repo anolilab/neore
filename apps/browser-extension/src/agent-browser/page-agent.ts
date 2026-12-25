@@ -6,12 +6,20 @@
  * the last reading stands for.
  */
 
-/** An element the agent can name. */
+/** An element the agent can name, as a question words it. A step is done only while every part of it is still the same. */
 export interface PageElement {
     /** Where a link leads; whether a switch is on. */
     detail: string;
+    /** A text field that holds something: typing replaces it. */
+    filled: boolean;
     name: string;
+    /** The words around it, which tell one row's “Archive” from the next one's. Empty for a link to another address. */
+    near: string;
     role: string;
+    /** Where its form goes, when that is not this page's own host. */
+    sendsTo: string;
+    /** A text field that can send a form. */
+    submits: boolean;
 }
 
 export type PageStep =
@@ -29,13 +37,14 @@ export type PageCommand =
     | { do: "step"; document: string; expect?: PageElement; step: PageStep };
 
 export type PageAnswer =
-    | { document: string; ok: true; text: string; title: string }
+    | { address: string; document: string; ok: true; text: string; title: string }
     | { elements: (PageElement | null)[]; ok: true }
     | { ok: true }
-    | { ok: false; reason: "changed" | "covered" | "download" | "no-option" | "not-allowed" | "stale" };
+    | { ok: false; reason: "ambiguous" | "changed" | "covered" | "download" | "new-tab" | "no-option" | "not-allowed" | "stale" };
 
 export function pageAgent(command: PageCommand): PageAnswer {
     interface Kept {
+        address: string;
         elements: Map<number, Element>;
         id: string;
     }
@@ -114,50 +123,256 @@ export function pageAgent(command: PageCommand): PageAnswer {
         return plain.length > max ? `${plain.slice(0, max)}…` : plain;
     };
 
+    /** Whether the browser draws it at all. */
     const isVisible = (element: Element): boolean => {
         const style = getComputedStyle(element);
 
-        return style.display !== "none" && style.visibility !== "hidden" && style.visibility !== "collapse" && Number(style.opacity) !== 0;
+        if (
+            style.display === "none" ||
+            style.visibility === "hidden" ||
+            style.visibility === "collapse" ||
+            Number(style.opacity) === 0 ||
+            style.getPropertyValue("content-visibility") === "hidden" ||
+            element.getAttribute("aria-hidden") === "true"
+        ) {
+            return false;
+        }
+
+        // It knows a closed `<details>` and what an ancestor hides. An element without a box of its own is none it can tell of.
+        return (
+            style.display === "contents" ||
+            typeof element.checkVisibility !== "function" ||
+            element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+        );
     };
+
+    /** Drawn where nobody sees it: cut to nothing, or outside the page. */
+    const isOutOfSight = (element: Element): boolean => {
+        const style = getComputedStyle(element);
+
+        if (style.display === "contents") {
+            return false;
+        }
+
+        const box = element.getBoundingClientRect();
+        const cuts = (overflow: string) => overflow === "hidden" || overflow === "clip";
+
+        if ((box.width <= 1 && cuts(style.overflowX)) || (box.height <= 1 && cuts(style.overflowY))) {
+            return true;
+        }
+
+        return (
+            box.width > 0 &&
+            box.height > 0 &&
+            (box.right + globalThis.scrollX <= 0 ||
+                box.bottom + globalThis.scrollY <= 0 ||
+                box.left + globalThis.scrollX >= Math.max(document.documentElement.scrollWidth, globalThis.innerWidth))
+        );
+    };
+
+    /** Letters without a size or a colour. A colour that is transparent for a gradient behind the letters is one. */
+    const hasUnseenText = (element: Element): boolean => {
+        const style = getComputedStyle(element);
+        const isClear = style.color === "transparent" || /^rgba\(.*,\s*0\)$|\/\s*0\)$/.test(style.color);
+
+        return Number.parseFloat(style.fontSize) === 0 || (isClear && !style.getPropertyValue("-webkit-background-clip").includes("text"));
+    };
+
+    /** What is drawn inside a node: its shadow tree, and in it the page's own nodes where a slot shows them. */
+    const childrenOf = (node: Element): Node[] => {
+        if (node instanceof HTMLSlotElement) {
+            return node.assignedNodes({ flatten: true });
+        }
+
+        // A closed one shows its summary only.
+        if (node instanceof HTMLDetailsElement && !node.open) {
+            return [...node.children].filter((child) => child.tagName === "SUMMARY").slice(0, 1);
+        }
+
+        return [...(node.shadowRoot ?? node).childNodes];
+    };
+
+    const isEditor = (element: Element): element is HTMLElement => element instanceof HTMLElement && element.isContentEditable;
 
     const isField = (element: Element): element is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>
         element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement;
 
-    /** The words that name a field, for its name and for telling a secret one. */
+    /**
+     * The words of a node as they are drawn, never what a field holds. `stop` may put other words in a node's
+     * place.
+     */
+    const wordsOf = (root: Node, stop: (element: Element) => string | undefined = () => undefined): string => {
+        const words: string[] = [];
+        const collect = (node: Node): void => {
+            if (node instanceof Text) {
+                words.push(node.data);
+
+                return;
+            }
+
+            if (!(node instanceof Element) || HIDDEN_TAGS.has(node.tagName.toUpperCase())) {
+                return;
+            }
+
+            const instead = stop(node);
+
+            if (instead !== undefined) {
+                words.push(instead);
+
+                return;
+            }
+
+            if (isField(node) || isEditor(node) || !isVisible(node)) {
+                return;
+            }
+
+            const gap = BLOCKS.has(node.tagName) || ["BR", "TD", "TH"].includes(node.tagName) ? " " : "";
+
+            words.push(gap);
+
+            for (const child of childrenOf(node)) {
+                collect(child);
+            }
+
+            words.push(gap);
+        };
+
+        collect(root);
+
+        return words.join("");
+    };
+
+    const labelledBy = (element: Element, attribute: string): Element[] =>
+        (element.getAttribute(attribute) ?? "").split(/\s+/).flatMap((id) => (id === "" ? [] : (element.ownerDocument.getElementById(id) ?? [])));
+
+    /** The words that name a field. */
     const labelOf = (element: Element): string => {
-        const by = (element.getAttribute("aria-labelledby") ?? "")
-            .split(/\s+/)
-            .map((id) => (id === "" ? "" : (element.ownerDocument.getElementById(id)?.textContent ?? "")))
-            .join(" ");
-        const labels = isField(element) ? [...(element.labels ?? [])].map((label) => label.textContent ?? "").join(" ") : "";
+        const labels = isField(element) ? [...(element.labels ?? [])] : [];
 
         return (
-            [element.getAttribute("aria-label"), by, labels, element.getAttribute("placeholder"), element.getAttribute("title")].find(
-                (text) => clean(text, 10) !== "",
-            ) ?? ""
+            [
+                element.getAttribute("aria-label"),
+                labelledBy(element, "aria-labelledby")
+                    .map((label) => wordsOf(label))
+                    .join(" "),
+                labels.map((label) => wordsOf(label)).join(" "),
+                element.getAttribute("placeholder"),
+                element.getAttribute("aria-placeholder"),
+                element.getAttribute("title"),
+            ].find((text) => clean(text, 10) !== "") ?? ""
         );
+    };
+
+    const parentOf = (element: Element): Element | null => {
+        const root = element.getRootNode();
+
+        return element.assignedSlot ?? element.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+    };
+
+    /**
+     * The words nearest to an element: of the smallest thing around it that says more than its own name, without the other buttons and fields there. The
+     * end of what stands before it, and the start of what stands after.
+     */
+    const nearOf = (element: Element, name: string): string => {
+        const place = "\u0000";
+
+        for (let around = parentOf(element); around !== null && around !== document.documentElement; around = parentOf(around)) {
+            const [before = "", after = ""] = wordsOf(around, (node) => {
+                if (node === element) {
+                    return place;
+                }
+
+                const role = roleOf(node);
+
+                // Nor what nobody sees: the person would be told it stands there.
+                return (role === undefined || role === "link") && !isOutOfSight(node) && !hasUnseenText(node) ? undefined : " ";
+            })
+                .split(place)
+                .map((part) => part.replaceAll(/\s+/g, " ").trim());
+
+            if ((before !== "" || after !== "") && (name === "" || (before !== name && after !== name))) {
+                // Loose on the page, only the closest words say something of it.
+                const reach = around === document.body ? 80 : 160;
+                const start = before.length > reach ? `…${before.slice(-reach)}` : before;
+                const room = start === "" ? reach : 60;
+                const end = after.length > room ? `${after.slice(0, room)}…` : after;
+
+                return [start, end].filter((part) => part !== "").join(" … ");
+            }
+        }
+
+        return "";
     };
 
     /** A field for a password, a code or a card, and one for a file: never offered, never typed into. Any doubt counts. */
     const isSecret = (element: Element): boolean => {
-        if (!isField(element)) {
+        const field = isField(element) ? element : undefined;
+
+        if (field === undefined && !isEditor(element) && !/^(?:combobox|searchbox|textbox)$/i.test((element.getAttribute("role") ?? "").trim())) {
             return false;
         }
 
-        if (element instanceof HTMLInputElement && ["file", "hidden", "password"].includes(element.type)) {
+        if (field instanceof HTMLInputElement && ["file", "hidden", "password"].includes(field.type)) {
             return true;
         }
 
-        const hints = [element.autocomplete, element.name, element.id, element.getAttribute("data-testid"), labelOf(element)].map((hint) => clean(hint, 300));
+        // Dots instead of letters, and the boxes that take one digit of a code each.
+        if (
+            !["", "none"].includes(getComputedStyle(element).getPropertyValue("-webkit-text-security")) ||
+            (field instanceof HTMLInputElement && field.maxLength === 1)
+        ) {
+            return true;
+        }
 
-        // "Code" alone is a one-time code; "postal code" is not.
-        return hints.some(
-            (hint) =>
-                /^\W*code\W*$/i.test(hint) ||
-                /pass(?:word|wort|code|phrase)|contrase|mot de passe|senha|\botp\b|one.?time|\b2fa\b|\bmfa\b|totp|(?:verif\w*|security|auth\w*|login|sms|access).?code|\bpin\b|\bcc-|card.?(?:num|no\b|code|cvc|cvv)|\bcv[cv]2?\b|\biban\b|\bssn\b|secret|\btoken\b|api.?key/i.test(
-                    hint,
-                ),
-        );
+        const labels = [
+            element.getAttribute("aria-label"),
+            element.getAttribute("placeholder"),
+            element.getAttribute("aria-placeholder"),
+            element.getAttribute("title"),
+            ...[...labelledBy(element, "aria-labelledby"), ...labelledBy(element, "aria-describedby"), ...(field?.labels ?? [])].map(
+                (label) => label.textContent,
+            ),
+        ];
+        const hasLabel = labels.some((label) => clean(label, 10) !== "");
+        const hints = [
+            field?.getAttribute("autocomplete"),
+            element.getAttribute("name"),
+            element.id,
+            element.getAttribute("data-testid"),
+            ...labels,
+            // A field nobody labelled is what the words beside it say.
+            hasLabel ? "" : nearOf(element, ""),
+        ]
+            .map((hint) =>
+                clean(hint, 300)
+                    .replaceAll(/([a-z\d])([A-Z])/g, "$1 $2")
+                    .replaceAll(/[_\-.:[\]]+/g, " ")
+                    .toLowerCase(),
+            )
+            .join(" | ");
+
+        const secrets = [
+            // Passwords
+            /passw|passcode|passphrase|passe?\b|\bpwd\b|\bpsw\b|kennwort|contrase|(?<!palabra )\bclave\b|senha|has[lł]o|parola d.ordine|パスワード|暗証|密码|密碼|口令/,
+            // One-time codes, by name, by count and by what they are for
+            /\botp\b|one ?time|\b2fa\b|\bmfa\b|\btotp\b|einmal|usage unique|uso [uú]nico|monouso|jednorazow|ワンタイム|認証|確認コード|验证码|驗證碼|校验码|动态码|一次性/,
+            /\d ?(?:digit|stellig|chiffres|d[ií]gitos|cifre|cyfr|桁|位)/,
+            /(?:verif\w*|security|auth\w*|login|sms|access|recovery|backup|sicherheits|best[aä]tigungs|pr[uü]f) ?(?:code|key|number|zahl|ziffer)/,
+            /recovery|wiederherstell|r[eé]cup[eé]ration|recuperaci|recupera[cç]|recupero|odzyskiw|回復|リカバリ|恢复/,
+            // Keys
+            /seed ?phrase|mnemonic|secret|geheim|segreto|secreto|segredo|tajn|\btoken\b|(?:api|private|access|ssh|license) ?key|cl[eé] (?:secr|priv|api)|秘密|シークレット|密钥|\bpin\b|\btan\b/,
+            // Cards and accounts
+            /\bcc (?:number|csc|exp|name|type)|card ?(?:num|no\b|holder)|\bcv[cv]2?\b|\bcsc\b|kartennummer|kreditkart|carte bancaire|num[eé]ro de (?:la )?carte|tarjeta|cart[aã]o|carta di|numero (?:di |della )?carta|numer karty|カード番号|卡号|銀行卡|银行卡|\biban\b|\bssn\b|social security/,
+        ];
+
+        // “Code” alone is a one-time code; “postal code” is not.
+        const isCode =
+            /code|\bkod(?:u|em)?\b|c[oó]digo|codice|コード|代码/.test(hints) &&
+            !/post|\bzip|\bplz\b|\bcap\b|country|l[aä]nder|pa[ií]s|\bpays\b|paese|kraj|郵便|邮政|国家|promo|coupon|discount|rabat|gutschein|voucher|source|quell|qr ?code|bar ?code/.test(
+                hints,
+            );
+
+        return isCode || secrets.some((secret) => secret.test(hints));
     };
 
     const roleOf = (element: Element): string | undefined => {
@@ -179,10 +394,7 @@ export function pageAgent(command: PageCommand): PageAnswer {
             return ["checkbox", "radio"].includes(element.type) ? element.type : "textbox";
         }
 
-        if (
-            element instanceof HTMLTextAreaElement ||
-            (element instanceof HTMLElement && element.isContentEditable && element.parentElement?.isContentEditable !== true)
-        ) {
+        if (element instanceof HTMLTextAreaElement || (isEditor(element) && element.parentElement?.isContentEditable !== true)) {
             return "textbox";
         }
 
@@ -193,22 +405,72 @@ export function pageAgent(command: PageCommand): PageAnswer {
         return USABLE_ROLES.has(role) ? role : undefined;
     };
 
-    const describe = (element: Element): PageElement | null => {
+    /** The form a button sends, or a field. */
+    const formOf = (element: Element): HTMLFormElement | null => {
+        const isSender =
+            (element instanceof HTMLButtonElement && element.type === "submit") ||
+            (element instanceof HTMLInputElement && !["button", "checkbox", "radio", "reset"].includes(element.type)) ||
+            element instanceof HTMLTextAreaElement;
+
+        return isSender ? element.form : null;
+    };
+
+    /** Read from the attributes: a page can put a field in the place of a form's own properties by its name. */
+    const isElsewhere = (element: Element, submits: boolean): boolean => {
+        const form = submits ? formOf(element) : null;
+        const target =
+            (form === null ? null : element.getAttribute("formtarget")) ??
+            (form ?? element).getAttribute("target") ??
+            document.querySelector("base[target]")?.getAttribute("target") ??
+            "";
+
+        return (form !== null || element instanceof HTMLAnchorElement) && !["", "_parent", "_self", "_top"].includes(target.toLowerCase());
+    };
+
+    const destinationOf = (element: Element): string => {
+        const form = formOf(element);
+
+        if (form === null || (element.getAttribute("formmethod") ?? form.getAttribute("method") ?? "").toLowerCase() === "dialog") {
+            return "";
+        }
+
+        try {
+            const { host, href, protocol } = new URL(element.getAttribute("formaction") || form.getAttribute("action") || location.href, document.baseURI);
+
+            if (!/^https?:$/.test(protocol)) {
+                return clean(href, 200);
+            }
+
+            return host === location.host ? "" : host;
+        } catch {
+            return "an address that cannot be read";
+        }
+    };
+
+    const describe = (element: Element, withNear = true): PageElement | null => {
         const role = roleOf(element);
 
-        if (role === undefined || !element.isConnected || isSecret(element) || (isField(element) && element.disabled)) {
+        if (role === undefined || !element.isConnected || isSecret(element) || (isField(element) && element.matches(":disabled"))) {
             return null;
         }
 
         const isButtonInput = element instanceof HTMLInputElement && role === "button";
         const isText = role === "textbox" || role === "searchbox" || role === "listbox" || role === "combobox";
         // What a field holds is the person's: only its label names it. A button's value is its caption.
-        const own = isButtonInput ? element.value || element.alt : isText ? "" : ((element as HTMLElement).innerText ?? element.textContent);
+        const own = isButtonInput
+            ? element.value || element.alt
+            : isText
+              ? ""
+              : childrenOf(element)
+                    .map((child) => wordsOf(child))
+                    .join("");
         const image = element.querySelector("img[alt], svg title");
         const name = clean(labelOf(element), 200) || clean(own, 200) || clean(image instanceof HTMLImageElement ? image.alt : image?.textContent, 200);
+        const isLink = element instanceof HTMLAnchorElement;
+        const leadsAway = isLink && /^https?:$/.test(element.protocol) && element.href.split("#")[0] !== location.href.split("#")[0];
         let detail = "";
 
-        if (element instanceof HTMLAnchorElement) {
+        if (isLink) {
             detail = element.href;
         } else if (element instanceof HTMLInputElement && ["checkbox", "radio"].includes(role)) {
             detail = element.checked ? "on" : "off";
@@ -216,11 +478,26 @@ export function pageAgent(command: PageCommand): PageAnswer {
             detail = element.getAttribute("aria-checked") === "true" ? "on" : "off";
         }
 
-        return { detail, name, role };
+        const isTyped = element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+
+        return {
+            detail,
+            filled:
+                role === "textbox" &&
+                (isTyped ? element.value !== "" : isEditor(element) && ((element.textContent ?? "").trim() !== "" || element.querySelector("img") !== null)),
+            name,
+            near: withNear && !leadsAway ? nearOf(element, name) : "",
+            role,
+            sendsTo: destinationOf(element),
+            // Enter in a text area is a new line, and an editor's is the page's own.
+            submits:
+                role === "textbox" &&
+                ((element instanceof HTMLInputElement && element.type !== "button") || (element instanceof HTMLTextAreaElement && element.form !== null)),
+        };
     };
 
     if (command.do === "read") {
-        const kept: Kept = { elements: new Map(), id: crypto.randomUUID() };
+        const kept: Kept = { address: location.href, elements: new Map(), id: crypto.randomUUID() };
         const lines: string[] = [];
         let line = "";
         let size = 0;
@@ -247,14 +524,14 @@ export function pageAgent(command: PageCommand): PageAnswer {
                 return;
             }
 
-            if (!(node instanceof Element) || HIDDEN_TAGS.has(node.tagName.toUpperCase()) || node.getAttribute("aria-hidden") === "true" || !isVisible(node)) {
+            if (!(node instanceof Element) || HIDDEN_TAGS.has(node.tagName.toUpperCase()) || !isVisible(node) || (!isField(node) && isOutOfSight(node))) {
                 return;
             }
 
             const role = roleOf(node);
 
             if (role !== undefined) {
-                const element = describe(node);
+                const element = describe(node, false);
 
                 flush();
 
@@ -265,16 +542,17 @@ export function pageAgent(command: PageCommand): PageAnswer {
 
                     kept.elements.set(ref, node);
 
-                    const isFilled = isField(node) && !(node instanceof HTMLSelectElement) && role === "textbox" && node.value !== "";
                     const state = element.role === "link" || element.detail === "" ? "" : `, ${element.detail}`;
 
-                    line = `[${String(ref)}] ${element.role} "${element.name.replaceAll('"', "'")}"${state}${isFilled ? ", has text" : ""}`;
+                    line = `[${String(ref)}] ${element.role} "${element.name.replaceAll('"', "'")}"${state}${element.filled ? ", has text" : ""}`;
 
                     if (node instanceof HTMLSelectElement) {
+                        const more = node.options.length > 30 ? ` | (${String(node.options.length - 30)} more)` : "";
+
                         line += `, options: ${[...node.options]
                             .slice(0, 30)
-                            .map((option) => clean(option.label, 60))
-                            .join(" | ")}`;
+                            .map((option) => clean(option.label, 200))
+                            .join(" | ")}${more}`;
                     }
                 }
 
@@ -306,8 +584,12 @@ export function pageAgent(command: PageCommand): PageAnswer {
                 line += "- ";
             }
 
-            for (const child of (node.shadowRoot ?? node).childNodes) {
-                walk(child);
+            const isUnseen = hasUnseenText(node);
+
+            for (const child of childrenOf(node)) {
+                if (!(isUnseen && child instanceof Text)) {
+                    walk(child);
+                }
             }
 
             if (isBlock) {
@@ -324,6 +606,7 @@ export function pageAgent(command: PageCommand): PageAnswer {
         const text = lines.join("\n");
 
         return {
+            address: location.href,
             document: kept.id,
             ok: true,
             text: text.length > command.maxChars ? `${text.slice(0, command.maxChars)}\n(the page goes on)` : text,
@@ -336,6 +619,11 @@ export function pageAgent(command: PageCommand): PageAnswer {
     // Another document, or read again since: the numbers mean something else.
     if (kept?.id !== command.document) {
         return { ok: false, reason: "stale" };
+    }
+
+    // One document can show another page: an app that swaps its content changes the address, and its rows are drawn into the same elements.
+    if (location.href !== kept.address) {
+        return { ok: false, reason: command.do === "look" ? "stale" : "changed" };
     }
 
     if (command.do === "look") {
@@ -360,7 +648,12 @@ export function pageAgent(command: PageCommand): PageAnswer {
     const element = kept.elements.get(step.ref);
     const now = element === undefined || !isVisible(element) ? null : describe(element);
 
-    if (element === undefined || now === null || expect === undefined || now.role !== expect.role || now.name !== expect.name || now.detail !== expect.detail) {
+    if (
+        element === undefined ||
+        now === null ||
+        expect === undefined ||
+        (["detail", "filled", "name", "near", "role", "sendsTo", "submits"] as const).some((part) => now[part] !== expect[part])
+    ) {
         return { ok: false, reason: "changed" };
     }
 
@@ -393,11 +686,15 @@ export function pageAgent(command: PageCommand): PageAnswer {
             }
 
             // It would open a tab that is not the agent's: the same address, here.
-            if (element.target !== "" && element.target !== "_self" && /^https?:$/.test(element.protocol)) {
+            if (isElsewhere(element, false) && /^https?:$/.test(element.protocol)) {
                 globalThis.location.assign(element.href);
 
                 return { ok: true };
             }
+        }
+
+        if (isElsewhere(element, !now.submits)) {
+            return { ok: false, reason: "new-tab" };
         }
 
         (element as HTMLElement).focus({ preventScroll: true });
@@ -407,16 +704,19 @@ export function pageAgent(command: PageCommand): PageAnswer {
     }
 
     if (step.do === "select") {
-        const option =
+        const plain = (label: string) => label.replaceAll(/\s+/g, " ").trim();
+        // Whole labels: two that only begin alike are two options, and two that are alike cannot be told apart.
+        const options =
             element instanceof HTMLSelectElement
-                ? [...element.options].find((one) => clean(one.label, 60) === clean(step.option, 60) && !one.disabled)
-                : undefined;
+                ? [...element.options].filter((one) => plain(one.label) === plain(step.option) && !one.matches(":disabled"))
+                : [];
+        const [option] = options;
 
-        if (!(element instanceof HTMLSelectElement) || option === undefined) {
-            return { ok: false, reason: "no-option" };
+        if (option === undefined || options.length > 1) {
+            return { ok: false, reason: option === undefined ? "no-option" : "ambiguous" };
         }
 
-        element.value = option.value;
+        option.selected = true;
         changed();
 
         return { ok: true };
@@ -425,6 +725,10 @@ export function pageAgent(command: PageCommand): PageAnswer {
     if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
         if (element.readOnly) {
             return { ok: false, reason: "not-allowed" };
+        }
+
+        if (step.submit && isElsewhere(element, true)) {
+            return { ok: false, reason: "new-tab" };
         }
 
         // The page's framework may have put its own setter on the element: the browser's own tells it of the change.
@@ -436,7 +740,7 @@ export function pageAgent(command: PageCommand): PageAnswer {
 
         if (step.submit) {
             if (element.form) {
-                element.form.requestSubmit();
+                HTMLFormElement.prototype.requestSubmit.call(element.form);
             } else {
                 for (const type of ["keydown", "keypress", "keyup"]) {
                     element.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, code: "Enter", composed: true, key: "Enter" }));
@@ -447,7 +751,7 @@ export function pageAgent(command: PageCommand): PageAnswer {
         return { ok: true };
     }
 
-    if (element instanceof HTMLElement && element.isContentEditable) {
+    if (isEditor(element) && !step.submit) {
         element.focus({ preventScroll: true });
         globalThis.getSelection()?.selectAllChildren(element);
         // The one way to type into an editor that tells the editor of it.

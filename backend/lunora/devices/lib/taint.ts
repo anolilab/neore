@@ -227,6 +227,8 @@ const hasNeoreMark = (holder: { providerMetadata?: unknown; providerOptions?: un
  * suggestion or the browser extension, and an admin's writing: `lib/not-typed-text.ts`; an outside agent's, the app's own), when it was put
  * in front of the model from elsewhere, when it carries a document's text, and when it stands in for folded history, whose marks are gone.
  *
+ * The person's own browser (`transport: "extension"`) is judged so too: on a site they allowed for reading, a page opens there without a question.
+ *
  * Not for a desktop: its person is shown every call that writes or runs something, whatever the taint. There this would only
  * make a chat that began with a suggestion ask again for each read the person chose to always allow, for as long as the chat lasts.
  */

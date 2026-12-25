@@ -5,6 +5,7 @@ import { removeSite, saveSite, setPaused } from "./store";
 import { switchOff, switchOn } from "./use-agent-browser";
 
 interface AgentBrowserSectionProps {
+    isElsewhere: boolean;
     state: AgentBrowserState;
     titleClass: string;
     userId: string;
@@ -14,7 +15,7 @@ const button =
     "w-fit rounded-md border border-gray-200 px-3 py-1.5 hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none disabled:opacity-50 dark:border-gray-700 dark:hover:bg-gray-800";
 
 /** The person's own switch for agents in this browser, and the sites they allowed. */
-export function AgentBrowserSection({ state, titleClass, userId }: AgentBrowserSectionProps) {
+export function AgentBrowserSection({ isElsewhere, state, titleClass, userId }: AgentBrowserSectionProps) {
     const titleId = useId();
     const [isBusy, setIsBusy] = useState(false);
     const [error, setError] = useState<string>();
@@ -44,6 +45,7 @@ export function AgentBrowserSection({ state, titleClass, userId }: AgentBrowserS
                 open. You allow each site, and each thing they do there. Neore, sign-in pages and password managers are never open to them.
             </p>
             {isOn && state.paused === true && <p className="text-xs font-medium">Stopped. Agents cannot use this browser until you resume it.</p>}
+            {isElsewhere && <p className="text-xs font-medium">The Neore panel of another window works for agents and asks you there.</p>}
             <div className="flex flex-wrap gap-2">
                 {isOn && state.paused === true && (
                     <button className={button} disabled={isBusy} onClick={() => void run(async () => await setPaused(false))} type="button">

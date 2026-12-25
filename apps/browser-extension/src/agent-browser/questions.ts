@@ -15,7 +15,8 @@ interface Waiting extends OpenQuestion {
 }
 
 export interface Questions {
-    answer: (id: string, answer: Answer) => void;
+    /** Whether the answer counted: a question can end while the person answers it. */
+    answer: (id: string, answer: Answer) => boolean;
     ask: (question: Question, until: number, aborted: AbortSignal) => Promise<Answer>;
     /** The question to show now. The same object until it changes, as React's external stores need. */
     current: () => OpenQuestion | undefined;
@@ -51,9 +52,13 @@ export const createQuestions = (now: () => number = Date.now): Questions => {
     return {
         answer: (id, answer) => {
             // Only the one on screen, and a yes only once it could be read.
-            if (shown?.question.id === id && (!answer.allowed || now() - shown.shownAt >= SETTLE_MS)) {
+            const counts = shown?.question.id === id && (!answer.allowed || now() - shown.shownAt >= SETTLE_MS);
+
+            if (counts) {
                 end(id, answer);
             }
+
+            return counts;
         },
         ask: async (question, until, aborted) =>
             await new Promise((resolve) => {

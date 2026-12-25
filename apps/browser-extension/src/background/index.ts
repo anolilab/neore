@@ -7,6 +7,10 @@ import { postPanelRequest } from "@/page-context/panel-request";
 import type { QuickAction } from "@/page-context/quick-prompts";
 import { QUICK_ACTION_LABELS } from "@/page-context/quick-prompts";
 
+// The scripts this extension puts into pages need nothing of its storage, which holds the sign-in and this browser's pairing. Not every browser can say so.
+// eslint-disable-next-line unicorn/prefer-await -- the worker must not wait for it before it listens
+chrome.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" }).catch(() => {});
+
 const MENU_CHAT_WITH_PAGE = "chat-with-page";
 const SELECTION_ACTIONS: QuickAction[] = ["explain", "summarize", "translate"];
 

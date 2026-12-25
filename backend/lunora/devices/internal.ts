@@ -229,7 +229,7 @@ export const createDeviceCall = internalMutation
             args.taintedBy,
             await threadSummaryTaint(ctx, threadId),
             await threadHandoffTaint(ctx, threadId),
-            device.transport === "headless" ? await threadUnattendedTaint(ctx, thread) : undefined,
+            device.transport === "headless" || isOwnBrowser(device) ? await threadUnattendedTaint(ctx, thread) : undefined,
             // A site the person allowed is read there without a question. For a run that is not known to be their own it asks, as after outside text.
             isOwnBrowser(device) && args.impersonated !== false ? ["web"] : undefined,
         );

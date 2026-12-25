@@ -18,7 +18,7 @@ import { useModels } from "../models/use-models";
 const TRANSLATE_LANGUAGES = ["ar", "de", "en", "es", "fr", "hi", "it", "ja", "ko", "nl", "pl", "pt", "ru", "sv", "tr", "uk", "zh"];
 
 interface SettingsPageProps {
-    agentBrowser: Pick<AgentBrowserView, "available" | "state">;
+    agentBrowser: Pick<AgentBrowserView, "available" | "isElsewhere" | "state">;
     onBack: () => void;
 }
 
@@ -135,7 +135,7 @@ export function SettingsPage({ agentBrowser, onBack }: SettingsPageProps) {
                 </section>
 
                 {session && agentBrowser.state && (agentBrowser.available === true || agentBrowser.state.pairing) && (
-                    <AgentBrowserSection state={agentBrowser.state} titleClass={sectionTitle} userId={session.user.id} />
+                    <AgentBrowserSection isElsewhere={agentBrowser.isElsewhere} state={agentBrowser.state} titleClass={sectionTitle} userId={session.user.id} />
                 )}
 
                 <section aria-labelledby="settings-shortcuts" className="flex flex-col gap-2">

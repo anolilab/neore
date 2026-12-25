@@ -181,16 +181,19 @@ describe("buildDeviceTools", () => {
         expect(offered).toContain('own browser "Chrome on macOS", where they are signed in, on sites they allow there');
     });
 
-    it("passes on who started the run, and judges a machine nobody sits at by what the owner typed", async () => {
+    it("passes on who started the run, and judges a machine nobody sits at and the person's own browser by what the owner typed", async () => {
         const [laptop] = context.devices;
         const answer = [{ createdAt: 0, deadline: Number.MAX_SAFE_INTEGER, output: "body", status: "completed" }];
         const messages = [{ content: [{ providerOptions: { neore: { notTyped: { draft: "promptLink" } } }, text: "read it", type: "text" }], role: "user" }];
 
-        for (const [unattended, taintedBy] of [
-            [false, []],
-            [true, ["files"]],
+        flag.isOn = true;
+
+        for (const [place, taintedBy] of [
+            [{ ownBrowser: false, unattended: false }, []],
+            [{ ownBrowser: false, unattended: true }, ["files"]],
+            [{ ownBrowser: true, unattended: false }, ["files"]],
         ] as const) {
-            const { created, ctx } = fakeCtx(answer, { context: { ...context, devices: [{ ...laptop, unattended }] } });
+            const { created, ctx } = fakeCtx(answer, { context: { ...context, devices: [{ ...laptop, ...place }] } });
             const { tools } = await buildDeviceTools(ctx as never, { impersonated: false, threadId: "t", userId: "u" });
             const [built] = Object.values(tools) as { execute: (input: unknown, options: unknown) => Promise<unknown> }[];
 

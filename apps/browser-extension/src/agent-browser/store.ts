@@ -17,6 +17,9 @@ export interface AgentBrowserState {
     sites: Record<string, SiteMode>;
 }
 
+// One host by its name, not every site.
+const ONE_SITE = /^https:\/\/[^*/]+\/\*$/u;
+
 const EMPTY: AgentBrowserState = { sites: {} };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -83,22 +86,50 @@ export const removeSite = async (host: string): Promise<void> => {
     await chrome.permissions.remove({ origins: [originPattern(host)] });
 };
 
+/** The single sites the browser lets this extension into beyond its own backend: only a question of ours asks for one. */
+const grantedSites = async (): Promise<string[]> => {
+    const own = new Set<string>(chrome.runtime.getManifest().host_permissions);
+
+    return ((await chrome.permissions.getAll()).origins ?? []).filter((origin) => ONE_SITE.test(origin) && !own.has(origin));
+};
+
+/** Gives back what the browser granted for a site that is not kept here: its question was over before the browser's own was answered. */
+export const releaseUnused = async (): Promise<void> => {
+    const { sites } = await readState();
+    const kept = new Set(Object.keys(sites).map((host) => originPattern(host)));
+    const origins = (await grantedSites()).filter((origin) => !kept.has(origin));
+
+    if (origins.length > 0) {
+        await chrome.permissions.remove({ origins });
+    }
+};
+
 /** Forgets everything: the pairing and every site, with the browser's permission for each. The storage goes first, so a failed removal leaves no site allowed. */
 export const forgetAll = async (): Promise<void> => {
-    let hosts: string[] = [];
-
     await navigator.locks.request(KEY, async () => {
-        hosts = Object.keys((await readState()).sites);
         await chrome.storage.local.remove(KEY);
     });
 
-    if (hosts.length > 0) {
-        try {
-            await chrome.permissions.remove({ origins: hosts.map((host) => originPattern(host)) });
-        } catch {
-            // Without its entry here a site is not allowed, whatever the browser still grants: a sign-out must not fail for it.
-        }
+    try {
+        await releaseUnused();
+    } catch {
+        // Without its entry here a site is not allowed, whatever the browser still grants: a sign-out must not fail for it.
     }
+};
+
+/** A row of this browser on the backend that nobody could remove there: its account's session was over. An id only. */
+const LEFT_KEY = "neore.agentBrowserLeft";
+
+export const saveLeft = async (left: { deviceId: string; userId: string } | undefined): Promise<void> => {
+    await (left === undefined ? chrome.storage.local.remove(LEFT_KEY) : chrome.storage.local.set({ [LEFT_KEY]: left }));
+};
+
+export const readLeft = async (): Promise<{ deviceId: string; userId: string } | undefined> => {
+    const left: unknown = (await chrome.storage.local.get(LEFT_KEY))[LEFT_KEY];
+
+    return isRecord(left) && typeof left.deviceId === "string" && typeof left.userId === "string"
+        ? { deviceId: left.deviceId, userId: left.userId }
+        : undefined;
 };
 
 /** How the site is allowed now, or `undefined`. */

@@ -1,7 +1,7 @@
 /** What the extension keeps of an agent's browser. The browser's storage and its permissions are stand-ins. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { forgetAll, modeOf, readState, removeSite, savePairing, saveSite, setPaused } from "./store";
+import { forgetAll, modeOf, readState, releaseUnused, removeSite, savePairing, saveSite, setPaused } from "./store";
 
 vi.mock("@/lib/env", () => {
     return { APP_URL: "https://app.chat.example", LLM_GATEWAY_URL: "", LUNORA_URL: "" };
@@ -19,6 +19,7 @@ beforeEach(() => {
     vi.stubGlobal("chrome", {
         permissions: {
             contains: async ({ origins }: { origins: string[] }) => origins.every((origin) => granted.has(origin)),
+            getAll: async () => ({ origins: ["https://*/*", "https://backend.example/*", ...granted] }),
             remove: async ({ origins }: { origins: string[] }) => {
                 for (const origin of origins) {
                     granted.delete(origin);
@@ -27,6 +28,7 @@ beforeEach(() => {
                 return true;
             },
         },
+        runtime: { getManifest: () => ({ host_permissions: ["https://backend.example/*"] }) },
         storage: {
             local: {
                 get: async (key: string) => ({ [key]: stored[key] }),
@@ -63,6 +65,14 @@ describe("the sites agents may use", () => {
         };
 
         await expect(readState()).resolves.toEqual({ sites: { "ok.example": "ask" } });
+    });
+
+    it("give back what the browser granted for a question that was over by then", async () => {
+        granted.add("https://mail.example/*").add("https://late.example/*");
+        await saveSite("mail.example", "ask");
+
+        await releaseUnused();
+        expect([...granted]).toEqual(["https://mail.example/*"]);
     });
 
     it("go with the browser's permission, one at a time or all with the pairing", async () => {

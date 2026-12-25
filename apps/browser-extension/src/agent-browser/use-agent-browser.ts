@@ -15,7 +15,7 @@ import { createAgentBrowser, signedManifest, signedProgress } from "./agent";
 import type { OpenQuestion } from "./questions";
 import { createQuestions } from "./questions";
 import type { AgentBrowserState } from "./store";
-import { forgetAll, modeOf, onStateChanged, readState, savePairing, saveSite, setPaused } from "./store";
+import { forgetAll, modeOf, onStateChanged, readLeft, readState, releaseUnused, saveLeft, savePairing, saveSite, setPaused } from "./store";
 import { goBack, inPage, openIn, pageOf } from "./tab";
 import { TOOLS } from "./tools";
 
@@ -23,6 +23,12 @@ type DeviceId = Parameters<typeof lunora.mutation<typeof api.devices.functions.h
 type CallId = Parameters<typeof lunora.mutation<typeof api.devices.functions.claimDeviceCall>>[1]["callId"];
 
 const questions = createQuestions();
+
+/** Each window has a panel of its own: one of them works for agents, and the next takes over when it is closed. */
+const PANEL_LOCK = "neore.agentBrowser.panel";
+
+/** The calls whose end in the chat is looked for. A panel does one at a time and few wait. */
+const WATCHED_CALLS = 10;
 
 const platformOf = async (): Promise<"linux" | "macos" | "windows"> => {
     const { os } = await chrome.runtime.getPlatformInfo();
@@ -72,6 +78,8 @@ export const switchOff = async (): Promise<void> => {
 export interface AgentBrowserView {
     /** Whether the person may have it at all; undefined until the backend said. */
     available: boolean | undefined;
+    /** Another window's panel does the work and asks the questions. */
+    isElsewhere: boolean;
     question: OpenQuestion | undefined;
     state: AgentBrowserState | undefined;
     /** Ends what runs and pauses the browser until it is resumed. */
@@ -86,7 +94,9 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
     const [state, setState] = useState<AgentBrowserState>();
     const [available, setAvailable] = useState<boolean>();
     const [isPaired, setIsPaired] = useState(false);
-    const [working, setWorking] = useState<string>();
+    const [isHolder, setIsHolder] = useState(false);
+    /** The calls taken and not answered yet, oldest first. */
+    const [taken, setTaken] = useState<{ callId: string; thread: string }[]>([]);
     const question = useSyncExternalStore(questions.subscribe, questions.current);
     const agent = useRef<AgentBrowser>(undefined);
     const relay = useRef<ReturnType<typeof createDeviceRelay>>(undefined);
@@ -106,11 +116,45 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
     const pairing = state?.pairing;
     const isForeign = pairing !== undefined && !isPending && pairing.userId !== userId;
 
+    const foreignId = isForeign ? pairing.deviceId : undefined;
+    const foreignUser = isForeign ? pairing.userId : undefined;
+
     useEffect(() => {
-        if (isForeign) {
-            void forgetAll();
+        if (foreignId === undefined || foreignUser === undefined) {
+            return;
         }
-    }, [isForeign]);
+
+        void (async () => {
+            // Its session is over, so the backend cannot be told now: it is, when its person signs in here again.
+            await saveLeft({ deviceId: foreignId, userId: foreignUser });
+            await forgetAll();
+        })();
+    }, [foreignId, foreignUser]);
+
+    useEffect(() => {
+        if (userId === undefined) {
+            return;
+        }
+
+        void (async () => {
+            const left = await readLeft();
+
+            if (left?.userId !== userId) {
+                return;
+            }
+
+            try {
+                await lunora.mutation(api.devices.functions.revokeDevice, { deviceId: left.deviceId as DeviceId });
+            } catch (error) {
+                // Not there any more is as good; anything else is tried again by the next panel.
+                if ((error as { code?: unknown }).code !== "NOT_FOUND") {
+                    return;
+                }
+            }
+
+            await saveLeft(undefined);
+        })();
+    }, [userId]);
 
     useEffect(() => {
         setAvailable(undefined);
@@ -148,7 +192,35 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
     const secret = pairing?.secret;
 
     useEffect(() => {
-        if (!isOn || deviceId === undefined || secret === undefined) {
+        if (!isOn) {
+            return undefined;
+        }
+
+        const left = new AbortController();
+        const hold = async () => {
+            setIsHolder(true);
+            // What the browser granted to a question of a panel that was closed before it was answered.
+            await releaseUnused();
+            await new Promise<void>((resolve) => {
+                left.signal.addEventListener("abort", () => resolve());
+
+                if (left.signal.aborted) {
+                    resolve();
+                }
+            });
+        };
+
+        // eslint-disable-next-line unicorn/prefer-await -- it ends with the effect, which is no failure
+        navigator.locks.request(PANEL_LOCK, { signal: left.signal }, hold).catch(() => {});
+
+        return () => {
+            left.abort();
+            setIsHolder(false);
+        };
+    }, [isOn]);
+
+    useEffect(() => {
+        if (!isOn || !isHolder || deviceId === undefined || secret === undefined) {
             return undefined;
         }
 
@@ -158,20 +230,34 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
         const report = async (callId: string, phase: "prompting" | "running") => {
             const signed = await signedProgress(own, callId, phase, Date.now());
 
-            await lunora.mutation(api.devices.functions.reportDeviceCallProgress, { ...signed, callId: callId as CallId, deviceId: id });
+            const { accepted } = await lunora.mutation(api.devices.functions.reportDeviceCallProgress, {
+                ...signed,
+                callId: callId as CallId,
+                deviceId: id,
+            });
+
+            return accepted;
         };
         const browser = createAgentBrowser(own, {
             ask: questions.ask,
+            begin: async (callId) => {
+                try {
+                    return await report(callId, "running");
+                } catch {
+                    // Not known to be waited for is not waited for.
+                    return false;
+                }
+            },
             goBack,
             inPage,
             modeOf,
             now: Date.now,
             openIn,
             pageOf,
-            progress: (callId, phase) => {
+            prompting: (callId) => {
                 // Shown in the chat only: a lost one changes nothing.
                 // eslint-disable-next-line unicorn/prefer-await -- nothing waits for it
-                report(callId, phase).catch(() => {});
+                report(callId, "prompting").catch(() => {});
             },
             saveSite,
         });
@@ -184,12 +270,14 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
                 await lunora.mutation(api.devices.functions.completeDeviceCall, { ...signed, callId: callId as CallId, claimId, deviceId: id });
             },
             execute: async ({ callId, envelope, signature }) => {
-                setWorking((JSON.parse(envelope) as { threadId?: string }).threadId ?? callId);
+                const { threadId } = JSON.parse(envelope) as { threadId?: string };
+
+                setTaken((calls) => [...calls, { callId, thread: threadId ?? callId }]);
 
                 try {
                     return await browser.execute({ envelope, signature });
                 } finally {
-                    setWorking(undefined);
+                    setTaken((calls) => calls.filter((call) => call.callId !== callId));
                 }
             },
             // Only a call with the account's guidance is listed without its envelope, and no browser gets one.
@@ -238,8 +326,9 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
             agent.current = undefined;
             relay.current = undefined;
             setIsPaired(false);
+            setTaken([]);
         };
-    }, [deviceId, isOn, secret]);
+    }, [deviceId, isHolder, isOn, secret]);
 
     // Live: a call is here as soon as the agent makes it.
     const pending = useQuery(api.devices.functions.listPendingDeviceCalls, isPaired && deviceId !== undefined ? { deviceId: deviceId as DeviceId } : "skip");
@@ -250,11 +339,26 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
         }
     }, [pending]);
 
+    // Live too, while there is work: Stop in the chat ends a call there, and its question and its next step with it.
+    const watched = useQuery(
+        api.devices.functions.listDeviceCalls,
+        isPaired && taken.length > 0 && deviceId !== undefined ? { deviceId: deviceId as DeviceId, limit: WATCHED_CALLS } : "skip",
+    );
+
+    useEffect(() => {
+        for (const call of watched ?? []) {
+            if (call.status !== "claimed" && call.status !== "pending") {
+                // eslint-disable-next-line no-underscore-dangle -- the document's id
+                agent.current?.end(call._id);
+            }
+        }
+    }, [watched]);
+
     const stop = useCallback(() => {
         // What runs ends now, whatever the storage does.
         agent.current?.stop();
         void setPaused(true);
     }, []);
 
-    return { available, question, state, stop, working };
+    return { available, isElsewhere: isOn && !isHolder, question, state, stop, working: taken[0]?.thread };
 };

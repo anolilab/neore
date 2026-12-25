@@ -241,7 +241,11 @@ export const buildDeviceTools = async (ctx: DeviceCtx, options: { impersonated?:
                         ...run,
                         deviceId: device.deviceId as Id<"devices">,
                         input: JSON.stringify(input ?? {}),
-                        taintedBy: mergeTaint(context.taintedBy, device.unattended ? computeUnattendedTaint(messages) : computeTaint(messages)),
+                        // The person's own browser opens and reads some sites unasked, so there too only what they typed is their asking.
+                        taintedBy: mergeTaint(
+                            context.taintedBy,
+                            device.unattended || device.ownBrowser ? computeUnattendedTaint(messages) : computeTaint(messages),
+                        ),
                         toolCallId,
                         toolName: manifestTool.name,
                     });

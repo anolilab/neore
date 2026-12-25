@@ -109,15 +109,66 @@ export const goBack = async (page: AgentPage, aborted: AbortSignal): Promise<voi
     await settle(page.tab, aborted);
 };
 
+/**
+ * A click in the panel, “Allow” among them, would count as the person's click in the page for a few seconds, and let it open windows. It is over before the
+ * page hears of anything.
+ */
+const outlastClick = async (aborted: AbortSignal): Promise<void> => {
+    while (navigator.userActivation?.isActive && !aborted.aborted) {
+        // eslint-disable-next-line no-await-in-loop -- looks again until it is over
+        await wait(POLL_MS);
+    }
+};
+
+/** Closes what the agent's page opens. Returns the end of it. */
+const closeOpened = (tab: number): (() => void) => {
+    const close = ({ id, openerTabId }: chrome.tabs.Tab) => {
+        if (openerTabId === tab && id !== undefined) {
+            void chrome.tabs.remove(id);
+        }
+    };
+
+    chrome.tabs.onCreated.addListener(close);
+
+    return () => {
+        chrome.tabs.onCreated.removeListener(close);
+    };
+};
+
 /** Runs one command in the page's main frame, in the extension's own world. */
 export const inPage = async (page: AgentPage, command: PageCommand, aborted: AbortSignal): Promise<PageAnswer> => {
-    const [answer] = await chrome.scripting.executeScript({ args: [command], func: pageAgent, target: { frameIds: [0], tabId: page.tab }, world: "ISOLATED" });
+    const run = async (): Promise<PageAnswer> => {
+        const [answer] = await chrome.scripting.executeScript({
+            args: [command],
+            func: pageAgent,
+            target: { frameIds: [0], tabId: page.tab },
+            world: "ISOLATED",
+        });
 
-    if (command.do === "step") {
-        await settle(page.tab, aborted);
+        return (answer?.result as PageAnswer | undefined) ?? { ok: false, reason: "stale" };
+    };
+
+    if (command.do !== "step") {
+        return await run();
     }
 
-    return (answer?.result as PageAnswer | undefined) ?? { ok: false, reason: "stale" };
+    await outlastClick(aborted);
+
+    if (aborted.aborted) {
+        return { ok: false, reason: "stale" };
+    }
+
+    const stopClosing = closeOpened(page.tab);
+
+    try {
+        const answer = await run();
+
+        await settle(page.tab, aborted);
+
+        return answer;
+    } finally {
+        stopClosing();
+    }
 };
 
 export const showTab = async (thread: string): Promise<void> => {
