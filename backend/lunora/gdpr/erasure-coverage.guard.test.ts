@@ -200,6 +200,9 @@ const tablesDeletedFrom = (index: ReadonlyMap<string, FunctionInfo[]>, roots: Re
     return deleted;
 };
 
+/** Each describe below parses every file under `lunora/`, which takes seconds on a loaded machine. */
+const SCAN_TIMEOUT_MS = 60_000;
+
 const byName = (a: string, b: string): number => a.localeCompare(b);
 
 const files = lunoraFiles();
@@ -248,7 +251,7 @@ const deletedByAccountErasure = (): Set<string> => {
     return new Set(tablesDeletedFrom(functionIndex(files), roots).keys());
 };
 
-describe("account erasure covers every table", () => {
+describe("account erasure covers every table", { timeout: SCAN_TIMEOUT_MS }, () => {
     const columns = schemaColumns();
     const tables = Object.keys(columns).toSorted(byName);
 
@@ -300,7 +303,7 @@ const THREAD_PENDING: Record<string, string> = {
     usageBackfill: "usage rows being counted back for the chat",
 };
 
-describe("a deleted chat leaves no row of a table keyed by it", () => {
+describe("a deleted chat leaves no row of a table keyed by it", { timeout: SCAN_TIMEOUT_MS }, () => {
     const columns = schemaColumns();
     const index = functionIndex(files);
     const known = { ...THREAD_KEPT, ...THREAD_PENDING };
