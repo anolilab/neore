@@ -34,7 +34,7 @@
   consent itself. Rust hashes, unpacks (no links, no `..`) and records the pin; there is no update path, by design.
   **npm (`npx`) entries** install pinned to the exact registry version, with the package index's integrity read BEFORE
   the consent and shown as the index's word (trust on first use). The core hashes the installed folder and re-hashes
-  it before EVERY start; it refuses on a mismatch, so do not add a start path that skips `acp_spawn_plan`. Detail
+  it before EVERY start; it refuses on a mismatch, so do not add a start path that skips `acp_spawn_plan`. **`uvx` entries** install the same way from the Python Package Index (`pypi-index.ts`, `uv-tools.ts`, `device-core/src/acp_install_uv.rs`): only a wheel for every computer, uv with no build step, and a Python that is already here. Detail
   (trash, locks, what the check does not cover): `packages/device-core/README.md`.
 
 - **Desktop dictation** (`apps/desktop/src/dictation/`) is off until the settings switch turns it on (`DEFAULT_SETTINGS.enabled: false`); off, no shortcut is registered. Its window has its OWN in-memory session with no network (`webRequest` cancels all but its own files), audio stays in memory and never touches disk, and the microphone policy is ONE function (`dictation/permissions.ts`). The model downloads in the main process after a confirm dialog, hashed while streaming. Detail (whisper flags, the key-up release, the e2e): `docs/agents/desktop-dictation.md`.

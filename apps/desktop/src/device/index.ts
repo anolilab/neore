@@ -46,6 +46,7 @@ import { shellPolicyChange } from "../acp/shell-policy";
 import { AgentSignIn } from "../acp/sign-in";
 import { coreTerminals } from "../acp/terminals";
 import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, QuestionView, SpawnPlan } from "../acp/types";
+import { findUv } from "../acp/uv-tools";
 import { WorktreeKeeps } from "../acp/worktree-keeps";
 import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
 import { registeredWorktree } from "../acp/worktree-registry";
@@ -1933,7 +1934,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     // The registry is read when the window searches, never otherwise: there is no timer and no check of installed
     // agents against it, so nothing updates an agent but an install the user confirms again.
     const requireRegistry = (): AgentRegistry => {
-        state.registry ??= new AgentRegistry({ fetch: options.fetch, hasNpmTools: () => findNodeTools() !== undefined, supported: acpSupported });
+        state.registry ??= new AgentRegistry({ fetch: options.fetch, hasNpmTools: () => findNodeTools() !== undefined, hasUv: () => findUv() !== undefined, supported: acpSupported });
 
         return state.registry;
     };
