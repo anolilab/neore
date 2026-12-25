@@ -4,6 +4,7 @@
  * sends is checked by shape, bounded, and dropped when it does not fit.
  */
 import { isRecord } from "../acp";
+import { label } from "./text";
 
 /** The most text one block keeps, in UTF-16 units; the rest is left out and said so. */
 export const MAX_BLOCK_TEXT = 200_000;
@@ -13,6 +14,9 @@ export const MAX_SESSION_TEXT = 10_000_000;
 /** The most text a tool's output, and each side of a change it makes, keeps. */
 const MAX_TOOL_TEXT = 50_000;
 const MAX_CHANGES = 10;
+const MAX_TITLE = 4000;
+const MAX_ENTRY = 500;
+const HIGH_SURROGATE_AT_END = /[\u{D800}-\u{DBFF}]$/u;
 const TRIMMED = "Earlier parts of this session are not kept on the screen.";
 const MAX_PLAN = 50;
 const MAX_CHOICES = 200;
@@ -40,6 +44,8 @@ export type BlockBody =
 
 export type Block = BlockBody & {
     readonly id: number;
+    /** It goes on with the text of the block before it, which was full. */
+    isContinued: boolean;
     /** Text is still being added. */
     isOpen: boolean;
     /** Counts the changes, so a drawn block is drawn again only when it changed. */
@@ -73,14 +79,17 @@ const bounded = (value: string, limit = MAX_BLOCK_TEXT): string =>
 const STATUSES: Record<string, ToolStatus> = { completed: "done", failed: "failed", in_progress: "running", pending: "waiting" };
 const PLAN_STATUSES: Record<string, PlanEntry["status"]> = { completed: "done", in_progress: "now", pending: "todo" };
 
-const planOf = (value: unknown): PlanEntry[] =>
-    records(value)
-        .slice(0, MAX_PLAN)
-        .flatMap((entry) => {
-            const status = PLAN_STATUSES[text(entry["status"])];
+const planOf = (value: unknown): PlanEntry[] => {
+    const entries = records(value).flatMap((entry) => {
+        const status = PLAN_STATUSES[text(entry["status"])];
 
-            return status !== undefined && text(entry["content"]).trim() !== "" ? [{ status, text: text(entry["content"]).slice(0, 500) }] : [];
-        });
+        return status !== undefined && text(entry["content"]).trim() !== "" ? [{ status, text: bounded(text(entry["content"]), MAX_ENTRY) }] : [];
+    });
+
+    return entries.length > MAX_PLAN
+        ? [...entries.slice(0, MAX_PLAN), { status: "todo", text: `[cut here: ${String(entries.length - MAX_PLAN)} more entries]` }]
+        : entries;
+};
 
 /** The choices of one setting; a group of choices is taken as its members. */
 const choicesOf = (value: unknown): Choice[] =>
@@ -130,13 +139,17 @@ export const settingsOf = (body: Record<string, unknown>): Setting[] | undefined
 /** What an edit changes, from a call's own content or from the arguments of an edit tool. */
 const changesOf = (update: Record<string, unknown>): FileChange[] => {
     const shown = records(update["content"])
-        .filter((item) => item["type"] === "diff")
+        .filter((item) => item["type"] === "diff" && typeof item["newText"] === "string")
         .map((item) => {
             return { newText: bounded(text(item["newText"]), MAX_TOOL_TEXT), oldText: bounded(text(item["oldText"]), MAX_TOOL_TEXT), path: text(item["path"]) };
         });
 
+    if (shown.length > MAX_CHANGES) {
+        return [...shown.slice(0, MAX_CHANGES), { newText: `[cut here: ${String(shown.length - MAX_CHANGES)} more changes]`, oldText: "", path: "" }];
+    }
+
     if (shown.length > 0) {
-        return shown.slice(0, MAX_CHANGES);
+        return shown;
     }
 
     const input = update["rawInput"];
@@ -158,9 +171,18 @@ const sizeOf = (body: BlockBody): number => {
     return body.kind === "plan" ? body.entries.reduce((sum, entry) => sum + entry.text.length, 0) : body.text.length;
 };
 
+/** The text of one part of an output. A change is shown by itself; any other part is named, so nothing is missing without a word. */
+const partOf = (item: Record<string, unknown>): string[] => {
+    if (item["type"] === "content" && isRecord(item["content"]) && typeof item["content"]["text"] === "string") {
+        return [item["content"]["text"]];
+    }
+
+    return item["type"] === "diff" && typeof item["newText"] === "string" ? [] : [`[a part that is not shown here: ${label(JSON.stringify(item), 200)}]`];
+};
+
 const outputOf = (content: unknown): string =>
     records(content)
-        .flatMap((item) => (item["type"] === "content" && isRecord(item["content"]) ? [text(item["content"]["text"])] : []))
+        .flatMap((item) => partOf(item))
         .join("\n");
 
 export class Conversation {
@@ -206,21 +228,42 @@ export class Conversation {
             return;
         }
 
-        // In the middle of an answer: it stands before the answer, which stays whole.
+        // In the middle of an answer: it stands before the answer, which stays whole, in one block however many pieces it comes in.
+        const before = this.blocks.at(-2);
+
+        if (before?.kind === "log" && before.isOpen && before.text.length + line.length <= MAX_BLOCK_TEXT) {
+            before.text += line;
+            before.version += 1;
+            this.size += line.length;
+
+            return;
+        }
+
+        const isAnswerOpen = last.isOpen;
+
         this.blocks.pop();
-        this.add({ kind: "log", text: bounded(line) });
+        this.add({ kind: "log", text: bounded(line) }, true);
         this.blocks.push(last);
+        last.isOpen = isAnswerOpen;
     }
 
     public setting(category: string): Setting | undefined {
         return this.settings.find((setting) => setting.category === category);
     }
 
-    /** The last answer the agent gave, as it came. */
+    /** The last answer the agent gave, as it came: all of it, also when it was too long for one block. */
     public get lastAnswer(): string | undefined {
-        const block = this.blocks.findLast((candidate) => candidate.kind === "answer" && candidate.text.trim() !== "");
+        const isAnswer = (block: Block | undefined): block is Block & { kind: "answer"; text: string } => block?.kind === "answer";
+        const end = this.blocks.findLastIndex((block) => isAnswer(block) && block.text.trim() !== "");
+        let start = end;
 
-        return block?.kind === "answer" ? block.text : undefined;
+        while (start > 0 && this.blocks[start]?.isContinued) {
+            start -= 1;
+        }
+
+        const parts = end === -1 ? [] : this.blocks.slice(start, end + 1).filter((block) => isAnswer(block));
+
+        return parts.length === 0 ? undefined : parts.map((block) => block.text).join("");
     }
 
     /** The turn is over: nothing is still being written, and a call without an end has none. */
@@ -294,10 +337,10 @@ export class Conversation {
         }
     }
 
-    private add(body: BlockBody, isOpen = false): Block {
+    private add(body: BlockBody, isOpen = false, isContinued = false): Block {
         this.closeText();
 
-        const block: Block = { ...body, id: this.nextId, isOpen, version: 0 };
+        const block: Block = { ...body, id: this.nextId, isContinued, isOpen, version: 0 };
 
         this.nextId += 1;
         this.blocks.push(block);
@@ -329,43 +372,42 @@ export class Conversation {
         }
 
         this.size += TRIMMED.length;
-        this.blocks.unshift({ id: 0, isBad: false, isOpen: false, kind: "note", text: TRIMMED, version: 0 });
+        this.blocks.unshift({ id: 0, isBad: false, isContinued: false, isOpen: false, kind: "note", text: TRIMMED, version: 0 });
     }
 
+    /** The last block, and a log that came in the middle of it, are being written no more. */
     private closeText(): void {
-        const last = this.blocks.at(-1);
+        const written = this.blocks.slice(-2).filter((block) => block.isOpen);
 
-        if (last?.isOpen) {
-            last.isOpen = false;
-            last.version += 1;
+        for (const block of written) {
+            block.isOpen = false;
+            block.version += 1;
         }
     }
 
+    /** Adds text to the block that is being written. A full one is followed by another, so each stays cheap to draw and nothing is left out. */
     private stream(kind: "answer" | "log" | "thought", piece: string): void {
-        if (piece === "") {
-            return;
-        }
+        let rest = piece;
 
-        const last = this.blocks.at(-1);
+        while (rest !== "") {
+            const last = this.blocks.at(-1);
+            const open = last?.isOpen && last.kind === kind ? last : undefined;
+            const room = MAX_BLOCK_TEXT - (open?.text.length ?? 0);
+            // Not between the two halves of one character.
+            const end = rest.length > room && HIGH_SURROGATE_AT_END.test(rest.slice(0, room)) ? room - 1 : room;
+            const taken = rest.slice(0, end);
 
-        if (last?.isOpen && last.kind === kind) {
-            if (last.text.length >= MAX_BLOCK_TEXT) {
-                // Full: a long answer goes on in a block of its own, so each stays cheap to draw.
-                this.add({ kind, text: piece.slice(0, MAX_BLOCK_TEXT) }, true);
-
-                return;
+            if (open && taken !== "") {
+                open.text += taken;
+                open.version += 1;
+                this.size += taken.length;
+                this.trim();
+            } else {
+                this.add({ kind, text: open ? rest.slice(0, MAX_BLOCK_TEXT) : taken }, true, open !== undefined);
             }
 
-            const before = last.text.length;
-
-            last.text = (last.text + piece).slice(0, MAX_BLOCK_TEXT);
-            this.size += last.text.length - before;
-            last.version += 1;
-
-            return;
+            rest = rest.slice(open && taken === "" ? MAX_BLOCK_TEXT : taken.length);
         }
-
-        this.add({ kind, text: bounded(piece) }, true);
     }
 
     private plan(entries: PlanEntry[]): void {
@@ -388,7 +430,7 @@ export class Conversation {
             kind: "tool",
             output: bounded(outputOf(update["content"]), MAX_TOOL_TEXT),
             status: STATUSES[text(update["status"])] ?? "waiting",
-            title: text(update["title"]).slice(0, 4000) || "a tool",
+            title: bounded(text(update["title"]), MAX_TITLE) || "a tool",
         });
 
         // Ids repeat between replies: an update means the last call that had it.
@@ -408,7 +450,7 @@ export class Conversation {
         const before = sizeOf(block);
 
         block.status = STATUSES[text(update["status"])] ?? block.status;
-        block.title = text(update["title"]).slice(0, 4000) || block.title;
+        block.title = bounded(text(update["title"]), MAX_TITLE) || block.title;
         block.changes = changes.length > 0 ? changes : block.changes;
         block.output = output === "" ? block.output : bounded(output, MAX_TOOL_TEXT);
         block.version += 1;

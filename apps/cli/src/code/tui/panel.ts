@@ -26,6 +26,9 @@ export interface PanelOptions {
 export class Panel {
     private filter = "";
 
+    /** It has shown something to choose from. */
+    private hasItems: boolean;
+
     private items: PanelItem[] = [];
 
     private selected = 0;
@@ -36,6 +39,7 @@ export class Panel {
         current?: string,
     ) {
         this.items = items;
+        this.hasItems = items.length > 0;
         this.selected = Math.max(
             0,
             items.findIndex((item) => item.value === current),
@@ -46,14 +50,13 @@ export class Panel {
         return this.items.find((item) => item.value === value)?.name ?? "";
     }
 
+    /** New items for the same list. When the chosen one is gone nothing is chosen: a key must not mean another one. */
     public update(items: PanelItem[]): void {
         const value = this.shown[this.selected]?.value;
 
         this.items = items;
-        this.selected = Math.max(
-            0,
-            this.shown.findIndex((item) => item.value === value),
-        );
+        this.selected = this.hasItems ? this.shown.findIndex((item) => item.value === value) : 0;
+        this.hasItems ||= items.length > 0;
     }
 
     /** Typed letters narrow the list. */
@@ -71,6 +74,10 @@ export class Panel {
         const value = shown[this.selected]?.value;
 
         if (key.name === "enter") {
+            if (value === undefined && shown.length > 0) {
+                return { kind: "ignored" };
+            }
+
             return value === undefined || this.options.enter === undefined ? { kind: "close" } : { kind: "choose", value };
         }
 

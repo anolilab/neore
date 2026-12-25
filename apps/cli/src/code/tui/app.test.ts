@@ -247,7 +247,7 @@ describe.skipIf(process.platform === "win32")("neore code on a terminal", () => 
             run.type("lines\r");
             await run.sees("| line 60");
             run.type(PAGE_UP);
-            await run.sees("rows below, Ctrl-End");
+            await run.sees("more below, Ctrl-End");
             run.resize(40, 12);
             await run.until(() => run.rows.length === 12 && (run.rows.at(-1) ?? "").startsWith("model Fake One"));
             run.type("\u{1B}[1;5F");

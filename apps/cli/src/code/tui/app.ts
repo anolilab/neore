@@ -37,7 +37,7 @@ import { CodeStore } from "./store";
 import type { Role, Theme } from "./style";
 import { colorLevel } from "./style";
 import type { StopSignal, Terminal } from "./terminal";
-import { clean, label } from "./text";
+import { label } from "./text";
 import type { TranscriptOptions } from "./transcript-view";
 import { readable, TranscriptView } from "./transcript-view";
 import type { ViewState } from "./view";
@@ -411,7 +411,7 @@ export class CodeApp {
             this.leave(EXIT.error);
 
             return [
-                label(this.redactor.whole(clean(words)), 2000),
+                label(readable(words, this.options), 2000),
                 ...said
                     .split("\n")
                     .filter(Boolean)
@@ -701,12 +701,17 @@ export class CodeApp {
             return true;
         }
 
+        if (key.name === "home" && key.ctrl) {
+            view.toStart(conversation.blocks);
+
+            return true;
+        }
+
         const { columns, rows } = this.size;
         const height = Math.max(1, rows - 3);
         const isHeld = key.shift === true || key.alt === true;
         const moves: Record<string, number | undefined> = {
             down: isHeld ? 1 : undefined,
-            home: key.ctrl ? -Infinity : undefined,
             pagedown: height - 1,
             pageup: 1 - height,
             up: isHeld ? -1 : undefined,
@@ -717,7 +722,7 @@ export class CodeApp {
             return false;
         }
 
-        view.scroll(conversation.blocks, move === -Infinity ? -Number.MAX_SAFE_INTEGER : move, columns, height, this.options);
+        view.scroll(conversation.blocks, move, columns, height, this.options);
 
         return true;
     }
@@ -1028,7 +1033,7 @@ export class CodeApp {
         const list = new Panel(
             { empty: "Nothing is offered.", enter: "use it", title: `Choose the ${name}` },
             setting.choices.map((choice) => {
-                return { name: this.redactor.whole(choice.name), value: choice.value, ...(choice.value === setting.current && { detail: "(in use)" }) };
+                return { name: readable(choice.name, this.options), value: choice.value, ...(choice.value === setting.current && { detail: "(in use)" }) };
             }),
             setting.current,
         );
@@ -1084,7 +1089,7 @@ export class CodeApp {
         const now = this.context.now();
         const current = this.session.conversation.sessionId;
         const items = saved.map(({ at, id, title }) => {
-            return { detail: id === current ? "(open now)" : ago(now - at), name: title === "" ? "(no title)" : title, value: id };
+            return { detail: id === current ? "(open now)" : ago(now - at), name: title === "" ? "(no title)" : readable(title, this.options), value: id };
         });
 
         this.panel = {
@@ -1110,7 +1115,7 @@ export class CodeApp {
         try {
             const answer = await this.connection.request("neore/processes", { sessionId: conversation.sessionId });
 
-            list.update(readProcesses(answer, (text) => this.redactor.whole(text)));
+            list.update(readProcesses(answer, (text) => readable(text, this.options)));
         } catch (error) {
             if (this.panel?.list === list) {
                 this.panel = undefined;

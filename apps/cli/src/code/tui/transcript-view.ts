@@ -84,10 +84,12 @@ const toolRows = (block: Extract<Block, { kind: "tool" }>, width: number, option
     const state = span(`[${block.status}] `, STATUS_ROLES[block.status]);
     const [first = [], ...others] = wrap([state, span(title, "strong")], width - 2, true);
     const rows = [first, ...indented(others)];
-    const changes = block.changes.flatMap(({ newText, oldText }) => {
+    const changes = block.changes.flatMap(({ newText, oldText, path }) => {
         const shown = { newText: readable(newText, options), oldText: readable(oldText, options) };
+        // One change is of the file in the title; of several each says its own.
+        const name = path !== "" && block.changes.length > 1 ? [`@@ ${readable(path, options).replaceAll("\n", " ")}`] : [];
 
-        return changeLines(shown);
+        return [...name, ...changeLines(shown)];
     });
 
     if (changes.length > 0) {
@@ -96,8 +98,8 @@ const toolRows = (block: Extract<Block, { kind: "tool" }>, width: number, option
         rows.push(...fold(indented(edited), options.isUnfolded));
     }
 
-    // What the tool of an edit answers is a short word about it: shown only when it failed.
-    if (block.output !== "" && (changes.length === 0 || block.status === "failed")) {
+    // What the tool of an edit answers is a short word about it: folded away unless it failed.
+    if (block.output !== "" && (changes.length === 0 || block.status === "failed" || options.isUnfolded)) {
         const printed = lines(trimLines(readable(block.output, options)), width - 2, () => "dim");
 
         rows.push(...fold(indented(printed), options.isUnfolded));
@@ -170,14 +172,20 @@ interface Drawn {
 type Position = "end" | { block: number; row: number };
 
 export interface TranscriptWindow {
-    /** Rows below the last one shown. */
-    below: number;
+    /** There are rows below the last one shown. */
+    hasMore: boolean;
     rows: Span[][];
 }
 
-/** The rows of one session, drawn once per change, and the window on them. */
+/** The most blocks whose rows are kept: more than any window shows, and few enough that a long session read from end to end stays small. */
+const MAX_DRAWN = 200;
+
+/**
+ * The window on the rows of one session. It only lays out the blocks it shows (and those it passes when it moves), so the length
+ * of a session costs nothing, also when the width changes and every row with it.
+ */
 export class TranscriptView {
-    private readonly drawn = new WeakMap<Block, Drawn>();
+    private readonly drawn = new Map<Block, Drawn>();
 
     private position: Position = "end";
 
@@ -185,65 +193,80 @@ export class TranscriptView {
         this.position = "end";
     }
 
+    public toStart(blocks: ReadonlyArray<Block>): void {
+        this.position = blocks[0] ? { block: blocks[0].id, row: 0 } : "end";
+    }
+
     /** Moves the window by `rows` (up is negative) and stays inside the text. */
     public scroll(blocks: ReadonlyArray<Block>, rows: number, width: number, height: number, options: TranscriptOptions): void {
-        const heights = blocks.map((_, index) => this.rowsOf(blocks, index, width, options).length);
-        const total = heights.reduce((sum, size) => sum + size, 0);
-        const last = Math.max(0, total - height);
-        const top = Math.max(0, Math.min(last, this.top(blocks, heights, last) + rows));
+        let { index, row } = this.top(blocks, width, height, options);
 
-        if (top >= last) {
-            this.position = "end";
+        row += rows;
 
-            return;
+        while (row < 0 && index > 0) {
+            index -= 1;
+            row += this.rowsOf(blocks, index, width, options).length;
         }
 
-        let before = 0;
+        while (index < blocks.length - 1 && row >= this.rowsOf(blocks, index, width, options).length) {
+            row -= this.rowsOf(blocks, index, width, options).length;
+            index += 1;
+        }
 
-        for (const [index, block] of blocks.entries()) {
-            const size = heights[index] ?? 0;
+        const block = blocks[index];
 
-            if (top < before + size) {
-                this.position = { block: block.id, row: top - before };
+        this.position = block ? { block: block.id, row: Math.max(0, row) } : "end";
 
-                return;
-            }
-
-            before += size;
+        if (!this.window(blocks, width, height, options).hasMore) {
+            this.position = "end";
         }
     }
 
     public window(blocks: ReadonlyArray<Block>, width: number, height: number, options: TranscriptOptions): TranscriptWindow {
-        const heights = blocks.map((_, index) => this.rowsOf(blocks, index, width, options).length);
-        const total = heights.reduce((sum, size) => sum + size, 0);
-        const last = Math.max(0, total - height);
-        const top = this.top(blocks, heights, last);
-        const rows: Span[][] = [];
-        let before = 0;
+        const { index, row } = this.top(blocks, width, height, options);
+        const rows = this.collect(blocks, index, row, height + 1, width, options);
 
-        for (const [index, size] of heights.entries()) {
-            if (before + size > top && before < top + height) {
-                rows.push(...this.rowsOf(blocks, index, width, options).slice(Math.max(0, top - before), top + height - before));
-            }
-
-            before += size;
-        }
-
-        return { below: Math.max(0, total - top - height), rows };
+        return { hasMore: rows.length > height, rows: rows.slice(0, height) };
     }
 
-    private top(blocks: ReadonlyArray<Block>, heights: ReadonlyArray<number>, last: number): number {
-        const { position } = this;
+    /** Up to `count` rows from a row of the block at `index` on. */
+    private collect(blocks: ReadonlyArray<Block>, index: number, row: number, count: number, width: number, options: TranscriptOptions): Span[][] {
+        const rows: Span[][] = [];
 
-        if (position === "end") {
-            return last;
+        for (let at = index; at < blocks.length && rows.length < count; at += 1) {
+            const from = at === index ? row : 0;
+
+            rows.push(...this.rowsOf(blocks, at, width, options).slice(from, from + count - rows.length));
         }
 
-        const at = blocks.findIndex((block) => block.id === position.block);
-        const before = heights.slice(0, Math.max(0, at)).reduce((sum, size) => sum + size, 0);
+        return rows;
+    }
 
-        // The block may be gone (the oldest go first): then the window stands at the oldest one left.
-        return Math.min(last, at === -1 ? 0 : before + Math.min(position.row, Math.max(0, (heights[at] ?? 1) - 1)));
+    /** Where the first row of the window is: never so far down that rows stay empty while there is text above. */
+    private top(blocks: ReadonlyArray<Block>, width: number, height: number, options: TranscriptOptions): { index: number; row: number } {
+        const { position } = this;
+
+        if (position !== "end") {
+            // The block may be gone (the oldest go first): then the window stands at the oldest one left.
+            const at = blocks.findIndex((block) => block.id === position.block);
+            const index = Math.max(0, at);
+            const last = Math.max(0, this.rowsOf(blocks, index, width, options).length - 1);
+            const row = at === -1 ? 0 : Math.min(position.row, last);
+
+            if (this.collect(blocks, index, row, height, width, options).length === height) {
+                return { index, row };
+            }
+        }
+
+        let index = blocks.length;
+        let above = 0;
+
+        while (index > 0 && above < height) {
+            index -= 1;
+            above += this.rowsOf(blocks, index, width, options).length;
+        }
+
+        return { index, row: Math.max(0, above - height) };
     }
 
     /** The rows of the block at `index`, after an empty row that parts it from the one before (tools stand together). */
@@ -263,6 +286,17 @@ export class TranscriptView {
         }
 
         const rows = [...(hasGap ? [[]] : []), ...blockRows(block, width, options)];
+
+        // The one drawn longest ago goes first.
+        this.drawn.delete(block);
+
+        if (this.drawn.size >= MAX_DRAWN) {
+            const [oldest] = this.drawn.keys();
+
+            if (oldest) {
+                this.drawn.delete(oldest);
+            }
+        }
 
         this.drawn.set(block, { hasGap, isUnfolded: options.isUnfolded, rows, version: block.version, width });
 

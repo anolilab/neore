@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { Redactor } from "../transcript";
 import { Composer } from "./composer";
 import { Conversation, MAX_BLOCK_TEXT, MAX_BLOCKS, MAX_SESSION_TEXT } from "./conversation";
+import type { Key } from "./keys";
+import type { PanelItem, PanelPress } from "./panel";
 import { Panel } from "./panel";
 import { widthOf } from "./text";
 import type { TranscriptOptions } from "./transcript-view";
@@ -147,6 +149,100 @@ describe("the transcript", () => {
         expect(conversation.lastAnswer).toBe("one two");
     });
 
+    it("leaves nothing out of an answer too long for one block, whatever the pieces, and copies all of it", () => {
+        const conversation = new Conversation("s");
+        // Two units each: a cut in the middle of one would lose it.
+        const answer = `x${"\u{1F600}".repeat(MAX_BLOCK_TEXT)}end`;
+
+        say(conversation, answer.slice(0, 1000));
+        say(conversation, answer.slice(1000, MAX_BLOCK_TEXT + 5000));
+        say(conversation, answer.slice(MAX_BLOCK_TEXT + 5000));
+        expect(conversation.blocks.length).toBeGreaterThan(2);
+        expect(conversation.blocks.map((block) => (block.kind === "answer" ? block.text : "")).join("")).toBe(answer);
+        expect(conversation.lastAnswer).toBe(answer);
+
+        for (const block of conversation.blocks) {
+            expect(block.kind === "answer" && block.text.isWellFormed()).toBe(true);
+        }
+    });
+
+    it("says what it cuts from a title, a plan and a list of changes", () => {
+        const conversation = new Conversation("s");
+
+        conversation.update({
+            entries: Array.from({ length: 60 }, () => {
+                return { content: "y".repeat(600), status: "pending" };
+            }),
+            sessionUpdate: "plan",
+        });
+        conversation.update({
+            content: Array.from({ length: 12 }, (_, index) => {
+                return { newText: "b", oldText: "a", path: `file${String(index)}`, type: "diff" };
+            }),
+            sessionUpdate: "tool_call",
+            status: "completed",
+            title: "z".repeat(5000),
+            toolCallId: "t",
+        });
+
+        const text = rowsOf(conversation, 2000, true).join("\n");
+
+        expect(text).toContain("[cut here: 100 more characters]");
+        expect(text).toContain("[cut here: 10 more entries]");
+        expect(text).toContain("[cut here: 1000 more characters]");
+        expect(text).toContain("[cut here: 2 more changes]");
+        expect(text).toContain("@@ file3");
+    });
+
+    it("names a part of an output that it cannot show", () => {
+        const conversation = new Conversation("s");
+
+        conversation.update({
+            content: [{ terminalId: "x1", type: "terminal" }],
+            sessionUpdate: "tool_call",
+            status: "completed",
+            title: "Run",
+            toolCallId: "t",
+        });
+        expect(rowsOf(conversation, 120)[1]).toContain('a part that is not shown here: {"terminalId":"x1"');
+    });
+
+    it("finds a key in the agent's log that arrives in pieces during an answer", () => {
+        const conversation = new Conversation("s");
+
+        say(conversation, "one ");
+        conversation.log(`key=${KEY.slice(0, 12)}`);
+        expect(rowsOf(conversation).join("")).not.toContain(KEY.slice(0, 12));
+        conversation.log(`${KEY.slice(12)} done\n`);
+        say(conversation, "two");
+        expect(rowsOf(conversation)).toEqual(["~ key=[secret removed] done", "", "| one two"]);
+    });
+
+    it("finds a key with an invisible character in it wherever a name is shown", () => {
+        const conversation = new Conversation("s");
+        const disguised = `${KEY.slice(0, 7)}\u{200B}${KEY.slice(7)}`;
+
+        conversation.settings = [{ category: "model", choices: [{ name: disguised, value: "m" }], current: "m", id: "model", name: "Model" }];
+
+        const frame = viewFrame(
+            {
+                branch: undefined,
+                composer: new Composer(),
+                conversation,
+                folder: "~",
+                message: { role: "good", text: "Ready" },
+                panel: undefined,
+                queue: [],
+                transcript: options(),
+                view: new TranscriptView(),
+            },
+            80,
+            10,
+        );
+
+        expect((frame.rows.at(-1) ?? []).map((part) => part.text).join("")).toContain("model [secret removed]");
+    });
+
     it("is bounded", () => {
         const conversation = new Conversation("s");
 
@@ -189,11 +285,69 @@ describe("scrolling", () => {
 
         conversation.person("new words");
         expect(first()).toBe(place);
-        expect(view.window(conversation.blocks, 40, 5, options()).below).toBeGreaterThan(0);
+        expect(view.window(conversation.blocks, 40, 5, options()).hasMore).toBe(true);
         // Another width lays everything out anew: the same message stays at the top.
         expect(first(12)).toContain(place.slice(0, 9));
         view.scroll(conversation.blocks, 1000, 40, 5, options());
-        expect(view.window(conversation.blocks, 40, 5, options()).below).toBe(0);
+        expect(view.window(conversation.blocks, 40, 5, options()).hasMore).toBe(false);
+    });
+});
+
+describe("a session of ten million characters", () => {
+    it("lays out what is on the screen and no more, also at another width", () => {
+        const conversation = new Conversation("s");
+        const view = new TranscriptView();
+        let read = 0;
+        const counting: TranscriptOptions = {
+            ...options(),
+            redactor: new (class extends Redactor {
+                public override whole(text: string): string {
+                    read += text.length;
+
+                    return super.whole(text);
+                }
+            })([KEY]),
+        };
+
+        for (let index = 0; index < 100; index += 1) {
+            conversation.person(`question ${String(index)}`);
+            say(conversation, "\u{4F60}\u{597D}\u{4F60}\u{597D} ".repeat(20_000));
+        }
+
+        for (const width of [80, 100, 40]) {
+            read = 0;
+            expect(view.window(conversation.blocks, width, 24, counting).rows).toHaveLength(24);
+            expect(read).toBeLessThanOrEqual(2 * MAX_BLOCK_TEXT);
+        }
+
+        view.toStart(conversation.blocks);
+        read = 0;
+        expect(view.window(conversation.blocks, 80, 24, counting).hasMore).toBe(true);
+        expect(read).toBeLessThanOrEqual(2 * MAX_BLOCK_TEXT);
+    });
+});
+
+describe("a list", () => {
+    const item = (value: string): PanelItem => {
+        return { name: `run ${value}`, value };
+    };
+    const stop: Key = { ctrl: true, name: "x", type: "key" };
+    const press = (panel: Panel, name: string): PanelPress => panel.press({ name, type: "key" });
+
+    it("chooses nothing when what was chosen is gone, so a key cannot mean another one", () => {
+        const panel = new Panel({ canStop: true, empty: "none", title: "Processes" }, []);
+
+        panel.update([item("p1"), item("p2"), item("p3")]);
+        press(panel, "down");
+        expect(panel.press(stop)).toEqual({ kind: "stop", value: "p2" });
+        panel.update([item("p1"), item("p3")]);
+        expect(panel.press(stop)).toEqual({ kind: "ignored" });
+        press(panel, "down");
+        expect(panel.press(stop)).toEqual({ kind: "stop", value: "p1" });
+        // Gone with all the others, and one that comes later is not it.
+        panel.update([]);
+        panel.update([item("p4")]);
+        expect(panel.press(stop)).toEqual({ kind: "ignored" });
     });
 });
 

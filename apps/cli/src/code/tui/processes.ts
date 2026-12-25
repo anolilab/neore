@@ -9,7 +9,7 @@ const PROCESS_ID = /^p\d{1,9}$/u;
 const STATES: Record<string, string> = { exited: "ended", running: "running", stopped: "stopped", timedOut: "ended: time was up" };
 
 /** The rows of a `neore/processes` answer; an entry that does not fit is left out. The command is the agent's word, the state ours. */
-export const readProcesses = (answer: unknown, redact: (text: string) => string): PanelItem[] => {
+export const readProcesses = (answer: unknown, shown: (text: string) => string): PanelItem[] => {
     const listed: unknown[] = isRecord(answer) && Array.isArray(answer["processes"]) ? answer["processes"] : [];
 
     return listed.slice(0, MAX_ROWS).flatMap((row) => {
@@ -26,6 +26,6 @@ export const readProcesses = (answer: unknown, redact: (text: string) => string)
         const time = typeof runtimeMs === "number" && Number.isFinite(runtimeMs) ? ` ${String(Math.round(Math.max(0, runtimeMs) / 1000))} s` : "";
         const code = typeof exitCode === "number" && Number.isSafeInteger(exitCode) ? `, exit code ${String(exitCode)}` : "";
 
-        return [{ detail: `(${id} ${STATES[state] ?? ""}${time}${code})`, name: redact(command), value: id }];
+        return [{ detail: `(${id} ${STATES[state] ?? ""}${time}${code})`, name: shown(command), value: id }];
     });
 };

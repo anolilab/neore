@@ -11,6 +11,7 @@ import type { Line, Role, Span } from "./style";
 import { span } from "./style";
 import { fit, label, widthOf } from "./text";
 import type { TranscriptOptions, TranscriptView } from "./transcript-view";
+import { readable } from "./transcript-view";
 
 const PROMPT = "> ";
 
@@ -41,7 +42,7 @@ const statusLine = (
         const setting = conversation.setting(category);
         const name = setting?.choices.find((choice) => choice.value === setting.current)?.name ?? setting?.current;
 
-        return name === undefined ? undefined : transcript.redactor.whole(name);
+        return name === undefined ? undefined : readable(name, transcript);
     };
     const { usage } = conversation;
     const model = current("model");
@@ -92,7 +93,7 @@ export const viewFrame = (state: ViewState, columns: number, rows: number): Fram
     const height = Math.max(0, rows - composerHeight - 2 - waiting.length);
     const window = view.window(conversation.blocks, columns, height, transcript);
     const body = panel ? panel.frame(columns, height) : window.rows;
-    const below = panel || window.below === 0 ? "" : ` ${String(window.below)} rows below, Ctrl-End `;
+    const below = !panel && window.hasMore ? " more below, Ctrl-End " : "";
     const said = ` ${fit(message.text, Math.max(0, columns - 4 - below.length))} `;
     const top = Math.max(0, Math.min(layout.row - Math.floor(composerHeight / 2), layout.rows.length - composerHeight));
     const written = layout.rows.slice(top, top + composerHeight).map((row, index) => [span(top + index === 0 ? PROMPT : "  ", "accent"), span(row.text)]);
