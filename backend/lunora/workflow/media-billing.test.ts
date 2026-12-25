@@ -19,6 +19,7 @@ const account = (overrides: Partial<RunAccount> = {}): RunAccount => {
 /** Every step type, with the quota its node draws on. */
 const KIND_BY_CASE: Record<string, ReturnType<typeof mediaKindOf>> = {
     "advanced-controls": undefined,
+    agent: undefined,
     ai: undefined,
     audio: "Audio",
     "background-removal": "Image",

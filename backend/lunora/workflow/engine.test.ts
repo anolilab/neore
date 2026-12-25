@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
+import { createRatelimit } from "../lib/rate-limiter";
 import schema from "../schema";
 import type { WorkflowEdge, WorkflowNode } from "./core";
 import {
@@ -22,9 +23,9 @@ import {
     sweepRuns,
 } from "./engine";
 
-// `member` is a `.global()` table the harness does not fill: membership is `organizationId:userId` in here.
-const { members, pause } = vi.hoisted(() => {
-    return { members: new Set<string>(), pause: { on: false } };
+// `member` is a `.global()` table the harness does not fill, like `user`: membership is `organizationId:userId` in here.
+const { members, pause, users } = vi.hoisted(() => {
+    return { members: new Set<string>(), pause: { on: false }, users: new Map<string, { isAnonymous?: boolean }>() };
 });
 
 vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
@@ -32,6 +33,12 @@ vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
         ...(await importOriginal<typeof import("../auth/lib/better-auth-queries")>()),
         getMemberByOrganizationAndUser: async (_ctx: unknown, organizationId: string, userId: string) =>
             members.has(`${organizationId}:${userId}`) ? { organizationId, userId } : null,
+        getMembersByUserId: async () => [],
+        getUser: async (_ctx: unknown, userId: string) => {
+            const user = users.get(userId);
+
+            return user ? { _id: userId, ...user } : null;
+        },
     };
 });
 
@@ -99,6 +106,8 @@ beforeEach(() => {
     jobsQueueMessages.length = 0;
     members.clear();
     pause.on = false;
+    users.clear();
+    users.set(USER, {});
     harness = lunoraTest(schema as never);
 });
 
@@ -291,6 +300,63 @@ describe("a run that was cut off", () => {
         await runInternal(sweepRuns, {});
 
         await expect(execution(id)).resolves.toMatchObject({ error: STEP_MESSAGES.runTooLong, status: "failed" });
+    });
+});
+
+describe("the charge of an agent step", () => {
+    const agent = { edges: [], nodes: [node("agent", "agent", { prompt: "Go" })] };
+    const used = async (): Promise<number> =>
+        await harness.run(async (ctx: any) => {
+            const { remaining } = await createRatelimit("tasks/dailyRuns:free", ctx.db).getRemaining(USER);
+
+            return 10 - remaining;
+        });
+
+    it("is taken once, with the claim, and kept when the step used something", async () => {
+        const id = await start(agent.nodes, agent.edges);
+
+        await expect(used()).resolves.toBe(0);
+
+        const claimId = await claim(id, "agent");
+
+        await claim(id, "agent");
+        await expect(used()).resolves.toBe(1);
+
+        await finish(id, "agent", claimId!, { error: "No", refund: false, success: false });
+        await expect(used()).resolves.toBe(1);
+    });
+
+    it("goes back once when the step failed before it used anything", async () => {
+        const id = await start(agent.nodes, agent.edges);
+        const claimId = await claim(id, "agent");
+
+        await finish(id, "agent", claimId!, { error: "No", refund: true, success: false });
+        await finish(id, "agent", claimId!, { error: "No", refund: true, success: false });
+
+        await expect(used()).resolves.toBe(0);
+    });
+
+    it("is refused when the day's runs are used up, before the agent starts", async () => {
+        for (let index = 0; index < 10; index += 1) {
+            const id = await start(agent.nodes, agent.edges);
+            const claimId = await claim(id, "agent");
+
+            await finish(id, "agent", claimId!, { output: "done", success: true });
+        }
+
+        const id = await start(agent.nodes, agent.edges);
+
+        await expect(claim(id, "agent")).resolves.toBeNull();
+        await expect(execution(id)).resolves.toMatchObject({ error: STEP_MESSAGES.dailyLimit, status: "failed" });
+    });
+
+    it("refuses a guest", async () => {
+        users.set(USER, { isAnonymous: true });
+
+        const id = await start(agent.nodes, agent.edges);
+
+        await expect(claim(id, "agent")).resolves.toBeNull();
+        await expect(execution(id)).resolves.toMatchObject({ error: STEP_MESSAGES.anonymousAgent });
     });
 });
 

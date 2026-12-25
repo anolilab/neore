@@ -16175,6 +16175,38 @@
           "optional": true,
           "unique": false
         },
+        "charge": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "keys": {
+              "kind": "array",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "of": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
+            },
+            "windowEnds": {
+              "kind": "array",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "of": {
+                "kind": "number",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
+            }
+          }
+        },
         "claimId": {
           "kind": "string",
           "nullable": false,
@@ -16226,6 +16258,12 @@
         },
         "output": {
           "kind": "any",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "prompt": {
+          "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false
@@ -16299,6 +16337,12 @@
               "literal": "\"waiting\""
             }
           ]
+        },
+        "threadId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
         },
         "usage": {
           "kind": "object",

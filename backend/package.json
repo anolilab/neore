@@ -94,6 +94,7 @@
         "./triggers/webhook-template": "./lunora/triggers/webhook-template.ts",
         "./vault/site-login-shape": "./lunora/vault/lib/site-login-shape.ts",
         "./vault/site-origin": "./lunora/vault/lib/site-origin.ts",
+        "./workflow/agent-step-shape": "./lunora/workflow/agent-step-shape.ts",
         "./workflow/mentions": "./lunora/workflow/mentions.ts",
         "./workflow/predicates": "./lunora/workflow/predicates.ts",
         "./workflow/value-schema": "./lunora/workflow/value-schema.ts"

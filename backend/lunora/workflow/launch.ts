@@ -7,6 +7,7 @@ import type { ActionCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
 import { throwPaused } from "../chat/lib/pause-scope";
 import { MAX_LENGTH } from "../lib/validators";
+import { agentStepErrors } from "./agent-step";
 import { STEP_TYPES, workflowModelRefusals } from "./executor";
 import { graphErrors, inputSchemaOf, runGraphOf, type RunGraph } from "./graph";
 import { signWorkflowImages } from "./images";
@@ -71,7 +72,10 @@ export const launchRun = async (
 
     const graph = runGraphOf(content);
     const shape = graphErrors(graph, STEP_TYPES);
-    const errors = shape.length > 0 ? shape : [...workflowRunErrors(account, graph), ...(await workflowModelRefusals(ctx, userId, account.orgId, graph.nodes))];
+    const errors =
+        shape.length > 0
+            ? shape
+            : [...agentStepErrors(graph), ...workflowRunErrors(account, graph), ...(await workflowModelRefusals(ctx, userId, account.orgId, graph.nodes))];
 
     if (errors.length > 0) {
         throw new LunoraError("BAD_REQUEST", errors.join("; "));

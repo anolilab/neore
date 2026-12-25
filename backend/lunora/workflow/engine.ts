@@ -27,8 +27,10 @@ import { enqueueJob } from "../lib/job-queue";
 import { JOB_DISPATCH_TIMEOUT_MS } from "../lib/job-queue-config";
 import { withoutUndefined } from "../lib/patch";
 import { noteShardDue } from "../lib/shard-housekeeping";
+import { redactSecrets } from "../lib/secret-redaction";
 import { ownedStorageRefsInUrlFields, signOwnedUrlFieldsForDisplay } from "../lib/stored-url-fields";
 import { MAX_LENGTH } from "../lib/validators";
+import { chargeRound, loadTaskAccount, refundRoundKeys, roundQuotaKeys, roundWindowEnds } from "../tasks/account";
 import { accumulateUsage, createBranchRouter, createEmptyUsage, getExecutionOrder, getSourceNodes } from "./core";
 import { contextOf, resultOf, type RunGraph, runInlineNode, runsInline, type StepResult, type StepState } from "./graph";
 import { vRunOrigin, vTokenUsage } from "./validators";
@@ -48,9 +50,12 @@ const PAUSED_RECHECK_MS = 60 * 60 * 1000;
 const MAX_OUTPUT_BYTES = 200 * 1024;
 /** What the output steps may come to together: a run is read, exported and answered to the API with its whole result. */
 const MAX_RESULT_BYTES = 512 * 1024;
+const MAX_STORED_PROMPT = 20_000;
 const SWEEP_BATCH = 25;
 
 export const STEP_MESSAGES = {
+    anonymousAgent: "Create an account to run agent steps in a workflow.",
+    dailyLimit: "You've reached your daily limit for unattended runs. Run the workflow again tomorrow.",
     failed: "A step failed",
     lost: "The step stopped responding and was abandoned.",
     outputTooLarge: "The step's result is too large to hand on. Make it return less.",
@@ -308,11 +313,58 @@ export const startRun = internalMutation
         return executionId;
     });
 
-const readStep = async (ctx: Pick<MutationCtx, "db">, executionId: Id<"workflowExecutions">, nodeId: string): Promise<Step | null> =>
-    await ctx.db
+const readStep = async (db: QueryCtx["db"], executionId: Id<"workflowExecutions">, nodeId: string): Promise<Step | null> =>
+    await db
         .query("nodeExecutions")
         .withIndex("by_execution_and_node", (q) => q.eq("executionId", executionId).eq("nodeId", nodeId))
         .first();
+
+/** One agent step costs what a task's round does: a unit of the daily messages and one of the daily unattended runs (`tasks/account.ts`). */
+const chargeAgentStep = async (ctx: MutationCtx, userId: string): Promise<{ keys: string[]; windowEnds: number[] } | { refusal: string }> => {
+    const account = await loadTaskAccount(ctx, userId);
+
+    if (!account || account.isAnonymous) {
+        return { refusal: STEP_MESSAGES.anonymousAgent };
+    }
+
+    if (!(await chargeRound(ctx, userId, account))) {
+        return { refusal: STEP_MESSAGES.dailyLimit };
+    }
+
+    const keys = roundQuotaKeys(account);
+
+    return { keys, windowEnds: await roundWindowEnds(ctx, userId, keys) };
+};
+
+/** Whether a claim still holds its step: an agent asks before each tool call, so one that was given up on does nothing more. */
+export const holdsStep = internalQuery
+    .input({ claimId: v.string(), executionId: v.id("workflowExecutions"), nodeId: v.string().max(MAX_LENGTH.id) })
+    .output(v.boolean())
+    .query(async ({ args: { claimId, executionId, nodeId }, ctx }) => {
+        const step = await readStep(ctx.db, executionId, nodeId);
+
+        return step?.status === "running" && step.claimId === claimId;
+    });
+
+/** Notes on the step what its agent was asked and the chat it works in, as soon as there is one: a step that fails has them too. */
+export const noteStepRun = internalMutation
+    .input({
+        claimId: v.string(),
+        executionId: v.id("workflowExecutions"),
+        nodeId: v.string().max(MAX_LENGTH.id),
+        prompt: v.string(),
+        threadId: v.string().max(MAX_LENGTH.id),
+    })
+    .output(v.null())
+    .mutation(async ({ args: { claimId, executionId, nodeId, prompt, threadId }, ctx }) => {
+        const step = await readStep(ctx.db, executionId, nodeId);
+
+        if (step?.status === "running" && step.claimId === claimId) {
+            await ctx.db.patch("nodeExecutions", step._id, { prompt: redactSecrets(prompt).slice(0, MAX_STORED_PROMPT), threadId });
+        }
+
+        return null;
+    });
 
 /** Takes a step for one delivery of its job, or `null` when it is not this delivery's to run. */
 export const claimStep = internalMutation
@@ -320,7 +372,7 @@ export const claimStep = internalMutation
     .output(v.union(v.string(), v.null()))
     .mutation(async ({ args: { executionId, nodeId }, ctx }) => {
         const execution = await ctx.db.get("workflowExecutions", executionId);
-        const step = await readStep(ctx, executionId, nodeId);
+        const step = await readStep(ctx.db, executionId, nodeId);
 
         if (execution?.status !== "running" || step?.status !== "ready" || (await isAccountDeletionUnderway(ctx, execution.userId))) {
             return null;
@@ -340,10 +392,20 @@ export const claimStep = internalMutation
             return null;
         }
 
+        // Charged in the claim's own transaction, so a step is charged once however often its job is delivered.
+        const charge = step.nodeType === "agent" ? await chargeAgentStep(ctx, execution.userId) : undefined;
+
+        if (charge && "refusal" in charge) {
+            await ctx.db.patch("nodeExecutions", step._id, { completedAt: ctx.now, error: charge.refusal, status: "failed" });
+            await advanceRun(ctx, executionId);
+
+            return null;
+        }
+
         const claimId = crypto.randomUUID();
         const dueAt = ctx.now + STEP_DEADLINE_MS;
 
-        await ctx.db.patch("nodeExecutions", step._id, { claimId, dueAt, startedAt: ctx.now, status: "running" });
+        await ctx.db.patch("nodeExecutions", step._id, { claimId, dueAt, startedAt: ctx.now, status: "running", ...(charge && { charge }) });
         await noteShardDue(ctx, dueAt, execution.userId);
 
         return claimId;
@@ -371,9 +433,11 @@ export const readStepRun = internalQuery
         return {
             frames: frames ?? {},
             graph,
+            inputs: execution.inputs,
             orgId: organizationId,
             // A list, since the order of the results says which one is the step's input.
             outputs: Object.entries((await signOwnedUrlFieldsForDisplay(ctx, userId, context.nodeOutputs)) as Record<string, unknown>),
+            untrustedInputs: execution.untrustedInputs === true,
             userId,
             variables: context.variables,
         };
@@ -390,6 +454,8 @@ export const finishStep = internalMutation
             branchId: v.optional(v.string()),
             error: v.optional(v.string()),
             output: v.optional(v.any()),
+            /** The step failed before it used anything: its charge goes back. */
+            refund: v.optional(v.boolean()),
             success: v.boolean(),
             usage: v.optional(vTokenUsage),
         }),
@@ -397,7 +463,7 @@ export const finishStep = internalMutation
     .output(v.null())
     .mutation(async ({ args: { claimId, executionId, frames, nodeId, result }, ctx }) => {
         const execution = await ctx.db.get("workflowExecutions", executionId);
-        const step = await readStep(ctx, executionId, nodeId);
+        const step = await readStep(ctx.db, executionId, nodeId);
 
         if (!execution || step?.status !== "running" || step.claimId !== claimId) {
             return null;
@@ -405,6 +471,10 @@ export const finishStep = internalMutation
 
         if (frames && Object.keys(frames).length > 0) {
             await ctx.db.patch("workflowExecutions", executionId, { frames: { ...execution.frames, ...frames } });
+        }
+
+        if (result.refund && step.charge) {
+            await refundRoundKeys(ctx, execution.userId, step.charge.keys, step.charge.windowEnds, ctx.now);
         }
 
         await ctx.db.patch("nodeExecutions", step._id, await finishedPatch(ctx, execution, result));

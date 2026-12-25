@@ -1,7 +1,7 @@
 import type { AgentConfig } from "@neore/ai/providers";
 
 /** What each kind of step does when a worker runs it (`run-step.ts`). */
-import { DEFAULT_TEXT_TO_TEXT_MODEL } from "@neore/ai/constants";
+import { DEFAULT_CHAT_MODEL, DEFAULT_TEXT_TO_TEXT_MODEL } from "@neore/ai/constants";
 import { hasActiveFilters, MODEL_LOOKUP, type ModelFilterRules, resolveWorkflowModel } from "@neore/ai/models";
 import { generateText, type LanguageModel } from "ai";
 import { LunoraError } from "lunorash/server";
@@ -146,7 +146,8 @@ export const workflowModelRefusals = async (
     orgId: string | undefined,
     nodes: ReadonlyArray<WorkflowNode>,
 ): Promise<string[]> => {
-    const aiNodes = nodes.filter((node) => node.type === "ai");
+    const defaults: Readonly<Record<string, string>> = { agent: DEFAULT_CHAT_MODEL, ai: AI_NODE_DEFAULT_MODEL };
+    const aiNodes = nodes.filter((node) => Object.hasOwn(defaults, node.type));
 
     if (aiNodes.length === 0) {
         return [];
@@ -168,7 +169,9 @@ export const workflowModelRefusals = async (
         throw error;
     }
 
-    const models = new Set(aiNodes.map((node) => (node.data as { model?: string }).model ?? defaultModelUnderRules(AI_NODE_DEFAULT_MODEL, rules)));
+    const models = new Set(
+        aiNodes.map((node) => (node.data as { model?: string }).model ?? defaultModelUnderRules(defaults[node.type] ?? AI_NODE_DEFAULT_MODEL, rules)),
+    );
 
     return [...models].flatMap((model) => {
         const refusal = refusalUnder(rules, model);
@@ -993,7 +996,7 @@ const MEDIA_EXECUTORS: Record<
 };
 
 /** Every step type a run knows: the ones a worker runs here, and the ones that run in the transaction that reaches them (`graph.ts`). */
-export const STEP_TYPES: ReadonlySet<string> = new Set([...INLINE_TYPES, ...Object.keys(MEDIA_EXECUTORS), "ai", "code", "image-to-video", "video"]);
+export const STEP_TYPES: ReadonlySet<string> = new Set([...INLINE_TYPES, ...Object.keys(MEDIA_EXECUTORS), "agent", "ai", "code", "image-to-video", "video"]);
 
 /** Runs one claimed step. A failure is an answer, not an exception, except where a paid call's own code throws. */
 export const runNode = async (actionContext: ActionContext, node: WorkflowNode, context: ExecutionContext, userId: string): Promise<NodeExecutionResult> => {

@@ -2664,6 +2664,8 @@ export const schema = defineSchema({
     nodeExecutions: defineTable({
         // The branch a branch step chose.
         branchId: v.optional(v.string()),
+        // The daily limits an agent step's unit was taken from, and when each window ends: what a refund gives back.
+        charge: v.optional(v.object({ keys: v.array(v.string()), windowEnds: v.array(v.number()) })),
         claimId: v.optional(v.string()),
         completedAt: v.optional(v.number()),
         dueAt: v.optional(v.number()),
@@ -2673,8 +2675,11 @@ export const schema = defineSchema({
         nodeId: v.string(),
         nodeType: v.string(),
         output: v.optional(v.any()),
+        // An agent step's instructions as they were sent, with secrets redacted, and the chat it ran in.
+        prompt: v.optional(v.string()),
         startedAt: v.optional(v.number()),
         status: vNodeStatus,
+        threadId: v.optional(v.string()),
         usage: v.optional(v.object({ completionTokens: v.number(), promptTokens: v.number(), totalTokens: v.number() })),
         userId: v.optional(v.string()),
         // What the step sets for the ones after it besides its output (an advanced-controls step's parameters).
