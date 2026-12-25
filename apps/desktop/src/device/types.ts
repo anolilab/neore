@@ -283,6 +283,7 @@ export interface DeviceCore {
     acpPermissionAnswerBatch: (ids: number[]) => number;
     acpPermissionAnswerRemote: (sessionId: string, requestId: string, optionId: string) => void;
     acpPermissionAsk: (request: string) => Promise<string>;
+    acpPermissionCancel: (sessionId: string, requestId: string) => boolean;
     acpPermissionCancelSession: (sessionId: string) => void;
     acpPermissionDecline: (id: number) => void;
     acpPermissionDeclineRemote: (sessionId: string, requestId: string) => void;

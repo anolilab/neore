@@ -91,12 +91,15 @@ const leadChatsOf = async (ctx: Pick<QueryCtx, "db">, rows: Doc<"toolApprovalRun
  * be the caller's own, not deleted and not being deleted. The lock is asked from the chat rows as they are now, since it can arrive
  * after the request: a locked chat gets no text, and neither does a sub-agent's chat whose lead chat is locked (locking a chat does
  * not reach its children, and the child's question is about the lead's delegated work).
+ *
+ * `commandWaits` is how many more of their chats wait only for a background command on their computer (`threads.inputNeededUntil`),
+ * at most `WAITING_DETAILS_READ_LIMIT`: such a chat has no request, so it is counted and not listed.
  */
 export const loadWaitingDetails = async (
     ctx: Pick<QueryCtx, "db">,
     userId: string,
     now: number,
-): Promise<{ chats: (WaitingChat & { threadId: string })[]; complete: boolean }> => {
+): Promise<{ chats: (WaitingChat & { threadId: string })[]; commandWaits: number; complete: boolean }> => {
     const read = await ctx.db
         .query("toolApprovalRuns")
         .withIndex("by_userId_status_createdAt", (q) => q.eq("userId", userId).eq("status", "pending").gte("createdAt", pendingApprovalCutoff(now)))
@@ -132,10 +135,16 @@ export const loadWaitingDetails = async (
 
     const chats = collectWaitingChats(listed, { complete, showPreview: (threadId) => !withheld.has(threadId) });
 
+    const marked = await ctx.db
+        .query("threads")
+        .withIndex("by_user_and_inputNeededUntil", (q) => q.eq("userId", userId).gt("inputNeededUntil", now))
+        .take(WAITING_DETAILS_READ_LIMIT);
+
     return {
         chats: [...chats].map(([threadId, chat]) => {
             return { ...chat, threadId };
         }),
+        commandWaits: marked.filter((thread) => thread.deleted !== true && thread.deletingAt === undefined && !chats.has(thread._id)).length,
         complete,
     };
 };

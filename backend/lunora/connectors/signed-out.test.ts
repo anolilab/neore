@@ -6,7 +6,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import schema from "../schema";
-import { listSignedOutConnectors } from "./signed-out";
+import { isOwnServerSignedIn, listSignedOutConnectors, listSignedOutServers } from "./signed-out";
 
 type Harness = ReturnType<typeof lunoraTest>;
 
@@ -122,5 +122,82 @@ describe("listSignedOutConnectors", () => {
 
         await expect(listFor("bob")).resolves.toStrictEqual([]);
         await expect(listFor("alice")).resolves.toHaveLength(1);
+    });
+});
+
+describe("listSignedOutServers", () => {
+    const WIKI = { enabled: true, name: "Our wiki", protocol: "http" as const, url: "https://notes.example.com/mcp" };
+
+    const servers = async (userId: string, mcpServers: unknown[]): Promise<void> => {
+        await harness.run(async (context: any) => await context.db.insert("aiUserPreferences", { mcpServers, userId }));
+    };
+    const serverGrant = async (
+        userId: string,
+        status: "connected" | "disconnected" | "error" | "expired",
+        server: { name: string; url: string } = WIKI,
+        tokenExpiresAt?: number,
+    ): Promise<void> => {
+        await harness.run(
+            async (context: any) =>
+                await context.db.insert("mcpServerGrants", {
+                    connectedAt: 1,
+                    encryptedTokens: "v1:x",
+                    hasRefreshToken: false,
+                    lastError: "provider said: secret detail",
+                    oauthClient,
+                    scopes: [],
+                    serverName: server.name,
+                    serverUrl: server.url,
+                    status,
+                    ...(tokenExpiresAt !== undefined && { tokenExpiresAt }),
+                    userId,
+                }),
+        );
+    };
+    const serversOf = async (userId: string): Promise<unknown> =>
+        await harness.run(async (context: any) => await context.runQuery(listSignedOutServers, { userId }));
+    const signedIn = async (userId: string, name: string): Promise<boolean> =>
+        await harness.run(async (context: any) => await isOwnServerSignedIn(context, userId, name));
+
+    it("names the person's own servers that need signing in again, and nothing of the error or the address", async () => {
+        const docs = { ...WIKI, name: "Docs", url: "https://docs.example.com/mcp" };
+
+        await servers("alice", [WIKI, docs]);
+        await serverGrant("alice", "expired");
+        await serverGrant("alice", "connected", docs);
+
+        const listed = await serversOf("alice");
+
+        expect(listed).toStrictEqual([{ kind: "signed_out", name: "Our wiki", slug: "Our wiki", source: "server" }]);
+        await expect(serversOf("bob")).resolves.toStrictEqual([]);
+        await expect(signedIn("alice", "Our wiki")).resolves.toBe(false);
+        await expect(signedIn("alice", "Docs")).resolves.toBe(true);
+    });
+
+    it("leaves out a server switched off, one never signed in to, one signed out by the person, and one at another address by now", async () => {
+        const off = { ...WIKI, enabled: false, name: "Off" };
+        const never = { ...WIKI, name: "Never" };
+        const left = { ...WIKI, name: "Left" };
+        const moved = { ...WIKI, name: "Moved", url: "https://new.example.com/mcp" };
+
+        await servers("alice", [off, never, left, moved]);
+        await serverGrant("alice", "expired", off);
+        await serverGrant("alice", "disconnected", left);
+        await serverGrant("alice", "expired", { name: "Moved", url: "https://old.example.com/mcp" });
+        await expect(serversOf("alice")).resolves.toStrictEqual([]);
+
+        // None of them counts as signed in either: an answer must not resume a call that would fail.
+        for (const name of ["Never", "Left", "Moved", "Gone"]) {
+            await expect(signedIn("alice", name), name).resolves.toBe(false);
+        }
+    });
+
+    it("says nothing about a name two servers share", async () => {
+        const other = { ...WIKI, url: "https://other.example.com/mcp" };
+
+        await servers("alice", [WIKI, other]);
+        await serverGrant("alice", "expired");
+        await expect(serversOf("alice")).resolves.toStrictEqual([]);
+        await expect(signedIn("alice", "Our wiki")).resolves.toBe(false);
     });
 });

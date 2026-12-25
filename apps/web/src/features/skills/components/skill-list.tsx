@@ -7,12 +7,13 @@ import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Input } from "@neore/ui/components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { useMutation } from "@tanstack/react-query";
-import { FileDown, FileUp, Package, Plus, Search, Wand2 } from "lucide-react";
+import { FileDown, FileUp, Laptop, Package, Plus, Search, Wand2 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import useCheckout from "@/features/billing/hooks/use-checkout";
+import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 import { useCRPCClient, useLunoraActionOptions } from "@/lib/lunora/crpc";
 import { createJsZip } from "@/lib/zip";
 
@@ -35,9 +36,13 @@ type SavedSkill = StoredRow<Doc<"skills">>;
 
 // Opened on demand; it pulls the SKILL.md parser and, for a .zip, JSZip.
 const SkillImportDialog = lazy(() => import("./skill-import-dialog"));
+const ComputerSkillsDialog = lazy(() => import("./computer-skills-dialog"));
 const BundleImportDialog = lazy(() => import("./bundle-import-dialog"));
 const BundleExportDialog = lazy(() => import("./bundle-export-dialog"));
 const SkillProposalsPanel = lazy(() => import("./skill-proposals-panel"));
+
+/** The rollout flag of the skills on the person's computers. */
+export const COMPUTER_SKILLS_FLAG = "computer-skills";
 
 type SortOption = "recent" | "mostUsed" | "alphabetical";
 
@@ -65,6 +70,8 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
     // Bumped after every write so the effect below refetches the list.
     const [localReloadKey, setLocalReloadKey] = useState(0);
     const [isImportOpen, setIsImportOpen] = useState(false);
+    const [isComputerOpen, setIsComputerOpen] = useState(false);
+    const showsComputerSkills = useFeatureFlagEnabled(COMPUTER_SKILLS_FLAG) === true;
     const [isBundleImportOpen, setIsBundleImportOpen] = useState(false);
     const [isBundleExportOpen, setIsBundleExportOpen] = useState(false);
     // The skill a change is being suggested for, and the one whose suggestions are open.
@@ -386,6 +393,11 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
                     <SkillImportDialog onClose={() => setIsImportOpen(false)} onImported={() => setLocalReloadKey((key) => key + 1)} open={isImportOpen} />
                 </Suspense>
             )}
+            {isComputerOpen && (
+                <Suspense fallback={null}>
+                    <ComputerSkillsDialog onClose={() => setIsComputerOpen(false)} onSaved={() => setLocalReloadKey((key) => key + 1)} open={isComputerOpen} />
+                </Suspense>
+            )}
             {isBundleImportOpen && (
                 <Suspense fallback={null}>
                     <BundleImportDialog
@@ -475,6 +487,12 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
 
     const bundleButtons = (
         <>
+            {isLoggedIn && showsComputerSkills && (
+                <Button onClick={() => setIsComputerOpen(true)} variant="outline">
+                    <Laptop aria-hidden="true" className="mr-2 size-4" />
+                    {t`From my computer`}
+                </Button>
+            )}
             <Button
                 onClick={() => {
                     if (isLoggedIn) {

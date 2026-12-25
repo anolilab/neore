@@ -35,7 +35,7 @@ import { MoveRefused, runMove } from "../acp/move";
 import { findNodeTools } from "../acp/node-tools";
 import { coreGate } from "../acp/permission";
 import { openPreviewWindow } from "../acp/preview/window";
-import { acpSupported, spawnAgent } from "../acp/process";
+import { acpSupported, agentSpawner } from "../acp/process";
 import { coreQuestionGate } from "../acp/question";
 import { AgentRegistry } from "../acp/registry";
 import { RemoteAuth } from "../acp/remote-auth";
@@ -68,7 +68,7 @@ import { systemVault } from "../inference/vault";
 import type { LocalFolders } from "../open-folder";
 import { backendOrigin, gatewayOrigin, siteOrigin } from "../site";
 import type { TerminalOpener } from "../terminal/index";
-import { loadSecretPath } from "./addon";
+import { loadAgentRuns, loadSecretPath } from "./addon";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
 import { interruptedRestores, resumeRestore } from "./checkpoint-resume";
 import { tooLargeFolders } from "./checkpoints-too-large";
@@ -274,7 +274,17 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         vault: systemVault(safeStorage),
     });
     const inferenceLog = new RequestLog(path.join(app.getPath("userData"), "inference-requests.json"));
-    const inferenceHost = new InferenceHost({ log: inferenceLog, servers: inference, siteOrigin: siteOrigin().origin });
+    const inferenceHost = new InferenceHost({
+        links: {
+            // This computer's own agents: one on a server over SSH cannot reach a loopback address here.
+            agents: () => (JSON.parse(requireCore().acpView()) as AcpView).agents,
+            file: path.join(app.getPath("userData"), "agent-links.json"),
+            piFolder: path.join(app.getPath("userData"), "pi-link"),
+        },
+        log: inferenceLog,
+        servers: inference,
+        siteOrigin: siteOrigin().origin,
+    });
 
     inferenceParts.host = inferenceHost;
 
@@ -651,6 +661,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const gatewayTokens = requireGateway(core);
 
         // The core decides what may start: it refuses an unregistered agent and a folder that is not allowed.
+        const spawnMarked = agentSpawner(loadAgentRuns());
+
         state.acp ??= new AcpManager({
             appVersion: app.getVersion(),
             checkpoints: requireCheckpoints(),
@@ -659,6 +671,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             ...gatewayTokens !== undefined && { gateway: gatewayTokens },
             hooks: { approvals: requireHookApprovals() },
             hostInfo: (agentKey, folder) => approvedFolder(core, agentKey, folder),
+            links: inferenceHost.links,
             log: (message) => console.error(message),
             observer: host,
             onChange: () => {
@@ -674,8 +687,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             questions: coreQuestionGate(core),
             registered: (agentKey) => (JSON.parse(core.acpView()) as AcpView).agents.find((agent) => agent.key === agentKey),
             sleepLock,
-            // Only what this process starts may use the `sudo` password the person let its chat keep, and it goes with the process.
-            spawn: withSudoSession(spawnAgent, core),
+            // Only what this process starts may use the `sudo` password the person let its chat keep, and it goes with the process. What an
+            // agent detached ends with it.
+            spawn: withSudoSession(spawnMarked, core),
             // Run by the core in the shell sandbox, after a once-only prompt in this computer's window.
             terminals: coreTerminals(core),
         });
@@ -1363,6 +1377,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // Synchronous: `will-quit` cannot await, and an agent left behind would outlive the app.
         state.acp?.killAll();
         state.servers?.killAll();
+
+        // What left an agent's group, and the terminals. Without the core nothing was started.
+        if (state.core !== undefined) {
+            loadAgentRuns().killAll();
+        }
+
         cloneRuns.abortAll();
         sleepLock.release();
         state.host?.stop();

@@ -71,6 +71,15 @@ vi.mock("@/features/develop/components/pull-request-counts", () => {
     };
 });
 
+/** What the list's one `getWaitingDetails` read says of this row's chat (undefined: nothing, as before it answers). */
+const waitingDetail = vi.hoisted(() => {
+    return { value: undefined as { count: number; preview?: string; since: number; threadId: string } | undefined };
+});
+
+vi.mock("./contexts/waiting-details-context", () => {
+    return { useWaitingDetail: () => waitingDetail.value };
+});
+
 /** The branch toggle's name starts with its visible count ("2 branches, …"), so it is matched by its end. */
 const EXPAND_BRANCHES_NAME = /Expand branches: Quarterly plan$/u;
 const COLLAPSE_BRANCHES_NAME = /Collapse branches: Quarterly plan$/u;
@@ -275,6 +284,7 @@ const { isOwnAvatarSource } = await import("./thread-participants");
 const { KeyboardSelectionProvider } = await import("./contexts/keyboard-selection-context");
 
 const SNOOZE_BUTTON = /^Snooze thread/u;
+const MORE_REQUESTS_MARK = /^\+\d/u;
 const SHARED_WITH = /^Shared with/u;
 
 /** Renders the row with its options menu open, as the context-menu key leaves it; the row's actions are items in it. */
@@ -1019,6 +1029,103 @@ describe("ThreadNode", () => {
         rerender(<ThreadNode {...baseProps} node={{ ...baseProps.node, awaitingInput: "approval", status: "running" }} />);
 
         expect(screen.queryByText("Waiting for your approval")).toBeNull();
+    });
+
+    describe("with details of the chat's open requests", () => {
+        const QUESTION = "Which of the two plans should I use for the launch?";
+        const asking = { ...baseProps.node, awaitingInput: "question" as const, lastReplyAt: NOW - 5 * 60_000 };
+
+        afterEach(() => {
+            waitingDetail.value = undefined;
+        });
+
+        it("prints the question in place of the general sentence, plainly, and keeps the announcement to the general sentence", () => {
+            waitingDetail.value = { count: 1, preview: "Use <b>bold</b> or **bold**?", since: NOW - 60_000, threadId: "t1" };
+            render(<ThreadNode {...baseProps} node={asking} />);
+
+            // Text, never markup: the characters the assistant wrote are the characters on screen, in one piece: on the row's line and in
+            // the title link's description.
+            expect(screen.getAllByText("Use <b>bold</b> or **bold**?")).toHaveLength(2);
+            expect(screen.getByRole("status").textContent).toBe("Waiting for your answer");
+            expect(screen.getAllByText("Waiting for your answer")).toHaveLength(1);
+        });
+
+        it("gives the question to the title link as its description, and the status region never carries it", () => {
+            waitingDetail.value = { count: 1, preview: QUESTION, since: NOW - 60_000, threadId: "t1" };
+            render(<ThreadNode {...baseProps} node={asking} />);
+
+            expect(screen.getByRole("link", { description: QUESTION, name: "Quarterly plan" })).toBeTruthy();
+            expect(screen.getByRole("status").textContent).not.toContain("launch");
+        });
+
+        it("prints the general sentence when the chat has no question to show", () => {
+            waitingDetail.value = { count: 1, since: NOW - 60_000, threadId: "t1" };
+            render(<ThreadNode {...baseProps} node={asking} />);
+
+            expect(screen.getAllByText("Waiting for your answer")).toHaveLength(2);
+            expect(screen.getByRole("link", { name: "Quarterly plan" }).hasAttribute("aria-describedby")).toBe(false);
+        });
+
+        it("keeps an approval's general sentence, whatever text came with it", () => {
+            waitingDetail.value = { count: 1, preview: QUESTION, since: NOW - 60_000, threadId: "t1" };
+            render(<ThreadNode {...baseProps} node={{ ...asking, awaitingInput: "approval" }} />);
+
+            expect(screen.getAllByText("Waiting for your approval")).toHaveLength(2);
+            expect(screen.queryByText(QUESTION)).toBeNull();
+        });
+
+        it("adds how many more requests are open after the first, and nothing for one", () => {
+            waitingDetail.value = { count: 3, preview: QUESTION, since: NOW - 60_000, threadId: "t1" };
+            const { unmount } = render(<ThreadNode {...baseProps} node={asking} />);
+
+            expect(screen.getByText("+2")).toBeTruthy();
+            unmount();
+
+            waitingDetail.value = { count: 1, preview: QUESTION, since: NOW - 60_000, threadId: "t1" };
+            render(<ThreadNode {...baseProps} node={asking} />);
+
+            expect(screen.queryByText(MORE_REQUESTS_MARK)).toBeNull();
+        });
+
+        it("writes the +N in the active locale's digits", () => {
+            activeLocale.value = "ar-EG";
+            waitingDetail.value = { count: 4, preview: QUESTION, since: NOW - 60_000, threadId: "t1" };
+
+            try {
+                render(<ThreadNode {...baseProps} node={asking} />);
+
+                expect(screen.getByText("+٣")).toBeTruthy();
+            } finally {
+                activeLocale.value = "en";
+            }
+        });
+
+        it("counts the time from the oldest open request, not from the last message", () => {
+            waitingDetail.value = { count: 1, preview: QUESTION, since: NOW - 3 * 3_600_000, threadId: "t1" };
+            render(<ThreadNode {...baseProps} node={asking} />);
+
+            expect(screen.getByText("3h")).toBeTruthy();
+            expect(screen.queryByText("5m")).toBeNull();
+        });
+
+        it("shows nothing of an old answer for a chat that no longer waits", () => {
+            waitingDetail.value = { count: 3, preview: QUESTION, since: NOW - 3 * 3_600_000, threadId: "t1" };
+            render(<ThreadNode {...baseProps} node={{ ...asking, awaitingInput: undefined }} />);
+
+            expect(screen.queryByText(QUESTION)).toBeNull();
+            expect(screen.queryByText("+2")).toBeNull();
+            expect(screen.getByText("5m")).toBeTruthy();
+        });
+
+        it("shows a locked chat as before, its time from the last message and no text", () => {
+            waitingDetail.value = { count: 3, preview: QUESTION, since: NOW - 3 * 3_600_000, threadId: "t1" };
+            render(<ThreadNode {...baseProps} node={{ ...asking, lockedAt: 1 }} />);
+
+            expect(screen.queryByText(QUESTION)).toBeNull();
+            expect(screen.queryByText("+2")).toBeNull();
+            expect(screen.getByText("5m")).toBeTruthy();
+            expect(screen.getAllByText("Waiting for your answer")).toHaveLength(2);
+        });
     });
 
     /* eslint-disable testing-library/no-node-access -- where a control sits relative to the hover-only strip, and its classes, are what these assert */

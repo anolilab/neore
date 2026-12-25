@@ -28,7 +28,7 @@ export const CHANNEL = {
     openThreadWindow: "neore:open-thread-window",
     /** Quick Composer only: its own page sends these, nothing else. */
     quickCompose: "neore:quick-compose",
-    /** The dock / launcher badge: the site reports its unread count. */
+    /** The dock / launcher badge: the site reports how many chats wait for the person. */
     setBadge: "neore:set-badge",
     signIn: "neore:sign-in",
     startBrowserSignIn: "neore:start-browser-sign-in",

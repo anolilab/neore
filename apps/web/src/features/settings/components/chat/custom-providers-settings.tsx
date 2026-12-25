@@ -44,6 +44,7 @@ interface FormState {
     id?: string;
     /** The saved key should be deleted on save. */
     isClearingKey: boolean;
+    leanTools: boolean;
     modelsText: string;
     name: string;
     supportsTools: boolean;
@@ -52,7 +53,16 @@ interface FormState {
 
 type ProbeState = { error: string; status: "error" } | { latencyMs: number; modelCount: number; status: "ok" } | { status: "idle" };
 
-const EMPTY_FORM: FormState = { apiKey: "", baseUrl: "", isClearingKey: false, modelsText: "", name: "", supportsTools: false, type: "openai" };
+const EMPTY_FORM: FormState = {
+    apiKey: "",
+    baseUrl: "",
+    isClearingKey: false,
+    leanTools: false,
+    modelsText: "",
+    name: "",
+    supportsTools: false,
+    type: "openai",
+};
 
 const toForm = (provider: EndpointView): FormState => {
     return {
@@ -60,6 +70,7 @@ const toForm = (provider: EndpointView): FormState => {
         baseUrl: provider.baseUrl,
         id: provider.id,
         isClearingKey: false,
+        leanTools: provider.leanTools,
         modelsText: provider.models.map((m) => m.id).join("\n"),
         name: provider.name,
         supportsTools: provider.supportsTools,
@@ -233,6 +244,7 @@ const CustomProvidersSettings: FC = () => {
                 baseUrl: form.baseUrl.trim(),
                 enabled: editing?.enabled ?? true,
                 id: form.id,
+                leanTools: !isLocal && form.supportsTools && form.leanTools,
                 // Keep display names the server reported for ids that survived the edit.
                 models: models.map((m) => {
                     return { id: m.id, name: existingNames.get(m.id) };
@@ -680,6 +692,25 @@ const CustomProvidersSettings: FC = () => {
                                     checked={form.supportsTools}
                                     id={fieldId("tools")}
                                     onCheckedChange={(checked) => update({ supportsTools: checked })}
+                                />
+                            </div>
+                        )}
+
+                        {!isLocalForm && form.supportsTools && (
+                            <div className="flex items-start justify-between gap-4">
+                                <div>
+                                    <Label className="text-sm" htmlFor={fieldId("lean")}>
+                                        {t`Start with a few tools`}
+                                    </Label>
+                                    <p className="text-muted-foreground text-xs" id={fieldId("lean-hint")}>
+                                        {t`For small models: sends a short list of tools with each request and lets the model search for the others. Shorter prompts, same tools.`}
+                                    </p>
+                                </div>
+                                <Switch
+                                    aria-describedby={fieldId("lean-hint")}
+                                    checked={form.leanTools}
+                                    id={fieldId("lean")}
+                                    onCheckedChange={(checked) => update({ leanTools: checked })}
                                 />
                             </div>
                         )}

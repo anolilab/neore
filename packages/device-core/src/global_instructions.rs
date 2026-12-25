@@ -288,7 +288,7 @@ impl Request {
 }
 
 /// An entry without its text: a read becomes `left_out`, anything else stays as it is.
-fn without_text(entry: &Value) -> Value {
+pub(crate) fn without_text(entry: &Value) -> Value {
     let mut bare = entry.clone();
 
     if bare
@@ -305,7 +305,7 @@ fn without_text(entry: &Value) -> Value {
 /// Keeps a read's text only while the list, with every later entry at its text-less size, still fits in one result
 /// ([`MAX_OUTPUT_BYTES`]): what does not fit is left out whole, and the list is never cut. Sizes are exact: compact
 /// JSON is `[`, the entries joined by `,`, then `]`.
-fn fit(entries: &mut [Value]) {
+pub(crate) fn fit(entries: &mut [Value]) {
     let total = |entries: &[Value]| {
         2 + entries.len().saturating_sub(1)
             + entries
@@ -347,14 +347,14 @@ fn fit(entries: &mut [Value]) {
 const MAX_LINKS: usize = 8;
 
 pub(crate) const SHARED: &str = "it is in a folder shared with the assistant";
-const OUTSIDE_HOME: &str = "it links outside the home folder";
+pub(crate) const OUTSIDE_HOME: &str = "it links outside the home folder";
 pub(crate) const UNREADABLE: &str = "it could not be looked up (no permission or a read error)";
 
 /// Follows `path` one name at a time, as the system would, so that every place on the way is seen: each name is
 /// joined to its folder's real path and refused when that place is in a shared folder (the agent could re-point a
 /// link there, or put one there), and each link must sit inside `home`. `Ok(None)` is a name that is not there.
 /// The place returned is the real path of the last name, which is not a link.
-fn walk(
+pub(crate) fn walk(
     home: &Path,
     path: &Path,
     shared: impl Fn(&Path) -> bool,
@@ -481,7 +481,7 @@ pub(crate) struct FileKind {
     pub refusal: &'static str,
 }
 
-const MARKDOWN: FileKind = FileKind {
+pub(crate) const MARKDOWN: FileKind = FileKind {
     extension: "md",
     refusal: "it links to a file that is not Markdown",
 };
@@ -602,7 +602,7 @@ fn is_swapped_link(error: &io::Error) -> bool {
     }
 }
 
-fn read_text(handle: File) -> Result<String, &'static str> {
+pub(crate) fn read_text(handle: File) -> Result<String, &'static str> {
     let mut bytes = Vec::new();
 
     handle

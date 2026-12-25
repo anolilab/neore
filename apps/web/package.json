@@ -142,6 +142,7 @@
         "jspdf": "catalog:utils",
         "jszip": "catalog:utils",
         "katex": "catalog:syntax",
+        "libheif-js": "catalog:utils",
         "lowlight": "catalog:tiptap",
         "lucide-react": "catalog:icons",
         "mediabunny": "catalog:utils",
