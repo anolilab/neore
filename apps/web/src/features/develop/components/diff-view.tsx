@@ -2,7 +2,10 @@
 
 import type { DiffLineKind } from "@neore/client-runtime";
 import { diffLineTarget, numberDiffLines } from "@neore/client-runtime";
+import DiffLineContent from "@neore/ui/components/diff-line-content";
+import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
 import cn from "@neore/ui/utils/cn";
+import type { DiffLineTokens } from "@neore/ui/utils/diff-highlight";
 import { memo, useMemo } from "react";
 
 import { diffLineUrl } from "../lib/deep-links";
@@ -11,17 +14,18 @@ import { useDiffFileLink } from "../lib/use-path-anchor";
 import { CopyLinkStatus, DiffLineLink, useCoarsePointer, useCopyLink, useLineCopyLabel, useRowReveal, useRowStop } from "./copy-link-button";
 
 const LINE_STYLE: Record<DiffLineKind, string> = {
-    add: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+    add: "bg-emerald-500/10",
     context: "",
     hunk: "bg-muted text-muted-foreground",
     meta: "text-muted-foreground italic",
-    remove: "bg-red-500/10 text-red-700 dark:text-red-300",
+    remove: "bg-red-500/10",
 };
 
 interface Row {
     kind: DiffLineKind;
     target: ReturnType<typeof diffLineTarget>;
     text: string;
+    tokens: DiffLineTokens;
 }
 
 /**
@@ -82,7 +86,7 @@ const DiffRow = memo(
                     target={row.target}
                 />
                 <span className="min-w-0 flex-1 pl-1 whitespace-pre group-data-wrap/diff:wrap-anywhere group-data-wrap/diff:whitespace-pre-wrap">
-                    {row.text === "" ? " " : row.text}
+                    {row.text === "" ? " " : <DiffLineContent text={row.text} tokens={row.tokens} />}
                 </span>
             </span>
         );
@@ -139,12 +143,13 @@ const DiffView = ({
     const { copiedUrl, copy, outcome } = useCopyLink(`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}`, fileLink !== undefined);
     const coarse = useCoarsePointer();
     const wrapLines = useDiffViewStore((state) => state.wrapLines);
+    const tokens = useDiffHighlight(patch, path);
     const rows = useMemo(
         () =>
-            numberDiffLines(patch).map((line) => {
-                return { kind: line.kind, target: diffLineTarget(line), text: line.text };
+            numberDiffLines(patch).map((line, index) => {
+                return { kind: line.kind, target: diffLineTarget(line), text: line.text, tokens: tokens[index] };
             }),
-        [patch],
+        [patch, tokens],
     );
     const { setStop, stop } = useRowStop(rows.length, (index) => fileLink !== undefined && (rows[index]?.target ?? null) !== null);
 

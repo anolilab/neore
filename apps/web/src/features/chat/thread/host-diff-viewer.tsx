@@ -10,7 +10,10 @@
 
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import DiffLineContent from "@neore/ui/components/diff-line-content";
+import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
 import cn from "@neore/ui/utils/cn";
+import type { DiffLineTokens } from "@neore/ui/utils/diff-highlight";
 import { MessageSquarePlusIcon } from "lucide-react";
 import type { FC, KeyboardEvent, MouseEvent } from "react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
@@ -24,11 +27,11 @@ import type { PatchLineKind } from "./host-changes-lines";
 import { classifyPatch } from "./host-changes-lines";
 
 const LINE_CLASS: Record<PatchLineKind, string | undefined> = {
-    add: "text-green-700 dark:text-green-400",
+    add: "bg-emerald-500/10",
     context: undefined,
     header: "text-muted-foreground font-medium",
     hunk: "text-muted-foreground",
-    remove: "text-red-700 dark:text-red-400",
+    remove: "bg-red-500/10",
 };
 
 interface Selection {
@@ -71,9 +74,11 @@ interface DiffFileViewProps {
     selection: Selection | undefined;
     setSelection: (next: Selection | undefined) => void;
     threadId: string;
+    /** The tokens of the patch's lines, by line id. */
+    tokens: ReadonlyMap<string, DiffLineTokens>;
 }
 
-const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, setSelection, threadId }: DiffFileViewProps) => {
+const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, setSelection, threadId, tokens }: DiffFileViewProps) => {
     const { t } = useLingui();
     const mine = selection?.file === fileIndex ? selection : undefined;
     const [stop, setStop] = useState(() => selectableAt(file, 0, 1) ?? 0);
@@ -256,7 +261,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
                             role="option"
                             tabIndex={index === stop ? 0 : -1}
                         >
-                            {line.text}
+                            <DiffLineContent text={line.text} tokens={tokens.get(line.id)} />
                         </li>
                     );
                 })}
@@ -306,24 +311,30 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
 
 DiffFileView.displayName = "DiffFileView";
 
-const PlainPatch: FC<{ patch: string }> = ({ patch }) => (
-    <pre className="overflow-x-auto font-mono text-xs leading-5" data-testid="host-changes-patch">
-        {classifyPatch(patch).map((line) => (
-            <span
-                className={LINE_CLASS[line.kind]}
-                data-diff-file={line.text.startsWith("diff --git ") ? line.text.split(" b/").at(-1) : undefined}
-                key={line.id}
-                tabIndex={line.text.startsWith("diff --git ") ? -1 : undefined}
-            >
-                {line.text}
-                {"\n"}
-            </span>
-        ))}
-    </pre>
-);
+const PlainPatch: FC<{ patch: string }> = ({ patch }) => {
+    const tokens = useDiffHighlight(patch);
+
+    return (
+        <pre className="overflow-x-auto font-mono text-xs leading-5" data-testid="host-changes-patch">
+            {classifyPatch(patch).map((line, index) => (
+                <span
+                    className={LINE_CLASS[line.kind]}
+                    data-diff-file={line.text.startsWith("diff --git ") ? line.text.split(" b/").at(-1) : undefined}
+                    key={line.id}
+                    tabIndex={line.text.startsWith("diff --git ") ? -1 : undefined}
+                >
+                    <DiffLineContent text={line.text} tokens={tokens[index]} />
+                    {"\n"}
+                </span>
+            ))}
+        </pre>
+    );
+};
 
 const CommentableDiff: FC<{ messageId: string; patch: string; threadId: string }> = ({ messageId, patch, threadId }) => {
     const files = useMemo(() => parsePatchFiles(patch), [patch]);
+    const lineTokens = useDiffHighlight(patch);
+    const tokens = useMemo(() => new Map(classifyPatch(patch).map((line, index) => [line.id, lineTokens[index]])), [lineTokens, patch]);
     const drafts = useDiffDraft(threadId);
     const [selection, setSelection] = useState<Selection | undefined>();
     const commented = useMemo(() => {
@@ -359,6 +370,7 @@ const CommentableDiff: FC<{ messageId: string; patch: string; threadId: string }
                     selection={selection?.file === index ? selection : undefined}
                     setSelection={setSelection}
                     threadId={threadId}
+                    tokens={tokens}
                 />
             ))}
         </div>

@@ -17,6 +17,8 @@ import { api } from "@neore/backend/api";
 import { Badge } from "@neore/ui/components/badge";
 import { Button, buttonVariants } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
+import DiffLineContent from "@neore/ui/components/diff-line-content";
+import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
 import cn from "@neore/ui/utils/cn";
 import { skipToken, useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { ChevronRight, CircleStop, ExternalLink, GitPullRequest, Loader2, SquareTerminal } from "lucide-react";
@@ -36,19 +38,21 @@ import SetupFixButton from "./setup-fix-dialog";
 export type CodingAgentRun = NonNullable<ReturnOf<typeof api.coding_agents.functions.getRun>>;
 
 const DIFF_LINE_CLASS: Record<DiffLineKind, string> = {
-    added: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-    context: "text-muted-foreground",
+    added: "bg-emerald-500/10",
+    context: "",
     file: "mt-2 font-semibold text-foreground first:mt-0",
     hunk: "text-sky-700 dark:text-sky-300",
     meta: "text-muted-foreground/70",
-    removed: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
+    removed: "bg-rose-500/10",
 };
 
 const DiffViewer: FC<{ diff: string }> = memo(({ diff }) => {
     const { t } = useLingui();
     const [showAll, setShowAll] = useState(false);
     const lines = useMemo(() => parseDiff(diff), [diff]);
-    const visible = showAll ? lines : lines.slice(0, DIFF_PREVIEW_LINES);
+    const visible = useMemo(() => (showAll ? lines : lines.slice(0, DIFF_PREVIEW_LINES)), [lines, showAll]);
+    const visiblePatch = useMemo(() => visible.map((line) => line.text).join("\n"), [visible]);
+    const tokens = useDiffHighlight(visiblePatch);
     const hidden = lines.length - visible.length;
 
     return (
@@ -58,7 +62,7 @@ const DiffViewer: FC<{ diff: string }> = memo(({ diff }) => {
                     // Lines have no identity beyond their position in an immutable diff.
                     // eslint-disable-next-line react-x/no-array-index-key
                     <div className={cn("px-1 whitespace-pre", DIFF_LINE_CLASS[line.kind])} key={index}>
-                        {line.text || " "}
+                        {line.text ? <DiffLineContent text={line.text} tokens={tokens[index]} /> : " "}
                     </div>
                 ))}
             </pre>

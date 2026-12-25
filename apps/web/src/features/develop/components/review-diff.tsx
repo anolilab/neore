@@ -6,7 +6,10 @@ import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabil
 import type { DiffSide, ReviewThread as Thread } from "@neore/backend/source-control/types";
 import type { DiffLineKind, NumberedDiffLine } from "@neore/client-runtime";
 import { diffLineTarget, groupByLine, lineKey, numberDiffLines, threadLineKey, unplacedThreads } from "@neore/client-runtime";
+import DiffLineContent from "@neore/ui/components/diff-line-content";
+import useDiffHighlight from "@neore/ui/hooks/use-diff-highlight";
 import cn from "@neore/ui/utils/cn";
+import type { DiffLineTokens } from "@neore/ui/utils/diff-highlight";
 import { MessageSquarePlus } from "lucide-react";
 import type { RefObject } from "react";
 import { memo, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -26,11 +29,11 @@ import { createNewCommentStore, NewCommentsContext } from "./new-comment-session
 import ReviewThread from "./review-thread";
 
 const LINE_STYLE: Record<DiffLineKind, string> = {
-    add: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+    add: "bg-emerald-500/10",
     context: "",
     hunk: "bg-muted text-muted-foreground",
     meta: "text-muted-foreground italic",
-    remove: "bg-red-500/10 text-red-700 dark:text-red-300",
+    remove: "bg-red-500/10",
 };
 
 export interface DraftCommentEntry {
@@ -197,6 +200,7 @@ interface DiffLineRowProps {
     /** This row is the one tab stop of the diff's copy rows. */
     tabStop: boolean;
     threads: Thread[] | undefined;
+    tokens: DiffLineTokens;
 }
 
 /** One line of the patch with what hangs off it. Memoized on its own props, so a copy or a composer opening draws only the lines it concerns. */
@@ -231,6 +235,7 @@ const DiffLineRow = memo(
         store,
         tabStop,
         threads,
+        tokens,
     }: DiffLineRowProps) => {
         const { t } = useLingui();
         const commentButton = useRef<HTMLButtonElement>(null);
@@ -276,7 +281,7 @@ const DiffLineRow = memo(
                         target={target}
                     />
                     <span className="block min-w-0 flex-1 px-1 whitespace-pre group-data-wrap/diff:wrap-anywhere group-data-wrap/diff:whitespace-pre-wrap">
-                        {line.text === "" ? " " : line.text}
+                        {line.text === "" ? " " : <DiffLineContent text={line.text} tokens={tokens} />}
                     </span>
                 </div>
                 {key !== null && target !== null && (
@@ -392,6 +397,7 @@ const ReviewDiff = ({
         [patchBase, patchBaseSha, patchSha, path, store],
     );
     const lines = useMemo(() => numberDiffLines(patch), [patch]);
+    const tokens = useDiffHighlight(patch, path);
     const fileLink = useDiffFileLink(
         path,
         pullUrl,
@@ -544,6 +550,7 @@ const ReviewDiff = ({
                         store={store}
                         tabStop={index === stop}
                         threads={key === null ? undefined : threadsByLine.get(key)}
+                        tokens={tokens[index]}
                     />
                 );
             })}

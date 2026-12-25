@@ -51,7 +51,8 @@ const EXTRA_ALIASES: Readonly<Record<string, string>> = {
 
 const PLAIN_NAMES: ReadonlySet<string> = new Set(["plaintext", "text", "txt"]);
 
-const resolveLanguage = (language: string): string | undefined => {
+/** The grammar for a language name or alias, `undefined` when there is none. */
+export const resolveLanguage = (language: string): string | undefined => {
     const lowered = language.toLowerCase();
     const normalized = highlighter.normalizeLanguage(lowered);
 
@@ -67,6 +68,10 @@ const resolveLanguage = (language: string): string | undefined => {
 
     return alias !== undefined && SUPPORTED.has(alias) ? alias : undefined;
 };
+
+/** Tokenizes without the cache below, which is kept for chat code blocks. `language` comes from `resolveLanguage`. */
+export const tokenizeCode = (source: string, language: string): ReadonlyArray<{ className?: string; value: string }> =>
+    highlighter.tokenize(source, { lang: language }).tokens;
 
 const CACHE_LIMIT = 64;
 const cache = new Map<string, HighlightResult>();

@@ -307,6 +307,30 @@ describe("DiffView copy link", () => {
     });
 });
 
+describe("DiffView code colours", () => {
+    it("colours the code of a line, as text, and leaves what the line says as it was", () => {
+        const line = '+const a = "<img src=x onerror=alert(1)>";';
+
+        render(
+            <DiffView
+                baseBranch="main"
+                headSha={SHA}
+                patch={`@@ -1 +1,2 @@\n keep\n${line}\n`}
+                patchBase="main"
+                patchSha={SHA}
+                path="src/a.ts"
+                pullUrl={PULL}
+            />,
+        );
+
+        const keyword = screen.getByText("const");
+
+        expect(keyword.style.getPropertyValue("--diff-token")).not.toBe("");
+        expect(keyword.parentElement?.textContent).toBe(line);
+        expect(screen.queryByRole("img")).toBeNull();
+    });
+});
+
 describe("DiffView with a pointer that can hover", () => {
     beforeEach(() => {
         Object.defineProperty(globalThis, "matchMedia", {
@@ -320,7 +344,7 @@ describe("DiffView with a pointer that can hover", () => {
 
     const LARGE = `@@ -1,400 +1,400 @@\n${Array.from({ length: 400 }, (_unused, index) => `+line ${String(index + 1)}`).join("\n")}\n`;
     const large = () => (
-        <DiffView baseBranch="main" baseSha="s" headSha={SHA} patch={LARGE} patchBase="main" patchBaseSha="s" patchSha={SHA} path="src/a.ts" pullUrl={PULL} />
+        <DiffView baseBranch="main" baseSha="s" headSha={SHA} patch={LARGE} patchBase="main" patchBaseSha="s" patchSha={SHA} path="notes.txt" pullUrl={PULL} />
     );
 
     // The pointer's own buttons, which only a revealed line mounts (a row is a button for a keyboard and a screen reader, and is not one of these).

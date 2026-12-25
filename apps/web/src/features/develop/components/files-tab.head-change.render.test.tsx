@@ -80,7 +80,7 @@ vi.mock("../lib/use-review-messages", () => {
 const HEAD_A = "a".repeat(40);
 const HEAD_B = "b".repeat(40);
 const PULL = "https://github.com/octo/hello/pull/7";
-const file = { additions: 1, deletions: 0, patch: "@@ -1,1 +1,1 @@\n+new\n", patchState: "full", path: "src/a.ts", previousPath: null, status: "modified" };
+const file = { additions: 1, deletions: 0, patch: "@@ -1,1 +1,1 @@\n+fresh\n", patchState: "full", path: "src/a.ts", previousPath: null, status: "modified" };
 
 /** The stores a view above the tab keeps, when a test leaves the tab and comes back to it. */
 const kept: { stores: { draftEdits: ReturnType<typeof createDraftEditStore>; newComments: ReturnType<typeof createNewCommentStore> } | undefined } = {
@@ -353,7 +353,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             expect(getFiles).toHaveBeenCalledTimes(2);
 
             // The patch on screen is head A's: its line numbers can name other lines on the host's page for the newest head.
-            expect(screen.getByText("+new", { exact: true })).toBeTruthy();
+            expect(screen.getByText("+fresh", { exact: true })).toBeTruthy();
             expect(screen.queryByTitle(copy)).toBeNull();
 
             await act(async () => {
@@ -578,7 +578,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         const { rerender } = render(tabFor("main", "s", HEAD_A));
 
         fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
-        await screen.findByText("+new", { exact: true });
+        await screen.findByText("+fresh", { exact: true });
 
         expect(screen.queryByTitle("Copy link to the new file, line 1")).toBeNull();
         expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
@@ -620,7 +620,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         );
 
         fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
-        await screen.findByText("+new", { exact: true });
+        await screen.findByText("+fresh", { exact: true });
 
         const checkbox = screen.getByRole("checkbox", { name: "Viewed" });
 
@@ -657,7 +657,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         );
 
         fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
-        await screen.findByText("+new", { exact: true });
+        await screen.findByText("+fresh", { exact: true });
 
         expect(screen.queryByText("An earlier revision is shown; the latest could not be loaded.")).toBeNull();
         expect(screen.queryByText(EARLIER_REVISION)).toBeNull();
@@ -815,7 +815,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
     });
 
     it("lists an old-side pending comment apart, as not verifiable, when this view did not save it, and does not guess its base from the diff on screen", async () => {
-        const withRemoval = { ...file, patch: "@@ -1,1 +1,1 @@\n-gone\n+new\n" };
+        const withRemoval = { ...file, patch: "@@ -1,1 +1,1 @@\n-gone\n+fresh\n" };
 
         draft.data = {
             comments: [{ body: "old note", id: "c1", line: 1, path: "src/a.ts", side: "old", startLine: null }],
@@ -833,7 +833,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
     });
 
     it("lists an old-side comment saved from the base it was written on apart when a retarget lands before the saved comment arrives", async () => {
-        const withRemoval = { ...file, patch: "@@ -1,1 +1,1 @@\n-gone\n+new\n" };
+        const withRemoval = { ...file, patch: "@@ -1,1 +1,1 @@\n-gone\n+fresh\n" };
 
         saveComment.mockResolvedValue({ commentId: "c1", status: "ok" });
         draft.data = { comments: [], commitId: HEAD_A, submitting: false };
@@ -874,11 +874,11 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         const alert = await screen.findByRole("alert");
 
         expect(alert.textContent).toContain("Your session has expired");
-        expect(screen.queryByText("+new", { exact: true })).toBeNull();
+        expect(screen.queryByText("+fresh", { exact: true })).toBeNull();
     });
 
     it("gives a comment the base of the save that made it, not of a later save at the same line", async () => {
-        const withRemoval = { ...file, patch: "@@ -1,1 +1,1 @@\n-gone\n+new\n" };
+        const withRemoval = { ...file, patch: "@@ -1,1 +1,1 @@\n-gone\n+fresh\n" };
         const comment = (id: string) => {
             return { body: "old note", id, line: 1, path: "src/a.ts", side: "old", startLine: null };
         };
