@@ -9366,6 +9366,18 @@ msgstr "computer"
 msgid "Computer"
 msgstr "Computer"
 
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Computer paused. It wakes when the bot needs it. Last used {lastUsed}."
+msgstr "Computer in pausa. Si riattiva quando il bot ne ha bisogno. Ultimo utilizzo: {lastUsed}."
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Computer running. Last used {lastUsed}."
+msgstr "Computer in esecuzione. Ultimo utilizzo: {lastUsed}."
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Computer starting"
+msgstr "Avvio del computer"
+
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Condense older messages for the model"
 msgstr "Riassumi i messaggi più vecchi per il modello"
@@ -10641,6 +10653,10 @@ msgstr "Impossibile eliminare la raccolta. Riprova."
 msgid "Could not delete the comment"
 msgstr "Impossibile eliminare il commento"
 
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Could not delete the computer. Please try again."
+msgstr "Impossibile eliminare il computer. Riprova."
+
 #: src/features/vault/components/site-logins.tsx
 msgid "Could not delete the login."
 msgstr "Impossibile eliminare l’accesso."
@@ -10851,6 +10867,10 @@ msgstr "Impossibile aprire la pull request."
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not pair this computer. Try again."
 msgstr "Impossibile associare questo computer. Riprova."
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Could not pause the computer. Please try again."
+msgstr "Impossibile mettere in pausa il computer. Riprova."
 
 #: src/features/chat/thread/run-pause-control.tsx
 msgid "Could not pause the reply. Please try again."
@@ -12373,6 +12393,10 @@ msgstr "Elimina raccolta"
 msgid "Delete column"
 msgstr "Elimina colonna"
 
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Delete computer"
+msgstr "Elimina computer"
+
 #: src/features/evals/components/dataset-panel.tsx
 msgid "Delete dataset"
 msgstr "Elimina dataset"
@@ -12522,6 +12546,16 @@ msgstr "Eliminare l'attività \"{deleteTitle}\"?"
 #: src/features/auth/components/team/team-cell.tsx
 msgid "Delete Team"
 msgstr "Elimina team"
+
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Delete the computer of {0}"
+msgstr "Elimina il computer di {0}"
+
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Delete the computer of {0}?"
+msgstr "Eliminare il computer di {0}?"
 
 #. placeholder {0}: defaultShortcut("deleteThread")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
@@ -15102,6 +15136,10 @@ msgstr "Ogni giorno alle 09:00 UTC"
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every day at 8 AM"
 msgstr "Ogni giorno alle 8"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Every file and program on it is lost, and a command running on it stops. The bot and its chats stay; its next command starts a new, empty computer."
+msgstr "Tutti i file e i programmi al suo interno vanno persi e un comando in esecuzione si interrompe. Il bot e le sue chat restano; il prossimo comando avvia un computer nuovo e vuoto."
 
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
@@ -18996,9 +19034,13 @@ msgstr "Si svolge il"
 msgid "Harbour Bakery now asks $5.20 for a loaf, up from $4.80. The other two did not change."
 msgstr "Il Panificio del Porto ora chiede 5,20 $ per una pagnotta, prima 4,80 $. Gli altri due non sono cambiati."
 
-#: src/features/settings/components/chat/bots-settings.tsx
+#: src/features/settings/components/chat/bot-computer-status.tsx
 msgid "Has a computer"
 msgstr "Ha un computer"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Has a computer. It starts with the bot's first command."
+msgstr "Ha un computer. Si avvia con il primo comando del bot."
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Has a home project"
@@ -29100,6 +29142,15 @@ msgstr "Metti in pausa {0}"
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Pause everything"
 msgstr "Metti tutto in pausa"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Pause now"
+msgstr "Metti in pausa ora"
+
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Pause the computer of {0}"
+msgstr "Metti in pausa il computer di {0}"
 
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
@@ -39651,6 +39702,10 @@ msgstr "Il computer non ha risposto. Controlla il repository lì prima di riprov
 #: src/features/chat/files/files-notice.tsx
 msgid "The computer did not show the files"
 msgstr "Il computer non ha mostrato i file"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "The computer is being paused"
+msgstr "Il computer viene messo in pausa"
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "The computer is making a folder of its own for this thread. The agent starts when it is ready."

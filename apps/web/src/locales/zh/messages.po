@@ -9366,6 +9366,18 @@ msgstr "电脑"
 msgid "Computer"
 msgstr "电脑"
 
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Computer paused. It wakes when the bot needs it. Last used {lastUsed}."
+msgstr "电脑已暂停。机器人需要时会自动唤醒。上次使用：{lastUsed}。"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Computer running. Last used {lastUsed}."
+msgstr "电脑正在运行。上次使用：{lastUsed}。"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Computer starting"
+msgstr "电脑正在启动"
+
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Condense older messages for the model"
 msgstr "为模型精简较早的消息"
@@ -10641,6 +10653,10 @@ msgstr "无法删除集合，请重试。"
 msgid "Could not delete the comment"
 msgstr "无法删除评论"
 
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Could not delete the computer. Please try again."
+msgstr "无法删除电脑。请重试。"
+
 #: src/features/vault/components/site-logins.tsx
 msgid "Could not delete the login."
 msgstr "无法删除登录信息。"
@@ -10851,6 +10867,10 @@ msgstr "无法打开拉取请求。"
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not pair this computer. Try again."
 msgstr "无法配对此计算机。请重试。"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Could not pause the computer. Please try again."
+msgstr "无法暂停电脑。请重试。"
 
 #: src/features/chat/thread/run-pause-control.tsx
 msgid "Could not pause the reply. Please try again."
@@ -12373,6 +12393,10 @@ msgstr "删除集合"
 msgid "Delete column"
 msgstr "删除列"
 
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Delete computer"
+msgstr "删除电脑"
+
 #: src/features/evals/components/dataset-panel.tsx
 msgid "Delete dataset"
 msgstr "删除数据集"
@@ -12522,6 +12546,16 @@ msgstr "删除任务“{deleteTitle}”？"
 #: src/features/auth/components/team/team-cell.tsx
 msgid "Delete Team"
 msgstr "删除团队"
+
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Delete the computer of {0}"
+msgstr "删除 {0} 的电脑"
+
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Delete the computer of {0}?"
+msgstr "删除 {0} 的电脑？"
 
 #. placeholder {0}: defaultShortcut("deleteThread")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
@@ -15102,6 +15136,10 @@ msgstr "每天 09:00 UTC"
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every day at 8 AM"
 msgstr "每天早上 8 点"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Every file and program on it is lost, and a command running on it stops. The bot and its chats stay; its next command starts a new, empty computer."
+msgstr "其中的所有文件和程序都会丢失，正在运行的命令会停止。机器人及其聊天会保留；它的下一条命令会启动一台全新的空电脑。"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
@@ -18996,9 +19034,13 @@ msgstr "发生于"
 msgid "Harbour Bakery now asks $5.20 for a loaf, up from $4.80. The other two did not change."
 msgstr "海港面包店的一条面包从 $4.80 涨到了 $5.20。另外两家没有变化。"
 
-#: src/features/settings/components/chat/bots-settings.tsx
+#: src/features/settings/components/chat/bot-computer-status.tsx
 msgid "Has a computer"
 msgstr "有电脑"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Has a computer. It starts with the bot's first command."
+msgstr "拥有一台电脑。会在机器人执行第一条命令时启动。"
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Has a home project"
@@ -29100,6 +29142,15 @@ msgstr "暂停 {0}"
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Pause everything"
 msgstr "全部暂停"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Pause now"
+msgstr "立即暂停"
+
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Pause the computer of {0}"
+msgstr "暂停 {0} 的电脑"
 
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
@@ -39651,6 +39702,10 @@ msgstr "电脑没有响应。请先在那台电脑上检查仓库，再重试。
 #: src/features/chat/files/files-notice.tsx
 msgid "The computer did not show the files"
 msgstr "电脑没有显示这些文件"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "The computer is being paused"
+msgstr "正在暂停电脑"
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "The computer is making a folder of its own for this thread. The agent starts when it is ready."
