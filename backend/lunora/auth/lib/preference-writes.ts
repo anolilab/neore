@@ -72,7 +72,7 @@ export const assertSettingsWritable = async (db: Database, organizationId: strin
         return;
     }
 
-    const row = await db.organizationPolicies.findFirst({ where: { organizationId } });
+    const row = await db.organizationPolicies.findFirst({ consistency: "primary", where: { organizationId } });
     const locked = lockedKeysInPatch(fields, readPolicyState(row?.document));
 
     if (locked.length > 0) {
