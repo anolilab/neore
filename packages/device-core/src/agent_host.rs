@@ -294,6 +294,42 @@ fn exit_report(status: std::io::Result<std::process::ExitStatus>) -> Result<Valu
     Ok(json!({ "code": status.code(), "signal": signal }))
 }
 
+/// What `/bin/sh` runs before it becomes the agent (`exec`, so the agent keeps the pid and leads the group). It ends the agent's group when
+/// this process is gone, however it went (a crash or a kill that no handler sees): a subshell in the group reads descriptor 3, a pipe whose
+/// other end only this process holds, and at its end asks the group to end and kills it two seconds later. The desktop starts its agents
+/// the same way (`LIFELINE` in `apps/desktop/src/acp/process.ts`, where it is explained). The agent's program and arguments are the
+/// shell's own arguments, never part of its text. `sh` sets a `PWD`, which the environment built here has only when the person set one:
+/// theirs waits in [`LAUNCH_PWD`] meanwhile.
+#[cfg(unix)]
+const LIFELINE: &str = "\
+( ( trap '' TERM; read -r _ <&3; kill -s TERM 0; /bin/sleep 2 || sleep 2; kill -s KILL 0 ) </dev/null & ) >/dev/null 2>&1; exec 3<&-; \
+unset PWD; if [ -n \"${NEORE_LAUNCH_PWD+x}\" ]; then export PWD=\"$NEORE_LAUNCH_PWD\"; unset NEORE_LAUNCH_PWD; fi; exec \"$@\"";
+#[cfg(unix)]
+const LAUNCH_PWD: &str = "NEORE_LAUNCH_PWD";
+
+/// The shell that becomes the agent could only say that a program is missing on the agent's own error output, so it is looked for first: at
+/// its path, or by its name on the agent's `PATH`.
+#[cfg(unix)]
+fn check_program(launch: &launch::Launch, cwd: &std::path::Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let runs = |path: &std::path::Path| {
+        std::fs::metadata(path)
+            .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+    };
+    let found = if launch.program.components().count() > 1 {
+        runs(&cwd.join(&launch.program))
+    } else {
+        launch.env.get("PATH").is_some_and(|path| {
+            std::env::split_paths(path).any(|dir| runs(&cwd.join(dir).join(&launch.program)))
+        })
+    };
+
+    found
+        .then_some(())
+        .ok_or_else(|| "there is no such program, or it may not be run".to_owned())
+}
+
 /// Runs the agent until it exits or `stop` is set, relaying its output as chunk frames of request `id` on `outbox`
 /// and feeding its stdin from `input` (the stream ending closes it). Returns how it ended. An error is a request
 /// that could not be served: nothing was started, or the agent could not be waited for (its group is killed then).
@@ -312,12 +348,24 @@ pub fn run_agent(
 
     let cwd = working_folder(params)?;
     let env = agent_environment(app_vars(std::env::vars_os()), &params.env)?;
-    let launch = plan_launch(params, &cwd, env, crate::login_path::login_path)?;
+    let mut launch = plan_launch(params, &cwd, env, crate::login_path::login_path)?;
+
+    check_program(&launch, &cwd)
+        .map_err(|error| format!("could not start {}: {error}", params.command))?;
+
+    if let Some(pwd) = launch.env.remove("PWD") {
+        launch.env.insert(LAUNCH_PWD.to_owned(), pwd);
+    }
     let mark = crate::agent_run::new_mark()
         .map_err(|error| format!("could not mark the agent's processes: {error}"))?;
-    let mut command = Command::new(&launch.program);
+    // The write end stays here until the agent is gone; both ends are close-on-exec, so no other agent holds it.
+    let (lifeline, _held) =
+        std::io::pipe().map_err(|error| format!("could not make the agent's lifeline: {error}"))?;
+    let mut command = Command::new("/bin/sh");
 
     command
+        .args(["-c", LIFELINE, "sh"])
+        .arg(&launch.program)
         .args(&launch.args)
         .current_dir(&cwd)
         .env_clear()
@@ -330,12 +378,14 @@ pub fn run_agent(
 
     let priority = AgentPriority::relative_to_host();
 
-    // SAFETY: `apply` makes only async-signal-safe syscalls, which is all that may run between fork and exec.
+    let lifeline_fd = std::os::fd::AsRawFd::as_raw_fd(&lifeline);
+
+    // SAFETY: `apply` and `give_lifeline` make only async-signal-safe syscalls, which is all that may run between fork and exec.
     unsafe {
         command.pre_exec(move || {
             priority.apply();
 
-            Ok(())
+            crate::shell::give_lifeline(lifeline_fd)
         });
     }
 

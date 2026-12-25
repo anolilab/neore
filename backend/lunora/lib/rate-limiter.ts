@@ -733,6 +733,9 @@ export const RATE_LIMIT_CONFIGS = {
     "vault/upload:free": Ratelimit.fixedWindow(10, MINUTE),
     "vault/upload:premium": Ratelimit.fixedWindow(30, MINUTE),
     vercel: Ratelimit.tokenBucket(3, 10 * SECOND, 3),
+    // Asked as a recording starts (`getVoiceAllowance`): it charges nothing.
+    "voice/allowance:free": Ratelimit.tokenBucket(30, MINUTE, 40),
+    "voice/allowance:premium": Ratelimit.tokenBucket(60, MINUTE, 80),
     // Voice-mode speech (`voice/speech.ts`): the characters synthesised per
     // day, charged with `count` = the text's length — the enforced allowance
     // under the per-character credit cost.

@@ -112,15 +112,14 @@ describe("how an agent is started", () => {
         expect(launch.lowerAfterSpawn).toEqual({ nice: false, oomScoreAdj: false });
     });
 
-    it("starts through nice alone on macOS", () => {
+    it("starts through nice on macOS, with a lifeline and no score", () => {
         const launch = agentLaunch(target, host({ platform: "darwin" }));
 
-        expect(launch).toEqual({
-            args: ["-n", "10", "--", "claude", "--flag", "a b; rm -rf /"],
-            command: "/usr/bin/nice",
-            env: {},
-            lowerAfterSpawn: { nice: false, oomScoreAdj: false },
-        });
+        expect(launch.command).toBe("/bin/sh");
+        expect(launch.args.slice(2)).toEqual(["sh", "/usr/bin/nice", "-n", "10", "--", "claude", "--flag", "a b; rm -rf /"]);
+        expect(launch.args[1]).not.toContain("oom_score_adj");
+        expect(launch.lifeline).toBe(true);
+        expect(launch.lowerAfterSpawn).toEqual({ nice: false, oomScoreAdj: false });
     });
 
     it("keeps a PWD the plan sets, carried in the environment, never in the script or the argument list", () => {
@@ -133,12 +132,12 @@ describe("how an agent is started", () => {
     });
 
     it("ends nice's options before a command whose name starts with a dash", () => {
-        expect(agentLaunch({ args: [], command: "-agent" }, host({ platform: "darwin" })).args).toEqual(["-n", "10", "--", "-agent"]);
+        expect(agentLaunch({ args: [], command: "-agent" }, host({ platform: "darwin" })).args.slice(4)).toEqual(["-n", "10", "--", "-agent"]);
     });
 
     it("asks nice for only what is left when the app is already near the cap", () => {
-        expect(agentLaunch(target, host({ nice: 15, platform: "darwin" })).args.slice(0, 2)).toEqual(["-n", "4"]);
-        expect(agentLaunch(target, host({ nice: 19, platform: "darwin" })).args.slice(0, 2)).toEqual(["-n", "0"]);
+        expect(agentLaunch(target, host({ nice: 15, platform: "darwin" })).args.slice(4, 6)).toEqual(["-n", "4"]);
+        expect(agentLaunch(target, host({ nice: 19, platform: "darwin" })).args.slice(4, 6)).toEqual(["-n", "0"]);
     });
 
     it("falls back to lowering after the spawn for what has no wrapper", () => {
@@ -146,6 +145,7 @@ describe("how an agent is started", () => {
             args: target.args,
             command: "claude",
             env: {},
+            lifeline: false,
             lowerAfterSpawn: { nice: true, oomScoreAdj: true },
         });
         expect(agentLaunch(target, host({ hasNice: false, platform: "darwin" })).lowerAfterSpawn).toEqual({ nice: true, oomScoreAdj: false });
