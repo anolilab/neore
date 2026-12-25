@@ -67,6 +67,7 @@ import usePendingSend, { holdForSignIn } from "@/features/chat/core/hooks/use-pe
 import useRunnerCapabilities from "@/features/chat/core/hooks/use-runner-capabilities";
 import type { PendingAttachment } from "@/features/chat/core/stores/chat-ui-store";
 import { selectAttachedReferences, selectRemoveAttachedReference, useChatUIStore, useComposerState } from "@/features/chat/core/stores/chat-ui-store";
+import { MAX_SECRET_SCAN_CHARS, wouldHold } from "@/features/chat/core/stores/held-secrets-store";
 import { MIN_COMPARISON_MODELS, useModelStore } from "@/features/chat/core/stores/model-store";
 import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { captureScreenFrame, isScreenCaptureSupported } from "@/features/chat/core/utils/capture-screen";
@@ -109,7 +110,7 @@ import { isAnnotatableImage } from "./composer-draw-ops";
 import type { ComposerInputAreaRef } from "./composer-input-area";
 import ComposerInputArea from "./composer-input-area";
 import ComposerLongTextPrompt from "./composer-long-text-prompt";
-import { breaksBefore, inOpenFence, isLongPaste, onOwnLines, planPaste, planText } from "./composer-paste/paste-plan";
+import { breaksBefore, inOpenFence, isLongPaste, onOwnLines, planPaste, planSecretPaste, planText } from "./composer-paste/paste-plan";
 import { takesPaste } from "./composer-paste/paste-target";
 import { prefillThreadOf, useComposerPrefill } from "./composer-prefill";
 import ComposerPromptQueue from "./composer-prompt-queue";
@@ -129,8 +130,9 @@ import TurnStepAnnouncement from "./turn-step-announcement";
 import type { UploadWait } from "./upload-send-wait";
 import { settleUploadWait, startUploadWait } from "./upload-send-wait";
 import { useAttachmentExtraction } from "./use-attachment-extraction";
-import { useComposerSecretAttach } from "./use-composer-secret-attach";
+import type { HeldPress } from "./use-composer-secret-guard";
 import { useComposerSecretGuard } from "./use-composer-secret-guard";
+import { secretChipsOf, useComposerSecretReview } from "./use-composer-secret-review";
 import useNextPromptSuggestion from "./use-next-prompt-suggestion";
 import { usePasteGuard } from "./use-paste-guard";
 import { PromptHistorySource, usePromptHistory } from "./use-prompt-history";
@@ -256,6 +258,7 @@ const captureScreenOrReport = async (failedText: string): Promise<File | null> =
 
 // The dialog is rarely opened: it stays out of the composer's own chunk.
 const AttachSecretDialog = lazy(async () => await import("./attach-secret-dialog"));
+const ReviewSecretsDialog = lazy(async () => await import("./review-secrets-dialog"));
 
 const noopSubscribe = () => () => {};
 const getServerScreenCaptureSupport = () => false;
@@ -947,19 +950,41 @@ const ComposerInput = ({
     const {
         allow: allowSecretDraft,
         hasSecret,
-        holdsSend: holdsSecretSend,
-        flaggedText: flaggedSecretText,
+        holdsSend: guardHoldsSend,
         notePaste: noteSecretPaste,
         remove: removeSecret,
     } = useComposerSecretGuard({ setText, text });
     const {
-        close: closeAttachSecret,
+        attached: secretAttached,
+        closeAttach: closeAttachSecret,
+        closeReview: closeSecretReview,
+        holdDraft: holdDraftSecrets,
+        holdPaste: holdPastedSecrets,
+        holdsSend: reviewHoldsSend,
+        isAttaching: isAttachingSecret,
         isEnabled: canAttachSecret,
-        open: attachSecret,
-        openEmpty: openAttachSecret,
-        openFromDraft: saveFlaggedSecret,
-        saved: secretAttached,
-    } = useComposerSecretAttach({ flaggedText: flaggedSecretText, setText });
+        openAttach: openAttachSecret,
+        openReview: openSecretReview,
+        reopenReview: reopenSecretReview,
+        review: secretReview,
+        settle: settleSecret,
+    } = useComposerSecretReview({ getChatKey, setText, threadId });
+    // Whether the press being handled is "send and open the next chat", so a held one goes on as that (`sendAndNextThread`).
+    const isNextPressRef = useRef(false);
+    // A secret held out of the draft is decided first; then the draft itself is checked for one that was typed into it.
+    const holdsSecretSend = useCallback(
+        (draft: string, press?: HeldPress): boolean => {
+            const held = isNextPressRef.current ? "next" : press;
+
+            if (reviewHoldsSend(held)) {
+                return true;
+            }
+
+            // A line about a saved key after its label (`OPENAI_API_KEY=I saved …`) reads as a value too; the person decided about it.
+            return (!canAttachSecret || wouldHold(draft)) && guardHoldsSend(draft, held);
+        },
+        [canAttachSecret, guardHoldsSend, reviewHoldsSend],
+    );
     // Ctrl+R opens the search over the person's sent prompts (`composer-prompt-search.tsx`). Only a thread composer has one.
     // The chat the search was opened in; `null` while it is closed. It belongs to that chat: the composer stays mounted when
     // another chat opens, and a pick must not land in that chat's draft.
@@ -1345,9 +1370,12 @@ const ComposerInput = ({
         }
 
         attachingDraftRef.current = true;
+        // A file is not looked at again: what is a secret in the text leaves it first.
+        holdDraftSecrets();
         void moveDraftToFile({
             attach: attachTextAsFile,
-            clearDraft: () => setText(""),
+            // The chips of the text's secrets stay: the file holds their tokens, and a send has to ask about them.
+            clearDraft: () => setText(secretChipsOf(useChatUIStore.getState().composerText)),
             discard: removeAttachment,
             getAttachmentIds: () => useChatUIStore.getState().composerAttachments.map((attachment) => attachment.id),
             getDraft: () => useChatUIStore.getState().composerText,
@@ -1360,7 +1388,7 @@ const ComposerInput = ({
         }).finally(() => {
             attachingDraftRef.current = false;
         });
-    }, [attachTextAsFile, removeAttachment, setText]);
+    }, [attachTextAsFile, holdDraftSecrets, removeAttachment, setText]);
 
     // The paste position as offsets into the plain draft text (the editor joins blocks with "\n"); the end when unknown.
     // `textBefore` and `textAfter`: whether the caret's line has text on that side of it.
@@ -1400,7 +1428,7 @@ const ComposerInput = ({
 
     // The paste did not land in the draft, so say where it went and let the person take it back.
     const announcePasteAttached = useCallback(
-        (attachmentId: string, pastedText: string, converted: boolean) => {
+        (attachmentId: string, pastedText: string, converted: boolean, chips: string) => {
             const toastId = showInfo(t`Long text was attached as a file.`, {
                 action: {
                     label: t`Undo`,
@@ -1415,7 +1443,8 @@ const ComposerInput = ({
                             attachmentId,
                             converted,
                             getAttachmentIds: () => useChatUIStore.getState().composerAttachments.map((attachment) => attachment.id),
-                            getDraft: () => useChatUIStore.getState().composerText,
+                            // The chips that stood for the file's secrets go with it: the text put back holds its own.
+                            getDraft: () => useChatUIStore.getState().composerText.replace(chips, ""),
                             pastedText,
                             removeAttachment,
                             setDraft: setText,
@@ -1436,8 +1465,12 @@ const ComposerInput = ({
             const { items } = e.clipboardData;
             const files: File[] = [];
 
-            // A secret in the pasted text shows its notice now, before any send. The paste itself goes on as it would.
-            noteSecretPaste(e.clipboardData.getData("text/plain"));
+            const plainText = e.clipboardData.getData("text/plain");
+
+            // With chips off, a secret in the pasted text shows its notice now, before any send, and the paste goes on as it would.
+            if (!canAttachSecret) {
+                noteSecretPaste(plainText);
+            }
 
             // Check for files first
             for (const item of items) {
@@ -1473,12 +1506,16 @@ const ComposerInput = ({
             }
 
             const live = editor && !editor.isDestroyed ? editor.state : undefined;
-            const plan = planPaste(e.clipboardData, {
-                inFence: inOpenFence(live ? live.doc.textBetween(0, live.selection.from, "\n") : useChatUIStore.getState().composerText),
-                plainOnly: editorHandle?.isPlainPaste(e) ?? false,
-                selectedText: live ? live.doc.textBetween(live.selection.from, live.selection.to, "\n") : "",
-            });
-            const plainText = e.clipboardData.getData("text/plain");
+            const textBeforePaste = live ? live.doc.textBetween(0, live.selection.from, "\n") : useChatUIStore.getState().composerText;
+            // A value can be a secret only because of the label it is pasted after.
+            const holdsSecret = (copied: string): boolean => canAttachSecret && wouldHold(stripHiddenText(copied).text, textBeforePaste);
+            const plan =
+                planSecretPaste(e.clipboardData, holdsSecret) ??
+                planPaste(e.clipboardData, {
+                    inFence: inOpenFence(textBeforePaste),
+                    plainOnly: editorHandle?.isPlainPaste(e) ?? false,
+                    selectedText: live ? live.doc.textBetween(live.selection.from, live.selection.to, "\n") : "",
+                });
 
             // Plain text the editor can paste itself: it does, as it always has.
             if (plan.kind === "default" && !isLongPaste(stripHiddenText(plainText).text)) {
@@ -1496,7 +1533,9 @@ const ComposerInput = ({
             // Converted Markdown that opens or ends with a table, fence, heading, list or quote keeps it off the text beside the
             // caret; text as copied, including a conversion's plain-text fallback, goes in as it is.
             const { markdown: converted, text: planned } = plan.kind === "default" ? { markdown: false, text: plainText } : await planText(plan);
-            const { removed: pasteRemoved, text: pastedText } = stripHiddenText(planned);
+            const { removed: pasteRemoved, text: visibleText } = stripHiddenText(planned);
+            // From here on the text has a token for each secret in it: the draft, or the file a long paste becomes, never holds a value.
+            const { text: pastedText, tokens: secretTokens } = holdPastedSecrets(visibleText, textBeforePaste);
 
             if (!pastedText) {
                 return;
@@ -1547,17 +1586,36 @@ const ComposerInput = ({
                 return;
             }
 
+            // The file names its secrets by token. Their chips go in the draft now, not once the file is up: a send pressed meanwhile
+            // finds them and asks.
+            const before = useChatUIStore.getState().composerText;
+            const chips = secretTokens.length === 0 ? "" : appendPastedText(before, secretTokens.join(" ")).slice(before.length);
+
+            if (chips !== "" && inputAreaRef.current?.getEditor()?.appendText(chips) !== true) {
+                setText(before + chips);
+            }
+
+            // Not read, so it stays a file: neither a failed upload nor Undo puts it in the draft.
+            const isUnread = canAttachSecret && pastedText.length > MAX_SECRET_SCAN_CHARS;
+
+            if (isUnread) {
+                showInfo(t`This text is too long to check for secrets. Look through the file before you send it.`);
+            }
+
             await attachLongPaste({
                 attach: attachTextAsFile,
-                canInsert: () => takesPaste(disabledRef.current, inputAreaRef.current?.getEditor()?.getEditor()),
+                canInsert: () => !isUnread && takesPaste(disabledRef.current, inputAreaRef.current?.getEditor()?.getEditor()),
                 converted,
                 discard: removeAttachment,
                 draftAtPaste,
                 getAttachmentIds: () => useChatUIStore.getState().composerAttachments.map((attachment) => attachment.id),
                 getChatKey,
-                getDraft: () => useChatUIStore.getState().composerText,
+                // Without the chips: they are this paste's, and a file that fails puts the text back with its own.
+                getDraft: () => useChatUIStore.getState().composerText.replace(chips, ""),
                 onAttached: (attachmentId) => {
-                    announcePasteAttached(attachmentId, pastedText, converted);
+                    if (!isUnread) {
+                        announcePasteAttached(attachmentId, pastedText, converted, chips);
+                    }
                 },
                 onNotInserted: () => {
                     showError(t`The pasted text could not be attached and was not inserted.`);
@@ -1573,7 +1631,20 @@ const ComposerInput = ({
                 setDraft: setText,
             });
         },
-        [handleFileSelect, announcePasteAttached, attachTextAsFile, disabled, getChatKey, pasteSelection, noteSecretPaste, removeAttachment, setText, t],
+        [
+            handleFileSelect,
+            announcePasteAttached,
+            attachTextAsFile,
+            disabled,
+            getChatKey,
+            canAttachSecret,
+            holdPastedSecrets,
+            pasteSelection,
+            noteSecretPaste,
+            removeAttachment,
+            setText,
+            t,
+        ],
     );
 
     // Handle text change — clear banned content error when user edits.
@@ -2035,17 +2106,6 @@ const ComposerInput = ({
         ],
     );
 
-    // "Send anyway" on the secret notice: this draft is marked as the person's choice, and the press that was held goes out as it was.
-    const handleSendSecretAnyway = useCallback((): void => {
-        const press = allowSecretDraft(useChatUIStore.getState().composerText);
-
-        if (press === "steer") {
-            handleSteer();
-        } else {
-            handleSubmit(press === "queue");
-        }
-    }, [allowSecretDraft, handleSteer, handleSubmit]);
-
     // The queue button queues explicitly: it never takes the default steer.
     const queueMessage = useCallback((): void => {
         handleSubmit(true);
@@ -2092,6 +2152,7 @@ const ComposerInput = ({
         // Any navigation that starts after the key press, even one that comes back to this URL before it commits, is the person's own choice.
         // The watch starts only once a plain message is about to go out: an empty draft, a queued or steered one, a slash command or a
         // wait for uploads sends nothing to follow, and leaves no listener behind.
+        isNextPressRef.current = true;
         handleSubmit(false, () => {
             navigationSinceSendRef.current?.stop();
             const watch: NavigationWatch = {
@@ -2132,7 +2193,45 @@ const ComposerInput = ({
                 });
             };
         });
+        isNextPressRef.current = false;
     }, [handleSubmit, isComparisonValid, isStreaming, isThreadComposer, navigate, router, threadId]);
+
+    // A press a secret held goes on as what it was.
+    const goOnWith = useCallback(
+        (press: HeldPress): void => {
+            if (press === "steer") {
+                handleSteer();
+            } else if (press === "next") {
+                sendAndNextThread();
+            } else {
+                handleSubmit(press === "queue");
+            }
+        },
+        [handleSteer, handleSubmit, sendAndNextThread],
+    );
+
+    // "Send anyway" on the secret notice: this draft is marked as the person's choice, and the press that was held goes out as it was.
+    const handleSendSecretAnyway = useCallback((): void => {
+        goOnWith(allowSecretDraft(useChatUIStore.getState().composerText));
+    }, [allowSecretDraft, goOnWith]);
+
+    // Every row of the review is decided. Only what the person decided is approved: a secret that shows now (or was typed meanwhile)
+    // opens the review again instead of going out with the rest.
+    const handleSecretsDecided = useCallback((): void => {
+        const press = secretReview?.press;
+
+        closeSecretReview();
+
+        if (reopenSecretReview(press)) {
+            return;
+        }
+
+        allowSecretDraft(useChatUIStore.getState().composerText);
+
+        if (press !== undefined) {
+            goOnWith(press.held);
+        }
+    }, [allowSecretDraft, closeSecretReview, goOnWith, reopenSecretReview, secretReview]);
 
     // "Send as a new chat" from outside the chat UI (the native shell's Quick
     // Composer — see `core/utils/composer-submit.ts`). Only the full new-thread
@@ -2549,27 +2648,30 @@ const ComposerInput = ({
             return;
         }
 
+        // A file is not looked at again: what is a secret in the text leaves it first.
+        const draft = holdDraftSecrets();
         // Create a text file from the content
-        const blob = new Blob([text], { type: "text/plain" });
+        const blob = new Blob([draft], { type: "text/plain" });
         const timestamp = new Date().toISOString().split("T", 1)[0];
         const file = new File([blob], `text-input-${timestamp}.txt`, { type: "text/plain" });
 
         // The text stays in the draft (and in its chat) until the upload succeeds. Meanwhile a send waits for the file alone
         // and settles once the conversion ends: with the text cleared it sends the file, and a failure leaves the text.
-        setConverting(text);
+        setConverting(draft);
 
         if (await attachGeneratedFile(file, t`Conversion failed`)) {
-            if (useChatUIStore.getState().composerText === text) {
-                setText("");
+            if (useChatUIStore.getState().composerText === draft) {
+                // The chips of its secrets stay: the file holds their tokens, and a send has to ask about them.
+                setText(secretChipsOf(draft));
             } else {
                 // The draft was edited during the upload: what was typed stays, and a waiting send compares it with the text
                 // it was pressed on, so it ends with the edit notice instead of sending the file without it.
-                setUploadWait((wait) => (wait === null ? null : { ...wait, text }));
+                setUploadWait((wait) => (wait === null ? null : { ...wait, text: draft }));
             }
         }
 
         setConverting(null);
-    }, [text, attachGeneratedFile, setText, t]);
+    }, [text, attachGeneratedFile, holdDraftSecrets, setText, t]);
 
     // "@" a chat: read it through the thread view's own query (so the usual access and lock checks apply), then attach its text.
     // The attachment is added and pending before the read, so a message sent meanwhile waits for it instead of leaving the chat out.
@@ -2791,6 +2893,7 @@ const ComposerInput = ({
                 onPaste={compact ? undefined : handlePaste}
                 onPromptSearch={isThreadComposer && !promptSearchLocked ? openPromptSearch : undefined}
                 onQueue={queueMessage}
+                onReviewSecrets={canAttachSecret ? openSecretReview : undefined}
                 onSelectChat={compact ? undefined : handleSelectChat}
                 onSelectFileUpload={compact ? undefined : handleSelectFileUpload}
                 onSelectVaultFile={compact ? undefined : handleSelectVaultFile}
@@ -2804,7 +2907,7 @@ const ComposerInput = ({
                     hasSecret ? (
                         <ComposerSecretNotice
                             onRemove={removeSecret}
-                            onSave={canAttachSecret ? saveFlaggedSecret : undefined}
+                            onSave={canAttachSecret ? openSecretReview : undefined}
                             onSendAnyway={handleSendSecretAnyway}
                         />
                     ) : undefined
@@ -2813,16 +2916,31 @@ const ComposerInput = ({
                 value={text}
             />
 
-            {attachSecret && (
+            {isAttachingSecret && (
                 <Suspense fallback={null}>
                     <AttachSecretDialog
-                        initialValue={attachSecret.secret}
                         onOpenChange={(isOpen) => {
                             if (!isOpen) {
                                 closeAttachSecret();
                             }
                         }}
                         onSaved={secretAttached}
+                    />
+                </Suspense>
+            )}
+
+            {secretReview && (
+                <Suspense fallback={null}>
+                    <ReviewSecretsDialog
+                        isCurrent={secretReview.isCurrent}
+                        isSending={secretReview.press !== undefined}
+                        // A review of other secrets starts over: this one's rows are its own state.
+                        key={[...secretReview.missing, ...secretReview.secrets.map((secret) => secret.id)].join(" ")}
+                        missing={secretReview.missing}
+                        onCancel={closeSecretReview}
+                        onDone={handleSecretsDecided}
+                        onSettled={settleSecret}
+                        secrets={secretReview.secrets}
                     />
                 </Suspense>
             )}

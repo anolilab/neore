@@ -345,10 +345,29 @@ $("allow-copy").addEventListener("click", () => {
     quietly(copyPrompt.allow(() => api.allowProgramCopy()));
 });
 
+/** Follows the system's screen reader: xterm keeps its rows as readable text only in this mode, which costs a copy of the screen as elements. */
+const followScreenReader = async (): Promise<void> => {
+    let changed = false;
+
+    api.onScreenReader((active) => {
+        changed = true;
+        term.options.screenReaderMode = active;
+    });
+
+    const active = await api.screenReader();
+
+    // A change that arrived while the question was on its way is the newer answer.
+    if (!changed) {
+        term.options.screenReaderMode = active;
+    }
+};
+
 window.addEventListener("resize", () => fit.fit());
 // A row under the terminal (a notice, the clipboard question, "the shell ended") makes its box smaller, but xterm keeps its
 // old pixel size until it is fitted again, so its screen would cover the row and swallow a click on its button.
 new ResizeObserver(() => fit.fit()).observe($("terminal"));
 
-// eslint-disable-next-line unicorn/prefer-top-level-await -- the page builds as an IIFE, where top-level await does not parse
+/* eslint-disable unicorn/prefer-top-level-await -- the page builds as an IIFE, where top-level await does not parse */
+quietly(followScreenReader());
 start();
+/* eslint-enable unicorn/prefer-top-level-await */

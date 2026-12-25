@@ -1,16 +1,15 @@
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
-import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@neore/ui/components/card";
-import { HeadingLevelProvider } from "@neore/ui/components/heading";
 import { Label } from "@neore/ui/components/label";
 import { Textarea } from "@neore/ui/components/textarea";
+import cn from "@neore/ui/utils/cn";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import type { FC, FormEvent } from "react";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { PLAIN_TITLE, PlainPage } from "@/components/plain-page";
 import { useAction } from "@/lib/lunora/crpc";
 
 import { errorCode } from "./error-code";
@@ -225,76 +224,69 @@ const GuestLinkPage: FC<{ linkToken: string }> = ({ linkToken }) => {
     };
 
     return (
-        // `main-content`: where the layout's "Skip to content" link goes.
-        <main className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4" id="main-content" tabIndex={-1}>
-            {/* The card's title is the page's heading. */}
-            <HeadingLevelProvider level={1}>
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{t`Leave a message`}</CardTitle>
-                        <CardDescription>{t`Your message waits for the owner of this conversation. Nothing happens until they send it.`}</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        {LINK_TOKEN_SHAPE.test(linkToken) ? (
-                            <form className="flex flex-col gap-2" onSubmit={handleSubmit}>
-                                <Label htmlFor={fieldId}>{t`Your message`}</Label>
-                                <Textarea
-                                    aria-describedby={post.isError && !linkEnded ? errorId : undefined}
-                                    aria-invalid={post.isError && !linkEnded && errorCode(post.error) === "BAD_REQUEST" ? true : undefined}
-                                    // `ph-no-capture`: a guest's words stay out of PostHog's autocapture and recordings.
-                                    className="ph-no-capture"
-                                    disabled={linkEnded}
-                                    id={fieldId}
-                                    maxLength={MAX_CHARS}
-                                    onChange={(event) => setText(event.target.value)}
-                                    required
-                                    value={text}
-                                />
-                                {linkEnded && <p role="alert">{t`This link has ended.`}</p>}
-                                {!linkEnded && post.isError && (
-                                    <p className="ph-no-capture" id={errorId} role="alert">
-                                        {errorMessage(post.error)}
-                                    </p>
-                                )}
-                                {!linkEnded && view.isError && (
-                                    <div className="flex flex-col items-start gap-2">
-                                        <p role="alert">{t`Your notes could not be loaded. They are still there; try again in a moment.`}</p>
-                                        <Button
-                                            onClick={() => {
-                                                view.refetch().catch(() => undefined);
-                                            }}
-                                            type="button"
-                                            variant="outline"
-                                        >
-                                            {t`Try again`}
-                                        </Button>
-                                    </div>
-                                )}
-                                <Button disabled={!restored || linkEnded || post.isPending || text.trim() === ""} type="submit">
-                                    {post.isPending ? t`Sending…` : t`Send to the owner`}
-                                </Button>
-                            </form>
-                        ) : (
-                            <p role="alert">{t`This link is not complete. Ask for the full link.`}</p>
+        <PlainPage>
+            <h1 className={PLAIN_TITLE}>{t`Leave a message`}</h1>
+            <p className="text-muted-foreground mt-4 max-w-[52ch] text-lg text-pretty">
+                {t`Your message waits for the owner of this conversation. Nothing happens until they send it.`}
+            </p>
+            <div className="mt-10">
+                {LINK_TOKEN_SHAPE.test(linkToken) ? (
+                    <form className="flex flex-col items-start gap-3" onSubmit={handleSubmit}>
+                        <Label className="text-base" htmlFor={fieldId}>{t`Your message`}</Label>
+                        <Textarea
+                            aria-describedby={post.isError && !linkEnded ? errorId : undefined}
+                            aria-invalid={post.isError && !linkEnded && errorCode(post.error) === "BAD_REQUEST" ? true : undefined}
+                            // `ph-no-capture`: a guest's words stay out of PostHog's autocapture and recordings.
+                            className="ph-no-capture min-h-36 text-base md:text-base"
+                            disabled={linkEnded}
+                            id={fieldId}
+                            maxLength={MAX_CHARS}
+                            onChange={(event) => setText(event.target.value)}
+                            required
+                            value={text}
+                        />
+                        {linkEnded && <p role="alert">{t`This link has ended.`}</p>}
+                        {!linkEnded && post.isError && (
+                            <p className="ph-no-capture" id={errorId} role="alert">
+                                {errorMessage(post.error)}
+                            </p>
                         )}
-                    </CardContent>
-                </Card>
-            </HeadingLevelProvider>
+                        {!linkEnded && view.isError && (
+                            <div className="flex flex-col items-start gap-2">
+                                <p role="alert">{t`Your notes could not be loaded. They are still there; try again in a moment.`}</p>
+                                <Button
+                                    onClick={() => {
+                                        view.refetch().catch(() => undefined);
+                                    }}
+                                    size="xl"
+                                    type="button"
+                                    variant="outline"
+                                >
+                                    {t`Try again`}
+                                </Button>
+                            </div>
+                        )}
+                        <Button disabled={!restored || linkEnded || post.isPending || text.trim() === ""} size="xl" type="submit">
+                            {post.isPending ? t`Sending…` : t`Send to the owner`}
+                        </Button>
+                    </form>
+                ) : (
+                    <p role="alert">{t`This link is not complete. Ask for the full link.`}</p>
+                )}
+            </div>
             {/* Announced as it changes: a note that arrives, and one the owner sends on. */}
-            <section aria-label={t`Your messages`} aria-live="polite" className="ph-no-capture flex flex-col gap-2">
-                {view.isPending && view.fetchStatus === "fetching" && <p className="text-muted-foreground text-sm">{t`Loading your messages…`}</p>}
+            <section aria-label={t`Your messages`} aria-live="polite" className="ph-no-capture mt-14 flex flex-col">
+                {view.isPending && view.fetchStatus === "fetching" && <p className="text-muted-foreground">{t`Loading your messages…`}</p>}
                 {view.data?.messages.map((note) => (
-                    <Card key={`${note.createdAt}:${note.text}`}>
-                        <CardContent className="flex flex-col gap-2 pt-4">
-                            <p className="text-sm break-words whitespace-pre-wrap">{note.text}</p>
-                            <Badge variant={note.status === "held" ? "secondary" : "default"}>
-                                {note.status === "held" ? t`Waiting for the owner` : t`Sent by the owner`}
-                            </Badge>
-                        </CardContent>
-                    </Card>
+                    <div className="border-t py-5" key={`${note.createdAt}:${note.text}`}>
+                        <p className="wrap-break-word whitespace-pre-wrap">{note.text}</p>
+                        <p className={cn("mt-2 text-sm", note.status === "held" ? "text-muted-foreground" : "font-medium")}>
+                            {note.status === "held" ? t`Waiting for the owner` : t`Sent by the owner`}
+                        </p>
+                    </div>
                 ))}
             </section>
-        </main>
+        </PlainPage>
     );
 };
 

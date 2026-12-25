@@ -6,7 +6,7 @@ import { createPluginSkill } from "../skills/create-skill";
 import { skillRowHash } from "./entry-hash";
 import { createInstallRow, finishInstall, recordCreated, recordIntent } from "./install-steps";
 import { markerFor } from "./logic";
-import { detachChild, dropSkillLink, removeChild } from "./update-apply";
+import { detachChild, dropChildLink, removeChild } from "./update-apply";
 
 const OWNER = "owner-a";
 const SLUG = "daily-brief";
@@ -74,7 +74,7 @@ describe("an update that removes a child", () => {
         // The link goes in the next mutation, after the row.
         expect(await run(async (context) => await context.db.pluginItems.findFirst({ where: { _id: intentId } }))).not.toBeNull();
 
-        await run(async (context) => await context.runMutation(dropSkillLink, { entryKey: "skill:analyst", generation, installId }));
+        await run(async (context) => await context.runMutation(dropChildLink, { entryKey: "skill:analyst", generation, installId }));
 
         expect(await run(async (context) => await context.db.pluginItems.findFirst({ where: { _id: intentId } }))).toBeNull();
     });
@@ -176,7 +176,7 @@ describe("an update that removes a child", () => {
         expect(await run(async (context) => await context.db.pluginItems.findFirst({ where: { _id: intentId } }))).not.toBeNull();
 
         expect(await run(async (context) => await context.runMutation(removeChild, args))).toBe(true);
-        await run(async (context) => await context.runMutation(dropSkillLink, { entryKey: "skill:analyst", generation, installId }));
+        await run(async (context) => await context.runMutation(dropChildLink, { entryKey: "skill:analyst", generation, installId }));
 
         expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }))).toBeNull();
         expect(await run(async (context) => await context.db.pluginItems.findFirst({ where: { _id: intentId } }))).toBeNull();
@@ -192,10 +192,10 @@ describe("an update that removes a child", () => {
         expect(await run(async (context) => await context.db.pluginItems.findFirst({ where: { _id: intentId } }))).toBeNull();
     });
 
-    it("dropSkillLink keeps the link of a skill that still exists", async () => {
+    it("dropChildLink keeps the link of a skill that still exists", async () => {
         const { generation, installId, intentId } = await installed();
 
-        await run(async (context) => await context.runMutation(dropSkillLink, { entryKey: "skill:analyst", generation, installId }));
+        await run(async (context) => await context.runMutation(dropChildLink, { entryKey: "skill:analyst", generation, installId }));
 
         expect(await run(async (context) => await context.db.pluginItems.findFirst({ where: { _id: intentId } }))).not.toBeNull();
     });

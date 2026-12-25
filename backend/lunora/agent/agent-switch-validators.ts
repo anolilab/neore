@@ -68,6 +68,11 @@ export const vAgentSwitch = v.object({
     from: vSwitchAgentRef,
     handoff: v.optional(v.string().max(HANDOFF_MAX_CHARACTERS)),
     mode: vAgentSwitchMode,
+    // Set when the divider is the note of a move into a worktree (`acp/move.ts`): how it ended, the branch and how many files were copied. The same
+    // switch row, so everything that reads a divider (the handoff, a switch back) reads it as it always did.
+    move: v.optional(
+        v.object({ branch: v.optional(v.string().max(100)), copied: v.optional(v.number()), outcome: v.union(v.literal("failed"), v.literal("moved")) }),
+    ),
     startMessageId: v.string().max(MAX_LENGTH.id),
     summarized: v.optional(v.boolean()),
     to: vSwitchAgentRef,

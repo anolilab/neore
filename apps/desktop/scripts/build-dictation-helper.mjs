@@ -23,6 +23,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { peImports } from "./pe-imports.mjs";
+
 // whisper.cpp v1.9.5.
 const WHISPER_CPP_SHA = "d1be6fde11ac6e0407606b4e42fe72d34add8037";
 const WHISPER_CPP_URL = "https://github.com/ggml-org/whisper.cpp.git";
@@ -76,49 +78,6 @@ const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: work, encoding: "
 if (head !== WHISPER_CPP_SHA) {
     throw new Error(`whisper.cpp checked out ${head}, expected ${WHISPER_CPP_SHA}`);
 }
-
-/** The names of the DLLs a PE file imports: the NT headers' import directory, read without a Windows toolchain. */
-const peImports = (file) => {
-    const peOffset = file.readUInt32LE(0x3c);
-    const sectionCount = file.readUInt16LE(peOffset + 6);
-    const optionalSize = file.readUInt16LE(peOffset + 20);
-    const optional = peOffset + 24;
-    // The import directory is the second data directory; PE32+ (0x20b) keeps them 16 bytes later than PE32.
-    const directory = optional + (file.readUInt16LE(optional) === 0x20b ? 120 : 104);
-    const importRva = file.readUInt32LE(directory);
-    const sections = Array.from({ length: sectionCount }, (_, index) => {
-        const at = optional + optionalSize + index * 40;
-
-        return {
-            rawPointer: file.readUInt32LE(at + 20),
-            size: Math.max(file.readUInt32LE(at + 8), file.readUInt32LE(at + 16)),
-            virtualAddress: file.readUInt32LE(at + 12),
-        };
-    });
-    const toOffset = (rva) => {
-        const section = sections.find(({ size, virtualAddress }) => rva >= virtualAddress && rva < virtualAddress + size);
-
-        if (section === undefined) {
-            throw new Error("the helper's import table points outside its sections");
-        }
-
-        return rva - section.virtualAddress + section.rawPointer;
-    };
-    const names = [];
-
-    if (importRva === 0) {
-        return names;
-    }
-
-    // One 20-byte descriptor per DLL, ended by an all-zero one; the name's RVA is its fourth field.
-    for (let at = toOffset(importRva); file.readUInt32LE(at + 12) !== 0; at += 20) {
-        const start = toOffset(file.readUInt32LE(at + 12));
-
-        names.push(file.toString("latin1", start, file.indexOf(0, start)));
-    }
-
-    return names;
-};
 
 /**
  * The CMake generator for the Visual Studio this machine has: the runner images move on (VS 2022, then 2026), and CMake only knows a

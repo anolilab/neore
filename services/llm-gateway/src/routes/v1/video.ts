@@ -27,6 +27,7 @@ import { z } from "zod";
 import type { HonoEnv } from "../../env.js";
 import { isProductionEnv } from "../../env.js";
 import { GatewayError, toSafeErrorPayload, toSafeValidationPayload } from "../../lib/errors.js";
+import { VIDEO_RENDER_SECRET_TTL_SECONDS, videoRenderSecretKvKey } from "../../lib/job-kv-keys.js";
 import { bearerAuth } from "../../middleware/auth.js";
 import { expensiveEndpointRateLimit } from "../../middleware/rate-limit.js";
 import { resolveApiKey } from "../../providers/factory.js";
@@ -34,7 +35,7 @@ import { VIDEO_MODELS } from "../../providers/video-factory.js";
 import type { VideoJobState } from "./video-render.js";
 import { buildContentUrl, buildPollingUrl, fireWebhook, getJob, putJob, RENDER_STALL_THRESHOLD_MS } from "./video-render.js";
 import type { VideoRenderMessage } from "./video-types.js";
-import { VIDEO_RENDER_MESSAGE_VERSION, VIDEO_RENDER_SECRET_TTL_SECONDS, videoRenderSecretKvKey } from "./video-types.js";
+import { VIDEO_RENDER_MESSAGE_VERSION } from "./video-types.js";
 
 /** Matches a single trailing slash, so a configured origin normalises to no trailing slash. */
 const TRAILING_SLASH_RE = /\/$/;

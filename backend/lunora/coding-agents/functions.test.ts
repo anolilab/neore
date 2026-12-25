@@ -716,9 +716,11 @@ describe("setup approval", () => {
         }
 
         expect(await approvals(USER, "https://github.com/acme/app")).toEqual([]);
+        // The preferences row's own snapshot is a `.global()` write, which outlives the rollback. It never names an approval.
         const written = await history();
 
-        expect(written.filter((entry) => entry.userId === USER)).toEqual([]);
+        expect(written.filter((entry) => entry.tableName === "codingAgentSetupApprovals")).toEqual([]);
+        expect(JSON.stringify(written)).not.toContain(sha);
 
         const prefs = await harness.run(async (ctx: any) => await ctx.db.query("aiUserPreferences").collect());
 

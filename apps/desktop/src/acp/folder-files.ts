@@ -13,6 +13,7 @@ import { lstat, open, realpath } from "node:fs/promises";
 import path from "node:path";
 
 import { isSummaryPath } from "./host-events";
+import { isWithin } from "./path-inside";
 
 /** One side of one file, in UTF-8 bytes. The device file tools cap a read at the same size. */
 export const MAX_FILE_BYTES = 1024 * 1024;
@@ -60,11 +61,8 @@ const VERBATIM_DRIVE = /^\\\\\?\\(?=[A-Za-z]:)/u;
  */
 export const withoutVerbatimPrefix = (value: string): string => value.replace(VERBATIM_UNC, "\\\\").replace(VERBATIM_DRIVE, "");
 
-const isInside = (root: string, target: string): boolean => {
-    const relative = path.relative(root, target);
-
-    return relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
-};
+/** Strictly under `root`: the root itself is not inside it. */
+const isInside = (root: string, target: string): boolean => path.relative(root, target) !== "" && isWithin(root, target);
 
 const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === "ENOENT";
 

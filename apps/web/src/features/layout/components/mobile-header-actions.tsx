@@ -5,13 +5,18 @@ import { Popover, PopoverContent, PopoverTrigger } from "@neore/ui/components/po
 import cn from "@neore/ui/utils/cn";
 import { Ellipsis } from "lucide-react";
 import type { FC, ReactNode, RefObject } from "react";
-import { createContext, use, useRef } from "react";
+import { createContext, use, useRef, useState } from "react";
 
 /**
  * The overflow menu's trigger, for a row that opens a dialog: the row is hidden once the menu closes, so the dialog hands focus
  * back to this trigger instead. `null` outside the menu.
  */
 const OverflowTriggerContext = createContext<RefObject<HTMLButtonElement | null> | null>(null);
+
+/** Whether the overflow menu is open: a row that reads something only when it is seen waits for it. `undefined` outside the menu. */
+const OverflowOpenContext = createContext<boolean | undefined>(undefined);
+
+export const useOverflowOpen = (): boolean | undefined => use(OverflowOpenContext);
 
 /** The element a dialog opened from `opener` should return focus to: the menu's trigger when `opener` is a row of the overflow menu. */
 export const useOverflowReturnTarget = (): ((opener: HTMLElement) => HTMLElement) => {
@@ -31,9 +36,10 @@ export const useOverflowReturnTarget = (): ((opener: HTMLElement) => HTMLElement
 const MobileHeaderActions: FC<{ children?: ReactNode; compact?: boolean; overflow?: ReactNode }> = ({ children, compact, overflow }) => {
     const { t } = useLingui();
     const triggerRef = useRef<HTMLButtonElement>(null);
+    const [open, setOpen] = useState(false);
 
     return (
-        <Popover>
+        <Popover onOpenChange={setOpen} open={open}>
             <PopoverTrigger
                 aria-label={t`More actions`}
                 className={cn(
@@ -47,7 +53,9 @@ const MobileHeaderActions: FC<{ children?: ReactNode; compact?: boolean; overflo
             </PopoverTrigger>
             {overflow ? (
                 <PopoverContent align="end" aria-label={t`More actions`} className="w-60 flex-col items-stretch gap-0.5 p-1.5" keepMounted>
-                    <OverflowTriggerContext value={triggerRef}>{overflow}</OverflowTriggerContext>
+                    <OverflowTriggerContext value={triggerRef}>
+                        <OverflowOpenContext value={open}>{overflow}</OverflowOpenContext>
+                    </OverflowTriggerContext>
                     {children && (
                         <div className="border-border/50 mt-1 flex items-center gap-1 border-t pt-1.5 [&_button]:min-h-11 [&_button]:min-w-11">{children}</div>
                     )}

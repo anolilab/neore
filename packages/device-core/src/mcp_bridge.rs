@@ -25,6 +25,7 @@ use serde_json::{json, Value};
 use ureq::http::{HeaderName, HeaderValue, Uri};
 
 use crate::mcp::SESSION_GONE;
+use crate::net;
 
 /// The server's address: `http://` or `https://`, no user name or password in it.
 pub const URL_VAR: &str = "NEORE_MCP_BRIDGE_URL";
@@ -543,46 +544,30 @@ enum Sent {
     Failed(String),
 }
 
+/// What the person's MCP server is called in every message.
+const SUBJECT: &str = "the MCP server";
+
+/// What one answer of the server may hold: a message of a tool result can be large, but not without end.
+const STREAM_LIMITS: net::sse::Limits = net::sse::Limits {
+    line: 64 * 1024 * 1024,
+    event: 64 * 1024 * 1024,
+    stream: 1024 * 1024 * 1024,
+};
+
 fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_connect(Some(CONNECT_TIMEOUT))
-        .timeout_global(Some(REQUEST_TIMEOUT))
-        // A redirect would carry the headers to another host. A 3xx is answered as an error instead.
-        .max_redirects(0)
-        .max_redirects_will_error(false)
-        .http_status_as_error(false)
-        // A proxy variable must never route the person's headers (the sandbox clears the environment anyway).
-        .proxy(None)
-        .build()
-        .into()
+    net::agent(net::Timeouts {
+        connect: CONNECT_TIMEOUT,
+        read: None,
+        total: REQUEST_TIMEOUT,
+    })
 }
 
-/// The text a failed request is reported with. Never the error's own text: it can name the host.
-fn describe(error: &ureq::Error) -> &'static str {
-    match error {
-        ureq::Error::Timeout(_) => "the MCP server did not answer in time",
-        ureq::Error::HostNotFound => "the MCP server's host name was not found",
-        ureq::Error::ConnectionFailed => "could not connect to the MCP server",
-        ureq::Error::Io(error) if error.kind() == io::ErrorKind::ConnectionRefused => {
-            "could not connect to the MCP server"
-        }
-        ureq::Error::BodyExceedsLimit(_) => "the MCP server's answer was too large",
-        ureq::Error::Tls(_) | ureq::Error::Rustls(_) => {
-            "the MCP server's TLS certificate was not accepted (only publicly trusted certificates are)"
-        }
-        ureq::Error::Io(_) => "the connection to the MCP server failed",
-        _ => "the request to the MCP server failed",
-    }
+fn describe(error: &ureq::Error) -> String {
+    net::describe(error, SUBJECT)
 }
 
 fn read_failure(error: &io::Error) -> String {
-    match error
-        .get_ref()
-        .and_then(|inner| inner.downcast_ref::<ureq::Error>())
-    {
-        Some(inner) => describe(inner).into(),
-        None => "the MCP server's answer could not be read".into(),
-    }
+    net::read_failure(error, SUBJECT)
 }
 
 fn error_reply(id: &Value, message: &str) -> Value {
@@ -592,40 +577,6 @@ fn error_reply(id: &Value, message: &str) -> Value {
 /// The client's id when `message` is a request; `None` for a notification or a response.
 fn request_id(message: &Value) -> Option<&Value> {
     message.get("method").and(message.get("id"))
-}
-
-/// The next line of an event stream, which may end in CR, LF or CRLF. The LF after a CR is skipped when the next line
-/// is read, so a stream that pauses after the CR is not waited on.
-fn event_line(reader: &mut impl BufRead, after_cr: &mut bool) -> io::Result<Option<Vec<u8>>> {
-    let mut line = Vec::new();
-
-    loop {
-        let buffer = reader.fill_buf()?;
-
-        if buffer.is_empty() {
-            return Ok((!line.is_empty()).then_some(line));
-        }
-
-        if std::mem::take(after_cr) && buffer[0] == b'\n' {
-            reader.consume(1);
-            continue;
-        }
-
-        let Some(end) = buffer.iter().position(|byte| matches!(byte, b'\r' | b'\n')) else {
-            line.extend_from_slice(buffer);
-
-            let length = buffer.len();
-
-            reader.consume(length);
-            continue;
-        };
-
-        *after_cr = buffer[end] == b'\r';
-        line.extend_from_slice(&buffer[..end]);
-        reader.consume(end + 1);
-
-        return Ok(Some(line));
-    }
 }
 
 /// Whether `message` is the response to the request `id`. Anything else must not reach that request's caller.
@@ -746,7 +697,7 @@ impl<W: Write> Bridge<W> {
     fn send(&self, message: &Value, session: &Headers) -> Sent {
         let mut response = match self.post(message, session) {
             Ok(response) => response,
-            Err(error) => return Sent::Failed(describe(&error).into()),
+            Err(error) => return Sent::Failed(describe(&error)),
         };
         let status = response.status().as_u16();
 
@@ -826,31 +777,11 @@ impl<W: Write> Bridge<W> {
 
     /// Reads an event stream up to the answer to `id`, then stops reading.
     fn read_events(&self, body: impl Read, id: &Value) -> Result<Value, String> {
-        let mut data = String::new();
-        let (mut reader, mut after_cr) = (BufReader::new(body), false);
+        let mut events = net::sse::Events::new(BufReader::new(body), STREAM_LIMITS);
 
-        while let Some(line) =
-            event_line(&mut reader, &mut after_cr).map_err(|error| read_failure(&error))?
-        {
-            let line = String::from_utf8_lossy(&line);
-            // A stream may open with a byte order mark.
-            let line = line.strip_prefix('\u{feff}').unwrap_or(&line);
-
-            if let Some(field) = line.strip_prefix("data:") {
-                if !data.is_empty() {
-                    data.push('\n');
-                }
-
-                data.push_str(field.strip_prefix(' ').unwrap_or(field));
-                continue;
-            }
-
-            // Comments, `event:`, `id:` and `retry:` carry nothing the client reads; a blank line ends an event.
-            if !line.is_empty() || data.is_empty() {
-                continue;
-            }
-
-            let Ok(message) = serde_json::from_str::<Value>(&std::mem::take(&mut data)) else {
+        while let Some(event) = events.next_event().map_err(|error| read_failure(&error))? {
+            // `event:`, `id:` and `retry:` carry nothing the client reads.
+            let Ok(message) = serde_json::from_str::<Value>(&event.data) else {
                 continue;
             };
 

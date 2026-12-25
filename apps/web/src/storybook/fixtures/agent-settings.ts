@@ -52,6 +52,11 @@ export const agentSettingsFixtures = (): LunoraFixture[] => [
             tokenExpiresAt: ago(-HOUR),
         },
     ]),
+    lunora(api.connectors.mcp_oauth_clients.listMcpOAuthClients, {
+        clients: [
+            { clientId: "linear-desktop-client", hasSecret: true, serverName: "Linear", serverUrl: "https://mcp.linear.example/sse", updatedAt: ago(-HOUR) },
+        ],
+    }),
     lunora(api.chat.tool_permissions.getToolPermissionSettings, {
         autoApproveLowRisk: false,
         builtIn: [

@@ -2,6 +2,8 @@ import { forgetAllUnlockProofs, rememberUnlockProof } from "@neore/client-runtim
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { peekComposerDraft, saveComposerDraft } from "../../split/composer-drafts";
+import { useChatUIStore } from "../stores/chat-ui-store";
 import { useModelStore } from "../stores/model-store";
 import useComparisonChat from "./use-comparison-chat";
 
@@ -10,12 +12,44 @@ const mutations: { args: Record<string, unknown>; name: string }[] = [];
 // Holds the comparison link write open (or fails it) so a test can see what the column's first request waits for.
 const linkGate: { pending?: Promise<void> } = {};
 
+const harness = vi.hoisted(() => {
+    return { navigate: vi.fn(async () => {}), showError: vi.fn() };
+});
+
+vi.mock("@lingui/core/macro", () => {
+    return {
+        msg: (strings: TemplateStringsArray) => {
+            return { message: strings.join("") };
+        },
+        plural: () => "",
+    };
+});
+
 vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
-            return { t: (strings: TemplateStringsArray) => strings[0] };
+            return {
+                i18n: { _: (descriptor: { message?: string }) => descriptor.message, locale: "en" },
+                t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values),
+            };
         },
     };
+});
+
+vi.mock("@/features/auth/hooks/use-auth-session", () => {
+    return {
+        useAuthSession: () => {
+            return { data: undefined };
+        },
+    };
+});
+
+vi.mock("@/hooks/use-feature-flagged-models", () => {
+    return { default: () => [{ filterCapabilities: ["text"], id: "model-a", name: "Model A" }] };
+});
+
+vi.mock("@/lib/toast", () => {
+    return { showError: harness.showError };
 });
 
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
@@ -88,14 +122,17 @@ vi.mock("@tanstack/react-query", () => {
 
 vi.mock("@tanstack/react-router", () => {
     return {
-        useNavigate: () => vi.fn(),
+        useNavigate: () => harness.navigate,
     };
 });
 
 const createdThreads = () => mutations.filter((entry) => entry.name === "createThread").map((entry) => entry.args);
 
 beforeEach(() => {
+    vi.clearAllMocks();
     mutations.length = 0;
+    useChatUIStore.getState().clearComposer();
+    saveComposerDraft("thread-1", {});
     linkGate.pending = undefined;
     vi.stubGlobal(
         "fetch",
@@ -324,5 +361,94 @@ describe("useComparisonChat not-typed mark", () => {
 
         expect(bodies()[0]).toMatchObject({ draftFrom: "shellLink" });
         expect(bodies()[1]).not.toHaveProperty("draftFrom");
+    });
+});
+
+describe("useComparisonChat first send refused by a child", () => {
+    const answerBy = (refusals: Record<string, () => Response>) => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (_url: string, init: RequestInit) => {
+                const { model } = JSON.parse(String(init.body)) as { model: string };
+
+                return refusals[model]?.() ?? Response.json({ streamId: "stream" });
+            }),
+        );
+    };
+    const send = async (draftFrom?: "promptLink") => {
+        const { result } = renderHook(() => useComparisonChat({ jwtToken: "jwt" }));
+
+        useChatUIStore.getState().setComposerText("compare these");
+
+        await act(async () => {
+            await result.current.sendComparisonMessage("compare these", ["model-a", "model-b"], [], draftFrom);
+        });
+
+        return result;
+    };
+    // The parent is the first thread the mocked mutation creates.
+    const parentDraft = () => peekComposerDraft("thread-1");
+
+    beforeEach(() => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+    });
+
+    it("clears the composer and shows nothing when every model took it", async () => {
+        answerBy({});
+        await send();
+
+        expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-1" }, to: "/chat/$threadId" });
+        expect(harness.showError).not.toHaveBeenCalled();
+        expect(useChatUIStore.getState().composerText).toBe("");
+        expect(parentDraft()).toBeUndefined();
+    });
+
+    it("names the refused model, goes to the parent and hands the draft to the parent's composer", async () => {
+        answerBy({ "model-b": () => Response.json({ error: "PAUSED" }, { status: 409 }) });
+        await send("promptLink");
+
+        expect(harness.showError).toHaveBeenCalledOnce();
+        expect(String(harness.showError.mock.calls[0]?.[0])).toBe(
+            "Not sent to model-b. This is paused, so nothing new starts. Your message is still in the composer. Sending again also repeats the message for the models that already got it.",
+        );
+        expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-1" }, to: "/chat/$threadId" });
+        await vi.waitFor(() => expect(parentDraft()).toMatchObject({ composerDraftFrom: "promptLink", composerText: "compare these" }));
+    });
+
+    it("names every model when all refused, without the partial note", async () => {
+        const banned = () => Response.json({ error: "BANNED_CONTENT" }, { status: 400 });
+
+        answerBy({ "model-a": banned, "model-b": banned });
+        await send();
+
+        expect(String(harness.showError.mock.calls[0]?.[0])).toBe(
+            "Not sent to Model A and model-b. Your message contains inappropriate content that cannot be sent.",
+        );
+        await vi.waitFor(() => expect(parentDraft()?.composerText).toBe("compare these"));
+    });
+
+    it("counts a request that throws as refused", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => {
+                throw new TypeError("Failed to fetch");
+            }),
+        );
+        await send();
+
+        expect(String(harness.showError.mock.calls[0]?.[0])).toContain("Not sent to Model A and model-b. Connection error.");
+        await vi.waitFor(() => expect(parentDraft()?.composerText).toBe("compare these"));
+    });
+
+    it("keeps the draft and shows an error when a thread cannot be created", async () => {
+        answerBy({});
+        linkGate.pending = Promise.reject(new Error("link refused"));
+        linkGate.pending.catch(() => {});
+        await send();
+
+        expect(harness.navigate).not.toHaveBeenCalled();
+        expect(harness.showError).toHaveBeenCalledOnce();
+        expect(useChatUIStore.getState().composerText).toBe("compare these");
+        expect(parentDraft()).toBeUndefined();
     });
 });

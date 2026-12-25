@@ -11,7 +11,7 @@ import { notifyNative } from "@/lib/native/bridge";
 import { cloneMemoryGeneration, forgetClone, recallClone, rememberClone } from "./host-clone-memory";
 
 /** Why the backend refused to send the clone (`acp.remote.cloneRepository`). */
-export type CloneRefusal = "busy" | "ended" | "invalid" | "locked" | "offline" | "outdated" | "rate_limited" | "unpaired";
+export type CloneRefusal = "busy" | "ended" | "invalid" | "locked" | "moving" | "offline" | "outdated" | "rate_limited" | "unpaired";
 
 /** How long a cancel counts as on its way: a little over the backend's claim window for a command (`ACP_CLAIM_WINDOW_MS`, 60 s), after which it can be asked again. */
 export const CANCEL_RETRY_MS = 65_000;
@@ -55,6 +55,10 @@ const refusalOf = (error: unknown): { reason?: CloneRefusal } | undefined => {
     if (codes.includes("FORBIDDEN")) {
         // The one forbidden answer of `cloneRepository`: a locked chat.
         return { reason: "locked" };
+    }
+
+    if (codes.includes("MOVING")) {
+        return { reason: "moving" };
     }
 
     if (codes.includes("TOO_MANY_REQUESTS")) {

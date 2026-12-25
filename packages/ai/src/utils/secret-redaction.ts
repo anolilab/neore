@@ -9,7 +9,10 @@
 
 export const REDACTED = "«redacted»";
 
-const PRIVATE_KEY_BLOCK = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/gu;
+/** What a composer writes in a draft where it took a secret out (`held-secrets.ts`): a name for it, never part of the value. */
+export const SECRET_TOKEN = String.raw`\[secret-[a-hjkmnp-z2-9]{4}\]`;
+
+export const PRIVATE_KEY_BLOCK = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/gu;
 
 /** Prefixed provider credentials. Each needs a long enough body that a word such as `sk-8` or `ghost_town` is safe. */
 const PROVIDER_TOKENS = [
@@ -58,7 +61,9 @@ const SECRET_NAME = String.raw`[\w-]{0,40}?(?:passw(?:or)?d|passphrase|secret|to
  */
 const quotedValue = (min: 0 | 1): string =>
     String.raw`"(?:[^"\\\s]|\\\S|\r?\n){${min},1000}"(?![^\s,.;:)\]}])|"(?:[^"\\\n]|\\.){${min},}"|'(?:[^'\\\n]|\\.){${min},}'`;
-const QUOTED_OR_WORD = String.raw`${quotedValue(0)}|(?:(?:bearer|basic)\s+)?\S+`;
+/** One word, up to the next label on the line: in `API_KEY: abc;token: def` the `;token:` begins another value, whose own word follows it. */
+const WORD = String.raw`(?:(?![;,]${SECRET_NAME}["']?\s*[:=])\S)+`;
+const QUOTED_OR_WORD = String.raw`${quotedValue(0)}|(?:(?:bearer|basic)\s+)?${WORD}`;
 
 /** A character of an unquoted value: a `.`, `,` or `;` ends it only before a space or the end, so `blue.Orange42` is one. */
 const IN_VALUE = String.raw`(?:[^\n.,;]|[.,;](?=\S))`;
@@ -275,7 +280,7 @@ const CREDENTIAL_SYMBOL = /[\d!#$%&*+/=?@^_~-]/u;
 /** A hyphen or underscore between letters joins words (`low-and-slow`, `self_taught`); it says nothing about a credential. */
 const WORD_JOINER = /(?<=\p{L})[_-](?=\p{L})/gu;
 /** A value that is only the marker (a sentence's closing punctuation aside): `password: «redacted».` stays as it is. */
-const ALREADY_REDACTED = new RegExp(String.raw`^(?:(?:bearer|basic)\s+)?${REDACTED}[.,;:!?)]*$`, "iu");
+const ALREADY_REDACTED = new RegExp(String.raw`^(?:(?:bearer|basic)\s+)?(?:${REDACTED}|["']?${SECRET_TOKEN}["']?)[.,;:!?)]*$`, "iu");
 
 const looksLikeCredential = (value: string): boolean => CREDENTIAL_SYMBOL.test(value.replaceAll(WORD_JOINER, ""));
 

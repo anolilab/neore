@@ -1,0 +1,13 @@
+{
+  "id": "py-04-csv-quotes",
+  "repo": "py-inventory",
+  "prompts": [
+    "`parse_line` in inventory/parse.py breaks on a quoted name that contains a comma, e.g. `W1,\"Widget, large\",9.5,3`. Parse CSV quoting properly; lines without quotes keep working."
+  ],
+  "tags": [
+    "py",
+    "shared"
+  ],
+  "check": "check.py",
+  "timeoutMs": 60000
+}
