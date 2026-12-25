@@ -9,6 +9,7 @@
 
 import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { draftFromOfMarks, mergeNotTypedMarks, notTypedMarksOfPart } from "@neore/backend/not-typed-text";
+import { isVoiceTranscript } from "@neore/chat-ui/utils/voice-transcript";
 
 import { isViewersOwnMessage } from "./message-author";
 
@@ -38,12 +39,15 @@ interface MessageLike {
 }
 
 const messageText = (message: MessageLike): string => {
-    if (message.text) {
+    const parts = message.parts ?? [];
+
+    // `text` joins every part, the words of a voice note included: those were said, not typed.
+    if (message.text && parts.every((part) => !isVoiceTranscript(part))) {
         return message.text;
     }
 
-    return (message.parts ?? [])
-        .filter((part) => part.type === "text" && typeof part.text === "string")
+    return parts
+        .filter((part) => part.type === "text" && typeof part.text === "string" && !isVoiceTranscript(part))
         .map((part) => part.text)
         .join("\n");
 };

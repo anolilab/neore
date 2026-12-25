@@ -1,4 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { isDeviceOnline } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { useQuery } from "@tanstack/react-query";
@@ -13,7 +14,6 @@ import { useCodeModeEnabled } from "@/features/code/hooks/use-code-mode-enabled"
 import { useCodeSetup } from "@/features/code/hooks/use-code-setup";
 import { hostTabId } from "@/features/code/lib/layout";
 import { useCodeLayoutStore } from "@/features/code/stores/code-layout-store";
-import { isDeviceOnline } from "@/features/devices/lib/device-relay";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 const useDevices = (enabled: boolean) => {
