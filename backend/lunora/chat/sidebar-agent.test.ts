@@ -3,7 +3,7 @@
  * chats of the same space, never a locked one, and each move by the rules the sidebar's own actions keep.
  */
 import { lunoraTest } from "@lunora/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
 import type { ChatMove } from "./lib/arrange-chats-input";
@@ -12,6 +12,26 @@ import { withholdOwnerOnlyParts, withholdPrivateReplay } from "./lib/private-too
 import { SNOOZE_NO_END } from "./lib/thread-state-logic";
 import type { ArrangeResult, SidebarListing } from "./sidebar-agent";
 import { arrangeSidebar, describeArrangement, listSidebarChats, sidebarToolsOffered } from "./sidebar-agent";
+
+const { sessionFrom } = vi.hoisted(() => {
+    return {
+        sessionFrom: async (context: { auth: { userId?: string | null } }) => {
+            const { userId } = context.auth;
+
+            return userId ? { activeOrganization: null, email: `${userId}@example.com`, id: userId, isAdmin: false, name: userId, userId } : null;
+        },
+    };
+});
+
+vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/crpc-auth-helpers")>()),
+        getSessionUser: sessionFrom,
+        getSessionUserForQuery: sessionFrom,
+        getSessionUserForQueryLite: sessionFrom,
+        getSessionUserWithAnonymous: sessionFrom,
+    };
+});
 
 const OWNER = "user-owner";
 const OTHER = "user-other";

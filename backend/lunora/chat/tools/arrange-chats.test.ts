@@ -36,10 +36,16 @@ describe("the sidebar tools", () => {
         expect(mode("listChats", { headless: true })).toBe("off");
         expect(mode("arrangeChats", { headless: true })).toBe("off");
         // The card names the chats every time: nothing allows a later call ahead.
-        expect(arrangeChatsTool.needsApproval).toBe(true);
         expect(isAlwaysAllowRefused("builtin:arrangeChats")).toBe(true);
         // The lock screen cannot show which chats it is about.
         expect(APPROVED_IN_THE_CHAT.has("arrangeChats")).toBe(true);
+    });
+
+    it("ask for an arrangement whatever the chat's mode or an earlier allow says", async () => {
+        const { arrangeChats } = wrapTools({ threadId: "thread-1", userId: "user-1" } as unknown as ToolCtx, { arrangeChats: arrangeChatsTool });
+        const { needsApproval } = arrangeChats as { needsApproval: (this: unknown, input: unknown, options: unknown) => unknown };
+
+        expect(await needsApproval.call(arrangeChats, MOVES, { messages: [], toolCallId: "call-1" })).toBe(true);
     });
 
     it("act for the run's own chat and owner, never for ones the model names", async () => {
