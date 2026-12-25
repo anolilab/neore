@@ -145,7 +145,6 @@ export const residentBytes = (pid, platform = process.platform, timeoutMs = RESI
         return parseWorkingSet(
             execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `(Get-Process -Id ${pid}).WorkingSet64`], {
                 encoding: "utf8",
-                killSignal: "SIGKILL",
                 timeout: timeoutMs,
             }),
         );
