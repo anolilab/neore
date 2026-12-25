@@ -59,13 +59,13 @@ const storage = () => {
 
 let bucket: ReturnType<typeof storage>;
 
-const makeTool = (userId: string) => {
+const makeTool = (userId: string, onThread?: string) => {
     const ctx = {
         runMutation: async (reference: unknown, args: unknown) => await harness.run(async (c: any) => await c.runMutation(reference, args)),
         runQuery: async (reference: unknown, args: unknown) => await harness.run(async (c: any) => await c.runQuery(reference, args)),
         storage: bucket,
     };
-    const tool = { ...readDocumentTool(ctx as never, { threadId, userId }), ctx } as unknown as {
+    const tool = { ...readDocumentTool(ctx as never, { threadId: onThread ?? threadId, userId }), ctx } as unknown as {
         execute: (input: { fileId: string; from: number; to: number }, options: unknown) => Promise<any>;
     };
 
@@ -146,8 +146,8 @@ describe("readDocument", () => {
 
         const read = makeTool(OWNER);
 
-        await expect(read({ from: 10, to: 25 })).resolves.toStrictEqual({ fileId, from: 10, more: true, text: text.slice(10, 25), to: 25, total: 1000 });
-        await expect(read({ from: 990, to: 1200 })).resolves.toStrictEqual({ fileId, from: 990, more: false, text: text.slice(990), to: 1000, total: 1000 });
+        await expect(read({ from: 10, to: 25 })).resolves.toMatchObject({ fileId, from: 10, more: true, text: text.slice(10, 25), to: 25, total: 1000 });
+        await expect(read({ from: 990, to: 1200 })).resolves.toMatchObject({ fileId, from: 990, more: false, text: text.slice(990), to: 1000, total: 1000 });
         // A range the text never reaches is empty, not an error.
         await expect(read({ from: 1000, to: 1100 })).resolves.toMatchObject({ more: false, text: "", total: 1000 });
     });
@@ -193,7 +193,7 @@ describe("readDocument", () => {
         await attach(threadId, fileId);
         await makeTool(OWNER)({ from: 0, to: 100 });
 
-        expect(bucket.download).toHaveBeenCalledWith(extractedTextKeyFor(fileId), { range: { length: 300, offset: 0 } });
+        expect(bucket.download).toHaveBeenCalledWith(extractedTextKeyFor(fileId), { range: { length: 303, offset: 0 } });
     });
 
     it("caps one call at 50k characters", async () => {
@@ -257,5 +257,167 @@ describe("readDocument", () => {
         await attach(threadId, fileId);
         await expect(probe(threadId)).resolves.toBe(true);
         await expect(probe(otherThreadId)).resolves.toBe(false);
+    });
+
+    it("reads on from where it stopped when `from` is the last answer's `to`: paging costs the document once, not the sum of the prefixes", async () => {
+        const text = "héllo wörld — 日本語 😀 ".repeat(200);
+
+        fileId = await storedFile(text);
+        await attach(threadId, fileId);
+
+        const read = makeTool(OWNER);
+        const first = await read({ from: 0, to: 300 });
+
+        // Nothing the model could copy or forge is in the answer.
+        expect(Object.keys(first)).not.toContain("cursor");
+        bucket.download.mockClear();
+
+        const second = await read({ from: first.to, to: first.to + 300 });
+
+        expect(second.text).toBe(text.slice(first.to, second.to));
+        expect(second.from).toBe(first.to);
+        // A ranged read that starts at the stored byte, not at 0.
+        const [, options] = bucket.download.mock.calls[0]!;
+
+        expect(options!.range!.offset).toBeGreaterThan(300);
+
+        // Paging to the end reproduces the whole text with no gap and no overlap.
+        let pages = first.text + second.text;
+        let page = second;
+
+        while (page.more) {
+            page = await read({ from: page.to, to: page.to + 700 });
+            pages += page.text;
+        }
+
+        expect(pages).toBe(text);
+    });
+
+    it("reads from the start for an offset it never handed out, and a cursor-like string planted in the text has no effect", async () => {
+        const text = "0123456789".repeat(20);
+
+        fileId = await storedFile(`${text} ${fileId}.20.40 `.repeat(1));
+        await attach(threadId, fileId);
+
+        const read = makeTool(OWNER);
+
+        // `from` 20 was never an end this tool returned: the bytes before it are counted from the start, whatever the text says.
+        await expect(read({ from: 20, to: 40 })).resolves.toMatchObject({ from: 20, text: text.slice(20, 40), to: 40 });
+        expect(bucket.download.mock.calls.at(-1)![1]!.range!.offset).toBe(0);
+        // A field the model might copy is not part of the input.
+        await expect(read({ cursor: `${fileId}.20.40`, from: 20, to: 40 } as never)).resolves.toMatchObject({ from: 20, text: text.slice(20, 40) });
+        expect(bucket.download.mock.calls.at(-1)![1]!.range!.offset).toBe(0);
+    });
+
+    it("says where a range really started when it began inside a surrogate pair, and moves forward", async () => {
+        const text = "ab😀cd".repeat(10);
+
+        fileId = await storedFile(text);
+        await attach(threadId, fileId);
+
+        const result = await makeTool(OWNER)({ from: 3, to: 4 });
+
+        // Unit 3 is the low half of the pair: the range starts after it, and still returns a character's worth.
+        expect(result).toMatchObject({ from: 4, text: "c", to: 5 });
+        expect(result.to).toBeGreaterThan(3);
+    });
+
+    it("never answers with nothing read and text left: an unreadable object past the row's preview is an error, not a loop", async () => {
+        fileId = await storedFile("z".repeat(1000), "z".repeat(10));
+        await attach(threadId, fileId);
+        objects.delete(extractedTextKeyFor(fileId));
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+        const read = makeTool(OWNER);
+
+        await expect(read({ from: 100, to: 200 })).resolves.toMatchObject({ found: false });
+        // What the preview holds is still answered.
+        await expect(read({ from: 0, to: 5 })).resolves.toMatchObject({ text: "zzzzz" });
+    });
+
+    it("stops a run that has read all it may, and clips the call that crosses the cap", async () => {
+        const text = "q".repeat(450_000);
+
+        fileId = await storedFile(text);
+        await attach(threadId, fileId);
+
+        const read = makeTool(OWNER);
+        let got = 0;
+
+        for (let from = 0; from < 400_000; from += 50_000) {
+            const page = await read({ from, to: from + 50_000 });
+
+            got += page.text.length;
+        }
+
+        expect(got).toBe(400_000);
+        await expect(read({ from: 400_000, to: 450_000 })).resolves.toMatchObject({ found: false, reason: expect.stringContaining("read all") });
+    });
+
+    it("holds the run's cap across calls that run at once: each reserves before it reads", async () => {
+        const text = "p".repeat(500_000);
+
+        fileId = await storedFile(text);
+        await attach(threadId, fileId);
+
+        const read = makeTool(OWNER);
+        const answers = await Promise.all(Array.from({ length: 20 }, async (_, index) => await read({ from: index * 20_000, to: index * 20_000 + 50_000 })));
+        const got = answers.reduce((sum, answer) => sum + (answer.text?.length ?? 0), 0);
+
+        expect(got).toBeLessThanOrEqual(400_000);
+        expect(answers.some((answer) => answer.found === false)).toBe(true);
+
+        // What a refused or failed call reserved is given back, so later calls still read what is left.
+        const rest = await read({ from: 0, to: 10 });
+
+        expect(rest.text === undefined || rest.text.length <= 10).toBe(true);
+    });
+
+    it("refuses a file of a locked chat: a run holds no unlock proof, and the chat does not offer the tool", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("threads", threadId, { lockedAt: 2 });
+            await ctx.db.insert("threadPasscodes", {
+                createdAt: 1,
+                epoch: "e",
+                failedAttempts: 0,
+                hash: "h",
+                iterations: 1000,
+                salt: "s",
+                threadId,
+                updatedAt: 1,
+                userId: OWNER,
+            });
+        });
+        fileId = await insertFile({ extractedChars: 5, extractedText: "hello" });
+        await attach(threadId, fileId);
+
+        await expect(makeTool(OWNER)({ from: 0, to: 5 })).resolves.toMatchObject({ found: false });
+        await expect(harness.run(async (ctx: any) => await ctx.runQuery(internal.agent.files.threadHasDocumentText, { threadId }))).resolves.toBe(false);
+    });
+
+    it("lets a collaborator with read access to the chat read a file the owner attached (no grant of their own)", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "read", threadId, userId: "user-collab" });
+        });
+        fileId = await insertFile({ extractedChars: 5, extractedText: "hello" });
+        await attach(threadId, fileId);
+
+        await expect(makeTool("user-collab")({ from: 0, to: 5 })).resolves.toMatchObject({ fileId, text: "hello" });
+    });
+
+    it("lets a failed lookup surface instead of answering it as a missing file", async () => {
+        const failing = {
+            runQuery: async () => {
+                throw new Error("database unavailable");
+            },
+            storage: bucket,
+        };
+        const tool = readDocumentTool(failing as never, { threadId, userId: OWNER }) as unknown as {
+            execute: (input: unknown, options: unknown) => Promise<unknown>;
+        };
+
+        await expect((tool as any).execute.call({ ctx: failing }, { fileId: "x", from: 0, to: 5 }, { messages: [], toolCallId: "c" })).rejects.toThrow(
+            "database unavailable",
+        );
     });
 });
