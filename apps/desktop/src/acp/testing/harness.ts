@@ -137,6 +137,7 @@ export const memoryAgent = (): MemoryAgent => {
         },
         process: {
             exited,
+            gone: exited,
             killNow: () => exit({ code: null, signal: "SIGKILL" }),
             pid: undefined,
             scrub: (text) => text,

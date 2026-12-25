@@ -16,6 +16,7 @@ import type { CreateElicitationResponse } from "@agentclientprotocol/sdk";
 import type { CapabilityReport } from "@neore/ai/capabilities";
 import { capabilityOf, isAvailable } from "@neore/ai/capabilities";
 
+import type { SessionLink } from "../inference/session-link";
 import type { RawOptions } from "./agent-options";
 import { configOptionsOf, idOf, isOffered, optionsOf, resolveOptions, withCurrentMode, withOptionValue } from "./agent-options";
 import { availableCommandsOf, usageOf } from "./agent-state";
@@ -274,6 +275,8 @@ export interface SessionOptions {
     hostInfo?: HostSessionInfo;
     /** Told, without coalescing, when a turn starts or ends and when the session ends (by any path), for what must not miss one. */
     lifecycle?: { ended: () => void; turnEnded: () => void; turnStarted: () => void };
+    /** The person's own model server this agent is linked to (`inference/links.ts`): a turn waits for it, and is never sent anywhere else. */
+    link?: SessionLink;
     /** Where the session says what it measured (child buffering). */
     log?: (message: string) => void;
 
@@ -395,6 +398,9 @@ export class AgentSession {
 
     private status: SessionStatus = "starting";
 
+    /** A request of the running turn waits for the linked server. */
+    private waitsForServer = false;
+
     /** The process stop that `end` started; `close` and a failed start wait for it. */
     private stopping: Promise<void> = Promise.resolve();
 
@@ -412,10 +418,13 @@ export class AgentSession {
     /** The turns whose `before` state was recorded and posted: only these get an `after` (`recordAfter`). */
     private readonly checkpointed = new WeakSet<Turn>();
 
-    /** The turn that hit the usage limit, while the commands it left are ended: still the current one, but it may start nothing more. */
+    /** The turn the agent gave up (a usage limit, a lost link), while the commands it left are ended: still the current one, but it may start nothing more. */
     private closing: Turn | undefined;
 
-    /** The turn whose folder is being recorded: the agent has not been given its prompt, so a Stop has nothing to cancel in the agent yet. */
+    /** Ends the wait of a turn whose linked server is down, when that turn is stopped. */
+    private linkWait: AbortController | undefined;
+
+    /** The turn whose linked server is awaited or whose folder is being recorded: the agent has not been given its prompt, so a Stop has nothing to cancel in the agent yet. */
     private unsent: Turn | undefined;
 
     /** How much of each turn's text has been handed to the observer, in characters of the scrubbed text. */
@@ -802,6 +811,8 @@ export class AgentSession {
         // folder has been recorded (`recordBefore`), however long that takes.
         const unsent = this.unsent === this.current;
 
+        this.linkWait?.abort();
+
         if (!unsent) {
             this.connection.notify(METHOD.cancel, { sessionId: this.agentSessionId });
         }
@@ -911,6 +922,7 @@ export class AgentSession {
             ...this.processControl && { processControl: true as const },
             queued: this.queue.length,
             status: this.status,
+            ...this.waitsForServer && this.status === "busy" && { waitsForServer: true as const },
         };
     }
 
@@ -1330,6 +1342,10 @@ export class AgentSession {
 
     /** `session/prompt`: its response is the end of the turn. The guidance is only in the request, never in `turn`. */
     private async prompt(turn: Turn, context?: string): Promise<void> {
+        if (this.options.link !== undefined && !(await this.awaitLinkedServer(turn, this.options.link))) {
+            return;
+        }
+
         // The turn is already started (the backend has its `turn_start`) and the session is busy: the folder is recorded before the agent hears the prompt.
         // A session that records nothing hands the prompt over in the same tick, as it always did.
         if (this.recordsTurns()) {
@@ -1360,27 +1376,21 @@ export class AgentSession {
 
             this.finishAnswered(turn, response, reason);
         } catch (error) {
-            if (await this.endOnUsageLimit(turn, error)) {
-                return;
-            }
-
-            // An ended session has already said why. Otherwise the output closed or the agent answered with an
-            // error: this turn failed, and the session with it. Wait for the exit, which knows the reason.
-            if (this.status !== "ended") {
-                turn.end("failed");
-                this.current = undefined;
-                // An agent may echo part of what it was sent in its error, and the guidance is not the person's to have saved or shown.
-                const failure = this.guidanceSent ? GUIDED_PROMPT_FAILED : (error as Error).message;
-
-                this.observeEnd(turn, this.options.process.scrub(failure));
-                await this.exitStatus();
-                this.end(failure);
-            }
+            await this.promptFailed(turn, error);
         }
     }
 
     /** The agent answered `session/prompt`: the turn ends with its stop reason, or as failed when the answer says the model gave none. */
     private finishAnswered(turn: Turn, response: unknown, reason: unknown): void {
+        const linkFailure = this.cancelRequested ? undefined : this.options.link?.failure;
+
+        // An agent may end its turn as if all was well once its server is gone.
+        if (linkFailure !== undefined) {
+            this.finishTurn(turn, "failed", linkFailure);
+
+            return;
+        }
+
         const failureReason = turnFailureReason(response);
 
         if (failureReason === undefined) {
@@ -1397,6 +1407,27 @@ export class AgentSession {
         this.finishTurn(turn, "failed", turnFailureSentence(failureReason));
     }
 
+    /** The agent answered `session/prompt` with an error, or its output closed. */
+    private async promptFailed(turn: Turn, error: unknown): Promise<void> {
+        // Two failures are not the agent's: its account is out of quota, or its linked server is gone. The turn ends and the session goes on.
+        if ((await this.endOnUsageLimit(turn, error)) || (await this.endOnLinkFailure(turn, error))) {
+            return;
+        }
+
+        // An ended session has already said why. Otherwise the output closed or the agent answered with an
+        // error: this turn failed, and the session with it. Wait for the exit, which knows the reason.
+        if (this.status !== "ended") {
+            turn.end("failed");
+            this.current = undefined;
+            // An agent may echo part of what it was sent in its error, and the guidance is not the person's to have saved or shown.
+            const failure = this.guidanceSent ? GUIDED_PROMPT_FAILED : (error as Error).message;
+
+            this.observeEnd(turn, this.options.process.scrub(failure));
+            await this.exitStatus();
+            this.end(failure);
+        }
+    }
+
     /** The account is out of quota, not the agent broken: the turn ends as that and the session stays open. False for any other failure. */
     private async endOnUsageLimit(turn: Turn, error: unknown): Promise<boolean> {
         const limit = usageLimitOf(error);
@@ -1405,6 +1436,33 @@ export class AgentSession {
             return false;
         }
 
+        await this.settleRefused(turn);
+        turn.reachLimit(limit.resetAt);
+        // As for any failure: an agent's error may quote guidance it was sent.
+        this.finishTurn(turn, "usage_limit", this.guidanceSent ? undefined : this.options.process.scrub((error as Error).message));
+
+        return true;
+    }
+
+    /**
+     * The linked server broke off or did not come back: the agent answered with its own error for that, and is not broken. The turn ends with the
+     * reason and what it wrote so far, and the session stays open for the next message. False for any other failure, and for an agent that is gone.
+     */
+    private async endOnLinkFailure(turn: Turn, error: unknown): Promise<boolean> {
+        const failure = this.options.link?.failure;
+
+        if (failure === undefined || this.status === "ended" || !(error instanceof RpcError)) {
+            return false;
+        }
+
+        await this.settleRefused(turn);
+        this.finishTurn(turn, "failed", failure);
+
+        return true;
+    }
+
+    /** What a turn the agent gave up leaves behind, as a Stop does: a command it started must not run on behind a turn that is over. */
+    private async settleRefused(turn: Turn): Promise<void> {
         if (this.current === turn) {
             clearTimeout(this.cancelTimer);
             this.cancelTimer = undefined;
@@ -1416,11 +1474,49 @@ export class AgentSession {
         this.options.questions?.cancelSession(this.id);
         this.terminals?.killTurn(turn.id);
         await this.terminals?.settleKilled(turn.id, KILLED_TERMINAL_WAIT_MS);
-        turn.reachLimit(limit.resetAt);
         // The agent reports nothing more for this turn.
         this.settleOpenTools();
-        // As for any failure: an agent's error may quote guidance it was sent.
-        this.finishTurn(turn, "usage_limit", this.guidanceSent ? undefined : this.options.process.scrub((error as Error).message));
+    }
+
+    /**
+     * Holds the prompt until the linked server can be asked. Resolves false when the turn is over before that: stopped, the session ended, or
+     * the server did not come back in time. The agent then never hears the prompt.
+     */
+    private async awaitLinkedServer(turn: Turn, link: SessionLink): Promise<boolean> {
+        this.unsent = turn;
+
+        const wait = new AbortController();
+        const tell = (isWaiting: boolean): void => {
+            // A request the agent gave up on can end after its turn.
+            if (this.current !== turn) {
+                return;
+            }
+
+            this.waitsForServer = isWaiting;
+            this.observe((observer) => observer.linkedServer?.(this.id, turn.id, isWaiting));
+            this.options.onChange();
+        };
+
+        this.linkWait = wait;
+        // Said once for every turn, so its reply is known to come from the person's own server.
+        tell(false);
+        link.listen(tell);
+
+        const failure = await link.ready(wait.signal);
+
+        this.linkWait = undefined;
+
+        if (this.status === "ended" || this.current !== turn) {
+            return false;
+        }
+
+        this.unsent = undefined;
+
+        if (failure !== undefined || this.cancelRequested) {
+            this.finishTurn(turn, this.cancelRequested ? "cancelled" : "failed", failure);
+
+            return false;
+        }
 
         return true;
     }
@@ -1520,7 +1616,7 @@ export class AgentSession {
         let timer: ReturnType<typeof setTimeout> | undefined;
 
         await Promise.race([
-            this.options.process.exited,
+            this.options.process.gone,
             new Promise((resolve) => {
                 timer = setTimeout(resolve, EXIT_WAIT_MS);
             }),
@@ -1621,6 +1717,8 @@ export class AgentSession {
         if (this.status === "ended") {
             return;
         }
+
+        this.linkWait?.abort();
 
         const wasRunning = this.current;
         const said = this.options.process.scrub(reason);
@@ -2596,7 +2694,7 @@ export class AgentSession {
 
     /** The process exiting ends the session, whatever else was going on. */
     private async watchExit(): Promise<void> {
-        const { code, signal } = await this.options.process.exited;
+        const { code, signal } = await this.options.process.gone;
         const how = signal === null ? `with code ${String(code)}` : `on ${signal}`;
         const stderr = this.guidanceSent ? "" : this.options.process.stderrTail().trim();
 

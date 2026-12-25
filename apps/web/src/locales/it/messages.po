@@ -22676,6 +22676,10 @@ msgstr "Richiesta locale non riuscita: {0}"
 msgid "Local request failed."
 msgstr "Richiesta locale non riuscita."
 
+#: src/features/chat/thread/message-item.tsx
+msgid "Local, linked server"
+msgstr "Locale, server collegato"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "locale"
 msgstr "impostazioni internazionali"
@@ -45525,6 +45529,10 @@ msgstr "In attesa dell’agente…"
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "Waiting for the agent's sign-in link…"
 msgstr "In attesa del link di accesso dell'agente…"
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "Waiting for the linked server on your computer. It is busy or not running. Stop ends the wait."
+msgstr "In attesa del server collegato sul tuo computer. È occupato o non è in esecuzione. Interrompi termina l'attesa."
 
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx

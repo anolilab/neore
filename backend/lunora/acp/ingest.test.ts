@@ -2621,6 +2621,28 @@ describe("the apply mutation", () => {
     });
 });
 
+describe("a turn on a linked server", () => {
+    it("is marked on its reply, and a wait before the prompt is not the agent speaking", async () => {
+        const { toUIMessages } = await import("../agent/ui-messages");
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await turn(device, threadId, "t1", 0, [START("edit"), { kind: "linked_server", waiting: false }, { kind: "linked_server", waiting: true }]);
+
+        const stream = await harness.run(async (ctx: any) => await ctx.db.persistentStreams.findFirst({ where: { threadId } }));
+
+        expect(stream?.hostState).toBe("received");
+
+        await turn(device, threadId, "t1", 3, [{ kind: "linked_server", waiting: false }, TEXT("Done."), { kind: "turn_end", reason: "finished" }]);
+        await turn(device, threadId, "t2", 0, [START("again"), TEXT("Done too."), { kind: "turn_end", reason: "finished" }]);
+
+        const replies = toUIMessages((await messagesOf(threadId)) as never).filter((message) => message.role === "assistant");
+
+        expect(replies.map((reply) => reply.linkedServer)).toEqual([true, undefined]);
+        expect(replies[0]).not.toHaveProperty("cost");
+    });
+});
+
 describe("what a turn changed", () => {
     const SUMMARY = {
         files: [
