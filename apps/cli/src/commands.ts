@@ -80,7 +80,7 @@ interface ChatCompleted {
     threadId: string;
 }
 
-const clientFor = async (context: Context, flags: Flags): Promise<NeoreClient> => {
+export const clientFor = async (context: Context, flags: Flags): Promise<NeoreClient> => {
     const file = await readConfig(context.configFile);
     const credentials = resolveCredentials(file, context.io.env);
     const apiKey = flags["api-key"] ?? credentials.apiKey;

@@ -39024,8 +39024,8 @@ msgid "The command could not be stopped. Try again."
 msgstr "Impossible d’arrêter la commande. Réessayez."
 
 #: src/features/auth/components/device-approval.tsx
-msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge and memories through the API. It gets its own API key, which you can revoke in Settings."
-msgstr "La ligne de commande de l’ordinateur ci-dessous sera connectée en tant que {email}, avec un accès en lecture seule à vos conversations, compétences, tâches, connaissances et souvenirs via l’API. Elle reçoit sa propre clé API, que vous pouvez révoquer dans les paramètres."
+msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge, memories and usage through the API. It gets its own API key, which you can revoke in Settings."
+msgstr "La ligne de commande de l’ordinateur ci-dessous sera connectée en tant que {email}, avec un accès en lecture seule à vos conversations, compétences, tâches, connaissances, souvenirs et utilisation via l’API. Elle reçoit sa propre clé API, que vous pouvez révoquer dans les paramètres."
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line was not signed in. You can close this tab."
