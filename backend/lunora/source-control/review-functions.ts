@@ -368,6 +368,13 @@ export const approvePullRequest = authAction
         ctx.log.event("source_control.approve", { status: written.status });
 
         if (written.status === "ok") {
+            // The host has the approval: a draft that stays behind is only an "approve" still chosen in the panel, and fails nothing.
+            await ctx
+                .runMutation(internal.source_control.review_internal.dropBareApproval, { number: args.number, repository: args.repository, userId })
+                .catch((error: unknown) => {
+                    ctx.log.event("source_control.approve_draft_kept", { message: error instanceof Error ? error.message : "unknown" });
+                });
+
             return { reviewUrl: written.review.url, status: "ok" as const };
         }
 
