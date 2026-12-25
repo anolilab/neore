@@ -1,6 +1,7 @@
 import { createAudioPlayer, setAudioModeAsync } from "expo-audio";
 import { AppState } from "react-native";
 
+import { RECORDS_ON } from "../../voice/audio-session";
 import { createVoicePlayer } from "./voice-player";
 
 export const voicePlayer = createVoicePlayer({
@@ -25,7 +26,7 @@ export const voicePlayer = createVoicePlayer({
         });
     },
     // Said each time: iOS keeps a player silent with the ringer off unless told otherwise, and a dictation changes the mode.
-    prepare: async () => await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }),
+    prepare: async () => await setAudioModeAsync({ ...RECORDS_ON, allowsRecording: false, playsInSilentMode: true }),
     wait: async (ms) =>
         await new Promise((resolve) => {
             setTimeout(resolve, ms);

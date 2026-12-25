@@ -37945,6 +37945,12 @@
           "nullable": false,
           "optional": false,
           "unique": false
+        },
+        "waitAfterRunMinutes": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
         }
       },
       "indexes": {

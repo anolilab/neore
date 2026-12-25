@@ -1034,6 +1034,10 @@ msgstr "{address}/grupo/nombre"
 msgid "{agent} has a question"
 msgstr "{agent} tiene una pregunta"
 
+#: src/features/chat/thread/own-turn-divider.tsx
+msgid "{agentLabel} continued on its own"
+msgstr "{agentLabel} continuó por su cuenta"
+
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "{agentLabel} in {folderLabel} on {computer}"
@@ -1063,6 +1067,18 @@ msgstr "{agentName} alcanzó su límite de uso. Puedes continuar con otro agente
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again."
 msgstr "No se inició {agentName}: este proyecto tiene ajustes de agente que pueden ejecutar programas (hooks, servidores MCP o plugins) y todavía no es de confianza. Abre Neore en el ordenador donde se ejecuta, confía en el proyecto en «Coding agents» y vuelve a enviar tu mensaje."
+
+#: src/features/tasks/hooks/use-wait-label.ts
+msgid "{amount, plural, one {# day after each run} other {# days after each run}}"
+msgstr "{amount, plural, one {# día después de cada ejecución} other {# días después de cada ejecución}}"
+
+#: src/features/tasks/hooks/use-wait-label.ts
+msgid "{amount, plural, one {# hour after each run} other {# hours after each run}}"
+msgstr "{amount, plural, one {# hora después de cada ejecución} other {# horas después de cada ejecución}}"
+
+#: src/features/tasks/hooks/use-wait-label.ts
+msgid "{amount, plural, one {# minute after each run} other {# minutes after each run}}"
+msgstr "{amount, plural, one {# minuto después de cada ejecución} other {# minutos después de cada ejecución}}"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
@@ -3373,6 +3389,10 @@ msgstr "Un servidor que se encuentre en el archivo de una carpeta se añade a to
 #: src/features/projects/components/project-tools-option.tsx
 msgid "A server or app you add later is left out until you tick it here."
 msgstr "Un servidor o una app que añadas más tarde queda fuera hasta que la marques aquí."
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "A set time after the last run ends"
+msgstr "Un tiempo fijo después de que termine la última ejecución"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "A shared or temporary chat cannot start a side chat."
@@ -13180,6 +13200,7 @@ msgid "Day {monthDay} of the months that have one, at {time} ({zone})"
 msgstr "El día {monthDay} de los meses que lo tienen, a las {time} ({zone})"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
+#: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "days"
 msgstr "días"
@@ -16007,6 +16028,10 @@ msgstr "Introduce una región de AWS válida, p. ej. us-east-1"
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a web address, such as https://example.com."
 msgstr "Introduce una dirección web, como https://example.com."
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Enter a whole number, for a wait of {MIN_WAIT_MINUTES} minutes to 365 days"
+msgstr "Introduce un número entero, para una espera de {MIN_WAIT_MINUTES} minutos a 365 días"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a whole number."
@@ -20990,6 +21015,7 @@ msgstr "Hora del día"
 msgid "Hourly from 9 AM to 5 PM on weekdays"
 msgstr "Cada hora de 9:00 a 17:00 entre semana"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "hours"
 msgstr "horas"
@@ -26103,6 +26129,7 @@ msgstr "El LLM de razonamiento más capaz de MiniMax"
 msgid "MiniMax's most refined production model"
 msgstr "El modelo de producción más refinado de MiniMax"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "minutes"
 msgstr "minutos"
@@ -27656,6 +27683,10 @@ msgstr ""
 #: src/features/time-zone/components/schedule-zone-field.tsx
 msgid "Next run: {moment}"
 msgstr "Próxima ejecución: {moment}"
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "Next run: {next}"
+msgstr "Próxima ejecución: {next}"
 
 #: ../../packages/ui/src/components/carousel.tsx
 #: ../../packages/ui/src/components/file-renderers/pptx-preview.tsx
@@ -33690,6 +33721,10 @@ msgstr "Lee en voz alta cada respuesta del asistente al terminar, con la voz de 
 msgid "Read how the import works"
 msgstr "Lee cómo funciona la importación"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Read Latest Reply Aloud"
+msgstr "Leer en voz alta la última respuesta"
+
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Read only"
 msgstr "Solo lectura"
@@ -33714,6 +33749,14 @@ msgstr "Leer la documentación"
 #: src/features/onboarding/components/setup-checklist.tsx
 msgid "Read the guide"
 msgstr "Leer la guía"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Read the latest reply aloud, or stop reading"
+msgstr "Leer en voz alta la última respuesta o detener la lectura"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Read the latest reply of the open chat aloud, or stop reading. The message box keeps the focus. Not bound by default."
+msgstr "Lee en voz alta la última respuesta del chat abierto o detiene la lectura. El cuadro de mensaje conserva el foco. Sin asignar de forma predeterminada."
 
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -43372,6 +43415,10 @@ msgstr "la última vez"
 msgid "The last turn stopped before it finished."
 msgstr "El último turno se detuvo antes de terminar."
 
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "The latest reply has no text to read aloud"
+msgstr "La última respuesta no tiene texto que leer en voz alta"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "The limit has reset"
 msgstr "El límite se ha restablecido"
@@ -43637,6 +43684,10 @@ msgstr "La nueva política no fija límites, así que los miembros no tendrán n
 msgid "The new query is indexed. No extra round trip."
 msgstr "La nueva consulta queda indexada. Sin ida y vuelta adicional."
 
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "The next run starts when the tasks it waits on are done."
+msgstr "La próxima ejecución empieza cuando terminan las tareas de las que depende."
+
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "The note you are writing is not saved. Closing drops it."
 msgstr "La nota que estás escribiendo no está guardada. Al cerrar se pierde."
@@ -43868,6 +43919,10 @@ msgstr "La respuesta terminó con un error."
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The reply goes back to the same chat. Files are fetched when the reply is made, with a 20 MB limit and a list of allowed types."
 msgstr "La respuesta vuelve al mismo chat. Los archivos se obtienen al generar la respuesta, con un límite de 20 MB y una lista de tipos permitidos."
+
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "The reply is still being written"
+msgstr "La respuesta todavía se está escribiendo"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "The reply is still running. Add it when the reply finishes."
@@ -44173,6 +44228,10 @@ msgstr "El texto contiene una expresión reservada para las notas de equipo. Ref
 msgid "The text is too long. The limit is {bodyLimit} bytes."
 msgstr "El texto es demasiado largo. El límite es de {bodyLimit} bytes."
 
+#: src/features/tasks/components/wait-after-run-field.tsx
+msgid "The time counts from the end of a run, also of one that failed. A result that needs your review counts from your decision. The first run starts after one wait, or when you press Run."
+msgstr "El tiempo cuenta desde el final de una ejecución, también si falló. Si un resultado necesita tu revisión, cuenta desde tu decisión. La primera ejecución empieza después de una espera o cuando pulsas Ejecutar."
+
 #: src/features/chat/host/host-question-countdown.tsx
 msgid "The time to answer is up. You can still send, but the agent may have moved on."
 msgstr "Se acabó el tiempo para responder. Aún puedes enviar, pero puede que el agente ya haya continuado."
@@ -44257,6 +44316,14 @@ msgstr "La nota de voz se queda con este mensaje."
 #: src/features/chat/thread/voice-note/use-voice-note-recording.ts
 msgid "The voice note was discarded because you left the chat."
 msgstr "La nota de voz se descartó porque saliste del chat."
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "The wait starts when this run ends."
+msgstr "La espera empieza cuando termina esta ejecución."
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "The wait starts when you decide on the result."
+msgstr "La espera empieza cuando decides sobre el resultado."
 
 #: src/features/evals/components/case-fields.tsx
 msgid "The whole answer, exactly"
@@ -44378,6 +44445,10 @@ msgstr "Todavía no hay ninguna respuesta terminada desde la que bifurcar."
 #: src/components/not-found.tsx
 msgid "There is no page here"
 msgstr "Aquí no hay ninguna página"
+
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "There is no reply to read yet"
+msgstr "Todavía no hay ninguna respuesta que leer"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "There is no saved state for this turn."
@@ -44656,6 +44727,10 @@ msgstr "Esta rama se ha cambiado mientras tanto. Revísala y vuelve a guardar."
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "This branch's condition is written as code, which no longer runs. Choose a rule instead."
 msgstr "La condición de esta rama está escrita como código, que ya no se ejecuta. Elige una regla en su lugar."
+
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "This browser cannot read text aloud"
+msgstr "Este navegador no puede leer texto en voz alta"
 
 #: src/features/notifications/components/notification-settings.tsx
 msgid "This browser cannot receive push notifications here."
@@ -47423,6 +47498,10 @@ msgstr "Un enfoque único del modelado del lenguaje"
 msgid "Unit"
 msgstr "Unidad"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
+msgid "Unit of the wait"
+msgstr "Unidad de la espera"
+
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "United States"
 msgstr "Estados Unidos"
@@ -49097,6 +49176,10 @@ msgstr "Esperar"
 #: src/features/chat/files/use-files-words.ts
 msgid "Wait a moment, then try again."
 msgstr "Espera un momento y vuelve a intentarlo."
+
+#: src/features/tasks/components/wait-after-run-field.tsx
+msgid "Wait after each run"
+msgstr "Espera después de cada ejecución"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Wait after it fires (minutes)"

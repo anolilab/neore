@@ -185,12 +185,7 @@ interface Condition {
 
 interface GuardAdapter {
     findOne: (input: { model: string; where: Condition[] }) => Promise<unknown>;
-    incrementOne: (input: {
-        increment: Record<string, number>;
-        model: string;
-        set?: Record<string, unknown>;
-        where: Condition[];
-    }) => Promise<unknown>;
+    incrementOne: (input: { increment: Record<string, number>; model: string; set?: Record<string, unknown>; where: Condition[] }) => Promise<unknown>;
 }
 
 const refuse = (code: string, message: string): APIError => new APIError("FORBIDDEN", { code, message });
@@ -211,7 +206,7 @@ export const rememberPasskeyVerification = ({
     }
 };
 
-/** better-auth's own test (`shouldRequirePassword`): a credential row without a password asks for none, so it counts as none here too. */
+/** Whether a password guards the account, by the test better-auth applies (`shouldRequirePassword`): a credential row without a password asks for none, so it counts as none here too. */
 const hasPassword = async (adapter: GuardAdapter, userId: string): Promise<boolean> => {
     const account = (await adapter.findOne({
         model: "account",

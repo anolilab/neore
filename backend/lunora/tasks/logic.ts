@@ -9,7 +9,13 @@ import { isSelectableTextModel } from "@neore/ai/models";
 import type { SkillModelCandidate } from "../skills/slash-command";
 import { resolveSkillModel } from "../skills/slash-command";
 import { resolveTimeZone } from "../lib/zoned-time";
-import { findNextCronTime, findNextRecurrenceAt, isHourlyOrSlowerCronExpression, isValidCronExpression } from "../triggers/schedule";
+import {
+    findNextCronTime,
+    findNextRecurrenceAt,
+    isHourlyOrSlowerCronExpression,
+    isValidCronExpression,
+    MIN_RECURRENCE_INTERVAL_MS,
+} from "../triggers/schedule";
 
 export const TASK_STATUSES = ["todo", "queued", "running", "needs_review", "done", "failed", "blocked"] as const;
 
@@ -529,6 +535,29 @@ export const latestSlotAtOrBefore = (cronExpression: string, from: number, now: 
 
     return latest;
 };
+
+const MINUTE_MS = 60_000;
+
+/** The shortest wait after a run: the floor a clock schedule has too. */
+export const MIN_WAIT_AFTER_RUN_MINUTES = MIN_RECURRENCE_INTERVAL_MS / MINUTE_MS;
+
+/** The longest wait after a run: 365 days. */
+export const MAX_WAIT_AFTER_RUN_MINUTES = 365 * 24 * 60;
+
+export const isValidWaitAfterRun = (minutes: number): boolean =>
+    Number.isSafeInteger(minutes) && minutes >= MIN_WAIT_AFTER_RUN_MINUTES && minutes <= MAX_WAIT_AFTER_RUN_MINUTES;
+
+/** When a task that waits after each run starts next, `from` being the moment its last run ended (or its schedule was set). */
+export const waitEndsAt = (waitAfterRunMinutes: number, from: number): number => from + waitAfterRunMinutes * MINUTE_MS;
+
+const RUN_NOT_OVER: ReadonlySet<TaskStatus> = new Set(["blocked", "needs_review", "queued", "running"]);
+
+/**
+ * Whether a task that waits after each run has not begun to wait: its run is under way, waits for its dependencies or waits for the
+ * person's review. Its stored `nextRunAt` is then only when the sweep looks at it again, not a time to show.
+ */
+export const isWaitNotStarted = (task: { status: TaskStatus; waitAfterRunMinutes?: number }): boolean =>
+    task.waitAfterRunMinutes !== undefined && RUN_NOT_OVER.has(task.status);
 
 /** Recurrences one user may start per sweep, so a user with many due tasks cannot hold everyone else back. */
 export const MAX_RECURRENCES_PER_USER_PER_SWEEP = 2;

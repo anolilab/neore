@@ -42,7 +42,10 @@ describe(judgeAccount, () => {
         await expect(judge()).resolves.toStrictEqual({ status: "ok" });
     });
 
-    it.each([["oidc", "ok"], ["google", "refused"]])("counts a link to %s as %s", async (providerId, status) => {
+    it.each([
+        ["oidc", "ok"],
+        ["google", "refused"],
+    ])("counts a link to %s as %s", async (providerId, status) => {
         await t.run(async (ctx: any) => {
             await ctx.db.insert("member", { createdAt: 1, organizationId: "org-1", role: "member", userId: USER });
             await ctx.db.insert("account", { accountId: "x", createdAt: 1, providerId, updatedAt: 1, userId: USER });

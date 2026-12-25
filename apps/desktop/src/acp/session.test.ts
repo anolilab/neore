@@ -286,11 +286,12 @@ describe("the end of a turn", () => {
 
         agent.say(update("tool_call_update", { status: "completed", toolCallId: "l1" }));
         agent.say(update("agent_message_chunk", { content: { text: " (late)", type: "text" } }));
-        await expect.poll(() => session.snapshot().turns[0].text).toBe(" (late)");
+        await expect.poll(() => session.snapshot().turns[1]?.text).toBe(" (late)");
 
         const snapshot = session.snapshot();
 
-        expect(snapshot.status).toBe("idle");
+        // The turn stays as it ended; what follows it is a turn of the agent's own.
+        expect(snapshot.turns[0]).toMatchObject({ stopReason: "end_turn", text: "" });
         expect(snapshot.turns[0].tools[0].status).toBe("completed");
         expect(agent.written).toHaveLength(3);
     });
@@ -392,7 +393,7 @@ describe("a request the user declined", () => {
         expect(agent.written[3]).toMatchObject({ id: 9, result: { outcome: { outcome: "cancelled" } } });
     });
 
-    it("answers a request made while no turn is running 'cancelled', without asking the user", async () => {
+    it("answers a request made before the first prompt 'cancelled', without asking the user", async () => {
         const asked: unknown[] = [];
         const gate: PermissionGate = {
             ask: async (request) => {

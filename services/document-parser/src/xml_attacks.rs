@@ -371,6 +371,83 @@ fn opendocument_parts_with_a_wide_element() {
     }
 }
 
+/// An ODP whose slides hold `pages`, each in a custom shape (xberg 1.5.5 reads none of that text,
+/// so the package's own reader supplies it).
+fn odp_slides(pages: &[String]) -> Vec<u8> {
+    let body: String = pages
+        .iter()
+        .map(|text| {
+            format!(r#"<draw:page><draw:custom-shape>{text}</draw:custom-shape></draw:page>"#)
+        })
+        .collect();
+    let content = format!(
+        r#"<?xml version="1.0"?><office:document-content xmlns:office="{OFFICE}" xmlns:text="{TEXT}" xmlns:draw="{DRAW}" xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0"><office:body><office:presentation>{body}</office:presentation></office:body></office:document-content>"#
+    );
+    let styles = odf_root("document-styles", 1);
+    let meta = odf_root("document-meta", 1);
+    let manifest = odf_root("manifest", 1);
+
+    odf_package(ODP, &content, &styles, &meta, &manifest)
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timings need --release")]
+fn an_odp_paragraph_of_multibyte_text_past_the_slide_cap_is_cut_not_a_panic() {
+    // 400k CJK characters are 1.2 MB: over the slide's cap, which falls inside a character.
+    let body = odp_slides(&[format!("<text:p>{}</text:p>", "\u{65e5}".repeat(400_000))]);
+    let start = Instant::now();
+    let response = block_on(extract_document(body, ODP.to_owned(), ContentFormat::Plain)).unwrap();
+
+    eprintln!("odp multibyte paragraph {:>10.2?}", start.elapsed());
+    assert!(start.elapsed() < LIMIT);
+    assert!(
+        response
+            .content
+            .chars()
+            .all(|c| c == '\u{65e5}' || c == '\n')
+    );
+    assert!(response.warnings.iter().any(|w| w.source == "odp"));
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timings need --release")]
+fn an_odp_of_300k_distinct_frame_lines_reads_in_bounded_time() {
+    let pages: Vec<String> = (0..300)
+        .map(|slide| {
+            (0..1_000)
+                .map(|n| format!("<text:p>line {}</text:p>", slide * 1_000 + n))
+                .collect()
+        })
+        .collect();
+    let (outcome, elapsed) = run(ODP, odp_slides(&pages));
+
+    eprintln!(
+        "odp 300k distinct lines {elapsed:>10.2?}  {}",
+        outcome_head(&outcome)
+    );
+    assert!(elapsed < LIMIT, "{elapsed:?}");
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timings need --release")]
+fn an_odp_custom_shape_with_many_notes_reads_in_bounded_time() {
+    let notes = "<presentation:notes><draw:page><draw:frame><draw:text-box><text:p>a note</text:p></draw:text-box></draw:frame></draw:page></presentation:notes>"
+        .repeat(50_000);
+    let page = format!("<text:p>Shape text</text:p>{notes}");
+    let body = odp_slides(&[page]);
+    let (outcome, elapsed) = run(ODP, body);
+
+    eprintln!(
+        "odp custom shape with notes {elapsed:>10.2?}  {}",
+        outcome_head(&outcome)
+    );
+    assert!(elapsed < LIMIT, "{elapsed:?}");
+    assert!(
+        matches!(&outcome, Outcome::Read(text) if text.contains("Shape text")),
+        "{outcome:?}"
+    );
+}
+
 const OPML_MIME: &str = "application/xml+opml";
 
 fn opml(declaration: &str, head: &str, outline: &str) -> String {

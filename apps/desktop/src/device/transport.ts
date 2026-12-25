@@ -7,7 +7,7 @@
  */
 import { loadDeviceCore } from "./addon";
 import type { LoadWarnings } from "./load";
-import type { BrowsePage, CoreEvent, CreatedFolder, DeviceCore as DeviceCoreHandle, DeviceStatus, Download, FileRead, FilesPage, HostProbe, HostSpec, HostUpgrade, Prompt, SettingsView, Signed } from "./types";
+import type { BrowsePage, CoreEvent, CreatedFolder, DeviceCore as DeviceCoreHandle, DeviceStatus, Download, FileRead, FilesPage, HostProbe, HostSpec, HostUpgrade, Prompt, SettingsView, Signed, TouchIdAnswer } from "./types";
 
 export interface HostTransport {
     auditTail: () => string[];
@@ -62,8 +62,10 @@ export interface HostTransport {
     pair: (deviceId: string, secret: string, accountLabel: string) => Promise<boolean>;
     promptAnswer: (id: number, answer: string) => void;
     promptCurrent: () => Prompt | null;
-    /** The text typed for a passphrase or `sudo` prompt. Goes to ssh or sudo and nowhere else; `keep` lets the chat use a `sudo` password again. */
-    promptSecret: (id: number, secret: string, keep: boolean) => void;
+    /** The text typed for a passphrase or `sudo` prompt. Goes to ssh or sudo; `keep` lets the chat use a `sudo` password again, `save` has the core save it for Touch ID. It goes nowhere else. */
+    promptSecret: (id: number, secret: string, keep: boolean, save: boolean) => void;
+    /** Asks for a finger for the `sudo` prompt on show, and answers it with the saved password, which never comes here. */
+    promptTouchId: (id: number, keep: boolean) => Promise<TouchIdAnswer>;
     reapIdleServers: () => Promise<boolean>;
     settingsGet: () => SettingsView;
     settingsUpdate: (update: string) => SettingsView;
@@ -115,7 +117,8 @@ export const createLocalTransport = (dataDirectory: string, onEvent: (event: Cor
 
             return json === null ? null : (JSON.parse(json) as Prompt);
         },
-        promptSecret: (id, secret, keep) => core.promptSecret(id, secret, keep),
+        promptSecret: (id, secret, keep, save) => core.promptSecret(id, secret, keep, save),
+        promptTouchId: async (id, keep) => JSON.parse(await core.promptTouchId(id, keep)) as TouchIdAnswer,
         reapIdleServers: () => core.reapIdleServers(),
         settingsGet: () => JSON.parse(core.settingsGet()) as SettingsView,
         settingsUpdate: (update) => JSON.parse(core.settingsUpdate(update)) as SettingsView,

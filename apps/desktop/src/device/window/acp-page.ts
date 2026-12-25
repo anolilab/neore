@@ -1223,6 +1223,9 @@ const sessionStatusText = ({ status, waitsForServer }: Pick<SessionSummary, "sta
 const stoppedText = (reason: string, resetAt: number | undefined): string =>
     `Stopped: ${reason.replaceAll("_", " ")}${resetAt === undefined || reason !== "usage_limit" ? "" : `, resets ${new Date(resetAt).toLocaleString()}`}`;
 
+/** What a turn begins with: the person's words, or none when the agent began it itself. */
+const openerText = ({ own, user }: SessionSnapshot["turns"][number]): string => (own === true ? "The agent continued on its own" : `You: ${user}`);
+
 const renderTranscript = (snapshot: SessionSnapshot): void => {
     const box = $("acp-transcript");
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
@@ -1232,7 +1235,7 @@ const renderTranscript = (snapshot: SessionSnapshot): void => {
         const user = document.createElement("p");
 
         user.className = "user";
-        user.textContent = `You: ${turn.user}`;
+        user.textContent = openerText(turn);
         nodes.push(user);
 
         if (turn.thought !== "") {

@@ -393,6 +393,7 @@ const makeCore = () => {
         promptAnswer: vi.fn(),
         promptCurrent: vi.fn(() => null),
         promptSecret: vi.fn(),
+        promptTouchId: vi.fn(async () => JSON.stringify({ again: false, answered: true, text: null })),
         reapIdleServers: vi.fn(),
         runningShellJobs: vi.fn(() => 0),
         settingsGet: vi.fn(() => JSON.stringify({ hosts: [], paired: false, roots: [] })),
@@ -2413,18 +2414,42 @@ describe("passphrases", () => {
 
         invoke(LOCAL_CHANNEL.promptSecret, localEvent(), 4, "hunter2");
 
-        expect(core.promptSecret).toHaveBeenCalledWith(4, "hunter2", false);
+        expect(core.promptSecret).toHaveBeenCalledWith(4, "hunter2", false, false);
 
         // Only a plain `true` lets a password be used again.
         invoke(LOCAL_CHANNEL.promptSecret, localEvent(), 4, "hunter2", "yes");
 
-        expect(core.promptSecret).toHaveBeenLastCalledWith(4, "hunter2", false);
+        expect(core.promptSecret).toHaveBeenLastCalledWith(4, "hunter2", false, false);
 
         invoke(LOCAL_CHANNEL.promptSecret, localEvent(), 4, "hunter2", true);
 
-        expect(core.promptSecret).toHaveBeenLastCalledWith(4, "hunter2", true);
+        expect(core.promptSecret).toHaveBeenLastCalledWith(4, "hunter2", true, false);
+
+        // Nor is it saved for Touch ID on anything but a plain `true`.
+        invoke(LOCAL_CHANNEL.promptSecret, localEvent(), 4, "hunter2", false, 1);
+
+        expect(core.promptSecret).toHaveBeenLastCalledWith(4, "hunter2", false, false);
+
+        invoke(LOCAL_CHANNEL.promptSecret, localEvent(), 4, "hunter2", false, true);
+
+        expect(core.promptSecret).toHaveBeenLastCalledWith(4, "hunter2", false, true);
         // It is not a plain answer: the ordinary channel refuses it.
         expect(() => invoke(LOCAL_CHANNEL.promptAnswer, localEvent(), 4, "hunter2")).toThrow("device: answer is invalid");
+    });
+
+    it("ask for a finger only from the device window, and pass on what the core says", async () => {
+        // Not even the site, which only relays: an agent's page must not bring the sensor up.
+        await expect(async () => await invoke(LOCAL_CHANNEL.promptTouchId, siteEvent(), 4)).rejects.toThrow("device: not the device window");
+        await expect(async () => await invoke(LOCAL_CHANNEL.promptTouchId, foreignEvent(), 4)).rejects.toThrow("device: not the device window");
+        await expect(async () => await invoke(LOCAL_CHANNEL.promptTouchId, localEvent(), "4")).rejects.toThrow("device: prompt id is invalid");
+        expect(core.promptTouchId).not.toHaveBeenCalled();
+
+        await expect(invoke(LOCAL_CHANNEL.promptTouchId, localEvent(), 4, "yes")).resolves.toEqual({ again: false, answered: true, text: null });
+        expect(core.promptTouchId).toHaveBeenLastCalledWith(4, false);
+
+        await invoke(LOCAL_CHANNEL.promptTouchId, localEvent(), 4, true);
+
+        expect(core.promptTouchId).toHaveBeenLastCalledWith(4, true);
     });
 
     it("refuse a malformed secret without ever putting it in the error", () => {
@@ -2461,7 +2486,7 @@ describe("passphrases", () => {
     it("names the agent in the notice for a sudo question, not its command", () => {
         fake.coreEmit?.(
             JSON.stringify({
-                prompt: { body: { agent: "Codex", command: "sudo deploy --token abc", edits: false, folder: "/work", kind: "sudo", program: null, refused: false }, expiresAt: 1, id: 5 },
+                prompt: { body: { agent: "Codex", command: "sudo deploy --token abc", edits: false, folder: "/work", kind: "sudo", program: null, refused: false, touchId: null }, expiresAt: 1, id: 5 },
                 type: "prompt",
             }),
         );

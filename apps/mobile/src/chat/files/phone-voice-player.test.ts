@@ -50,7 +50,7 @@ describe("voicePlayer on the phone", () => {
         const { event } = await play();
 
         expect(event).toBe("playbackStatusUpdate");
-        expect(phone.mode).toHaveBeenCalledWith({ allowsRecording: false, playsInSilentMode: true });
+        expect(phone.mode).toHaveBeenCalledWith({ allowsBackgroundRecording: true, allowsRecording: false, playsInSilentMode: true });
         expect(phone.mode.mock.invocationCallOrder[0]).toBeLessThan(phone.player.play.mock.invocationCallOrder[0] ?? 0);
     });
 

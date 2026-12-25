@@ -13,8 +13,8 @@ const TwoFactorChangedEmail = ({ enabled }: { enabled: boolean }) => {
                     : "The authenticator app was removed from your account. Neore no longer asks for its code."}
             </Text>
             <Text style={styles.quiet}>
-                If this was not you, someone else can sign in to your account. Reset your password, sign out every session in your security settings and
-                contact support.
+                If this was not you, someone else can sign in to your account. Reset your password, sign out every session in your security settings and contact
+                support.
             </Text>
         </BaseEmail>
     );

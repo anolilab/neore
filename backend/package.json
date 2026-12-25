@@ -26,6 +26,7 @@
         "./agent/agent-switch-validators": "./lunora/agent/agent-switch-validators.ts",
         "./agent/branch-tree": "./lunora/agent/branch-tree.ts",
         "./agent/deltas": "./lunora/agent/deltas.ts",
+        "./agent/own-turn-shape": "./lunora/agent/own-turn-shape.ts",
         "./agent/shared": "./lunora/agent/shared.ts",
         "./agent/types": "./lunora/agent/client/types.ts",
         "./agent/ui-messages": "./lunora/agent/ui-messages.ts",

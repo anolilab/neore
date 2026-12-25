@@ -4899,7 +4899,7 @@ export const schema = defineSchema({
         projectId: v.optional(v.id("projects")),
         // 0-100, the chat's reasoning-effort scale; unset leaves it to the skill or the model.
         reasoningEffort: v.optional(v.number()),
-        // Denormalised `cronExpression !== undefined`, so the due scan has an equality prefix.
+        // Denormalised "has a `cronExpression` or a `waitAfterRunMinutes`", so the due scan has an equality prefix.
         recurring: v.boolean(),
         resultSummary: v.optional(v.string()),
         reviewNote: v.optional(v.string()),
@@ -4925,6 +4925,8 @@ export const schema = defineSchema({
         title: v.string(),
         updatedAt: v.number(),
         userId: v.string(),
+        // Repeats without a clock: the next run starts this many minutes after the last one ended. Never set together with `cronExpression`.
+        waitAfterRunMinutes: v.optional(v.number()),
     })
         .shardBy("userId")
         .index("by_user_and_status", ["userId", "status"])

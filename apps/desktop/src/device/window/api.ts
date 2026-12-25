@@ -34,7 +34,7 @@ import type { CommandsResult, CommandsView } from "../mcp-commands";
 import type { ReviewView } from "../mcp-import";
 import type { OverlayResult } from "../overlay-peers";
 import type { ServerRemoval } from "../saved-sessions";
-import type { Download, FileRead, FilesPage, HostProbe, HostUpgrade, Prompt, SettingsView } from "../types";
+import type { Download, FileRead, FilesPage, HostProbe, HostUpgrade, Prompt, SettingsView, TouchIdAnswer } from "../types";
 
 /** What the cleanup card needs: the held-back worktrees, and whether this is a development build. */
 export type CleanupWindow = CleanupView & { dev: boolean };
@@ -204,8 +204,10 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     previewDirectSet: (isOn: boolean) => Promise<void>;
     promptAnswer: (id: number, answer: "always" | "deny" | "once") => Promise<void>;
     promptCurrent: () => Promise<Prompt | null>;
-    /** The text typed for a passphrase or `sudo` prompt, and whether the chat may use a `sudo` password again. */
-    promptSecret: (id: number, secret: string, keep: boolean) => Promise<void>;
+    /** The text typed for a passphrase or `sudo` prompt, whether the chat may use a `sudo` password again, and whether it is saved for Touch ID. */
+    promptSecret: (id: number, secret: string, keep: boolean, save: boolean) => Promise<void>;
+    /** Asks for a finger for the `sudo` prompt on show, and answers it with the saved password, which never comes here. */
+    promptTouchId: (id: number, keep: boolean) => Promise<TouchIdAnswer>;
     /** Deletes the saved record of one session of Neore's own agent on this computer (the app's session id; the id of the record is the main process's): resolves how many files went. */
     savedSessionForget: (sessionId: string) => Promise<number>;
     /** Deletes every saved session of Neore's own agent on this computer: how many went. */

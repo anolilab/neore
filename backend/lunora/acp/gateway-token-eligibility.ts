@@ -47,11 +47,12 @@ export const revokeIneligibleHostTokens = internalMutation
             return { revoked: 0 };
         }
 
+        const account = await judgeAccount(ctx, args.userId);
         // A deleted organization has no members left to find, which is what the refusal reads, and no record either.
         const eligible =
             (await getOrganization(ctx, args.organizationId)) !== null &&
             (await hostOrganizationRefusalCode(ctx, args.organizationId, args.userId)) === null &&
-            (await judgeAccount(ctx, args.userId)).status === "ok";
+            account.status === "ok";
 
         return { revoked: eligible ? 0 : await revokeTokensOfMember(ctx, args.userId, args.organizationId, Date.now()) };
     });

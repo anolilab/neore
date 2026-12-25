@@ -23,6 +23,7 @@ import { getOfflineCache } from "../offline/database";
 import { settleQuietly } from "../offline/quietly";
 import { unsavedText } from "../pull-requests/unsaved-text";
 import { travelZone } from "../time-zone/travel-store";
+import { clearKeptRecordings } from "../voice/kept-recordings";
 import { onAccessRefused, setSignedOutNotice } from "./access-refusal";
 import { AuthContext } from "./auth-state";
 import { fetchAccessToken, readStoredUser, revokeSessionToken, takeStoredGrant } from "./grant";
@@ -45,10 +46,10 @@ const forgetAccountTraces = async (): Promise<void> => {
 
 const nextTick = (tick: number): number => tick + 1;
 
-/** What the phone keeps of a person's chats: the offline copy, the pictures they showed, and the last file handed to another app. */
+/** What the phone keeps of a person's chats: the offline copy, the pictures they showed, the last file handed to another app, and recordings not in a message yet. */
 const emptyDevice = async (): Promise<void> => {
-    const [cache, files] = await Promise.allSettled([getOfflineCache().clear(), clearChatFiles()]);
-    const failure = [cache, files].find((result) => result.status === "rejected");
+    const results = await Promise.allSettled([getOfflineCache().clear(), clearChatFiles(), clearKeptRecordings()]);
+    const failure = results.find((result) => result.status === "rejected");
 
     if (failure) {
         throw failure.reason;
