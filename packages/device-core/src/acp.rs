@@ -85,8 +85,9 @@ pub struct AcpAgent {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpInstall {
-    /// The package index's hash (npm `dist.integrity`, `sha512-<base64>`) the download was verified against. Set
-    /// only on an npm install: the trust is the index's, taken when the person confirmed, not the publisher's.
+    /// The package index's hash the download was verified against: npm's `dist.integrity` (`sha512-<base64>`), or the
+    /// Python Package Index's (`sha256:<hex>`). Set only on an install of a package: the trust is the index's, taken
+    /// when the person confirmed, not the publisher's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub index_integrity: Option<String>,
     pub publisher: String,
@@ -99,15 +100,15 @@ pub struct AcpInstall {
     /// The archive's URL, as the registry gave it.
     pub source: String,
     /// SHA-256 over every file, folder and link of the installed folder, recorded after the install. An agent
-    /// that has one is hashed again before each start and refused when it differs. npm installs only.
+    /// that has one is hashed again before each start and refused when it differs. Installs of a package only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tree_sha256: Option<String>,
     pub version: String,
 }
 
-/// Whether `before` is an npm install (it has a recorded tree) that `command` and `args` still run: the same
+/// Whether `before` is an install of a package (it has a recorded tree) that `command` and `args` still run: the same
 /// interpreter it was installed to run with and the same pinned program, the first argument of
-/// `node <program> <arguments>`. The arguments after the program are the person's to change.
+/// `node <program> <arguments>` (or Python's launcher in its place). The arguments after the program are the person's to change.
 fn keeps_program_pin(before: &AcpAgent, command: &str, args: &[String]) -> bool {
     before
         .install
@@ -118,7 +119,7 @@ fn keeps_program_pin(before: &AcpAgent, command: &str, args: &[String]) -> bool 
         && before.args.first() == args.first()
 }
 
-/// Whether a variable of this name changes what an installed npm agent runs: anything that loads code, and every
+/// Whether a variable of this name changes what an installed package runs: anything that loads code, and every
 /// `NODE_*` setting (`NODE_OPTIONS` with `--require` or `--import`, `NODE_PATH`).
 fn changes_node(name: &str) -> bool {
     changes_program(name) || name.to_ascii_uppercase().starts_with("NODE_")
@@ -141,7 +142,7 @@ fn disown_registry_var(settings: &mut crate::store::Settings, agent_key: Option<
     }
 }
 
-/// Drops the pin of the npm agents a changed variable reaches (`agent_key`, or all of them for a global one): they
+/// Drops the pin of the installed packages a changed variable reaches (`agent_key`, or all of them for a global one): they
 /// no longer run what was hashed at install. The files stay; the agent is an ordinary one from now on.
 fn drop_tree_pins(settings: &mut crate::store::Settings, agent_key: Option<&str>) {
     for agent in &mut settings.acp_agents {

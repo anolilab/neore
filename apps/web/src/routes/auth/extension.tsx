@@ -132,7 +132,7 @@ const ExtensionAuthorize = () => {
 
     return (
         <div className="flex max-w-[34rem] flex-col gap-6">
-            <h1 className={AUTH_TITLE}>{isNativeApp ? t`Sign in to the Neore desktop app` : t`Connect the Anole browser extension`}</h1>
+            <h1 className={AUTH_TITLE}>{isNativeApp ? t`Sign in to the Neore desktop app` : t`Connect the Neore browser extension`}</h1>
             <p className="text-muted-foreground text-base">
                 {isNativeApp
                     ? t`The Neore app on this device will be signed in as ${data.user.email}. Only continue if you started signing in from the app just now.`

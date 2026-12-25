@@ -1,0 +1,311 @@
+/**
+ * The browser panel in the Electron main process: a web browser docked in the main window, for pages the person or an agent opens.
+ * Off until the person switches it on in the local device window (`settings.ts`).
+ *
+ * The site has no channel to it. Its controls are a LOCAL page with its own sandboxed preload and in-memory session, the only sender
+ * these handlers admit; a web page in a tab has no preload at all, and lives in its profile's session, never the site's.
+ */
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
+import { app, ipcMain, session, WebContentsView } from "electron";
+
+import { isOwnFrame } from "../trust.js";
+import { addressToUrl, parsePageUrl } from "./address.js";
+import { BROWSER_CHANNEL, BROWSER_EVENT, GO_ACTIONS } from "./channels.js";
+import type { Size } from "./layout.js";
+import type { PageView } from "./page-view.js";
+import { isCommand, openPage } from "./page-view.js";
+import type { PanelWindow } from "./panel.js";
+import { BrowserPanel } from "./panel.js";
+import { createSettingsStore } from "./settings.js";
+
+const WINDOW_DIR = path.join(__dirname, "browser-window");
+const PAGE = path.join(WINDOW_DIR, "browser.html");
+const PRELOAD = path.join(WINDOW_DIR, "preload.cjs");
+/** In memory (no `persist:` prefix), and its own: the controls load nothing but their own files. */
+const CONTROLS_PARTITION = "browser-controls";
+const SWEEP_MS = 60_000;
+
+export interface Browser {
+    /** Whether the person has switched the panel on. */
+    enabled: () => boolean;
+    /** Opens a web page in a new tab of the person's profile. `false` when the panel is off, so the caller uses the system browser. */
+    open: (url: URL) => boolean;
+    setEnabled: (enabled: boolean) => void;
+    toggle: () => void;
+}
+
+export interface BrowserOptions {
+    /** Shows the main window; the panel opens in it. */
+    focusMain: () => void;
+    log: (message: string) => void;
+    mainWindow: () => BrowserWindow | undefined;
+    onEnabledChange: () => void;
+    openExternally: (url: URL) => void;
+}
+
+/** The panel's views in one main window. The site keeps the whole window's surface, so it is told a narrower viewport instead. */
+const createPanelWindow = (win: BrowserWindow, onCloseTab: () => void): PanelWindow & { controls: WebContentsView } => {
+    const controls = new WebContentsView({
+        webPreferences: {
+            contextIsolation: true,
+            nodeIntegration: false,
+            partition: CONTROLS_PARTITION,
+            preload: PRELOAD,
+            sandbox: true,
+            spellcheck: false,
+            webSecurity: true,
+            webviewTag: false,
+        },
+    });
+    let shown: PageView | undefined;
+    const { webContents } = controls;
+
+    webContents.setWindowOpenHandler(() => {
+        return { action: "deny" };
+    });
+    webContents.on("will-navigate", (event) => event.preventDefault());
+    webContents.on("will-redirect", (event) => event.preventDefault());
+    webContents.on("will-attach-webview", (event) => event.preventDefault());
+    webContents.on("before-input-event", (event, input) => {
+        // Taken before the app menu, whose Close would hide the whole window.
+        if (!(input.type === "keyDown" && isCommand(input) && input.key.toLowerCase() === "w")) {
+            return;
+        }
+
+        event.preventDefault();
+        onCloseTab();
+    });
+    webContents.loadFile(PAGE);
+
+    const replace = (page: PageView | undefined): void => {
+        if (shown === page) {
+            return;
+        }
+
+        if (shown !== undefined) {
+            win.contentView.removeChildView(shown.view);
+        }
+
+        shown = page;
+
+        if (page !== undefined) {
+            win.contentView.addChildView(page.view);
+        }
+    };
+
+    /** Tells the site how much room it has; undefined gives it the whole window. A site whose process is gone cannot be told: asking crashes the app. */
+    const setSiteRoom = (viewSize: Size | undefined): void => {
+        const site = win.webContents;
+
+        if (site.isDestroyed() || site.isCrashed()) {
+            return;
+        }
+
+        if (viewSize === undefined) {
+            site.disableDeviceEmulation();
+        } else {
+            site.enableDeviceEmulation({
+                deviceScaleFactor: 0,
+                scale: 1,
+                screenPosition: "desktop",
+                screenSize: { height: 0, width: 0 },
+                viewPosition: { x: 0, y: 0 },
+                viewSize,
+            });
+        }
+    };
+
+    return {
+        controls,
+        focusAddress: () => {
+            webContents.focus();
+            webContents.send(BROWSER_EVENT.focusAddress);
+        },
+        hide: () => {
+            replace(undefined);
+            win.contentView.removeChildView(controls);
+            setSiteRoom(undefined);
+            win.webContents.focus();
+        },
+        show: (layout, page) => {
+            if (!win.contentView.children.includes(controls)) {
+                win.contentView.addChildView(controls);
+            }
+
+            controls.setBounds(layout.controls);
+            replace(page);
+            page?.view.setBounds(layout.page);
+            setSiteRoom(layout.site);
+        },
+        size: () => {
+            const [width = 0, height = 0] = win.getContentSize();
+
+            return { height, width };
+        },
+    };
+};
+
+export const createBrowser = (options: BrowserOptions): Browser => {
+    const settings = createSettingsStore(path.join(app.getPath("userData"), "browser.json"));
+    const pageUrl = pathToFileURL(PAGE).href;
+    const assets = `${pathToFileURL(WINDOW_DIR).href}/`;
+    let current: { panel: ReturnType<typeof createPanelWindow>; win: BrowserWindow } | undefined;
+
+    const secureControls = (): void => {
+        const ses = session.fromPartition(CONTROLS_PARTITION);
+
+        ses.webRequest.onBeforeRequest((details, callback) => {
+            callback({ cancel: !details.url.startsWith(assets) || details.url.includes("..") });
+        });
+        ses.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+        ses.setPermissionCheckHandler(() => false);
+    };
+
+    const panel = new BrowserPanel({
+        now: Date.now,
+        onChange: () => {
+            const contents = current?.panel.controls.webContents;
+
+            if (contents !== undefined && !contents.isDestroyed()) {
+                contents.send(BROWSER_EVENT.changed);
+            }
+        },
+        openPage,
+        saveWidth: (width) => settings.update({ width }),
+        width: () => settings.get().width,
+        window: () => current?.panel,
+    });
+
+    const closeActiveTab = (): void => {
+        const active = panel.view().tabs.find((tab) => tab.active);
+
+        if (active !== undefined) {
+            panel.closeTab(active.id);
+        }
+    };
+
+    /** Puts the panel in the main window there is now. False when there is none. */
+    const attach = (): boolean => {
+        const win = options.mainWindow();
+
+        if (win === undefined || win.isDestroyed()) {
+            return false;
+        }
+
+        if (current?.win === win) {
+            return true;
+        }
+
+        const refresh = (): void => {
+            if (panel.view().open) {
+                panel.refresh();
+            }
+        };
+
+        current = { panel: createPanelWindow(win, closeActiveTab), win };
+        win.on("resize", refresh);
+        // A new document starts with the window's full width again.
+        win.webContents.on("did-navigate", refresh);
+        win.on("closed", () => {
+            const controls = current?.panel.controls.webContents;
+
+            current = undefined;
+            panel.closeAll();
+
+            if (controls !== undefined && !controls.isDestroyed()) {
+                controls.close();
+            }
+        });
+
+        return true;
+    };
+
+    const ready = (): boolean => {
+        if (!settings.get().enabled) {
+            return false;
+        }
+
+        options.focusMain();
+
+        return attach();
+    };
+
+    const handle = <Result>(channel: string, handler: (...args: unknown[]) => Result): void => {
+        ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) => {
+            if (!isOwnFrame(event, current?.panel.controls.webContents, pageUrl)) {
+                throw new Error("browser: not the panel's controls");
+            }
+
+            return handler(...args);
+        });
+    };
+    const tabId = (value: unknown): string => {
+        if (typeof value !== "string") {
+            throw new TypeError("browser: a tab id must be text");
+        }
+
+        return value;
+    };
+
+    handle(BROWSER_CHANNEL.view, () => panel.view());
+    handle(BROWSER_CHANNEL.newTab, () => {
+        panel.newTab();
+    });
+    handle(BROWSER_CHANNEL.activateTab, (id) => panel.activate(tabId(id)));
+    handle(BROWSER_CHANNEL.closeTab, (id) => panel.closeTab(tabId(id)));
+    handle(BROWSER_CHANNEL.closePanel, () => panel.close());
+    handle(BROWSER_CHANNEL.go, (id, action) => {
+        const known = GO_ACTIONS.find((candidate) => candidate === action);
+
+        if (known !== undefined) {
+            panel.go(tabId(id), known);
+        }
+    });
+    handle(BROWSER_CHANNEL.navigate, (id, text) => {
+        const url = typeof text === "string" ? addressToUrl(text) : undefined;
+
+        if (url !== undefined) {
+            panel.navigate(tabId(id), url);
+        }
+
+        return url !== undefined;
+    });
+    handle(BROWSER_CHANNEL.openExternally, (id) => {
+        const url = parsePageUrl(panel.view().tabs.find((tab) => tab.id === tabId(id))?.url ?? "");
+
+        if (url !== undefined) {
+            options.openExternally(url);
+        }
+    });
+    handle(BROWSER_CHANNEL.resize, (width, isDone) => {
+        if (typeof width === "number") {
+            panel.resize(width, isDone === true);
+        }
+    });
+
+    secureControls();
+    setInterval(() => panel.sweep(), SWEEP_MS).unref();
+
+    return {
+        enabled: () => settings.get().enabled,
+        open: (url) => ready() && panel.newTab(url) !== undefined,
+        setEnabled: (enabled) => {
+            settings.update({ enabled });
+
+            if (!enabled) {
+                panel.closeAll();
+            }
+
+            options.log(`[browser] the panel was switched ${enabled ? "on" : "off"}`);
+            options.onEnabledChange();
+        },
+        toggle: () => {
+            if (ready()) {
+                panel.toggle();
+            }
+        },
+    };
+};

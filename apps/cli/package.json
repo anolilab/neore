@@ -29,6 +29,7 @@
     "devDependencies": {
         "@anolilab/eslint-config": "catalog:lint",
         "@anolilab/prettier-config": "catalog:lint",
+        "@neore/ai": "workspace:*",
         "@types/node": "catalog:types",
         "@visulima/packem": "catalog:bundler",
         "@visulima/packem-rollup": "catalog:bundler",

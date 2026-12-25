@@ -9,7 +9,7 @@ The rules for working in `packages/ai/`. The detail and reasoning (including the
 
 ## STRUCTURE
 
-- `models/` (`registry.ts` holds every model, `MODEL_LOOKUP`, `buildAgents()`, `buildDynamicAgent()`), `capabilities/` (runner capabilities), `design/`, `constants/`, `prompts/`, `providers/` (thin re-exports), `tools/`, `gateway.ts`, `types/`, `utils/`.
+- `models/` (`registry.ts` holds every model, `MODEL_LOOKUP`, `buildAgents()`, `buildDynamicAgent()`), `capabilities/` (runner capabilities), `design/`, `constants/`, `prompts/`, `providers/` (thin re-exports), `tools/`, `gateway.ts`, `types/`, `utils/`, `organization-policy/` (the pure organization-policy parser the backend, the web editor and `neore policy check` share: no I/O, no backend imports).
 
 ## MODEL CONFIGURATION — ONE FILE ONLY
 
@@ -45,7 +45,7 @@ The rules for working in `packages/ai/`. The detail and reasoning (including the
 
 ## INVARIANTS (moved from the root AGENTS.md)
 
-- **Secret detector** — `utils/secret-redaction.ts` is the one detector (`containsSecret`, `redactSecrets`), shared by the backend (re-exported at `backend/lunora/lib/secret-redaction.ts`) and the web app. Add a shape there with a keep-case test; never a second pattern list. `secretSpans` / `removeSecretSpans` (`utils/secret-spans.ts`) take the span from the detector's own rewrite, plus one keep-case (an inline base64 file); its test pins the false-positive and true-positive table.
+- **Secret detector** — `utils/secret-redaction.ts` is the one detector (`containsSecret`, `redactSecrets`), shared by the backend (re-exported at `backend/lunora/lib/secret-redaction.ts`) and the web app. Add a shape there with a keep-case test; never a second pattern list. `secretSpans` / `removeSecretSpans` (`utils/secret-spans.ts`) take the span from the detector's own rewrite, plus one keep-case (an inline base64 file); its test pins the false-positive and true-positive table. `utils/held-secrets.ts` is what a composer (web, phone) keeps a pasted secret out of its draft with: `holdSecrets` swaps each for a token the detector does not read as a secret (`SECRET_TOKEN`), `settleSecretToken` puts back a line, nothing or the value. Pure; the client owns the memory.
 - **AI model registry** — `registry.ts` is the single source; `listed: true` = marketing catalogs, `enabled: false` hides everywhere, `provider: "external"` is listed-only and skipped by agents. Catalogs derive via `deriveCatalog()`.
 - Text and embedding defaults are Workers AI, which any region rule refuses: a run on a default moves under the user's rules (`defaultModelUnderRules`).
 - **Multi-reference images** — `maxReferenceImages` (1/2/4) is the source of truth; enforce the cap at all three boundaries (backend action, gateway request schema, gateway media middleware). FAL always gets `image_url`; multi-ref adds `image_urls` via `buildFalReferenceImageInput`.

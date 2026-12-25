@@ -26,6 +26,7 @@ import type { ModelId } from "@/features/chat/core/stores/model-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { useLunora } from "@/lib/lunora/crpc";
 
+import { trackPublicClick } from "../lib/public-clicks";
 import { handOffLandingMessage } from "../stores/landing-store";
 
 const EMPTY_MESSAGES: [] = [];
@@ -107,6 +108,7 @@ const LandingChatProvider = ({ children }: LandingChatProviderProps) => {
             sendMessage: async (text, _attachments, options) => {
                 const { setComposerText, setIsSubmitting } = useChatUIStore.getState();
 
+                trackPublicClick("message");
                 setComposerText(text);
                 setIsSubmitting(false);
 

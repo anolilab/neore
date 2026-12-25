@@ -110,6 +110,10 @@ export interface DeviceWindowApi {
     /** Development builds only: the cleanup as of this time (epoch milliseconds). Refused in a packaged app. */
     acpWorktreeRunCleanup: (asOf: number) => Promise<CleanupWindow>;
     auditTail: () => Promise<string[]>;
+    /** Whether the browser panel is switched on. */
+    browserGet: () => Promise<boolean>;
+    /** Switches it on or off; off closes every page. */
+    browserSet: (enabled: boolean) => Promise<boolean>;
     /** Deletes the file checkpoints kept for a folder (and its worktrees); how many stores went. */
     checkpointsDelete: (folderId: string) => Promise<number>;
     /** The restores the app stopped in, by folder id; a folder with none is absent. */
