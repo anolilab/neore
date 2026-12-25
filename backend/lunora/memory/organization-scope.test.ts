@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import schema from "../schema";
 import { getThreadMemoriesForCompression } from "./compress";
 import {
+    ACTIVE_READ_MAX_ROWS,
     confirmMemories,
     getActiveMemoriesForUser,
     getMemoriesByEmbeddingIds,
@@ -137,7 +138,7 @@ describe("what a read takes", () => {
         expect(await read({ organizationId: ORG_B })).toEqual(["leads the Beta rollout", "likes tea"]);
     });
 
-    it("pages past rows of other organizations, so they never use up a personal run's window", async () => {
+    it("pages past rows of other organizations to fill a personal run's window", async () => {
         await insert("older personal one");
         await insert("older personal two");
 
@@ -151,6 +152,30 @@ describe("what a read takes", () => {
 
         expect(textsOf(rows)).toEqual(["older personal one", "older personal two"]);
     });
+
+    it("reads past other organizations' rows only within the shared read budget: a longer run of them leaves a personal window short", async () => {
+        await insert("older personal row");
+        await run(async (ctx) => {
+            for (let index = 0; index < ACTIVE_READ_MAX_ROWS; index += 1) {
+                await ctx.db.insert("memories", {
+                    lastConfirmedAt: Date.now(),
+                    memory: `organization row ${String(index)}`,
+                    organizationId: ORG_A,
+                    source: "auto",
+                    type: "context",
+                    updatedAt: Date.now(),
+                    userId: USER,
+                });
+            }
+        });
+
+        const read = async (args: Record<string, unknown>) =>
+            textsOf(await run(async (ctx) => await ctx.runQuery(getActiveMemoriesForUser, { limit: 2, newestFirst: true, userId: USER, ...args })));
+
+        // The organization's rows count against `ACTIVE_READ_MAX_ROWS` (the newest are read first, and the budget ends before the older row).
+        expect(await read({})).toEqual([]);
+        expect(await read({ organizationId: ORG_A })).toHaveLength(2);
+    }, 20_000);
 
     it("takes only the organization's own rows for a write (`organizationOnly`), or only the person's own with none named", async () => {
         await insert("likes tea");

@@ -26,7 +26,7 @@ describe("buildSitemap", () => {
         expect(pages.length).toBeGreaterThan(5);
 
         for (const page of pages) {
-            expect(paths).toContain(`/${page}`);
+            expect(paths).toContain(page && `/${page}`);
         }
     });
 
@@ -35,5 +35,23 @@ describe("buildSitemap", () => {
 
         expect(paths).toEqual(expect.arrayContaining(["/docs", "/docs/memory", "/models/gpt-5-nano"]));
         expect(new Set(paths).size).toBe(paths.length);
+    });
+
+    it("lists a translated page in every language, and each names the others", () => {
+        const xml = buildSitemap("https://neore.test", { docs: ["/docs/memory"], models: ["gpt-5-nano"] });
+        const paths = pathsOf(xml);
+        const german = xml.split("<url>").find((entry) => entry.includes("<loc>https://neore.test/de/models/gpt-5-nano</loc>"));
+
+        expect(paths).toEqual(expect.arrayContaining(["/de", "/ja/models", "/fr/use-cases/memory"]));
+        expect(german).toContain('<xhtml:link rel="alternate" hreflang="en" href="https://neore.test/models/gpt-5-nano"/>');
+        expect(german).toContain('<xhtml:link rel="alternate" hreflang="de" href="https://neore.test/de/models/gpt-5-nano"/>');
+    });
+
+    it("lists what is written in one language once", () => {
+        const paths = pathsOf(buildSitemap("https://neore.test", { docs: ["/docs/memory"], models: [] }));
+
+        for (const page of ["/docs/memory", "/impressum", "/datenschutz"]) {
+            expect(paths.filter((path) => path.endsWith(page))).toEqual([page]);
+        }
     });
 });

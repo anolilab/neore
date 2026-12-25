@@ -7,7 +7,7 @@ import type { MemoryItemData } from "@/features/settings/components/personalizat
 import MemoryItem from "@/features/settings/components/personalization/memory-item";
 
 import Answer from "./answer";
-import { focusSection } from "./use-jump";
+import focusSection from "./focus-section";
 
 /** 10:00 UTC: the same day from Honolulu to Auckland, so the server and the browser write the same date. */
 const LEARNED = Date.UTC(2026, 10, 3, 10);

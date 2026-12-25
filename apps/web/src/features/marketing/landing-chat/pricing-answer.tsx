@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Button, buttonVariants } from "@neore/ui/components/button";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import cn from "@neore/ui/utils/cn";
+import { Link } from "@tanstack/react-router";
 import type { FC } from "react";
 
 import { LinkButton } from "@/components/link-button";
@@ -9,11 +10,12 @@ import useInviteOnly from "@/features/auth/hooks/use-invite-only";
 import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
 import useCheckout from "@/features/billing/hooks/use-checkout";
 
+import { TEXT_LINK } from "../components/public-page";
 import Answer from "./answer";
 import { SALES_HREF } from "./site-links";
 
 /** The button of a paid plan: sign up, sign in once registration is known to be by invitation, or upgrade when signed in. */
-const PaidPlanButton: FC<{ plan: "pro" | "team"; signUpLabel: string }> = ({ plan, signUpLabel }) => {
+export const PaidPlanButton: FC<{ plan: "pro" | "team"; signUpLabel: string }> = ({ plan, signUpLabel }) => {
     const { t } = useLingui();
     const { canSignUp, inviteOnly, signUpHref } = useInviteOnly();
     // Registration is open unless the backend says otherwise, so the page arrives with the button most people need.
@@ -110,6 +112,11 @@ const PricingAnswer: FC = () => {
                     </li>
                 ))}
             </ul>
+            <p className="mt-6 text-lg">
+                <Link className={TEXT_LINK} to="/pricing">
+                    {t`See what fits in a day`}
+                </Link>
+            </p>
         </Answer>
     );
 };
