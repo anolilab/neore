@@ -379,6 +379,8 @@ export interface DeviceCore {
     /** These servers' chats are still there: they may go on without a read. */
     keepShellServers: (ids: string[]) => void;
     manifest: (deviceId?: string, takesSimulators?: boolean) => Promise<string>;
+    /** The program that connects a coding agent to this app's own MCP server (`neore-host`), after its file was checked; rejects when this build has none. */
+    mcpBridgeProgram: () => Promise<string>;
     /** Adds the ticked command servers (`<file>:<entry>`) of the last review to the local server settings (JSON `{ added, skipped }`); refused when a file changed since the review. */
     mcpCommandsAdd: (id: number, ids: string[]) => Promise<string>;
     /** Drops a command-server review without reading or writing anything. */
@@ -393,8 +395,6 @@ export interface DeviceCore {
     mcpImportDiscard: (id: number) => void;
     /** Plans the read (JSON `{ detail, id }`); refused while the switch is off. */
     mcpImportPlan: (tools: string[], scope: string) => Promise<string>;
-    /** The program that connects a coding agent to this app's own MCP server (`neore-host`), after its file was checked; rejects when this build has none. */
-    mcpBridgeProgram: () => Promise<string>;
     /** Reads a planned, confirmed read once (JSON, one listing per file); refused if the switch or any setting changed since the plan. */
     mcpImportRun: (id: number) => Promise<string>;
     pair: (deviceId: string, secret: string, accountLabel: string) => Promise<boolean>;

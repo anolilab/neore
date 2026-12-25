@@ -2,6 +2,7 @@
  * A coding agent on a paired computer uses its owner's MCP servers through `POST /hosts/mcp` (`acp/mcp-proxy.ts`): which servers it may name, what
  * needs the person's word, and that no credential is in an answer. The server is a fake client; the signature, the session and the chat are real.
  */
+import type { Id } from "../_generated/dataModel";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -21,8 +22,8 @@ import {
 
 const provider = vi.hoisted(() => {
     return {
-        calls: [] as { arguments: unknown; name: string }[],
         callFailure: undefined as Error | undefined,
+        calls: [] as { arguments: unknown; name: string }[],
         connected: [] as { headers?: { key: string; value: string }[]; name: string }[],
         failure: undefined as Error | undefined,
         impersonatedBy: undefined as string | undefined,
@@ -76,7 +77,9 @@ vi.mock("../chat/lib/mcp-client", async (importOriginal) => {
 
                             return provider.result;
                         },
-                        listTools: async () => ({ tools: provider.tools }),
+                        listTools: async () => {
+                            return { tools: provider.tools };
+                        },
                     },
                     config,
                 );
@@ -116,6 +119,13 @@ const MODULES = {
     connectors_store: await import("../connectors/store"),
     projects_tool_choice: await import("../projects/tool-choice"),
 };
+
+/** A tool's own error as the SDK gives it: its code can be any number. */
+class ToolError extends Error {
+    public readonly code = 401;
+
+    public override readonly name = "McpError";
+}
 
 const URL_TRACKER = "https://tracker.example/mcp";
 const TOKEN = ["planted", "for", "this", "test"].join("-");
@@ -326,7 +336,7 @@ describe("what a call may do", () => {
     it("never sends a call again because its error reads like a refused token, but does when the server's door refused it", async () => {
         const { device } = await ready();
 
-        provider.callFailure = Object.assign(new Error("MCP error 401: upstream unauthorized"), { code: 401, name: "McpError" });
+        provider.callFailure = new ToolError("MCP error 401: upstream unauthorized");
         await expect(call(device, "search_tickets")).resolves.toMatchObject({ json: { error: "server_failed" } });
         expect(provider.calls).toHaveLength(1);
 
@@ -343,7 +353,14 @@ describe("what a call may do", () => {
                 async (ctx) =>
                     await createHostStream(
                         ctx,
-                        { hostState: "accepted", impersonated, messageId: "m", threadId, turnId: crypto.randomUUID(), userId: state.owner },
+                        {
+                            hostState: "accepted",
+                            impersonated,
+                            messageId: "m",
+                            threadId: threadId as Id<"threads">,
+                            turnId: crypto.randomUUID(),
+                            userId: state.owner,
+                        },
                         Date.now(),
                     ),
             );
@@ -423,8 +440,9 @@ describe("who may ask", () => {
 
             await ctx.db.patch("acpSessions", session._id, { status: "ended" });
         });
+        const ended = await tools(device);
 
-        expect([locked.json.error, left.json.error, (await tools(device)).json.error]).toEqual(["locked", "organization_cap", "ended"]);
+        expect([locked.json.error, left.json.error, ended.json.error]).toEqual(["locked", "organization_cap", "ended"]);
         expect(provider.connected).toEqual([]);
     });
 });

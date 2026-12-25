@@ -34,7 +34,9 @@ const make = (options: { folderIsRemote?: boolean } = {}): AcpManager =>
         appVersion: "9.9.9",
         cancelGraceMs: 400,
         connectedServers: {
-            close: (sessionId: string) => closed.push(sessionId),
+            close: (sessionId: string) => {
+                closed.push(sessionId);
+            },
             open: async (_sessionId: string, given: ServerCaller) => {
                 caller = given;
 
@@ -55,13 +57,17 @@ const make = (options: { folderIsRemote?: boolean } = {}): AcpManager =>
             },
             cancelSession: () => {},
         },
-        hostInfo: () => { return { folderId: "f1", folderLabel: "neore" }; },
+        hostInfo: () => {
+            return { folderId: "f1", folderLabel: "neore" };
+        },
         observer: {
             permissionRequested: (_session: string, _turn: string, event: { tool: string }) => {
                 told.push(event.tool);
                 events.push(event);
             },
-            permissionResolved: (_session: string, _turn: string, _request: string, outcome: string) => told.push(outcome),
+            permissionResolved: (_session: string, _turn: string, _request: string, outcome: string) => {
+                told.push(outcome);
+            },
             sessionEnded: () => {},
             turnEnded: () => {},
             turnStarted: () => {},
@@ -72,7 +78,9 @@ const make = (options: { folderIsRemote?: boolean } = {}): AcpManager =>
         startupTimeoutMs: 8000,
     });
 
-const question = (signal = new AbortController().signal): ServerCallQuestion => { return { arguments: { title: "Broken build" }, server: "Tracker", signal, tool: "create_ticket" }; };
+const question = (signal = new AbortController().signal): ServerCallQuestion => {
+    return { arguments: { title: "Broken build" }, server: "Tracker", signal, tool: "create_ticket" };
+};
 
 const start = async (): Promise<string> => {
     const id = await manager.startSession("fake", "Fake", scratch.work);

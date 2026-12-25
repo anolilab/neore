@@ -19,6 +19,7 @@ import path from "node:path";
 
 import type { McpServer } from "@agentclientprotocol/sdk";
 
+import { RpcFailure } from "./rpc-failure";
 import type { SignedPostOptions } from "./signed-post";
 import { isRecord, postSigned } from "./signed-post";
 
@@ -76,6 +77,10 @@ const MAX_CONNECTIONS = 128;
 /** The versions of the MCP this answers in; the newest is offered to a client that asks for another. */
 const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
 
+/** The place of a server in its session's list, as the address names it. */
+const SERVER_PLACE = /^\d{1,3}$/u;
+const BEARER = /^Bearer /u;
+
 const METHOD_NOT_FOUND = -32_601;
 const INVALID_PARAMS = -32_602;
 const INTERNAL_ERROR = -32_603;
@@ -105,8 +110,8 @@ interface ListedServer {
 }
 
 interface OpenSession {
-    calls: Map<number | string, AbortController>[];
     caller: ServerCaller;
+    calls: Map<number | string, AbortController>[];
     file: string;
     secret: Buffer;
     servers: ListedServer[];
@@ -122,13 +127,13 @@ const isListedServer = (value: unknown): value is ListedServer => isRecord(value
  */
 const agentName = (name: string, taken: ReadonlySet<string>): string => {
     const base = `neore-${name.toLowerCase().replaceAll(/[^\da-z]+/gu, "-").replaceAll(/^-|-$/gu, "").slice(0, 40) || "server"}`;
-    let candidate = base;
+    let suffix = 1;
 
-    for (let suffix = 2; taken.has(candidate); suffix += 1) {
-        candidate = `${base}-${String(suffix)}`;
+    while (taken.has(suffix === 1 ? base : `${base}-${String(suffix)}`)) {
+        suffix += 1;
     }
 
-    return candidate;
+    return suffix === 1 ? base : `${base}-${String(suffix)}`;
 };
 
 const readBody = async (request: IncomingMessage): Promise<unknown> => {
@@ -148,13 +153,18 @@ const readBody = async (request: IncomingMessage): Promise<unknown> => {
     return JSON.parse(Buffer.concat(parts).toString("utf8")) as unknown;
 };
 
-const toolError = (text: string): Record<string, unknown> => { return { content: [{ text, type: "text" }], isError: true }; };
+const toolError = (text: string): Record<string, unknown> => {
+    return { content: [{ text, type: "text" }], isError: true };
+};
 
-class RpcFailure extends Error {
-    public constructor(public readonly code: number, message: string) {
-        super(message);
+const reasonOf = (body: Record<string, unknown>): string => {
+    // The way out of a dead sign-in is the backend's own text.
+    if (body.error === "signed_out" && typeof body.hint === "string") {
+        return `${body.hint}, then try again.`;
     }
-}
+
+    return (typeof body.error === "string" ? REASONS[body.error] : undefined) ?? UNREACHABLE;
+};
 
 export class ConnectedServers {
     private readonly sessions = new Map<string, OpenSession>();
@@ -186,7 +196,7 @@ export class ConnectedServers {
             await mkdir(this.options.directory, { mode: 0o700, recursive: true });
             await writeFile(file, JSON.stringify({ Authorization: `Bearer ${secret}` }), { flag: "wx", mode: 0o600 });
 
-            this.sessions.set(sessionId, { calls: servers.map(() => new Map()), caller, file, secret: Buffer.from(secret), servers, tools: new Map() });
+            this.sessions.set(sessionId, { caller, calls: servers.map(() => new Map()), file, secret: Buffer.from(secret), servers, tools: new Map() });
 
             const names = new Set<string>();
 
@@ -260,19 +270,10 @@ export class ConnectedServers {
         const { body, status } = await this.post(sessionId, { request: "tools", server: server.id }, TOOLS_TIMEOUT_MS);
 
         if (status !== 200 || !Array.isArray(body.tools)) {
-            throw new RpcFailure(INTERNAL_ERROR, ConnectedServers.reasonOf(body));
+            throw new RpcFailure(INTERNAL_ERROR, reasonOf(body));
         }
 
         return { tools: body.tools };
-    }
-
-    private static reasonOf(body: Record<string, unknown>): string {
-        // The way out of a dead sign-in is the backend's own text.
-        if (body.error === "signed_out" && typeof body.hint === "string") {
-            return `${body.hint}, then try again.`;
-        }
-
-        return (typeof body.error === "string" ? REASONS[body.error] : undefined) ?? UNREACHABLE;
     }
 
     // ─── the agent's side ──────────────────────────────────────────────────
@@ -281,6 +282,7 @@ export class ConnectedServers {
     private async listen(): Promise<{ port: number; server: Server }> {
         this.http ??= new Promise((resolve, reject) => {
             const server = createServer((request, response) => {
+                // eslint-disable-next-line unicorn/prefer-await -- a listener is not waited for
                 this.answer(request, response, port()).catch(() => {
                     response.destroy();
                 });
@@ -318,13 +320,13 @@ export class ConnectedServers {
     private admit(request: IncomingMessage, port: number): { calls: Map<number | string, AbortController>; server: ListedServer; session: OpenSession; sessionId: string } | undefined {
         const [, encoded = "", index = "", ...rest] = (request.url ?? "").split("/");
 
-        if (request.method !== "POST" || rest.length > 0 || request.headers.origin !== undefined || request.headers.host !== `127.0.0.1:${String(port)}` || !/^\d{1,3}$/u.test(index)) {
+        if (request.method !== "POST" || rest.length > 0 || request.headers.origin !== undefined || request.headers.host !== `127.0.0.1:${String(port)}` || !SERVER_PLACE.test(index)) {
             return undefined;
         }
 
         const sessionId = decodeURIComponent(encoded);
         const session = this.sessions.get(sessionId);
-        const given = Buffer.from((request.headers.authorization ?? "").replace(/^Bearer /u, ""));
+        const given = Buffer.from((request.headers.authorization ?? "").replace(BEARER, ""));
         const calls = session?.calls[Number(index)];
         const server = session?.servers[Number(index)];
 
@@ -472,7 +474,7 @@ export class ConnectedServers {
             );
 
             if (status !== 200) {
-                return toolError(ConnectedServers.reasonOf(body));
+                return toolError(reasonOf(body));
             }
 
             if (body.outcome === "ran" && isRecord(body.result)) {

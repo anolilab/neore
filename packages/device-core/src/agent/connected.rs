@@ -350,7 +350,9 @@ mod tests {
     #[test]
     fn a_result_is_its_text_and_names_what_it_leaves_out() {
         assert_eq!(
-            text_of(&json!({ "content": [{ "type": "text", "text": "a" }, { "type": "image", "data": "x" }] })),
+            text_of(
+                &json!({ "content": [{ "type": "text", "text": "a" }, { "type": "image", "data": "x" }] })
+            ),
             "a\n[image left out]"
         );
         assert_eq!(

@@ -252,9 +252,12 @@ export interface SessionOptions {
     capabilityReport?: (handshake: Handshake) => CapabilityReport;
     /** Records the folder's files around each turn (`checkpoints/`), bound to this session's root. Absent: no turn is recorded. */
     checkpoints?: SessionCheckpoints;
+    /** The person's MCP servers, for an agent on this computer (`connected-servers.ts`). Absent: the agent is given none. */
+    connectedServers?: Pick<ConnectedServers, "close" | "open">;
     /** The core's `firstParty` flag of the plan this session runs: Neore's own agent. Only then may the person list and stop its background processes (`processControl`). */
     firstParty?: boolean;
     folder: string;
+
     /** The folder is on another machine: this computer's own files say nothing about what the agent changed there, so none are read. */
     folderIsRemote?: boolean;
 
@@ -271,6 +274,7 @@ export interface SessionOptions {
      * so no fork is asked for and the session opens fresh, handed the copied history.
      */
     forkSourceBusy?: (sourceSessionId: string) => boolean;
+
     gate: PermissionGate;
 
     /**
@@ -278,8 +282,6 @@ export interface SessionOptions {
      * guidance is on): what the agent says or prints about it is then never reported as the agent worded it. Meaningless for a new session.
      */
     guidanceMayBeHeld?: boolean;
-    /** The person's MCP servers, for an agent on this computer (`connected-servers.ts`). Absent: the agent is given none. */
-    connectedServers?: Pick<ConnectedServers, "close" | "open">;
     /** What the backend shows for this session (labels only). With `observer`, opening the session makes its thread. */
     hostInfo?: HostSessionInfo;
     /** Told, without coalescing, when a turn starts or ends and when the session ends (by any path), for what must not miss one. */
@@ -544,11 +546,6 @@ export class AgentSession {
     /** What the agent reported at the handshake; unset until it has. */
     public get handshake(): Handshake | undefined {
         return this.agent;
-    }
-
-    /** Read through a method, because the status can change across an `await` where the compiler still takes it for what it was. */
-    private hasEnded(): boolean {
-        return this.status === "ended";
     }
 
     /** Handshakes and opens the session; ends the process when either fails. */
@@ -1006,6 +1003,11 @@ export class AgentSession {
             status: this.status,
             turns: this.turns.map((turn) => turn.toState()),
         };
+    }
+
+    /** Read through a method, because the status can change across an `await` where the compiler still takes it for what it was. */
+    private hasEnded(): boolean {
+        return this.status === "ended";
     }
 
     private requireProcessControl(): void {

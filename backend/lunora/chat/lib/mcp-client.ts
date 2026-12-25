@@ -10,6 +10,7 @@ import { assertSafeMcpUrl, headersToRecord } from "./mcp-tools";
 import type { ToolAnnotationHints } from "./tool-permissions";
 
 const CONNECT_TIMEOUT_MS = 10_000;
+
 export const OPERATION_TIMEOUT_MS = 25_000;
 
 /**
@@ -17,11 +18,11 @@ export const OPERATION_TIMEOUT_MS = 25_000;
  * would fail; and nothing here reads an answer by its schema, so a server's slow pattern or a small mismatch must not cost a call that already ran.
  */
 const NO_OUTPUT_CHECK: jsonSchemaValidator = {
-    getValidator:
-        <T>() =>
-        (input: unknown) => {
+    getValidator<T>() {
+        return (input: unknown) => {
             return { data: input as T, errorMessage: undefined, valid: true };
-        },
+        };
+    },
 };
 
 /** Create a connected `@modelcontextprotocol/sdk` Client for the given server. */

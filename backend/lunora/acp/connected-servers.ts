@@ -171,7 +171,7 @@ export const admitHostMcpRequest = internalMutation
             return { outcome: "refused" as const, reason: "not_allowed" as const };
         }
 
-        const userId = device!.userId;
+        const { userId } = device!;
 
         if (args.nonce !== undefined && !(await claimOnce(ctx, NONCE_SCOPE, `${userId}:${args.nonce}`, NONCE_TTL_MS, userId))) {
             return { outcome: "refused" as const, reason: "replayed" as const };

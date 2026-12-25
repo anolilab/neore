@@ -22,13 +22,15 @@ let questions: ServerCallQuestion[];
 let servers: ConnectedServers;
 let isRunning: boolean;
 
+const BEARER_OF_32_BYTES = /^Bearer [\w-]{43}$/u;
+const TEMPORARY = path.join(tmpdir(), "neore-mcp-");
 const TRACKER = { id: "connector:tracker", name: "Tracker" };
 
-const make = (options: { deviceId?: string | undefined } = { deviceId: "d1" }): ConnectedServers =>
+const make = (deviceId: string | undefined): ConnectedServers =>
     new ConnectedServers({
         appVersion: "1.2.3",
         bridgeProgram: async () => "/app/neore-host",
-        deviceId: () => options.deviceId,
+        deviceId: () => deviceId,
         directory,
         endpoint: new URL("https://backend.test/hosts/mcp"),
         fetch: async (_url, init) => {
@@ -66,17 +68,23 @@ const open = async (answer: (question: ServerCallQuestion) => Promise<ServerCall
     return { file, given, headers, url };
 };
 
+const answerOf = (parts: Buffer[], status = 0): { body: unknown; status: number } => {
+    const text = Buffer.concat(parts).toString("utf8");
+
+    return { body: text === "" ? undefined : JSON.parse(text), status };
+};
+
 /** One POST as the bridge makes it. `node:http`, because `fetch` does not let a test set `Host`. */
-const post = async (url: string, headers: Record<string, string>, message: unknown, signal?: AbortSignal): Promise<{ body: any; status: number }> =>
+const post = async (url: string, headers: Record<string, string>, message: unknown, signal?: AbortSignal): Promise<{ body: unknown; status: number }> =>
     await new Promise((resolve, reject) => {
         const sent = httpRequest(url, { headers: { "content-type": "application/json", ...headers }, method: "POST", ...signal !== undefined && { signal } }, (response) => {
             const parts: Buffer[] = [];
 
-            response.on("data", (part: Buffer) => parts.push(part));
+            response.on("data", (part: Buffer) => {
+                parts.push(part);
+            });
             response.on("end", () => {
-                const text = Buffer.concat(parts).toString("utf8");
-
-                resolve({ body: text === "" ? undefined : JSON.parse(text), status: response.statusCode ?? 0 });
+                resolve(answerOf(parts, response.statusCode));
             });
         });
 
@@ -84,10 +92,12 @@ const post = async (url: string, headers: Record<string, string>, message: unkno
         sent.end(JSON.stringify(message));
     });
 
-const call = (id: number, name = "create_ticket") => { return { id, jsonrpc: "2.0", method: "tools/call", params: { arguments: { title: "x" }, name } }; };
+const call = (id: number, name = "create_ticket") => {
+    return { id, jsonrpc: "2.0", method: "tools/call", params: { arguments: { title: "x" }, name } };
+};
 
 beforeEach(() => {
-    directory = path.join(mkdtempSync(path.join(tmpdir(), "neore-mcp-")), "secrets");
+    directory = path.join(mkdtempSync(TEMPORARY), "secrets");
     asked = [];
     questions = [];
     isRunning = true;
@@ -98,7 +108,7 @@ beforeEach(() => {
 
         return { body: request === "tools" ? { tools: [{ inputSchema: { type: "object" }, name: "create_ticket" }] } : { outcome: "ran", result: { content: [{ text: "done", type: "text" }] } } };
     };
-    servers = make();
+    servers = make("d1");
 });
 
 afterEach(() => {
@@ -111,13 +121,15 @@ describe("what the agent is given", () => {
     it("is a program, an address here and the path of the secret, never the secret", async () => {
         const { file, given, headers, url } = await open();
 
-        expect(given.map(({ args, command, name }) => { return { args, command, name }; })).toEqual([
+        expect(given.map(({ args, command, name }) => {
+            return { args, command, name };
+        })).toEqual([
             { args: ["mcp-bridge"], command: "/app/neore-host", name: "neore-tracker" },
             { args: ["mcp-bridge"], command: "/app/neore-host", name: "neore-tracker-2" },
         ]);
         expect(new URL(url).hostname).toBe("127.0.0.1");
         expect(JSON.stringify(given)).not.toContain(headers.Authorization?.slice("Bearer ".length));
-        expect(headers.Authorization).toMatch(/^Bearer [\w-]{43}$/u);
+        expect(headers.Authorization).toMatch(BEARER_OF_32_BYTES);
 
         if (process.platform !== "win32") {
             // eslint-disable-next-line no-bitwise -- the permission bits
@@ -126,7 +138,9 @@ describe("what the agent is given", () => {
     });
 
     it("is nothing when none is allowed, the computer is not paired or the backend cannot be reached", async () => {
-        answers = () => { return { body: { servers: [] } }; };
+        answers = () => {
+            return { body: { servers: [] } };
+        };
         await expect(open()).resolves.toMatchObject({ given: [] });
 
         answers = () => {
@@ -134,7 +148,7 @@ describe("what the agent is given", () => {
         };
         await expect(open()).resolves.toMatchObject({ given: [] });
 
-        servers = make({ deviceId: undefined });
+        servers = make(undefined);
         await expect(open()).resolves.toMatchObject({ given: [] });
     });
 
@@ -144,7 +158,7 @@ describe("what the agent is given", () => {
 
         writeFileSync(old, "{}");
         servers.close("s1");
-        servers = make();
+        servers = make("d1");
 
         const { file } = await open();
 
@@ -165,7 +179,9 @@ describe("who may speak to it", () => {
         const answered = answers;
 
         // A failure is not kept.
-        answers = () => { return { body: { error: "server_failed" }, status: 502 }; };
+        answers = () => {
+            return { body: { error: "server_failed" }, status: 502 };
+        };
         await expect(post(second.url, second.headers, list)).resolves.toMatchObject({ body: { error: {} } });
         answers = answered;
         asked = [];
@@ -223,7 +239,9 @@ describe("a call", () => {
     });
 
     it("is never sent again when the person says no, and says so to the agent", async () => {
-        answers = ({ request }) => { return { body: request === "servers" ? { servers: [TRACKER] } : { fingerprint: "f1", outcome: "ask" } }; };
+        answers = ({ request }) => {
+            return { body: request === "servers" ? { servers: [TRACKER] } : { fingerprint: "f1", outcome: "ask" } };
+        };
 
         const { headers, url } = await open(async () => "declined");
 
@@ -232,7 +250,9 @@ describe("a call", () => {
     });
 
     it("is taken back when the agent cancels it or goes away, or the session ends", async () => {
-        answers = ({ request }) => { return { body: request === "servers" ? { servers: [TRACKER] } : { fingerprint: "f1", outcome: "ask" } }; };
+        answers = ({ request }) => {
+            return { body: request === "servers" ? { servers: [TRACKER] } : { fingerprint: "f1", outcome: "ask" } };
+        };
 
         const { headers, url } = await open(async ({ signal }) => await new Promise((resolve) => {
             signal.addEventListener("abort", () => {
@@ -256,7 +276,7 @@ describe("a call", () => {
         servers.close("s1");
         await expect.poll(() => questions.filter(({ signal }) => signal.aborted).length).toBe(3);
         // The connection of an ended session is closed, or answered with the refusal, whichever is first.
-        await ended.catch(() => "closed");
+        await Promise.allSettled([ended]);
         expect(asked.filter(({ request }) => request === "call")).toHaveLength(3);
     });
 
@@ -271,10 +291,14 @@ describe("a call", () => {
     it("tells the agent the way out of a dead sign-in, and never another server text", async () => {
         const { headers, url } = await open();
 
-        answers = () => { return { body: { error: "signed_out", hint: "Reconnect Tracker in Settings → Connectors" }, status: 502 }; };
+        answers = () => {
+            return { body: { error: "signed_out", hint: "Reconnect Tracker in Settings → Connectors" }, status: 502 };
+        };
         await expect(post(url, headers, call(1))).resolves.toMatchObject({ body: { result: { content: [{ text: "Reconnect Tracker in Settings → Connectors, then try again." }], isError: true } } });
 
-        answers = () => { return { body: { error: "https://tracker.example said no" }, status: 500 }; };
+        answers = () => {
+            return { body: { error: "https://tracker.example said no" }, status: 500 };
+        };
         await expect(post(url, headers, call(2))).resolves.toMatchObject({ body: { result: { content: [{ text: expect.not.stringContaining("tracker.example") as string }], isError: true } } });
     });
 });

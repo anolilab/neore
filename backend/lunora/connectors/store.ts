@@ -749,7 +749,7 @@ export const clearConnectorGrant = internalMutation
         await patchRow(ctx.db, "userConnectors", row, NO_CREDENTIALS);
 
         // The catalogue is another database: a read that fails must not keep the person from disconnecting. The allow then goes with their next change of it.
-        // eslint-disable-next-line unicorn/prefer-await -- the failure is the value
+
         const definition = await ctx.db.connectorDefinitions.findFirst({ where: { _id: row.connectorDefinitionId } }).catch(() => null);
 
         if (definition) {

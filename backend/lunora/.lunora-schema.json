@@ -27582,6 +27582,12 @@
             }
           ]
         },
+        "hostImpersonated": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "hostPendingPermissions": {
           "kind": "array",
           "nullable": false,

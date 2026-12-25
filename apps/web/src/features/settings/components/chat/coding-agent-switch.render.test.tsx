@@ -56,16 +56,16 @@ vi.mock("@/lib/lunora/crpc", () => {
 
 const KEY = "mcp=https%3A%2F%2Fdocs.example%2Fmcp";
 
-const renderSwitch = (sharesAddress = false) => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+let client: QueryClient;
+
+const renderSwitch = (sharesAddress = false): void => {
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 
     render(<CodingAgentSwitch server={{ url: "https://docs.example/mcp" }} sharesAddress={sharesAddress} />, { wrapper });
-
-    return client;
 };
 
 beforeEach(() => {
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     Object.assign(harness, { allowed: [], devices: [{ _id: "d1" }], sent: [] });
 });
 
@@ -83,14 +83,17 @@ describe("the coding agents switch", () => {
     it("is not shown without a paired computer, unless it is on and can be taken back", async () => {
         harness.devices = [];
 
-        const client = renderSwitch();
+        renderSwitch();
 
         await waitFor(() => expect(client.isFetching()).toBe(0));
         expect(screen.queryByRole("switch")).toBeNull();
 
         harness.allowed = [KEY];
         await client.invalidateQueries();
-        expect((await screen.findByRole("switch")).getAttribute("aria-checked")).toBe("true");
+
+        const control = await screen.findByRole("switch");
+
+        expect(control.getAttribute("aria-checked")).toBe("true");
     });
 
     it("cannot be switched on for one of two servers at the same address", async () => {
@@ -99,7 +102,7 @@ describe("the coding agents switch", () => {
         const control = await screen.findByRole("switch");
 
         fireEvent.click(control);
-        expect(screen.getByText(/same address/u)).toBeTruthy();
+        expect(screen.getByText("same address", { exact: false })).toBeTruthy();
         expect(harness.sent).toEqual([]);
     });
 });

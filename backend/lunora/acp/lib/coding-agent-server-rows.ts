@@ -6,7 +6,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { saveUserSettings } from "../../auth/lib/preference-writes";
 import { connectorServerKey, mcpServerKey } from "../../bots/tool-selectors";
 
-const forget = async (ctx: Pick<MutationCtx, "db">, userId: string, isGone: (key: string) => boolean): Promise<void> => {
+const forgetCodingAgentServers = async (ctx: Pick<MutationCtx, "db">, userId: string, isGone: (key: string) => boolean): Promise<void> => {
     const settings = await ctx.db.userSettings.findFirst({ where: { userId } });
     const allowed = settings?.codingAgentServers ?? [];
     const kept = allowed.filter((key) => !isGone(key));
@@ -20,10 +20,10 @@ const forget = async (ctx: Pick<MutationCtx, "db">, userId: string, isGone: (key
 export const forgetGoneServers = async (ctx: Pick<MutationCtx, "db">, userId: string, servers: ReadonlyArray<{ url: string }>): Promise<void> => {
     const saved = new Set(servers.map((server) => mcpServerKey(server.url)));
 
-    await forget(ctx, userId, (key) => key.startsWith("mcp=") && !saved.has(key));
+    await forgetCodingAgentServers(ctx, userId, (key) => key.startsWith("mcp=") && !saved.has(key));
 };
 
 /** The person disconnected an app. */
 export const forgetConnector = async (ctx: Pick<MutationCtx, "db">, userId: string, slug: string): Promise<void> => {
-    await forget(ctx, userId, (key) => key === connectorServerKey(slug));
+    await forgetCodingAgentServers(ctx, userId, (key) => key === connectorServerKey(slug));
 };

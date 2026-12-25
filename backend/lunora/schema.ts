@@ -3209,6 +3209,8 @@ export const schema = defineSchema({
         // waiting on the person for, which keep the reaper off the stream: a permission request's id as posted (escaped where it reads like a question's), and a form question's
         // as `question:<seq>:<id>` (`acp/lib/question-pause.ts`), since the two have separate id spaces on the computer.
         hostEndReason: v.optional(vHostEndReason),
+        // An admin acting as the person began this host turn: it calls nothing with the person's accounts (`acp/connected-servers.ts`).
+        hostImpersonated: v.optional(v.boolean()),
         hostPendingPermissions: v.optional(v.array(v.string())),
         // The `seq` of the newest plan chunk, so the turn's end reads it however long ago it was posted (`acp/lib/work-checkpoint.ts`).
         hostPlanSeq: v.optional(v.number()),
@@ -3220,8 +3222,6 @@ export const schema = defineSchema({
         hostRegenerate: v.optional(v.boolean()),
         hostState: v.optional(vHostState),
         hostTurnId: v.optional(v.string()),
-        // An admin acting as the person began this host turn: it calls nothing with the person's accounts (`acp/connected-servers.ts`).
-        hostImpersonated: v.optional(v.boolean()),
         // How many times the run was resumed after its worker died (`interrupted.ts`); capped, the next one fails the run.
         interruptions: v.optional(v.number()),
         messageId: v.string(),
@@ -6161,6 +6161,9 @@ export const schema = defineSchema({
         codeFont: v.optional(v.string()),
         codeHighlightTheme: v.optional(v.string()),
         codeLineNumbers: v.optional(v.boolean()),
+        // The MCP servers and connected apps this person lets coding agents on their own computers use, as server keys (see `projectToolChoices`), so they can carry
+        // an address. Absent = none. Written only by `setCodingAgentServer` (`acp/connected-servers.ts`), read by the proxy (`acp/mcp-proxy.ts`).
+        codingAgentServers: v.optional(v.array(v.string())),
         // Opt-in composer ghost-text completions (`chat/autocomplete.ts`). Absent = off.
         composerAutocompleteEnabled: v.optional(v.boolean()),
         // Opt-in Vim keys in the chat composer. Absent = off.
@@ -6236,9 +6239,6 @@ export const schema = defineSchema({
         // (`bots/tool-selectors.ts`: `mcp=<address>`, `connector=<slug>`), so they can carry an address and are read only by the person's own runs.
         // Absent = every server; a list = only those (empty = none). Written only by `setProjectToolChoice` (`projects/tool-choice.ts`).
         projectToolChoices: v.optional(v.record(v.string(), v.array(v.string()))),
-        // The MCP servers and connected apps this person lets coding agents on their own computers use, as server keys (above), so they can carry
-        // an address. Absent = none. Written only by `setCodingAgentServer` (`acp/connected-servers.ts`), read by the proxy (`acp/mcp-proxy.ts`).
-        codingAgentServers: v.optional(v.array(v.string())),
         // The organization projects this person starts each new coding-agent thread in its own worktree for, keyed by project id; the value is the
         // organization the choice was made in, so it stops applying once the project is in another one (`acp/lib/worktree-option.ts`). At most 200, refused past that, never evicted.
         projectWorktrees: v.optional(v.record(v.string(), v.string())),

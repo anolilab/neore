@@ -533,7 +533,9 @@ pub fn parse_target(url: &str, headers: &str) -> Result<Target, String> {
 /// as secret as any; the address is no secret, and blanking `127.0.0.1` would garble what a server says about it.
 pub fn parse_own_target(url: &str, headers: &str) -> Result<Target, String> {
     let mut target = parse_target(url, headers)?;
-    let uri: Uri = url.parse().map_err(|_| "the server address is not a valid URL".to_owned())?;
+    let uri: Uri = url
+        .parse()
+        .map_err(|_| "the server address is not a valid URL".to_owned())?;
     let authority = uri.authority().map_or("", |authority| authority.as_str());
 
     if uri.scheme_str() != Some("http") || uri.host() != Some("127.0.0.1") {
@@ -1059,7 +1061,10 @@ fn read_headers_file(path: &str) -> Result<String, String> {
     let mut headers = String::new();
 
     File::open(path)
-        .and_then(|file| file.take(MAX_HEADERS_FILE_BYTES).read_to_string(&mut headers))
+        .and_then(|file| {
+            file.take(MAX_HEADERS_FILE_BYTES)
+                .read_to_string(&mut headers)
+        })
         .map_err(|_| "the headers file cannot be read: its session may have ended")?;
 
     Ok(headers)

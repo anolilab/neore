@@ -133,8 +133,14 @@ const listServers = async (ctx: ShardContext, userId: string, keep: ServerKeep):
 
     return [
         ...uniquelyNamed(saved).filter((server) => keep.server?.(server, shared)),
-        ...grants.filter((grant) => keep.connector?.(grant.slug)).map(({ name, slug }) => ({ connectorSlug: slug, name })),
-    ].map((server) => ({ id: hostServerId(server), name: server.name }));
+        ...grants
+            .filter((grant) => keep.connector?.(grant.slug))
+            .map(({ name, slug }) => {
+                return { connectorSlug: slug, name };
+            }),
+    ].map((server) => {
+        return { id: hostServerId(server), name: server.name };
+    });
 };
 
 /** The one server `id` names, with its sign-in, or `null` when `keep` leaves it out. No other server's sign-in is read or renewed. */
@@ -144,7 +150,7 @@ const findServer = async (ctx: ShardContext, userId: string, keep: ServerKeep, i
         server: (server, shared) => id === hostServerId(server) && keep.server?.(server, shared) === true,
     });
     const shared = sharedServerKeys(servers.flatMap((server) => (server.connectorSlug === undefined ? [server.url] : [])));
-    const [found] = uniquelyNamed(servers).filter((server) => hostServerId(server) === id);
+    const found = uniquelyNamed(servers).find((server) => hostServerId(server) === id);
 
     // A server `keep` leaves out comes back as saved, without a sign-in.
     if (found === undefined || (found.connectorSlug === undefined && keep.server?.(found, shared) !== true)) {
@@ -252,12 +258,19 @@ const decoded = (read: () => string): string[] => {
     }
 };
 
+const SPACES = /\s+/u;
+const FIELD_END = /[;,]/u;
+const DIGIT = /\d/u;
+const LETTER = /[a-z]/iu;
+const CREDENTIAL_HEADER = /^(?:authorization|cookie|proxy-authorization)$/iu;
+const CREDENTIAL_NAME = /access|auth|bearer|cred|jwt|key|pass|pat\b|pwd|secret|session|sig|token/iu;
+
 /** The credentials a header value carries: whole, without its scheme, a `Basic` login's parts, and each cookie's or field's value. */
 const credentialsOf = (value: string): string[] => {
-    const [scheme = "", ...rest] = value.trim().split(/\s+/u);
+    const [scheme = "", ...rest] = value.trim().split(SPACES);
     const credential = rest.join(" ");
     const login = scheme.toLowerCase() === "basic" ? decoded(() => atob(credential)) : [];
-    const fields = value.split(/[;,]/u).flatMap((field) =>
+    const fields = value.split(FIELD_END).flatMap((field) =>
         field.includes("=")
             ? [
                   field
@@ -272,13 +285,10 @@ const credentialsOf = (value: string): string[] => {
 };
 
 /** Text that reads like a key and not like a word. */
-const readsLikeKey = (text: string): boolean => text.length >= 16 && /\d/u.test(text) && /[a-z]/iu.test(text);
-
-const CREDENTIAL_NAME = /access|auth|bearer|cred|jwt|key|pass|pat\b|pwd|secret|session|sig|token/iu;
+const readsLikeKey = (text: string): boolean => text.length >= 16 && DIGIT.test(text) && LETTER.test(text);
 
 /** The headers a server is told settings in, not credentials (`X-MCP-Toolsets: pull_requests`): blanked only when they read like a key. */
-const isCredentialHeader = (name: string, value: string): boolean =>
-    /^(?:authorization|cookie|proxy-authorization)$/iu.test(name) || CREDENTIAL_NAME.test(name) || readsLikeKey(value);
+const isCredentialHeader = (name: string, value: string): boolean => CREDENTIAL_HEADER.test(name) || CREDENTIAL_NAME.test(name) || readsLikeKey(value);
 
 /** What an address may carry as a key: a value of its query under such a name, and any part that reads like one (`/mcp/<key>`). */
 const keysInAddress = (address: string): string[] => {
@@ -303,13 +313,21 @@ export const withoutCredentials = <Answer>(answer: Answer, used: Pick<MCPServerC
             [
                 ...(used.headers ?? []).flatMap(({ key, value }) => (isCredentialHeader(key, value) ? credentialsOf(value) : [])),
                 ...keysInAddress(used.url ?? ""),
-            ]
-                .filter((secret) => secret.length >= MIN_SECRET_CHARS)
-                .flatMap((secret) => [secret, encodeURIComponent(secret), ...decoded(() => btoa(secret).replaceAll("=", ""))]),
+            ].flatMap((secret) =>
+                secret.length >= MIN_SECRET_CHARS ? [secret, encodeURIComponent(secret), ...decoded(() => btoa(secret).replaceAll("=", ""))] : [],
+            ),
         ),
     ].toSorted((left, right) => right.length - left.length);
 
-    const blank = (text: string): string => secrets.reduce((kept, secret) => kept.replaceAll(secret, "[redacted]"), text);
+    const blank = (text: string): string => {
+        let kept = text;
+
+        for (const secret of secrets) {
+            kept = kept.replaceAll(secret, "[redacted]");
+        }
+
+        return kept;
+    };
     const walk = (value: unknown): unknown => {
         if (typeof value === "string") {
             return blank(value);

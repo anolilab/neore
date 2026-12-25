@@ -15,8 +15,8 @@ import { isFirstPartyAgent, requireSupported } from "./agent-platform";
 import { reportFromHandshake } from "./capabilities";
 import type { CheckpointRoot, Checkpoints } from "./checkpoints";
 import { rootIdOf } from "./checkpoints";
-import { ForkHeldError } from "./fork-held";
 import type { ConnectedServers } from "./connected-servers";
+import { ForkHeldError } from "./fork-held";
 import type { GatewayGrant, GatewayStart, GatewayTokens } from "./gateway-token";
 import { GATEWAY_NOTICE } from "./gateway-token";
 import type { HookApprovals } from "./hooks/approvals";
@@ -194,6 +194,8 @@ export interface ManagerOptions {
     cancelGraceMs?: number;
     /** Records the files of this computer's folders around each coding turn (`checkpoints/`). Absent (a server's manager): no turn is recorded. */
     checkpoints?: Pick<Checkpoints, "afterTurn" | "beforeTurn">;
+    /** The person's MCP servers for agents on this computer (`connected-servers.ts`). Absent, and for a folder on a server: an agent is given none. */
+    connectedServers?: ConnectedServers;
     /** The agents run on another machine (a server): their folder is not one of this computer's, so none of its files are read for them. */
     folderIsRemote?: boolean;
     /** How long a hook's prompt may take to build once the backend has answered (default 10 s, well inside the backend's 30 s reservation). */
@@ -205,8 +207,6 @@ export interface ManagerOptions {
     /** Asks which idle sessions have lost their chat and ends those (`HostPoster.checkSessions`): called before a start is refused for want of a place. */
     freePlaces?: () => Promise<void>;
     gate?: PermissionGate;
-    /** The person's MCP servers for agents on this computer (`connected-servers.ts`). Absent, and for a folder on a server: an agent is given none. */
-    connectedServers?: ConnectedServers;
     /** The gateway tokens of the web-started sessions of Neore's own agent (`gateway-token.ts`). Absent: no session asks for one. */
     gateway?: GatewayTokens;
     /** File-event hooks (`hooks/runner.ts`). Without it, a folder's `.neore/hooks.json` is not looked at. */
