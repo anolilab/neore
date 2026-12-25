@@ -231,8 +231,8 @@ pub enum Action {
         timeout: Duration,
     },
     Job(JobCall),
-    /// The browser panel, desktop only: [`crate::browser_call`].
-    Browser(crate::browser_call::BrowserRequest),
+    /// What the desktop app shows and drives itself (the browser panel, the simulators): [`crate::panel_call`].
+    Panel(crate::panel_call::PanelRequest),
     Mcp {
         arguments: Value,
         read_only: bool,
@@ -282,7 +282,7 @@ impl Action {
             | Action::Read(_) => true,
             Action::Write { .. } | Action::Shell { .. } => false,
             Action::Job(call) => matches!(call, JobCall::Read { .. }),
-            Action::Browser(request) => request.tool == crate::browser_call::READ,
+            Action::Panel(request) => request.read_only,
             Action::Mcp { read_only, .. } => *read_only,
         }
     }
@@ -295,7 +295,7 @@ impl Action {
             | Action::Read(_)
             | Action::Write { .. } => "fs",
             Action::Shell { .. } | Action::Job(_) => "shell",
-            Action::Browser(_) => "browser",
+            Action::Panel(request) => request.surface.kind(),
             Action::Mcp { .. } => "mcp",
         }
     }
@@ -363,8 +363,8 @@ impl Action {
             }
             Action::Job(JobCall::Stop { id }) => format!("Stop the background command {id}"),
             Action::Job(JobCall::StopChat) => "Stop this chat's background commands".to_owned(),
-            // The panel words it from the page (`engine/browser.rs`).
-            Action::Browser(request) => format!("Use the browser panel ({})", request.tool),
+            // The desktop words it from what is on screen (`engine/panel.rs`).
+            Action::Panel(request) => format!("Use {} ({})", request.surface.name(), request.tool),
             Action::Mcp {
                 arguments,
                 sandbox_note,
@@ -643,8 +643,11 @@ pub fn run_as(
     run_as: RunAs,
 ) -> Outcome {
     match action {
-        Action::Browser(_) => Outcome::failed("only the desktop app has a browser panel"),
         Action::ComputerSkills(request) => Outcome::completed(request.run(roots)),
+        Action::Panel(request) => Outcome::failed(format!(
+            "only the desktop app has {}",
+            request.surface.name()
+        )),
         Action::GlobalInstructions(request) => Outcome::completed(request.run(roots)),
         Action::List(path) => match fs::list(roots, &path) {
             Ok(listing) => {

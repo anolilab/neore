@@ -136,6 +136,9 @@ pub struct Settings {
     /// window, and off again by a pairing or an unpair; a signed call cannot change it.
     #[serde(default)]
     pub browser_tools: bool,
+    /// The same for the iOS simulators and Android emulators of this computer.
+    #[serde(default)]
+    pub simulator_tools: bool,
     #[serde(default)]
     pub mcp_servers: Vec<McpServerConfig>,
     #[serde(default)]

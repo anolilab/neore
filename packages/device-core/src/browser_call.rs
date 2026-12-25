@@ -1,8 +1,10 @@
 //! The tools that drive the browser panel of the desktop app: what a call may ask, judged on its shape alone. The page, the
 //! elements and the addresses are the desktop's to judge: it says what a call would do before the person is asked, and does that and
-//! nothing else once they agreed (`engine/browser.rs`).
+//! nothing else once they agreed (`engine/panel.rs`).
 
 use serde_json::{json, Value};
+
+use crate::panel_call::{PanelRequest, Surface};
 
 pub const OPEN: &str = "browser_open";
 pub const READ: &str = "browser_read";
@@ -13,15 +15,8 @@ const MAX_STEPS: usize = 10;
 const MAX_TEXT_CHARS: usize = 4000;
 const STEPS: [&str; 6] = ["back", "click", "press", "scroll", "select", "type"];
 
-/// One checked call. The input goes to the desktop as it is.
-#[derive(Clone, Debug, PartialEq)]
-pub struct BrowserRequest {
-    pub input: Value,
-    pub tool: &'static str,
-}
-
 /// Plans a browser call, or `None` when `tool` is not one.
-pub fn plan(tool: &str, input: &Value) -> Option<Result<BrowserRequest, String>> {
+pub fn plan(tool: &str, input: &Value) -> Option<Result<PanelRequest, String>> {
     let (tool, checked) = match tool {
         OPEN => (OPEN, check_address(input)),
         READ => (READ, Ok(())),
@@ -29,8 +24,10 @@ pub fn plan(tool: &str, input: &Value) -> Option<Result<BrowserRequest, String>>
         _ => return None,
     };
 
-    Some(checked.map(|()| BrowserRequest {
+    Some(checked.map(|()| PanelRequest {
         input: input.clone(),
+        read_only: tool == READ,
+        surface: Surface::Browser,
         tool,
     }))
 }

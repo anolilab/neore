@@ -33,16 +33,18 @@ use crate::install::{Bundle, Root};
 use crate::jobs::Jobs;
 use crate::mcp::{self, McpManager, McpServerConfig};
 use crate::mcp_import;
+use crate::panel_call::Surface;
 use crate::sandbox::{self, NetworkTier};
+use crate::simulator_call;
 use crate::ssh::{HostLink, RunningAgents, SshPaths, Target};
 use crate::store::{self, Host, Pairing, Settings};
 
-mod browser;
 mod folder_files;
 mod host_agents;
 mod hosts;
 mod load_report;
 mod mcp_commands;
+mod panel;
 mod reconnect;
 mod shell_jobs;
 mod sudo_prompts;
@@ -78,8 +80,10 @@ pub enum Event {
     /// A question left the queue (answered from the web, cancelled, expired): the device window should read it again.
     AcpQuestionsChanged,
     /// A question for the browser panel: `{ id, phase, … }` with phase `describe`, `run` or `cancel`. Answered with
-    /// [`DeviceState::browser_answer`].
+    /// [`DeviceState::panel_answer`].
     Browser { request: Value },
+    /// The same for the simulators of this computer.
+    Simulator { request: Value },
     /// Output of a coding agent on a server: `data` is base64 (unpadded) of its stdout or stderr bytes, in order.
     HostAgent {
         data: String,
@@ -119,8 +123,8 @@ struct PlannedImport {
 }
 
 pub struct DeviceState {
-    /// What the browser panel was asked and has not answered (`engine/browser.rs`).
-    browser: browser::BrowserLink,
+    /// What the desktop's panels were asked and have not answered (`engine/panel.rs`).
+    panels: panel::PanelLink,
     /// The `shell_run` commands left running in the background.
     jobs: Jobs,
     pub(crate) acp_permissions: AcpPermissions,
@@ -244,7 +248,7 @@ impl DeviceState {
         );
 
         DeviceState {
-            browser: browser::BrowserLink::default(),
+            panels: panel::PanelLink::default(),
             acp_permissions: AcpPermissions::default(),
             acp_questions: crate::acp_question::AcpQuestions::default(),
             acp_repo_keys: Mutex::new(BTreeMap::new()),
@@ -527,7 +531,7 @@ impl DeviceState {
                 self.jobs.revoke();
             },
         )?;
-        self.browser_stop_unless_allowed();
+        self.stop_panels_unless_allowed();
         self.drop_stale_connections();
         self.end_sudo_prompts();
         // The window shows the switch off, and the site sends its manifest again.
@@ -724,6 +728,7 @@ impl DeviceState {
             allow_shell_network: settings.shell_network_tier() == NetworkTier::On,
             audit_path: self.audit_path.to_string_lossy().into_owned(),
             browser_tools: settings.browser_tools,
+            simulator_tools: settings.simulator_tools,
             dependencies_unavailable: sandbox::dependencies_support().err(),
             hosts,
             mcp_import: settings.mcp_import,
@@ -841,6 +846,7 @@ impl DeviceState {
                 || update.acp_remote_sign_in == Some(true)
                 || update.sudo_prompts == Some(true)
                 || update.browser_tools == Some(true)
+                || update.simulator_tools == Some(true)
                 || update
                     .host
                     .as_ref()
@@ -863,6 +869,8 @@ impl DeviceState {
                     "asking for your password"
                 } else if update.browser_tools == Some(true) {
                     "the agents' browser"
+                } else if update.simulator_tools == Some(true) {
+                    "the simulators"
                 } else {
                     "guidance"
                 };
@@ -929,6 +937,10 @@ impl DeviceState {
                 settings.browser_tools = allowed;
             }
 
+            if let Some(allowed) = update.simulator_tools {
+                settings.simulator_tools = allowed;
+            }
+
             if let Some(features) = &update.folder_features {
                 acp_worktree::apply_features(settings, features)?;
             }
@@ -977,7 +989,7 @@ impl DeviceState {
             },
         )?;
         self.mcp.forget(&wipe);
-        self.browser_stop_unless_allowed();
+        self.stop_panels_unless_allowed();
         self.drop_stale_connections();
 
         if !self.settings().sudo_prompts {
@@ -1068,9 +1080,9 @@ impl DeviceState {
         let outcome = match planned {
             Err(error) => Outcome::failed("denied", error),
             Ok(action) => {
-                // A browser call is worded by the panel, from the page it is about. What it cannot say is not asked.
-                let browser = match &action {
-                    Action::Browser(request) => match self.describe_browser(request, &call) {
+                // A panel call is worded by the panel, from the page or screen it is about. What it cannot say is not asked.
+                let panel = match &action {
+                    Action::Panel(request) => match self.describe_panel(request, &call) {
                         Ok(described) => Some(described),
                         Err(error) => {
                             return Ok(self.signed_result(
@@ -1084,7 +1096,7 @@ impl DeviceState {
                     _ => None,
                 };
 
-                detail = browser.as_ref().map_or_else(
+                detail = panel.as_ref().map_or_else(
                     || shell_jobs::detail(&action, &call),
                     |described| described.detail.clone(),
                 );
@@ -1199,12 +1211,12 @@ impl DeviceState {
                     _ => {
                         self.emit_progress(&pairing.secret, &pairing.device_id, &call.call_id, "running");
 
-                        if let Some(described) = &browser {
+                        if let Some(described) = &panel {
                             return Ok(self.signed_result(
                                 (&pairing.secret, &pairing.device_id, None),
                                 &call,
                                 &detail,
-                                self.run_browser(described, deadline, decision),
+                                self.run_panel(described, deadline, decision),
                             ));
                         }
 
@@ -1451,6 +1463,10 @@ impl DeviceState {
             tools.extend(browser_call::tools());
         }
 
+        if settings.simulator_tools {
+            tools.extend(simulator_call::tools(&shareable_roots(&settings.roots)));
+        }
+
         let mut mcp_tools = HashMap::new();
 
         let roots = shareable_roots(&settings.roots);
@@ -1651,6 +1667,7 @@ fn drop_rules_of_changed_servers(
 pub fn can_always_allow(tool: &str) -> bool {
     !matches!(tool, "shell_run" | "fs_write")
         && !tool.starts_with("browser_")
+        && !tool.starts_with("simulator_")
         && !is_settings_tool(tool)
 }
 
@@ -1734,13 +1751,22 @@ fn plan(
 
     if let Some(planned) = browser_call::plan(tool, input) {
         return if settings.browser_tools {
-            planned.map(Action::Browser)
+            planned.map(Action::Panel)
         } else {
-            Err(browser::SWITCHED_OFF.into())
+            Err(Surface::Browser.switched_off().into())
         };
     }
 
     let roots = shareable_roots(&settings.roots);
+
+    if let Some(planned) = simulator_call::plan(tool, input, &roots) {
+        return if settings.simulator_tools {
+            planned.map(Action::Panel)
+        } else {
+            Err(Surface::Simulator.switched_off().into())
+        };
+    }
+
     let shell = ShellSettings {
         allow_unsandboxed: settings.allow_unsandboxed_shell,
         network: settings.shell_network_tier(),
@@ -2098,6 +2124,8 @@ pub struct SettingsView {
     pub audit_path: String,
     /// The person lets agents use the browser panel, each action after a prompt.
     pub browser_tools: bool,
+    /// The same for the simulators and emulators of this computer.
+    pub simulator_tools: bool,
     /// `None` when the "common dependencies only" tier can be enforced here, else why not.
     pub dependencies_unavailable: Option<String>,
     pub hosts: Vec<hosts::HostView>,
@@ -2176,6 +2204,8 @@ pub struct SettingsUpdate {
     pub allow_shell_network: Option<bool>,
     /// Lets agents use the browser panel. Only the local window sends a settings update.
     pub browser_tools: Option<bool>,
+    /// Lets agents use the simulators of this computer. Only the local window sends a settings update.
+    pub simulator_tools: Option<bool>,
     /// The `pairing_epoch` the window read before it asked the person: an update that switches guidance on is refused when it is
     /// not the current one. Absent, nothing is checked (switching off never is).
     pub expect_pairing_epoch: Option<u64>,
@@ -2233,6 +2263,7 @@ fn revoke_account_consents(settings: &mut Settings) {
     settings.mcp_import = false;
     settings.sudo_prompts = false;
     settings.browser_tools = false;
+    settings.simulator_tools = false;
     // The folders' switches are that account's consent too. The worktrees stay listed.
     settings.folder_features.clear();
 
