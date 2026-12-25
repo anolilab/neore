@@ -745,34 +745,6 @@ export function pageAgent(command: PageCommand): PageAnswer {
         return { ...found, near, place: others.size === 0 || isTold ? "" : `${String(alike.indexOf(element) + 1)} of ${String(alike.length)}` };
     };
 
-    /** What the page's fields hold and what is ticked: a click on “Pay now” does with them what they say. Only compared, here. */
-    const stateOf = (): string => {
-        const states: string[] = [];
-        const collect = (root: Document | ShadowRoot): void => {
-            for (const element of root.querySelectorAll("*")) {
-                if (element instanceof HTMLInputElement && ["checkbox", "radio"].includes(element.type)) {
-                    states.push(String(element.checked));
-                } else if (element instanceof HTMLSelectElement) {
-                    states.push([...element.selectedOptions].map((option) => `${String(option.index)}:${option.label}`).join(","));
-                } else if (isField(element)) {
-                    states.push(element.value);
-                } else if (isEditor(element) && element.parentElement?.isContentEditable !== true) {
-                    states.push(element.textContent ?? "");
-                } else if (element.hasAttribute("aria-checked")) {
-                    states.push(element.getAttribute("aria-checked") ?? "");
-                }
-
-                if (element.shadowRoot !== null) {
-                    collect(element.shadowRoot);
-                }
-            }
-        };
-
-        collect(document);
-
-        return JSON.stringify(states);
-    };
-
     if (command.do === "read") {
         const kept: Kept = { address: location.href, elements: new Map(), id: crypto.randomUUID() };
         const lines: string[] = [];
@@ -902,6 +874,34 @@ export function pageAgent(command: PageCommand): PageAnswer {
     if (location.href !== kept.address) {
         return { ok: false, reason: command.do === "look" ? "stale" : "changed" };
     }
+
+    /** What the page's fields hold and what is ticked: a click on “Pay now” does with them what they say. Only compared, here. */
+    const stateOf = (): string => {
+        const states: string[] = [];
+        const collect = (root: Document | ShadowRoot): void => {
+            for (const element of root.querySelectorAll("*")) {
+                if (element instanceof HTMLInputElement && ["checkbox", "radio"].includes(element.type)) {
+                    states.push(String(element.checked));
+                } else if (element instanceof HTMLSelectElement) {
+                    states.push([...element.selectedOptions].map((option) => `${String(option.index)}:${option.label}`).join(","));
+                } else if (isField(element)) {
+                    states.push(element.value);
+                } else if (isEditor(element) && element.parentElement?.isContentEditable !== true) {
+                    states.push(element.textContent ?? "");
+                } else if (element.hasAttribute("aria-checked")) {
+                    states.push(element.getAttribute("aria-checked") ?? "");
+                }
+
+                if (element.shadowRoot !== null) {
+                    collect(element.shadowRoot);
+                }
+            }
+        };
+
+        collect(document);
+
+        return JSON.stringify(states);
+    };
 
     if (command.do === "look") {
         kept.state = stateOf();
