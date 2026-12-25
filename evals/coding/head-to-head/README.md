@@ -99,3 +99,20 @@ The eval needs the workspace packages and, for the first-party agent, the `devic
   40; stage one is 9 runs, and the gate projects the cost of the whole from it. It spends money, so it needs `PILOT_CONFIRM=spend-up-to-40-usd`, a key file named by `H2H_KEY_FILE` (the key is read only for the proxy), and
   `EVAL_ACP_REAL=<folder that build.mjs wrote>` (see `../real/README.md`). The owner's ceiling for all live runs may be lower than 40: set `ceilingUsd` and the shares in `pilot.json` first.
 - **`summarize.py pilot <pilot folder> [runs.json out or -] [window]`** reads the invocation folders `<stage>/<agent>/` of a pilot and prints a table per track and agent (runs, success, cost per run from the proxy, requests, peak context, folds and compactions, requests over the window, runs invalid for the compaction question) and the plan's gates G2 to G6 as pass or fail with the numbers (G1 is checked offline). A run is invalid for the compaction question when its fresh input (uncached input and cache writes) before the first file edit is under 0.6 of the window or over the whole run under 1.3 of it; folds and compactions are counted from the agent's own messages in the transcript and from a drop of more than 30 percent in the context of consecutive requests. The edit point comes from the transcript's `usage_update` count, so it is approximate. Tested on a folder the test writes (`python3 -I evals/coding/head-to-head/summarize_pilot_test.py`); there are no earlier pilot logs to run it on.
+
+### What each agent can run
+
+Every agent runs the task's own tests while it works, with no network. The agent images (`Dockerfile`, targets `claude` and `opencode`) and the check image (`Dockerfile.check`) are built from the same pins, and
+`images.sh probe` runs the tool versions in each, with no network, a read-only root and every capability dropped, and refuses unless they equal the check image's:
+
+| Tool           | Claude Code and opencode (image)                    | the check image                     | the first-party agent (this computer's shell)                                                                 |
+| -------------- | --------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Python         | 3.11 (Debian) with pytest 9.0.3 installed beside it | 3.11, pytest 9.0.3 in `/opt/pytest` | this computer's `python3` (3.15 on the pilot machine); `pilot.sh` refuses unless `python3 -m pytest` is 9.0.3 |
+| Go             | 1.27.3                                              | 1.27.3                              | this computer's `go`; `pilot.sh` refuses unless it is 1.27.3                                                  |
+| Rust           | the image's stable `cargo`                          | the same                            | this computer's `cargo` (not pinned: 1.99 against the image's 1.100)                                          |
+| TypeScript     | `tsc` 6.0.3                                         | `tsc` 6.0.3                         | only through what the sandbox can read                                                                        |
+| node, git, gcc | node 24, git 2.39, gcc                              | the same                            | this computer's                                                                                               |
+
+The first-party agent is not run in the image, so its tools are this computer's, which can differ (other Python and Cargo versions, and tools such as `uv` or `ruff` that the images lack). `PILOT_HOST_TOOLS=as-is` skips the host
+check; the summary must then say so. The checks of every agent run in the check image whatever the agent could run.
+`images.sh build` builds the images (the build may use the network); `pilot.sh` runs `images.sh probe` before any run.

@@ -51,6 +51,21 @@ invoke() {
 # PILOT_AGENTS (a space-separated list from pilot.json) runs only those agents: to go on after one agent's invocation of a stage has finished.
 agents="${PILOT_AGENTS:-$(node -e 'process.stdout.write(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).agents).join(" "))' "$here/pilot.json")}"
 
+# Every agent can run what the task's check runs. The agent images must have the check image's tools at the same versions (images.sh); the first-party agent runs on this machine, so
+# its shell must have the pinned pytest and Go (an agent that cannot run the visible tests loses its minutes to a closed network, as the first stage showed). PILOT_HOST_TOOLS=as-is
+# skips the host half, and the summary must then say that the first-party agent had other tools.
+"$here/images.sh" probe >/dev/null || { echo "pilot.sh: an agent image lacks a tool of the check image: run images.sh build, then images.sh probe" >&2; exit 5; }
+case " $agents " in
+    *" neore"*)
+        if [ "${PILOT_HOST_TOOLS:-}" != as-is ]; then
+            pytest_pin="$(sed -n 's/^ARG PYTEST_VERSION=//p' "$here/Dockerfile.check")"
+            go_pin="$(sed -n 's/^FROM golang:\([0-9.]*\)-.*/\1/p' "$here/Dockerfile.check" | head -1)"
+            python3 -m pytest --version 2>&1 | grep -q "pytest $pytest_pin" || { echo "pilot.sh: the first-party agent's shell needs 'python3 -m pytest' at $pytest_pin (the check image's): install it where the agent's sandbox can read it, or set PILOT_HOST_TOOLS=as-is and say so in the summary" >&2; exit 5; }
+            go version 2>&1 | grep -q "go$go_pin" || { echo "pilot.sh: the first-party agent's shell needs Go $go_pin (the check image's), or set PILOT_HOST_TOOLS=as-is" >&2; exit 5; }
+        fi
+        ;;
+esac
+
 case "$stage" in
     stage1)
         for agent in $agents; do

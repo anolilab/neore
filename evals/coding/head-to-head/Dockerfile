@@ -6,12 +6,18 @@
 #
 # Both agents are the linux-aarch64 binaries the ACP registry lists (cdn.agentclientprotocol.com/registry/v1/latest/registry.json,
 # read 2026-12-23), downloaded here and refused unless their sha256 is the registry's. The toolchains are the same kinds the first-party
-# tasks and the polyglot slice run: node, python3, cargo and go, copied from the official images (no installer runs in this build).
+# tasks and the polyglot slice run: node, python3, cargo and go, copied from the official images (no installer runs in this build), and the test tools of the check image
+# (pytest and the TypeScript compiler at the same pinned versions: the pilot's first run showed an agent without pytest losing minutes to a closed network). The runs have no network,
+# so everything an agent may need is installed here, at build time, which may use one. `images.sh probe` checks the tools of both images against the check image's.
 # No key, no login and no config of any person is in an image: the launcher gives the agent an empty home and a placeholder key.
 
 ARG NODE_IMAGE=node:24-bookworm-slim
 FROM golang:1.27.3-bookworm AS go
 FROM rust:1-bookworm AS rust
+
+FROM ${NODE_IMAGE} AS typescript
+ARG TYPESCRIPT_VERSION=6.0.3
+RUN npm install --prefix /opt/typescript --no-audit --no-fund --ignore-scripts "typescript@${TYPESCRIPT_VERSION}"
 
 FROM ${NODE_IMAGE} AS fetch
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
@@ -31,10 +37,13 @@ RUN curl -fsSL --retry 3 -o /tmp/agent.tar.gz "https://github.com/anomalyco/open
  && mkdir /opt/agent && tar -xzf /tmp/agent.tar.gz -C /opt/agent --no-same-owner
 
 FROM ${NODE_IMAGE} AS base
-# gcc is the linker cargo needs; git is what an agent expects of a repository; python3 runs the Python tasks.
+# gcc is the linker cargo needs; git is what an agent expects of a repository; python3 runs the Python tasks, with pytest installed beside it (the same version as the check image's).
+ARG PYTEST_VERSION=9.0.3
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates git python3 gcc libc6-dev \
- && rm -rf /var/lib/apt/lists/*
+ && apt-get install -y --no-install-recommends ca-certificates git python3 python3-pip gcc libc6-dev \
+ && rm -rf /var/lib/apt/lists/* \
+ && pip install --break-system-packages --no-cache-dir "pytest==${PYTEST_VERSION}"
+COPY --from=typescript /opt/typescript /opt/typescript
 COPY --from=rust /usr/local/cargo /usr/local/cargo
 COPY --from=rust /usr/local/rustup /usr/local/rustup
 COPY --from=go /usr/local/go /usr/local/go
@@ -52,7 +61,7 @@ ENV HOME=/home/agent \
     GOTOOLCHAIN=local \
     GOFLAGS=-mod=mod \
     GOPROXY=off \
-    PATH=/usr/local/cargo/bin:/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    PATH=/opt/typescript/node_modules/.bin:/usr/local/cargo/bin:/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 USER agent
 
 FROM base AS claude
