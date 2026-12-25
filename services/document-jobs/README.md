@@ -1,0 +1,199 @@
+# Document jobs
+
+The front of the document-parser container (plan 041, step 3). A Cloudflare Worker and a Durable Object that read a
+document from the backend's R2 bucket, send it to a container running the native server of
+[`services/document-parser`](../document-parser/README.md) ("Native server"), and store what comes back: one JSON file per
+slice of pages, a manifest, and progress messages on a queue.
+
+**Off by default, and not live.** The deploy declares none of it unless the repository variable `DOCUMENT_JOBS_ENABLED` is `true` (see "Deploy" and "Location"). Nothing calls this Worker yet. The backend still reaches the wasm `document-parser` Worker over
+`SERVICE_DOCUMENT_PARSER`, with its 25 MB and 600-page limits; the step that binds this one comes after.
+
+Why a service of its own and not a folder of `services/document-parser`: that package is a Rust crate whose tests need the
+Rust toolchain and a built wasm module. This one is TypeScript on Workers, with its own dependencies (`@cloudflare/containers`),
+and its tests and lint run with nothing but Node. The image it deploys is built from `../document-parser`.
+
+## How a job runs
+
+```text
+backend ──POST /jobs──▶ Worker (this package) ──getByName(jobId)──▶ ExtractionJob (Durable Object)
+                                                                        │ one container instance per job
+        queue document-extractions ◀── progress / done / failed ───────┤   (standard-1: ½ vCPU, 4 GiB, 8 GB disk)
+                                                                        ├─ R2 get(range) ─▶ PUT /jobs/{id}/parts/{n}   (64 MiB each)
+        R2 extracted/<fileId>/… ◀── slices, manifest ──────────────────┤─ POST /jobs/{id}/extract ─▶ NDJSON events
+                                                                        └─ DELETE /jobs/{id}, then stop or destroy
+```
+
+- **One instance per job.** `getByName(jobId)` names a Durable Object, and its `@cloudflare/containers` base class starts a
+  container for it. No two files share a process, memory or disk. The container has no route and no internet
+  (`enableInternet = false`); the Durable Object is the only way in, and this Worker is the only way to the Durable Object.
+- **The run outlives the call.** `POST /jobs` answers 202 as soon as the job is stored; the run goes on in the object, started with
+  `ctx.waitUntil`, so it does not end when the backend hangs up. `waitUntil` does not by itself keep a Durable Object in memory, and
+  the `durable_object_io_tasks_prevent_eviction` flag (set on the Worker) holds pending I/O for 15 minutes at most. What keeps the
+  object going for a job of up to two hours is the alarm loop `@cloudflare/containers` runs while its container is up, together with
+  this package's watchdog schedule below. An alarm handler is not an option for the run itself: it is capped at 15 minutes.
+- **A lost run starts again.** A schedule (`watchdog`, every 30 s while the job is open) starts the run again when the object has
+  none (it was evicted, or the run ended in an error), ends a stream that has been silent for two minutes (the native server pings
+  every 5 s), fails a job past two hours, and sends a final message that did not get out. A restart sends every part again (a new
+  instance holds nothing) and reads from the page after the last stored slice: `fromPage=<pagesDone + 1>` on the extract, which the
+  native server skips to. Page numbers stay the document's. A document with no page count is read whole again, and its slice is
+  written over itself. Five interruptions in a row with no slice between them fail the job with `container_failed`. The watchdog is set again after every tick, whatever the tick does (`Container.alarm` drops a schedule whose callback threw), and is cleared only when the job is over and its last message is out.
+- **A slice is written to R2 before it is recorded.** A kill between the two only makes that slice be read again.
+
+## API
+
+Every call needs the shared secret in `x-internal-secret` (constant-time comparison); without it, or when the Worker has no
+secret, the answer is `401`. The Worker is `workersDev: false`, with no route.
+
+| Request                                                  | Answer                                                                                                                                                               |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /jobs` `{ jobId, key, fileId, mime, format, ocr }` | `202` with the status. `200` when the job exists (a failed one is read again from its last slice). `409` when `jobId` belongs to another file. `400` for a bad body. |
+| `GET /jobs/:id`                                          | `200` with the status, `404` for a job that was never made                                                                                                           |
+| `DELETE /jobs/:id`                                       | Cancels. Drops the stream, deletes the container's copy, destroys the instance. `200` with the status, `404` for an unknown job. Slices already stored stay.         |
+
+`jobId` is `[A-Za-z0-9_-]{1,64}` (a path segment of the native server). `fileId` is `[\w:.-]{1,128}` without `..`. `key` is the R2 key
+of a stored file in the backend's bucket: only `agent-files/<sha256>/<uuid>` (or the older `agent-files/<sha256>`, `backend/lunora/lib/chat-file-key.ts`) is accepted, so a caller cannot make this Worker read `extracted/` or anything else (the container never sees R2). `format` is `plain` or `markdown`. `ocr` is a boolean.
+
+The status:
+
+```json
+{
+    "jobId": "j1",
+    "key": "…",
+    "fileId": "f1",
+    "mime": "application/pdf",
+    "format": "markdown",
+    "ocr": false,
+    "pagesTotal": 4397,
+    "pagesDone": 800,
+    "slicesDone": 4,
+    "state": "running",
+    "reason": null,
+    "startedAt": 1766000000000,
+    "updatedAt": 1766000123000
+}
+```
+
+`state` is `queued`, `running`, `done`, `failed` or `cancelled`. `pagesTotal` is 0 until known (a document that is not a PDF has no
+page count until it is read). `pagesDone` is the last page of the last stored slice. `reason` is set when `state` is `failed` or `cancelled`.
+
+Reasons: the native server's (`too_many_pages`, `too_many_ocr_pages`, `no_text`, `unreadable`, `unsupported_format`, `timeout`,
+`job_timeout`, `memory_limit`, `cpu_limit`, `slice_crashed`, `output_too_large`, `extraction_failed`) and this Worker's: `too_large` (the
+object is over 2 GiB, or a part was refused with 413), `not_found`, `empty`, `cancelled`, `job_timeout` (past two hours),
+`container_failed`, `bad_request`, `bad_event`, `slice_too_large` (one event line is over 8 MiB).
+
+## Queue: `document-extractions`
+
+One message per progress step (at most every 3 seconds) and one for the end of the job. The shape, `ExtractionMessage` in
+[`src/messages.ts`](src/messages.ts):
+
+```text
+interface ExtractionMessage {
+    type: "progress" | "done" | "failed";
+    jobId: string;
+    fileId: string;
+    pagesDone: number;
+    pagesTotal: number; // 0 while unknown
+    reason?: string; // on "failed"
+}
+```
+
+A cancelled job ends with `failed` and `reason: "cancelled"`. The final message is sent again by the watchdog until the queue takes
+it, so a consumer must treat a message as at-least-once: apply `done` or `failed` once per `jobId`, and ignore a `progress` message that arrives after it (progress is not ordered with the end, and a redelivery can come late). There is a dead-letter queue (`document-extractions-dlq`) and no consumer
+yet.
+
+## R2 layout
+
+Written to the same bucket the document is read from (`FILES`, the backend's `neore-backend-files`), per file **and per job**, so two jobs on one
+file never overwrite each other:
+
+```text
+extracted/<fileId>/<jobId>/slices/<from>-<to>.json   one native-server `slice` event, as sent (pages, content, tables, warnings, metadata)
+extracted/<fileId>/<jobId>/manifest.json             on done only
+```
+
+The manifest: `{ fileId, jobId, mime, format, ocr, pagesDone, pagesTotal, totalChars, slices: [{ from, to, key, chars }] (in page order),
+warnings: [{ source, message }] (distinct; at most 20 kept per slice and 100 per job), completedAt }`. A failed or cancelled job leaves its slices and
+no manifest. A job whose slices all hold no text (a scan, also one read in several runs) ends `failed` with `no_text`. Erasing a file must erase
+`extracted/<fileId>/` too.
+
+## Limits
+
+| Limit       | Value                                                                                                                                                                                                                                                                |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Object size | 2 GiB, from the R2 object's size, checked before any byte is read (`too_large`)                                                                                                                                                                                      |
+| Part        | 64 MiB (a request body to a container is capped at 100 MiB)                                                                                                                                                                                                          |
+| Pages       | 20,000 (the native server: `too_many_pages`); OCR 2,000 (`too_many_ocr_pages`)                                                                                                                                                                                       |
+| Job         | 2 hours from acceptance (`job_timeout`); a slice 120 s, in the native server                                                                                                                                                                                         |
+| Event line  | 8 MiB in bytes: the Durable Object has 128 MB, and a line is held as bytes, then decoded and parsed (`slice_too_large`); a line is written to R2 before it is decoded                                                                                                |
+| Instances   | 10 at a time (`maxInstances`). With none free the container start answers 503, which counts as an interruption: a job that finds no slot in about a minute (five tries, backed off 2 to 16 s) fails `container_failed`, so the backend must admit at most 10 at once |
+| OCR         | `ocr: true` reads pages with no text with Tesseract (English, German). The image has it; the server caps it                                                                                                                                                          |
+
+## Local development
+
+`lunora dev` has no container support for services, so this Worker is not part of the dev stack. Run it alone, against a native server
+you start yourself. No Docker is needed for this Worker:
+
+```bash
+# 1. a native server: Docker, or cargo (needs qpdf)
+docker run --rm -p 18080:8080 neore-document-parser
+#    PORT=18080 cargo run --profile native --no-default-features --features native --bin server   (in services/document-parser)
+
+# 2. this Worker, on 8793
+cd services/document-jobs
+echo 'INTERNAL_SECRET=dev-secret' > .dev.vars
+pnpm dev:local
+```
+
+`pnpm dev:local` binds `LocalExtractionJob`, which is `ExtractionJob` without the `Container` base class and always sends to
+`DOC_PARSER_DEV_URL` (set to `http://localhost:18080` in `wrangler.jsonc`; change it there or in `.dev.vars`). The base class throws in
+its constructor when the runtime has no container for the class, so a Durable Object that extends it cannot run without Docker. The
+real `ExtractionJob` also forwards to `DOC_PARSER_DEV_URL` when it is set, and starts and stops nothing then. The variable is never bound
+by the deploy. `pnpm dev:container` (`wrangler dev --env container`) runs the real class in its container and builds
+`../document-parser/Dockerfile.ocr`, which needs Docker; it has not been run.
+
+```bash
+wrangler r2 object put neore-files-dev/uploads/demo.pdf --file demo.pdf --local
+curl -H 'x-internal-secret: dev-secret' -H 'content-type: application/json' localhost:8793/jobs \
+  -d '{"jobId":"demo","key":"uploads/demo.pdf","fileId":"demo","mime":"application/pdf","format":"markdown","ocr":false}'
+curl -H 'x-internal-secret: dev-secret' localhost:8793/jobs/demo
+wrangler r2 object get neore-files-dev/extracted/demo/manifest.json --local --pipe
+```
+
+Start the native server with `DOC_PARSER_SLICE_PAGES=1` to see a short PDF go through in several slices.
+
+## Location
+
+**Not settled: keep the feature off until it is.** Owner decision: EU only before go-live.
+
+- Done: the job's Durable Object is made in the EU jurisdiction (`env.ExtractionJob.jurisdiction("eu").getByName(...)` in `src/router.ts`), as the
+  backend's own objects are (`.jurisdiction("eu")` in its schema). The jurisdiction is fixed when an object is first made, so it must not change
+  once jobs exist. The bucket is pinned by `DATA_JURISDICTION`.
+- **Not possible with what is installed, so open (TODO):** the container instance. Alchemy 2.0.0-beta.81's `ContainerApplication` offers
+  `constraints.tier`, `schedulingPolicy` and `affinities.colocation`, and no region or jurisdiction, and `@cloudflare/containers` 0.3.7 has none either.
+  Where Cloudflare starts the instance of an EU-pinned object is not something this package controls or has verified. Do not set
+  `DOCUMENT_JOBS_ENABLED` until Cloudflare documents or the owner confirms that, or a region constraint exists. Document text goes through that instance.
+
+## Deploy
+
+**Off by default.** `alchemy.run.ts` yields the Worker, the container and both queues only when `DOCUMENT_JOBS_ENABLED` is `true` (in `deploy.yml` and
+`drift.yml`, from the repository or environment **variable** of that name). Unset, the deploy builds no image and creates nothing of it; a stage that had
+it and has it turned off loses the resources. To turn it on, the owner sets:
+
+- the CI **secret** `DOCUMENT_JOBS_SECRET` (a long random string; unset, the Worker refuses every call), and
+- the **variable** `DOCUMENT_JOBS_ENABLED=true` for the environments that should have it (after "Location" is settled).
+
+Enabled, `alchemy.run.ts` declares the Worker `document-jobs` with its container (`Cloudflare.Container("ExtractionJob", …)`:
+`standard-1`, `maxInstances: 10`, context `services/document-parser`, `Dockerfile.ocr`), the R2 binding `FILES` to `BackendFiles`, the
+queue producer `DOCUMENT_EXTRACTIONS` and the secret `INTERNAL_SECRET`. The deploy builds the image with Docker (a cold build is long) and pushes
+it to Cloudflare's registry. `Dockerfile.ocr` is `Dockerfile` with `ARG OCR=1` as the default, because Alchemy passes no build arguments for a
+Dockerfile it builds; `src/dockerfile.test.ts` fails when they differ in anything else.
+
+## Test
+
+```bash
+pnpm test              # vitest, Node only: fakes for R2, the queue, the container and the clock
+pnpm lint:types && pnpm exec eslint .
+```
+
+`src/runner.ts` holds the whole run behind a dependency interface; `src/extraction-job.ts` holds the two thin Durable Objects around it (`ExtractionJob`, `LocalExtractionJob`) and is not
+loaded by the tests (it imports `cloudflare:workers`). Cover a change to the run in `src/runner.test.ts`.

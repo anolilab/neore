@@ -206,6 +206,13 @@ scripts/profile-worker-startup.ts <dir> <main>`. Local profiles swing ~100 ms (m
   Lazy function mode (`codegen.lazyFunctions`, see "Functions load lazily" in `backend/AGENTS.md`) also defers the
   queue registry, workflow and agent entrypoints (upstream measured -31 % on its synthetic app).
   The Creem SDK is loaded on first use in `src/server.ts`, not at startup, for the same reason.
+- **`document-jobs` is off unless the variable `DOCUMENT_JOBS_ENABLED` is `true`** (`services/document-jobs`, plan 041; read by
+  `deploy.yml` and `drift.yml`). Off, `alchemy.run.ts` yields none of its resources: no image is built and nothing is created. On, the
+  deploy builds `services/document-parser/Dockerfile.ocr` (Rust and Tesseract from source) with the runner's Docker and pushes it to
+  Cloudflare's registry (the build hash honours `.dockerignore`; Alchemy passes no build arguments for a Dockerfile it builds, so the OCR
+  default lives in that file and a test keeps it equal to `Dockerfile`). A cold build is the slowest step of the job, and a failed build
+  or push fails the deploy. It also needs the CI secret `DOCUMENT_JOBS_SECRET` (unset, the Worker refuses every call) and a Cloudflare API
+  token with Containers access. Do not turn it on before the container's EU placement is settled (the service README, "Location").
 - **Known gap: the three dead-letter queues' 14-day retention is not set.** `Queues.Queue`
   takes only a name, so they keep Cloudflare's default (4 days). Raise it with the Cloudflare
   API/CLI until Alchemy exposes it (alchemy-run/alchemy#2226).

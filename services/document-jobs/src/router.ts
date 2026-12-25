@@ -1,0 +1,70 @@
+import { secretMatches } from "./auth";
+import { JOB_ID_PATTERN } from "./constants";
+import type { Env } from "./env";
+import { parseJobSpec } from "./validate";
+
+const json = (body: unknown, status = 200): Response => Response.json(body, { status });
+
+// The job's object lives in the EU jurisdiction, as the backend's own Durable Objects do (`.jurisdiction("eu")` in its schema).
+// A jurisdiction is fixed when an object is first made, so this must not change once jobs exist. It does not place the
+// container instance: see "Location" in the README.
+const jobObject = (env: Env, id: string) => env.ExtractionJob.jurisdiction("eu").getByName(id);
+
+const JOB_PATH = /^\/jobs\/([^/]+)$/u;
+
+const createJob = async (request: Request, env: Env): Promise<Response> => {
+    let body: unknown;
+
+    try {
+        body = await request.json();
+    } catch {
+        return json({ error: "A JSON body is expected" }, 400);
+    }
+
+    const parsed = parseJobSpec(body);
+
+    if (!parsed.ok) {
+        return json({ error: parsed.error }, 400);
+    }
+
+    const result = await jobObject(env, parsed.spec.jobId).begin(parsed.spec);
+
+    if (result.status === "conflict") {
+        return json({ error: "That job id belongs to another file", job: result.job }, 409);
+    }
+
+    return json(result.job, result.status === "created" ? 202 : 200);
+};
+
+// The front of the document container. Private: no route and no workers.dev URL (`workersDev: false`), and every call
+// must carry the shared secret. Nothing here reads the document: it names a Durable Object per job and lets it run.
+//
+//   POST   /jobs      { jobId, key, fileId, mime, format, ocr }   202 with the job's status (200 when it already existed)
+//   GET    /jobs/:id                                              the status
+//   DELETE /jobs/:id                                              cancels the job
+export const handle = async (request: Request, env: Env): Promise<Response> => {
+    if (!(await secretMatches(request.headers.get("x-internal-secret"), env.INTERNAL_SECRET))) {
+        return json({ error: "unauthorized" }, 401);
+    }
+
+    const { pathname } = new URL(request.url);
+
+    if (pathname === "/jobs") {
+        return request.method === "POST" ? createJob(request, env) : json({ error: "method not allowed" }, 405);
+    }
+
+    const id = JOB_PATH.exec(pathname)?.[1];
+
+    if (id === undefined || !JOB_ID_PATTERN.test(id)) {
+        return json({ error: "not found" }, 404);
+    }
+
+    if (request.method !== "GET" && request.method !== "DELETE") {
+        return json({ error: "method not allowed" }, 405);
+    }
+
+    const stub = jobObject(env, id);
+    const job = await (request.method === "GET" ? stub.getStatus() : stub.cancelJob());
+
+    return job === undefined ? json({ error: "not found" }, 404) : json(job);
+};

@@ -135,6 +135,17 @@ if (studioAssetsProblem !== undefined) {
 
 const requireEnv = (name: (typeof REQUIRED_DEPLOY_ENV)[number]): string => process.env[name]?.trim() ?? "";
 
+// The shared secret every call to the document-jobs Worker must carry (`x-internal-secret`). Optional on purpose: nothing calls
+// that Worker yet, and unset it refuses every call. The step that binds it to the backend must make it required.
+const documentJobsSecret = process.env.DOCUMENT_JOBS_SECRET?.trim() ?? "";
+
+// OFF by default. Declaring document-jobs makes every deploy build `Dockerfile.ocr` (Rust and Tesseract from source) and create a
+// container application, so a build, token or registry failure would fail the whole deploy. The owner turns it on, per environment,
+// with the repository variable `DOCUMENT_JOBS_ENABLED=true`, after the EU placement of its container is settled (see
+// `services/document-jobs/README.md`, "Location"). A stage deployed with it off has none of these resources: turning it off again
+// removes them.
+const documentJobsEnabled = process.env.DOCUMENT_JOBS_ENABLED === "true";
+
 /**
  * The custom domain a Worker should serve on, derived from the origin it is
  * ALREADY built against rather than from config of its own.
@@ -551,6 +562,15 @@ const BackendJobs = Cloudflare.Queues.Queue("neore-backend-jobs", { name: jobsNa
 const BackendSubAgents = Cloudflare.Queues.Queue("neore-backend-sub-agents", { name: named(queueName(subAgents)) });
 
 /**
+ * Progress, done and failed messages of the document-jobs Worker (`services/document-jobs/src/messages.ts`). `named`, not
+ * `staged`: the backend consumes it (a later step), and its `queue()` strips the stage suffix to route a message, as it does for
+ * the jobs queues above. There is no consumer yet, so nothing reads it. Like the other DLQs it keeps Cloudflare's default
+ * retention (see "Known gap" in docs/agents/build-and-deploy.md).
+ */
+const DocumentExtractionsDlq = Cloudflare.Queues.Queue("document-extractions-dlq", { name: named("document-extractions-dlq") });
+const DocumentExtractions = Cloudflare.Queues.Queue("document-extractions", { name: named("document-extractions") });
+
+/**
  * Durable Objects, Workflows and cron triggers the backend needs, taken from the
  * manifest `lunora build --emit-bindings` writes out of the source.
  *
@@ -637,6 +657,42 @@ export const DocumentParser = Cloudflare.Worker("document-parser", {
     name: named("document-parser"),
     observability: WORKER_OBSERVABILITY,
     placement: { mode: "smart" },
+    workersDev: false,
+});
+
+// Document jobs – the front of the document-parser container (plan 041), on Cloudflare Containers
+//
+// One `ExtractionJob` Durable Object per job, each with its own container instance (`standard-1`: ½ vCPU, 4 GiB, 8 GB disk),
+// running the native server of `services/document-parser`. PRIVATE: no workers.dev URL and no route, and every call must carry
+// `DOCUMENT_JOBS_SECRET`. It reads documents from the backend's bucket, writes `extracted/<fileId>/` back, and reports to the
+// `document-extractions` queue. NOT bound to the backend yet: nothing calls it, and the wasm `DocumentParser` above stays the
+// parser the backend uses.
+//
+// The image is built by Docker during the deploy, from `Dockerfile.ocr` (Tesseract in): Alchemy passes no build arguments for a
+// Dockerfile it builds, so the OCR default lives in its own file (`services/document-jobs/src/dockerfile.test.ts` keeps it
+// identical to `Dockerfile` otherwise). `.dockerignore` keeps `target/` out of the build context.
+export const DocumentJobs = Cloudflare.Worker("document-jobs", {
+    build: WORKER_BUILD,
+    // `durable_object_io_tasks_prevent_eviction` holds pending I/O for 15 minutes at most; the container library's alarm loop and the
+    // job's own watchdog schedule are what keep a job of up to two hours going (see `extraction-job.ts`).
+    compatibility: { date: COMPATIBILITY_DATE, flags: ["nodejs_compat_v2", "durable_object_io_tasks_prevent_eviction"] },
+    env: {
+        DOCUMENT_EXTRACTIONS: DocumentExtractions,
+        // The class is `ExtractionJob` in `services/document-jobs/src/extraction-job.ts`: Alchemy names it after this key.
+        ExtractionJob: Cloudflare.Container("ExtractionJob", {
+            context: "./services/document-parser",
+            dockerfile: "Dockerfile.ocr",
+            instanceType: "standard-1",
+            maxInstances: 10,
+        }),
+        FILES: BackendFiles,
+        ...(documentJobsSecret === "" ? {} : { INTERNAL_SECRET: secret(documentJobsSecret) }),
+    },
+    // Parsing runs in the container; this is JSON and R2 and queue calls, over a stream that can last two hours.
+    limits: { cpuMs: 300_000 },
+    main: "./services/document-jobs/src/index.ts",
+    name: named("document-jobs"),
+    observability: WORKER_OBSERVABILITY,
     workersDev: false,
 });
 
@@ -1142,6 +1198,14 @@ export default Alchemy.Stack(
             // Observed for logging, not retried (`jobsDeadLetters` acks it).
             settings: { batchSize: 10, maxConcurrency: 1, maxRetries: jobsDeadLetters.maxRetries, maxWaitTimeMs: 30_000 },
         });
+
+        // documentJobs: private, not bound to the backend yet, and off unless `DOCUMENT_JOBS_ENABLED` is "true": nothing else would
+        // create it (it is not part of any other Worker's env), so declaring it above creates nothing by itself. Its dead-letter
+        // queue has no consumer to name it until the backend reads the queue.
+        if (documentJobsEnabled) {
+            yield* DocumentJobs;
+            yield* DocumentExtractionsDlq;
+        }
 
         // documentParser / nsfwChecker / browserRenderer: private (`workersDev: false`) —
         // reached only through the backend's service bindings. embeddings: private and
