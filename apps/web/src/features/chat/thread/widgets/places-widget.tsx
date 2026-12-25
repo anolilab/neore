@@ -32,14 +32,14 @@ interface FindPlaceWidgetProps {
 }
 
 export const FindPlaceWidget: FC<FindPlaceWidgetProps> = ({ output }) => {
-    const { i18n } = useLingui();
-
     if (!output.success || !output.results || output.results.length === 0) {
         return null;
     }
 
     const place = output.results[0]!;
     const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${place.coordinates.lat},${place.coordinates.lng}`;
+    // A decimal point in every language: in "52,5200, 13,4050" the comma between the two numbers is lost.
+    const position = `${place.coordinates.lat.toFixed(4)}, ${place.coordinates.lng.toFixed(4)}`;
 
     return (
         <div className="my-2 w-full max-w-sm overflow-hidden rounded-xl border">
@@ -49,9 +49,7 @@ export const FindPlaceWidget: FC<FindPlaceWidgetProps> = ({ output }) => {
                 </div>
                 <div className="min-w-0 flex-1">
                     <p className="text-sm leading-tight font-medium">{place.formattedAddress}</p>
-                    <p className="text-muted-foreground mt-0.5 text-xs">
-                        {formatFixed(place.coordinates.lat, i18n.locale, 4)}, {formatFixed(place.coordinates.lng, i18n.locale, 4)}
-                    </p>
+                    <p className="text-muted-foreground mt-0.5 text-xs">{position}</p>
                     {place.types.length > 0 && (
                         <div className="mt-1.5 flex flex-wrap gap-1">
                             {place.types.slice(0, 3).map((type) => (
