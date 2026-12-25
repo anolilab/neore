@@ -435,6 +435,12 @@ jobs:
                   # means no captcha anywhere, which is what ships today.
                   TURNSTILE_SECRET_KEY: "${{ secrets.TURNSTILE_SECRET_KEY }}"
                   VITE_TURNSTILE_SITE_KEY: "${{ secrets.VITE_TURNSTILE_SITE_KEY }}"
+                  # Shared port previews (services/preview-relay): a registered domain that serves
+                  # nothing else, its zone's id and a random key. Unset, no relay is deployed and
+                  # the feature is off. scripts/preview-domain.ts refuses a domain of the product.
+                  PREVIEW_DOMAIN: "${{ vars.PREVIEW_DOMAIN }}"
+                  PREVIEW_ZONE_ID: "${{ vars.PREVIEW_ZONE_ID }}"
+                  PREVIEW_TICKET_KEY: "${{ secrets.PREVIEW_TICKET_KEY }}"
                   ADOPT: "${{ inputs.adopt }}"
                   LOG_LEVEL: "${{ inputs.log_level }}"
                   DRY_RUN: "${{ inputs.dry_run }}"

@@ -54,6 +54,25 @@ const pullRequestCounts = vi.hoisted(() => {
     };
 });
 
+/** What the list's one waiting-chats read answers, and whether the list asked for it each time it rendered. */
+const waitingDetails = vi.hoisted(() => {
+    const listeners = new Set<() => void>();
+    const state = { asked: [] as boolean[], details: undefined as ReadonlyMap<string, unknown> | undefined };
+
+    return {
+        set: (details: ReadonlyMap<string, unknown> | undefined) => {
+            state.details = details;
+            listeners.forEach((listener) => listener());
+        },
+        state,
+        subscribe: (listener: () => void) => {
+            listeners.add(listener);
+
+            return () => listeners.delete(listener);
+        },
+    };
+});
+
 /** Whether the viewport is the mobile one, which `useMediaMatch` reports to the list. */
 const viewport = vi.hoisted(() => {
     return { mobile: false };
@@ -192,6 +211,16 @@ vi.mock("@/features/develop/lib/use-develop", () => {
     };
 });
 
+vi.mock("./hooks/use-waiting-details", () => {
+    return {
+        useWaitingDetails: (enabled: boolean) => {
+            waitingDetails.state.asked.push(enabled);
+
+            return useSyncExternalStore(waitingDetails.subscribe, () => waitingDetails.state.details);
+        },
+    };
+});
+
 vi.mock("@/hooks/use-after-first-paint", () => {
     return { default: () => true };
 });
@@ -235,6 +264,16 @@ const groups: ThreadGroup[] = [
     } as unknown as ThreadGroup,
 ];
 
+/** The same five threads with the third one waiting for an answer. */
+const waitingGroups: ThreadGroup[] = [
+    {
+        ...groups[0],
+        threads: (groups[0] as ThreadGroup).threads.map((thread) =>
+            thread.threadId === threadIds[2] ? { ...thread, awaitingInput: "question" as const } : thread,
+        ),
+    } as ThreadGroup,
+];
+
 /** A root thread with one branch under it, and a plain root after it: the rows a nested highlight shows on. */
 const [parentId, childId, plainId] = [6, 7, 8].map((index) => `00000000-0000-4000-8000-00000000000${index}`) as [string, string, string];
 const node = (threadId: string, depth: number, children: BranchNode[] = []): BranchNode =>
@@ -254,11 +293,12 @@ const nestedGroups: ThreadGroup[] = [
 
 /** Which thread groups the list gets: the flat five, or the parent with its branch. */
 const groupsInUse = vi.hoisted(() => {
-    return { archived: false, nested: false, unloaded: false };
+    return { archived: false, nested: false, unloaded: false, waiting: false };
 });
 
 vi.mock("./hooks/use-thread-groups", () => {
     const flat = { isPlaceholderData: false, threadGroups: groups, threadsData: {} };
+    const waiting = { isPlaceholderData: false, threadGroups: waitingGroups, threadsData: {} };
     const nested = { isPlaceholderData: false, threadGroups: nestedGroups, threadsData: {} };
     const unloaded = { isPlaceholderData: false, threadGroups: [], threadsData: undefined };
     const archived = {
@@ -275,6 +315,10 @@ vi.mock("./hooks/use-thread-groups", () => {
 
             if (groupsInUse.archived) {
                 return archived;
+            }
+
+            if (groupsInUse.waiting) {
+                return waiting;
             }
 
             return groupsInUse.nested ? nested : flat;
@@ -421,8 +465,11 @@ beforeEach(() => {
     groupsInUse.archived = false;
     groupsInUse.nested = false;
     groupsInUse.unloaded = false;
+    groupsInUse.waiting = false;
     route.set(`/chat/${first}`);
     pullRequestCounts.set(new Map());
+    waitingDetails.set(undefined);
+    waitingDetails.state.asked = [];
 });
 
 afterEach(() => {
@@ -606,6 +653,53 @@ describe("the sidebar thread list", () => {
         render(<HierarchicalThreadList {...listProps} currentThreadId={first} />);
 
         expect(rowsUpdatedBy(() => pullRequestCounts.set(new Map([[third, 1]])))).toStrictEqual([third]);
+    });
+
+    it("re-renders only the row whose waiting details changed", () => {
+        render(<HierarchicalThreadList {...listProps} currentThreadId={first} />);
+
+        expect(rowsUpdatedBy(() => waitingDetails.set(new Map([[third, { count: 2, preview: "Which plan?", since: 1, threadId: third }]])))).toStrictEqual([
+            third,
+        ]);
+    });
+
+    it("leaves a row alone when the answer hands it a new object with the same content, as when an earlier chat was answered", () => {
+        const detail = (threadId: string, count: number) => {
+            return { count, preview: "Which plan?", since: 1, threadId };
+        };
+
+        render(<HierarchicalThreadList {...listProps} currentThreadId={first} />);
+        act(() =>
+            waitingDetails.set(
+                new Map([
+                    [second, detail(second, 1)],
+                    [third, detail(third, 1)],
+                ]),
+            ),
+        );
+
+        expect(
+            rowsUpdatedBy(() =>
+                waitingDetails.set(
+                    new Map([
+                        [second, detail(second, 2)],
+                        [third, detail(third, 1)],
+                    ]),
+                ),
+            ),
+        ).toStrictEqual([second]);
+    });
+
+    it("asks for the waiting details only while a listed chat waits", () => {
+        const { unmount } = render(<HierarchicalThreadList {...listProps} currentThreadId={first} />);
+
+        expect(waitingDetails.state.asked).not.toContain(true);
+        unmount();
+
+        groupsInUse.waiting = true;
+        render(<HierarchicalThreadList {...listProps} currentThreadId={first} />);
+
+        expect(waitingDetails.state.asked.at(-1)).toBe(true);
     });
 
     describe("with a branch open under its parent", () => {

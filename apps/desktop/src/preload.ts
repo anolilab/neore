@@ -163,7 +163,7 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
         openPageWindow: (pageId: string): Promise<void> => ipcRenderer.invoke(CHANNEL.openPageWindow, pageId),
         /** Opens a thread in its own window. The site checks the `thread-windows` capability first (`bridge.ts`); the main process checks the sender and the id. */
         openThreadWindow: (threadId: string): Promise<void> => ipcRenderer.invoke(CHANNEL.openThreadWindow, threadId),
-        /** Unread count for the dock / launcher badge; the main process clamps it to 0..999. */
+        /** Number of chats waiting for the person, for the dock / launcher badge; the main process clamps it to 0..999. */
         setBadge: (count: number): Promise<void> => ipcRenderer.invoke(CHANNEL.setBadge, count),
         startBrowserSignIn: (): Promise<void> => ipcRenderer.invoke(CHANNEL.startBrowserSignIn),
         takePendingCompose: (): Promise<string | undefined> => ipcRenderer.invoke(CHANNEL.takePendingCompose),

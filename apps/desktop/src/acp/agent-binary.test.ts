@@ -182,6 +182,7 @@ const allowEverything: PermissionGate = {
 
         return allow === undefined ? { outcome: "cancelled" as const } : { optionId: allow.optionId, outcome: "selected" as const };
     },
+    cancelRequest: () => false,
     cancelSession: () => {},
 };
 

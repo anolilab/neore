@@ -14,6 +14,7 @@ const gate: PermissionGate = {
     ask: async () => {
         return { optionId: "no", outcome: "selected" };
     },
+    cancelRequest: () => false,
     cancelSession: () => {},
 } as never;
 
@@ -178,6 +179,7 @@ describe("the policy for it", () => {
 
                 return { optionId: "no", outcome: "selected" };
             },
+            cancelRequest: () => false,
             cancelSession: () => {},
         } as never;
         const agent = memoryAgent();
