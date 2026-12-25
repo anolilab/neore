@@ -1872,6 +1872,7 @@ fn run_on_host(
     let params = json!({
         "allowShellNetwork": host.allow_shell_network,
         "allowUnsandboxedShell": host.allow_unsandboxed_shell,
+        "chat": call.thread_id,
         "input": call.input,
         "remainingMs": remaining_ms,
         "roots": host.roots,
@@ -1887,6 +1888,8 @@ fn run_on_host(
                 error: remote.error,
                 exit_code: remote.exit_code,
                 output: remote.output,
+                // The server keeps what its chats have read itself (`host.rs`).
+                seen: None,
                 status: completed_or_failed(&remote.status),
                 truncated: remote.truncated,
             },

@@ -8,3 +8,7 @@ node_modules/
 /build/
 /vendor/roxmltree/target/
 /vendor/roxmltree/Cargo.lock
+/vendor/quick-xml/target/
+/vendor/quick-xml/Cargo.lock
+/vendor/html5ever/target/
+/vendor/html5ever/Cargo.lock

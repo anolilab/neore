@@ -77,9 +77,15 @@ impl Host {
 
     /// A host that also has `extra` in its environment, as a forwarded agent socket would be.
     pub fn start_with(extra: &[(&str, &str)]) -> Host {
-        let mut child = host_command()
-            .envs(extra.iter().copied())
-            .arg("--stdio")
+        let mut command = host_command();
+
+        command.envs(extra.iter().copied()).arg("--stdio");
+        Self::start_from(command)
+    }
+
+    /// A host started by `command`, a shell that sets a limit first for example.
+    pub fn start_from(mut command: Command) -> Host {
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
