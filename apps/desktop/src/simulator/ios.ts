@@ -3,10 +3,11 @@
  * has any other tool that comes with Xcode and can be used without the person's administrator password (`docs/agents/desktop-simulators.md`).
  * So a simulator is to look at, unless the person has AXe, a helper of their own.
  */
-import type { Device, DeviceDriver, DeviceKey, DeviceStep, Place, ScreenElement, ScreenSize } from "./devices.js";
+import type { Device, DeviceDriver, DeviceKey, DeviceList, DeviceStep, Picture, Place, ScreenElement, ScreenSize } from "./devices.js";
 import { countOn } from "./devices.js";
 import { MAX_PICTURE_BYTES, readPicture } from "./picture.js";
-import type { RunTool, ToolAnswer } from "./run-tool.js";
+import type { RunTool, ToolAnswer, ToolCall } from "./run-tool.js";
+import { must } from "./run-tool.js";
 import { SimulatorError } from "./simulator-error.js";
 import type { ToolPlaces } from "./tools.js";
 import { SIMCTL } from "./tools.js";
@@ -98,7 +99,7 @@ export class IosSimulators implements DeviceDriver {
         private readonly options: { now: () => number; platform: NodeJS.Platform },
     ) {}
 
-    public async list(): Promise<{ devices: Device[]; notes: string[] }> {
+    public async list(): Promise<DeviceList> {
         if (this.options.platform !== "darwin") {
             return { devices: [], notes: ["iOS simulators need a Mac."] };
         }
@@ -132,7 +133,7 @@ export class IosSimulators implements DeviceDriver {
         must(await this.simctl(["shutdown", udid(id)], { timeoutMs: START_MS }), "The simulator could not be stopped.");
     }
 
-    public async picture({ id }: Device, signal?: AbortSignal): Promise<{ png: Buffer; size: ScreenSize }> {
+    public async picture({ id }: Device, signal?: AbortSignal): Promise<Picture> {
         const { stdout } = await this.simctl(["io", udid(id), "screenshot", "--type=png", "-"], { maxBytes: MAX_PICTURE_BYTES, signal });
 
         return readPicture(stdout);
@@ -283,7 +284,7 @@ export class IosSimulators implements DeviceDriver {
         return { height, width };
     }
 
-    private async axe(args: string[], options: { input?: string; signal?: AbortSignal; timeoutMs?: number } = {}): Promise<ToolAnswer> {
+    private async axe(args: string[], options: Pick<ToolCall, "input" | "signal" | "timeoutMs"> = {}): Promise<ToolAnswer> {
         const { axe, xcode } = this.tools();
 
         if (axe === undefined || xcode === undefined || !(await this.hasHelper())) {
@@ -293,7 +294,7 @@ export class IosSimulators implements DeviceDriver {
         return await this.run({ args, env: { DEVELOPER_DIR: xcode }, file: axe, ...options });
     }
 
-    private async simctl(args: string[], options: { maxBytes?: number; signal?: AbortSignal; timeoutMs?: number } = {}): Promise<ToolAnswer> {
+    private async simctl(args: string[], options: Pick<ToolCall, "maxBytes" | "signal" | "timeoutMs"> = {}): Promise<ToolAnswer> {
         const problem = await this.problem();
         const { xcode } = this.tools();
 
@@ -304,12 +305,6 @@ export class IosSimulators implements DeviceDriver {
         return await this.run({ args, env: { DEVELOPER_DIR: xcode }, file: SIMCTL, ...options });
     }
 }
-
-const must = ({ code }: ToolAnswer, message: string): void => {
-    if (code !== 0) {
-        throw new SimulatorError(message);
-    }
-};
 
 /** Never `booted` or `all`, which `simctl` takes in the place of an id. */
 const udid = (id: string): string => {

@@ -94,6 +94,13 @@ export const runTool: RunTool = async ({ args, env, file, input, maxBytes = DEFA
     });
 };
 
+/** A tool that failed is an error in our words; its own may quote a path or a device. */
+export const must = ({ code }: ToolAnswer, message: string): void => {
+    if (code !== 0) {
+        throw new SimulatorError(message);
+    }
+};
+
 export type StartTool = (call: Pick<ToolCall, "args" | "env" | "file">) => Promise<void>;
 
 const EARLY_END_MS = 2500;

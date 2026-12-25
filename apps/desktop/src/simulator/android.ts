@@ -3,10 +3,11 @@
  * has to say that it is one. `adb shell` hands its arguments to a shell ON the device, so everything sent there is a number of ours, a word
  * from a fixed list, or quoted (`typeCommands`).
  */
-import type { Device, DeviceDriver, DeviceKey, DeviceStep, Place, ScreenElement, ScreenSize } from "./devices.js";
+import type { Device, DeviceDriver, DeviceKey, DeviceList, DeviceStep, Picture, Place, ScreenElement, ScreenSize } from "./devices.js";
 import { countOn } from "./devices.js";
 import { MAX_PICTURE_BYTES, readPicture } from "./picture.js";
-import type { RunTool, StartTool, ToolAnswer } from "./run-tool.js";
+import type { RunTool, StartTool, ToolAnswer, ToolCall } from "./run-tool.js";
+import { must } from "./run-tool.js";
 import { SimulatorError } from "./simulator-error.js";
 import type { ToolPlaces } from "./tools.js";
 
@@ -128,6 +129,16 @@ const wordsOf = ({ attributes }: TreeNode): string =>
     // What a password field holds is nobody's to read out.
     attributes["password"] === "true" ? "" : attributes["text"] || attributes["content-desc"] || "";
 
+const kindOf = (className: string): string => {
+    const name = className.split(".").at(-1) ?? "";
+
+    if (name.endsWith("Button")) {
+        return "button";
+    }
+
+    return name.endsWith("EditText") ? "text field" : "element";
+};
+
 /**
  * What a touch at a place would reach, in the tree `uiautomator` prints: the last clickable thing there, which lies on top, else the last
  * thing at all. A button that only holds a text is called by that text.
@@ -162,27 +173,11 @@ export const elementInTree = (tree: string, x: number, y: number): ScreenElement
             .filter((words) => words !== "")
             .slice(0, 3)
             .join(", ");
-    const kind = attributesKind(hit.attributes["class"] ?? "");
 
-    return { kind, label };
+    return { kind: kindOf(hit.attributes["class"] ?? ""), label };
 };
 
-const attributesKind = (className: string): string => {
-    const name = className.split(".").at(-1) ?? "";
-
-    if (name.endsWith('Button')) {
-        return "button";
-    }
-
-    return name.endsWith('EditText') ? "text field" : "element";
-};
-
-interface Known {
-    avd: string;
-    os: string;
-}
-
-/** The marks between the answers of one command, so that a value with odd characters in it cannot pass for the next. */
+/** One question for all of it, answered a line each: this is asked every few seconds. */
 const ABOUT = "getprop ro.kernel.qemu; getprop ro.boot.qemu; getprop ro.build.version.release; getprop sys.boot_completed";
 
 export class AndroidEmulators implements DeviceDriver {
@@ -192,7 +187,7 @@ export class AndroidEmulators implements DeviceDriver {
         private readonly startProgram: StartTool,
     ) {}
 
-    public async list(): Promise<{ devices: Device[]; notes: string[] }> {
+    public async list(): Promise<DeviceList> {
         const { adb, emulator } = this.tools();
 
         if (adb === undefined && emulator === undefined) {
@@ -239,10 +234,10 @@ export class AndroidEmulators implements DeviceDriver {
     }
 
     public async stop({ id }: Device): Promise<void> {
-        await this.must(await this.adb(id, ["emu", "kill"]), "The emulator could not be stopped.");
+        must(await this.adb(id, ["emu", "kill"]), "The emulator could not be stopped.");
     }
 
-    public async picture({ id }: Device, signal?: AbortSignal): Promise<{ png: Buffer; size: ScreenSize }> {
+    public async picture({ id }: Device, signal?: AbortSignal): Promise<Picture> {
         const { stdout } = await this.adb(id, ["exec-out", "screencap", "-p"], { maxBytes: MAX_PICTURE_BYTES, signal });
 
         return readPicture(stdout);
@@ -251,7 +246,7 @@ export class AndroidEmulators implements DeviceDriver {
     public async act({ id }: Device, step: DeviceStep, signal?: AbortSignal): Promise<void> {
         for (const command of commandsOf(step)) {
             // eslint-disable-next-line no-await-in-loop -- in order
-            await this.must(await this.adb(id, ["shell", command], { signal }), "The emulator did not take the input.");
+            must(await this.adb(id, ["shell", command], { signal }), "The emulator did not take the input.");
         }
     }
 
@@ -267,7 +262,7 @@ export class AndroidEmulators implements DeviceDriver {
             throw new SimulatorError("An Android emulator takes an .apk file.");
         }
 
-        await this.must(await this.adb(id, ["install", "-r", build], { signal, timeoutMs: INSTALL_MS }), "The emulator did not take the build. Is it signed, and made for this emulator's processor?");
+        must(await this.adb(id, ["install", "-r", build], { signal, timeoutMs: INSTALL_MS }), "The emulator did not take the build. Is it signed, and made for this emulator's processor?");
     }
 
     public async launch({ id }: Device, app: string, signal?: AbortSignal): Promise<void> {
@@ -303,16 +298,22 @@ export class AndroidEmulators implements DeviceDriver {
                 }
 
                 const name = avd.stdout.toString("utf8").split(LINE_BREAK, 1)[0]?.trim() ?? "";
-                const known: Known = { avd: AVD.test(name) ? name : serial, os: RELEASE.test(release) ? `Android ${release}` : "Android" };
 
-                return { id: serial, kind: "android", name: known.avd, os: known.os, state: booted === "1" ? "running" : "changing", touch: true };
+                return {
+                    id: serial,
+                    kind: "android",
+                    name: AVD.test(name) ? name : serial,
+                    os: RELEASE.test(release) ? `Android ${release}` : "Android",
+                    state: booted === "1" ? "running" : "changing",
+                    touch: true,
+                };
             }),
         );
 
         return found.filter((device) => device !== undefined);
     }
 
-    private async adb(serial: string, args: string[], options: { maxBytes?: number; signal?: AbortSignal; timeoutMs?: number } = {}): Promise<ToolAnswer> {
+    private async adb(serial: string, args: string[], options: Pick<ToolCall, "maxBytes" | "signal" | "timeoutMs"> = {}): Promise<ToolAnswer> {
         const { adb } = this.tools();
 
         if (adb === undefined || !SERIAL.test(serial)) {
@@ -320,13 +321,6 @@ export class AndroidEmulators implements DeviceDriver {
         }
 
         return await this.run({ args: ["-s", serial, ...args], file: adb, ...options });
-    }
-
-    // eslint-disable-next-line class-methods-use-this -- beside what it judges
-    private async must({ code }: ToolAnswer, message: string): Promise<void> {
-        if (code !== 0) {
-            throw new SimulatorError(message);
-        }
     }
 }
 

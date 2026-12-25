@@ -92,6 +92,8 @@ const elementWords = ({ kind, label }: ScreenElement): string => {
     return `the ${kind} “${words.length > MAX_LABEL ? `${words.slice(0, MAX_LABEL)}…` : words || "(no name)"}”`;
 };
 
+const seenKey = (thread: string, { id, name }: Device): string => JSON.stringify([thread, id, name]);
+
 const isTouch = (step: DeviceStep): step is Extract<DeviceStep, { at: Place }> => step.do === "tap" || step.do === "swipe";
 
 const isSameElement = (known: ScreenElement, now: ScreenElement | undefined): boolean => known.label === now?.label && known.kind === now.kind;
@@ -259,7 +261,7 @@ export class AgentSimulators {
             );
         }
 
-        const seen = this.seen.get(this.seenKey(thread, device));
+        const seen = this.seen.get(seenKey(thread, device));
 
         return steps.map((step): DeviceStep => {
             if (step.do === "key" || step.do === "type") {
@@ -357,7 +359,7 @@ export class AgentSimulators {
         const { data, height, width } = this.options.makeSmall(picture);
 
         this.guard(device, signal);
-        this.remember(this.seenKey(plan.thread, device), { full: picture.size, small: { height, width } });
+        this.remember(seenKey(plan.thread, device), { full: picture.size, small: { height, width } });
 
         return JSON.stringify({
             screenshot: data,
@@ -420,11 +422,6 @@ export class AgentSimulators {
         }
 
         return device;
-    }
-
-    // eslint-disable-next-line class-methods-use-this -- beside its users
-    private seenKey(thread: string, { id, name }: Device): string {
-        return JSON.stringify([thread, id, name]);
     }
 
     private remember(key: string, seen: Seen): void {
