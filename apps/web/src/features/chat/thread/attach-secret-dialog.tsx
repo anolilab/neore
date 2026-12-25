@@ -10,6 +10,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import type { FormEvent } from "react";
 import { useId, useState } from "react";
@@ -88,9 +89,9 @@ const AttachSecretDialog = ({ onOpenChange, onSaved }: AttachSecretDialogProps) 
                         <Button disabled={isPending} onClick={() => onOpenChange(false)} type="button" variant="ghost">
                             {t`Cancel`}
                         </Button>
-                        <Button disabled={!canSave} type="submit">
+                        <DialogAction disabled={!canSave} type="submit">
                             {t`Save secret`}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </form>
             </DialogContent>

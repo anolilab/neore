@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { forgetUnlockProof, rememberUnlockProof } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
@@ -210,9 +211,9 @@ export const ThreadLockDialog = ({ mode, onOpenChange, open, threadId }: ThreadL
                         <Button onClick={() => onOpenChange(false)} type="button" variant="outline">
                             {t`Cancel`}
                         </Button>
-                        <Button disabled={pending} type="submit">
+                        <DialogAction disabled={pending} type="submit">
                             {pending ? t`Checking…` : titles[mode]}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </form>
             </DialogContent>

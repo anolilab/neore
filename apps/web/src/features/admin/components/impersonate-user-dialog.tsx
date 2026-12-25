@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Loader2, UserCheck } from "lucide-react";
 import { useState } from "react";
@@ -78,10 +79,10 @@ const ImpersonateUserDialog = ({ onOpenChange, onSuccess, open, userId, userName
                     <Button disabled={isPending} onClick={() => onOpenChange(false)} variant="outline">
                         {t`Cancel`}
                     </Button>
-                    <Button disabled={isPending} onClick={handleImpersonate}>
+                    <DialogAction disabled={isPending} onClick={handleImpersonate} shortcut="mod-enter">
                         {isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : <UserCheck className="mr-2 size-4" />}
                         {t`Start Impersonating`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

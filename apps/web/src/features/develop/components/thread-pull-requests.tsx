@@ -6,6 +6,7 @@ import { useUnlockProof } from "@neore/client-runtime";
 import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import cn from "@neore/ui/utils/cn";
@@ -443,9 +444,9 @@ const ThreadPullRequests = ({
                     )}
                     <DialogFooter>
                         <DialogClose render={<Button variant="outline" />}>{t`Close`}</DialogClose>
-                        <Button disabled={busy || text.trim() === ""} onClick={submit}>
+                        <DialogAction disabled={busy || text.trim() === ""} onClick={submit}>
                             {busy ? t`Linking…` : t`Link`}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </DialogPopup>
             </Dialog>

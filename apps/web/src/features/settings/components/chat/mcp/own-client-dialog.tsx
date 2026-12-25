@@ -12,6 +12,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
@@ -198,9 +199,9 @@ export const OwnClientDialog: FC<OwnClientDialogProps> = ({ authorizationServerH
                         <Button disabled={isPending} onClick={() => onOpenChange(false)} type="button" variant="ghost">
                             {t`Cancel`}
                         </Button>
-                        <Button aria-busy={isPending} disabled={!canSave} type="submit">
+                        <DialogAction aria-busy={isPending} disabled={!canSave} type="submit">
                             {isSignInStep ? t`Save and continue` : t`Save`}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </form>
             </DialogContent>

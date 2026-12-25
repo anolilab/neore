@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { useMutation } from "@tanstack/react-query";
@@ -691,9 +692,13 @@ const AddProjectContent = ({ onAddingChange, onClose, onCreateNew, pairedHosts, 
                         <Button disabled={isAdding} onClick={goBack} type="button" variant="outline">
                             {t`Back`}
                         </Button>
-                        <Button disabled={isAdding || isBrowsing || listing === null || typedPath !== listing.path} onClick={() => start(add())} type="button">
+                        <DialogAction
+                            disabled={isAdding || isBrowsing || listing === null || typedPath !== listing.path}
+                            onClick={() => start(add())}
+                            type="button"
+                        >
                             {isAdding ? t`Adding…` : t`Add project`}
-                        </Button>
+                        </DialogAction>
                     </>
                 )}
             </DialogFooter>

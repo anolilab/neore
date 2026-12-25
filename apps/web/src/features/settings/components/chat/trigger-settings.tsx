@@ -1146,6 +1146,7 @@ const TriggerSettings: FC = () => {
             <ConfirmDialog
                 confirmLabel={t`Delete`}
                 description={t`The trigger stops running and its execution history is removed. This cannot be undone.`}
+                destructive
                 loading={deleteMutation.isPending}
                 onConfirm={handleConfirmDelete}
                 onOpenChange={(open) => !open && !deleteMutation.isPending && setDeletingTrigger(null)}

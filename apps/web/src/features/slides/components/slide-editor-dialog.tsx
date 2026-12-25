@@ -9,6 +9,7 @@
 
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
@@ -113,10 +114,10 @@ const SlideEditorDialog = ({ htmlContent: initialHtml, onOpenChange, onSaved, op
                         <X className="mr-1.5 size-3.5" />
                         <Trans>Cancel</Trans>
                     </Button>
-                    <Button disabled={!hasChanges || updateMutation.isPending} onClick={handleSave}>
+                    <DialogAction disabled={!hasChanges || updateMutation.isPending} onClick={handleSave} shortcut="mod-enter">
                         <Save className="mr-1.5 size-3.5" />
                         {updateMutation.isPending ? t`Saving...` : t`Save`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

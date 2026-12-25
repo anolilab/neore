@@ -9,6 +9,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@neore/ui/components/tooltip";
@@ -255,9 +256,9 @@ const CreateGroupChatButton: FC<CreateGroupChatButtonProperties> = ({ className,
                             <Button onClick={() => setOpen(false)} type="button" variant="ghost">
                                 {t`Cancel`}
                             </Button>
-                            <Button disabled={!canCreate} type="submit">
+                            <DialogAction disabled={!canCreate} type="submit">
                                 {isPending ? t`Creating…` : t`Create group chat`}
-                            </Button>
+                            </DialogAction>
                         </DialogFooter>
                     </form>
                 </DialogContent>

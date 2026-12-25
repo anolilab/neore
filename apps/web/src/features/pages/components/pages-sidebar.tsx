@@ -288,6 +288,7 @@ const PagesSidebar: FC<{ className?: string; view: PagesTreeView }> = ({ classNa
             <ConfirmDialog
                 confirmLabel={t`Delete`}
                 description={t`The page, every sub-page, its comments and its version history are deleted. This cannot be undone.`}
+                destructive
                 loading={deletePage.isPending}
                 onConfirm={() => {
                     void handleConfirmDelete();

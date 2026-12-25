@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
@@ -112,9 +113,9 @@ const ImportCasesBody = ({ datasetId, onClose }: Omit<ImportCasesDialogProps, "o
                     <Button onClick={onClose} type="button" variant="outline">
                         {t`Cancel`}
                     </Button>
-                    <Button aria-busy={importCases.isPending} disabled={!file || importCases.isPending} type="submit">
+                    <DialogAction aria-busy={importCases.isPending} disabled={!file || importCases.isPending} type="submit">
                         {t`Import`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </form>
         </DialogContent>

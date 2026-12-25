@@ -11,13 +11,18 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "./alert-dialog";
+import type { DialogActionShortcut } from "./dialog-action";
 
 interface ConfirmDialogProperties {
     cancelLabel?: string;
     /** Keeps Confirm off without the busy state `loading` shows, so Cancel still works. */
     confirmDisabled?: boolean;
     confirmLabel?: string;
+    /** The key that confirms. Enter, or Cmd/Ctrl+Enter for a `destructive` one; `mod-enter` also for a step that is hard to take back. */
+    confirmShortcut?: DialogActionShortcut;
     description?: string;
+    /** Confirm deletes or removes something: it is red, and a plain Enter does not run it. */
+    destructive?: boolean;
     loading?: boolean;
     onConfirm: () => void;
     onOpenChange: (open: boolean) => void;
@@ -29,7 +34,9 @@ const ConfirmDialog: React.FC<ConfirmDialogProperties> = ({
     cancelLabel,
     confirmDisabled,
     confirmLabel,
+    confirmShortcut,
     description,
+    destructive,
     loading,
     onConfirm,
     onOpenChange,
@@ -49,7 +56,13 @@ const ConfirmDialog: React.FC<ConfirmDialogProperties> = ({
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                     <AlertDialogCancel disabled={loading}>{resolvedCancelLabel}</AlertDialogCancel>
-                    <AlertDialogAction aria-busy={loading} disabled={loading || confirmDisabled} onClick={onConfirm}>
+                    <AlertDialogAction
+                        aria-busy={loading}
+                        disabled={loading || confirmDisabled}
+                        onClick={onConfirm}
+                        shortcut={confirmShortcut}
+                        variant={destructive ? "destructive" : "default"}
+                    >
                         {resolvedConfirmLabel}
                     </AlertDialogAction>
                 </AlertDialogFooter>

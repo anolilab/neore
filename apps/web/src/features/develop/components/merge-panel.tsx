@@ -258,6 +258,7 @@ const MergePanel = ({
             )}
             <ConfirmDialog
                 confirmLabel={dialog?.confirm}
+                confirmShortcut="mod-enter"
                 description={dialog?.description}
                 onConfirm={run}
                 onOpenChange={(open) => {

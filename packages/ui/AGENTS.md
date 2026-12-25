@@ -41,6 +41,12 @@ packages/ui/src/
 - **Design system**: Consistent styling and patterns
 - **Form ready**: Built-in validation and handling
 
+## DIALOG ACTIONS
+
+- The primary button of a dialog is `DialogAction` (`components/dialog-action.tsx`; `AlertDialogAction` and `ConfirmDialog` use it),
+  one per dialog. It shows its key and runs it: Enter, or Cmd/Ctrl+Enter for a destructive one (automatic), a multi-line field, a
+  step that is hard to take back, or a dialog that opens by itself (`shortcut="mod-enter"`). A second action takes `shortcut="none"`.
+
 ## DATA GRID LAYOUT
 
 - `hooks/use-data-grid.ts` keeps every React hook call and dependency array of `useDataGrid`; the

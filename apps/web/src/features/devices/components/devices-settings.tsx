@@ -416,6 +416,7 @@ export const DeviceRow: FC<{
             <ConfirmDialog
                 confirmLabel={t`Remove`}
                 description={t`The agent can no longer ask this device for anything. Its activity log stays until it expires.`}
+                destructive
                 loading={revoke.isPending}
                 onConfirm={() => {
                     revoke.mutate(

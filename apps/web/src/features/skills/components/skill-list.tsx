@@ -430,6 +430,7 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
             <ConfirmDialog
                 confirmLabel={t`Delete`}
                 description={t`This permanently deletes the skill and its history. Anyone who installed it loses access.`}
+                destructive
                 loading={isDeleting}
                 onConfirm={handleConfirmDelete}
                 onOpenChange={(open) => !open && !isDeleting && setDeletingSkill(null)}

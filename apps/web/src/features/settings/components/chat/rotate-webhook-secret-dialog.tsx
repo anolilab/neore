@@ -55,7 +55,7 @@ const RotateWebhookSecretDialog: FC<RotateWebhookSecretDialogProperties> = ({ lo
                 </div>
                 <AlertDialogFooter>
                     <AlertDialogCancel disabled={loading}>{t`Cancel`}</AlertDialogCancel>
-                    <AlertDialogAction aria-busy={loading} disabled={loading} onClick={() => onConfirm(keepOld)}>
+                    <AlertDialogAction aria-busy={loading} disabled={loading} onClick={() => onConfirm(keepOld)} shortcut="mod-enter">
                         {t`Rotate secret`}
                     </AlertDialogAction>
                 </AlertDialogFooter>

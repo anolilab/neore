@@ -5,6 +5,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { useId, useState } from "react";
@@ -164,9 +165,9 @@ const ReviewersPullRequestAction = ({
                     )}
                     <DialogFooter>
                         <DialogClose render={<Button variant="outline" />}>{t`Cancel`}</DialogClose>
-                        <Button disabled={logins.length === 0 || tooMany || badLogin !== undefined || actions.requestReviewers.isPending} onClick={send}>
+                        <DialogAction disabled={logins.length === 0 || tooMany || badLogin !== undefined || actions.requestReviewers.isPending} onClick={send}>
                             {actions.requestReviewers.isPending ? t`Requesting…` : t`Request`}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </DialogPopup>
             </Dialog>

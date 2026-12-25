@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import type { FC, FormEvent } from "react";
@@ -63,9 +64,9 @@ const CollectionFormDialog: FC<CollectionFormDialogProps> = ({ color, initialNam
                         <Button onClick={() => onOpenChange(false)} type="button" variant="outline">
                             {t`Cancel`}
                         </Button>
-                        <Button disabled={trimmed.length === 0 || isPending} type="submit">
+                        <DialogAction disabled={trimmed.length === 0 || isPending} type="submit">
                             {t`Save`}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </form>
             </DialogContent>

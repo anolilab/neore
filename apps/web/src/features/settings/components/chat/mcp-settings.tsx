@@ -552,6 +552,7 @@ const MCPSettings: FC = () => {
 
             <ConfirmDialog
                 confirmLabel={t`I trust this server`}
+                confirmShortcut="mod-enter"
                 description={t`${pendingTrust?.server.name ?? ""} (${pendingTrust?.mcpServerHost ?? ""}) asks you to sign in at ${trustHosts}, which is a different site. The access you grant there will be sent to ${pendingTrust?.mcpServerHost ?? ""}. Continue only if you trust this server with that account.`}
                 loading={isStartingSignIn}
                 onConfirm={handleTrustConfirmed}

@@ -2,6 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
@@ -96,9 +97,9 @@ const CollectionDialogBody: FC<Omit<CollectionDialogProps, "open">> = ({ initial
                 <Button onClick={() => onOpenChange(false)} type="button" variant="outline">
                     {t`Cancel`}
                 </Button>
-                <Button disabled={isSaving || !draft.name.trim()} type="submit">
+                <DialogAction disabled={isSaving || !draft.name.trim()} shortcut="mod-enter" type="submit">
                     {initial ? t`Save` : t`Create`}
-                </Button>
+                </DialogAction>
             </DialogFooter>
         </form>
     );
