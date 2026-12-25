@@ -118,8 +118,21 @@ All of it once, and none of it before: without these values no relay is deployed
 4. In the GitHub environment (production, staging or preview; the stages of pull requests never get a relay): variables `PREVIEW_DOMAIN` (`example.net`) and `PREVIEW_ZONE_ID` (32 characters, on the zone's overview page), secret
    `PREVIEW_TICKET_KEY` (`openssl rand -hex 32`). Each environment
    needs a domain of its own: two would fight over one route. The next deploy makes the Worker, its wildcard route and the DNS record.
-5. Worth doing: ask for the domain to be listed as a [public suffix](https://publicsuffix.org/submit/). Until then a script on one share can set a
+5. Set the repository variable `DESKTOP_PREVIEW_DOMAIN` to production's domain. The desktop app is built with it (`NEORE_PREVIEW_DOMAIN`) and connects to
+   nothing else, so sharing appears in the next desktop release, not with the deploy.
+6. Worth doing: ask for the domain to be listed as a [public suffix](https://publicsuffix.org/submit/). Until then a script on one share can set a
    cookie for the whole domain, which the same browser sends to the owner's other shares.
+
+## The computer's side
+
+`acp/preview/share.ts` asks the person, then the backend (`POST /hosts/preview`, signed by the device core with the `preview` domain), then connects to the
+relay with the ticket it was given. `tunnel.ts` answers the relay's requests from the local server.
+
+- `share` begins it with a random id that counts once. Without an answer the computer says `stop` for that id and the person can try again.
+- `beat` every 15 seconds asks whether it may go on. A stop on another device, a locked or deleted chat, a removed computer and a changed project scope all
+  come back as a "no". `connect`, with an id of its own, is the only thing that gives a new ticket after the first.
+- Four beats without an answer end it: nobody could stop the share any more.
+- The preview's guard looks at the server every 5 seconds. A request that comes when the last look is over 10 seconds old (the computer slept) waits for a new one.
 
 To check: `https://aaaaaaaaaaaaaaaaaaaaaaaaaa.<domain>/` answers 401 and `https://www.<domain>/` 404, both with the relay's own page.
 

@@ -13,6 +13,7 @@ import type { PortListeners } from "../ports/process-table";
 import type { OpenablePreview } from "./eligibility";
 import { previewTarget } from "./eligibility";
 import type { ProbeResult, ProbeTarget } from "./probe";
+import type { ShareMark } from "./share";
 
 /** How often an open preview is checked again: the same pace as the ports list. */
 export const GUARD_MS = 5000;
@@ -24,8 +25,8 @@ export interface PreviewRequest extends StopTarget {
 
 export type PreviewOutcome = { opened: true } | { opened: false; reason: string };
 
-/** What the row shows beside a port: a preview is open for it, or it was and has ended (with the reason, in plain words). */
-export type PreviewMark = { reason: string; state: "ended" } | { state: "open" };
+/** What the row shows beside a port: a preview is open for it (and shared, `share.ts`), or it was and has ended (with the reason, in plain words). */
+export type PreviewMark = { reason: string; state: "ended" } | { share?: ShareMark; state: "open" };
 
 export type PortRow = PortView & { preview?: PreviewMark };
 
@@ -34,6 +35,16 @@ export interface PreviewWindowHandle {
     focus: () => void;
     /** Called once when the window is gone, whoever closed it; `reason` is set when the window closed itself. */
     onClosed: (listener: (reason?: string) => void) => void;
+    /** Says in the window's title that other devices see the page, or no longer. */
+    setShared: (isShared: boolean) => void;
+}
+
+/** An open preview, as the one that shares it needs it. */
+export interface OpenPreview {
+    handle: PreviewWindowHandle;
+    /** Whether the server is still the one the preview was opened for: the guard's last look, or a new one when that is too long ago. */
+    stillServes: () => Promise<boolean>;
+    url: string;
 }
 
 export interface PreviewDependencies {
@@ -42,8 +53,11 @@ export interface PreviewDependencies {
     /** Every listening socket on this computer, for the check that no other process could answer in place of the agent's. */
     listeners: () => Promise<PortListeners>;
     log: (message: string) => void;
+    now: () => number;
     /** Told that the window should read the ports again. */
     onChange: () => void;
+    /** Told that a session's preview is over, before its window goes. */
+    onEnded?: (sessionId: string) => void;
     /** Opens the isolated window for a target. Absent where there is none (a server's manager, a test). */
     openWindow?: (target: OpenablePreview) => PreviewWindowHandle;
     probe: (target: ProbeTarget) => Promise<ProbeResult>;
@@ -79,6 +93,8 @@ interface Live {
     agentPid: () => number | undefined;
     handle: PreviewWindowHandle;
     key: PreviewRequest;
+    /** When the server was last seen to be the same one. */
+    seenAt: number;
     stopGuard: () => void;
     url: string;
 }
@@ -88,7 +104,7 @@ export class PreviewController {
     private readonly cancelled = new Map<string, string>();
 
     /** The previews whose guard is reading right now: a tick that finds its preview here is skipped, so reads never pile up. */
-    private readonly checking = new Set<Live>();
+    private readonly checking = new Map<Live, Promise<void>>();
 
     private readonly ended = new Map<string, { key: PreviewRequest; reason: string }>();
 
@@ -166,6 +182,28 @@ export class PreviewController {
         }
     }
 
+    /** The session's open preview, or undefined. */
+    public current(sessionId: string): OpenPreview | undefined {
+        const live = this.live.get(sessionId);
+
+        if (live === undefined) {
+            return undefined;
+        }
+
+        return {
+            handle: live.handle,
+            stillServes: async () => {
+                // The guard looks every `GUARD_MS`; one that is late (the computer slept) is not relied on.
+                if (this.dependencies.now() - live.seenAt > 2 * GUARD_MS) {
+                    await this.guard(sessionId, live);
+                }
+
+                return this.live.get(sessionId) === live && this.dependencies.now() - live.seenAt <= 2 * GUARD_MS;
+            },
+            url: live.url,
+        };
+    }
+
     /** Closes the session's preview, if it has one. The window is told by the change event. */
     public close(sessionId: string, reason: string = PREVIEW_REASON.requested): void {
         if (this.opening.has(sessionId)) {
@@ -197,13 +235,13 @@ export class PreviewController {
     }
 
     /** The ports list with a mark on the row a preview is open for, or ended on. */
-    public mark(sessionId: string, rows: PortView[]): PortRow[] {
+    public mark(sessionId: string, rows: PortView[], share?: ShareMark): PortRow[] {
         const live = this.live.get(sessionId)?.key;
         const ended = this.ended.get(sessionId);
 
         return rows.map((row) => {
             if (live !== undefined && sameProcess(row, live)) {
-                return { ...row, preview: { state: "open" } };
+                return { ...row, preview: { state: "open", ...share !== undefined && { share } } };
             }
 
             return ended !== undefined && sameProcess(row, ended.key) ? { ...row, preview: { reason: ended.reason, state: "ended" } } : row;
@@ -254,7 +292,7 @@ export class PreviewController {
     }
 
     private start(sessionId: string, key: PreviewRequest, agentPid: () => number | undefined, target: OpenablePreview, handle: PreviewWindowHandle): void {
-        const live: Live = { agentPid, handle, key, stopGuard: () => undefined, url: target.url };
+        const live: Live = { agentPid, handle, key, seenAt: this.dependencies.now(), stopGuard: () => undefined, url: target.url };
 
         this.live.set(sessionId, live);
         live.stopGuard = this.dependencies.repeat(() => {
@@ -268,25 +306,39 @@ export class PreviewController {
         this.dependencies.onChange();
     }
 
-    /** Runs the checks again; a preview that fails any of them is closed with the reason, and the row says why. */
+    /** Runs the checks again; a preview that fails any of them is closed with the reason, and the row says why. Whoever asks meanwhile waits for the same look. */
     private async guard(sessionId: string, live: Live): Promise<void> {
-        if (this.checking.has(live)) {
+        const running = this.checking.get(live);
+
+        if (running !== undefined) {
+            await running;
+
             return;
         }
 
-        this.checking.add(live);
+        const look = this.look(sessionId, live);
 
+        this.checking.set(live, look);
+
+        try {
+            await look;
+        } finally {
+            this.checking.delete(live);
+        }
+    }
+
+    private async look(sessionId: string, live: Live): Promise<void> {
         try {
             const result = await this.verify(live.agentPid, live.key, live.url);
 
-            if (!result.ok) {
+            if (result.ok) {
+                Object.assign(live, { seenAt: this.dependencies.now() });
+            } else {
                 this.endIfCurrent(sessionId, live, result.reason);
             }
         } catch {
             // Whatever could not be read cannot be shown to be the same server: the preview ends rather than stays on trust.
             this.endIfCurrent(sessionId, live, PREVIEW_REASON.unreadable);
-        } finally {
-            this.checking.delete(live);
         }
     }
 
@@ -298,6 +350,7 @@ export class PreviewController {
 
     private end(sessionId: string, live: Live, reason: string): void {
         this.live.delete(sessionId);
+        this.dependencies.onEnded?.(sessionId);
 
         // A close the person asked for needs no explanation on the row; any other end says why.
         if (!QUIET_REASONS.has(reason)) {

@@ -185,6 +185,9 @@ jobs:
             # The gateway's public origin, given to the core with a minted gateway token (plan 046, S5b). A repository
             # VARIABLE like the two above; empty means the build offers no gateway route.
             NEORE_GATEWAY_URL: "${{ vars.DESKTOP_GATEWAY_URL }}"
+            # The domain of the relay for shared previews (docs/agents/desktop-preview.md, "Setting it up"): the same as the
+            # deploy's PREVIEW_DOMAIN. Empty means the build does not offer sharing.
+            NEORE_PREVIEW_DOMAIN: "${{ vars.DESKTOP_PREVIEW_DOMAIN }}"
         permissions:
             contents: "read"
         steps:
