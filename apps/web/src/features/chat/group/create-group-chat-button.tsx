@@ -15,7 +15,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@neore
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { UsersIcon } from "lucide-react";
-import type { FC, FormEvent } from "react";
+import type { FC, FormEvent, RefObject } from "react";
 import { useId, useState } from "react";
 
 import useCurrentModel from "@/features/chat/core/hooks/use-current-model";
@@ -32,6 +32,8 @@ const MAX_PARTICIPANTS = 8;
 
 interface CreateGroupChatButtonProperties {
     className?: string;
+    /** Where focus goes when the dialog closes, for a caller that opens it from a menu item (the menu has closed by then). */
+    finalFocus?: RefObject<HTMLElement | null>;
     /** Shows the dialog without its own button, for a caller that opens it from elsewhere (a menu item). */
     hideTrigger?: boolean;
     /** With `open`, the caller owns whether the dialog shows. */
@@ -39,7 +41,7 @@ interface CreateGroupChatButtonProperties {
     open?: boolean;
 }
 
-const CreateGroupChatButton: FC<CreateGroupChatButtonProperties> = ({ className, hideTrigger = false, onOpenChange, open: controlledOpen }) => {
+const CreateGroupChatButton: FC<CreateGroupChatButtonProperties> = ({ className, finalFocus, hideTrigger = false, onOpenChange, open: controlledOpen }) => {
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
     const navigate = useNavigate();
@@ -138,7 +140,7 @@ const CreateGroupChatButton: FC<CreateGroupChatButtonProperties> = ({ className,
             )}
 
             <Dialog onOpenChange={setOpen} open={open}>
-                <DialogContent className="sm:max-w-lg">
+                <DialogContent className="sm:max-w-lg" finalFocus={finalFocus}>
                     {/* A flex column, so the panel scrolls and the footer stays on a short screen. */}
                     <form className="flex min-h-0 flex-1 flex-col" onSubmit={handleSubmit}>
                         <DialogHeader>

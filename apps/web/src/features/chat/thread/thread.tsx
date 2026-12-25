@@ -34,6 +34,7 @@ import { useImageGalleryStore } from "@/features/chat/image-gallery/image-galler
 import useStoredDrafts, { keepsStoredDraft, storedDraftKnown } from "@/features/chat/split/use-stored-drafts";
 import { hasUnseenReply } from "@/features/chat/thread-list/lib/thread-state-rules";
 import { isThreadLocked } from "@/features/chat/thread-list/thread-lock";
+import LocalTitleWriter from "@/features/local-models/components/local-title-writer";
 import SubAgentsPanel from "@/features/sub-agents/components/sub-agents-panel";
 import WorkerComposer from "@/features/sub-agents/components/worker-composer";
 import WorkerList from "@/features/sub-agents/components/worker-list";
@@ -410,6 +411,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                             {!worker && !isWorkerLoading && sessionData && (
                                 <PausedBanner botId={thread?.botId} className="mb-2 w-full" threadId={isNewThread ? undefined : threadId} />
                             )}
+                            {isOwner && !isNewThread && threadId && !isThreadLocked(thread.lockedAt) && <LocalTitleWriter threadId={threadId} />}
                             {!worker &&
                                 !isWorkerLoading &&
                                 (composerActive ? (

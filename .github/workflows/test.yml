@@ -717,6 +717,14 @@ jobs:
                   NEORE_REQUIRE_SSHD: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
               run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-fail-fast"
 
+            # A coding agent's `sudo` asks for the person's password in the app (`src/sudo.rs`): the installed sudo and a
+            # throwaway user, which the stand-in of `tests/sudo.rs` cannot speak for.
+            - name: "Run the sudo password test against the installed sudo"
+              if: "matrix.os != 'windows-latest'"
+              timeout-minutes: 15
+              shell: "bash"
+              run: "bash .github/scripts/sudo-prompt-test.sh"
+
             # The `headless` feature (a machine that pairs itself by code, `headless/`) is off by default, so the
             # run above never compiles it. Its tests use an in-memory keychain, so they need no desktop keychain.
             - name: "Run the headless feature's tests"
@@ -899,6 +907,18 @@ jobs:
                   "$binary" agent --policy "{\"dataDir\":null,\"roots\":[\"$(mktemp -d)\"]}" < /dev/null
                   NEORE_HOST_BIN="$binary" cargo test --manifest-path "$manifest" --no-default-features --test host_stdio --test host_forget_sessions
 
+            # The binaries just built are the ones that ship (same flags): their size, the time to the first ACP reply and the
+            # idle memory against `apps/desktop/scripts/host-budgets.json`, all three printed. The aarch64 build cannot run on this
+            # runner, so only its size is measured. A number with no budget is only reported.
+            - name: "Check the musl host binaries against their budgets"
+              if: "matrix.os == 'ubuntu-22.04'"
+              shell: "bash"
+              run: |
+                  set -euo pipefail
+                  built=packages/device-core/target
+                  node apps/desktop/scripts/host-budgets.mjs check x86_64-unknown-linux-musl "$built/x86_64-unknown-linux-musl/release/neore-host"
+                  node apps/desktop/scripts/host-budgets.mjs check aarch64-unknown-linux-musl "$built/aarch64-unknown-linux-musl/release/neore-host" --size-only
+
     # The confinement of the first-party agent's PowerShell (S1w-b), on the two hosted Windows images that differ. `windows-latest` is
     # Windows Server 2025: no process container, so the runner decides on Tier B (an AppContainer with the approved folders granted by
     # a journalled walk) and the test asserts it. `windows-11-arm` is the only hosted Windows 11 client, so the only place the
@@ -988,6 +1008,14 @@ jobs:
               run: |
                   cargo build --manifest-path packages/device-core/Cargo.toml --release --locked --no-default-features --features agent --bin neore-host
                   node apps/desktop/scripts/host-bundle.mjs imports packages/device-core/target/release/neore-host.exe
+
+            # The binary just built, started here (this runner is arm64 Windows): size, time to the first ACP reply and working set
+            # against `apps/desktop/scripts/host-budgets.json`, all three printed. Has no budget until a first run is read.
+            - name: "Check the arm64 release host binary against its budgets"
+              if: "matrix.os == 'windows-11-arm'"
+              timeout-minutes: 5
+              shell: "bash"
+              run: "node apps/desktop/scripts/host-budgets.mjs check aarch64-pc-windows-msvc packages/device-core/target/release/neore-host.exe"
 
     # Packages the desktop shell without signing, so a packager break (the xmldom override,
     # a missing addon in the asar) shows on the PR instead of at the next `desktop-v*` tag.

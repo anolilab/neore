@@ -42,7 +42,7 @@
 //! | `NEORE_MODEL_ROUTE` | `gateway` asks for Neore's gateway as a model route; it takes effect only with a minted token on the first line of standard input (`NEORE_GATEWAY_TOKEN`, never from the environment) and the gateway address of the policy (`gateway.rs`) |
 //! | `NEORE_AGENT_RECORD` | a file to which every request and reply is written as JSON lines, scrubbed ([`replay`]) |
 //! | `NEORE_AGENT_SESSIONS_DIR` | an absolute folder for saved sessions instead of the person's own (`agent_sessions`); a starter's choice (the eval, a test) |
-//! | `NEORE_AGENT_ARMS` | a comma list of arms (eval features) to switch on, none by default (`s2`: notes on tool results, `toolkit/notes.rs`; `s3a`: folding, compaction, prompt-cache markers, a cap on tool results and the model catalog: `acp/fold.rs`, `toolkit/spill.rs`, `catalog.rs`; `s4a`: `apply_patch`, `search`, `find_files`, `outline`, `plan`; `s4b`: `process` and the calls of one reply run together; `s6`: the loop guard, `loop_guard.rs`; `s7`: the closing check, one more paragraph in the system prompt, `acp/session.rs`); an unknown name ends the start. Set by whoever starts the agent: the eval |
+//! | `NEORE_AGENT_ARMS` | a comma list of arms (eval features) to switch on, none by default (`s2`: notes on tool results, `toolkit/notes.rs`; `s3a`: folding, compaction, prompt-cache markers, a cap on tool results, the model catalog and, with a folder for saved sessions, the `recall` tool and handles on results: `acp/fold.rs`, `toolkit/spill.rs`, `catalog.rs`; `s4a`: `apply_patch`, `search`, `find_files`, `outline`, `plan`; `s4b`: `process` and the calls of one reply run together; `s6`: the loop guard, `loop_guard.rs`; `s7`: the closing check, one more paragraph in the system prompt, `acp/session.rs`; `s10`: the project's instruction files read again when one changed, `acp/refresh.rs`); an unknown name ends the start. Set by whoever starts the agent: the eval |
 //!
 //! Without a provider the handshake still works and `session/new` fails with the ACP code `-32000` (signed out). A base
 //! URL with a login, a query or a fragment is refused at start, and its text is never printed. A provider's error
@@ -94,7 +94,7 @@ use launch_policy::{Dirs, Flags, Invocation};
 use secrets::{read_preamble, Vars};
 
 // What the binary and the tests use; the rest stays inside.
-pub use acp::{read_outcome, run, Config, ContextPolicy, Outcome};
+pub use acp::{read_outcome, run, Config, ContextPolicy, Outcome, Recall};
 pub use anthropic::Anthropic;
 pub use arms::Arms;
 pub use catalog::{Catalog, Known};
@@ -371,6 +371,7 @@ fn equip(config: &mut Config, kit: &Arc<Toolkit>, scrubber: &Scrubber, arms: Arm
     config.context_policy = arms.s3a.then(ContextPolicy::default);
     config.scrub = scrubber.clone();
     config.context = Some(kit.session_context_fn());
+    config.instruction_stamp = arms.s10.then(|| kit.instruction_stamp_fn());
 }
 
 pub fn main() -> ExitCode {
@@ -503,6 +504,13 @@ pub fn main() -> ExitCode {
                 folder.sweep(std::time::SystemTime::now(), agent_sessions::RETENTION);
             }
 
+            // The tool that reads a folded or summarised result back from the record (arm `s3a`; `acp/recall.rs`).
+            if let (true, true, Some(folder)) = (arms.s3a, kit.active().is_ok(), &folder) {
+                config
+                    .tools
+                    .push(Arc::new(Recall::new(folder.clone(), scrubber.clone())));
+            }
+
             config.sessions = folder;
         }
         Err(reason) => {
@@ -605,6 +613,18 @@ mod tests {
         assert!(!equipped(Arms::default()).closing_check);
         assert!(!equipped(Arms::parse(Some("s2,s3a,s4a,s4b,s6")).unwrap()).closing_check);
         assert!(equipped(Arms::parse(Some("s7")).unwrap()).closing_check);
+    }
+
+    #[test]
+    fn the_instruction_files_are_read_again_only_with_the_s10_arm() {
+        assert!(Config::new(Vec::new()).instruction_stamp.is_none());
+        assert!(equipped(Arms::default()).instruction_stamp.is_none());
+        assert!(equipped(Arms::parse(Some("s2,s3a,s4a,s4b,s6,s7")).unwrap())
+            .instruction_stamp
+            .is_none());
+        assert!(equipped(Arms::parse(Some("s10")).unwrap())
+            .instruction_stamp
+            .is_some());
     }
 
     #[test]

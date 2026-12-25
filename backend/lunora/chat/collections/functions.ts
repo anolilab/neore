@@ -22,7 +22,7 @@ import { patchRow } from "../../lib/patch";
 import { isThreadLocked } from "../../lib/thread-lock";
 import { MAX_LENGTH } from "../../lib/validators";
 import { wakeLeaseHeld } from "../../source-control/pr-watch-wake-lease";
-import { isSnoozeInRange, snoozeChoiceStamp } from "../lib/thread-state-logic";
+import { isSnoozeInRange, snoozeChoiceStamp, snoozeLengthLog } from "../lib/thread-state-logic";
 import type { ArchiveSkipCode, CollectionColor, CollectionRefusalCode } from "./logic";
 import {
     admitWithinCap,
@@ -333,9 +333,40 @@ export const snoozeCollectionThreads = authMutation
             }
         }
 
-        context.log.event("chat.snooze_collection", { snoozed: snoozed.length, snoozedForMs: until - context.now });
+        context.log.event("chat.snooze_collection", { snoozed: snoozed.length, ...snoozeLengthLog(until, context.now) });
 
         return { snoozed };
+    });
+
+/** Brings back every snoozed chat of a collection, an "until I wake them" snooze included. A newer choice on a chat wins (`setThreadSnooze`). */
+export const unsnoozeCollectionThreads = authMutation
+    .use(rateLimit("chat/update"))
+    .input({
+        chosenAt: v.optional(v.number().check((value) => Number.isFinite(value), { message: "Invalid choice time" })),
+        collectionId: v.id("threadCollections"),
+    })
+    .output(v.object({ unsnoozed: v.array(v.string()) }))
+    .mutation(async ({ args: { chosenAt, collectionId }, ctx: context }) => {
+        refuseImpersonation(context);
+
+        const { userId } = context.user;
+
+        await requireOwnedCollection(context, collectionId, userId);
+
+        const stamp = snoozeChoiceStamp(chosenAt, context.now);
+        const unsnoozed: string[] = [];
+
+        const members = await readMembers(context, userId, collectionId);
+
+        for (const member of members) {
+            if (member.snoozedUntil !== undefined && (await setThreadSnooze(context.db, member, undefined, stamp))) {
+                unsnoozed.push(member._id);
+            }
+        }
+
+        context.log.event("chat.unsnooze_collection", { unsnoozed: unsnoozed.length });
+
+        return { unsnoozed };
     });
 
 /**

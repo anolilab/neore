@@ -10,6 +10,8 @@ mod fold;
 mod model;
 mod out;
 mod processes;
+mod recall;
+mod refresh;
 mod saved;
 mod session;
 mod together;
@@ -30,6 +32,7 @@ pub use self::exec::{read_outcome, Outcome};
 pub use self::fold::ContextPolicy;
 use self::fold::FoldState;
 use self::out::*;
+pub use self::recall::Recall;
 use self::saved::{Record, Saving};
 use self::session::*;
 use super::catalog::Catalog;
@@ -48,6 +51,10 @@ pub const PROTOCOL_VERSION: u64 = 1;
 
 /// What a session is told besides the agent's own prompt, from the folder it opened in.
 pub type ContextFn = Arc<dyn Fn(&str) -> String + Send + Sync>;
+
+/// What the project's instruction files look like now, for the folder a session works in, from `stat` alone: each file's name
+/// and a value that changes when its size or time of last change does (arm `s10`). Empty where the tools are off.
+pub type StampFn = Arc<dyn Fn(&str) -> Vec<(String, String)> + Send + Sync>;
 
 /// Whether a session may open in a working directory: the reason it may not, when it may not.
 pub type CwdCheckFn = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
@@ -85,6 +92,9 @@ pub struct Config {
     /// What a session is told besides the agent's own prompt, from the folder it was opened in (project instructions);
     /// called once, when the session opens.
     pub context: Option<ContextFn>,
+    /// Arm `s10`: at the start of each turn the instruction files are stat'ed again, and when one changed (or appeared, or went)
+    /// the session's context is rebuilt with a line that says so. `None` (the default): the context is read once, as ever.
+    pub instruction_stamp: Option<StampFn>,
     /// The calls of one reply run together, those that touch one file one after the other (`together.rs`; the `s4b` arm).
     /// Off: they run one at a time, in order, as ever.
     pub parallel: bool,
@@ -141,6 +151,7 @@ impl Config {
             price: None,
             scrub: Scrubber::default(),
             context: None,
+            instruction_stamp: None,
             parallel: false,
             context_policy: None,
             cache: false,

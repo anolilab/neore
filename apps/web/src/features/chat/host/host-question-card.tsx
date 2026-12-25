@@ -20,6 +20,7 @@ import type { FC, FormEvent } from "react";
 import { useId, useRef, useState } from "react";
 
 import { toggleAskUserChoice } from "../thread/ask-user-choices";
+import HostQuestionCountdown from "./host-question-countdown";
 
 export interface HostQuestionView {
     fields: ReadonlyArray<HostQuestionField>;
@@ -307,10 +308,12 @@ interface HostQuestionCardProps {
     onDecline: () => void;
     question: HostQuestionView;
     send: HostQuestionSend;
+    /** When the computer stops waiting, on this device's clock. */
+    until: number;
 }
 
 /** One waiting question. Keyed by its request id by the caller, so its draft outlives every re-run of the query. */
-const HostQuestionCard: FC<HostQuestionCardProps> = ({ agent, failure, onAnswer, onDecline, question, send }) => {
+const HostQuestionCard: FC<HostQuestionCardProps> = ({ agent, failure, onAnswer, onDecline, question, send, until }) => {
     const { i18n, t } = useLingui();
     const problemText = useProblemText();
     const idPrefix = useId();
@@ -376,6 +379,7 @@ const HostQuestionCard: FC<HostQuestionCardProps> = ({ agent, failure, onAnswer,
                         <p aria-live="polite" className="text-muted-foreground mt-1 text-xs" role="status">
                             {status}
                         </p>
+                        <HostQuestionCountdown until={until} />
                     </div>
                 </div>
                 <form className="mt-3 flex flex-col gap-3" noValidate onSubmit={onSubmit} ref={form}>

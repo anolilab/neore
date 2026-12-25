@@ -55,9 +55,24 @@ ingestion.
   server must pass `namespace_copies` per request (a `spawn_blocking` parse would fall back
   to 4 M per document, and a task resumed on another thread would draw on another
   request's pool), or use a process-wide counter with one job per instance. An xberg or roxmltree bump must re-apply `PATCHES.md`.
-  Not covered, because the cost is outside roxmltree: xberg copies a JATS or DocBook
-  formula's start tag with a quadratic scan of its own (65,000 attributes: 3.4 s), and its
-  HTML reader takes 0.7 s for a custom element of 65,000 attributes.
+- Two more costs were outside roxmltree, and are bounded at their own sink the same way.
+  xberg copies a JATS or DocBook formula's start tag with a scan per attribute (65,000
+  attributes: 5.5 s; about 2 million fit in 25 MB; 700 tags of 4,096 fit in 25 MB: 11 to 18 s),
+  so the vendored quick-xml (`vendor/quick-xml/`) ends an attribute iterator after 4,096
+  attributes on one start tag, and after a per-request cost budget for wide tags (the attribute at position i of a tag costs
+  i, the first 64 are free, 100 million in all: about 12 tags of 4,096 attributes), and counts each cut in a thread-local that only goes up. `extract_document` compares
+  it with its value when the request started, and refuses the document (422) if it changed after
+  the readers ran, so a cut tag is never used as complete content. A reader that loops over one tag's
+  attributes twice (xberg's generic XML reader) is charged once. A deck with one good slide and
+  one slide with a shape of more than 4,096 attributes is refused as a whole; it read the good
+  slide before. It reaches every reader of quick-xml 0.42 (xberg, calamine,
+  `diagrams.rs`, `slides.rs`); a real file has dozens of attributes on a tag. A page with a
+  custom element (`<foo-x>`) is repaired with html5ever, whose tokenizer scanned all earlier
+  attributes for each new one (65,000: 1.1 s, 200,000: 13 s); the vendored html5ever
+  (`vendor/html5ever/`) uses a set past 16 attributes and reads the page exactly as before.
+  `test:rust` runs the vendored crates' own tests. An xberg bump must re-apply both `PATCHES.md`.
+  quick-xml 0.41, which only xberg's citation reader (biblib) uses, is not patched: its
+  attribute check is already hashed, and an EndNote record of 65,000 attributes reads in 6 ms.
 - Nothing inside a document is extracted (`max_archive_depth: 0`): no embedded
   file, no PDF attachment, and of an archive only its file list and text
   entries. The response never held what xberg found in them.

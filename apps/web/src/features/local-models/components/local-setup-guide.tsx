@@ -83,8 +83,8 @@ const LocalSetupGuide: FC<{ defaultRuntime?: "lmstudio" | "ollama" }> = ({ defau
 
             <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-xs">
                 <li>{t`Your browser talks to the server on this computer directly — the prompt and reply never pass through our AI servers, and nothing is billed.`}</li>
-                <li>{t`The finished text of each turn is saved to your chat history, like any other chat.`}</li>
-                <li>{t`Text only: no web search, tools, or file and image input.`}</li>
+                <li>{t`The finished text of each turn, and the images you attach, are saved to your chat history, like any other chat.`}</li>
+                <li>{t`Text and images, when the model reads images. No web search, tools or other files.`}</li>
                 <li>{t`It works only in this browser, on this computer, while the server is running.`}</li>
             </ul>
 

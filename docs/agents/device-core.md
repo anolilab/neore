@@ -367,10 +367,39 @@ whose digest is the one the person was shown (`Ctx::approved`).
 
 **All or none** (`fs/batch.rs`). After the checks, files are written in order; when one write fails, the earlier ones are put back
 and a file made by this patch is removed, through the confined walk (a folder swapped for a link in between fails the walk, so a
-name in another folder is never removed). A name taken since the check is not removed. What it does not cover: a process killed
-in the middle leaves the files written so far (no journal); a file is emptied before it is written, so a disk that also fails the
-restore can lose it (the reply then names the files that could not be put back); a file another process changes between the check
-and the write is overwritten; planning a patch (up to 50 files) runs on the thread that serves the protocol, so a cancel waits for it.
+name in another folder is never removed). A name taken since the check is not removed. A file saved by someone
+else since the check fails the batch, and neither the write nor the undo goes over it (the reply names the files that could not be
+put back). What it does not cover: a process killed in the middle leaves the files written so far (no journal), each of them whole;
+planning a patch (up to 50 files) runs on the thread that serves the protocol, so a cancel waits for it.
+
+**Replacing a file** (`fs/replace.rs`, `replace/unix.rs`, `replace/windows.rs`; used by `fs_write`, `write_file`, `edit_file` and
+`apply_patch`). The new text goes to `.neore-write-…` beside the file, private until it has the old file's owner, mode, access list
+and extended attributes, no more and no less (a folder can hand new files an access list that lets others in; on macOS and Windows an account on that list could open the still empty file before it is taken off); then it is flushed
+and the two change names in one step (`RENAME_SWAP` on macOS, `RENAME_EXCHANGE` on Linux, `ReplaceFileW` with a backup name on
+Windows). What came out is looked at only then: a file that is not the one that was judged is someone's save and goes back, as
+often as saves come in (`settle`), and the write is refused (`fs::CHANGED`). One that cannot go back stays beside the file and the
+refusal names it. A Linux file system without the exchange (and ExFAT on macOS) gets a last look and a plain rename, which leaves a
+moment between the two.
+
+Writes through here take turns from the exchange to the last look (a lock in the process, and on Unix `flock` on the folder for
+Neore's own agent and `neore-host`, which are processes of their own): two at once would take each other's text for a save. On
+Windows two processes that write the same file in the same moment are not kept apart.
+
+A process killed in the middle can leave a `.neore-write-…` file, never a cut original, and a macOS folder whose access list
+denies `delete_child` keeps an empty one after every write. Nothing sweeps those: between the exchange
+and the look, that file may be the only copy of what the person just saved.
+
+Written in place instead, over the old text and cut last: a file with another hard link, one that may not be renamed (a closed
+folder, an access list, a file mounted into a container on its own), one whose owner or attributes cannot be carried over, and on
+Windows a cloud placeholder or a file another program holds open. It is judged again first. A write that fails there puts the old
+bytes back; only a crash or a power cut in the middle of it can mix the two texts.
+
+**Held to what was read** (`reads.rs`). A write carries what the file must still be (`Action::Write::expected`): as it was when the
+call was planned. On this computer that is before the person is asked, so a save during the question is kept. A server plans only
+after the answer, so there a save during the question is kept only when the chat had read the file. The engine, and the host for a
+server (`RunParams.chat`), also remember a fingerprint of every file each chat read or wrote (in memory, 4,096 of them; calls that
+ran at once keep all theirs) and refuse an `fs_write` from an older reading. A chat that never read the file may still replace it:
+the person is shown the whole write.
 
 ## The `search` and `find_files` tools
 
@@ -548,7 +577,7 @@ that `looks_secret` is never opened for a note and never named (a command that c
 tool's own output is unchanged by the arm, so its names are still bare.
 ## The `s3a` arm
 
-Context that lasts a day, off unless `NEORE_AGENT_ARMS` names `s3a`; it adds no tool. `equip` (`agent/mod.rs`) turns it into `Config::context_policy`
+Context that lasts a day, off unless `NEORE_AGENT_ARMS` names `s3a`; it adds one read-only tool, `recall` (below), only when the agent also has a folder for saved sessions. `equip` (`agent/mod.rs`) turns it into `Config::context_policy`
 (`acp::ContextPolicy`, whose numbers are this implementation's own, for the eval to tune) and `Config::cache`. Every threshold is a
 share of the **room**, the model's window less the `max_tokens` a request asks for, because a server that holds prompt and reply to
 the window together refuses a prompt over it.
@@ -572,6 +601,24 @@ the work is on. The swap is made only if every call still pairs with its result 
 room; a reply that did not end the normal way (`Completion::clean_end`: the output limit, a refusal, a filter), an empty one, a failed
 call or a cancel leaves the history as it was, and no new attempt is made before 8 more messages. The summary call counts against the
 50 calls of a prompt and in the usage and cost.
+
+**Reading a result back** (`acp/recall.rs`, `agent_sessions::Folder::result_of`). A note that says "run the tool again" is wrong for a
+command that cannot safely be repeated: its output is gone from the conversation and a second run may differ or repeat what it did.
+With the arm, the record and the tool, each result of more than `fold_floor` bytes gets a **handle** (`T7`) when it is made: one
+more key (`"h"`) on the `result` line the record already writes (scrubbed and cut at `MAX_FIELD` like every line), so nothing is
+stored twice and a result whose line could not be written has no handle (`Agent::save` says whether it wrote). The session keeps
+the handle by where the result sits (`FoldState::handles`, moved by a compaction and dropped with the messages a refused turn
+takes out; a load derives it from the lines, `saved/record.rs`, and carries on from the highest handle written). A fold note
+names the handle ("Call recall with T7 to read it again."); one with no handle says the output is gone and that running the tool
+again may differ or repeat its effect, and no note tells a model to run a tool again. A compaction's summary is followed by a list
+that the agent writes, not the model (`fold::with_index`: `T7 Read big.txt (7200 bytes)`, at most 60 entries, the newest kept,
+earlier lists carried into the next summary), and the text the summary is made from tags each result with its handle. `recall`
+takes a `handle` and an `offset` (bytes) and nothing else: it reads the one record of the session the call is made in
+(`Ctx::session`, an id of the exact shape, a regular file, never a link), reads it without repairing a line the writer may be in
+the middle of, scrubs what it returns again and cuts it to the result cap (`Ctx::result_cap`, else 30 KiB) with the offset of
+the rest. It asks nothing (`needs_permission` false: it can read nothing the person's folders hold) and holds no file
+(`Footprint::Free`). It is registered only with the arm and a folder for saved sessions; without them there is no handle and no
+tool, and the history is sent as it was.
 
 **Caching.** With the arm on, an Anthropic request marks the system prompt, the last tool and the last block of the last two messages
 (never a reasoning block). Tokens the provider's cache read or wrote are carried apart (`Usage::cache_read`, `cache_creation`) and
@@ -752,6 +799,10 @@ checks left an unstated case untested in most of the failing runs, but the cases
 may not touch. **How the eval judges it.** On success, not on turns: the exercises where agents differ, with repeats and an interval, and whole-set
 success no lower (`arms.ts#ARMS.s7.judgedAs`). Turns and tokens are only reported. It is kept only by the owner's decision.
 
+## The instruction refresh arm
+
+`s10` adds no tool (`NEORE_AGENT_ARMS`; `Config::instruction_stamp`, set in `equip`, off unless named). Without it a session reads the `AGENTS.md`/`CLAUDE.md` chain once, when it opens (`context.rs`), so an instruction file the person or the agent edits later is never seen. With it, the start of each turn (`turn.rs#prompt`, through `acp/refresh.rs#refresh_instructions`) takes a stamp of the chain with `stat` alone (`context.rs#instruction_stamp`: each file's name relative to the approved folder, its size and its time of last change, for `AGENTS.md` and `CLAUDE.md` in every folder from the approved one down to the working folder; nothing is opened or read, so a turn with no change costs a few `stat` calls and sends no byte more). Same stamp as at open: nothing else happens. A different stamp (a file edited, added or removed, including one the reader would not use): the context is made again by the same function as at open, so the 32 KiB and 64 KiB limits, the confinement to the approved folders (a link out is not followed), the refusal of a file that holds or links to secrets and the "too large or unreadable behaves as at open" rule are the open's own. If the rebuilt text differs from the old one, the system prompt gets one line after the context (`Note: the project's instruction files changed since this session opened (AGENTS.md edited, pkg/CLAUDE.md added); the instructions in this prompt are the current ones.`, at most five names, each one line, cut at 80 characters), which stays until the next change so the prompt is stable between turns; if only the stamp changed (a `CLAUDE.md` beside an `AGENTS.md`, a file nothing reads) nothing is said. The stamp is taken before the files are read, so a write in between shows at the next turn. A saved session's load takes its stamp as it opens; the note is not saved (it is derived from the files, like the context). It uses only `std::fs::metadata`, so it is the same on Windows. **Known limit:** an edit that keeps the size and lands inside one timestamp tick of the earlier write is not seen until the next change; the git branch line of the context is still read once, at open. **Why an arm:** it changes what the model is told mid-session, and nothing measures yet whether that helps; judged on success (`arms.ts#ARMS.s10.judgedAs`), kept only by the owner's decision. With it off the prompt is byte for byte what it was (`tests/agent_instructions.rs`).
+
 ## A standalone start of the first-party agent
 
 - **A standalone start of the first-party agent** (`device-core/src/agent/launch_policy.rs`, `trusted_config.rs`, `config_dir.rs`; the rules are in `packages/device-core/src/agent/AGENTS.md`). Why it is shaped this way: the policy is what bounds the agent, so every input that can widen it must be one the person alone controls. The order of trust is the launch's flags, then the user-level config file; a file in the project folder is never an input (a project could otherwise grant itself folders or "allow unsandboxed"), and a relative `XDG_*`/`APPDATA` is ignored because it would resolve against the launch directory, which may be the project (the paired host's vault used to accept a relative `APPDATA` or `HOME`; it now shares this one rule and ignores them too, so a relative value can no longer put its record in the launch directory). The file is opened once and judged on that handle (a regular file first, so a pipe cannot block the open; then the owner, then group/other write, and on macOS an extended entry that lets anyone else write, since the mode can say 0600 beside one; on Windows the access list), then read from the same handle up to the size limit, so nothing can swap it between a check and the read. A link to a good file is followed, since dotfile managers link configs, and it is the target that is judged. **A model that can write inside a root can replace the file that sets its own roots**, so a root may not hold the config file by any path it is reached by: the file with its folder resolved, each link on the way, and the place the last link leads to even when nothing is there yet (a dangling link). A root is also refused when it holds the home folder (or a parent), is a whole drive, or holds or lies inside `~/.neore`, the agent's own folder (`agent_sessions::agent_data_dir`, `%LOCALAPPDATA%\Neore\agent` on Windows: the policy's `dataDir`, made 0700 with its existing mode tightened, and where `bash` keeps cut output, which sandboxed commands must not reach). Folders are compared by identity (device and inode; on Windows volume serial and file index) as well as by path, because a second name for one folder survives canonicalisation: `/System/Volumes/Data/...` on macOS, a share name on Windows. `AgentPolicy::resolve` still compares by path: it is also the desktop's path, which this slice does not change. With no root the start fails: the launch directory is never a fallback (that is the CLI's own choice, which passes `--root`). `session/new` is checked against the roots by real path because a launcher that is not the desktop may name any folder; a start with `--policy` is unchanged and its tools still refuse a folder outside the policy when they run. The permission timeout is 300 s: long enough for a person reading a call at a terminal, short enough that a client that never learned `session/request_permission` cannot hold a turn forever; a late answer finds no waiting call and runs nothing. The start's line about shell commands comes from `sandbox::policy_for_call`, the decision the tools themselves make: where a sandbox exists `--allow-unsandboxed` changes nothing and the commands run in it; where none exists the flag is the only way to a shell, and then nothing is confined and the network is not blocked. Hardening diagnostics wait until the start is known to be real, so `--help` and a refusal print nothing else (on Windows hardening always has something to say).
@@ -786,3 +837,47 @@ fixed path, `status --json`, only on that click, shown in that window only).
 - **Limits on a hostile answer.** The scanner is stopped after 4 s in all; its own `-T` is an idle limit a dribbling server resets.
 - **What it costs.** The addresses are probed at once, so dead ones cost one 1.5 s wait together; one that accepts gets 3 s for its keys.
 - ssh rewrites an unusual spelling of an IP address (`127.1`) before it looks up the key, which `HostKeyAlias` also avoids.
+
+## `sudo` for coding agents
+
+A coding agent has no terminal, so `sudo` in one of its commands used to fail, and the way round it was to paste the password in
+the chat. With the switch on, an agent on this computer starts with a folder in front of its `PATH` whose `sudo` is
+`neore-host sudo-run`. That hands its arguments, folder and three standard streams to the app over a private Unix socket. The app
+asks the person in the device window and runs `sudo` itself. The agent's command gets the output and the exit code.
+
+- **Why the app runs it.** The first version let the agent's own `sudo` call an askpass program of ours. The agent owns that
+  `sudo`'s environment: it could name an askpass script of its own that ran ours and kept what it printed. Now nothing an agent
+  chooses is between `sudo` and the password. Do not go back to an askpass program in an agent's environment; the one there
+  (`neore-sudo-hint`) only says what to use instead.
+- **The two steps.** For each command the app starts `neore-host sudo-exec`: an environment of its own, a session of its own, no
+  terminal. It runs `sudo -A -v`, which checks the password and runs nothing. The askpass program is `neore-host` by its path, known
+  by `NEORE_SUDO_ANSWER`. The app then takes its answer back and says go, and the process runs `sudo -n <args>` with the caller's
+  folder and streams and a short list of its variables. This works because `sudo` without a terminal remembers a password for the
+  children of one process, and that process is ours. It forgets it at the end (`sudo -k`).
+- **Who gets what.** A command is taken only from a process that descends from the agent of that session, by the kernel's word
+  (`SO_PEERCRED`, `LOCAL_PEERPID`, and the parents of that process). The desktop names the agent's process after the start
+  (`sudoSessionStarted`). So the session's id, which any program of the same user can read, is worth nothing to another agent. The
+  password goes once, to a child of a root process whose parent is the process the app started for that question.
+- **What the person sees.** The whole command line as a shell would take it, with every character that does not show written out;
+  over 8 KiB it is refused, never cut. The folder is the command's own, and a bare program name is shown with the file the caller's
+  `PATH` finds, since macOS's `sudo` uses that `PATH`; if that is another file when the command is about to run, nothing runs. Where
+  sudoers sets `secure_path` (most of Linux), `sudo` looks there instead, so the line says "found as" and not "runs". `sudo -e` says
+  that the agent decides what is written.
+- **Keeping it.** The app keeps the password when the person ticks that, for one agent process: until it ends, the switch goes off,
+  the pairing changes, `sudo` refuses it, or 8 hours pass on either clock. A question goes from the window when its command or agent
+  ends. A stopped command gets a TERM through `sudo`, since only root may signal it.
+- **What it does not protect from.** A program of the same user that reads the app's memory or replaces the app's own files, which
+  could as well read a password typed in a terminal. (The two programs that touch the password refuse a debugger and leave no core
+  file.) And the command itself: it runs as root, and a script it names can change between the question and the run.
+- **On record.** Every command is a line in the audit log, also when the kept password was used without a question: the agent, the folder,
+  the program and how many arguments it had. Never the arguments, since one can be a password and the log stays.
+- **Where it does not work.** Neore's own agent and the commands an agent hands back to the app run in the shell sandbox, where no
+  `sudo` can work (`PR_SET_NO_NEW_PRIVS`). An agent on a server would need its question carried over SSH; it is not offered there.
+  A command that left its agent (`nohup … &` after its shell ended) is refused. A login shell that sets `PATH` again (macOS's
+  `path_helper`) puts the system's `sudo` first: `neore-sudo` is the same program under a name nothing else has. A sudoers file with
+  `timestamp_timeout=0` lets no password carry over to the second step: the command is refused with sudo's own words.
+  `timestamp_type=global` lets sudo itself remember the password for every program of the user while a command runs; that is the
+  administrator's choice and the same in a terminal. A rule that spares one command the password is only seen with `sudo -n`.
+- **Tests.** `tests/sudo.rs` goes the whole way with the built host and a stand-in for `sudo`; CI also runs the installed one with a
+  throwaway user (`.github/scripts/sudo-prompt-test.sh`). Never point a test at the `sudo` of the computer you work on: a wrong
+  password there is logged and can alert its administrator.

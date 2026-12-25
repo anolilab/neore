@@ -2,9 +2,12 @@ import { installBearer, tokenRefreshDelayMs } from "@neore/client-runtime";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
+import { clearChatFiles } from "../chat/files/file-tools";
 import { clearLastThread } from "../chat/last-thread-store";
 import { returnedPrompts } from "../chat/returned-prompts";
+import { heldSecrets } from "../chat/secrets/secret-store";
 import { sendSessions } from "../chat/send-sessions";
+import { agentStarts } from "../computers/agent-starts";
 import { loadConfig } from "../lib/config";
 import { withFinally } from "../lib/guarded";
 import { getClient } from "../lib/lunora";
@@ -17,6 +20,8 @@ import {
 import { releaseOnSignOut } from "../notifications/push-registration";
 import { endPhonePushForAccount } from "../notifications/use-phone-push";
 import { getOfflineCache } from "../offline/database";
+import { settleQuietly } from "../offline/quietly";
+import { unsavedText } from "../pull-requests/unsaved-text";
 import { AuthContext } from "./auth-state";
 import { fetchAccessToken, readStoredUser, revokeSessionToken, takeStoredGrant } from "./grant";
 import { secureGrantStore } from "./secure-store";
@@ -32,6 +37,16 @@ const FALLBACK_REFRESH_MS = 60_000;
 const TOKEN_RETRY_MS = 15_000;
 
 const nextTick = (tick: number): number => tick + 1;
+
+/** What the phone keeps of a person's chats: the offline copy, the pictures they showed, and the last file handed to another app. */
+const emptyDevice = async (): Promise<void> => {
+    const [cache, files] = await Promise.allSettled([getOfflineCache().clear(), clearChatFiles()]);
+    const failure = [cache, files].find((result) => result.status === "rejected");
+
+    if (failure) {
+        throw failure.reason;
+    }
+};
 
 /**
  * Keeps the Lunora client's bearer in step with the stored grant. The JWT lives in
@@ -114,9 +129,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 dispatch({ type: "signed-out" });
                 sendSessions.signOut();
                 returnedPrompts.clear();
+                agentStarts.clear();
+                heldSecrets.clear();
+                unsavedText.clear();
                 // Retries a cache wipe that failed at sign-out; the credential side never waits on it.
                 await emptyCacheWhileSignedOut({
-                    clearCache: () => getOfflineCache().clear(),
+                    clearCache: emptyDevice,
                     forgetLastChat: clearLastThread,
                     warn: console.warn,
                 });
@@ -174,8 +192,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // the whole sign-out, so a send begun during the teardown (the account still reads as signed in) is stopped too;
         // the next sign-in opens them.
         sendSessions.signOut();
-        // The departed account's returned prompts go with it.
+        // The departed account's returned prompts and agent starts go with it, what it typed on a pull request, and the secrets kept out of its drafts.
         returnedPrompts.clear();
+        agentStarts.clear();
+        heldSecrets.clear();
+        unsavedText.clear();
 
         // A mint still out when sign-out starts applies nothing: the epoch ends before the first await (`runSignOut`).
         await runSignOut({
@@ -184,13 +205,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             finish: () => {
                 client.setAuthToken(null, null);
                 dispatch({ type: "signed-out" });
+                // Again: the screens stayed open, and could be used, during the teardown.
+                settleQuietly(clearChatFiles());
+                agentStarts.clear();
+                heldSecrets.clear();
+                unsavedText.clear();
             },
             // The cache holds this person's chats: it is emptied FIRST and locally, so a sign-out request that fails or
             // hangs offline cannot leave them behind. Then the stored grant is cleared, so nothing on the phone can sign in
             // with it, and only then is the server told.
             teardown: async () =>
                 await signOutOnDevice({
-                    clearCache: () => getOfflineCache().clear(),
+                    clearCache: emptyDevice,
                     dismissNotifications: dismissAccountNotifications,
                     forgetLastChat: clearLastThread,
                     markSignedOut: markGrantSignedOut,

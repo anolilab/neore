@@ -83,6 +83,7 @@ import { loadModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE, readOrgan
 import { defaultModelUnderRules, readsImagesAndCallsTools } from "../lib/utility-model";
 import { injectsSkillText } from "./lib/low-risk-approval";
 import { closeMCPClientsThenSettle } from "./lib/mcp-tools";
+import { createLiveToolCalls } from "./lib/live-tool-calls";
 import { labelMcpToolCalls } from "./lib/mcp-tool-labels";
 import { isStreamStopped, pipeToPersistentChunks, type PipedStream, STOP_POLL_MS, stopWhenStopped, toolProgressSink } from "./lib/persist-stream";
 import { CAP_WRAP_UP_INSTRUCTION, endedOnStepCap } from "./lib/cap-wrap-up";
@@ -99,6 +100,7 @@ import { agentPromptKinds, REFUSED_SERVERS_NOTE, resumedSystemContext } from "./
 import { vAskUserAnswers } from "./tools/ask-user-validators";
 import { INSTRUCTION_READ_TOOL, renderInstructionList } from "../projects/rule-files";
 import { PROCEDURE_READ_TOOL } from "./lib/person-tools";
+import { READ_DOCUMENT_NOTE, READ_DOCUMENT_TOOL } from "../lib/extracted-text";
 import { pauseOnRateLimit } from "./lib/pause-run";
 import { scheduleRepliesUsage } from "./lib/pause-usage";
 import { runStreamingAgentFields } from "./lib/streaming-run-args";
@@ -765,7 +767,13 @@ export const runStreamingAgent = internalAction
                 // Memory, knowledge base, project context and the thread's own
                 // instructions — then a note about attached documents.
                 const instructionList = renderInstructionList(instructions);
-                const additionalParts = [...contextParts, ...(instructionList ? [instructionList] : []), ...(proceduresBlock ? [proceduresBlock] : [])];
+                const additionalParts = [
+                    ...contextParts,
+                    ...(instructionList ? [instructionList] : []),
+                    ...(proceduresBlock ? [proceduresBlock] : []),
+                    // Only while the run still offers `readDocument`: a cut document's marker names a file id, and this says what to do with it.
+                    ...(Object.hasOwn(toolResult.tools, READ_DOCUMENT_TOOL) ? [READ_DOCUMENT_NOTE] : []),
+                ];
 
                 if (runContext.roleCatalog && SUB_AGENT_TOOL_NAME in tools) {
                     additionalParts.push(runContext.roleCatalog);
@@ -1023,7 +1031,11 @@ export const runStreamingAgent = internalAction
                 };
 
                 try {
-                    piped = await pipeToPersistentChunks(ctx, streamId, result.fullStream, { runEpoch, steeredBefore: steering.steeredBefore });
+                    piped = await pipeToPersistentChunks(ctx, streamId, result.fullStream, {
+                        liveCalls: createLiveToolCalls(toolProgressSink(ctx, streamId, runEpoch), { labels: toolResult.mcpLabels }),
+                        runEpoch,
+                        steeredBefore: steering.steeredBefore,
+                    });
                 } catch (error) {
                     // The model call was aborted because a newer run took the stream: nothing of this run's is saved or ended.
                     if (wasReplaced(error)) {

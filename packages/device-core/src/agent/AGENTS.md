@@ -61,11 +61,12 @@ Paths: a bare name is in `src/agent/`; `toolkit/…` is `src/agent/toolkit/`; `s
 - **`process` output** is read in scrubbed windows that never start or end inside a held key.
 - **`s4b` parallel calls**: the calls of one reply run together; the rules are in `../../AGENTS.md`.
 - **`s2`** adds notes on results, no tool ("The `s2` arm"): no process runs for a note, a secret-named file is never opened for one or named in one, a name in a note is quoted, and the block's heading carries a code the session announces.
-- **`s3a`** is context, no tool ("The `s3a` arm"): off unless named, and then the history sent is byte for byte the stored one (`tests/agent_context.rs` pins it). A fold never rewrites the stored history, and any failure of a compaction changes nothing.
+- **`s3a`** is context ("The `s3a` arm"): off unless named, and then the history sent is byte for byte the stored one (`tests/agent_context.rs` pins it). A fold never rewrites the stored history, and any failure of a compaction changes nothing. With a saved-session folder it adds the read-only `recall` tool (`acp/recall.rs`): a result gets a handle (`T7`, a key on its `result` line, nothing stored twice), a fold note and a summary's list name it, and no note says to run a tool again.
 - **`s3a` results**: a tool result is scrubbed before it is cut or written to a file, and a read the cap cut never counts as a read of those lines.
 - **`s3a` numbers**: the model catalog only fills what the provider's list and the starter left out, and the numbers live in `ContextPolicy`.
 - **`s6`** adds no tool ("The loop guard arm"): the loop guard (`loop_guard.rs`, `Config::loop_guard`, `End::Loop`).
 - **`s7`** adds no tool ("The closing check arm"): one paragraph in the system prompt (`session.rs#CLOSING_CHECK`, `Config::closing_check`); with it off the prompt is byte for byte as before.
+- **`s10`** adds no tool ("The instruction refresh arm"): at the start of a turn the `AGENTS.md`/`CLAUDE.md` chain is `stat`ed again (`context.rs#instruction_stamp`, `acp/refresh.rs`); on a change the context is rebuilt by the same reader as at open and the prompt gets one line naming the files; no change, no bytes.
 
 - **The agent's own folder** (`agent_sessions::agent_data_dir`: `~/.neore/agent`, `%LOCALAPPDATA%\Neore\agent` on Windows; resolved once into `launch_policy::Dirs::data_dir`): a `--root` that holds it or lies inside it is refused on every platform.
 ## WINDOWS (CI runs it on `windows-latest` and `windows-11-arm`; measured by hand on x64 Windows 10 and 11: `docs/agents/windows-confinement-measurements.md`; reasoning: "The agent on Windows")

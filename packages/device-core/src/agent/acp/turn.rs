@@ -48,6 +48,9 @@ impl Agent {
                 .send(error_frame(id, -32602, "the prompt has no text"));
         }
 
+        // Arm `s10`: an instruction file that changed since the context was made is read again (nothing happens without it).
+        self.refresh_instructions(session_id);
+
         let mut turn = Turn {
             session: session_id.to_owned(),
             cancelled: false,
@@ -248,6 +251,7 @@ impl Agent {
                 role: Role::User,
                 blocks: results,
             });
+            self.attach_handles(&turn.session.clone());
 
             if let Some(end) = end {
                 return end;

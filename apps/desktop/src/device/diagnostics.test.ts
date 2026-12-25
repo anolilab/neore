@@ -75,6 +75,7 @@ const view: SettingsView = {
     allowRules: ["shell_run:git push --token=ghp_abcdefghijklmnopqrstuvwxyz0123456789"],
     allowShellNetwork: false,
     auditPath: "/Users/ada/Library/Application Support/Neore/audit.log",
+    browserTools: false,
     dependenciesUnavailable: null,
     hosts: [host],
     mcpImport: false,
@@ -86,6 +87,8 @@ const view: SettingsView = {
     roots: ["/Users/ada/secret-project"],
     sandboxUnavailable: "no sandbox for /Users/ada/secret-project",
     shellNetwork: "off",
+    sudoPrompts: false,
+    sudoUnavailable: null,
 };
 
 const expectClean = (text: string): void => {

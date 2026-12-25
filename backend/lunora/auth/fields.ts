@@ -1,3 +1,4 @@
+import { isCustomModelId } from "@neore/ai/models";
 import { MAX_THREAD_TITLE_INSTRUCTIONS_LENGTH } from "@neore/ai/constants";
 import { v } from "lunorash/server";
 
@@ -25,6 +26,8 @@ export const userSettingsFieldsWithoutUserId = {
     accentColor: v.optional(
         v.union(v.literal("default"), v.literal("blue"), v.literal("violet"), v.literal("green"), v.literal("orange"), v.literal("rose"), v.literal("teal")),
     ),
+    // Ask before a sub-agent runs on another model than the reply that delegates (`sub-agents/delegation-model.ts`). Absent means on.
+    askBeforeOtherModel: v.optional(v.boolean()),
     // Archive threads with no activity for this many days (`agent/auto-archive.ts`). 0 or absent = off.
     autoArchiveAfterDays: v.optional(
         v.number().check((value) => value === 0 || (Number.isSafeInteger(value) && value >= 7 && value <= 365), {
@@ -40,6 +43,14 @@ export const userSettingsFieldsWithoutUserId = {
         }),
     ),
     autoReadReplies: v.optional(v.boolean()), // Speak every finished assistant reply aloud. OPT-IN: absent means off.
+    // The person's own local model (`custom:<endpoint>/<model>`) that writes titles, commit and pull request text on their computer;
+    // no cloud model writes them then. "" or absent = Neore's.
+    backgroundModel: v.optional(
+        v
+            .string()
+            .max(MAX_LENGTH.short)
+            .check((value) => value === "" || isCustomModelId(value), { message: "Pick one of your own local models" }),
+    ),
     backupModel: v.optional(v.string().max(MAX_LENGTH.short)), // The single backup model saved before `backupModels`; a write of it alone also sets `backupModels`. "" clears it.
     // Models a reply is retried on, in order, when the chosen model fails with an infrastructure error. Empty = none. Checked against the registry in `settingsUpsert`.
     backupModels: v.optional(

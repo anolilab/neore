@@ -124,9 +124,12 @@ const leafOf = async (context: Reader, thread: Doc<"threads">): Promise<Doc<"mes
         ? await getMaxMessage(context as QueryContext, thread._id)
         : await resolveLeafRow(context, thread._id, thread.activeLeafMessageId);
 
-/** A thread no background title may read or write: gone, locked, deleted (by either marker) or host-run. */
-const closedToTitles = (thread: Doc<"threads"> | null): thread is null =>
-    !thread || isThreadLocked(thread) || thread.runner === "host" || thread.deletedAt !== undefined || thread.deleted === true;
+/**
+ * A thread no background title may read or write: gone, locked, deleted (by either marker) or, unless `hostRun`, host-run. A host-run
+ * chat's prompt goes to no cloud model; a title its owner's local model wrote (`chat/local-titles.ts`) has sent it to none.
+ */
+export const closedToTitles = (thread: Doc<"threads"> | null, hostRun = false): thread is null =>
+    !thread || isThreadLocked(thread) || (thread.runner === "host" && !hostRun) || thread.deletedAt !== undefined || thread.deleted === true;
 
 /** The earliest successful user prompt within the active path's last {@link TITLE_READ_WINDOW} rows, or `undefined` when there is none. */
 export const titlePromptIn = async (context: Reader, thread: Doc<"threads">): Promise<{ id: string | undefined; text: string } | undefined> => {
@@ -179,6 +182,8 @@ export const promptInView = async (context: Reader, thread: Doc<"threads">, prom
 interface TitleCheck {
     /** The digest of the title the run read: another title by now means the owner renamed the thread meanwhile, and the rename stays. */
     expectedTitleDigest: string;
+    /** The title was written on the owner's computer, so a host-run chat takes it too. */
+    fromLocalModel?: boolean;
     /**
      * The prompt the title comes from ({@link promptInView}). A regenerate's (one with a `requestedBy`) must still be in the window; an
      * automatic title's need only still be there: its job may start after a long first reply has pushed the prompt out of the window.
@@ -193,7 +198,7 @@ interface TitleCheck {
 export const titleBlockedIn = async (context: Reader, check: TitleCheck): Promise<string | undefined> => {
     const thread = await context.db.get("threads", check.threadId);
 
-    if (closedToTitles(thread)) {
+    if (closedToTitles(thread, check.fromLocalModel)) {
         return "ineligible";
     }
 
