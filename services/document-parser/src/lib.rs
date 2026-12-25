@@ -336,6 +336,54 @@ impl AttributeCap {
     }
 }
 
+/// A secret for this process's table of interned names. html5ever and markup5ever intern every
+/// attribute and element name over 7 bytes in one global table; the patched string_cache keeps it
+/// in a growable hash set under a hasher keyed with this seed, so neither the number of names nor
+/// their choice makes an insert slow (`vendor/string_cache/PATCHES.md`). Set once, before the
+/// first document is parsed, and kept for the life of the isolate.
+fn seed_name_interning() {
+    static SEEDED: std::sync::Once = std::sync::Once::new();
+
+    SEEDED.call_once(|| {
+        // std's `RandomState` is seeded by the OS on a host; wasm32 has no such source.
+        #[cfg(not(target_arch = "wasm32"))]
+        let seed = weak_seed();
+        #[cfg(target_arch = "wasm32")]
+        let seed = getrandom::u64().unwrap_or_else(|error| {
+            worker::console_error!(
+                "document-parser: no random seed for the name table ({error}); using a weaker one"
+            );
+
+            weak_seed()
+        });
+
+        if !string_cache::set_hash_seed(seed) {
+            // Something made an interned name first: the table keeps the seed it started with.
+            #[cfg(target_arch = "wasm32")]
+            worker::console_error!(
+                "document-parser: the name table was seeded before the first request"
+            );
+            #[cfg(not(target_arch = "wasm32"))]
+            eprintln!("document-parser: the name table was seeded before the first request");
+        }
+    });
+}
+
+/// A seed when no random source answered. std's `RandomState` is seeded by the OS on a host, but on
+/// wasm32 it has fixed keys, so there the result depends only on two addresses and is effectively
+/// the same on every run of one build: not a secret. The `getrandom` call is what protects the
+/// Worker; this only keeps the table working (and logged) if it fails.
+fn weak_seed() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+
+    let local = 0_u8;
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    hasher.write_usize(&raw const local as usize);
+    hasher.write_usize(weak_seed as fn() -> u64 as usize);
+
+    hasher.finish()
+}
+
 /// Extracts one document and shapes it into the `/extract` response.
 pub async fn extract_document(
     body: Vec<u8>,
@@ -344,6 +392,7 @@ pub async fn extract_document(
 ) -> core::result::Result<ExtractResponse, ExtractFailure> {
     // The XML parts of this one upload (a package has hundreds) share one namespace budget,
     // cleared when the request ends, on every path.
+    seed_name_interning();
     let _budget = NamespaceBudget::share(XML_NAMESPACE_BUDGET);
     let attribute_cap = AttributeCap::watch();
 
