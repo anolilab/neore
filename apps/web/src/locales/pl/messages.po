@@ -3007,6 +3007,14 @@ msgstr "Webhook tylko mówi Neore, by sprawdzić zmiany wcześniej. Odpytywanie 
 msgid "A weekly routine. A playhead moves along the week; each slot shows its run, and the Wednesday run is skipped because the last one was still going."
 msgstr "Rutyna tygodniowa. Wskaźnik przesuwa się po tygodniu; każdy slot pokazuje swoje uruchomienie, a uruchomienie w środę jest pominięte, bo poprzednie wciąż trwa."
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "A workflow runs on its own and tells you when it has ended."
+msgstr "Przepływ pracy działa samodzielnie i informuje, gdy się zakończy."
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "A workflow that is gone"
+msgstr "Przepływ pracy, który już nie istnieje"
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "A worktree folder with this name already exists."
 msgstr "Folder worktree o tej nazwie już istnieje."
@@ -4650,6 +4658,10 @@ msgstr "Administrator musi zarejestrować aplikację OAuth dla tego konektora, z
 msgid "An advocate and a skeptic argue for and against over two rounds; a moderator weighs both sides."
 msgstr "Zwolennik i sceptyk przez dwie rundy argumentują za i przeciw; moderator waży obie strony."
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "An agent"
+msgstr "Agenta"
+
 #: src/features/evals/components/run-dialog.tsx
 msgid "An agent (skill)"
 msgstr "Agent (umiejętność)"
@@ -4737,6 +4749,14 @@ msgstr "Obraz w pliku jest uszkodzony."
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "An import is still open on this computer. Finish or close it there, then ask again."
 msgstr "Na tym komputerze nadal jest otwarty import. Zakończ go lub zamknij tam, a potem zapytaj ponownie."
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "An input can hold what the trigger brings: <0>{PAYLOAD_FIELD}</0> is a field of a webhook's JSON body."
+msgstr "Dane wejściowe mogą zawierać to, co przynosi wyzwalacz: <0>{PAYLOAD_FIELD}</0> to pole treści JSON webhooka."
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "An input can hold what the trigger brings: <0>{PAYLOAD_TEXT}</0> is the text that says what happened."
+msgstr "Dane wejściowe mogą zawierać to, co przynosi wyzwalacz: <0>{PAYLOAD_TEXT}</0> to tekst mówiący, co się stało."
 
 #: src/features/devices/components/device-scope.tsx
 msgid "An older project not listed here"
@@ -20431,6 +20451,10 @@ msgstr "Wejście:"
 msgid "Inputs"
 msgstr "Dane wejściowe"
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "Inputs of the workflow"
+msgstr "Dane wejściowe przepływu pracy"
+
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Insert a saved prompt"
 msgstr "Wstaw zapisany prompt"
@@ -22723,6 +22747,7 @@ msgstr "Wczytywanie..."
 #: src/features/develop/components/issue-view.tsx
 #: src/features/pages/components/public-page-view.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-scope-fields.tsx
@@ -31969,6 +31994,7 @@ msgstr "Usunięcie"
 #: src/features/settings/components/chat/favorite-models-settings.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "Remove"
 msgstr "Usuń"
@@ -32029,6 +32055,7 @@ msgstr "Usuń {modelId} z listy zablokowanych"
 #: src/features/pages/components/page-share-dialog.tsx
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
 msgid "Remove {name}"
 msgstr "Usuń {name}"
 
@@ -37168,6 +37195,10 @@ msgstr "Rozpoczęcie pracy czeka na najnowszy stan tego elementu: {requestNoun}.
 msgid "Starting…"
 msgstr "Uruchamianie…"
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "Starts"
+msgstr "Uruchamia"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Starts in {onlyProject}, the one project this computer may be used in."
 msgstr "Uruchamia się w {onlyProject}, jedynym projekcie, w którym można używać tego komputera."
@@ -40975,6 +41006,10 @@ msgstr "Plik przepływu pracy jest zbyt duży."
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "The workflow has too many nodes."
 msgstr "Przepływ pracy ma zbyt wiele węzłów."
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "The workflow no longer takes the input “{name}”."
+msgstr "Przepływ pracy nie przyjmuje już danych wejściowych „{name}”."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The worktree could not be made."
@@ -46381,6 +46416,7 @@ msgstr "Kanwa przepływu pracy"
 msgid "Workflow not found"
 msgstr "Nie znaleziono przepływu pracy"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/workflow/components/run/run-page.tsx
 msgid "Workflow run"
 msgstr "Uruchomienie przepływu pracy"

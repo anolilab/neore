@@ -3007,6 +3007,14 @@ msgstr "Ein Webhook sorgt nur dafür, dass Neore früher erneut nachsieht. Das P
 msgid "A weekly routine. A playhead moves along the week; each slot shows its run, and the Wednesday run is skipped because the last one was still going."
 msgstr "Eine wöchentliche Routine. Ein Abspielkopf wandert durch die Woche; jeder Slot zeigt seinen Lauf, und der Lauf am Mittwoch wird übersprungen, weil der letzte noch lief."
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "A workflow runs on its own and tells you when it has ended."
+msgstr "Ein Workflow läuft selbstständig und meldet dir, wenn er beendet ist."
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "A workflow that is gone"
+msgstr "Ein Workflow, den es nicht mehr gibt"
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "A worktree folder with this name already exists."
 msgstr "Ein Worktree-Ordner mit diesem Namen existiert bereits."
@@ -4650,6 +4658,10 @@ msgstr "Ein Administrator muss für diesen Connector eine OAuth-App registrieren
 msgid "An advocate and a skeptic argue for and against over two rounds; a moderator weighs both sides."
 msgstr "Ein Befürworter und ein Skeptiker argumentieren über zwei Runden dafür und dagegen; ein Moderator wägt beide Seiten ab."
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "An agent"
+msgstr "Einen Agenten"
+
 #: src/features/evals/components/run-dialog.tsx
 msgid "An agent (skill)"
 msgstr "Ein Agent (Skill)"
@@ -4737,6 +4749,14 @@ msgstr "Ein Bild in der Datei ist beschädigt."
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "An import is still open on this computer. Finish or close it there, then ask again."
 msgstr "Auf diesem Computer ist noch ein Import offen. Schließe ihn dort ab oder beende ihn und frage dann erneut."
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "An input can hold what the trigger brings: <0>{PAYLOAD_FIELD}</0> is a field of a webhook's JSON body."
+msgstr "Eine Eingabe kann enthalten, was der Trigger mitbringt: <0>{PAYLOAD_FIELD}</0> ist ein Feld im JSON-Body eines Webhooks."
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "An input can hold what the trigger brings: <0>{PAYLOAD_TEXT}</0> is the text that says what happened."
+msgstr "Eine Eingabe kann enthalten, was der Trigger mitbringt: <0>{PAYLOAD_TEXT}</0> ist der Text, der sagt, was passiert ist."
 
 #: src/features/devices/components/device-scope.tsx
 msgid "An older project not listed here"
@@ -20431,6 +20451,10 @@ msgstr "Eingabe:"
 msgid "Inputs"
 msgstr "Eingaben"
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "Inputs of the workflow"
+msgstr "Eingaben des Workflows"
+
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Insert a saved prompt"
 msgstr "Gespeicherten Prompt einfügen"
@@ -22723,6 +22747,7 @@ msgstr "Wird geladen..."
 #: src/features/develop/components/issue-view.tsx
 #: src/features/pages/components/public-page-view.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-scope-fields.tsx
@@ -31969,6 +31994,7 @@ msgstr "Entfernung"
 #: src/features/settings/components/chat/favorite-models-settings.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "Remove"
 msgstr "Entfernen"
@@ -32029,6 +32055,7 @@ msgstr "{modelId} von der Sperrliste entfernen"
 #: src/features/pages/components/page-share-dialog.tsx
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
 msgid "Remove {name}"
 msgstr "{name} entfernen"
 
@@ -37168,6 +37195,10 @@ msgstr "Das Starten einer Arbeit wartet auf den neuesten Stand dieses {requestNo
 msgid "Starting…"
 msgstr "Wird gestartet…"
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "Starts"
+msgstr "Startet"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Starts in {onlyProject}, the one project this computer may be used in."
 msgstr "Startet in {onlyProject}, dem einzigen Projekt, in dem dieser Computer genutzt werden darf."
@@ -40975,6 +41006,10 @@ msgstr "Die Workflow-Datei ist zu groß."
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "The workflow has too many nodes."
 msgstr "Der Workflow hat zu viele Knoten."
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "The workflow no longer takes the input “{name}”."
+msgstr "Der Workflow nimmt die Eingabe „{name}“ nicht mehr an."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The worktree could not be made."
@@ -46381,6 +46416,7 @@ msgstr "Workflow-Canvas"
 msgid "Workflow not found"
 msgstr "Workflow nicht gefunden"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/workflow/components/run/run-page.tsx
 msgid "Workflow run"
 msgstr "Workflow-Lauf"
