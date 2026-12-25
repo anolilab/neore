@@ -87,6 +87,7 @@ const refuse: PermissionGate = {
     ask: async () => {
         return { outcome: "cancelled" };
     },
+    cancelRequest: () => false,
     cancelSession: () => {},
 };
 
@@ -225,6 +226,7 @@ describe("a session's observer", () => {
                 await new Promise((resolve) => {
                     release = () => resolve({ outcome: "cancelled" });
                 }),
+            cancelRequest: () => false,
             cancelSession: () => release?.(),
         };
         const { player, session } = await start(held, observer);
@@ -258,6 +260,7 @@ describe("a session's observer", () => {
                 await new Promise((resolve) => {
                     release = () => resolve({ outcome: "cancelled" });
                 }),
+            cancelRequest: () => false,
             cancelSession: () => release?.(),
         };
         const { agent, player, session } = await start(held, observer);

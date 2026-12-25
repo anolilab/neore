@@ -46,7 +46,7 @@ describe("parseManifestTools", () => {
         expect(parseManifestTools([tool({ name: "acp_backup" })])).toBeNull();
     });
 
-    it.each(["instructions_list", "instructions_read"])("drops %s: only project settings starts one, never a chat", (name) => {
+    it.each(["instructions_list", "instructions_read", "skills_list", "skills_read"])("drops %s: only the settings start one, never a chat", (name) => {
         expect(parseManifestTools([tool(), tool({ name })])?.map((entry) => entry.name)).toEqual(["fs_read"]);
     });
 

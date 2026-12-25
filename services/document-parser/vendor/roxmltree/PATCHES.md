@@ -33,11 +33,14 @@ defaults, set in `impl Default for ParsingOptions`.
    one thread that leave `namespace_copies` at `None` draw from one pool of `n`: each spends what
    it used, and may always use 64,000. The service sets it at the start of each request, so the
    hundreds of parts of one upload share one budget, and clears it (`None`) when the request ends.
-   The pool is thread-local, which is right on the single-threaded Worker. On a multi-threaded
-   native runtime it is wrong both ways: a parse moved to `spawn_blocking` falls back to 4 M per
-   document, and a task resumed on another thread draws on another request's pool. A native
-   server must pass `namespace_copies` explicitly per request, or use a process-wide counter
-   given one job per instance.
+   The pool is thread-local by default, which is right on the single-threaded Worker. On a
+   multi-threaded native runtime it is wrong both ways: a parse moved to `spawn_blocking` (xberg with
+   `tokio-runtime` does) falls back to 4 M per document, and a task resumed on another thread draws on
+   another request's pool. So `use_process_wide_namespace_budget()` (one-way, off by default) makes the
+   pool the process's: `set_shared_namespace_budget` and every parse then use one atomic, and a parse
+   takes what it spent out of it with a compare-and-swap, so parses that run at once cannot overwrite
+   each other's spending. The native server calls it in the child that reads one slice of one job, so
+   the pool is that slice's. Tests of it are in the document-parser's `xml_attacks`, on the native build.
 4. **`ParsingOptions::entity_expansion_bytes: Option<usize>`**, `None` = 1 MiB per document, with
    no per-byte term: an expanded byte costs about 40 bytes of tree. Charged: the length of an
    entity's replacement text every time it is expanded (text and attribute values), and the part

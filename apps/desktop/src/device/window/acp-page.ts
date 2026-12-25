@@ -1071,6 +1071,12 @@ const requestLine = (request: PermissionView): HTMLElement => {
     details.open = request.command !== null;
     actions.className = "row";
 
+    // Allow once stays on offer here: the person may know what the agent is doing. The card must not look like it told them.
+    const unsaid = document.createElement("div");
+
+    unsaid.className = "warning";
+    unsaid.textContent = "The agent did not send everything about this request, or it was too long to show whole. Allow it only if you know what it does.";
+
     for (const option of request.options) {
         const label = request.options.length > 1 ? `Allow once: ${option.name}` : "Allow once";
 
@@ -1078,7 +1084,7 @@ const requestLine = (request: PermissionView): HTMLElement => {
     }
 
     actions.append(button("Deny", `Deny: ${request.tool}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionDecline(request.id))));
-    box.append(line, details, actions);
+    box.append(line, ...(request.detailsComplete ? [] : [unsaid]), details, actions);
 
     return box;
 };
@@ -1164,6 +1170,9 @@ const STATUS_TEXT: Record<SessionSnapshot["status"], string> = {
     starting: "Starting…",
 };
 
+const sessionStatusText = ({ status, waitsForServer }: Pick<SessionSummary, "status" | "waitsForServer">): string =>
+    waitsForServer === true ? "waiting for the server it is linked to" : STATUS_TEXT[status];
+
 /** Why a turn stopped, with the reset time a usage limit came with. */
 const stoppedText = (reason: string, resetAt: number | undefined): string =>
     `Stopped: ${reason.replaceAll("_", " ")}${resetAt === undefined || reason !== "usage_limit" ? "" : `, resets ${new Date(resetAt).toLocaleString()}`}`;
@@ -1232,7 +1241,7 @@ const renderSession = (snapshot: SessionSnapshot | undefined): void => {
     const ended = snapshot.status === "ended";
 
     $("acp-session-title").textContent = `${snapshot.agentLabel} in ${snapshot.folder}`;
-    $("acp-session-status").textContent = ended && snapshot.endReason !== undefined ? `Ended: ${snapshot.endReason}` : STATUS_TEXT[snapshot.status];
+    $("acp-session-status").textContent = ended && snapshot.endReason !== undefined ? `Ended: ${snapshot.endReason}` : sessionStatusText(state.sessions.find((session) => session.id === snapshot.id) ?? snapshot);
     renderTranscript(snapshot);
     $("acp-queued").replaceChildren(...snapshot.queued.map((prompt, index) => item(`Waiting (${String(index + 1)}): ${prompt}`)));
     $<HTMLButtonElement>("acp-send").disabled = ended || snapshot.status === "starting";
@@ -1919,7 +1928,7 @@ const refreshSessions = async (): Promise<void> => {
         ...state.sessions.length === 0
             ? [item("None.")]
             : state.sessions.map((session) => {
-                const label = `${session.agentLabel} in ${session.folder} — ${STATUS_TEXT[session.status]}${session.queued > 0 ? `, ${String(session.queued)} waiting` : ""}`;
+                const label = `${session.agentLabel} in ${session.folder} — ${sessionStatusText(session)}${session.queued > 0 ? `, ${String(session.queued)} waiting` : ""}`;
 
                 return item(
                     label,

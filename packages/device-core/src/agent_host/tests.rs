@@ -352,7 +352,7 @@ fn an_agent_that_leaves_a_descendant_holding_its_pipes_still_ends_its_request() 
         // The sleeper leaves the agent's process group, and the shell waits to see it has before it exits: the
         // group is killed the moment the leader is gone.
         format!(
-            "{python} -c 'import os; os.setsid(); open(\"left\", \"w\").close(); os.execvp(\"/bin/sleep\", [\"sleep\", \"30\"])' & \
+            "{python} -c 'import os; os.setsid(); open(\"left\", \"w\").close(); os.execve(\"/bin/sleep\", [\"sleep\", \"30\"], {{}})' & \
              while [ ! -e left ]; do /bin/sleep 0.02; done; exit 0"
         ),
     ];
@@ -366,12 +366,17 @@ fn an_agent_that_leaves_a_descendant_holding_its_pipes_still_ends_its_request() 
     let started = Instant::now();
     let result = run_agent(&params, 1, &outbox, input, &AtomicBool::new(false)).unwrap();
 
-    // Ended by the agent's exit; the drain gave up on the sleeper after its grace and every thread was joined.
     assert_eq!(result["code"], 0);
-    assert!(
-        started.elapsed() >= DRAIN_GRACE,
-        "the sleeper held the pipe"
-    );
+
+    // The sleeper dropped its environment too, so on Linux nothing tells whose it is: the drain gives up on it after its grace.
+    // macOS knows it by its descent and it is ended with the agent.
+    if cfg!(target_os = "linux") {
+        assert!(
+            started.elapsed() >= DRAIN_GRACE,
+            "the sleeper held the pipe"
+        );
+    }
+
     assert!(started.elapsed() < Duration::from_secs(5));
     outbox.close();
     writer.join().unwrap();

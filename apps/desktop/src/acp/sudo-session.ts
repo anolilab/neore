@@ -19,7 +19,7 @@ export const withSudoSession
             };
             const endWith = async (child: AgentProcess): Promise<void> => {
                 try {
-                    await child.exited;
+                    await child.gone;
                 } finally {
                     end();
                 }

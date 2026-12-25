@@ -326,6 +326,8 @@ export declare class DeviceCore {
   acpPermissionAnswerBatch(ids: Array<number>): number
   /** Answers every waiting request of one session cancelled. Call when the session is cancelled or ends. */
   acpPermissionCancelSession(sessionId: string): void
+  /** The agent withdrew one request of a session: it is answered cancelled. `false` when it is already gone. */
+  acpPermissionCancel(sessionId: string, requestId: string): boolean
   /**
    * Registers a form question from a coding agent (a `QuestionRequest`, JSON) and resolves with the outcome (JSON
    * `{"outcome":"answered","answers":[…]}`, `declined`, `cancelled` or `expired`) once it is answered in the device
@@ -451,6 +453,21 @@ export interface AcpMedia {
   size: number
   status: string
 }
+
+/** The agent of `mark` is gone. Resolves once everything it left running has ended, by itself or killed after a grace. */
+export declare function agentRunEnd(mark: string): Promise<undefined>
+
+/**
+ * A new mark for the processes of one coding agent, and the variable to set in its environment as `[name, value, mark]`
+ * (`device_core::agent_run`). `null` where the system ends an agent's processes by itself (Windows).
+ */
+export declare function agentRunMark(): Array<string> | null
+
+/** Kills every agent and every terminal of this app with everything they started, before it returns: the app is quitting. */
+export declare function agentRunsKill(): void
+
+/** The agent `pid` was started with `mark`: what it starts from now on is followed. */
+export declare function agentRunWatch(pid: number, mark: string): void
 
 /** One answer of the files view (`folderFiles`): `meta` is JSON, `bytes` is set only for a read that gave text, an image or a PDF. */
 export interface HostFilesAnswer {
