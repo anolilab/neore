@@ -50,7 +50,7 @@ export const serverRoutes = (host: HostView, tools: RouteTools): HTMLElement => 
     );
     typed.type = "text";
     typed.id = `host-route-${host.deviceId}`;
-    typed.placeholder = "192.168.1.20";
+    typed.placeholder = "office.example.com";
     typed.autocomplete = "off";
     typed.spellcheck = false;
     label.htmlFor = typed.id;

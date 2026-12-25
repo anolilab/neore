@@ -27,8 +27,8 @@ import type { TooLargeFolder } from "../checkpoints-too-large";
 import type { LoadWarnings } from "../load";
 import type { CommandsResult, CommandsView } from "../mcp-commands";
 import type { ReviewView } from "../mcp-import";
-import type { ServerRemoval } from "../saved-sessions";
 import type { OverlayResult } from "../overlay-peers";
+import type { ServerRemoval } from "../saved-sessions";
 import type { Download, FileRead, FilesPage, HostProbe, HostUpgrade, Prompt, SettingsView } from "../types";
 
 /** What the cleanup card needs: the held-back worktrees, and whether this is a development build. */

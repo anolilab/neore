@@ -897,6 +897,7 @@ describe("copy diagnostics", () => {
                 reconnect: null,
                 requireShellSandbox: true,
                 roots: [],
+                route: null,
                 sandboxDetail: "Landlock ABI 5",
                 user: "deploy",
             },
