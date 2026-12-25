@@ -47051,6 +47051,10 @@ msgstr "Até terminar"
 msgid "Until done, at most"
 msgstr "Até terminar, no máximo"
 
+#: src/features/chat/goal/composer-goal.tsx
+msgid "Until done, at most {maxRounds} rounds"
+msgstr "Até terminar, no máximo {maxRounds} rodadas"
+
 #: src/features/pages/components/page-tree-item.tsx
 #: src/features/pages/components/page-view.tsx
 #: src/features/pages/components/pages-sidebar.tsx

@@ -103,7 +103,13 @@ export const ComposerGoalRounds: FC<ComposerGoalProps> = ({ disabled }) => {
 
     return (
         <ComposerMenuRow label={t`Until done, at most`}>
-            <button className={COMPOSER_MENU_VALUE} disabled={disabled} onClick={cycleRounds} type="button">
+            <button
+                aria-label={t`Until done, at most ${maxRounds} rounds`}
+                className={COMPOSER_MENU_VALUE}
+                disabled={disabled}
+                onClick={cycleRounds}
+                type="button"
+            >
                 {t`${maxRounds} rounds`}
             </button>
         </ComposerMenuRow>

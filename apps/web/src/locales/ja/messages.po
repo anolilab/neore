@@ -47051,6 +47051,10 @@ msgstr "完了まで"
 msgid "Until done, at most"
 msgstr "完了まで、最大"
 
+#: src/features/chat/goal/composer-goal.tsx
+msgid "Until done, at most {maxRounds} rounds"
+msgstr "完了まで、最大{maxRounds}ラウンド"
+
 #: src/features/pages/components/page-tree-item.tsx
 #: src/features/pages/components/page-view.tsx
 #: src/features/pages/components/pages-sidebar.tsx

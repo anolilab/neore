@@ -3,6 +3,7 @@
  * draft, and leaves the draft in the composer), and who sees the chips.
  */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { FC } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -894,7 +895,7 @@ describe("new chat context row", () => {
         const onOpenChange = vi.fn();
 
         render(<ComposerOptionsOverflow items={[<ComposerContext busy={false} key="new-chat" textMode />]} onOpenChange={onOpenChange} open />);
-        fireEvent.click(await screen.findByRole("button", { name: "Add to task" }));
+        await userEvent.click(await screen.findByRole("button", { name: "Add to task" }));
 
         await waitFor(() => expect(state.finalFocus?.current).toBe(screen.getByRole("button", { hidden: true, name: "More options" })));
         expect(onOpenChange).toHaveBeenCalledWith(false);

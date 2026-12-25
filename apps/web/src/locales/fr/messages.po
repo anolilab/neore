@@ -47051,6 +47051,10 @@ msgstr "Jusqu’au bout"
 msgid "Until done, at most"
 msgstr "Jusqu’au bout, au plus"
 
+#: src/features/chat/goal/composer-goal.tsx
+msgid "Until done, at most {maxRounds} rounds"
+msgstr "Jusqu’au bout, au plus {maxRounds} tours"
+
 #: src/features/pages/components/page-tree-item.tsx
 #: src/features/pages/components/page-view.tsx
 #: src/features/pages/components/pages-sidebar.tsx

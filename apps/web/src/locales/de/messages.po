@@ -47051,6 +47051,10 @@ msgstr "Bis fertig"
 msgid "Until done, at most"
 msgstr "Bis fertig, höchstens"
 
+#: src/features/chat/goal/composer-goal.tsx
+msgid "Until done, at most {maxRounds} rounds"
+msgstr "Bis fertig, höchstens {maxRounds} Runden"
+
 #: src/features/pages/components/page-tree-item.tsx
 #: src/features/pages/components/page-view.tsx
 #: src/features/pages/components/pages-sidebar.tsx
