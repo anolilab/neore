@@ -8,7 +8,9 @@ export type ListItem
     = | { collection: CollectionRow; isCollapsed: boolean; key: string; kind: "collection"; summary: CollectionSummary }
         | { count: number; isCollapsed: boolean; key: string; kind: "settled" }
         /** `isMember` is set for a chat drawn inside a section; `isSnoozed` for one whose snooze has not ended. */
-        | { isMember: boolean; isSnoozed: boolean; key: string; kind: "thread"; thread: ThreadRow };
+        | { isMember: boolean; isSnoozed: boolean; key: string; kind: "thread"; thread: ThreadRow }
+        /** The fold over the snoozed chats that are in no collection; absent when there are none. */
+        | { count: number; isCollapsed: boolean; key: "snoozed"; kind: "snoozed" };
 
 /** A snoozed member sits last; the rest by newest activity. There is no manual order and the phone's rows carry no pin. */
 const sortMembers = (members: ReadonlyArray<ThreadRow>, now: number): ThreadRow[] =>
@@ -16,7 +18,7 @@ const sortMembers = (members: ReadonlyArray<ThreadRow>, now: number): ThreadRow[
 
 /**
  * What the list draws: the collections first, pinned ones and then the one with the newest member activity, each followed by its
- * members unless it is collapsed, then the chats that are in none. A chat renders once: a member is cut out of the plain rows, and a
+ * members unless it is collapsed, then a fold with the snoozed chats that are in none, then the other chats in none. A chat renders once: a member is cut out of the plain rows, and a
  * chat whose collection is not in `collections` (deleted elsewhere, or not read yet) renders as a plain row. Archived chats are not
  * rows; an archived member only counts in its header. Last come the plain chats that settled, under one header, folded unless
  * `isSettledOpen`; a collection keeps its settled chats.
@@ -26,6 +28,7 @@ export const buildListItems = ({
     collections,
     isSettled = () => false,
     isSettledOpen = false,
+    isSnoozedOpen,
     now,
     showStatus,
     threads,
@@ -34,6 +37,8 @@ export const buildListItems = ({
     collections: ReadonlyArray<CollectionRow>;
     isSettled?: (thread: ThreadRow) => boolean;
     isSettledOpen?: boolean;
+    /** Whether the snoozed chats' fold is open. */
+    isSnoozedOpen: boolean;
     now: number;
     showStatus: boolean;
     threads: ReadonlyArray<ThreadRow>;
@@ -87,18 +92,28 @@ export const buildListItems = ({
         }
     }
 
-    const plainItem = (thread: ThreadRow): ListItem => {
-        return { isMember: false, isSnoozed: isSnoozedAt(thread, now), key: thread.id, kind: "thread", thread };
+    const plainItem = (thread: ThreadRow, isSnoozed: boolean): ListItem => {
+        return { isMember: false, isSnoozed, key: thread.id, kind: "thread", thread };
     };
-    const settled = plain.filter((thread) => isSettled(thread));
+    const snoozed = plain.filter((thread) => isSnoozedAt(thread, now));
+    const awake = plain.filter((thread) => !isSnoozedAt(thread, now));
+    const settled = awake.filter((thread) => isSettled(thread));
 
-    items.push(...plain.filter((thread) => !settled.includes(thread)).map((thread) => plainItem(thread)));
+    if (snoozed.length > 0) {
+        items.push({ count: snoozed.length, isCollapsed: !isSnoozedOpen, key: "snoozed", kind: "snoozed" });
+
+        if (isSnoozedOpen) {
+            items.push(...snoozed.map((thread) => plainItem(thread, true)));
+        }
+    }
+
+    items.push(...awake.filter((thread) => !settled.includes(thread)).map((thread) => plainItem(thread, false)));
 
     if (settled.length > 0) {
         items.push({ count: settled.length, isCollapsed: !isSettledOpen, key: "settled", kind: "settled" });
 
         if (isSettledOpen) {
-            items.push(...settled.map((thread) => plainItem(thread)));
+            items.push(...settled.map((thread) => plainItem(thread, false)));
         }
     }
 

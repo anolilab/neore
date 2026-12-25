@@ -147,7 +147,7 @@ msgstr "(apenas anexos)"
 msgid "(broken link: what it links to could not be found)"
 msgstr "(link quebrado: o destino não foi encontrado)"
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "(default)"
 msgstr "(padrão)"
 
@@ -2599,6 +2599,10 @@ msgstr "Um link do GitHub para uma pasta de habilidade ou seu SKILL.md, um link 
 msgid "A goal groups tasks. Its progress follows from how many of them are done."
 msgstr "Uma meta agrupa tarefas. O progresso dela depende de quantas foram concluídas."
 
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "a goal is pinned"
+msgstr "uma meta está fixada"
+
 #: src/features/marketing/use-cases/visuals/group-chats-visual.tsx
 msgid "A group chat. A question from the owner is answered by three agents in turn: a security reviewer, a performance reviewer, and a lead who sums up."
 msgstr "Um chat em grupo. Uma pergunta do dono é respondida por três agentes em sequência: um revisor de segurança, um revisor de desempenho e um líder que resume."
@@ -4916,6 +4920,10 @@ msgstr "Resposta pronta"
 msgid "Answer sent — continuing"
 msgstr "Resposta enviada — continuando"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Answer soon: expires in {time}"
+msgstr "Responda em breve: expira em {time}"
+
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Answer the supplier"
 msgstr "Responder ao fornecedor"
@@ -5875,7 +5883,6 @@ msgstr "automático"
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/composer-model-selector.tsx
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
@@ -5890,6 +5897,10 @@ msgstr "Automático"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Auto Media Enrichment"
 msgstr "Enriquecimento automático de mídia"
+
+#: src/features/chat/thread/composer-model-selector.tsx
+msgid "Auto model"
+msgstr "Modelo automático"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Auto pricing"
@@ -9315,21 +9326,9 @@ msgstr "Raciocínio visual complexo que exige pensamento transparente sobre entr
 msgid "Composer"
 msgstr "Compositor"
 
-#: src/features/chat/thread/composer-phone-overflow.tsx
+#: src/features/chat/thread/composer-options-overflow.tsx
 msgid "Composer options"
 msgstr "Opções do compositor"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is filling up"
-msgstr "Opções do compositor, o contexto está a encher"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is full"
-msgstr "Opções do compositor, o contexto está cheio"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is nearly full"
-msgstr "Opções do compositor, o contexto está quase cheio"
 
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Composer status"
@@ -15488,6 +15487,10 @@ msgstr "Expira em {expires}"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Expires in {remainingTime}"
 msgstr "Expira em {remainingTime}"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Expires in {time}"
+msgstr "Expira em {time}"
 
 #. placeholder {0}: formatDate(exportStatus.expiresAt, i18n.locale)
 #: src/features/settings/components/privacy/data-export.tsx
@@ -21866,6 +21869,14 @@ msgstr "Tipo de lente"
 msgid "Less"
 msgstr "Menos"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than 5 minutes left to answer."
+msgstr "Restam menos de 5 minutos para responder."
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than a minute left to answer."
+msgstr "Resta menos de um minuto para responder."
+
 #. placeholder {0}: target?.name ?? ""
 #: src/features/develop/components/held-runs.tsx
 msgid "Let {0} run?"
@@ -22411,7 +22422,7 @@ msgstr "Carregando memórias…"
 msgid "Loading messenger connections..."
 msgstr "Carregando conexões de mensageiros..."
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "Loading models…"
 msgstr "Carregando modelos…"
 
@@ -24558,6 +24569,10 @@ msgstr "Há mais solicitações aguardando na conversa do subagente."
 msgid "More steps = higher quality, longer generation"
 msgstr "Mais passos = mais qualidade, geração mais demorada"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "More than 5 minutes left to answer."
+msgstr "Restam mais de 5 minutos para responder."
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "More than one of your MCP servers is named {serverName}. Rename one in Settings first, or decline."
 msgstr "Mais de um dos seus servidores MCP se chama {serverName}. Renomeie um deles em Configurações primeiro, ou recuse."
@@ -25093,6 +25108,10 @@ msgstr "Prompt negativo — o que excluir"
 #: src/features/workflow/components/nodes/outpaint-node.tsx
 msgid "Negative Prompt (optional)"
 msgstr "Prompt negativo (opcional)"
+
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Neore"
+msgstr "Neore"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
@@ -26090,7 +26109,7 @@ msgstr "Nenhum microfone encontrado. Conecte um e tente novamente."
 msgid "No model server answered. Start Ollama, LM Studio or llama.cpp and search again, or add an endpoint with its address."
 msgstr "Nenhum servidor de modelos respondeu. Inicie o Ollama, LM Studio ou llama.cpp e procure novamente, ou adicione um endpoint com o endereço."
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "No models available"
 msgstr "Nenhum modelo disponível"
 
@@ -29381,6 +29400,10 @@ msgstr "Escolher cor"
 msgid "Pick one from the inbox to read it."
 msgstr "Escolha um item da caixa de entrada para lê-lo."
 
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Pick one of your local models to write them on your computer. They are then never sent to a cloud model for it, also when your model cannot be reached."
+msgstr "Escolha um dos seus modelos locais para os escrever no seu computador. Nada é então enviado a um modelo na nuvem para isso, mesmo quando o seu modelo não está acessível."
+
 #: src/features/chat/host/host-question-card.tsx
 msgid "Pick one option."
 msgstr "Escolha uma opção."
@@ -31659,6 +31682,7 @@ msgid "Regenerate title"
 msgstr "Gerar título novamente"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
+#: src/features/chat/thread-list/use-regenerate-title.ts
 msgid "Regenerating the title"
 msgstr "Gerando o título novamente"
 
@@ -32622,6 +32646,10 @@ msgstr "A resposta falhou - tente novamente"
 #: src/features/chat/thread/composer-language-selector.tsx
 msgid "Response language: {0}"
 msgstr "Idioma da resposta: {0}"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "response language: {languageName}"
+msgstr "idioma da resposta: {languageName}"
 
 #. placeholder {0}: osLabels[key]
 #: src/features/local-models/components/local-setup-guide.tsx
@@ -38180,7 +38208,7 @@ msgstr "Sistema"
 msgid "System (default)"
 msgstr "Sistema (padrão)"
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "System default"
 msgstr "Padrão do sistema"
 
@@ -39510,6 +39538,10 @@ msgstr "O chat está arquivado."
 msgid "The chat is locked."
 msgstr "O chat está bloqueado."
 
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "The chat kept its title: it has no message to title it from, or it was renamed meanwhile."
+msgstr "O chat manteve o título: não tem nenhuma mensagem de onde o tirar ou foi entretanto renomeado."
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
 msgstr "O chat mostra um cartão com o nome da ferramenta, o servidor de origem e uma seção \"Mostrar o que será enviado\" com a entrada exata."
@@ -39671,6 +39703,18 @@ msgstr "A conexão não foi concluída: {reason}"
 #: src/routes/dashboard/settings/connectors/callback.tsx
 msgid "The connection was not completed."
 msgstr "A conexão não foi concluída."
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is filling up"
+msgstr "o contexto está enchendo"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is full"
+msgstr "o contexto está cheio"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is nearly full"
+msgstr "o contexto está quase cheio"
 
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "The conversation is being condensed. Try again in a moment."
@@ -40260,6 +40304,10 @@ msgstr "O seletor de modelos agora lista {0} modelos de {1}"
 msgid "The model selection changed while the uploads ran, so the message was not sent. Press send to send it."
 msgstr "A seleção de modelos mudou durante os uploads, então a mensagem não foi enviada. Pressione Enviar para enviá-la."
 
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "The model you chose is no longer one of your local models, so new chats are named after your first message. Pick another one, or let Neore write them."
+msgstr "O modelo escolhido já não é um dos seus modelos locais, por isso os novos chats recebem o nome da sua primeira mensagem. Escolha outro ou deixe o Neore escrevê-los."
+
 #: src/features/chat/core/hooks/use-comparison-parent-submit.ts
 msgid "The models of this comparison are still loading. Try again in a moment."
 msgstr "Os modelos desta comparação ainda estão carregando. Tente novamente em instantes."
@@ -40695,6 +40743,10 @@ msgstr "O servidor não aceitou esta política"
 msgid "The server lists no models yet — pull or load one first"
 msgstr "O servidor ainda não lista nenhum modelo — baixe ou carregue um primeiro"
 
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "The setting was not saved. Please try again."
+msgstr "A definição não foi guardada. Tente novamente."
+
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "The shard footprint could not be measured."
 msgstr "Não foi possível medir a ocupação do shard."
@@ -40821,6 +40873,10 @@ msgstr "O texto é longo demais. O limite é de {bodyLimit} bytes."
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
 msgstr "A conversa sai da sua lista ativa até lá. Uma aprovação, uma pergunta ou uma execução com falha a traz de volta mais cedo."
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "The time to answer is up. You can still send, but the agent may have moved on."
+msgstr "O tempo para responder terminou. Ainda pode enviar, mas o agente pode já ter avançado."
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "The title could not be saved. Try again."
@@ -42693,6 +42749,10 @@ msgstr "O título deve ter no máximo {TITLE_MAX} caracteres"
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Title Slide"
 msgstr "Slide de título"
+
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Titles, commit and pull request text"
+msgstr "Títulos e textos de commits e pull requests"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "To"
@@ -46492,6 +46552,10 @@ msgstr "Escreva o que a voz deve dizer..."
 msgid "Write what you want to see. Or add up to four pictures of your own and say what to change: cut something out, make it larger, give it another style."
 msgstr "Escreva o que você quer ver. Ou adicione até quatro imagens suas e diga o que mudar: recortar algo, ampliar, dar outro estilo."
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Write with my local model"
+msgstr "Escrever com o meu modelo local"
+
 #: src/features/marketing/components/models-page.tsx
 msgid "Write, draw and film in one chat. Switch whenever you want a second opinion."
 msgstr "Escreva, desenhe e filme em um só chat. Troque quando quiser uma segunda opinião."
@@ -47285,6 +47349,22 @@ msgstr "A sua última importação parou antes de terminar. Retome-a para import
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "Your latest changes are not saved yet."
 msgstr "Suas últimas alterações ainda não foram salvas."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Your local model is writing…"
+msgstr "O seu modelo local está a escrever…"
+
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "Your local model wrote a new title"
+msgstr "O seu modelo local escreveu um novo título"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Your local model's answer could not be used as a commit text. Try again, or pick a larger model in the settings."
+msgstr "A resposta do seu modelo local não serve como texto de commit. Tente novamente ou escolha um modelo maior nas definições."
+
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "Your local model's answer was no title. Try again, or pick a larger model in the settings."
+msgstr "A resposta do seu modelo local não era um título. Tente novamente ou escolha um modelo maior nas definições."
 
 #: src/features/local-models/lib/local-errors.ts
 msgid "Your local server answered, but refused this site (CORS). Allow this site's origin — for Ollama set OLLAMA_ORIGINS, for LM Studio turn on \"Enable CORS\" — then restart the server."

@@ -16,18 +16,19 @@ import {
     ComboboxValue,
 } from "@neore/ui/components/combobox";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronsUpDownIcon, Globe, SearchIcon } from "lucide-react";
 import type { FC } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 
-import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { DEFAULT_MESSAGE_OPTS } from "@/features/chat/core/constants/query-options";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
 import { getValidThreadId } from "@/features/chat/core/hooks/use-validated-thread";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
-import { createLanguageList, mapNavigatorLanguage } from "@/features/chat/core/utils/language-utilities";
+import { createLanguageList } from "@/features/chat/core/utils/language-utilities";
 import { useCRPC } from "@/lib/lunora/crpc";
+
+import useResponseLanguage from "./use-response-language";
 
 /** The row shape `chat_functions.getThread` returns — used to type the optimistic cache writes. */
 type ThreadRow = ReturnOf<typeof api.chat.functions.getThread>;
@@ -38,7 +39,6 @@ const ComposerLanguageSelector: FC = () => {
     const queryClient = useQueryClient();
     const { threadId } = useChatThread();
     const validThreadId = getValidThreadId(threadId);
-    const { data: threadData } = useQuery(crpc.chat.functions.getThread.queryOptions(validThreadId ? { threadId: validThreadId } : skipToken));
     // `mutate`, not `mutateAsync`: nothing awaits this call, and a discarded
     // rejected promise is an unhandled rejection. Failures roll back in `onError`.
     const { mutate: updateThreadLanguage } = useMutation({
@@ -74,26 +74,8 @@ const ComposerLanguageSelector: FC = () => {
             }
         },
     });
-    const { data: userSettings } = useUserSettings();
     const setPendingSettings = useModelStore((state) => state.setPendingSettings);
-    const pendingSettings = useModelStore((state) => state.pendingSettings);
-
-    const threadLanguage = (threadData as { language?: string } | undefined)?.language;
-    const userLanguage = userSettings?.language as string | undefined;
-
-    // Use state for navigator language to avoid hydration mismatch
-    // Server renders with undefined, client updates after mount
-    const [navigatorLanguage, setNavigatorLanguage] = useState<string | undefined>(undefined);
-
-    useEffect(() => {
-        // Only set navigator language on client after hydration
-        if (typeof navigator !== "undefined" && navigator.language) {
-            setNavigatorLanguage(mapNavigatorLanguage(navigator.language));
-        }
-    }, []);
-
-    // Priority: pending language (for new threads) > thread language > user language > navigator language > default
-    const selectedLanguage = pendingSettings?.language || threadLanguage || userLanguage || navigatorLanguage || "en-US";
+    const { language: selectedLanguage } = useResponseLanguage();
     // Create language list with translated labels using shared utility
     const languages = useMemo(() => createLanguageList(i18n, t), [i18n, t]);
 

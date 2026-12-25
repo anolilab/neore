@@ -39,12 +39,24 @@ describe("isSettledRow", () => {
 
 describe("the Settled group of the list", () => {
     const threads = [row("new", { updatedAt: NOW }), row("quiet")];
-    const build = (isSettledOpen: boolean) =>
-        buildListItems({ collapsed: new Set(), collections: [], isSettled: (thread) => isSettledRow(thread, WEEK, NOW), isSettledOpen, now: NOW, showStatus: true, threads })
-            .map((item) => item.key);
+    const build = (isSettledOpen: boolean, rows = threads) =>
+        buildListItems({
+            collapsed: new Set(),
+            collections: [],
+            isSettled: (thread) => isSettledRow(thread, WEEK, NOW),
+            isSettledOpen,
+            isSnoozedOpen: true,
+            now: NOW,
+            showStatus: true,
+            threads: rows,
+        }).map((item) => item.key);
 
     it("folds the settled chats under one header at the end, and lists them when it is opened", () => {
         expect(build(false)).toEqual(["new", "settled"]);
         expect(build(true)).toEqual(["new", "settled", "quiet"]);
+    });
+
+    it("keeps an idle chat that is snoozed with the snoozed ones, and lists it once", () => {
+        expect(build(true, [...threads, row("later", { snoozedUntil: NOW + DAY })])).toEqual(["snoozed", "later", "new", "settled", "quiet"]);
     });
 });

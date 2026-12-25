@@ -15,12 +15,16 @@ const collection = (id: string, overrides: Partial<CollectionRow> = {}): Collect
     return { color: "blue", id, name: `Collection ${id}`, syncedAt: NOW, updatedAt: 1, ...overrides };
 };
 
-const build = (threads: ThreadRow[], collections: CollectionRow[], overrides: { collapsed?: string[]; showStatus?: boolean } = {}) =>
-    buildListItems({ collapsed: new Set(overrides.collapsed), collections, now: NOW, showStatus: overrides.showStatus ?? true, threads });
+const build = (threads: ThreadRow[], collections: CollectionRow[], overrides: { collapsed?: string[]; isSnoozedOpen?: boolean; showStatus?: boolean } = {}) =>
+    buildListItems({ collapsed: new Set(overrides.collapsed), collections, isSnoozedOpen: overrides.isSnoozedOpen ?? false, now: NOW, showStatus: overrides.showStatus ?? true, threads });
 
 const labelOf = (item: ListItem): string => {
     if (item.kind === "collection") {
         return `[${item.collection.id}]`;
+    }
+
+    if (item.kind === "snoozed") {
+        return `(${String(item.count)} snoozed)`;
     }
 
     return item.kind === "thread" ? item.thread.id : item.key;
@@ -34,6 +38,17 @@ describe("buildListItems", () => {
 
         expect(shape(items)).toEqual(["[c1]", "c", "a", "b"]);
         expect(items.filter((item) => item.kind === "thread")).toHaveLength(3);
+    });
+
+    it("folds the snoozed chats that are in no collection away, and unfolds them above the others", () => {
+        const threads = [thread("a", 9), thread("b", 8, { snoozedUntil: NOW + 1 }), thread("c", 7, { snoozedUntil: NOW }), thread("d", 6, { collectionId: "c1", snoozedUntil: NOW + 1 })];
+
+        const collections = [collection("c1")];
+        const folded = build(threads, collections);
+        const open = build(threads, collections, { isSnoozedOpen: true });
+
+        expect(shape(folded)).toEqual(["[c1]", "d", "(1 snoozed)", "a", "c"]);
+        expect(shape(open)).toEqual(["[c1]", "d", "(1 snoozed)", "b", "a", "c"]);
     });
 
     it("lists a chat whose collection is not known as a plain row", () => {

@@ -88,5 +88,16 @@
   Refresh and on a reconnect; never polled, never saved. A pull request and its checks are ONE read, so the checks are those of the commit on screen.
   A merge takes two presses, is bound to the snapshot it was opened over, is sent once, and never overrides a block. A stacked one is merged on the web only.
   A review draft is the server's row; writes run one at a time, a failed one keeps the typed text, and one with no answer is `unconfirmed`, never repeated.
+- **Actions on one chat** (`src/chat/swipe/`, `src/chat/thread-menu/`, `thread-text.ts`) — a swipe of a list row runs what Settings names for that side
+  (`swipe-setting.ts`, this phone only; default: left archives, right snoozes); the row's accessibility actions are the same choices, and a delete always
+  asks. A chat's title opens Snooze or Wake and Archive or Restore for its owner, never for a locked chat (the server sends no title for one).
+  Archiving is our "settle"; the list offers Undo for 10 s. An action elsewhere reaches the list through `threadChanges`. Neither a snooze nor
+  a restore moves the chat's stamp, so what was done here is kept over a read that began before it (`list-changes.ts`) and saved, never re-read: a first page
+  need not hold the chat. Actions run one after another (`inTurn`). Snoozed chats in no
+  collection sit in one fold, closed at first. A snooze with no end holds `SNOOZE_NO_END`: word it with `snoozedWords`, never print it as a date.
+- **Secrets in the message box** (`src/chat/secrets/`) — a secret that arrives by paste, share or dictation is taken out of the draft: its value stays in memory for
+  that box alone (gone with the text, the chat or the account), a token stands in its place, and a send with one undecided opens the review first. Every send goes
+  through `useComposerSecrets().send`; what arrives behind the review waits. A decision counts until the box is empty: dropped earlier, the review loops. Detector:
+  `@neore/ai/utils`; places: `@neore/backend/secret-destination`, both the web's too. A value goes only to `saveComposerSecret`, never into a log or the offline copy.
 - **Hardware Enter** (`src/chat/hardware-enter.ts`, same reference) — a send needs the wrapper's submit AND the field's newline within
   `ENTER_PAIR_WINDOW_MS`; either alone sends nothing. The keyboard dependency is patched and needs a native build.

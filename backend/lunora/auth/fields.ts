@@ -1,3 +1,4 @@
+import { isCustomModelId } from "@neore/ai/models";
 import { MAX_THREAD_TITLE_INSTRUCTIONS_LENGTH } from "@neore/ai/constants";
 import { v } from "lunorash/server";
 
@@ -42,6 +43,14 @@ export const userSettingsFieldsWithoutUserId = {
         }),
     ),
     autoReadReplies: v.optional(v.boolean()), // Speak every finished assistant reply aloud. OPT-IN: absent means off.
+    // The person's own local model (`custom:<endpoint>/<model>`) that writes titles, commit and pull request text on their computer;
+    // no cloud model writes them then. "" or absent = Neore's.
+    backgroundModel: v.optional(
+        v
+            .string()
+            .max(MAX_LENGTH.short)
+            .check((value) => value === "" || isCustomModelId(value), { message: "Pick one of your own local models" }),
+    ),
     backupModel: v.optional(v.string().max(MAX_LENGTH.short)), // The single backup model saved before `backupModels`; a write of it alone also sets `backupModels`. "" clears it.
     // Models a reply is retried on, in order, when the chosen model fails with an infrastructure error. Empty = none. Checked against the registry in `settingsUpsert`.
     backupModels: v.optional(
