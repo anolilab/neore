@@ -27,9 +27,15 @@ const state = vi.hoisted(() => {
         failWith: undefined as { data: { code: string } } | undefined,
         flag: true,
         pending: false,
-        request: null as { name: string; signedIn: boolean; slug: string; state: "closed" | "continued" | "declined" | "open" } | null,
+        request: null as {
+            name: string;
+            signedIn: boolean;
+            slug: string;
+            source: "connector" | "server";
+            state: "closed" | "continued" | "declined" | "open";
+        } | null,
         reads: [] as unknown[],
-        signIns: [] as string[],
+        signIns: [] as { slug: string; source?: string }[],
         userId: "owner",
     };
 });
@@ -101,10 +107,11 @@ vi.mock("./use-connector-sign-in", () => {
     return {
         useConnectorSignIn: () => {
             return {
-                signIn: (slug: string) => {
-                    state.signIns.push(slug);
+                dialog: null,
+                signIn: ({ slug, source }: { slug: string; source?: string }) => {
+                    state.signIns.push({ slug, source });
                 },
-                startingSlug: undefined,
+                startingKey: undefined,
             };
         },
     };
@@ -131,7 +138,7 @@ beforeEach(() => {
     state.flag = true;
     state.pending = false;
     state.reads.length = 0;
-    state.request = { name: "Notion", signedIn: false, slug: "notion", state: "open" };
+    state.request = { name: "Notion", signedIn: false, slug: "notion", source: "connector", state: "open" };
     state.signIns.length = 0;
     state.userId = "owner";
     shown.length = 0;
@@ -151,12 +158,20 @@ describe("a call paused for a connector's sign-in", () => {
         render(<ToolApproval part={part} />);
         fireEvent.click(screen.getByRole("button", { name: "Sign in, Notion" }));
 
-        expect(state.signIns).toStrictEqual(["notion"]);
+        expect(state.signIns).toStrictEqual([{ slug: "notion", source: "connector" }]);
         expect(state.answers).toHaveLength(0);
     });
 
+    it("is the same card for a server the person added, signed in to as a server", () => {
+        state.request = { name: "Our wiki", signedIn: false, slug: "Our wiki", source: "server", state: "open" };
+        render(<ToolApproval part={part} />);
+        fireEvent.click(screen.getByRole("button", { name: "Sign in, Our wiki" }));
+
+        expect(state.signIns).toStrictEqual([{ slug: "Our wiki", source: "server" }]);
+    });
+
     it("turns to Continue once the connector reads as signed in, and Continue approves once", () => {
-        state.request = { name: "Notion", signedIn: true, slug: "notion", state: "open" };
+        state.request = { name: "Notion", signedIn: true, slug: "notion", source: "connector", state: "open" };
         render(<ToolApproval part={part} />);
 
         expect(screen.queryByRole("button", { name: "Sign in, Notion" })).toBeNull();
@@ -177,7 +192,7 @@ describe("a call paused for a connector's sign-in", () => {
     });
 
     it("says why when the server still reads the connector as signed out, and offers the answer again", () => {
-        state.request = { name: "Notion", signedIn: true, slug: "notion", state: "open" };
+        state.request = { name: "Notion", signedIn: true, slug: "notion", source: "connector", state: "open" };
         state.failWith = { data: { code: "CONNECTOR_STILL_SIGNED_OUT" } };
         render(<ToolApproval part={part} />);
         fireEvent.click(screen.getByRole("button", { name: "Continue, Notion" }));
@@ -200,7 +215,7 @@ describe("a call paused for a connector's sign-in", () => {
         ["declined", "Continuing without Notion"],
         ["closed", "This request was closed"],
     ] as const)("keeps saying what happened once the request is %s, and never becomes the plain approval", (requestState, text) => {
-        state.request = { name: "Notion", signedIn: true, slug: "notion", state: requestState };
+        state.request = { name: "Notion", signedIn: true, slug: "notion", source: "connector", state: requestState };
         render(<ToolApproval part={part} />);
 
         expect(screen.getByRole("status").textContent).toContain(text);

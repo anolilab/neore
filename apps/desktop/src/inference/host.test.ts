@@ -28,7 +28,12 @@ const start = () => {
         vault: { decrypt: String, encrypt: String, isAvailable: () => true },
     });
     const log = new RequestLog(path.join(folder, "log.json"));
-    const host = new InferenceHost({ log, servers, siteOrigin: SITE });
+    const host = new InferenceHost({
+        links: { agents: () => [], file: path.join(folder, "links.json"), piFolder: path.join(folder, "pi") },
+        log,
+        servers,
+        siteOrigin: SITE,
+    });
 
     hosts.push(host);
 

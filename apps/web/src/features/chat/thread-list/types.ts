@@ -96,6 +96,12 @@ export interface ThreadGroup {
     isPlaceholder?: boolean;
     /** Shown only to keep the open thread in the list, its section being filtered out: the path down to that thread stays open. */
     keepsOpenThread?: boolean;
+
+    /**
+     * Set on "Recent": the chats of each date section it merged, in list order. A drop reorders within one block only, as it did
+     * when each was its own section, so the order written never moves a chat across the date sections it will split into again.
+     */
+    orderBlocks?: BranchNode[][];
     projectColor?: string;
     projectIcon?: string;
     projectId?: string;
@@ -113,6 +119,7 @@ export type GroupType =
     | "stateless"
     | "threadCollection"
     | "project"
+    | "recent"
     | "today"
     | "last7days"
     | "lastMonth"

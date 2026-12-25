@@ -3,7 +3,82 @@
 
 use std::io::{Cursor, Write};
 
+use std::future::Future;
+
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
+
+/// Drives `future` to its end. With `tokio-runtime` on (the native build) xberg spawns on tokio,
+/// so a runtime drives it.
+#[cfg(feature = "native")]
+pub fn block_on<F: Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(future)
+}
+
+/// `block_on` for the tests of the XML caps (`xml_attacks`), which need what the server's child
+/// has: the counters belong to the process, because on tokio xberg parses on threads of its own
+/// and the thread that starts a request never sees theirs. One such test runs at a time, so a
+/// test that trips a cap cannot refuse another's document.
+#[cfg(feature = "native")]
+pub fn block_on_counted<F: Future>(future: F) -> F::Output {
+    use std::sync::{Mutex, Once, PoisonError};
+
+    static SERIAL: Mutex<()> = Mutex::new(());
+    static COUNTERS: Once = Once::new();
+
+    let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+
+    COUNTERS.call_once(|| {
+        roxmltree::use_process_wide_namespace_budget();
+        quick_xml::events::attributes::use_process_wide_attribute_counters();
+    });
+
+    let count = quick_xml::events::attributes::attribute_truncations;
+    let before = count();
+    let output = block_on(future);
+
+    // A refused document can leave xberg's blocking workers still reading its other parts, and a
+    // truncation they count after this test would be taken for the next test's. Wait for them.
+    if count() != before {
+        let mut last = count();
+
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+
+            if count() == last {
+                break;
+            }
+
+            last = count();
+        }
+    }
+
+    output
+}
+
+#[cfg(not(feature = "native"))]
+pub use self::block_on as block_on_counted;
+
+/// xberg runs without a runtime here (`tokio-runtime` is off), so polling to completion is enough.
+#[cfg(not(feature = "native"))]
+pub fn block_on<F: Future>(future: F) -> F::Output {
+    use std::{
+        pin::pin,
+        task::{Context, Poll, Waker},
+    };
+
+    let mut future = pin!(future);
+    let mut context = Context::from_waker(Waker::noop());
+
+    loop {
+        if let Poll::Ready(value) = future.as_mut().poll(&mut context) {
+            return value;
+        }
+    }
+}
 
 const RELATIONSHIPS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 

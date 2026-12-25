@@ -13,7 +13,8 @@
 //!   `SSH_AUTH_SOCK` when forwarding put one there, plus the variables the person set, which are validated again.
 //! - The agent runs in a process group of its own. A stop signals the group (SIGTERM, then SIGKILL after a grace
 //!   period), and the group is killed again when the agent exits, so the shells and tools it left die with it. A host
-//!   that loses its desktop (the pipe ends) or is told to stop kills every agent group the same way.
+//!   that loses its desktop (the pipe ends) or is told to stop kills every agent group the same way. What left the group
+//!   (`setsid`, `nohup … &`) carries the run's mark and is ended after it ([`crate::agent_run`]).
 //! - The agent starts at a lower priority than the host and, on Linux, with an out-of-memory score that makes the kernel
 //!   take it before the host or the session around it ([`AgentPriority`]), both relative to the host's own so an agent is
 //!   never above it. What it starts inherits both.
@@ -312,6 +313,8 @@ pub fn run_agent(
     let cwd = working_folder(params)?;
     let env = agent_environment(app_vars(std::env::vars_os()), &params.env)?;
     let launch = plan_launch(params, &cwd, env, crate::login_path::login_path)?;
+    let mark = crate::agent_run::new_mark()
+        .map_err(|error| format!("could not mark the agent's processes: {error}"))?;
     let mut command = Command::new(&launch.program);
 
     command
@@ -319,6 +322,7 @@ pub fn run_agent(
         .current_dir(&cwd)
         .env_clear()
         .envs(&launch.env)
+        .env(crate::agent_run::MARK, crate::agent_run::mark_value(&mark))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -341,6 +345,9 @@ pub fn run_agent(
     let pid = child.id();
     // Noted for as long as the agent lives, so a host told to stop (SIGTERM) ends it with its group.
     let _tracked = crate::shell::Tracked::new(pid);
+
+    crate::agent_run::watch(pid, &mark);
+
     let failed = Arc::new(AtomicBool::new(false));
     // The agent is gone: the writer of its stdin has nothing left to write to.
     let exited = Arc::new(AtomicBool::new(false));
@@ -405,6 +412,8 @@ pub fn run_agent(
     exited.store(true, Ordering::SeqCst);
     // The leader is gone; what it started in its group goes too.
     signal_group(pid, libc::SIGKILL);
+    // And what left the group, before the pipes are drained: it may hold them.
+    crate::agent_run::end(&mark, crate::agent_run::LEFT_GRACE);
 
     let deadline = Instant::now() + DRAIN_GRACE;
 

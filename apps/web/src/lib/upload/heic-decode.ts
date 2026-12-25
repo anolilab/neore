@@ -199,15 +199,8 @@ export const heicSize = async (file: Blob): Promise<HeicSize | undefined> => {
     return meta ? primarySize(meta) : undefined;
 };
 
-/**
- * Re-encodes a HEIC photo as a JPEG blob with the browser's own decoder. Safari reads HEIC natively: an image element
- * loads the photo, and a canvas draws it and writes the JPEG. Only called where `canConvertHeic` says the browser decodes
- * HEIC, so this module needs no decoder library.
- *
- * The declared size is read from the header first, so a photo over the decode budget, or one whose size cannot be read,
- * is refused before the browser decodes anything.
- */
-export const heicToJpegBlob = async (file: File, quality: number): Promise<Blob> => {
+/** Throws for a photo over the decode budget, or whose size its header does not say: nothing is decoded to find out. */
+export const assertHeicDecodable = async (file: Blob): Promise<void> => {
     const declared = await heicSize(file);
 
     if (!declared) {
@@ -217,6 +210,18 @@ export const heicToJpegBlob = async (file: File, quality: number): Promise<Blob>
     if (declared.width * declared.height > MAX_DECODE_PIXELS) {
         throw new Error("The photo is too large to convert.");
     }
+};
+
+/**
+ * Re-encodes a HEIC photo as a JPEG blob with the browser's own decoder. Safari reads HEIC natively: an image element
+ * loads the photo, and a canvas draws it and writes the JPEG. Only called where `canConvertHeic` says the browser decodes
+ * HEIC, so this module needs no decoder library.
+ *
+ * The declared size is read from the header first, so a photo over the decode budget, or one whose size cannot be read,
+ * is refused before the browser decodes anything.
+ */
+export const heicToJpegBlob = async (file: File, quality: number): Promise<Blob> => {
+    await assertHeicDecodable(file);
 
     const url = URL.createObjectURL(file);
     let canvas: HTMLCanvasElement | undefined;

@@ -300,6 +300,20 @@ pub struct ExtractResponse {
     pub warnings: Vec<ExtractWarning>,
 }
 
+impl ExtractResponse {
+    /// Moves every page and table number up by `by`: the numbers of one slice of a longer PDF
+    /// start at 1, and the document's start at the slice's first page.
+    pub fn offset_pages(&mut self, by: u32) {
+        for page in self.pages.iter_mut().flatten() {
+            page.page_number += by;
+        }
+
+        for table in &mut self.tables {
+            table.page_number += by;
+        }
+    }
+}
+
 /// xberg's plain-text renderer appends a heading's attributes to its line —
 /// `Quarterly Report (style_name: heading 1)` for every DOCX heading. They are
 /// layout noise to a model, so a trailing `(key: value, …)` group that carries

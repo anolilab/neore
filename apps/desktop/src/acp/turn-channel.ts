@@ -29,15 +29,17 @@ const withoutSummary = (events: HostEvent[]): HostEvent[] | undefined => {
 
 /**
  * The kinds of event that are posted alone, so a receiver that refuses them (one that predates them, or will not take one) costs that event and
- * not the turn's output: a file checkpoint, and each event of a form question. Order is the queue's: they stay between `turn_start` and `turn_end`.
+ * not the turn's output: a file checkpoint, a word about the linked server, and each event of a form question. Order is the queue's: they stay between `turn_start` and `turn_end`.
  */
-type ApartKind = "checkpoint" | "question";
+type ApartKind = "checkpoint" | "linked_server" | "question";
+
+const APART_NAMES: Record<ApartKind, string> = { checkpoint: "a file checkpoint", linked_server: "a word about the linked server", question: "a form question's event" };
 
 const QUESTION_KINDS = new Set<string>(["question_refused", "question_request", "question_resolved"]);
 
 const apartOf = (event: HostEvent): ApartKind | undefined => {
-    if (event.kind === "checkpoint") {
-        return "checkpoint";
+    if (event.kind === "checkpoint" || event.kind === "linked_server") {
+        return event.kind;
     }
 
     return QUESTION_KINDS.has(event.kind) ? "question" : undefined;
@@ -439,7 +441,7 @@ export class TurnChannel {
             return false;
         }
 
-        this.host.log(`[acp-host] the backend refused ${kind === "checkpoint" ? "a file checkpoint" : "a form question's event"}; no more are posted for this turn`);
+        this.host.log(`[acp-host] the backend refused ${APART_NAMES[kind]}; no more are posted for this turn`);
         this.refusedKinds.add(kind);
         this.inflight = undefined;
         this.attempts = 0;
