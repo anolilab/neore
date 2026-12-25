@@ -386,4 +386,51 @@ describe("the pull request screens", () => {
             expect(harness.merges).toHaveLength(1);
         });
     });
+
+    it("opens a changed file with its conversation, and goes on to the next one", async () => {
+        const fileAt = (path: string, code: string) => {
+            return { additions: 1, deletions: 0, patch: `@@ -0,0 +1 @@\n+${code}`, patchState: "full", path, previousPath: null, status: "modified" };
+        };
+
+        harness.answers["getPullRequest"] = async () => pull("Add the thing");
+        harness.answers["getPullRequestFiles"] = async () => {
+            return {
+                comparison: { baseBranch: "main", baseSha: "b1", headSha: "h1" },
+                files: [fileAt("a.ts", "first()"), fileAt("b.ts", "second()")],
+                hasMore: false,
+                page: 1,
+                status: "ok",
+            };
+        };
+        harness.answers["getReviewThreads"] = async () => {
+            const comments = [{ authorLogin: "bo", body: "Why <b>this</b>?", createdAt: 0, id: "c1" }];
+            const thread = { canResolve: true, canUnresolve: false, comments, id: "t1", isOutdated: false, isResolved: false, line: 1, path: "a.ts", side: "new", startLine: null };
+
+            return { endCursor: null, hasMore: false, status: "ok", threads: [thread] };
+        };
+        await show(PullRequestScreen);
+        await press("Files");
+        await settle(() => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent.startsWith("a.ts"))?.click());
+
+        expect(container.textContent).toContain("+first()");
+        // The host's text is text, markup and all.
+        expect(container.textContent).toContain("Why <b>this</b>?");
+
+        await press("Next file");
+
+        expect(container.textContent).toContain("+second()");
+        expect(container.textContent).not.toContain("Why <b>this</b>?");
+    });
+
+    it("shows no diff that was read at another comparison than the one on screen", async () => {
+        harness.answers["getPullRequest"] = async () => pull("Add the thing");
+        harness.answers["getPullRequestFiles"] = async () => {
+            return { comparison: { baseBranch: "main", baseSha: "b1", headSha: "h2" }, files: [], hasMore: false, page: 1, status: "ok" };
+        };
+        await show(PullRequestScreen);
+        await press("Files");
+
+        expect(container.textContent).toContain("This pull request has changed since it was read.");
+        expect(container.textContent).not.toContain("No changed files.");
+    });
 });

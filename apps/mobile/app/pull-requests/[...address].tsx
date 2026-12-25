@@ -8,25 +8,29 @@ import { useAuth } from "@/auth/auth-state";
 import { fill } from "@/chat/collections/text";
 import { addressFromRoute } from "@/pull-requests/address";
 import { Commits } from "@/pull-requests/commits";
+import { Files } from "@/pull-requests/files";
 import { MergePanel } from "@/pull-requests/merge-panel";
 import { Overview } from "@/pull-requests/overview";
 import { ReadAge, ReadNotice, Tabs } from "@/pull-requests/parts";
 import { comparisonOf } from "@/pull-requests/pull-requests-api";
+import { reviewText } from "@/pull-requests/review-text";
 import { pullRequestText } from "@/pull-requests/text";
 import { useMerge } from "@/pull-requests/use-merge";
-import { useHostInfo, usePullRequest } from "@/pull-requests/use-pull-requests";
+import { useHostInfo, usePullRequest, useThreads } from "@/pull-requests/use-pull-requests";
 import { failureWords } from "@/pull-requests/words";
 
-type View = "commits" | "overview";
+type View = "commits" | "files" | "overview";
 
 const PullRequest = ({ address }: { address: PullRequestRef }) => {
     const text = pullRequestText();
     const [pressed, setPressed] = useState(0);
     const { host, isUnread, label } = useHostInfo(pressed);
     const pull = usePullRequest(address);
+    const threads = useThreads(address);
     const refresh = (): void => {
         setPressed((count) => count + 1);
         pull.refresh();
+        threads.refresh();
     };
     const merging = useMerge(address, label, pull.refresh);
     const [view, setView] = useState<View>("overview");
@@ -42,6 +46,7 @@ const PullRequest = ({ address }: { address: PullRequestRef }) => {
         return <ScrollView>{status}</ScrollView>;
     }
 
+    const shown = comparisonOf(snapshot.info);
     const header = (
         <>
             <Tabs
@@ -49,6 +54,7 @@ const PullRequest = ({ address }: { address: PullRequestRef }) => {
                 selected={view}
                 tabs={[
                     { key: "overview", label: text.overview },
+                    { key: "files", label: reviewText().files },
                     { key: "commits", label: text.commits },
                 ]}
             />
@@ -64,7 +70,22 @@ const PullRequest = ({ address }: { address: PullRequestRef }) => {
     );
 
     if (view === "commits") {
-        return <Commits address={address} header={header} host={label} leftOut={snapshot.leftOut.commits} pressed={pressed} shown={comparisonOf(snapshot.info)} />;
+        return <Commits address={address} header={header} host={label} leftOut={snapshot.leftOut.commits} pressed={pressed} shown={shown} />;
+    }
+
+    if (view === "files") {
+        return (
+            <Files
+                address={address}
+                header={header}
+                host={label}
+                leftOut={snapshot.leftOut.files}
+                pressed={pressed}
+                shown={shown}
+                threads={threads}
+                total={snapshot.info.changedFiles}
+            />
+        );
     }
 
     return (
