@@ -30557,6 +30557,7 @@ msgstr "Mettre le message en file d’attente — envoi à la fin de la réponse
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
+#: src/features/workflow/components/canvas/execution-history-panel.tsx
 msgid "Queued"
 msgstr "En file d’attente"
 
@@ -36860,6 +36861,8 @@ msgstr "Arrêt de la commande en arrière-plan…"
 
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
+#: src/features/workflow/components/canvas/execution-history-panel.tsx
+#: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Stopping…"
 msgstr "Arrêt en cours…"
 
@@ -40311,6 +40314,10 @@ msgstr "Le worker est occupé. Votre message s’exécutera après les précéde
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is working on an earlier message."
 msgstr "Le worker travaille sur un message précédent."
+
+#: src/features/workflow/hooks/use-workflow.ts
+msgid "The workflow could not be started"
+msgstr "Le workflow n'a pas pu être lancé"
 
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "The workflow file contains a node type this version does not support."

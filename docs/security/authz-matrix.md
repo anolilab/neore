@@ -238,8 +238,6 @@ for a schema table that is neither policed nor listed:
 | `agent_threads.listThreadsByUserId` | query | query | — | identity (self-resolved); row.userId == caller | ok |
 | `agent_threads.searchThreadsByTitleAndSummary` | query | query | — | identity (self-resolved); row.userId == caller | ok |
 | `agent_threads.searchThreadTitles` | query | query | — | identity (self-resolved); scoped to caller | ok |
-| `workflow_executions.get` | query | query | workflowExecutions | identity (self-resolved); row.userId == caller | ok |
-| `workflow_executions.listByProject` | query | query | projects | identity (self-resolved); row.userId == caller | ok |
 | `auth_admin.banUser` | mutation | adminMutation | user | admin role; row.userId == caller | ok |
 | `auth_admin.checkUserAdminStatus` | query | adminQuery | user | admin role | ok |
 | `auth_admin.getAllUsers` | query | adminQuery | user | admin role | ok |
@@ -929,17 +927,15 @@ for a schema table that is neither policed nor listed:
 | `voice_functions.authorizeScribeToken` | mutation | authMutation + RL | user | caller-scoped (ctx.user) | ok |
 | `voice_speech.synthesizeSpeech` | action | authAction + RL | — (rate limits, gateway) | caller-scoped (ctx.user); no id in args, nothing persisted; guests refused; text capped per call, charged by length to `voice/dailySpeechChars` before the gateway call, and the gateway deducts the per-character cost from the caller's credits (BYOK FAL key → `byok`) | ok |
 | `voice_transcription.transcribeClip` | action | authAction + RL | — (rate limits, gateway) | caller-scoped (ctx.user); no id in args; the clip and its text are persisted nowhere; guests refused; clip capped by size and stated length, its seconds charged to `voice/dailyTranscribeSeconds` before the gateway call, and the gateway deducts the provider-measured cost from the caller's credits (BYOK OpenAI key → `byok`) | ok |
-| `workflow_executor.executeWorkflow` | action | authAction + RL | projects | caller-scoped (ctx.user); video nodes: guests refused, paid-plan video models need a paid plan or admin of the run's account (the session's active organization, or personal), and that same account is checked for credits and charged; the daily video quota is checked before each clip (`workflow/run-setup.ts`, `workflow/video-billing.ts`) | ok |
-| `workflow_functions.createExecution` | mutation | authMutation + RL | projects | row.userId == caller | ok |
-| `workflow_functions.createNodeExecution` | mutation | authMutation + RL | workflowExecutions | row.userId == caller | ok |
+| `workflow_functions.cancelExecution` | mutation | authMutation + RL | workflowExecutions | row.userId == caller | ok — another person's run answers not found |
 | `workflow_functions.createWorkflow` | mutation | authMutation + RL | — | org membership/role | **fixed** (medium) — organizationId must be the active org |
 | `workflow_functions.getExecution` | query | authQuery | workflowExecutions | row.userId == caller | ok |
+| `workflow_functions.getStepOutput` | query | authQuery | workflowExecutions, nodeExecutions | row.userId == caller | ok |
 | `workflow_functions.getWorkflow` | query | authQuery | projects | row.userId == caller | ok |
 | `workflow_functions.listExecutions` | query | authQuery | projects | row.userId == caller | ok |
 | `workflow_functions.listNodeExecutions` | query | authQuery | workflowExecutions | row.userId == caller | ok |
 | `workflow_functions.listWorkflows` | query | authQuery | — | caller-scoped (ctx.user) | **fixed** (high) — via `agent_projects.listProjects`; the machine and folder are owner-only |
-| `workflow_functions.updateExecutionStatus` | mutation | authMutation + RL | workflowExecutions | row.userId == caller | ok |
-| `workflow_functions.updateNodeExecution` | mutation | authMutation + RL | — | row.userId == caller | ok |
+| `workflow_functions.startWorkflow` | action | authAction + RL | projects, workflowExecutions, nodeExecutions | row.userId == caller | ok — guests are refused paid media nodes, and paid-plan video models need a paid plan or an admin of the run's account, before a row is written; membership of the run's organization is checked again at every step |
 | `workflow_functions.updateWorkflowContent` | mutation | authMutation + RL | projects | row.userId == caller | ok |
 | `workflow_gallery.browseGallery` | query | publicQuery | projects | none (public rows) | **fixed** (low) — explicit projection without owner id; page size clamped to 50 |
 | `workflow_fork.forkWorkflow` | action | authAction + RL | projects, files (author shard) → files, projects (caller shard) | row.userId == caller | ok — reads only the author's vault rows the public graph names, on the author's shard. Chat-file grants go to the forker for the author's image files and for a file node's reference video or audio only (`workflow/images.ts#grantWorkflowFiles`); a document a file node names is never granted, so its extracted text cannot reach the forker's prompts |
@@ -1037,7 +1033,6 @@ strips it first). No route takes identity from a header.
 | `POST /chat/edit` | JWT / cookie | thread owner; `getFile(userId, threadId)`; the edit keeps the original's not-typed mark, and `draftFrom`, an impersonating session, one that cannot be confirmed or a browser extension's grant (`extension`) adds one | **fixed** (medium) — every edit regenerates; now charged to `chat/dailyText` |
 | `POST /chat/improve-prompt`, `/chat/optimize-system-prompt`, `/chat/iterate-prompt` | JWT / cookie | `runOptimizer` checks thread read access | **fixed** (high) — a body `threadId` loaded a stranger's recent messages into the prompt whose rewrite came back to the caller |
 | `POST /prompts/optimize` | JWT / cookie, resolved on the route | no ids | **fixed** (functional) — the internal action read `identity.subject`, which `resolveIdentity` never sets, so every caller got "unauthorized"; the route now resolves the caller and passes `userId` |
-| `POST /workflow/stream` | JWT / cookie | `getWorkflow` owner check | **fixed** (low) — rate-limited with `workflow/execute`, the budget `executeWorkflow` already had; video nodes gated and charged exactly as `executeWorkflow`, from the same session-derived account (`workflow/run-setup.ts`) |
 | `POST /mcp/resource`, `/mcp/tool` | JWT / cookie | server looked up by caller; tool permission modes | ok |
 | `POST /chat/chunks`, `/gateway/usage-report` | gateway HMAC, constant-time, 30 s window | stream id vouched for by the gateway's stream token | ok |
 | `POST /admin/memory-vector-scope-check` | bearer `LUNORA_ADMIN_TOKEN` (constant-time; rate limit per IP charged before the check; 503 while the token is unset); 404 unless `ENVIRONMENT` is `preview` or `development`, checked first | `userId` from the body names the shard (`callOnShard`, after the bearer); writes only a fixed-text probe memory of that user and removes it again; the answer and the log carry counts only, never memory text | ok — new |
@@ -1110,10 +1105,9 @@ strips it first). No route takes identity from a header.
 
 - `owner_field_from_args_not_auth` — 10, all on `internal*` procedures (trusted
   callers pass the subject). None on a public procedure.
-- `public_arg_uses_any` — 8: `agent_documents.updateDocument` (`commit`,
+- `public_arg_uses_any` — 6: `agent_documents.updateDocument` (`commit`,
   `contentJson`), `pages_comments.createPageComment`, `pages_functions.savePageContent`,
-  `skills_functions.recordSkillInvocation`, `workflow_functions.createNodeExecution`,
-  `updateNodeExecution`, `workflow_presence.saveVersion`. All owner-checked; the
+  `skills_functions.recordSkillInvocation`, `workflow_presence.saveVersion`. All owner-checked; the
   `any` only reaches the caller's own rows. Accepted.
 - `privileged_fanout_from_public_procedure` — 2: `changelog_functions.getChangelogs`
   (accepted: cached, module cooldown) and `knowledge_functions.removeFile` (fixed:

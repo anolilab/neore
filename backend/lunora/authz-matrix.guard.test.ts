@@ -88,7 +88,6 @@ const NO_AUTH_MIDDLEWARE: Record<string, string[]> = {
     "chat/snapshots.ts": ["getSnapshot"],
     "chat/streaming/index.ts": ["getActiveStreamForThread", "getStreamBody"],
     "pages/sharing.ts": ["getPublicPage"],
-    "workflow/executions.ts": ["get", "listByProject"],
     "workflow/gallery.ts": ["browseGallery", "getFeaturedWorkflows", "getPublicWorkflow"],
 };
 

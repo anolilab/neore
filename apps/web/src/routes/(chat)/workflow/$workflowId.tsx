@@ -10,13 +10,14 @@ import {
     PublishDialog,
     useSaveWorkflow,
     useWorkflow,
-    useWorkflowExecutionWithStatus,
     useWorkflowPresence,
+    useWorkflowRun,
     useWorkflowSync,
     WorkflowCanvas,
 } from "@/features/workflow";
 import { useResolveWorkflowImages } from "@/features/workflow/hooks/use-resolve-workflow-images";
 import { startHistoryRecording } from "@/features/workflow/stores/history-store";
+import { useWorkflowStore } from "@/features/workflow/stores/workflow-store";
 
 const WorkflowPage = () => {
     const workflowId = Route.useParams({ select: ({ workflowId: selected }) => selected });
@@ -38,8 +39,7 @@ const WorkflowPage = () => {
     // Real-time presence (cursors, selection, node locks)
     const { otherUsers, updateCursor, updateSelectedNode, startEditingNode, stopEditingNode } = useWorkflowPresence(workflowId ?? null);
 
-    // Execution with real-time status updates
-    const { execute } = useWorkflowExecutionWithStatus(workflowId);
+    const { cancel, start } = useWorkflowRun(workflowId);
 
     if (isLoading) {
         return (
@@ -73,8 +73,13 @@ const WorkflowPage = () => {
         save();
     };
 
-    const handleRun = () => {
-        execute();
+    // A run reads the saved workflow, so what is on the canvas is saved first.
+    const handleRun = async () => {
+        if (useWorkflowStore.getState().isDirty) {
+            await save();
+        }
+
+        await start();
     };
 
     return (
@@ -109,6 +114,7 @@ const WorkflowPage = () => {
                         onRun={handleRun}
                         onSave={handleSave}
                         onStartEditingNode={startEditingNode}
+                        onStop={cancel}
                         onStopEditingNode={stopEditingNode}
                     />
                 </div>

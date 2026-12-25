@@ -30557,6 +30557,7 @@ msgstr "メッセージを待機列に追加 — 現在の返信が終わると�
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
+#: src/features/workflow/components/canvas/execution-history-panel.tsx
 msgid "Queued"
 msgstr "待機中"
 
@@ -36860,6 +36861,8 @@ msgstr "バックグラウンドのコマンドを停止しています…"
 
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
+#: src/features/workflow/components/canvas/execution-history-panel.tsx
+#: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Stopping…"
 msgstr "停止中…"
 
@@ -40311,6 +40314,10 @@ msgstr "ワーカーはビジー状態です。メッセージは先のメッセ
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is working on an earlier message."
 msgstr "ワーカーは先のメッセージを処理中です。"
+
+#: src/features/workflow/hooks/use-workflow.ts
+msgid "The workflow could not be started"
+msgstr "ワークフローを開始できませんでした"
 
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "The workflow file contains a node type this version does not support."

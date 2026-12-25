@@ -31,7 +31,6 @@ import { ownedStorageRefsInUrlFields, signOwnedUrlFieldsForDisplay } from "../li
 import { MAX_LENGTH } from "../lib/validators";
 import { accumulateUsage, createBranchRouter, createEmptyUsage, getExecutionOrder, getSourceNodes } from "./core";
 import { contextOf, resultOf, type RunGraph, runInlineNode, runsInline, type StepResult, type StepState } from "./graph";
-import { signWorkflowImages } from "./images";
 import { vRunOrigin, vTokenUsage } from "./validators";
 
 type Execution = Doc<"workflowExecutions">;
@@ -59,13 +58,14 @@ export const STEP_MESSAGES = {
     runTooLong: "The run was still open after 7 days and was ended.",
 } as const;
 
-const bytesOf = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value) ?? "").byteLength;
+export const bytesOf = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value) ?? "").byteLength;
 
 const OPEN_STATUSES = new Set<Step["status"]>(["pending", "ready", "running", "waiting"]);
 
 const isOpen = (step: Pick<Step, "status">): boolean => OPEN_STATUSES.has(step.status);
 
-const stepsOf = async (db: QueryCtx["db"], executionId: Id<"workflowExecutions">): Promise<Step[]> =>
+/** Every step of a run: at most `MAX_RUN_NODES` rows. */
+export const stepsOf = async (db: QueryCtx["db"], executionId: Id<"workflowExecutions">): Promise<Step[]> =>
     await db
         .query("nodeExecutions")
         .withIndex("by_execution_and_node", (q) => q.eq("executionId", executionId))
@@ -354,11 +354,7 @@ export const readStepRun = internalQuery
 
         const { frames, organizationId, userId, variables } = execution;
         const steps = await stepsOf(ctx.db, executionId);
-        const graph = (await signWorkflowImages(
-            ctx,
-            userId,
-            await signOwnedUrlFieldsForDisplay(ctx, userId, execution.workflowSnapshot as RunGraph),
-        )) as RunGraph;
+        const graph = await signOwnedUrlFieldsForDisplay(ctx, userId, execution.workflowSnapshot as RunGraph);
         const context = contextOf(
             { graph, orgId: organizationId, runId: executionId as string, variables },
             new Map(steps.map((step) => [step.nodeId, step])) as ReadonlyMap<string, StepState>,

@@ -141,7 +141,7 @@ const executeAdvancedControlsNode = (node: WorkflowNode, input: unknown): StepRe
     };
 };
 
-const INLINE_TYPES = new Set(["advanced-controls", "branch", "file", "output", "text"]);
+export const INLINE_TYPES: ReadonlySet<string> = new Set(["advanced-controls", "branch", "file", "output", "text"]);
 
 /** Whether a step only rearranges what is already there: it runs in the transaction that reaches it, with no job. */
 export const runsInline = (node: WorkflowNode): boolean => INLINE_TYPES.has(node.type) || (node.type === "image" && node.data.mode === "input");

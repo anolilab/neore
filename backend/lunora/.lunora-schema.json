@@ -43525,6 +43525,12 @@
         }
       },
       "indexes": {
+        "by_project": {
+          "fields": [
+            "projectId"
+          ],
+          "unique": false
+        },
         "by_project_and_status": {
           "fields": [
             "projectId",

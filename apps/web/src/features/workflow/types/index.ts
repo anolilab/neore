@@ -321,7 +321,7 @@ export interface NodeExecutionState {
 }
 
 // Workflow execution status
-export type WorkflowExecutionStatus = "idle" | "pending" | "running" | "completed" | "failed" | "cancelled";
+export type WorkflowExecutionStatus = "idle" | "pending" | "running" | "cancelling" | "completed" | "failed" | "cancelled";
 
 // Complete workflow content (for saving to DB)
 export interface WorkflowContent {

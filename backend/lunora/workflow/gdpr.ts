@@ -88,7 +88,7 @@ export const eraseWorkflowExecutionsForUser = async (ctx: MutationCtx, userId: s
 export const eraseWorkflowExecutionsForProject = async (ctx: MutationCtx, projectId: Id<"projects">): Promise<BatchResult> => {
     const executions = await ctx.db
         .query("workflowExecutions")
-        .withIndex("by_project_and_status", (q) => q.eq("projectId", projectId))
+        .withIndex("by_project", (q) => q.eq("projectId", projectId))
         .take(BATCH);
 
     const hasMore = await eraseExecutionBatch(ctx, executions);

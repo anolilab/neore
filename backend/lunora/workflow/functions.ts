@@ -1,16 +1,22 @@
 import { LunoraError, v } from "lunorash/server";
 
 import { ownedStorageRefsInUrlFields, signOwnedUrlFieldsForDisplay } from "../lib/stored-url-fields";
+import { bytesOf, stepsOf } from "./engine";
+import type { RunGraph } from "./graph";
 import { signWorkflowImages } from "./images";
+import { launchRun } from "./launch";
+import { resolveRunAccount } from "./run-setup";
 import { api } from "../_generated/api";
 import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
+import type { QueryCtx } from "../_generated/server";
 import { vWorkflowContent } from "../agent/validators";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
 import { paginatedDocsOf } from "../lib/output-validators";
-import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { throwForbidden, throwNotFound } from "../lib/error-helpers";
-import { assertJsonWithinLimit, MAX_LENGTH, vJsonValue } from "../lib/validators";
+import { systemDb } from "../lib/rls/scope";
+import { MAX_LENGTH } from "../lib/validators";
 import { storedRow } from "../lib/stored-row";
 
 // Get a workflow project
@@ -164,68 +170,73 @@ export const updateWorkflowContent = authMutation
         return updatedProject._id;
     });
 
-// Create a workflow execution
-export const createExecution = authMutation
-    .use(rateLimit("projects/update"))
+/** Checks the workflow and starts a run of it, which goes on without this call. Follow it with `getExecution` and `listNodeExecutions`. */
+export const startWorkflow = authAction
+    .use(rateLimit("workflow/execute"))
     .input({
         projectId: v.id("projects"),
+        variables: v.optional(v.record(v.string().max(MAX_LENGTH.document), v.string().max(MAX_LENGTH.document))),
     })
-    .output(v.string())
-    .mutation(async ({ args: { projectId }, ctx: context }) => {
+    .output(v.object({ executionId: v.string() }))
+    .action(async ({ args: { projectId, variables }, ctx: context }) => {
         const { userId } = context.user;
-
-        // Verify project exists and user has access
-        const project = await context.db.projects.findFirst({ where: { _id: projectId as Id<"projects"> } });
-
-        if (!project) {
-            throwNotFound("Workflow");
-        }
-
-        if (project.userId !== userId) {
-            throwForbidden("Cannot execute another user's workflow");
-        }
-
-        if (project.projectType !== "workflow") {
-            throw new LunoraError("BAD_REQUEST", "Project is not a workflow");
-        }
-
-        // Create execution record
-        const execution = await context.runMutation(internal.workflow.executions.create, {
+        const executionId = await launchRun(context, {
+            account: await resolveRunAccount(context, userId),
+            origin: "manual",
             projectId: projectId as Id<"projects">,
-            status: "pending",
             userId,
-            workflowSnapshot: project.workflowContent,
+            variables,
         });
 
-        context.log.event("workflow.create_execution", { executionId: execution._id });
+        context.log.event("workflow.start", { origin: "manual" });
 
-        return execution._id;
+        return { executionId };
     });
 
-// Get execution status
+/** Stops a run: running steps finish and keep their results, and no other step starts. */
+export const cancelExecution = authMutation
+    .use(rateLimit("projects/update"))
+    .input({ executionId: v.id("workflowExecutions") })
+    .output(v.object({ cancelled: v.boolean() }))
+    .mutation(async ({ args: { executionId }, ctx: context }) => {
+        const cancelled = await context.runMutation(internal.workflow.engine.cancelRun, {
+            executionId: executionId as Id<"workflowExecutions">,
+            userId: context.user.userId,
+        });
+
+        if (cancelled === null) {
+            throwNotFound("Execution");
+        }
+
+        return { cancelled };
+    });
+
+/** One run of the caller's, with the names of its steps. */
 export const getExecution = authQuery
     .input({
         executionId: v.id("workflowExecutions"),
     })
     .query(async ({ args: { executionId }, ctx: context }) => {
-        const { userId } = context.user;
+        const execution = await context.db.get("workflowExecutions", executionId as Id<"workflowExecutions">);
 
-        const execution = await context.runQuery(api.workflow.executions.get, {
-            executionId: executionId as Id<"workflowExecutions">,
-        });
-
-        if (!execution) {
+        if (execution?.userId !== context.user.userId) {
             return null;
         }
 
-        if (execution.userId !== userId) {
-            return null;
-        }
+        const { result, workflowSnapshot, ...run } = execution;
+        const { nodes } = (workflowSnapshot ?? { nodes: [] }) as Pick<RunGraph, "nodes">;
 
-        return { ...execution, workflowSnapshot: await signOwnedUrlFieldsForDisplay(context, execution.userId, execution.workflowSnapshot) };
+        return {
+            ...run,
+            // What names the steps, in the graph's order: the graph itself can be far larger than its run.
+            nodes: nodes.map(({ data, id, type }) => {
+                return { id, label: typeof data.label === "string" ? data.label : "", type };
+            }),
+            result: await signOwnedUrlFieldsForDisplay(context, execution.userId, result),
+        };
     });
 
-// List executions for a workflow
+/** The runs of one workflow, newest first, without their graphs and results. */
 export const listExecutions = authQuery
     .input({
         paginationOpts: v.object({
@@ -241,190 +252,69 @@ export const listExecutions = authQuery
     })
     .output(paginatedDocsOf("workflowExecutions"))
     .query(async ({ args: { paginationOpts, projectId }, ctx: context }) => {
-        const { userId } = context.user;
-
-        // Verify project exists and user has access
         const project = await context.db.projects.findFirst({ where: { _id: projectId as Id<"projects"> } });
 
         if (!project) {
             throwNotFound("Workflow");
         }
 
-        if (project.userId !== userId) {
+        if (project.userId !== context.user.userId) {
             throwForbidden("Cannot access another user's workflow executions");
         }
 
-        const executions = await context.runQuery(api.workflow.executions.listByProject, {
-            paginationOpts,
-            projectId: projectId as Id<"projects">,
-        });
+        const executions = await context.db
+            .query("workflowExecutions")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId as Id<"projects">))
+            .order("desc")
+            .paginate(paginationOpts);
 
-        return {
-            ...executions,
-            page: await Promise.all(
-                executions.page.map(async (execution) => {
-                    return { ...execution, workflowSnapshot: await signOwnedUrlFieldsForDisplay(context, execution.userId, execution.workflowSnapshot) };
-                }),
-            ),
-        };
+        return { ...executions, page: executions.page.map(({ result: _result, workflowSnapshot: _snapshot, ...run }) => run) };
     });
 
-// Update execution status
-export const updateExecutionStatus = authMutation
-    .use(rateLimit("projects/update"))
-    .input({
-        error: v.optional(v.string().max(MAX_LENGTH.text)),
-        executionId: v.id("workflowExecutions"),
-        status: v.union(v.literal("pending"), v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("cancelled")),
-    })
-    .output(v.object({ success: v.boolean() }))
-    .mutation(async ({ args: { error, executionId, status }, ctx: context }) => {
-        const { userId } = context.user;
+/** What the steps of one answer may hand out together. A result past it is read on its own (`getStepOutput`). */
+const LISTED_OUTPUT_BYTES = 512 * 1024;
 
-        const execution = await context.runQuery(api.workflow.executions.get, {
-            executionId: executionId as Id<"workflowExecutions">,
-        });
-
-        if (!execution) {
-            throwNotFound("Execution");
-        }
-
-        if (execution.userId !== userId) {
-            throwForbidden("Cannot update another user's execution");
-        }
-
-        await context.runMutation(internal.workflow.executions.updateStatus, {
-            completedAt: ["cancelled", "completed", "failed"].includes(status) ? context.now : undefined,
-            error,
-            executionId: executionId as Id<"workflowExecutions">,
-            startedAt: status === "running" ? context.now : undefined,
-            status,
-        });
-
-        context.log.event("workflow.update_execution_status", { status });
-
-        return { success: true };
-    });
-
-// Create node execution record
-export const createNodeExecution = authMutation
-    .use(rateLimit("projects/update"))
-    .input({
-        executionId: v.id("workflowExecutions"),
-        input: v.optional(vJsonValue),
-        nodeId: v.string().max(MAX_LENGTH.id),
-        nodeType: v.string().max(MAX_LENGTH.short),
-        status: v.union(v.literal("pending"), v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("skipped")),
-    })
-    .output(v.string())
-    .mutation(async ({ args: { executionId, input, nodeId, nodeType, status }, ctx: context }) => {
-        assertJsonWithinLimit(input, "input");
-        const { userId } = context.user;
-
-        const execution = await context.runQuery(api.workflow.executions.get, {
-            executionId: executionId as Id<"workflowExecutions">,
-        });
-
-        if (!execution) {
-            throwNotFound("Execution");
-        }
-
-        if (execution.userId !== userId) {
-            throwForbidden("Cannot create node execution for another user's workflow");
-        }
-
-        const nodeExecution = await context.runMutation(internal.workflow.node_executions.create, {
-            executionId: executionId as Id<"workflowExecutions">,
-            input,
-            nodeId,
-            nodeType,
-            startedAt: status === "running" ? context.now : undefined,
-            status,
-        });
-
-        context.log.event("workflow.create_node_execution", { nodeType, status });
-
-        return nodeExecution._id;
-    });
-
-// Update node execution
-export const updateNodeExecution = authMutation
-    .use(rateLimit("projects/update"))
-    .input({
-        error: v.optional(v.string().max(MAX_LENGTH.text)),
-        nodeExecutionId: v.string().max(MAX_LENGTH.id),
-        output: v.optional(vJsonValue),
-        status: v.union(v.literal("pending"), v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("skipped")),
-        usage: v.optional(v.object({ completionTokens: v.number(), promptTokens: v.number(), totalTokens: v.number() })),
-    })
-    .output(v.object({ success: v.boolean() }))
-    .mutation(async ({ args: { error, nodeExecutionId, output, status, usage }, ctx: context }) => {
-        assertJsonWithinLimit(output, "output");
-        const { userId } = context.user;
-
-        const nodeExecution = await context.runQuery(internal.workflow.node_executions.get, {
-            nodeExecutionId: nodeExecutionId as Id<"nodeExecutions">,
-        });
-
-        if (!nodeExecution) {
-            throwNotFound("Node execution");
-        }
-
-        // Verify through parent execution
-        const execution = await context.runQuery(api.workflow.executions.get, {
-            executionId: nodeExecution.executionId,
-        });
-
-        if (!execution || execution.userId !== userId) {
-            throwForbidden("Cannot update node execution for another user's workflow");
-        }
-
-        await context.runMutation(internal.workflow.node_executions.update, {
-            completedAt: ["completed", "failed", "skipped"].includes(status) ? context.now : undefined,
-            error,
-            nodeExecutionId: nodeExecutionId as Id<"nodeExecutions">,
-            output,
-            status,
-            usage,
-        });
-
-        context.log.event("workflow.update_node_execution", { status });
-
-        return { success: true };
-    });
-
-// Get node executions for an execution
+/** The steps of one run of the caller's. */
 export const listNodeExecutions = authQuery
     .input({
         executionId: v.id("workflowExecutions"),
     })
     .query(async ({ args: { executionId }, ctx: context }) => {
-        const { userId } = context.user;
+        const execution = await context.db.get("workflowExecutions", executionId as Id<"workflowExecutions">);
 
-        const execution = await context.runQuery(api.workflow.executions.get, {
-            executionId: executionId as Id<"workflowExecutions">,
-        });
-
-        if (!execution) {
+        if (execution?.userId !== context.user.userId) {
             return [];
         }
 
-        if (execution.userId !== userId) {
-            return [];
-        }
+        // A step row is written by the engine alone, so clients have no policy on the table: the run's owner was checked above.
+        const steps = await stepsOf(systemDb(context) as Pick<QueryCtx, "db">["db"], execution._id);
 
-        const nodeExecutions = await context.runQuery(internal.workflow.node_executions.listByExecution, {
-            executionId: executionId as Id<"workflowExecutions">,
-        });
+        let bytes = 0;
 
-        // Outputs are persisted with storage references; sign them for display.
+        // Outputs are persisted with storage references; sign them for display. The claim is the worker's.
         return await Promise.all(
-            nodeExecutions.map(async (nodeExecution) => {
-                return {
-                    ...nodeExecution,
-                    input: await signOwnedUrlFieldsForDisplay(context, execution.userId, nodeExecution.input),
-                    output: await signOwnedUrlFieldsForDisplay(context, execution.userId, nodeExecution.output),
-                };
+            steps.map(async ({ claimId: _claimId, output, ...step }) => {
+                bytes += output === undefined ? 0 : bytesOf(output);
+
+                return bytes > LISTED_OUTPUT_BYTES && output !== undefined
+                    ? { ...step, output: undefined, outputOmitted: true }
+                    : { ...step, output: await signOwnedUrlFieldsForDisplay(context, execution.userId, output) };
             }),
         );
+    });
+
+/** The whole result of one step, for one `listNodeExecutions` left out. */
+export const getStepOutput = authQuery
+    .input({ executionId: v.id("workflowExecutions"), nodeId: v.string().max(MAX_LENGTH.id) })
+    .query(async ({ args: { executionId, nodeId }, ctx: context }) => {
+        const execution = await context.db.get("workflowExecutions", executionId as Id<"workflowExecutions">);
+
+        if (execution?.userId !== context.user.userId) {
+            return null;
+        }
+
+        // The run's owner was checked above, as in `listNodeExecutions`.
+        const steps = await stepsOf(systemDb(context) as Pick<QueryCtx, "db">["db"], execution._id);
+
+        return { output: await signOwnedUrlFieldsForDisplay(context, execution.userId, steps.find((step) => step.nodeId === nodeId)?.output) };
     });

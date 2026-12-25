@@ -1,52 +1,25 @@
 import type { AgentConfig } from "@neore/ai/providers";
 
-/**
- * Workflow Executor
- *
- * Executes workflow nodes in topological order, passing data between nodes
- * via a shared execution context.
- */
+/** What each kind of step does when a worker runs it (`run-step.ts`). */
 import { DEFAULT_TEXT_TO_TEXT_MODEL } from "@neore/ai/constants";
 import { hasActiveFilters, MODEL_LOOKUP, type ModelFilterRules, resolveWorkflowModel } from "@neore/ai/models";
 import { generateText, type LanguageModel } from "ai";
-import { LunoraError, v } from "lunorash/server";
+import { LunoraError } from "lunorash/server";
 
-import { api } from "../_generated/api";
 import { internal } from "../_generated/internal";
-import type { Id } from "../_generated/dataModel";
 import type { ActionCtx as ActionContext } from "../_generated/server";
 import { backupFilterRejection } from "../chat/lib/backup-model";
 import { GatewayLanguageModel } from "../chat/lib/gateway-language-model";
 import { loadModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE, ModelFilterRulesUnavailableError } from "../chat/lib/model-filter-rules";
 import { ORGANIZATION_MODEL_POLICY_MESSAGE, OrganizationModelPolicyError } from "../chat/lib/policy-space";
-import { throwPaused } from "../chat/lib/pause-scope";
-import { authAction, internalAction, rateLimit } from "../lib/crpc";
 import { gatewayFetch, type ServiceFetch } from "../lib/services";
 import { callModelFor } from "../chat/lib/sensitive-terms-read";
 import { defaultModelUnderRules } from "../lib/utility-model";
-import {
-    accumulateUsage,
-    createBranchRouter,
-    createEmptyUsage,
-    executeBranchNode,
-    executeFileNode,
-    executeOutputNode,
-    type ExecutionContext,
-    extractUrl,
-    getExecutionOrder,
-    getLastOutput,
-    getLastOutputAsString,
-    getNodeInput,
-    type NodeExecutionResult,
-    storeOutput,
-    type WorkflowContent,
-    type WorkflowNode,
-} from "./core";
+import { type ExecutionContext, extractUrl, getLastOutput, getLastOutputAsString, type NodeExecutionResult, type WorkflowNode } from "./core";
+import { INLINE_TYPES } from "./graph";
 import { executeCodeNode } from "./code-step";
 import { imageRequestArgs, runVideoNode, systemPromptFor, type VideoRunContext } from "./media-args";
 import { imageCountOf, type MediaCharge, withMediaCharge } from "./media-billing";
-import { executeTextNode } from "./mention-targets";
-import { buildExecutionContext, resolveRunAccount, workflowRunErrors } from "./run-setup";
 import { videoKindOf } from "./video-inputs";
 import { MAX_LENGTH } from "../lib/validators";
 
@@ -66,10 +39,9 @@ const getAgents = (): Promise<Record<string, AgentConfig>> => {
 
 /**
  * Whether `modelId` runs only behind the LLM gateway (Workers AI, on the gateway's `AI` binding). Such a model has
- * no provider SDK the backend could call, so a node reaches it through the gateway binding: directly from an
- * action, through {@link generateWorkflowText} from the streaming HTTP route, which has no binding.
+ * no provider SDK the backend could call, so a node reaches it through the gateway binding.
  */
-export const runsOnGatewayOnly = (modelId: string): boolean => MODEL_LOOKUP.get(modelId)?.provider === "cloudflare";
+const runsOnGatewayOnly = (modelId: string): boolean => MODEL_LOOKUP.get(modelId)?.provider === "cloudflare";
 
 interface GatewayTextRequest {
     maxTokens?: number;
@@ -152,15 +124,11 @@ export const AI_NODE_DEFAULT_MODEL = DEFAULT_TEXT_TO_TEXT_MODEL;
  * The model an AI node runs on: the one it names, else the default, moved to the first fallback the runner's rules
  * allow when they exclude it (`defaultModelUnderRules`), as a chat on the default model would be. Read fail-closed.
  */
-export const aiNodeModel = async (
-    ctx: Pick<ActionContext, "runQuery">,
-    userId: string,
-    orgId: string | undefined,
-    model: string | undefined,
-): Promise<string> => model ?? defaultModelUnderRules(AI_NODE_DEFAULT_MODEL, await loadModelFilterRules(ctx, userId, { organizationId: orgId ?? null }));
+const aiNodeModel = async (ctx: Pick<ActionContext, "runQuery">, userId: string, orgId: string | undefined, model: string | undefined): Promise<string> =>
+    model ?? defaultModelUnderRules(AI_NODE_DEFAULT_MODEL, await loadModelFilterRules(ctx, userId, { organizationId: orgId ?? null }));
 
 /** The most output tokens a node may ask for. */
-export const MAX_NODE_OUTPUT_TOKENS = 32_768;
+const MAX_NODE_OUTPUT_TOKENS = 32_768;
 
 /** A node's `maxTokens` as a model call takes it: a positive integer, capped; anything else leaves the model's own limit. */
 export const nodeMaxTokens = (maxTokens: number | undefined): number | undefined =>
@@ -208,26 +176,6 @@ export const workflowModelRefusals = async (
         return refusal === undefined ? [] : [refusal];
     });
 };
-
-/** {@link generateOnGateway} for the streaming workflow route: an HTTP action, which cannot reach the gateway itself. */
-export const generateWorkflowText = internalAction
-    .input({
-        maxTokens: v.optional(
-            v.number().check((value) => Number.isSafeInteger(value) && value > 0 && value <= MAX_NODE_OUTPUT_TOKENS, { message: "Invalid output token limit" }),
-        ),
-        modelId: v.string().max(MAX_LENGTH.short),
-        orgId: v.optional(v.string().max(MAX_LENGTH.short)),
-        prompt: v.string().max(MAX_LENGTH.document),
-        system: v.optional(v.string().max(MAX_LENGTH.document)),
-        temperature: v.optional(v.number()),
-        userId: v.string().max(MAX_LENGTH.short),
-    })
-    .output(v.object({ inputTokens: v.number(), outputTokens: v.number(), text: v.string() }))
-    .action(async ({ args, ctx }) => {
-        const result = await generateOnGateway(ctx, gatewayFetch(ctx), args);
-
-        return { inputTokens: result.usage.inputTokens ?? 0, outputTokens: result.usage.outputTokens ?? 0, text: result.text };
-    });
 
 /**
  * Execute an AI node using the agent system.
@@ -331,8 +279,7 @@ const executeAINode = async (
 // ============================================================================
 
 /**
- * Image node: either passes through a URL the user supplied (`mode: "input"`) or
- * generates one from a prompt.
+ * Image node that generates from a prompt. One that holds a picture runs inline (`graph.ts`).
  *
  * The prompt is taken from the upstream node's output when there is one, so a
  * text node feeding an image node works without wiring it explicitly; the node's
@@ -347,16 +294,10 @@ const executeImageNode = async (
 ): Promise<NodeExecutionResult> => {
     const data = node.data as {
         aspectRatio?: string;
-        imageUrl?: string;
-        mode: "input" | "generate";
         model?: string;
         numImages?: number;
         prompt?: string;
     };
-
-    if (data.mode === "input") {
-        return { output: data.imageUrl ?? "", success: true };
-    }
 
     const { prompt, referenceImages } = imageRequestArgs(node, context);
 
@@ -1031,51 +972,6 @@ const executeControlNetNode = async (
     }
 };
 
-/**
- * Execute an advanced controls node - pass-through modifier that
- * attaches generation parameters to the execution context.
- */
-const executeAdvancedControlsNode = (node: WorkflowNode, context: ExecutionContext): NodeExecutionResult => {
-    const data = node.data as {
-        cfgScale?: number;
-        clipSkip?: number;
-        sampler?: string;
-        scheduler?: string;
-        seed?: number;
-        steps?: number;
-        useRandomSeed?: boolean;
-    };
-
-    // Pass through the input while attaching advanced params to context
-    const input = getLastOutput(context);
-
-    // Store the advanced controls in the context variables so downstream
-    // nodes can read them
-    if (data.cfgScale !== undefined) {
-        context.variables["cfg_scale"] = String(data.cfgScale);
-    }
-
-    if (data.sampler) {
-        context.variables["sampler"] = data.sampler;
-    }
-
-    if (data.scheduler) {
-        context.variables["scheduler"] = data.scheduler;
-    }
-
-    if (data.steps !== undefined) {
-        context.variables["steps"] = String(data.steps);
-    }
-
-    if (data.clipSkip !== undefined) {
-        context.variables["clip_skip"] = String(data.clipSkip);
-    }
-
-    context.variables["seed"] = String(data.useRandomSeed || data.seed === undefined ? Math.floor(Math.random() * 2_147_483_647) : data.seed);
-
-    return { output: input, success: true };
-};
-
 /** The steps that call a paid image or audio model, each run with its charge (`media-billing.ts`). */
 const MEDIA_EXECUTORS: Record<
     string,
@@ -1096,21 +992,10 @@ const MEDIA_EXECUTORS: Record<
     upscale: executeUpscaleNode,
 };
 
-/** Every step type a run knows. */
-export const STEP_TYPES: ReadonlySet<string> = new Set([
-    ...Object.keys(MEDIA_EXECUTORS),
-    "advanced-controls",
-    "ai",
-    "branch",
-    "code",
-    "file",
-    "image-to-video",
-    "output",
-    "text",
-    "video",
-]);
+/** Every step type a run knows: the ones a worker runs here, and the ones that run in the transaction that reaches them (`graph.ts`). */
+export const STEP_TYPES: ReadonlySet<string> = new Set([...INLINE_TYPES, ...Object.keys(MEDIA_EXECUTORS), "ai", "code", "image-to-video", "video"]);
 
-/** Runs one node of a run. A failure is an answer, not an exception, except where a paid call's own code throws. */
+/** Runs one claimed step. A failure is an answer, not an exception, except where a paid call's own code throws. */
 export const runNode = async (actionContext: ActionContext, node: WorkflowNode, context: ExecutionContext, userId: string): Promise<NodeExecutionResult> => {
     const executeMedia = Object.hasOwn(MEDIA_EXECUTORS, node.type) ? MEDIA_EXECUTORS[node.type] : undefined;
 
@@ -1119,9 +1004,6 @@ export const runNode = async (actionContext: ActionContext, node: WorkflowNode, 
     }
 
     switch (node.type) {
-        case "advanced-controls": {
-            return executeAdvancedControlsNode(node, context);
-        }
         case "ai": {
             const userProviderKeys = await actionContext.runQuery(internal.auth.functions.getDecryptedProviderKeysQuery, { userId });
 
@@ -1132,214 +1014,15 @@ export const runNode = async (actionContext: ActionContext, node: WorkflowNode, 
                 userProviderKeys ?? undefined,
             );
         }
-        case "branch": {
-            return executeBranchNode(node, context);
-        }
         case "code": {
             return await executeCodeNode(node, context, actionContext, userId);
-        }
-        case "file": {
-            return executeFileNode(node);
         }
         case "image-to-video":
         case "video": {
             return await executeVideoNode(node, context, actionContext, userId);
-        }
-        case "output": {
-            return executeOutputNode(node, context);
-        }
-        case "text": {
-            return executeTextNode(node, context);
         }
         default: {
             return { error: `Unknown node type: ${node.type}`, success: false };
         }
     }
 };
-
-// ============================================================================
-// Main Executor Action
-// ============================================================================
-
-/**
- * Execute a workflow
- */
-// Output declared and handler annotated so codegen prints a SELF-CONTAINED type.
-// Left to inference it emitted `import("./core").TokenUsage` into
-// `_generated/api.ts` — a specifier resolved against this file's directory, which
-// means nothing from `_generated/`.
-export const executeWorkflow = authAction
-    .use(rateLimit("workflow/execute"))
-    .input({
-        projectId: v.id("projects"),
-        variables: v.optional(v.record(v.string().max(MAX_LENGTH.document), v.string().max(MAX_LENGTH.document))),
-    })
-    .output(
-        v.object({
-            error: v.optional(v.string()),
-            executionId: v.string(),
-            outputs: v.optional(v.record(v.string(), v.any())),
-            status: v.union(v.literal("completed"), v.literal("failed")),
-            usage: v.optional(v.object({ completionTokens: v.number(), promptTokens: v.number(), totalTokens: v.number() })),
-        }),
-    )
-    .action(async ({ args: input, ctx: context }) => {
-        const pause = await context.runQuery(internal.chat.pause_scope.pauseScopeForSend, { userId: context.user.userId });
-
-        if (pause?.scope !== undefined) {
-            throwPaused(pause.scope);
-        }
-
-        const { projectId, variables } = input;
-        const { userId } = context.user;
-
-        const project = await context.runQuery(api.workflow.functions.getWorkflow, { projectId });
-
-        if (!project) {
-            throw new LunoraError("NOT_FOUND", "Workflow not found");
-        }
-
-        const workflowContent = project.workflowContent as WorkflowContent | undefined;
-
-        if (!workflowContent || workflowContent.nodes.length === 0) {
-            throw new LunoraError("BAD_REQUEST", "Workflow has no nodes");
-        }
-
-        // The account is read before the checks, so the gate and the charge use the same organization.
-        const account = await resolveRunAccount(context, userId);
-
-        // Checked before any node runs, so a run that cannot finish never bills an earlier clip.
-        const inputErrors = [
-            ...workflowRunErrors(account, workflowContent),
-            ...(await workflowModelRefusals(context, userId, account.orgId, workflowContent.nodes)),
-        ];
-
-        if (inputErrors.length > 0) {
-            throw new LunoraError("BAD_REQUEST", inputErrors.join("; "));
-        }
-
-        const execution = await context.runMutation(internal.workflow.executions.create, {
-            projectId: projectId as Id<"projects">,
-            status: "running",
-            userId,
-            workflowSnapshot: workflowContent,
-        });
-
-        const executionId = execution._id;
-
-        try {
-            await context.runMutation(internal.workflow.executions.updateStatus, {
-                executionId,
-                startedAt: Date.now(),
-                status: "running",
-            });
-
-            const executionContext = buildExecutionContext({ account, content: workflowContent, runId: executionId, variables });
-
-            const executionOrder = getExecutionOrder(workflowContent.nodes, workflowContent.edges);
-            const totalUsage = createEmptyUsage();
-            const branchRouter = createBranchRouter(workflowContent);
-
-            for (const nodeId of executionOrder) {
-                const node = workflowContent.nodes.find((n) => n.id === nodeId);
-
-                if (!node) {
-                    continue;
-                }
-
-                if (branchRouter.isSkipped(nodeId)) {
-                    await context.runMutation(internal.workflow.node_executions.create, {
-                        executionId,
-                        nodeId,
-                        nodeType: node.type,
-                        startedAt: Date.now(),
-                        status: "skipped",
-                    });
-                    continue;
-                }
-
-                const nodeExecution = await context.runMutation(internal.workflow.node_executions.create, {
-                    executionId,
-                    input: getNodeInput(nodeId, executionContext),
-                    nodeId,
-                    nodeType: node.type,
-                    startedAt: Date.now(),
-                    status: "running",
-                });
-
-                try {
-                    const result = await runNode(context, node, executionContext, userId);
-
-                    if (result.branchId !== undefined) {
-                        branchRouter.choose(nodeId, result.branchId);
-                    }
-
-                    if (result.success && result.output !== undefined) {
-                        storeOutput(executionContext, nodeId, result.output, node.data.label as string);
-                    }
-
-                    accumulateUsage(totalUsage, result.usage);
-
-                    await context.runMutation(internal.workflow.node_executions.update, {
-                        completedAt: Date.now(),
-                        error: result.error,
-                        nodeExecutionId: nodeExecution._id,
-                        output: result.output,
-                        status: result.success ? "completed" : "failed",
-                        usage: result.usage,
-                    });
-
-                    if (!result.success) {
-                        throw new LunoraError("INTERNAL", result.error ?? "Node execution failed");
-                    }
-                } catch (nodeError) {
-                    await context.runMutation(internal.workflow.node_executions.update, {
-                        completedAt: Date.now(),
-                        error: nodeError instanceof Error ? nodeError.message : "Unknown error",
-                        nodeExecutionId: nodeExecution._id,
-                        status: "failed",
-                    });
-
-                    throw nodeError;
-                }
-            }
-
-            await context.runMutation(internal.workflow.executions.updateStatus, {
-                completedAt: Date.now(),
-                executionId,
-                status: "completed",
-                totalUsage,
-            });
-
-            const outputNodes = workflowContent.nodes.filter((n) => n.type === "output");
-            const outputs: Record<string, unknown> = {};
-
-            for (const outputNode of outputNodes) {
-                outputs[outputNode.id] = executionContext.nodeOutputs[outputNode.id];
-            }
-
-            context.log.event("workflow.execute_workflow", { nodeCount: workflowContent.nodes.length, outputCount: outputNodes.length, status: "completed" });
-
-            return {
-                executionId,
-                outputs,
-                status: "completed" as const,
-                usage: totalUsage,
-            };
-        } catch (error) {
-            await context.runMutation(internal.workflow.executions.updateStatus, {
-                completedAt: Date.now(),
-                error: error instanceof Error ? error.message : "Workflow execution failed",
-                executionId,
-                status: "failed",
-            });
-
-            context.log.event("workflow.execute_workflow", { status: "failed" });
-
-            return {
-                error: error instanceof Error ? error.message : "Workflow execution failed",
-                executionId,
-                status: "failed" as const,
-            };
-        }
-    });
