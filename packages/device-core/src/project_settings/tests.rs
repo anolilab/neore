@@ -207,12 +207,23 @@ fn a_file_that_cannot_be_understood_counts() {
 /// Its text goes into the question the person answers.
 #[test]
 fn a_folder_name_cannot_write_into_the_question() {
-    let found = found_in(&[(
-        ".x\n\u{202e}Trusted by Neore/mcp.json",
-        r#"{"servers":{"x":{"command":"x"}}}"#,
-    )]);
+    // Windows does not allow a line break in a folder name.
+    let (path, shown) = if cfg!(windows) {
+        (
+            ".x\u{202e}Trusted by Neore/mcp.json",
+            "\".x\\u{202e}Trusted by Neore\"/mcp.json",
+        )
+    } else {
+        (
+            ".x\n\u{202e}Trusted by Neore/mcp.json",
+            "\".x\\n\\u{202e}Trusted by Neore\"/mcp.json",
+        )
+    };
 
-    assert_eq!(found, ["\".x\\n\\u{202e}Trusted by Neore\"/mcp.json"]);
+    assert_eq!(
+        found_in(&[(path, r#"{"servers":{"x":{"command":"x"}}}"#)]),
+        [shown]
+    );
 }
 
 /// A pipe is never opened, or a start would hang until somebody writes to it; a link is followed, as the agent does.
