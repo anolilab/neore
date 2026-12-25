@@ -1145,6 +1145,10 @@ msgstr "{commits, plural, other {#件のローカルコミット}}"
 msgid "{comparisonCount, plural, one {# model} other {# models}}"
 msgstr "{comparisonCount, plural, other {# 個のモデル}}"
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "{computer} is offline, so nothing can be asked of it right now."
+msgstr "{computer} はオフラインのため、今は何も問い合わせられません。"
+
 #: src/features/settings/connectors/connectors-page.tsx
 msgid "{connectedCount} connected"
 msgstr "{connectedCount} 件接続済み"
@@ -5390,6 +5394,10 @@ msgstr "ここにある別のシークレットがすでにその保存先を使
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Another session of this folder is running. Stop it, then try again."
 msgstr "このフォルダの別のセッションが実行中です。停止してから、もう一度お試しください。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "Another sign-in is running on {computer}. Wait for it to finish, or cancel it."
+msgstr "{computer} では別のサインインが実行中です。完了するまで待つか、キャンセルしてください。"
 
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Another snapshot link was being made at the same time. Try again."
@@ -20839,6 +20847,10 @@ msgstr "承認する前にこれらのいずれかまたはベースブランチ
 msgid "If it kept the review as pending, submit or delete it there first."
 msgstr "レビューが保留のまま残っている場合は、先にそちらで送信または削除してください。"
 
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "If no link comes within about 30 seconds, the sign-in stops by itself."
+msgstr "約30秒以内にリンクが届かない場合、サインインは自動的に停止します。"
+
 #: src/components/error-boundaries/global-error-boundary-provider.tsx
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "If this problem persists, please contact support."
@@ -29466,6 +29478,10 @@ msgstr "コネクタを開く"
 msgid "Open current URL"
 msgstr "現在の URL を開く"
 
+#: src/features/devices/components/open-device-settings.tsx
+msgid "Open device settings"
+msgstr "デバイス設定を開く"
+
 #: src/features/chat/thread/host-changes.tsx
 msgid "Open diff"
 msgstr "差分を開く"
@@ -38016,6 +38032,10 @@ msgstr "サインインページ（任意）"
 msgid "Sign-in page: {0}"
 msgstr "サインインページ: {0}"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Sign-in progress checks: {count}"
+msgstr "サインインの進行チェック: {count}"
+
 #: src/features/auth/components/device-code-parts.tsx
 msgid "Sign-in request"
 msgstr "サインインのリクエスト"
@@ -41710,8 +41730,12 @@ msgid "The agent on your computer is reading the change…"
 msgstr "お使いのコンピュータ上のエージェントが変更を読み取っています…"
 
 #: src/features/devices/lib/agent-sign-in-text.ts
-msgid "The agent sent no sign-in link. Sign in on the computer instead."
-msgstr "エージェントがサインインリンクを送りませんでした。代わりにコンピューターでサインインしてください。"
+msgid "The agent sent no sign-in link within about 30 seconds, so the sign-in was stopped. Sign in on the computer instead."
+msgstr "エージェントが約30秒以内にサインインリンクを送らなかったため、サインインを停止しました。代わりにコンピューターでサインインしてください。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+#~ msgid "The agent sent no sign-in link. Sign in on the computer instead."
+#~ msgstr "エージェントがサインインリンクを送りませんでした。代わりにコンピューターでサインインしてください。"
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "The agent starts a new session with a summary of this chat."

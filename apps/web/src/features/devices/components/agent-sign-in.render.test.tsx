@@ -33,8 +33,17 @@ vi.mock("sonner", () => {
     return { toast: { error: vi.fn(), success: vi.fn() } };
 });
 
-const { calls, flag, view } = vi.hoisted(() => {
-    return { calls: [] as { name: string; variables: unknown }[], flag: { current: true as boolean | undefined }, view: { current: undefined as unknown } };
+const { calls, flag, here, view } = vi.hoisted(() => {
+    return {
+        calls: [] as { name: string; variables: unknown }[],
+        flag: { current: true as boolean | undefined },
+        here: { current: false },
+        view: { current: undefined as unknown },
+    };
+});
+
+vi.mock("../lib/use-this-computer", () => {
+    return { useIsThisComputer: () => here.current };
 });
 
 vi.mock("@/lib/analytics/posthog-client", () => {
@@ -84,6 +93,12 @@ const OPENS_HOST = /It opens login\.example\.com/u;
 const WAITING_FOR_LINK = /Waiting for the agent's sign-in link/u;
 const SECRET = /sk-secret/u;
 const SIGN_IN_WITH = /Sign in with/u;
+const NO_LINK_NOTE = "If no link comes within about 30 seconds, the sign-in stops by itself.";
+const NO_LINK_ENDED = "The agent sent no sign-in link within about 30 seconds, so the sign-in was stopped. Sign in on the computer instead.";
+const OPEN_SETTINGS = "Open device settings";
+const OFFLINE = "Laptop is offline, so nothing can be asked of it right now.";
+const OTHER_RUNNING = "Another sign-in is running on Laptop. Wait for it to finish, or cancel it.";
+const UNCHECKED = "Check the agent first, then start the sign-in.";
 
 const METHODS = [
     { id: "device", kind: "agent", name: "Device code", remote: true },
@@ -99,12 +114,12 @@ const attempt = (fields: Record<string, unknown> = {}) => {
     return { agentKey: "a1", attemptId: "att1", deadline: Date.now() + 60_000, methodName: "Device code", revision: 2, state: "waiting", ...fields };
 };
 
-const show = (data: Record<string, unknown> | null) => {
+const show = (data: Record<string, unknown> | null, online = true) => {
     view.current = data === null ? null : { agents: [agent()], attempts: [], remoteAllowed: true, updateRequired: false, ...data };
 
     return render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-            <AgentSignIn device={{ _id: "d1", name: "Laptop" }} online />
+            <AgentSignIn device={{ _id: "d1", name: "Laptop" }} online={online} />
         </QueryClientProvider>,
     );
 };
@@ -112,6 +127,7 @@ const show = (data: Record<string, unknown> | null) => {
 beforeEach(() => {
     calls.length = 0;
     flag.current = true;
+    here.current = false;
 });
 
 describe("the sign-in rows", () => {
@@ -202,5 +218,86 @@ describe("the sign-in rows", () => {
         show({ attempts: [attempt({ error: "the agent said sk-secret", state: "failed" })] });
         await waitFor(() => expect(screen.getAllByText("That did not work. Try again.").length).toBeGreaterThan(0));
         expect(screen.queryByText(SECRET)).toBeNull();
+    });
+
+    it("say why there is no working sign-in button: the computer is offline, or another sign-in runs, or the agent was never checked", async () => {
+        const { unmount } = show({}, false);
+
+        expect(await screen.findByText(OFFLINE)).toBeDefined();
+        expect(screen.getByRole("button", { name: "Sign in with Device code" }).hasAttribute("disabled")).toBe(true);
+        unmount();
+
+        const other = agent({ agentKey: "a2", agentLabel: "Other" });
+        const { unmount: unmountRunning } = show({
+            agents: [agent(), other],
+            attempts: [attempt({ agentKey: "a2", link: "https://login.example.com/device" })],
+        });
+
+        expect(await screen.findByText(OTHER_RUNNING)).toBeDefined();
+        expect(screen.getByRole("button", { name: "Sign in with Device code" }).hasAttribute("disabled")).toBe(true);
+        unmountRunning();
+
+        show({ agents: [agent({ methods: [] })] });
+        expect(await screen.findByText(UNCHECKED)).toBeDefined();
+    });
+
+    it("say nothing of why when the sign-in button simply works, or the agent is signed in", async () => {
+        const { unmount } = show({});
+
+        expect(await screen.findByText("Signed out")).toBeDefined();
+        expect(screen.queryByText(OFFLINE)).toBeNull();
+        expect(screen.queryByText(OTHER_RUNNING)).toBeNull();
+        expect(screen.queryByText(UNCHECKED)).toBeNull();
+        unmount();
+
+        show({ agents: [agent({ methods: [], state: "signed_in" })] });
+        expect(await screen.findByText("Signed in")).toBeDefined();
+        expect(screen.queryByText(UNCHECKED)).toBeNull();
+    });
+
+    it("say that a sign-in with no link stops by itself, and offer Cancel once the attempt has an id", async () => {
+        const { unmount } = show({ attempts: [attempt()] });
+
+        expect(await screen.findByText(WAITING_FOR_LINK)).toBeDefined();
+        expect(screen.getByText(NO_LINK_NOTE)).toBeDefined();
+        expect(screen.getByRole("button", { name: "Cancel" })).toBeDefined();
+        unmount();
+
+        // The start's answer has not named the attempt yet: the backend would refuse a cancel, so none is offered.
+        const { unmount: unmountStarting } = show({ attempts: [attempt({ attemptId: "", state: "starting" })] });
+
+        expect(await screen.findByText("Starting the sign-in…")).toBeDefined();
+        expect(screen.getByText(NO_LINK_NOTE)).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+        unmountStarting();
+
+        show({ attempts: [attempt({ state: "starting" })] });
+        await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+        await waitFor(() => expect(calls).toStrictEqual([{ name: "cancel", variables: { agentKey: "a1", deviceId: "d1" } }]));
+    });
+
+    it("word a stop for no link, and point to the device settings only where the page runs on that computer", async () => {
+        const { unmount } = show({ attempts: [attempt({ error: "no_link", state: "failed" })] });
+
+        expect(await screen.findByText(NO_LINK_ENDED)).toBeDefined();
+        expect(screen.queryByRole("button", { name: OPEN_SETTINGS })).toBeNull();
+        unmount();
+
+        here.current = true;
+        show({ agents: [agent({ methods: [METHODS[0]] })], attempts: [attempt({ error: "no_link", state: "failed" })] });
+        expect(await screen.findByText(NO_LINK_ENDED)).toBeDefined();
+        expect(screen.getByRole("button", { name: OPEN_SETTINGS })).toBeDefined();
+    });
+
+    it("point a method finished on the computer to its device settings, only from that computer", async () => {
+        const { unmount } = show({});
+
+        expect(await screen.findByText(OTHER_WAYS)).toBeDefined();
+        expect(screen.queryByRole("button", { name: OPEN_SETTINGS })).toBeNull();
+        unmount();
+
+        here.current = true;
+        show({});
+        expect(await screen.findByRole("button", { name: OPEN_SETTINGS })).toBeDefined();
     });
 });

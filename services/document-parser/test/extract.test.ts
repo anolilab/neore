@@ -73,7 +73,7 @@ const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
 
 interface ExtractBody {
     content: string;
-    metadata: { format?: { format_type?: string } };
+    metadata: { charset?: string; format?: { format_type?: string } };
     mimeType: string;
     pages?: { content: string; pageNumber: number }[];
     tables: { markdown: string; pageNumber: number }[];
@@ -342,13 +342,35 @@ describe("document-parser Worker", () => {
         expect(body.content.trim()).toBe("Grüße aus Köln");
     });
 
-    it("leaves a Shift_JIS CSV to the parser's own charset detection", async () => {
+    it.each(["Ort,Straße\nLübeck,Königstraße\n", "Ort,Straße\nLübeck,Königstraße\nMünchen,Müllerstraße\nKöln,Hauptstraße\n"])(
+        "reads a Windows-1252 CSV with umlauts and names the charset: %j",
+        async (text) => {
+            const response = await extract(new Uint8Array(Buffer.from(text, "latin1")), "text/csv");
+            const body = (await response.json()) as ExtractBody;
+
+            expect(response.status).toBe(200);
+            expect(body.content).toContain("Königstraße");
+            expect(body.content).not.toContain("遝");
+            expect(body.metadata.charset).toBe("windows-1252");
+        },
+    );
+
+    it("reads a UTF-16 CSV without a byte-order mark", async () => {
+        const response = await extract(new Uint8Array(Buffer.from("Ort,Straße\nLübeck,Königstraße\n", "utf16le")), "text/csv");
+        const body = (await response.json()) as ExtractBody;
+
+        expect(body.content).toContain("Königstraße");
+        expect(body.metadata.charset).toBe("utf-16le");
+    });
+
+    it("reads a Shift_JIS CSV as Shift_JIS", async () => {
         const csv = new Uint8Array([0x96, 0xbc, 0x91, 0x4f, 0x2c, 0x94, 0x4e, 0x97, 0xee, 0x0a, 0x8e, 0x52, 0x93, 0x63, 0x2c, 0x34, 0x32, 0x0a]);
         const response = await extract(csv, "text/csv");
         const body = (await response.json()) as ExtractBody;
 
         expect(response.status).toBe(200);
         expect(body.content).toContain("名前");
+        expect(body.metadata.charset).toBe("shift_jis");
     });
 
     it("returns xberg's warnings, and none when there are none", async () => {

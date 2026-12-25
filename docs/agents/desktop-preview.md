@@ -121,6 +121,7 @@ All of it once, and none of it before: without these values no relay is deployed
    The web app takes the same `PREVIEW_DOMAIN` at its build, for its content policy and to offer the card.
 5. Set the repository variable `DESKTOP_PREVIEW_DOMAIN` to production's domain. The desktop app is built with it (`NEORE_PREVIEW_DOMAIN`) and connects to
    nothing else, so sharing appears in the next desktop release, not with the deploy.
+   Before production has one: give staging a domain first, and go through "Only a deployed relay can show" at the end of this page, with a phone. Nobody has yet.
 6. Worth doing: ask for the domain to be listed as a [public suffix](https://publicsuffix.org/submit/). Until then a script on one share can set a
    cookie for the whole domain, which the same browser sends to the owner's other shares.
 
@@ -169,7 +170,8 @@ Code: `apps/desktop/src/acp/preview/direct/`.
 - **Not instead of the relay**: sharing still needs the preview domain, the backend's yes and its beats. A share without a relay would be a second feature
   with a second set of rules.
 - **How they find each other.** The sharing computer says where it listens with its beats (`places`), and the backend tells it to the owner's app together with
-  the key. Tailscale and NetBird need nothing special: both give a computer an address of `100.64.0.0/10`, and a private IPv6 one.
+  the key. Tailscale and NetBird need nothing special: both give a computer an address of `100.64.0.0/10` (NetBird a block of it for each account), and Tailscale, or a NetBird network with IPv6 on, a private IPv6 one.
+  A NetBird network whose administrator chose a range that is not private is not used: the page goes through the relay.
 - **Why our own handshake code.** The app has no library for Noise, and TLS with a shared key is not offered by the TLS library Electron is built with. The pattern is
   a published one, checked against a published test vector (`noise.test.ts`), with the primitives of the runtime. It gives each connection fresh keys, so
   a key that leaks later opens no recorded connection.
