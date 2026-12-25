@@ -28,7 +28,7 @@ export const isCapturableUrl = (value: string | undefined): value is string => {
     }
 };
 
-const NO_ACCESS_MESSAGE = 'Anole can only read a page after you invoke it there: right-click the page and choose "Chat with this page", or press the shortcut.';
+const NO_ACCESS_MESSAGE = 'Neore can only read a page after you invoke it there: right-click the page and choose "Chat with this page", or press the shortcut.';
 
 /**
  * Extract the readable content of `tab` and budget it into a `PageContext`.

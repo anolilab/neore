@@ -1,0 +1,323 @@
+/**
+ * The docked browser panel of the main window: its tabs, which page is on screen, and the room it takes from the site. Electron's
+ * views are injected (`PanelWindow`, `openPage`), so every rule here is tested against fakes.
+ */
+import { randomUUID } from "node:crypto";
+
+import type { Box, Size } from "./layout.js";
+import { clampPanelWidth, panelLayout } from "./layout.js";
+import type { PageShortcut, PageState, PageView } from "./page-view.js";
+import { PERSON_PROFILE } from "./profile.js";
+
+export const MAX_TABS = 20;
+/** A tab nobody has looked at for this long is put away: its page is closed, and opens again on its address. */
+export const IDLE_TAB_MS = 30 * 60_000;
+
+/** The main window as the panel sees it. */
+export interface PanelWindow {
+    /** Gives the keyboard to the panel's controls, on the address field. */
+    focusAddress: () => void;
+    hide: () => void;
+    /** Puts the controls and a page (or none) on screen, and tells the site how much room is left. */
+    show: (layout: { controls: Box; page: Box; site: Size }, page: PageView | undefined) => void;
+    size: () => Size;
+}
+
+export interface PanelOptions {
+    now: () => number;
+    onChange: () => void;
+    openPage: (profile: string) => PageView;
+    /** Keeps the width the person dragged. */
+    saveWidth: (width: number) => void;
+    width: () => number;
+    window: () => PanelWindow | undefined;
+}
+
+export interface TabView extends PageState {
+    active: boolean;
+    id: string;
+    profile: string;
+}
+
+export interface PanelView {
+    open: boolean;
+    tabs: TabView[];
+}
+
+interface Tab {
+    id: string;
+    /** What the tab showed when its page was put away. */
+    last: PageState;
+    page?: PageView;
+    profile: string;
+    seenAt: number;
+}
+
+const EMPTY: PageState = { canGoBack: false, canGoForward: false, loading: false, title: "", url: "" };
+
+/** Closes a tab's page and keeps what is needed to open it again. */
+const putAway = (tab: Tab): void => {
+    const { page } = tab;
+
+    if (page === undefined) {
+        return;
+    }
+
+    const { title, url } = page.state();
+
+    Object.assign(tab, { last: { ...EMPTY, title, url }, page: undefined });
+    page.close();
+};
+
+export class BrowserPanel {
+    private activeId: string | undefined;
+
+    private dragged: number | undefined;
+
+    private isOpen = false;
+
+    private readonly tabs: Tab[] = [];
+
+    public constructor(private readonly options: PanelOptions) {}
+
+    public view(): PanelView {
+        return {
+            open: this.isOpen,
+            tabs: this.tabs.map((tab) => {
+                return { ...(tab.page?.state() ?? tab.last), active: tab.id === this.activeId, id: tab.id, profile: tab.profile };
+            }),
+        };
+    }
+
+    /** Opens the panel. The first time there is nothing to show, so it starts with an empty tab and the keyboard in its address field. */
+    public open(): void {
+        this.isOpen = true;
+
+        if (this.tabs.length === 0) {
+            this.newTab();
+        } else {
+            this.refresh();
+        }
+    }
+
+    public close(): void {
+        this.isOpen = false;
+        this.touch();
+        this.options.window()?.hide();
+        this.options.onChange();
+    }
+
+    public toggle(): void {
+        if (this.isOpen) {
+            this.close();
+        } else {
+            this.open();
+        }
+    }
+
+    /** Opens a tab of the profile and shows it. Undefined when there is no room for another. */
+    public newTab(url?: URL, profile: string = PERSON_PROFILE): string | undefined {
+        if (this.tabs.length >= MAX_TABS) {
+            return undefined;
+        }
+
+        const tab: Tab = { id: randomUUID(), last: { ...EMPTY, url: url?.href ?? "" }, profile, seenAt: this.options.now() };
+
+        this.tabs.push(tab);
+        this.isOpen = true;
+        this.activate(tab.id);
+
+        if (url === undefined) {
+            this.options.window()?.focusAddress();
+        }
+
+        return tab.id;
+    }
+
+    public activate(id: string): void {
+        const tab = this.find(id);
+
+        if (tab === undefined) {
+            return;
+        }
+
+        this.touch();
+        this.activeId = id;
+        tab.seenAt = this.options.now();
+
+        // A tab that was put away, or was made with an address, gets its page when it is first looked at.
+        if (tab.page === undefined && tab.last.url !== "") {
+            this.load(tab, new URL(tab.last.url));
+        }
+
+        this.refresh();
+    }
+
+    public navigate(id: string, url: URL): void {
+        const tab = this.find(id);
+
+        if (tab !== undefined) {
+            this.load(tab, url);
+            this.refresh();
+        }
+    }
+
+    public go(id: string, action: Parameters<PageView["go"]>[0]): void {
+        this.find(id)?.page?.go(action);
+    }
+
+    public closeTab(id: string): void {
+        const index = this.tabs.findIndex((tab) => tab.id === id);
+        const [tab] = index === -1 ? [] : this.tabs.splice(index, 1);
+
+        if (tab === undefined) {
+            return;
+        }
+
+        const { page } = tab;
+
+        tab.page = undefined;
+
+        if (this.activeId === id) {
+            this.activeId = undefined;
+
+            const next = this.tabs[Math.min(index, this.tabs.length - 1)];
+
+            if (next === undefined) {
+                this.close();
+            } else {
+                this.activate(next.id);
+            }
+        }
+
+        // After the next page is on screen, so the window never shows a view whose page is gone.
+        page?.close();
+        this.options.onChange();
+    }
+
+    /** The person drags the panel's edge. The width is kept once they let go. */
+    public resize(width: number, isDone: boolean): void {
+        const size = this.options.window()?.size();
+
+        if (size === undefined || !this.isOpen || !Number.isFinite(width)) {
+            return;
+        }
+
+        this.dragged = clampPanelWidth(width, size);
+
+        if (isDone) {
+            this.options.saveWidth(this.dragged);
+            this.dragged = undefined;
+        }
+
+        this.refresh();
+    }
+
+    /** Puts everything where it belongs again: the window changed size, or loaded another document. */
+    public refresh(): void {
+        const window = this.options.window();
+
+        if (window !== undefined && this.isOpen) {
+            window.show(panelLayout(window.size(), this.dragged ?? this.options.width()), this.active()?.page);
+        }
+
+        this.options.onChange();
+    }
+
+    /** Puts away the pages nobody has looked at for a while. The one on screen stays. */
+    public sweep(): void {
+        const before = this.options.now() - IDLE_TAB_MS;
+
+        for (const tab of this.tabs) {
+            const onScreen = this.isOpen && tab.id === this.activeId;
+
+            if (!onScreen && tab.page !== undefined && tab.seenAt <= before) {
+                putAway(tab);
+            }
+        }
+    }
+
+    /** Closes every page: the panel was switched off, or the window is gone. */
+    public closeAll(): void {
+        const pages = this.tabs.flatMap((tab) => tab.page ?? []);
+
+        this.tabs.length = 0;
+
+        this.activeId = undefined;
+
+        if (this.isOpen) {
+            this.close();
+        }
+
+        for (const page of pages) {
+            page.close();
+        }
+    }
+
+    private active(): Tab | undefined {
+        return this.activeId === undefined ? undefined : this.find(this.activeId);
+    }
+
+    private find(id: string): Tab | undefined {
+        return this.tabs.find((tab) => tab.id === id);
+    }
+
+    /** The tab on screen was looked at until now. */
+    private touch(): void {
+        const tab = this.active();
+
+        if (tab !== undefined) {
+            tab.seenAt = this.options.now();
+        }
+    }
+
+    private load(tab: Tab, url: URL): void {
+        if (tab.page === undefined) {
+            this.attach(tab, this.options.openPage(tab.profile));
+        }
+
+        // Never rejects (`page-view.ts`): a failure is the tab's own state.
+        // eslint-disable-next-line unicorn/prefer-await -- not awaited: the tab shows its progress
+        tab.page?.load(url).catch(() => {});
+    }
+
+    private attach(tab: Tab, page: PageView): void {
+        // eslint-disable-next-line no-param-reassign -- the tab is the panel's own record
+        tab.page = page;
+        page.listen({
+            mayOpen: () => this.isOpen && tab.id === this.activeId && this.tabs.length < MAX_TABS,
+            onChange: () => this.options.onChange(),
+            onClosed: () => {
+                // Not for a page the panel closed itself: that one is no longer the tab's.
+                if (tab.page === page) {
+                    this.closeTab(tab.id);
+                }
+            },
+            onOpened: (opened) => {
+                const child: Tab = { id: randomUUID(), last: EMPTY, profile: tab.profile, seenAt: this.options.now() };
+
+                this.tabs.splice(this.tabs.indexOf(tab) + 1, 0, child);
+                this.attach(child, opened);
+                this.activate(child.id);
+            },
+            onShortcut: (shortcut) => this.shortcut(tab, shortcut),
+        });
+    }
+
+    private shortcut(tab: Tab, shortcut: PageShortcut): void {
+        switch (shortcut) {
+            case "close-tab": {
+                this.closeTab(tab.id);
+                break;
+            }
+            case "focus-address": {
+                this.options.window()?.focusAddress();
+                break;
+            }
+            default: {
+                tab.page?.go("reload");
+                break;
+            }
+        }
+    }
+}

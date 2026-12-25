@@ -22,9 +22,11 @@ const api: TerminalWindowApi = {
     input: (data) => ipcRenderer.invoke(TERMINAL_CHANNEL.input, data),
     onData: (handler) => subscribe<string>(TERMINAL_EVENT.data, handler),
     onExit: (handler) => subscribe<TerminalExit>(TERMINAL_EVENT.exit, handler),
+    onScreenReader: (handler) => subscribe<boolean>(TERMINAL_EVENT.screenReader, handler),
     paste: () => ipcRenderer.invoke(TERMINAL_CHANNEL.paste),
     programCopy: (text) => ipcRenderer.invoke(TERMINAL_CHANNEL.programCopy, text),
     resize: (cols, rows) => ipcRenderer.invoke(TERMINAL_CHANNEL.resize, { cols, rows }),
+    screenReader: () => ipcRenderer.invoke(TERMINAL_CHANNEL.screenReader),
     start: (cols, rows) => ipcRenderer.invoke(TERMINAL_CHANNEL.start, { cols, rows }),
 };
 

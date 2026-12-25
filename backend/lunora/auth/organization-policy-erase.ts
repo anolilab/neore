@@ -28,6 +28,13 @@ export const deleteOrganizationPolicy = internalMutation
             await ctx.db.delete("organizationPolicies", row._id);
         }
 
+        // The admission to create the first row goes with it: the organization is gone, and its id is never reused.
+        const locks = await ctx.db.organizationPolicyCreations.findMany({ where: { organizationId } }).then((result) => result.page);
+
+        for (const lock of locks) {
+            await ctx.db.delete("organizationPolicyCreations", lock._id);
+        }
+
         return null;
     });
 
@@ -87,6 +94,12 @@ export const sweepOrphanedPolicyPage = async (
 
         await db.delete("organizationPolicies", row._id);
         deleted += 1;
+
+        const locks = await db.organizationPolicyCreations.findMany({ where: { organizationId: row.organizationId } }).then((result) => result.page);
+
+        for (const lock of locks) {
+            await db.delete("organizationPolicyCreations", lock._id);
+        }
     }
 
     return { continueCursor: page.isDone ? undefined : (page.continueCursor ?? undefined), deleted };

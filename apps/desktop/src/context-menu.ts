@@ -16,6 +16,8 @@ export interface ContextMenuActions {
     copyText: (text: string) => void;
     /** Hands an http(s) URL to the system browser; the opener checks the scheme again. */
     openLink: (url: URL) => void;
+    /** Opens it in the browser panel; absent while that is switched off. */
+    openLinkInPanel?: (url: URL) => void;
     /** Hands a `mailto:` URL to the system's mail app; the opener checks the scheme again. */
     openMail: (url: URL) => void;
     replaceMisspelling: (word: string) => void;
@@ -65,9 +67,11 @@ const mailAddress = (raw: string): { address: string; url: URL } | undefined => 
 
 const linkItems = ({ canOpenLinks, linkURL }: ContextMenuInput, actions: ContextMenuActions): MenuItemConstructorOptions[] => {
     const link = webLink(linkURL);
+    const { openLinkInPanel } = actions;
 
     if (link !== undefined) {
         return [
+            ...(canOpenLinks && openLinkInPanel !== undefined ? [{ click: () => openLinkInPanel(link), label: "Open Link in Browser Panel" }] : []),
             ...(canOpenLinks ? [{ click: () => actions.openLink(link), label: "Open Link in Browser" }] : []),
             { click: () => actions.copyText(link.href), label: "Copy Link Address" },
         ];
