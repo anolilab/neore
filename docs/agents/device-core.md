@@ -401,6 +401,45 @@ server (`RunParams.chat`), also remember a fingerprint of every file each chat r
 ran at once keep all theirs) and refuse an `fs_write` from an older reading. A chat that never read the file may still replace it:
 the person is shown the whole write.
 
+## What an agent leaves running
+
+A coding agent starts its tools in sessions of their own, and a server one of them puts in the background (`nohup … &`) is in no
+group and no tree of the agent once the shell between them is gone. It ends with the agent all the same (`agent_run.rs`): when the
+agent exits, is stopped or crashes, when its chat's session closes, when the app quits and when a server's host is told to stop. It
+does not end with a turn: a server started in one turn is meant to be there in the next. The same holds for a terminal the core runs
+for an agent, and for the background commands of `shell_run`.
+
+Two signs find such a process, and one is enough:
+
+- **The mark**, a random value in `NEORE_AGENT_RUN` that everything the agent starts inherits (a run inside a run carries both
+  marks). It grants nothing and is no secret. `SANDBOX_ENV` passes it on, so a sandboxed command has it too.
+- **The descent**, on macOS only. The system hides the environment of its own programs there (`/bin/sh`, `sleep`, `perl`), so the
+  mark alone would miss a detached shell loop. A thread per run follows every fork through `kqueue`; a process whose parent is gone
+  is told by the number of the process it was born to (`p_puniqueid`), which stays when launchd takes it over and until it runs another
+  program, or by the group it is in. The thread runs at a high priority because a shell in the middle can live for less than a millisecond.
+
+They are asked to end (`SIGTERM`), and killed after two seconds; a quit, and a terminal that is killed, does without the wait. A
+process is told by its pid and its start (Linux, through a pidfd) or its unique number (macOS), never by a pid alone.
+`AgentProcess.gone` settles when the agent itself has exited (its `sudo` session ends with that), `exited` once what it left is
+gone too.
+
+**Left alone although they carry the mark**, since they are the person's by then:
+
+- An app opened with `open` on macOS inherits the environment and runs on in the person's hands. macOS holds such an app responsible
+  for itself, and what an agent left behind is still under this app (`responsible_for`), so the mark counts only for the latter. The
+  parent does not tell them apart: an orphan that runs another program after its parent has gone looks born to launchd as well. On
+  Linux, a program the desktop put in a unit of its own (`app-….scope`, on KDE also `app-….service`).
+- The daemons there is one of per person, and what they started (`serves_everyone`): `gpg-agent` and its helpers, `ssh-agent`,
+  `dbus-daemon`, and the master of a shared ssh connection.
+
+**Ends with the agent, by decision**: any other server it started first, also when others have come to use it, such as a `tmux`
+server, a Gradle daemon or the `ProxyCommand` under a shared ssh connection; and on Linux an editor or browser that it started directly (`code .`).
+
+Not found: on Linux a program that left the tree and also dropped its environment, wrote over it for its title (`nginx`) or may not
+be looked into; on macOS one of the system's own programs that detached itself within the moment the thread was not scheduled, and any
+program known by its mark alone once the program responsible for this one has quit (a `neore-host` or a development build that
+outlives its terminal); a process of another user (`sudo`); and anything after a crash of the app or the host itself, which leaves nobody to look.
+
 ## The `search` and `find_files` tools
 
 Same arm (`s4a`), in `toolkit/search.rs`, with the `.gitignore` subset in `toolkit/gitignore.rs`. Both run in the process (no shell, no

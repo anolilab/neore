@@ -444,9 +444,9 @@ export class AcpManager {
                 handshake = await initialize(connection, this.options.appVersion, this.options.startupTimeoutMs, { authTerminal: handlers.authTerminal === true, elicitationUrl: handlers.request !== undefined });
             } catch (error) {
                 // A stdin write to a missing command fails with EPIPE, and its spawn error can arrive a tick later.
-                // Wait briefly for the process to settle (`exited` also resolves on a spawn error), so the stderr
+                // Wait briefly for the process to settle (`gone` also resolves on a spawn error), so the stderr
                 // tail names the cause rather than only the broken pipe.
-                await Promise.race([child.exited, delay(SPAWN_SETTLE_MS)]);
+                await Promise.race([child.gone, delay(SPAWN_SETTLE_MS)]);
                 const stderr = child.stderrTail().trim();
 
                 // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error, which can quote its environment

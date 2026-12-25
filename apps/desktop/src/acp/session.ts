@@ -1595,7 +1595,7 @@ export class AgentSession {
         let timer: ReturnType<typeof setTimeout> | undefined;
 
         await Promise.race([
-            this.options.process.exited,
+            this.options.process.gone,
             new Promise((resolve) => {
                 timer = setTimeout(resolve, EXIT_WAIT_MS);
             }),
@@ -2616,7 +2616,7 @@ export class AgentSession {
 
     /** The process exiting ends the session, whatever else was going on. */
     private async watchExit(): Promise<void> {
-        const { code, signal } = await this.options.process.exited;
+        const { code, signal } = await this.options.process.gone;
         const how = signal === null ? `with code ${String(code)}` : `on ${signal}`;
         const stderr = this.guidanceSent ? "" : this.options.process.stderrTail().trim();
 
