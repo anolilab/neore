@@ -1,0 +1,6 @@
+{
+    "mustContain": ["Harbour Report", "The north quay was repaved in spring.", "Visitor numbers rose by a tenth."],
+    "mustNotContain": [],
+    "pages": 7,
+    "tables": 0
+}
