@@ -39,7 +39,9 @@ describe("parseDiffComments", () => {
         const parsed = parseDiffComments(sent([added, removed, wholeFile]));
 
         expect(parsed?.isShortened).toBe(false);
-        expect(draftFromSent(parsed?.comments ?? [], [{ id: "reply-1", patch: PATCH, paths: ["src/a.ts", "docs/notes (draft).md"] }])).toEqual([added, removed, wholeFile].map((entry) => withoutIds(entry)));
+        expect(draftFromSent(parsed?.comments ?? [], [{ id: "reply-1", patch: PATCH, paths: ["src/a.ts", "docs/notes (draft).md"] }])).toEqual(
+            [added, removed, wholeFile].map((entry) => withoutIds(entry)),
+        );
     });
 
     it("keeps the quote as it was sent when the reply's diff is gone", () => {
@@ -59,7 +61,10 @@ describe("parseDiffComments", () => {
     });
 
     it("fills a cut quote up with its removed lines too, and never from a diff that has other lines there", () => {
-        const body = Array.from({ length: 1000 }, (_, index) => [`-old ${String(index + 1)} ${"x".repeat(20)}`, `+new ${String(index + 1)} ${"x".repeat(20)}`]).flat();
+        const body = Array.from({ length: 1000 }, (_, index) => [
+            `-old ${String(index + 1)} ${"x".repeat(20)}`,
+            `+new ${String(index + 1)} ${"x".repeat(20)}`,
+        ]).flat();
         const patchOf = (changed: string[]) => ["--- a/big.ts", "+++ b/big.ts", "@@ -1,1000 +1,1000 @@", ...changed].join("\n");
         const patch = patchOf(body);
         const big = comment({ path: "big.ts", range: rangeOf((parsePatchFiles(patch)[0]?.lines ?? []).filter((line) => line.selectable)) });
@@ -67,7 +72,10 @@ describe("parseDiffComments", () => {
         const later = { id: "reply-2", patch: patchOf(body.map((line) => line.replace("x", "y"))), paths: ["big.ts"] };
 
         // The later reply changed the same lines to something else: the review was of the one before it.
-        expect(draftFromSent(comments, [later, { id: "reply-1", patch, paths: ["big.ts"] }])[0]).toMatchObject({ messageId: "reply-1", range: { quoted: body } });
+        expect(draftFromSent(comments, [later, { id: "reply-1", patch, paths: ["big.ts"] }])[0]).toMatchObject({
+            messageId: "reply-1",
+            range: { quoted: body },
+        });
 
         const [kept] = draftFromSent(comments, [later]);
 
