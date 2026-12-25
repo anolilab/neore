@@ -18,6 +18,10 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
+vi.mock("../coding-agent-switch", () => {
+    return { CodingAgentSwitch: () => null };
+});
+
 vi.mock("../trust-server-switch", () => {
     return { TrustServerSwitch: () => null };
 });

@@ -32,6 +32,7 @@ import type {
     ListSessionsRequest,
     LoadSessionRequest,
     LogoutRequest,
+    McpServer,
     NewSessionRequest,
     PromptRequest,
     SetSessionConfigOptionRequest,
@@ -372,13 +373,17 @@ export const initialize = async (
     };
 };
 
-/** Opens a session in `cwd`; `response` is the agent's whole answer, which carries the options it offers. */
+/**
+ * Opens a session in `cwd`; `response` is the agent's whole answer, which carries the options it offers. `mcpServers` (here and in a load and a fork) are
+ * the person's own servers (`connected-servers.ts`), never one a repository or the agent's configuration names.
+ */
 export const openNewSession = async (
     connection: JsonRpcConnection,
     cwd: string,
     timeoutMs = STARTUP_TIMEOUT_MS,
+    mcpServers: McpServer[] = [],
 ): Promise<{ response: Record<string, unknown>; sessionId: string }> => {
-    const params: NewSessionRequest = { cwd, mcpServers: [] };
+    const params: NewSessionRequest = { cwd, mcpServers };
 
     try {
         const response = await withTimeout(connection.request(METHOD.newSession, params), timeoutMs, "the agent did not open a session");
@@ -434,9 +439,10 @@ export const forkSession = async (
     connection: JsonRpcConnection,
     sessionId: string,
     cwd: string,
+    mcpServers: McpServer[] = [],
     timeoutMs = LOAD_TIMEOUT_MS,
 ): Promise<{ answer: Record<string, unknown>; sessionId: string }> => {
-    const params: ForkSessionRequest = { cwd, mcpServers: [], sessionId };
+    const params: ForkSessionRequest = { cwd, mcpServers, sessionId };
     const response = await withTimeout(connection.request(METHOD.forkSession, params), timeoutMs, "the agent did not fork the session");
 
     if (!isRecord(response) || typeof response.sessionId !== "string" || response.sessionId === "") {
@@ -516,8 +522,14 @@ export const listSessions = async (connection: JsonRpcConnection, cwd: string, t
  * collects the notifications. Call only when the agent advertised `loadSession`. A replay is as long as the session, so
  * the deadline is generous.
  */
-export const loadSession = async (connection: JsonRpcConnection, sessionId: string, cwd: string, timeoutMs = LOAD_TIMEOUT_MS): Promise<unknown> => {
-    const params: LoadSessionRequest = { cwd, mcpServers: [], sessionId };
+export const loadSession = async (
+    connection: JsonRpcConnection,
+    sessionId: string,
+    cwd: string,
+    mcpServers: McpServer[] = [],
+    timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<unknown> => {
+    const params: LoadSessionRequest = { cwd, mcpServers, sessionId };
 
     try {
         return await withTimeout(connection.request(METHOD.loadSession, params), timeoutMs, "the agent did not finish loading the session");

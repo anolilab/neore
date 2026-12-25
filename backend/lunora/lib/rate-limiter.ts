@@ -338,6 +338,9 @@ export const RATE_LIMIT_CONFIGS = {
     // and a device runs a handful of sessions.
     "hosts/ingest:free": Ratelimit.fixedWindow(3000, MINUTE),
     "hosts/ingest:premium": Ratelimit.fixedWindow(3000, MINUTE),
+    // A coding agent's requests to the person's MCP servers through the backend (`acp/mcp-proxy.ts`), per verified device: an approved call takes
+    // two, and an agent reading a tracker makes a few a second at most.
+    "hosts/mcp": Ratelimit.tokenBucket(240, MINUTE, 120),
     // A paired computer's posts about its shared dev servers (`acp/preview.ts`), per verified device: two shares that each ask four times a minute
     // whether they may go on, and a few that begin.
     "hosts/preview": Ratelimit.fixedWindow(30, MINUTE),
