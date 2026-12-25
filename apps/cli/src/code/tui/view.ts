@@ -33,7 +33,7 @@ const field = (text: string, limit: number): string => label(text, limit).replac
 const share = (used: number, size: number): string => `${String(Math.min(999, Math.round((used / size) * 100)))}%`;
 
 /** The status line: as many fields as fit, the ones that matter most first. */
-export const statusLine = (
+const statusLine = (
     { branch, conversation, folder, transcript }: Pick<ViewState, "branch" | "conversation" | "folder" | "transcript">,
     columns: number,
 ): Line => {

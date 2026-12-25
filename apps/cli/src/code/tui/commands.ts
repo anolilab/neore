@@ -1,6 +1,6 @@
 /** The slash commands of the message line, and the help. */
 
-export const COMMANDS = {
+const COMMANDS = {
     copy: "copy the last answer to your clipboard",
     effort: "choose how much the model reasons",
     help: "show this help",

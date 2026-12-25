@@ -189,11 +189,10 @@ describe("scrolling", () => {
 
         conversation.person("new words");
         expect(first()).toBe(place);
-        expect(view.isFollowing).toBe(false);
+        expect(view.window(conversation.blocks, 40, 5, options()).below).toBeGreaterThan(0);
         // Another width lays everything out anew: the same message stays at the top.
         expect(first(12)).toContain(place.slice(0, 9));
         view.scroll(conversation.blocks, 1000, 40, 5, options());
-        expect(view.isFollowing).toBe(true);
         expect(view.window(conversation.blocks, 40, 5, options()).below).toBe(0);
     });
 });

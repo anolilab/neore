@@ -14,7 +14,7 @@ import type { Role, Span } from "./style";
 import { span, wrap } from "./style";
 import { clean, trimLines } from "./text";
 
-export const MARGIN = 2;
+const MARGIN = 2;
 /** Narrower than this a row is cut and not wrapped: a long text must not become more rows than fit in memory. */
 const MIN_WIDTH = 10;
 /** A folded output or change shows this many of its first and last rows. */
@@ -110,7 +110,7 @@ const PLAN_MARKS = { done: "[done] ", now: "[now]  ", todo: "[todo] " } as const
 const PLAN_ROLES = { done: "good", now: "accent", todo: "dim" } as const;
 
 /** One block in rows of `width` cells, margin included. */
-export const blockRows = (block: Block, width: number, options: TranscriptOptions): Span[][] => {
+const blockRows = (block: Block, width: number, options: TranscriptOptions): Span[][] => {
     const inner = Math.max(MIN_WIDTH, width - MARGIN);
 
     switch (block.kind) {
@@ -180,10 +180,6 @@ export class TranscriptView {
     private readonly drawn = new WeakMap<Block, Drawn>();
 
     private position: Position = "end";
-
-    public get isFollowing(): boolean {
-        return this.position === "end";
-    }
 
     public toEnd(): void {
         this.position = "end";

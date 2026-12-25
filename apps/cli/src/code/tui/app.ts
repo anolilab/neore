@@ -64,15 +64,13 @@ const NOT_FOUND = -32_002;
 
 const SIGNAL_CODES: Record<StopSignal, number> = { SIGHUP: 129, SIGTERM: 143 };
 
-const WINDOWS_TERMINALS = new Set<NodeJS.Platform>(["win32"]);
-
 /** Whether this terminal can hold the full-screen UI. A `dumb` or unnamed one (outside Windows) cannot place text. */
 export const canUseUi = (context: Pick<Context, "code" | "io" | "stdinIsTTY">): boolean => {
     const { code: host, io, stdinIsTTY } = context;
     const term = io.env["TERM"] ?? "";
     const { columns, rows } = host.terminal?.size() ?? { columns: 0, rows: 0 };
 
-    return stdinIsTTY && io.stdout.isTTY === true && columns > 0 && rows > 0 && term !== "dumb" && (term !== "" || WINDOWS_TERMINALS.has(host.platform));
+    return stdinIsTTY && io.stdout.isTTY === true && columns > 0 && rows > 0 && term !== "dumb" && (term !== "" || host.platform === "win32");
 };
 
 interface Turn {
@@ -454,8 +452,6 @@ export class CodeApp {
         work.then(draw).catch(draw);
     }
 
-    // Leaving
-
     private leave(code: number): void {
         if (this.phase === "leaving") {
             // Asked again while the agent is ending: now by force.
@@ -512,8 +508,6 @@ export class CodeApp {
         this.queue = [];
         this.composer.set(text);
     }
-
-    // Input
 
     private onInput(text: string): void {
         this.stopFlush?.();
@@ -643,7 +637,6 @@ export class CodeApp {
             pageup: 1 - height,
             up: isHeld ? -1 : undefined,
         };
-
         const move = moves[key.name];
 
         if (move === undefined) {
@@ -676,8 +669,6 @@ export class CodeApp {
             composer.press(key, Math.max(2, this.size.columns - 2));
         }
     }
-
-    // What was written
 
     private submit(): void {
         if (this.composer.text.trim() === "") {
@@ -742,10 +733,9 @@ export class CodeApp {
         let isDone = false;
 
         try {
-            isDone = isFinished(
-                conversation,
-                await this.connection.request("session/prompt", { prompt: [{ text, type: "text" }], sessionId: conversation.sessionId }),
-            );
+            const answer = await this.connection.request("session/prompt", { prompt: [{ text, type: "text" }], sessionId: conversation.sessionId });
+
+            isDone = isFinished(conversation, answer);
         } catch (error) {
             // An agent that ended is told by `watchAgent`.
             if (error instanceof AcpError) {
@@ -788,8 +778,6 @@ export class CodeApp {
             this.tick(startedAt);
         });
     }
-
-    // Sessions
 
     /** Opens a session on the agent, shown in `conversation`, and turns to it. */
     private async openNew(conversation: Conversation): Promise<OpenSession> {
@@ -872,8 +860,6 @@ export class CodeApp {
             });
         }
     }
-
-    // Commands and lists
 
     private command(name: CommandName, argument: string): void {
         const { conversation, view } = this.session;
@@ -1122,10 +1108,8 @@ export class CodeApp {
         }
     }
 
-    // The agent
-
     private onNotification(method: string, params: unknown): void {
-        if (!(method === "session/update" && isRecord(params) && isRecord(params["update"]) && typeof params["sessionId"] === "string")) {
+        if (method !== "session/update" || !isRecord(params) || !isRecord(params["update"]) || typeof params["sessionId"] !== "string") {
             return;
         }
 
@@ -1171,7 +1155,7 @@ export class CodeApp {
                     conversation.note(verdict === "allow" ? "You allowed it once." : "You declined it.");
                 }
 
-                answered.resolve({ allow: verdicts.allow, cancelled: verdicts.cancelled, decline: verdicts.decline }[verdict]);
+                answered.resolve(verdicts[verdict]);
                 // The next request, or the ordinary screen.
                 this.plan();
             },
@@ -1195,8 +1179,6 @@ export class CodeApp {
             this.requests[0].answer("cancelled");
         }
     }
-
-    // Drawing
 
     /** Everything again: the size, the background or the program that had the terminal in between may have changed what is there. */
     private redraw(): void {

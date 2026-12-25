@@ -1,6 +1,7 @@
 /**
  * `neore code`: finds the agent and the keys, then opens the full-screen UI (`tui/app.ts`) or the line client below, which
- * starts `neore-host agent` on the launch directory and speaks ACP version 1 to it over its standard input and output. Frames are read from the agent's standard output only; its standard error is shown, never parsed.
+ * starts `neore-host agent` on the launch directory and speaks ACP version 1 to it over its standard input and output.
+ * Frames are read from the agent's standard output only; its standard error is shown, never parsed.
  * Answer text goes to standard output; tool lines, notices and permission questions go to standard error.
  */
 import { resolve } from "node:path";

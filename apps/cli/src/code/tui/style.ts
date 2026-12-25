@@ -100,9 +100,8 @@ export const encodeLine = (line: Line, width: number, theme: Theme): string => {
     let out = "";
 
     for (const { role, text } of line) {
-        let part = "";
-
         const drawn = cells(printable(text));
+        let part = "";
 
         for (const cell of drawn) {
             if (cell.width > room) {

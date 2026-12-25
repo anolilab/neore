@@ -21,10 +21,6 @@ export class Questions {
 
     public constructor(private readonly ask: (row: number, column: number) => void) {}
 
-    public get isWaiting(): boolean {
-        return this.outstanding.length > 0;
-    }
-
     public put(onAnswer: (isLatest: boolean) => void): void {
         const row = 2 + (Math.floor(this.next / COLUMNS) % ROWS);
         const column = 2 + (this.next % COLUMNS);

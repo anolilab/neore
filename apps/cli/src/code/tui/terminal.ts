@@ -28,8 +28,8 @@ export interface Terminal {
 }
 
 /** The alternate screen, no automatic wrap (a row that is too wide must not reach the next one), marked pastes. */
-export const ENTER = "\u{1B}[?1049h\u{1B}[?7l\u{1B}[?2004h\u{1B}[0m\u{1B}[2J\u{1B}[H";
-export const LEAVE = "\u{1B}[?2026l\u{1B}[r\u{1B}[0m\u{1B}[?2004l\u{1B}[?7h\u{1B}[?25h\u{1B}[?1049l";
+const ENTER = "\u{1B}[?1049h\u{1B}[?7l\u{1B}[?2004h\u{1B}[0m\u{1B}[2J\u{1B}[H";
+const LEAVE = "\u{1B}[?2026l\u{1B}[r\u{1B}[0m\u{1B}[?2004l\u{1B}[?7h\u{1B}[?25h\u{1B}[?1049l";
 
 /** With no job control above it the kernel does not stop the program: then it goes on by itself after this long. */
 const NOT_STOPPED_MS = 250;

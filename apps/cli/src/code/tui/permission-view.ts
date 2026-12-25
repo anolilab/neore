@@ -159,26 +159,17 @@ export const readRequest = (params: Record<string, unknown>, redact: (text: stri
 
     collector.ours("End of the request.", "dim");
 
-    const warnings: SourceLine[] = [
-        ...(collector.hidden > 0
-            ? [
-                  {
-                      isOurs: true as const,
-                      role: "bad" as const,
-                      text: `Careful: ${String(collector.hidden)} hidden or unusual characters are written as <U+...>.`,
-                  },
-              ]
-            : []),
-        ...(collector.isRightToLeft
-            ? [
-                  {
-                      isOurs: true as const,
-                      role: "bad" as const,
-                      text: "Careful: it has letters written from right to left. Your terminal may show them in another order.",
-                  },
-              ]
-            : []),
-    ];
+    const warnings: SourceLine[] = [];
+
+    if (collector.hidden > 0) {
+        warnings.push({ isOurs: true, role: "bad", text: `Careful: ${String(collector.hidden)} hidden or unusual characters are written as <U+...>.` });
+    }
+
+    if (collector.isRightToLeft) {
+        const text = "Careful: it has letters written from right to left. Your terminal may show them in another order.";
+
+        warnings.push({ isOurs: true, role: "bad", text });
+    }
 
     return { lines: [...warnings, ...collector.lines] };
 };
@@ -195,8 +186,8 @@ const GUTTER = 6;
 const HEADER_ROWS = 3;
 const FOOTER_ROWS = 4;
 
-export const MIN_COLUMNS = 24;
-export const MIN_ROWS = HEADER_ROWS + FOOTER_ROWS + 1;
+const MIN_COLUMNS = 24;
+const MIN_ROWS = HEADER_ROWS + FOOTER_ROWS + 1;
 
 const gutter = (number: number | undefined): Span => span(`|${String(number ?? "").padStart(GUTTER - 2)} `, "accent");
 

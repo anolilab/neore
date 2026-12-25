@@ -34,8 +34,6 @@ export interface SavedSession {
     title: string;
 }
 
-const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === "ENOENT";
-
 /** One file of JSON lines. A failure to write is told once by the caller and never ends the session. */
 class LineFile {
     public constructor(
@@ -74,7 +72,7 @@ class LineFile {
                 await handle.close();
             }
         } catch (error) {
-            if (isMissing(error)) {
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") {
                 return [];
             }
 

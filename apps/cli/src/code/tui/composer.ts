@@ -3,7 +3,7 @@
  * characters a person counts as one.
  */
 import type { Key } from "./keys";
-import { cells, clean, clusters } from "./text";
+import { cells, clean, clusters, widthOf } from "./text";
 
 /** The longest message: what a model can take in one prompt is less, and every key press lays the text out again. */
 export const MAX_MESSAGE = 200_000;
@@ -116,11 +116,14 @@ export class Composer {
         return kept.length === added.length;
     }
 
-    /** Takes the message out and remembers it. */
+    /** Takes the message out, and adds it to the history unless it repeats the last one. */
     public submit(): string {
         const text = this.value;
 
-        this.remember(text);
+        if (text.trim() !== "" && this.history.at(-1) !== text) {
+            this.history.push(text);
+        }
+
         this.clear();
 
         return text;
@@ -130,15 +133,6 @@ export class Composer {
         this.value = "";
         this.at = 0;
         this.draft = "";
-        this.place = this.history.length;
-    }
-
-    /** Adds a message to the history unless it repeats the last one. */
-    public remember(text: string): void {
-        if (text.trim() !== "" && this.history.at(-1) !== text) {
-            this.history.push(text);
-        }
-
         this.place = this.history.length;
     }
 
@@ -310,12 +304,11 @@ export class Composer {
 
         let used = 0;
         let offset = target.start;
-        const next = rows[row + direction + 1];
-        const end = next?.start ?? this.value.length;
+        const end = rows[row + direction + 1]?.start ?? this.value.length;
         const characters = clusters(this.value.slice(target.start, end).replace("\n", ""));
 
         for (const cluster of characters) {
-            const size = cells(cluster).reduce((sum, cell) => sum + cell.width, 0);
+            const size = widthOf(cluster);
 
             if (used + size > column) {
                 break;
