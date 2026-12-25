@@ -73,12 +73,12 @@ const ThreadGroupRenderer: FC<ThreadGroupRendererProps> = memo(
     }) => {
         const { t } = useLingui();
         // What an empty section says: a project and a collection take drops, any other has nothing to say.
-        let emptyMessage = t`No threads in this group`;
+        let emptyMessage = t`No chats in this group`;
 
         if (group.collection) {
-            emptyMessage = t`Drop threads here to add them to this collection`;
+            emptyMessage = t`Drop chats here to add them to this collection`;
         } else if (group.projectId) {
-            emptyMessage = t`Drop threads here to add them to this project`;
+            emptyMessage = t`Drop chats here to add them to this project`;
         }
 
         // The sortable rows re-render whenever this list's identity changes: a new array per render would re-render every row.

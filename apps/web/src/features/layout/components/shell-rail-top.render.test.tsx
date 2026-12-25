@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-/** The chat shell's rail top: the toggle that folds the thread list, then New Thread, in the same place whether the list is open or not. */
+/** The chat shell's rail top: the toggle that folds the thread list, then New chat, in the same place whether the list is open or not. */
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -75,13 +75,13 @@ describe("ShellRailTop", () => {
         vi.unstubAllGlobals();
     });
 
-    it("puts the toggle first and New Thread right after it, with the list open or folded", () => {
+    it("puts the toggle first and New chat right after it, with the list open or folded", () => {
         for (const isOpen of [true, false]) {
             const { unmount } = renderRail(isOpen);
             const buttons = screen.getAllByRole("button");
 
             expect(buttons[0]).toBe(screen.getByRole("button", { name: "Toggle Sidebar" }));
-            expect(buttons[1]).toBe(screen.getByRole("button", { name: "New Thread" }));
+            expect(buttons[1]).toBe(screen.getByRole("button", { name: "New chat" }));
             unmount();
         }
     });
@@ -89,7 +89,7 @@ describe("ShellRailTop", () => {
     it("goes to a new chat from the rail with the list folded", () => {
         renderRail(false);
 
-        fireEvent.click(screen.getByRole("button", { name: "New Thread" }));
+        fireEvent.click(screen.getByRole("button", { name: "New chat" }));
 
         expect(navigate).toHaveBeenCalledWith({ search: {}, to: "/chat" });
     });

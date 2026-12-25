@@ -1,13 +1,13 @@
 ---
 title: Messenger integration
-description: Chat with the AI from Telegram, Slack, or Discord and see every conversation in your thread list
+description: Chat with the AI from Telegram, Slack, or Discord and see every conversation in your chat list
 ---
 
 # Messenger integration
 
 Messenger integration lets you chat with the AI directly from
 Telegram, Slack, or Discord. Every message you send from a connected
-platform creates a thread inside Neore Chat, tagged with the
+platform creates a chat inside Neore Chat, tagged with the
 platform name. The AI auto-responds on the same platform, so you
 can carry on a conversation without opening the web app.
 
@@ -21,7 +21,7 @@ can carry on a conversation without opening the web app.
 5. Register the webhook URL with your platform (BotFather,
    Slack App settings, or Discord Developer Portal)
 6. Send a message to the bot on that platform
-7. Your conversation appears in the thread list with a platform
+7. Your conversation appears in the chat list with a platform
    badge
 
 ## Bring Your Own Bot (BYOK)
@@ -52,13 +52,13 @@ happens automatically:
 1. The platform delivers your message to Neore via a webhook
 2. Neore looks up your connection and decrypts your bot tokens
 3. The webhook signature is validated using your tokens
-4. A new thread is created (or an existing one is continued)
+4. A new chat is created (or an existing one is continued)
 5. The AI generates a response using your preferences and the
    default chat model
 6. The response is sent back to the platform using your bot token
 
 All messages — both yours and the AI's — are visible in the web
-app, just like any other thread.
+app, just like any other chat.
 
 ### Per-connection webhook URLs
 
@@ -100,10 +100,10 @@ Telegram uses a bot created through
 
 **Characteristics:**
 
-- One thread per Telegram chat (direct message with the bot)
+- One Neore chat per Telegram chat (direct message with the bot)
 - Messages up to 4,096 characters are supported
 - Long AI responses are automatically split into multiple messages
-- The thread is tagged `telegram` in the thread list
+- The chat is tagged `telegram` in the chat list
 
 ### Slack
 
@@ -130,10 +130,10 @@ Slack uses a Slack App with the Events API.
 **Characteristics:**
 
 - Slack thread replies are preserved — replies in the same Slack
-  thread map to the same Neore thread
-- New top-level messages create new threads
+  thread map to the same Neore chat
+- New top-level messages create new chats
 - @mentions and direct messages are both supported
-- The thread is tagged `slack` in the thread list
+- The chat is tagged `slack` in the chat list
 
 ### Discord
 
@@ -158,10 +158,10 @@ Discord uses a Bot Application.
 
 **Characteristics:**
 
-- Each Discord channel maps to a separate Neore thread
+- Each Discord channel maps to a separate Neore chat
 - Messages up to 2,000 characters are supported
 - Long AI responses are automatically split
-- The thread is tagged `discord` in the thread list
+- The chat is tagged `discord` in the chat list
 
 ## Managing connections
 
@@ -189,14 +189,14 @@ connection setup.
 ### Disconnecting
 
 Click the **trash icon** on a connected platform to remove the
-connection entirely. This does not delete any existing threads —
+connection entirely. This does not delete any existing chats —
 it only stops future messages from being processed. You can
 reconnect at any time.
 
-## Thread list badges
+## Chat list badges
 
-Threads created from messenger platforms display a colored badge
-next to the thread title in the sidebar:
+Chats created from messenger platforms display a colored badge
+next to the chat title in the sidebar:
 
 | Platform | Badge color |
 | -------- | ----------- |
@@ -205,7 +205,7 @@ next to the thread title in the sidebar:
 | Discord  | Indigo      |
 
 The badge text matches the platform name (for example, `telegram`).
-You can also filter threads by tag to show only conversations from
+You can also filter chats by tag to show only conversations from
 a specific platform.
 
 ## AI response behavior
@@ -328,11 +328,11 @@ described in the next section.
 The bot reads images, documents and voice messages on every
 platform, not only text:
 
-- **Images and PDFs** are shown to the AI directly. A thread that
+- **Images and PDFs** are shown to the AI directly. A chat that
   contains them is answered by a model that can see images.
 - **Voice messages and audio** are transcribed, and the AI answers
   the transcript. The recording stays attached to the message in
-  the thread. On WeChat, the platform's own speech recognition is
+  the chat. On WeChat, the platform's own speech recognition is
   used when your account has it switched on.
 - **Text documents** (TXT, CSV, Markdown, JSON) are read as text.
   Word, Excel and PowerPoint files are stored with the message, but
@@ -365,7 +365,7 @@ after the sender's last message).
 - **Solution:** The AI response runs as a background task — wait a
   few seconds for it to complete
 - **Solution:** If the message was very long or complex, the AI
-  may take longer. Check the web app to see if the thread was
+  may take longer. Check the web app to see if the chat was
   created
 
 **Issue:** "Telegram/Slack/Discord not configured" error
@@ -380,9 +380,9 @@ after the sender's last message).
 - **Solution:** For Slack, verify the request timestamp is within
   five minutes (clock skew can cause failures)
 
-**Issue:** Duplicate threads are created for the same conversation
+**Issue:** Duplicate chats are created for the same conversation
 - **Solution:** Each platform conversation maps to a unique
-  external thread ID. If you see duplicates, verify you're
+  external chat ID. If you see duplicates, verify you're
   messaging the same bot user or channel
 
 **Issue:** Connection shows "Connected" but the platform user info
@@ -393,7 +393,7 @@ is missing
 
 ## Related features
 
-- [Chat](/docs/chat) — Thread management and AI conversations
+- [Chat](/docs/chat) — Chat management and AI conversations
 - [Settings](/docs/settings) — Account and app configuration
 - [Chat Import](/docs/chat-import) — Import conversations from
   other AI platforms

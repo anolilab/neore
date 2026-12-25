@@ -171,7 +171,7 @@ vi.mock("@/lib/toast", () => {
 const { default: useThreadHandlers } = await import("./use-thread-handlers");
 
 const BULK_UNPIN_DESCRIPTION = /3 chats will no longer be pinned/u;
-const PARTIAL_DELETE_TOAST = /Failed to delete the thread\. 1 branch was deleted\./u;
+const PARTIAL_DELETE_TOAST = /Failed to delete the chat\. 1 branch was deleted\./u;
 
 const flush = () =>
     new Promise<void>((resolve) => {
@@ -314,7 +314,7 @@ describe("chat action confirmations", () => {
 
             // One call for the whole batch, so it counts once against the rate limit.
             expect(calls).toStrictEqual([{ args: { threadIds: ["t1", "t2"] }, fn: "unpinThreads" }]);
-            expect(successes).toStrictEqual(["2 threads unpinned."]);
+            expect(successes).toStrictEqual(["2 chats unpinned."]);
             expect(onDone).toHaveBeenCalledOnce();
         });
 
@@ -343,7 +343,7 @@ describe("chat action confirmations", () => {
             await act(flush);
 
             expect(calls).toHaveLength(1);
-            expect(errors).toStrictEqual(["2 threads unpinned. 1 could not be unpinned."]);
+            expect(errors).toStrictEqual(["2 chats unpinned. 1 could not be unpinned."]);
             expect(successes).toHaveLength(0);
         });
 
@@ -358,7 +358,7 @@ describe("chat action confirmations", () => {
             fireEvent.click(screen.getByRole("button", { name: "Unpin" }));
             await act(flush);
 
-            expect(errors).toStrictEqual(["Failed to unpin threads"]);
+            expect(errors).toStrictEqual(["Failed to unpin chats"]);
         });
 
         it("opens no dialog for an empty batch", () => {
@@ -413,14 +413,14 @@ describe("chat action confirmations", () => {
         expect(calls).toStrictEqual([{ args: { model: "model-a", status: "archived", threadId: "t1" }, fn: "updateThread" }]);
     });
 
-    it("moves focus to the New Thread button after a confirmed archive from the sidebar, since the archived row is leaving", async () => {
+    it("moves focus to the New chat button after a confirmed archive from the sidebar, since the archived row is leaving", async () => {
         settings.value = { confirmBeforeArchiveChat: true };
         render(
             <>
                 <div data-slot="sidebar">
                     <button type="button">Archive row</button>
                     <button data-new-thread="" type="button">
-                        New Thread
+                        New chat
                     </button>
                 </div>
                 <Confirmable />
@@ -434,7 +434,7 @@ describe("chat action confirmations", () => {
         fireEvent.click(screen.getByRole("button", { name: "Archive" }));
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement (document.activeElement) is what this test asserts
-        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "New Thread" })));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "New chat" })));
     });
 
     it("leaves focus where it was after a confirmed archive asked from outside the sidebar, such as the shortcut or the palette", async () => {
@@ -443,7 +443,7 @@ describe("chat action confirmations", () => {
             <>
                 <div data-slot="sidebar">
                     <button data-new-thread="" type="button">
-                        New Thread
+                        New chat
                     </button>
                 </div>
                 <button type="button">Chat composer</button>
@@ -459,17 +459,17 @@ describe("chat action confirmations", () => {
         await act(flush);
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement (document.activeElement) is what this test asserts
-        expect(document.activeElement).not.toBe(screen.getByRole("button", { name: "New Thread" }));
+        expect(document.activeElement).not.toBe(screen.getByRole("button", { name: "New chat" }));
     });
 
-    it("moves focus to the New Thread button after a confirmed unpin from the sidebar, since the pinned row leaves its group", async () => {
+    it("moves focus to the New chat button after a confirmed unpin from the sidebar, since the pinned row leaves its group", async () => {
         settings.value = { confirmBeforeUnpinChat: true };
         render(
             <>
                 <div data-slot="sidebar">
                     <button type="button">Unpin row</button>
                     <button data-new-thread="" type="button">
-                        New Thread
+                        New chat
                     </button>
                 </div>
                 <Confirmable />
@@ -483,7 +483,7 @@ describe("chat action confirmations", () => {
         fireEvent.click(screen.getByRole("button", { name: "Unpin" }));
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement (document.activeElement) is what this test asserts
-        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "New Thread" })));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "New chat" })));
     });
 
     it("restores without asking even when the archive setting is on", async () => {
@@ -604,7 +604,7 @@ describe("useThreadHandlers deletes", () => {
         });
 
         expect(successes).toHaveLength(0);
-        expect(errors).toStrictEqual(["Failed to delete threads"]);
+        expect(errors).toStrictEqual(["Failed to delete chats"]);
     });
 
     it("still offers Undo for the branches deleted when the thread was refused", async () => {
@@ -645,7 +645,7 @@ describe("useThreadHandlers deletes", () => {
 
         expect(deleteThreadMetadata).not.toHaveBeenCalled();
         expect(successes).toHaveLength(0);
-        expect(errors).toStrictEqual(["Failed to delete threads"]);
+        expect(errors).toStrictEqual(["Failed to delete chats"]);
         expect(navigate).not.toHaveBeenCalled();
     });
 

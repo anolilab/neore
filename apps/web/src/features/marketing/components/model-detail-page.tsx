@@ -63,7 +63,7 @@ const ModelDetailPage: FC<{ model: MarketingModel }> = ({ model }) => {
         },
         { answer: i18n._(model.bestFor), question: t`What is ${model.name} best for?` },
         {
-            answer: t`${model.name} by ${model.provider} stands out for: ${model.strengths.map((s) => i18n._(s)).join("; ")}. On Neore you can compare it side-by-side with ${totalModels - 1} other models in the same conversation thread.`,
+            answer: t`${model.name} by ${model.provider} stands out for: ${model.strengths.map((s) => i18n._(s)).join("; ")}. On Neore you can compare it side-by-side with ${totalModels - 1} other models in the same chat.`,
             question: t`How does ${model.name} compare to other ${modeCopy.comparisonNoun} models?`,
         },
         {

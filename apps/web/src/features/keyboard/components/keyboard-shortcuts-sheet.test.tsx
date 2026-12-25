@@ -60,16 +60,16 @@ describe("KeyboardShortcutsSheet composer send rows", () => {
         renderSheet("enter", "cmd+enter");
 
         expect(screen.getByText("Send message")).toBeTruthy();
-        expect(screen.getByText("Send from any mode (in a chat: Send and open next thread)")).toBeTruthy();
+        expect(screen.getByText("Send from any mode (in a chat: Send and open next chat)")).toBeTruthy();
         expect(screen.queryByText("Send from any mode")).toBeNull();
-        expect(screen.queryByText("Send and open next thread")).toBeNull();
+        expect(screen.queryByText("Send and open next chat")).toBeNull();
     });
 
     it("finds the merged row by the command's name, since the row stands for the command", () => {
         renderSheet("enter", "cmd+enter");
         fireEvent.change(screen.getByRole("searchbox", { name: "Filter shortcuts" }), { target: { value: "open next" } });
 
-        expect(screen.getByText("Send from any mode (in a chat: Send and open next thread)")).toBeTruthy();
+        expect(screen.getByText("Send from any mode (in a chat: Send and open next chat)")).toBeTruthy();
         expect(screen.queryByText("Send message")).toBeNull();
     });
 
@@ -77,15 +77,15 @@ describe("KeyboardShortcutsSheet composer send rows", () => {
         renderSheet("enter", "alt+enter");
 
         expect(screen.getByText("Send from any mode")).toBeTruthy();
-        expect(screen.getByText("Send and open next thread")).toBeTruthy();
+        expect(screen.getByText("Send and open next chat")).toBeTruthy();
     });
 
     it("lists no command row where the send mode leaves its Cmd/Ctrl+Enter default unbound", () => {
         renderSheet("shiftEnter", "cmd+enter");
 
         expect(screen.getByText("Send from any mode")).toBeTruthy();
-        expect(screen.queryByText("Send and open next thread")).toBeNull();
-        expect(screen.queryByText("Send from any mode (in a chat: Send and open next thread)")).toBeNull();
+        expect(screen.queryByText("Send and open next chat")).toBeNull();
+        expect(screen.queryByText("Send from any mode (in a chat: Send and open next chat)")).toBeNull();
     });
 
     it("keeps every send row when the command's chord takes none of their keys", () => {
@@ -102,6 +102,6 @@ describe("KeyboardShortcutsSheet composer send rows", () => {
         expect(screen.getByText("New line in message")).toBeTruthy();
         expect(screen.getByText("Send message")).toBeTruthy();
         // A bare Enter would send as it is typed: the command stays unbound and has no row.
-        expect(screen.queryByText("Send and open next thread")).toBeNull();
+        expect(screen.queryByText("Send and open next chat")).toBeNull();
     });
 });

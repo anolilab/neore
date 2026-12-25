@@ -118,7 +118,7 @@ const SubAgentApprovals: FC<{ composerThreadId: string | undefined; parentThread
     return (
         <>
             {cards}
-            {isCut && <p className="text-muted-foreground mt-2 text-xs">{t`More requests are waiting in the sub-agent's thread.`}</p>}
+            {isCut && <p className="text-muted-foreground mt-2 text-xs">{t`More requests are waiting in the sub-agent's chat.`}</p>}
         </>
     );
 };

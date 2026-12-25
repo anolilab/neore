@@ -104,7 +104,7 @@ const AdminShardFootprintRow = () => {
 
     return (
         <AdminSection
-            description={t`Stored conversation data across user shards: threads, message rows and an estimate of their size, by thread group and age. Counts only; no thread or shard is listed.`}
+            description={t`Stored conversation data across user shards: chats, message rows and an estimate of their size, by chat group and age. Counts only; no chat or shard is listed.`}
             title={t`Shard footprint`}
         >
             {page.isError ? (
@@ -121,7 +121,7 @@ const AdminShardFootprintRow = () => {
                         <dd className="mt-1 text-2xl font-semibold tabular-nums">{formatNumber(totals.shards, i18n.locale)}</dd>
                     </div>
                     <div>
-                        <dt className="text-muted-foreground font-mono text-xs">{t`Threads`}</dt>
+                        <dt className="text-muted-foreground font-mono text-xs">{t`Chats`}</dt>
                         <dd className="mt-1 text-2xl font-semibold tabular-nums">{formatNumber(totals.threads, i18n.locale)}</dd>
                     </div>
                     <div>
@@ -136,11 +136,11 @@ const AdminShardFootprintRow = () => {
             </AdminBlock>
             <AdminBlock className="px-2">
                 <Table>
-                    <TableCaption>{t`Archived threads, by how long ago they were archived. Pinned threads are counted apart: they are never deleted.`}</TableCaption>
+                    <TableCaption>{t`Archived chats, by how long ago they were archived. Pinned chats are counted apart: they are never deleted.`}</TableCaption>
                     <TableHeader>
                         <TableRow>
                             <TableHead>{t`Archived for at least`}</TableHead>
-                            <TableHead className="text-right">{t`Threads`}</TableHead>
+                            <TableHead className="text-right">{t`Chats`}</TableHead>
                             <TableHead className="text-right">{t`Message rows`}</TableHead>
                             <TableHead className="text-right">{t`Approximate size`}</TableHead>
                         </TableRow>
@@ -159,11 +159,11 @@ const AdminShardFootprintRow = () => {
             </AdminBlock>
             <AdminBlock className="px-2">
                 <Table>
-                    <TableCaption>{t`Active threads, by days since their last activity. Threads waiting on a person are included.`}</TableCaption>
+                    <TableCaption>{t`Active chats, by days since their last activity. Chats waiting on a person are included.`}</TableCaption>
                     <TableHeader>
                         <TableRow>
                             <TableHead>{t`Idle for at least`}</TableHead>
-                            <TableHead className="text-right">{t`Threads`}</TableHead>
+                            <TableHead className="text-right">{t`Chats`}</TableHead>
                             <TableHead className="text-right">{t`Approximate size`}</TableHead>
                         </TableRow>
                     </TableHeader>
@@ -185,25 +185,25 @@ const AdminShardFootprintRow = () => {
                         <dd className="font-medium">{formatShare(readings.kept.toolBytes + readings.other.toolBytes, totals.approxBytes, locale)}</dd>
                     </div>
                     <div>
-                        <dt className="text-muted-foreground text-xs">{t`Tool results of 64 KB or more, in threads idle at least ${formatNumber(COMPACT_AFTER_DAYS, locale)} days`}</dt>
+                        <dt className="text-muted-foreground text-xs">{t`Tool results of 64 KB or more, in chats idle at least ${formatNumber(COMPACT_AFTER_DAYS, locale)} days`}</dt>
                         <dd className="font-medium">
                             {t`${plural(readings.compactable.largeToolRows, { one: "# result", other: "# results" })}, ${formatBytes(readings.compactable.largeToolBytes, locale)}`}
                         </dd>
                     </div>
                     <div>
-                        <dt className="text-muted-foreground text-xs">{t`Pinned threads`}</dt>
+                        <dt className="text-muted-foreground text-xs">{t`Pinned chats`}</dt>
                         <dd className="font-medium">
-                            {t`${plural(readings.pinned.threads, { one: "# thread", other: "# threads" })}, ${formatBytes(readings.pinned.approxBytes, locale)}`}
+                            {t`${plural(readings.pinned.threads, { one: "# chat", other: "# chats" })}, ${formatBytes(readings.pinned.approxBytes, locale)}`}
                         </dd>
                     </div>
                     <div>
                         <dt className="text-muted-foreground text-xs">{t`Trashed, temporary, being deleted or orphaned`}</dt>
                         <dd className="font-medium">
-                            {t`${plural(readings.other.threads, { one: "# thread", other: "# threads" })}, ${formatBytes(readings.other.approxBytes, locale)}`}
+                            {t`${plural(readings.other.threads, { one: "# chat", other: "# chats" })}, ${formatBytes(readings.other.approxBytes, locale)}`}
                         </dd>
                     </div>
                     <div>
-                        <dt className="text-muted-foreground text-xs">{t`Message rows of the largest threads`}</dt>
+                        <dt className="text-muted-foreground text-xs">{t`Message rows of the largest chats`}</dt>
                         <dd className="font-medium tabular-nums">
                             {totals.largestThreadRows.length === 0 ? "—" : totals.largestThreadRows.map((rows) => formatNumber(rows, locale)).join(", ")}
                         </dd>

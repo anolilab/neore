@@ -109,7 +109,7 @@ describe("ThreadStatsDialog announcements", () => {
 
         renderDialog();
 
-        expect(screen.getByRole("alert").textContent).toBe("Could not load statistics for this thread.");
+        expect(screen.getByRole("alert").textContent).toBe("Could not load statistics for this chat.");
         expect(screen.queryByRole("status")).toBeNull();
     });
 });

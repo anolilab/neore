@@ -321,6 +321,14 @@ msgstr "{0, plural, one {# caractère} other {# caractères}}"
 msgid "{0, plural, one {# chat will no longer be pinned. You can pin it again from the list.} other {# chats will no longer be pinned. You can pin them again from the list.}}"
 msgstr "{0, plural, one {# chat ne sera plus épinglé. Vous pouvez le réépingler depuis la liste.} other {# chats ne seront plus épinglés. Vous pouvez les réépingler depuis la liste.}}"
 
+#. placeholder {0}: readings.other.threads
+#. placeholder {0}: readings.pinned.threads
+#. placeholder {1}: formatBytes(readings.other.approxBytes, locale)
+#. placeholder {1}: formatBytes(readings.pinned.approxBytes, locale)
+#: src/features/admin/components/admin-shard-footprint-row.tsx
+msgid "{0, plural, one {# chat} other {# chats}}, {1}"
+msgstr "{0, plural, one {# conversation} other {# conversations}}, {1}"
+
 #. placeholder {0}: rollup.failing
 #: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# check is failing} other {# checks are failing}}"
@@ -527,14 +535,6 @@ msgstr "{0, plural, one {# diapositive} other {# diapositives}}"
 msgid "{0, plural, one {# thread} other {# threads}}"
 msgstr "{0, plural, one {# fil} other {# fils}}"
 
-#. placeholder {0}: readings.other.threads
-#. placeholder {0}: readings.pinned.threads
-#. placeholder {1}: formatBytes(readings.other.approxBytes, locale)
-#. placeholder {1}: formatBytes(readings.pinned.approxBytes, locale)
-#: src/features/admin/components/admin-shard-footprint-row.tsx
-msgid "{0, plural, one {# thread} other {# threads}}, {1}"
-msgstr "{0, plural, one {# conversation} other {# conversations}}, {1}"
-
 #. placeholder {0}: stats.estimatedTokens
 #. placeholder {0}: step.usage.totalTokens
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
@@ -653,7 +653,7 @@ msgstr "{0} déjà ajouté"
 #. placeholder {3}: totalModels - 1
 #: src/features/marketing/components/model-detail-page.tsx
 #: src/routes/(public)/models/$modelSlug.tsx
-msgid "{0} by {1} stands out for: {2}. On Neore you can compare it side-by-side with {3} other models in the same conversation thread."
+msgid "{0} by {1} stands out for: {2}. On Neore you can compare it side-by-side with {3} other models in the same chat."
 msgstr "{0} de {1} se distingue par : {2}. Sur Neore, vous pouvez le comparer côte à côte avec {3} autres modèles dans la même conversation."
 
 #. placeholder {0}: selectedVersion.content.length - prompt.content.length
@@ -1070,7 +1070,7 @@ msgid "{asker} has a question"
 msgstr "{asker} a une question"
 
 #: src/features/chat/header/kb-attachment-button.tsx
-msgid "{attachedCount} source(s) attached to this thread"
+msgid "{attachedCount} source(s) attached to this chat"
 msgstr "{attachedCount} source(s) jointe(s) à cette conversation"
 
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
@@ -1177,6 +1177,10 @@ msgstr "{count, plural, one {# cellule coupée} other {# cellules coupées}}"
 msgid "{count, plural, one {# change is carried over to the worktree} other {# changes are carried over to the worktree}}"
 msgstr "{count, plural, one {# modification est reprise dans le worktree} other {# modifications sont reprises dans le worktree}}"
 
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{count, plural, one {# chat deleted.} other {# chats deleted.}}"
+msgstr "{count, plural, one {# conversation supprimée.} other {# conversations supprimées.}}"
+
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "{count, plural, one {# comment ready to send to the agent} other {# comments ready to send to the agent}}"
 msgstr "{count, plural, one {# commentaire prêt à être envoyé à l’agent} other {# commentaires prêts à être envoyés à l’agent}}"
@@ -1224,10 +1228,6 @@ msgstr "{count, plural, one {# commande en cours va s’arrêter.} other {# comm
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "{count, plural, one {# steering — the reply reads it at its next step} other {# steering — the reply reads them at its next step}}"
 msgstr "{count, plural, one {# orientation — la réponse la lit à sa prochaine étape} other {# orientations — la réponse les lit à sa prochaine étape}}"
-
-#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
-msgid "{count, plural, one {# thread deleted.} other {# threads deleted.}}"
-msgstr "{count, plural, one {# conversation supprimée.} other {# conversations supprimées.}}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {and # more} other {and # more}}"
@@ -2101,13 +2101,13 @@ msgstr ""
 msgid "{seconds}s"
 msgstr "{seconds} s"
 
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "{selectedCount, plural, one {# chat selected} other {# chats selected}}"
+msgstr "{selectedCount, plural, one {# conversation sélectionnée} other {# conversations sélectionnées}}"
+
 #: src/features/prompts/components/prompt-list-view.tsx
 msgid "{selectedCount, plural, one {# prompt selected} other {# prompts selected}}"
 msgstr "{selectedCount, plural, one {# prompt sélectionné} other {# prompts sélectionnés}}"
-
-#: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "{selectedCount, plural, one {# thread selected} other {# threads selected}}"
-msgstr "{selectedCount, plural, one {# conversation sélectionnée} other {# conversations sélectionnées}}"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 msgid "{selectedCount} of {MAX_PARALLEL} selected"
@@ -2262,11 +2262,11 @@ msgid "{unlisted, plural, one {# not listed} other {# not listed}}"
 msgstr "{unlisted, plural, one {# non listée} other {# non listées}}"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
-msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}}"
+msgid "{unpinned, plural, one {# chat unpinned.} other {# chats unpinned.}}"
 msgstr "{unpinned, plural, one {# conversation désépinglée.} other {# conversations désépinglées.}}"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
-msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}} {failedCount} could not be unpinned."
+msgid "{unpinned, plural, one {# chat unpinned.} other {# chats unpinned.}} {failedCount} could not be unpinned."
 msgstr "{unpinned, plural, one {# conversation désépinglée.} other {# conversations désépinglées.}} Impossible d'en désépingler {failedCount}."
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
@@ -2587,7 +2587,7 @@ msgid "30 days"
 msgstr "30 jours"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
-msgid "30+ Models, One Thread"
+msgid "30+ Models, One Chat"
 msgstr "Plus de 30 modèles, une seule conversation"
 
 #: src/features/canvas/components/design-preset-selector.tsx
@@ -2729,6 +2729,7 @@ msgstr "Une modification de la liste des chats attend l’approbation du propri�
 msgid "A change to the project is waiting for the chat owner to approve."
 msgstr "Une modification du projet attend l’approbation du propriétaire de la discussion."
 
+#: src/features/settings/components/chat/precheck-fields.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "A chat"
 msgstr "Une discussion"
@@ -2740,6 +2741,10 @@ msgstr "Une discussion était déjà ouverte pour cette issue : elle a été ouv
 #: src/features/develop/components/work-on-issue.tsx
 msgid "A chat for this issue was open already, so that one was opened."
 msgstr "Une discussion était déjà ouverte pour cette issue : c’est elle qui a été ouverte."
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx
+msgid "A chat gets a reply"
+msgstr "Une conversation reçoit une réponse"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "A chat in stateless mode cannot be filed."
@@ -2782,8 +2787,8 @@ msgid "A chat that runs on your computer cannot start a side chat."
 msgstr "Une conversation qui s'exécute sur votre ordinateur ne peut pas démarrer une conversation parallèle."
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
-msgid "A chat, a side question or the thread list is on the page"
-msgstr "Un chat, une question annexe ou la liste des fils est affiché"
+msgid "A chat, a side question or the chat list is on the page"
+msgstr "Un chat, une question annexe ou la liste des conversations est affiché"
 
 #: src/routes/(public)/chatgpt-alternative/index.tsx
 msgid "A ChatGPT alternative that keeps your chats"
@@ -3069,8 +3074,8 @@ msgid "A model with a system prompt"
 msgstr "Un modèle avec un prompt système"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
-msgid "A model's answer to your own message counts as a reply. In a thread you are chatting in, the wait after it fires is what keeps this to one run per wait."
-msgstr "La réponse d’un modèle à votre propre message compte comme une réponse. Dans un fil où vous discutez, c’est le délai d’attente après le déclenchement qui limite à une exécution par attente."
+msgid "A model's answer to your own message counts as a reply. In a chat you are taking part in, the wait after it fires is what keeps this to one run per wait."
+msgstr "La réponse d’un modèle à votre propre message compte comme une réponse. Dans une conversation à laquelle vous participez, c’est le délai d’attente après le déclenchement qui limite à une exécution par attente."
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A moment arrives"
@@ -3084,6 +3089,10 @@ msgstr "par mois"
 #: src/features/chat/thread/create-agent-details.tsx
 msgid "A new agent is waiting for the chat owner to approve."
 msgstr "Un nouvel agent attend l’approbation du propriétaire de la discussion."
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "A new chat each run"
+msgstr "Une nouvelle conversation à chaque exécution"
 
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "A new chat opens with the selected messages quoted. Review it, then send."
@@ -3104,10 +3113,6 @@ msgstr "Une nouvelle exécution sur le même dépôt et la même branche corrige
 #: src/features/settings/components/chat/rotate-webhook-secret-dialog.tsx
 msgid "A new secret is shown once. The old secret stops working at once unless you keep it below, so update the sender right after. The webhook URL stays the same."
 msgstr "Un nouveau secret n’est affiché qu’une fois. L’ancien secret cesse de fonctionner immédiatement, sauf si vous le conservez ci-dessous ; mettez donc l’expéditeur à jour juste après. L’URL du webhook reste la même."
-
-#: src/features/tasks/components/task-form-dialog.tsx
-msgid "A new thread each run"
-msgstr "Un nouveau fil à chaque exécution"
 
 #: src/components/sw-update-prompt.tsx
 msgid "A new version of the app has been installed. Please reload the page to continue."
@@ -3211,7 +3216,7 @@ msgid "A routine that checks first cannot also be quiet: its sources already dec
 msgstr ""
 
 #: src/features/settings/components/chat/trigger-settings.tsx
-msgid "A routine that checks first cannot use the bot's computer: text from a page or a shared thread must never drive a shell."
+msgid "A routine that checks first cannot use the bot's computer: text from a page or a shared chat must never drive a shell."
 msgstr ""
 
 #: src/features/projects/components/project-rule-files.tsx
@@ -3231,8 +3236,8 @@ msgid "A run uses the code of this change at commit {commit}. Read the changed f
 msgstr "Une exécution utilise le code de cette modification au commit {commit}. Lisez les fichiers modifiés, surtout ceux des workflows, avant de la laisser démarrer."
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "A run's thread is filed in this project. Moving the task to another project starts a new thread."
-msgstr "Le fil d'une exécution est classé dans ce projet. Déplacer la tâche vers un autre projet démarre un nouveau fil."
+msgid "A run's chat is filed in this project. Moving the task to another project starts a new chat."
+msgstr "La conversation d'une exécution est classée dans ce projet. Déplacer la tâche vers un autre projet démarre une nouvelle conversation."
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "A sandbox the bot keeps between chats. Paused when idle, not billed while paused."
@@ -3377,14 +3382,6 @@ msgstr "Un chat temporaire ne peut pas être déplacé."
 msgid "A text chat is open, not a comparison"
 msgstr "Un chat texte est ouvert, pas une comparaison"
 
-#: src/features/settings/components/chat/precheck-fields.tsx
-msgid "A thread"
-msgstr ""
-
-#: src/features/settings/components/chat/event-trigger-fields.tsx
-msgid "A thread gets a reply"
-msgstr "Un fil reçoit une réponse"
-
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "A ticked skill was also changed in Neore. Its text here is replaced; the version before stays in its history."
 msgstr "Une compétence cochée a aussi été modifiée dans Neore. Son texte ici est remplacé ; la version précédente reste dans son historique."
@@ -3455,8 +3452,8 @@ msgid "A worktree folder with this name already exists."
 msgstr "Un dossier de worktree portant ce nom existe déjà."
 
 #: src/features/projects/components/project-worktree-option.tsx
-msgid "A worktree for each thread"
-msgstr "Un worktree pour chaque fil"
+msgid "A worktree for each chat"
+msgstr "Un worktree pour chaque conversation"
 
 #: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
@@ -3682,6 +3679,14 @@ msgstr "actif"
 msgid "Active"
 msgstr "Actif"
 
+#: src/components/command-palette.tsx
+msgid "Active Chats"
+msgstr "Conversations actives"
+
+#: src/features/admin/components/admin-shard-footprint-row.tsx
+msgid "Active chats, by days since their last activity. Chats waiting on a person are included."
+msgstr "Conversations actives, par jours depuis leur dernière activité. Celles qui attendent une personne sont incluses."
+
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Active days"
 msgstr "Jours actifs"
@@ -3690,14 +3695,6 @@ msgstr "Jours actifs"
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "Active Sessions ({0})"
 msgstr "Sessions actives ({0})"
-
-#: src/components/command-palette.tsx
-msgid "Active Threads"
-msgstr "Conversations actives"
-
-#: src/features/admin/components/admin-shard-footprint-row.tsx
-msgid "Active threads, by days since their last activity. Threads waiting on a person are included."
-msgstr "Conversations actives, par jours depuis leur dernière activité. Celles qui attendent une personne sont incluses."
 
 #: src/features/settings/components/personalization/memory-types.ts
 msgid "Activities"
@@ -3729,8 +3726,8 @@ msgid "Add {0}"
 msgstr "Ajouter {0}"
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "Add {requestNouns} that already exist to this thread. Each one is read from the host with your own connection first."
-msgstr "Ajoutez à ce fil des {requestNouns} existantes. Chacune est d’abord lue depuis l’hébergeur avec votre propre connexion."
+msgid "Add {requestNouns} that already exist to this chat. Each one is read from the host with your own connection first."
+msgstr "Ajoutez à cette conversation des {requestNouns} existantes. Chacune est d’abord lue depuis l’hébergeur avec votre propre connexion."
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Add {shapeLabel}"
@@ -4079,6 +4076,10 @@ msgstr "Ajoutez ceci dans les webhooks du projet, avec le secret comme jeton sec
 msgid "Add title text"
 msgstr "Ajouter un titre"
 
+#: src/features/chat/aside/aside-panel.tsx
+msgid "Add to chat"
+msgstr "Ajouter à la conversation"
+
 #: src/features/chat/collections/selection-collection-menu.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Add to collection"
@@ -4112,10 +4113,6 @@ msgstr "Marquer d’une étoile"
 #: src/features/chat/thread/composer-add-to-task.tsx
 msgid "Add to task"
 msgstr "Ajouter à une tâche"
-
-#: src/features/chat/aside/aside-panel.tsx
-msgid "Add to thread"
-msgstr "Ajouter au fil"
 
 #: src/features/prompts/components/thread-variables-config.tsx
 msgid "Add variable"
@@ -4170,8 +4167,8 @@ msgid "Added to favorites"
 msgstr "Ajouté aux favoris"
 
 #: src/features/chat/aside/aside-panel.tsx
-msgid "Added to the thread"
-msgstr "Ajouté au fil"
+msgid "Added to the chat"
+msgstr "Ajouté à la conversation"
 
 #: src/features/chat/host/host-quote-chips.tsx
 msgid "Added to your message"
@@ -4447,8 +4444,8 @@ msgid "After activating the connection here, you'll get a webhook URL to set as 
 msgstr "Après avoir activé la connexion ici, vous obtiendrez une URL de webhook à définir comme « Request URL » dans les « Event Subscriptions » de votre application Slack."
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
-msgid "After moving through the thread list with the arrow keys"
-msgstr "Après un déplacement dans la liste des fils avec les flèches"
+msgid "After moving through the chat list with the arrow keys"
+msgstr "Après un déplacement dans la liste des conversations avec les flèches"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "After outside content"
@@ -5057,8 +5054,8 @@ msgid "Already have an account?"
 msgstr "Vous avez déjà un compte ?"
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "Already linked to this thread."
-msgstr "Déjà lié à ce fil."
+msgid "Already linked to this chat."
+msgstr "Déjà lié à cette conversation."
 
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "Also read from connected apps"
@@ -5544,7 +5541,7 @@ msgid "Anyone with the link can read this page. Comments are never shown. Turnin
 msgstr "Toute personne disposant du lien peut lire cette page. Les commentaires ne sont jamais affichés. La désactivation révoque le lien."
 
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "Anyone with the link can view this thread"
+msgid "Anyone with the link can view this chat"
 msgstr "Toute personne disposant du lien peut voir cette conversation"
 
 #: src/features/marketing/landing-chat/more-answer.tsx
@@ -5886,17 +5883,22 @@ msgstr "Archiver une discussion lorsque la {requestNoun} qui lui est liée est f
 msgid "Archive all"
 msgstr "Tout archiver"
 
+#: src/components/command-palette.tsx
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Archive chat"
+msgstr "Archiver la conversation"
+
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Archive open thread"
+msgid "Archive open chat"
 msgstr "Archiver la conversation ouverte"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Archive Open Thread"
+msgid "Archive Open Chat"
 msgstr "Archiver la conversation ouverte"
 
 #. placeholder {0}: defaultShortcut("archiveThread")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Archive the open thread, or restore it when it is archived ({0})"
+msgid "Archive the open chat, or restore it when it is archived ({0})"
 msgstr "Archive la conversation ouverte, ou la restaure si elle est archivée ({0})"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
@@ -5905,8 +5907,6 @@ msgid "Archive this chat?"
 msgstr "Archiver ce chat ?"
 
 #: ../../packages/chat-ui/src/threads/thread-item.tsx
-#: src/components/command-palette.tsx
-#: src/features/chat/thread-list/thread-node.tsx
 msgid "Archive thread"
 msgstr "Archiver la conversation"
 
@@ -5934,6 +5934,10 @@ msgstr "Archivée le {archivedOn}"
 msgid "Archived chats"
 msgstr "Discussions archivées"
 
+#: src/components/command-palette.tsx
+msgid "Archived Chats"
+msgstr "Conversations archivées"
+
 #: src/features/auth/components/organization/organization-retention-card.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Archived chats are kept"
@@ -5954,6 +5958,10 @@ msgid "Archived chats will be deleted in a week"
 msgstr "Des discussions archivées seront supprimées dans une semaine"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
+msgid "Archived chats, by how long ago they were archived. Pinned chats are counted apart: they are never deleted."
+msgstr "Conversations archivées, selon l’ancienneté de leur archivage. Les conversations épinglées sont comptées à part : elles ne sont jamais supprimées."
+
+#: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Archived for at least"
 msgstr "Archivées depuis au moins"
 
@@ -5961,25 +5969,17 @@ msgstr "Archivées depuis au moins"
 msgid "Archived procedures"
 msgstr "Procédures archivées"
 
-#: src/components/command-palette.tsx
-msgid "Archived Threads"
-msgstr "Conversations archivées"
-
-#: src/features/admin/components/admin-shard-footprint-row.tsx
-msgid "Archived threads, by how long ago they were archived. Pinned threads are counted apart: they are never deleted."
-msgstr "Conversations archivées, selon l’ancienneté de leur archivage. Les conversations épinglées sont comptées à part : elles ne sont jamais supprimées."
-
 #: src/components/delete-confirmation-dialog.tsx
 msgid "Are you sure you want to delete \"{itemName}\"? This action cannot be undone."
 msgstr "Voulez-vous vraiment supprimer « {itemName} » ? Cette action est irréversible."
 
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "Are you sure you want to delete {selectedCount, plural, one {# chat} other {# chats}}? This action cannot be undone and will permanently remove all messages in these conversations."
+msgstr "Voulez-vous vraiment supprimer {selectedCount, plural, one {# conversation} other {# conversations}} ? Cette action est irréversible et supprimera définitivement tous les messages de ces conversations."
+
 #: src/features/prompts/components/prompt-list-view.tsx
 msgid "Are you sure you want to delete {selectedCount, plural, one {# prompt} other {# prompts}}? This action cannot be undone."
 msgstr "Voulez-vous vraiment supprimer {selectedCount, plural, one {# prompt} other {# prompts}} ? Cette action est irréversible."
-
-#: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "Are you sure you want to delete {selectedCount, plural, one {# thread} other {# threads}}? This action cannot be undone and will permanently remove all messages in these conversations."
-msgstr "Voulez-vous vraiment supprimer {selectedCount, plural, one {# conversation} other {# conversations}} ? Cette action est irréversible et supprimera définitivement tous les messages de ces conversations."
 
 #. placeholder {0}: team.name
 #: src/features/auth/components/team/delete-team-dialog.tsx
@@ -5990,15 +5990,15 @@ msgstr "Voulez-vous vraiment supprimer <0>{0}</0> ?"
 msgid "Are you sure you want to delete this API key? Anything using it, such as a script or an MCP client, is refused from its next request on. This action cannot be undone."
 msgstr "Voulez-vous vraiment supprimer cette clé API ? Tout ce qui l’utilise, comme un script ou un client MCP, sera refusé dès sa prochaine requête. Cette action est irréversible."
 
-#: src/components/delete-confirmation-dialog.tsx
-msgid "Are you sure you want to delete this item? This action cannot be undone."
-msgstr "Voulez-vous vraiment supprimer cet élément ? Cette action est irréversible."
-
 #: src/components/command-palette.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/thread-shortcuts-listener.tsx
-msgid "Are you sure you want to delete this thread? This action cannot be undone and will permanently remove all messages in this conversation."
+msgid "Are you sure you want to delete this chat? This action cannot be undone and will permanently remove all messages in this conversation."
 msgstr "Voulez-vous vraiment supprimer cette conversation ? Cette action est irréversible et supprimera définitivement tous ses messages."
+
+#: src/components/delete-confirmation-dialog.tsx
+msgid "Are you sure you want to delete this item? This action cannot be undone."
+msgstr "Voulez-vous vraiment supprimer cet élément ? Cette action est irréversible."
 
 #. placeholder {0}: team.name
 #: src/features/auth/components/team/leave-team-dialog.tsx
@@ -6014,7 +6014,7 @@ msgid "Are you sure you want to make {userName} an admin? They will have full ac
 msgstr "Voulez-vous vraiment nommer {userName} administrateur ? Il aura un accès complet aux fonctionnalités d’administration."
 
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "Are you sure you want to remove {userToRemoveName} from this thread?"
+msgid "Are you sure you want to remove {userToRemoveName} from this chat?"
 msgstr "Voulez-vous vraiment retirer {userToRemoveName} de cette conversation ?"
 
 #: src/features/admin/components/update-user-role-dialog.tsx
@@ -6188,8 +6188,8 @@ msgid "Ask six AI models. See who disagrees."
 msgstr "Interrogez six modèles d’IA. Voyez qui n’est pas d’accord."
 
 #: src/features/chat/aside/aside-panel.tsx
-msgid "Ask something without interrupting the reply. The question and the answer stay here unless you add them to the thread."
-msgstr "Posez une question sans interrompre la réponse. La question et la réponse restent ici, sauf si vous les ajoutez au fil."
+msgid "Ask something without interrupting the reply. The question and the answer stay here unless you add them to the chat."
+msgstr "Posez une question sans interrompre la réponse. La question et la réponse restent ici, sauf si vous les ajoutez à la conversation."
 
 #: src/features/chat/host/host-clone.tsx
 msgid "Ask the agent to work in it"
@@ -8315,6 +8315,7 @@ msgstr "chat"
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/chat/collections/use-collection-actions.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
+#: src/features/chat/sidebar/thread-sidebar.tsx
 #: src/features/chat/split/chat-split-view.tsx
 #: src/features/chat/split/pane-overview.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
@@ -8329,6 +8330,9 @@ msgstr "chat"
 #: src/features/onboarding/components/onboarding-dialog.tsx
 #: src/features/settings/components/account/account-settings.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
+#: src/features/settings/components/chat/event-trigger-fields.tsx
+#: src/features/settings/components/chat/precheck-fields.tsx
+#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Chat"
@@ -8339,9 +8343,17 @@ msgstr "Chat"
 msgid "Chat actions"
 msgstr "Actions du chat"
 
+#: src/components/command-palette.tsx
+msgid "Chat Actions"
+msgstr "Actions sur la conversation"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Chat agent"
 msgstr "Agent de chat"
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "Chat archived"
+msgstr "Conversation archivée"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Chat Completions (/v1/chat/completions) — Ollama, LM Studio, vLLM and most proxies."
@@ -8350,6 +8362,14 @@ msgstr "Chat Completions (/v1/chat/completions) — Ollama, LM Studio, vLLM et l
 #: src/features/chat/copy-chat/use-copy-chat-markdown.ts
 msgid "Chat copied to clipboard as Markdown"
 msgstr "Conversation copiée dans le presse-papiers au format Markdown"
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "Chat deleted."
+msgstr "Conversation supprimée."
+
+#: src/features/chat/assistant.tsx
+msgid "Chat details"
+msgstr "Détails de la conversation"
 
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Chat failed"
@@ -8371,9 +8391,17 @@ msgstr "L'importation des discussions a échoué"
 msgid "Chat import finished"
 msgstr "Importation des discussions terminée"
 
+#: src/features/chat/header/temporary-chat-dropdown.tsx
+msgid "Chat is now permanent"
+msgstr "La conversation est désormais permanente"
+
 #: src/features/chat/copy-chat/use-copy-chat-link.ts
 msgid "Chat link copied"
 msgstr "Lien du chat copié"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Chat list"
+msgstr "Liste des conversations"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Chat lock"
@@ -8382,6 +8410,14 @@ msgstr "Verrouillage du chat"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Chat lock: locked"
 msgstr "Verrouillage du chat : verrouillé"
+
+#: src/features/chat/sharing/thread-share-button.tsx
+msgid "Chat made private"
+msgstr "Conversation rendue privée"
+
+#: src/features/chat/sharing/thread-share-button.tsx
+msgid "Chat made public"
+msgstr "Conversation rendue publique"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Chat mode ceiling"
@@ -8395,6 +8431,10 @@ msgstr "modèle de chat"
 msgid "Chat needs your input or approval"
 msgstr "Chat en attente de votre réponse ou approbation"
 
+#: src/routes/(chat)/chat/index.tsx
+msgid "Chat not found or you don't have access to it"
+msgstr "Conversation introuvable ou vous n’y avez pas accès"
+
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Chat notification turned off"
 msgstr "Notification de chat désactivée"
@@ -8403,9 +8443,42 @@ msgstr "Notification de chat désactivée"
 msgid "Chat notification turned on"
 msgstr "Notification de chat activée"
 
+#: src/features/chat/thread-list/thread-options-menu.tsx
+msgid "Chat options"
+msgstr "Options de la conversation"
+
+#: src/features/chat/thread-list/thread-options-menu.tsx
+msgid "Chat options: {label}"
+msgstr "Options de la conversation : {label}"
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "Chat pinned"
+msgstr "Conversation épinglée"
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "Chat restored"
+msgstr "Conversation restaurée"
+
+#: src/features/chat/thread-list/section-bar.tsx
+msgid "Chat sections (shift-click to show several)"
+msgstr "Sections des conversations (Maj-clic pour en afficher plusieurs)"
+
+#: src/features/chat/sidebar/thread-sidebar.tsx
+msgid "Chat settings"
+msgstr "Paramètres de la conversation"
+
 #: src/features/prompts/components/prompt-form-dialog.tsx
 msgid "Chat Settings (Optional)"
 msgstr "Paramètres du chat (facultatif)"
+
+#: src/features/chat/header/thread-download-button.tsx
+#: src/features/chat/header/thread-stats-dialog.tsx
+msgid "Chat statistics"
+msgstr "Statistiques de la conversation"
+
+#: src/features/chat/sidebar/thread-sidebar.tsx
+msgid "Chat summary"
+msgstr "Résumé de la conversation"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Chat Text Size"
@@ -8419,12 +8492,34 @@ msgstr "Taille du texte du chat mise à jour"
 msgid "chat titles"
 msgstr "titres des chats"
 
+#: src/features/settings/components/personalization/personalization-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Chat Titles"
+msgstr "Titres des conversations"
+
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Chat unarchived"
 msgstr "Discussion désarchivée"
 
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "Chat unpinned"
+msgstr "Conversation désépinglée"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Chat unsnoozed"
+msgstr "Conversation réactivée"
+
+#: src/features/prompts/components/thread-variables-config.tsx
+msgid "Chat Variables"
+msgstr "Variables de la conversation"
+
+#. placeholder {0}: formatHours(result.retentionHours)
+#: src/features/chat/header/temporary-chat-dropdown.tsx
+msgid "Chat will auto-delete in {0}"
+msgstr "La conversation sera supprimée automatiquement dans {0}"
+
 #: src/features/settings/connectors/messenger/messenger-page.tsx
-msgid "Chat with the AI bot in Discord channels. Each channel maps to a separate thread."
+msgid "Chat with the AI bot in Discord channels. Each channel maps to a separate chat."
 msgstr "Discutez avec le bot IA dans les canaux Discord. Chaque canal correspond à une conversation distincte."
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx
@@ -8447,6 +8542,9 @@ msgstr "Discussion : {title}"
 msgid "chatgpt"
 msgstr "chatgpt"
 
+#: src/components/command-palette.tsx
+#: src/features/admin/components/admin-shard-footprint-row.tsx
+#: src/features/chat/thread-list/search-type-switch.tsx
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "Chats"
@@ -8497,6 +8595,10 @@ msgstr "Les discussions avec une {requestNoun} ouverte peuvent être archivées"
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 msgid "Chats with no activity for this long are archived. Archived chats stay searchable."
 msgstr "Les chats sans activité depuis cette durée sont archivés. Les chats archivés restent consultables par la recherche."
+
+#: src/features/develop/components/work-on-pull-request.tsx
+msgid "Chats working on this {requestNoun}"
+msgstr "Conversations travaillant sur ce(tte) {requestNoun}"
 
 #: src/features/develop/components/work-on-issue.tsx
 msgid "Chats working on this issue"
@@ -10174,7 +10276,7 @@ msgid "Configure UI preferences and display options."
 msgstr "Configurez les préférences d’interface et les options d’affichage."
 
 #: src/features/prompts/components/thread-variables-config.tsx
-msgid "Configure variable values for this thread. These values will replace {VARIABLE_PLACEHOLDER} placeholders when you use prompts."
+msgid "Configure variable values for this chat. These values will replace {VARIABLE_PLACEHOLDER} placeholders when you use prompts."
 msgstr "Configurez les valeurs des variables pour cette conversation. Ces valeurs remplaceront les espaces réservés {VARIABLE_PLACEHOLDER} lorsque vous utilisez des prompts."
 
 #: src/features/prompts/components/prompt-form-dialog.tsx
@@ -10302,8 +10404,8 @@ msgid "Connect a Git server"
 msgstr "Connecter un serveur Git"
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx
-msgid "Connect a LINE Official Account through the Messaging API. Each chat or group becomes its own thread."
-msgstr "Connectez un compte officiel LINE via la Messaging API. Chaque chat ou groupe devient sa propre conversation."
+msgid "Connect a LINE Official Account through the Messaging API. Each LINE chat or group becomes its own Neore chat."
+msgstr "Connectez un compte officiel LINE via la Messaging API. Chaque chat ou groupe LINE devient sa propre conversation Neore."
 
 #: src/features/workflow/components/nodes/transcription-node.tsx
 msgid "Connect an audio/file node as input"
@@ -10358,8 +10460,8 @@ msgid "Connect Slack"
 msgstr "Connecter Slack"
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx
-msgid "Connect Slack to send messages and @mentions to the AI. Threads are preserved across platforms."
-msgstr "Connectez Slack pour envoyer des messages et des @mentions à l’IA. Les conversations sont conservées d’une plateforme à l’autre."
+msgid "Connect Slack to send messages and @mentions to the AI. Slack threads are preserved across platforms."
+msgstr "Connectez Slack pour envoyer des messages et des @mentions à l’IA. Les fils Slack sont conservés d’une plateforme à l’autre."
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Connect Telegram"
@@ -10407,7 +10509,7 @@ msgid "Connect your Git host in settings to link a {requestNoun}."
 msgstr "Connectez votre hébergeur Git dans les paramètres pour lier une {requestNoun}."
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx
-msgid "Connect your messenger platforms to chat with AI directly from Telegram, Slack, Discord, WhatsApp, LINE, Feishu/Lark, Microsoft Teams or WeChat. Messages appear in your thread list with the platform tag."
+msgid "Connect your messenger platforms to chat with AI directly from Telegram, Slack, Discord, WhatsApp, LINE, Feishu/Lark, Microsoft Teams or WeChat. Messages appear in your chat list with the platform tag."
 msgstr "Connectez vos plateformes de messagerie pour discuter avec l’IA directement depuis Telegram, Slack, Discord, WhatsApp, LINE, Feishu/Lark, Microsoft Teams ou WeChat. Les messages apparaissent dans votre liste de conversations avec le tag de la plateforme."
 
 #: src/features/marketing/use-cases/use-case-data.ts
@@ -10705,8 +10807,8 @@ msgid "Continue on another computer…"
 msgstr "Continuer sur un autre ordinateur…"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Continue the same thread"
-msgstr "Continuer dans le même fil"
+msgid "Continue the same chat"
+msgstr "Continuer dans la même conversation"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Continue where you left off."
@@ -11225,8 +11327,8 @@ msgid "Could not add the servers. Nothing was changed."
 msgstr "Impossible d’ajouter les serveurs. Rien n’a été modifié."
 
 #: src/features/chat/aside/aside-panel.tsx
-msgid "Could not add this to the thread. Try again."
-msgstr "Impossible d’ajouter ceci au fil. Réessayez."
+msgid "Could not add this to the chat. Try again."
+msgstr "Impossible d’ajouter ceci à la conversation. Réessayez."
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Could not answer the question. Try again."
@@ -11523,12 +11625,16 @@ msgid "Could not load more projects."
 msgstr "Impossible de charger d'autres projets."
 
 #: src/features/chat/header/thread-stats-dialog.tsx
-msgid "Could not load statistics for this thread."
-msgstr "Impossible de charger les statistiques de ce fil."
+msgid "Could not load statistics for this chat."
+msgstr "Impossible de charger les statistiques de cette conversation."
 
 #: src/features/chat/host/host-questions.tsx
 msgid "Could not load the agent's questions."
 msgstr "Impossible de charger les questions de l'agent."
+
+#: src/features/develop/components/work-on-pull-request.tsx
+msgid "Could not load the chats for this {requestNoun}."
+msgstr "Impossible de charger les conversations de ce(tte) {requestNoun}."
 
 #: src/features/develop/components/work-on-issue.tsx
 msgid "Could not load the chats for this issue."
@@ -11573,10 +11679,6 @@ msgstr "Impossible de charger la répartition par compétence."
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "Could not load the sub-agent's requests."
 msgstr "Impossible de charger les demandes du sous-agent."
-
-#: src/features/develop/components/work-on-pull-request.tsx
-msgid "Could not load the threads for this {requestNoun}."
-msgstr "Impossible de charger les fils de ce(tte) {requestNoun}."
 
 #: src/features/develop/components/failure-notice.tsx
 msgid "Could not load this"
@@ -11668,13 +11770,13 @@ msgstr "Impossible de récupérer le projet de ce dépôt."
 msgid "Could not move the page"
 msgstr "Impossible de déplacer la page"
 
+#: src/features/develop/components/work-on-pull-request.tsx
+msgid "Could not open a chat for this {requestNoun}. Try again."
+msgstr "Impossible d’ouvrir une conversation pour ce(tte) {requestNoun}. Réessayez."
+
 #: src/features/develop/components/work-on-issue.tsx
 msgid "Could not open a chat for this issue. Try again."
 msgstr "Impossible d’ouvrir une discussion pour cette issue. Réessayez."
-
-#: src/features/develop/components/work-on-pull-request.tsx
-msgid "Could not open a thread for this {requestNoun}. Try again."
-msgstr "Impossible d’ouvrir un fil pour ce(tte) {requestNoun}. Réessayez."
 
 #: src/features/pages/components/open-as-page-button.tsx
 msgid "Could not open as a page"
@@ -11958,13 +12060,13 @@ msgstr "Impossible d’envoyer votre message : {0}"
 msgid "Could not sign out"
 msgstr "Impossible de se déconnecter"
 
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Could not snooze the chat. Please try again."
+msgstr "Impossible de reporter la conversation. Veuillez réessayer."
+
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "Could not snooze the collection. Please try again."
 msgstr "Impossible de reporter la collection. Veuillez réessayer."
-
-#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
-msgid "Could not snooze the thread. Please try again."
-msgstr "Impossible de reporter le fil. Veuillez réessayer."
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Could not start a chat with this bot."
@@ -12037,8 +12139,8 @@ msgid "Could not undo. Please try again."
 msgstr "Impossible d’annuler. Veuillez réessayer."
 
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
-msgid "Could not unsnooze the thread. Please try again."
-msgstr "Impossible de réactiver le fil. Veuillez réessayer."
+msgid "Could not unsnooze the chat. Please try again."
+msgstr "Impossible de réactiver la conversation. Veuillez réessayer."
 
 #: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
@@ -12340,7 +12442,7 @@ msgid "Create your account and send your first message. Learn about the chat int
 msgstr "Créez votre compte et envoyez votre premier message. Découvrez l’interface de chat, le choix du modèle et les paramètres de base."
 
 #: src/features/prompts/components/prompt-empty-state.tsx
-msgid "Create your first prompt to use as a system prompt for your threads. You can also use them via slash commands."
+msgid "Create your first prompt to use as a system prompt for your chats. You can also use them via slash commands."
 msgstr "Créez votre premier prompt à utiliser comme prompt système pour vos conversations. Vous pouvez aussi les utiliser via des commandes slash."
 
 #: src/features/skills/components/skill-empty-state.tsx
@@ -13057,7 +13159,7 @@ msgid "Default Dictation Language"
 msgstr "Langue de dictée par défaut"
 
 #: src/features/settings/components/account/account-settings.tsx
-msgid "Default dictation language for new threads (BCP 47 code)."
+msgid "Default dictation language for new chats (BCP 47 code)."
 msgstr "Langue de dictée par défaut pour les nouvelles conversations (code BCP 47)."
 
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
@@ -13065,7 +13167,7 @@ msgid "Default for new chats"
 msgstr "Par défaut pour les nouveaux chats"
 
 #: src/features/settings/components/account/account-settings.tsx
-msgid "Default language for AI responses in new threads (BCP 47 code)."
+msgid "Default language for AI responses in new chats (BCP 47 code)."
 msgstr "Langue par défaut des réponses de l’IA dans les nouvelles conversations (code BCP 47)."
 
 #: src/features/settings/components/account/account-settings.tsx
@@ -13295,6 +13397,24 @@ msgstr "Supprimer l’avatar"
 msgid "Delete case {0}"
 msgstr "Supprimer le cas {0}"
 
+#: src/components/command-palette.tsx
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Delete chat"
+msgstr "Supprimer la conversation"
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Delete Chat"
+msgstr "Supprimer la conversation"
+
+#: src/components/command-palette.tsx
+#: src/features/chat/thread/thread-shortcuts-listener.tsx
+msgid "Delete chat?"
+msgstr "Supprimer la conversation ?"
+
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "Delete Chats"
+msgstr "Supprimer les conversations"
+
 #: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/knowledge/components/collection-picker.tsx
@@ -13367,11 +13487,11 @@ msgid "Delete old archived chats"
 msgstr "Supprimer les anciennes discussions archivées"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Delete open thread"
-msgstr "Supprimer le fil ouvert"
+msgid "Delete open chat"
+msgstr "Supprimer la conversation ouverte"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Delete Open Thread"
+msgid "Delete Open Chat"
 msgstr "Supprimer la conversation ouverte"
 
 #: src/features/auth/components/organization/delete-organization-card.tsx
@@ -13485,7 +13605,7 @@ msgstr "Supprimer l’ordinateur de {0} ?"
 
 #. placeholder {0}: defaultShortcut("deleteThread")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Delete the open thread after you confirm ({0})"
+msgid "Delete the open chat after you confirm ({0})"
 msgstr "Supprime la conversation ouverte après confirmation ({0})"
 
 #: src/features/evals/components/dataset-panel.tsx
@@ -13501,24 +13621,9 @@ msgid "Delete this procedure?"
 msgstr "Supprimer cette procédure ?"
 
 #: ../../packages/chat-ui/src/threads/thread-item.tsx
-#: src/components/command-palette.tsx
-#: src/features/chat/thread-list/thread-node.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Delete thread"
 msgstr "Supprimer la conversation"
-
-#: src/features/chat/thread-list/thread-node.tsx
-msgid "Delete Thread"
-msgstr "Supprimer la conversation"
-
-#: src/components/command-palette.tsx
-#: src/features/chat/thread/thread-shortcuts-listener.tsx
-msgid "Delete thread?"
-msgstr "Supprimer la conversation ?"
-
-#: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "Delete Threads"
-msgstr "Supprimer les conversations"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Delete trigger"
@@ -14440,6 +14545,10 @@ msgstr "Télécharger au format Markdown"
 msgid "Download as XLSX"
 msgstr "Télécharger en XLSX"
 
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Download chat"
+msgstr "Télécharger la conversation"
+
 #: src/features/workflow/components/nodes/node-top-toolbar.tsx
 msgid "Download content"
 msgstr "Télécharger le contenu"
@@ -14500,10 +14609,6 @@ msgstr "Télécharger en texte"
 #: src/routes/download.tsx
 msgid "Download the Neore desktop app for macOS, Windows and Linux."
 msgstr "Téléchargez l'application de bureau Neore pour macOS, Windows et Linux."
-
-#: src/features/chat/thread-list/thread-node.tsx
-msgid "Download thread"
-msgstr "Télécharger la conversation"
 
 #: src/features/chat/header/thread-download-button.tsx
 msgid "Download Word document"
@@ -14580,6 +14685,16 @@ msgstr "Zone de dessin"
 msgid "Drawing tools"
 msgstr "Outils de dessin"
 
+#: src/features/chat/thread-list/components/thread-group-renderer.tsx
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "Drop chats here to add them to this collection"
+msgstr "Déposez des conversations ici pour les ajouter à cette collection"
+
+#: src/features/chat/thread-list/components/thread-group-renderer.tsx
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "Drop chats here to add them to this project"
+msgstr "Déposez des conversations ici pour les ajouter à ce projet"
+
 #: src/features/workflow/components/nodes/file-node.tsx
 msgid "Drop file here"
 msgstr "Déposez le fichier ici"
@@ -14600,16 +14715,6 @@ msgstr "Déposez les fichiers ici..."
 #: src/features/chat/thread-list/thread-list-drop-zone.tsx
 msgid "Drop files to start a new chat"
 msgstr "Déposez des fichiers pour démarrer une nouvelle discussion"
-
-#: src/features/chat/thread-list/components/thread-group-renderer.tsx
-#: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "Drop threads here to add them to this collection"
-msgstr "Déposez des conversations ici pour les ajouter à cette collection"
-
-#: src/features/chat/thread-list/components/thread-group-renderer.tsx
-#: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "Drop threads here to add them to this project"
-msgstr "Déposez des conversations ici pour les ajouter à ce projet"
 
 #: src/features/vault/components/upload-zone.tsx
 msgid "Drop your documents and files here. <0/>Maximum of 25 files at a time."
@@ -14787,7 +14892,7 @@ msgid "Each connection gets its own webhook address, and the app sends new messa
 msgstr "Chaque connexion a sa propre adresse de webhook, et l’application lui envoie les nouveaux messages."
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
-msgid "Each Discord channel creates a separate thread in Neore Chat. The AI will auto-respond in the channel."
+msgid "Each Discord channel creates a separate chat in Neore Chat. The AI will auto-respond in the channel."
 msgstr "Chaque canal Discord crée une conversation distincte dans Neore Chat. L’IA répondra automatiquement dans le canal."
 
 #: src/features/projects/components/project-rule-files.tsx
@@ -14803,39 +14908,39 @@ msgid "Each minute the scheduler starts the due runs for the current slot, oldes
 msgstr "Chaque minute, le planificateur lance les exécutions dues pour le créneau en cours, les plus anciennes d’abord. Un balayage en prend un nombre limité, le reste démarre une minute plus tard. Après une panne, il lance une seule exécution de rattrapage, et non une rafale d’exécutions manquées."
 
 #: src/features/projects/components/project-worktree-option.tsx
-msgid "Each new coding-agent thread in this project works in its own copy of the folder, on a branch of its own, so two threads in one repository do not edit the same files. In an organization's project this is your own choice, and no one else sees it."
-msgstr "Chaque nouveau fil d'agent de code de ce projet travaille dans sa propre copie du dossier, sur sa propre branche, pour que deux fils d'un même dépôt ne modifient pas les mêmes fichiers. Dans le projet d'une organisation, c'est votre choix personnel et personne d'autre ne le voit."
+msgid "Each new coding-agent chat in this project works in its own copy of the folder, on a branch of its own, so two chats in one repository do not edit the same files. In an organization's project this is your own choice, and no one else sees it."
+msgstr "Chaque nouvelle conversation d'agent de code de ce projet travaille dans sa propre copie du dossier, sur sa propre branche, pour que deux conversations d'un même dépôt ne modifient pas les mêmes fichiers. Dans le projet d'une organisation, c'est votre choix personnel et personne d'autre ne le voit."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Each participant runs with its own instructions, model and tools, and each speaker's usage is recorded on its own."
 msgstr "Chaque participant s’exécute avec ses propres instructions, son modèle et ses outils, et l’usage de chaque intervenant est enregistré séparément."
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Each run is added to the last run's thread after a divider. The history stays, but the agent is not sent earlier runs."
-msgstr "Chaque exécution est ajoutée au fil de la précédente après un séparateur. L'historique reste, mais les exécutions antérieures ne sont pas envoyées à l'agent."
+msgid "Each run is added to the last run's chat after a divider. The history stays, but the agent is not sent earlier runs."
+msgstr "Chaque exécution est ajoutée à la conversation de la précédente après un séparateur. L'historique reste, mais les exécutions antérieures ne sont pas envoyées à l'agent."
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Each run is added to the last run's thread, and the agent sees the earlier runs."
-msgstr "Chaque exécution est ajoutée au fil de la précédente, et l'agent voit les exécutions antérieures."
+msgid "Each run is added to the last run's chat, and the agent sees the earlier runs."
+msgstr "Chaque exécution est ajoutée à la conversation de la précédente, et l'agent voit les exécutions antérieures."
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat. Before the run it is also held while the run is queued, usually for moments; if the queue's answer is lost, that copy stays until a later check of this trigger, or switching it off or its being paused, clears it, even when the run was delivered. A run that cannot be delivered can keep a copy that the 28-day clean-up does not remove."
 msgstr ""
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Each run starts its own thread."
-msgstr "Chaque exécution démarre son propre fil."
+msgid "Each run starts its own chat."
+msgstr "Chaque exécution démarre sa propre conversation."
 
 #: src/features/marketing/use-cases/use-case-data.ts
-msgid "Each speaker runs as a full agent reply in the same thread, and a marker shows who is talking."
-msgstr "Chaque intervenant s’exécute comme une réponse d’agent complète dans le même fil, et un marqueur indique qui parle."
+msgid "Each speaker runs as a full agent reply in the same chat, and a marker shows who is talking."
+msgstr "Chaque intervenant s’exécute comme une réponse d’agent complète dans la même conversation, et un marqueur indique qui parle."
 
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Each task run also counts as a message. A run that is checked and tried again counts again."
 msgstr "Chaque exécution de tâche compte aussi comme un message. Une exécution vérifiée puis relancée compte de nouveau."
 
 #: src/features/settings/components/chat/trigger-settings.tsx
-msgid "Each trigger creates a new thread and runs your agent with up to 25 iterations (Deep Work mode). Results are visible in your thread list."
+msgid "Each trigger creates a new chat and runs your agent with up to 25 iterations (Deep Work mode). Results are visible in your chat list."
 msgstr "Chaque déclencheur crée une nouvelle conversation et exécute votre agent avec jusqu’à 25 itérations (mode Travail approfondi). Les résultats apparaissent dans votre liste de conversations."
 
 #: src/features/develop/components/readiness-card.tsx
@@ -16828,6 +16933,10 @@ msgstr "Impossible d’appliquer le préréglage"
 msgid "Failed to apply system prompt"
 msgstr "Impossible d’appliquer le prompt système"
 
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "Failed to archive chat"
+msgstr "Impossible d’archiver la conversation"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Failed to archive procedure"
 msgstr "Impossible d'archiver la procédure"
@@ -16835,10 +16944,6 @@ msgstr "Impossible d'archiver la procédure"
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Failed to archive the worker"
 msgstr "Échec de l’archivage du worker"
-
-#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
-msgid "Failed to archive thread"
-msgstr "Impossible d’archiver la conversation"
 
 #: src/features/chat/header/kb-attachment-button.tsx
 #: src/features/knowledge/components/project-knowledge-collections.tsx
@@ -16964,6 +17069,14 @@ msgstr "Impossible de supprimer {fileName}"
 msgid "Failed to delete budget alert"
 msgstr "Impossible de supprimer l’alerte de budget"
 
+#: src/components/command-palette.tsx
+msgid "Failed to delete chat"
+msgstr "Impossible de supprimer la conversation"
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "Failed to delete chats"
+msgstr "Impossible de supprimer les conversations"
+
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "Failed to delete collection"
 msgstr "Impossible de supprimer la collection"
@@ -17017,22 +17130,14 @@ msgstr "Impossible de supprimer le tag"
 msgid "Failed to delete the case"
 msgstr "Impossible de supprimer le cas"
 
+#. placeholder {0}: deletedIds.length
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "Failed to delete the chat. {0, plural, one {# branch was deleted.} other {# branches were deleted.}}"
+msgstr "Impossible de supprimer la conversation. {0, plural, one {# branche a été supprimée.} other {# branches ont été supprimées.}}"
+
 #: src/features/evals/components/evals-page.tsx
 msgid "Failed to delete the dataset"
 msgstr "Impossible de supprimer le jeu de données"
-
-#. placeholder {0}: deletedIds.length
-#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
-msgid "Failed to delete the thread. {0, plural, one {# branch was deleted.} other {# branches were deleted.}}"
-msgstr "Impossible de supprimer la conversation. {0, plural, one {# branche a été supprimée.} other {# branches ont été supprimées.}}"
-
-#: src/components/command-palette.tsx
-msgid "Failed to delete thread"
-msgstr "Impossible de supprimer la conversation"
-
-#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
-msgid "Failed to delete threads"
-msgstr "Impossible de supprimer les conversations"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Failed to delete trigger"
@@ -17189,19 +17294,19 @@ msgid "Failed to load video stream."
 msgstr "Impossible de charger le flux vidéo."
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
-msgid "Failed to make thread permanent"
+msgid "Failed to make chat permanent"
 msgstr "Impossible de rendre la conversation permanente"
-
-#: src/features/settings/components/knowledge/knowledge-base-settings.tsx
-msgid "Failed to move file"
-msgstr "Impossible de déplacer le fichier"
 
 #: src/features/chat/collections/selection-collection-menu.tsx
 #: src/features/chat/collections/thread-collection-menu-items.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/projects/components/move-to-project-dialog.tsx
-msgid "Failed to move thread"
+msgid "Failed to move chat"
 msgstr "Impossible de déplacer la conversation"
+
+#: src/features/settings/components/knowledge/knowledge-base-settings.tsx
+msgid "Failed to move file"
+msgstr "Impossible de déplacer le fichier"
 
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 msgid "Failed to optimize prompt"
@@ -17220,7 +17325,7 @@ msgid "Failed to paste. Please try again."
 msgstr "Impossible de coller. Veuillez réessayer."
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
-msgid "Failed to pin thread"
+msgid "Failed to pin chat"
 msgstr "Impossible d’épingler la conversation"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
@@ -17445,7 +17550,7 @@ msgid "Failed to submit the review"
 msgstr "Impossible d’envoyer la vérification"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
-msgid "Failed to unarchive thread"
+msgid "Failed to unarchive chat"
 msgstr "Impossible de désarchiver la conversation"
 
 #: src/features/admin/components/ban-user-dialog.tsx
@@ -17457,11 +17562,11 @@ msgid "Failed to unlink account"
 msgstr "Impossible de dissocier le compte"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
-msgid "Failed to unpin thread"
+msgid "Failed to unpin chat"
 msgstr "Impossible de désépingler la conversation"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
-msgid "Failed to unpin threads"
+msgid "Failed to unpin chats"
 msgstr "Impossible de désépingler les conversations"
 
 #: src/features/settings/components/chat/agent-settings.tsx
@@ -17475,6 +17580,10 @@ msgstr "Impossible de mettre à jour les modèles de secours"
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Failed to update browser click settings"
 msgstr "Échec de la mise à jour des paramètres de clic du navigateur"
+
+#: src/features/chat/sharing/thread-share-button.tsx
+msgid "Failed to update chat visibility"
+msgstr "Impossible de mettre à jour la visibilité de la conversation"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 msgid "Failed to update configuration"
@@ -17576,10 +17685,6 @@ msgstr "Échec de la mise à jour de la vérification rapide"
 #: src/features/settings/components/chat/trust-server-switch.tsx
 msgid "Failed to update the trusted servers"
 msgstr "Échec de la mise à jour des serveurs de confiance"
-
-#: src/features/chat/sharing/thread-share-button.tsx
-msgid "Failed to update thread visibility"
-msgstr "Impossible de mettre à jour la visibilité de la conversation"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update tool permission"
@@ -18348,6 +18453,15 @@ msgstr "trouver une discussion"
 msgid "Find files"
 msgstr "Rechercher les fichiers"
 
+#: src/features/chat/thread/find/thread-find-bar.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Find in chat"
+msgstr "Rechercher dans la conversation"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Find in Chat"
+msgstr "Rechercher dans la conversation"
+
 #: src/features/chat/aside/find/aside-find-bar.tsx
 msgid "Find in side questions"
 msgstr "Rechercher dans les questions annexes"
@@ -18355,15 +18469,6 @@ msgstr "Rechercher dans les questions annexes"
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
 msgid "Find in table..."
 msgstr "Rechercher dans le tableau..."
-
-#: src/features/chat/thread/find/thread-find-bar.tsx
-#: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Find in thread"
-msgstr "Rechercher dans le fil"
-
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Find in Thread"
-msgstr "Rechercher dans le fil"
 
 #: src/features/local-models/components/local-server-finder.tsx
 msgid "Find servers on this computer"
@@ -18578,6 +18683,10 @@ msgstr "Chemin du dossier"
 msgid "Folders"
 msgstr "Dossiers"
 
+#: src/features/chat/thread-list/thread-options-menu.tsx
+msgid "Follow chat"
+msgstr "Suivre la conversation"
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Follow my system (default)"
 msgstr "Suivre le système (par défaut)"
@@ -18589,10 +18698,6 @@ msgstr "Suivre le modèle du chat et le mode de recherche du compositeur"
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Follow these steps to connect your {platform} account."
 msgstr "Suivez ces étapes pour connecter votre compte {platform}."
-
-#: src/features/chat/thread-list/thread-options-menu.tsx
-msgid "Follow thread"
-msgstr "Suivre la conversation"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "follow up"
@@ -20011,12 +20116,12 @@ msgid "Group chats"
 msgstr "Chats de groupe"
 
 #: src/features/marketing/use-cases/use-case-data.ts
-msgid "Group chats — several agents in one thread"
-msgstr "Chats de groupe — plusieurs agents dans un même fil"
+msgid "Group chats — several agents in one chat"
+msgstr "Chats de groupe — plusieurs agents dans une même conversation"
 
 #: src/features/marketing/use-cases/use-case-data.ts
-msgid "Group chats in Neore: several agents with their own roles answer in one thread. Run a review panel, a debate, or a round-robin, with a cap on speakers per turn."
-msgstr "Chats de groupe dans Neore : plusieurs agents avec leurs propres rôles répondent dans un même fil. Lancez un panel de relecture, un débat ou un tour à tour, avec une limite d’intervenants par tour."
+msgid "Group chats in Neore: several agents with their own roles answer in one chat. Run a review panel, a debate, or a round-robin, with a cap on speakers per turn."
+msgstr "Chats de groupe dans Neore : plusieurs agents avec leurs propres rôles répondent dans une même conversation. Lancez un panel de relecture, un débat ou un tour à tour, avec une limite d’intervenants par tour."
 
 #: src/features/knowledge/components/collection-dialog.tsx
 msgid "Group knowledge files into a library you can attach to a chat or a project as a whole."
@@ -21881,6 +21986,10 @@ msgstr "Intime, photographie de rue"
 msgid "intro"
 msgstr "intro"
 
+#: src/routes/(chat)/chat/index.tsx
+msgid "Invalid chat ID"
+msgstr "Identifiant de conversation non valide"
+
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "Invalid file extension. Must be a text-based file."
 msgstr "Extension de fichier non valide. Le fichier doit être au format texte."
@@ -21912,10 +22021,6 @@ msgstr "Mot de passe incorrect"
 #: src/components/settings/session-freshness-dialog.tsx
 msgid "Invalid password. Please try again."
 msgstr "Mot de passe incorrect. Veuillez réessayer."
-
-#: src/routes/(chat)/chat/index.tsx
-msgid "Invalid thread ID"
-msgstr "Identifiant de conversation non valide"
 
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
 msgid "Invalid token"
@@ -22265,8 +22370,8 @@ msgid "It will be visible once approved by a moderator"
 msgstr "Il sera visible une fois approuvé par un modérateur"
 
 #: src/features/chat/host/host-worktree.tsx
-msgid "It works in its own copy of the folder, so another thread in the same repository does not change its files. The branch is kept when the copy is removed."
-msgstr "Il travaille dans sa propre copie du dossier, donc un autre fil du même dépôt ne modifie pas ses fichiers. La branche est conservée quand la copie est supprimée."
+msgid "It works in its own copy of the folder, so another chat in the same repository does not change its files. The branch is kept when the copy is removed."
+msgstr "Elle travaille dans sa propre copie du dossier, donc une autre conversation du même dépôt ne modifie pas ses fichiers. La branche est conservée quand la copie est supprimée."
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "It works only in this browser, on this computer, while the server is running."
@@ -23559,8 +23664,8 @@ msgid "Linked to the issue"
 msgstr "Liés à l’issue"
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "Linked to this thread."
-msgstr "Lié à ce fil."
+msgid "Linked to this chat."
+msgstr "Lié à cette conversation."
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "LinkedIn Post"
@@ -23773,7 +23878,12 @@ msgstr "Chargement des discussions archivées"
 msgid "Loading canvas editor..."
 msgstr "Chargement de l’éditeur de canevas..."
 
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "Loading chats..."
+msgstr "Chargement des conversations..."
+
 #: src/features/develop/components/work-on-issue.tsx
+#: src/features/develop/components/work-on-pull-request.tsx
 msgid "Loading chats…"
 msgstr "Chargement des discussions…"
 
@@ -24029,14 +24139,6 @@ msgstr "Chargement de cette vérification…"
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 msgid "Loading threads"
 msgstr "Chargement des conversations"
-
-#: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "Loading threads..."
-msgstr "Chargement des conversations..."
-
-#: src/features/develop/components/work-on-pull-request.tsx
-msgid "Loading threads…"
-msgstr "Chargement des fils…"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Loading triggers..."
@@ -24658,8 +24760,8 @@ msgid "Making the new worktree…"
 msgstr "Création du nouveau worktree…"
 
 #: src/features/chat/host/host-worktree.tsx
-msgid "Making this thread's worktree"
-msgstr "Création du worktree de ce fil"
+msgid "Making this chat's worktree"
+msgstr "Création du worktree de cette conversation"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Malay"
@@ -24781,7 +24883,7 @@ msgid "Manage your organizations and memberships"
 msgstr "Gérez vos organisations et vos adhésions"
 
 #: src/features/prompts/components/prompt-header.tsx
-msgid "Manage your system prompts for threads. Use them via slash commands or set as default for new threads."
+msgid "Manage your system prompts for chats. Use them via slash commands or set as default for new chats."
 msgstr "Gérez vos prompts système pour les conversations. Utilisez-les via des commandes slash ou définissez-les par défaut pour les nouvelles conversations."
 
 #: src/features/auth/hooks/use-effective-setting.ts
@@ -25416,7 +25518,7 @@ msgid "Message rows"
 msgstr "Lignes de messages"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
-msgid "Message rows of the largest threads"
+msgid "Message rows of the largest chats"
 msgstr "Lignes de messages des plus grandes conversations"
 
 #: src/features/chat/forward/forward-selection-bar.tsx
@@ -25465,7 +25567,7 @@ msgid "Messages from {sourceName}"
 msgstr "Messages de {sourceName}"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
-msgid "Messages sent to your bot will create new threads tagged with \"telegram\". The AI will auto-respond on Telegram."
+msgid "Messages sent to your bot will create new chats tagged with \"telegram\". The AI will auto-respond on Telegram."
 msgstr "Les messages envoyés à votre bot créeront de nouvelles conversations taguées « telegram ». L’IA répondra automatiquement sur Telegram."
 
 #: src/features/settings/components/account/account-settings.tsx
@@ -26095,7 +26197,7 @@ msgid "More requests are open in the chat."
 msgstr "D'autres demandes sont ouvertes dans la conversation."
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
-msgid "More requests are waiting in the sub-agent's thread."
+msgid "More requests are waiting in the sub-agent's chat."
 msgstr "D’autres demandes attendent dans la conversation du sous-agent."
 
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
@@ -26389,7 +26491,7 @@ msgid "Mute"
 msgstr "Couper le son"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
-msgid "Mute thread"
+msgid "Mute chat"
 msgstr "Mettre la conversation en sourdine"
 
 #: src/features/settings/lib/settings-keywords.ts
@@ -26613,7 +26715,7 @@ msgid "Navigate between cells"
 msgstr "Naviguer entre les cellules"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Navigate threads"
+msgid "Navigate chats"
 msgstr "Parcourir les conversations"
 
 #: src/features/chat/components/cinema-studio/cinema-panel.tsx
@@ -26917,7 +27019,10 @@ msgstr "Nouvelle alerte de budget"
 msgid "New case"
 msgstr "Nouveau cas"
 
+#: src/components/command-palette.tsx
 #: src/components/not-found.tsx
+#: src/features/chat/signed-out/signed-out-chat.tsx
+#: src/features/chat/thread-list/new-thread-button.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "New chat"
 msgstr "Nouveau chat"
@@ -27080,6 +27185,7 @@ msgstr "Nouvelle tâche"
 msgid "New task run · earlier messages were not sent to the model"
 msgstr "Nouvelle exécution de la tâche · les messages précédents n'ont pas été envoyés au modèle"
 
+#: src/components/command-palette.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "New temporary chat"
 msgstr "Nouveau chat temporaire"
@@ -27089,10 +27195,6 @@ msgstr "Nouveau chat temporaire"
 msgid "New Temporary Chat"
 msgstr "Nouvelle conversation temporaire"
 
-#: src/components/command-palette.tsx
-msgid "New temporary thread"
-msgstr "Nouvelle conversation temporaire"
-
 #: src/features/chat/thread/project-update-details.tsx
 msgid "New text"
 msgstr "Nouveau texte"
@@ -27100,15 +27202,6 @@ msgstr "Nouveau texte"
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "New this week"
 msgstr "Nouveaux cette semaine"
-
-#: src/components/command-palette.tsx
-msgid "New thread"
-msgstr "Nouvelle conversation"
-
-#: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/new-thread-button.tsx
-msgid "New Thread"
-msgstr "Nouvelle conversation"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "New Trigger"
@@ -27303,7 +27396,7 @@ msgid "No active session found. Please sign in again."
 msgstr "Aucune session active trouvée. Veuillez vous reconnecter."
 
 #: src/features/chat/sharing/thread-share-button.tsx
-msgid "No additional users have access to this thread."
+msgid "No additional users have access to this chat."
 msgstr "Aucun autre utilisateur n’a accès à cette conversation."
 
 #: src/features/chat/host/host-options.tsx
@@ -27394,6 +27487,10 @@ msgstr "Aucun cas pour l’instant. Ajoutez-en un à la main, importez un fichie
 msgid "No ceiling"
 msgstr "Aucun plafond"
 
+#: src/features/develop/components/work-on-pull-request.tsx
+msgid "No chat has worked on this {requestNoun} yet."
+msgstr "Aucune conversation n’a encore travaillé sur ce(tte) {requestNoun}."
+
 #: src/features/develop/components/work-on-issue.tsx
 msgid "No chat has worked on this issue yet."
 msgstr "Aucune discussion n’a encore travaillé sur cette issue."
@@ -27403,8 +27500,29 @@ msgid "No chat model would be usable: no id on the lists is a chat model from an
 msgstr "Aucun modèle de chat ne serait utilisable : aucun identifiant des listes n'est un modèle de chat d'un fournisseur autorisé, les membres ne pourraient donc pas discuter."
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "No chats found for"
+msgstr "Aucune conversation trouvée pour"
+
+#: src/features/chat/thread-list/components/thread-group-renderer.tsx
+msgid "No chats in this group"
+msgstr "Aucune conversation dans ce groupe"
+
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "No chats in this section"
+msgstr "Aucune conversation dans cette section"
+
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "No chats run here"
 msgstr "Aucun chat ne s’exécute ici"
+
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "No chats were active in that date range."
+msgstr "Aucune conversation n’était active sur cette période."
+
+#: src/features/chat/signed-out/signed-out-chat.tsx
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "No chats yet"
+msgstr "Aucune conversation pour l’instant"
 
 #: src/features/home/components/home-page.tsx
 msgid "No chats yet. Start one above."
@@ -28128,31 +28246,6 @@ msgstr "Aucun texte à afficher."
 msgid "No text was found in this document."
 msgstr "Aucun texte n’a été trouvé dans ce document."
 
-#: src/features/develop/components/work-on-pull-request.tsx
-msgid "No thread has worked on this {requestNoun} yet."
-msgstr "Aucun fil n’a encore travaillé sur ce(tte) {requestNoun}."
-
-#: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "No threads found for"
-msgstr "Aucune conversation trouvée pour"
-
-#: src/features/chat/thread-list/components/thread-group-renderer.tsx
-msgid "No threads in this group"
-msgstr "Aucune conversation dans ce groupe"
-
-#: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "No threads in this section"
-msgstr "Aucun fil dans cette section"
-
-#: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "No threads were active in that date range."
-msgstr "Aucun fil n’était actif sur cette période."
-
-#: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "No threads yet"
-msgstr "Aucune conversation pour l’instant"
-
 #: src/routes/admin/gateway/index.tsx
 msgid "No tier data yet. Tier info is recorded for new requests after the gateway upgrade."
 msgstr "Aucune donnée de niveau pour le moment. Les informations de niveau sont enregistrées pour les nouvelles requêtes depuis la mise à jour de la passerelle."
@@ -28191,7 +28284,7 @@ msgid "No users found matching \"{search}\""
 msgstr "Aucun utilisateur ne correspond à « {search} »"
 
 #: src/features/prompts/components/thread-variables-config.tsx
-msgid "No variables configured. Add variables to customize prompt content for this thread."
+msgid "No variables configured. Add variables to customize prompt content for this chat."
 msgstr "Aucune variable configurée. Ajoutez des variables pour personnaliser le contenu des prompts dans cette conversation."
 
 #: src/features/prompts/components/variable-definitions.tsx
@@ -29248,7 +29341,7 @@ msgstr "Seule une personne pouvant écrire dans ce chat peut prendre le contrôl
 
 #. placeholder {0}: allThreadsData.lunora.length
 #: src/components/command-palette.tsx
-msgid "Only the {0} threads loaded here are filtered; older ones are not included."
+msgid "Only the {0} chats loaded here are filtered; older ones are not included."
 msgstr "Seules les {0} conversations chargées ici sont filtrées ; les plus anciennes ne sont pas incluses."
 
 #: src/features/chat/thread/composer-prompt-search.tsx
@@ -29420,7 +29513,7 @@ msgid "Open {filename}"
 msgstr "Ouvrir {filename}"
 
 #: src/features/chat/thread/comparison-view.tsx
-msgid "Open {modelName} in full thread"
+msgid "Open {modelName} in full chat"
 msgstr "Ouvrir {modelName} dans une conversation complète"
 
 #: src/features/tasks/components/task-form-dialog.tsx
@@ -29440,6 +29533,7 @@ msgid "Open as page"
 msgstr "Ouvrir en tant que page"
 
 #: src/features/chat/thread-list/components/review-approval.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Open chat"
 msgstr "Ouvrir la conversation"
@@ -29597,7 +29691,7 @@ msgid "Open review"
 msgstr "Ouvrir la revue"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
-msgid "Open run thread"
+msgid "Open run chat"
 msgstr "Ouvrir la conversation de l’exécution"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
@@ -29660,6 +29754,11 @@ msgstr "Ouvrir la conversation de l’agent"
 #: src/features/marketing/components/landing-footer.tsx
 msgid "Open the chat"
 msgstr "Ouvrir le chat"
+
+#. placeholder {0}: defaultShortcut("focusSearch")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Open the chat list search and focus it ({0})"
+msgstr "Ouvrir la recherche de la liste des conversations et y placer le focus ({0})"
 
 #: src/features/chat/thread-list/components/review-approval.tsx
 msgid "Open the chat to answer this request there."
@@ -29724,13 +29823,8 @@ msgid "Open the sign-in page"
 msgstr "Ouvrir la page de connexion"
 
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
-msgid "Open the sub-agent's thread"
+msgid "Open the sub-agent's chat"
 msgstr "Ouvrir la conversation du sous-agent"
-
-#. placeholder {0}: defaultShortcut("focusSearch")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Open the thread list search and focus it ({0})"
-msgstr "Ouvrir la recherche de la liste des fils et y placer le focus ({0})"
 
 #: src/features/chat/files/use-files-words.ts
 msgid "Open this chat in the desktop app"
@@ -29748,10 +29842,6 @@ msgstr "Ouvrez cette page pour terminer la connexion. Elle ouvre {0}."
 #: src/features/workflow/components/canvas/execution-history-panel.tsx
 msgid "Open this run"
 msgstr "Ouvrir cette exécution"
-
-#: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Open thread"
-msgstr "Ouvrir la conversation"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Open up to three chats side by side. Applies to this browser only."
@@ -30018,8 +30108,8 @@ msgid "Opened by {0}, {1}"
 msgstr "Ouverte par {0}, {1}"
 
 #: src/features/develop/components/work-on-pull-request.tsx
-msgid "Opened from this thread"
-msgstr "Ouvert depuis ce fil"
+msgid "Opened from this chat"
+msgstr "Ouvert depuis cette conversation"
 
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
@@ -30035,12 +30125,9 @@ msgid "Opening a blank chat"
 msgstr "Ouverture d'une conversation vierge"
 
 #: src/features/develop/components/work-on-issue.tsx
+#: src/features/develop/components/work-on-pull-request.tsx
 msgid "Opening a chat…"
 msgstr "Ouverture d’une discussion…"
-
-#: src/features/develop/components/work-on-pull-request.tsx
-msgid "Opening a thread…"
-msgstr "Ouverture d’un fil…"
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Opening hours for spring"
@@ -30109,6 +30196,10 @@ msgstr "Style d’optimisation"
 msgid "Optimize"
 msgstr "Optimiser"
 
+#: src/features/chat/sidebar/thread-sidebar.tsx
+msgid "Optimize chat system prompt"
+msgstr "Optimiser le prompt système de la conversation"
+
 #: src/features/settings/components/personalization/personalization-settings.tsx
 msgid "Optimize custom instructions"
 msgstr "Optimiser les instructions personnalisées"
@@ -30124,10 +30215,6 @@ msgstr "Optimiser le prompt"
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
 msgid "Optimize system prompt"
 msgstr "Optimiser le prompt système"
-
-#: src/features/chat/sidebar/thread-sidebar.tsx
-msgid "Optimize thread system prompt"
-msgstr "Optimiser le prompt système de la conversation"
 
 #: src/features/prompts/components/prompt-item.tsx
 #: src/features/prompts/components/prompt-list-view.tsx
@@ -30357,7 +30444,7 @@ msgid "Organizations"
 msgstr "Organisations"
 
 #: src/features/marketing/data/tutorials.ts
-msgid "Organizing threads"
+msgid "Organizing chats"
 msgstr "Organiser les conversations"
 
 #: ../../packages/ui/src/components/image-editor.tsx
@@ -31202,6 +31289,10 @@ msgstr "photoréalisme"
 msgid "Photos that look real"
 msgstr "Photos qui semblent réelles"
 
+#: src/features/settings/components/chat/thread-select.tsx
+msgid "Pick a chat"
+msgstr "Choisissez une conversation"
+
 #: src/features/evals/components/save-eval-case-action.tsx
 msgid "Pick a dataset"
 msgstr "Choisissez un jeu de données"
@@ -31242,10 +31333,6 @@ msgstr "Choisissez un point de départ ou lancez-vous directement dans le chat."
 #: src/features/chat/thread/queue-chip-options.tsx
 msgid "Pick a text model for a queued message."
 msgstr "Choisissez un modèle de texte pour un message en file d'attente."
-
-#: src/features/settings/components/chat/thread-select.tsx
-msgid "Pick a thread"
-msgstr "Choisissez un fil"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Pick an account"
@@ -31335,6 +31422,11 @@ msgstr "Épingler"
 msgid "Pin a memory to keep it from fading, merging or being promoted. Only activity memories fade on their own."
 msgstr "Épinglez un souvenir pour l’empêcher de s’estomper, d’être fusionné ou promu. Seuls les souvenirs d’activité s’estompent d’eux-mêmes."
 
+#: src/components/command-palette.tsx
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Pin chat"
+msgstr "Épingler la conversation"
+
 #: src/features/chat/goal/pinned-goal.tsx
 msgid "Pin goal"
 msgstr "Épingler un objectif"
@@ -31357,8 +31449,6 @@ msgid "Pin this visual or plan"
 msgstr "Épingler ce visuel ou ce plan"
 
 #: ../../packages/chat-ui/src/threads/thread-item.tsx
-#: src/components/command-palette.tsx
-#: src/features/chat/thread-list/thread-node.tsx
 msgid "Pin thread"
 msgstr "Épingler la conversation"
 
@@ -31383,6 +31473,10 @@ msgstr "épinglé"
 msgid "Pinned"
 msgstr "Épinglées"
 
+#: src/features/admin/components/admin-shard-footprint-row.tsx
+msgid "Pinned chats"
+msgstr "Conversations épinglées"
+
 #: src/features/chat/pins/pinned-image-preview.tsx
 msgid "Pinned image"
 msgstr "Image épinglée"
@@ -31390,10 +31484,6 @@ msgstr "Image épinglée"
 #: src/features/chat/thread-list/group-header.tsx
 msgid "Pinned project"
 msgstr "Projet épinglé"
-
-#: src/features/admin/components/admin-shard-footprint-row.tsx
-msgid "Pinned threads"
-msgstr "Conversations épinglées"
 
 #: src/features/chat/sidebar/thread-sidebar.tsx
 msgid "Pins"
@@ -32784,8 +32874,8 @@ msgid "Put one question to up to six models, and see who disagrees."
 msgstr "Posez une question à six modèles au plus et voyez qui n’est pas d’accord."
 
 #: src/features/marketing/use-cases/use-case-data.ts
-msgid "Put several agents with their own roles in one thread. A review panel can check a change from security and performance angles, and a debate can argue both sides before a synthesis."
-msgstr "Réunissez plusieurs agents, chacun avec son rôle, dans un même fil. Un panel de relecture peut examiner une modification sous les angles sécurité et performance, et un débat peut défendre les deux positions avant une synthèse."
+msgid "Put several agents with their own roles in one chat. A review panel can check a change from security and performance angles, and a debate can argue both sides before a synthesis."
+msgstr "Réunissez plusieurs agents, chacun avec son rôle, dans une même conversation. Un panel de relecture peut examiner une modification sous les angles sécurité et performance, et un débat peut défendre les deux positions avant une synthèse."
 
 #: src/features/settings/components/chat/mcp-settings.tsx
 msgid "Put the login in a header, not in the server URL"
@@ -33720,11 +33810,11 @@ msgid "Rejecting a result in review marks the run as failed. The rejected answer
 msgstr "Rejeter un résultat en relecture marque l’exécution comme échouée. La réponse rejetée reste consignée."
 
 #: src/components/command-palette.tsx
-msgid "Related archived threads are picked from the closest matches across all your threads, so some may not be listed."
+msgid "Related archived chats are picked from the closest matches across all your chats, so some may not be listed."
 msgstr "Les conversations archivées liées sont choisies parmi les correspondances les plus proches de toutes vos conversations ; certaines peuvent donc manquer."
 
 #: src/components/command-palette.tsx
-msgid "Related threads"
+msgid "Related chats"
 msgstr "Conversations associées"
 
 #: src/features/devices/lib/device-diagnostics.ts
@@ -34211,8 +34301,8 @@ msgid "Rename"
 msgstr "Renommer"
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
-msgid "Rename thread"
-msgstr "Renommer le fil"
+msgid "Rename chat"
+msgstr "Renommer la conversation"
 
 #: src/features/develop/components/files-tab.tsx
 msgid "Renamed"
@@ -34337,8 +34427,8 @@ msgid "Replies can search and more, charged to your account. Tools set to \"Ask\
 msgstr "Les réponses peuvent rechercher et plus encore, facturé sur votre compte. Les outils réglés sur « Demander » sont ignorés : personne ne peut les approuver dans une messagerie."
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
-msgid "Replies in a thread"
-msgstr "Réponses dans un fil"
+msgid "Replies in a chat"
+msgstr "Réponses dans une conversation"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Replies use the free reply token when the answer is quick, and fall back to a push message (which counts against your LINE quota) when it is not."
@@ -35569,6 +35659,10 @@ msgstr "Safari n’est pas pris en charge : il empêche une page sécurisée d�
 msgid "Same as an existing memory"
 msgstr "Identique à un souvenir existant"
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Same chat, fresh context each run"
+msgstr "Même conversation, contexte vierge à chaque exécution"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Same frontier architecture, optimized for speed"
 msgstr "La même architecture de pointe, optimisée pour la vitesse"
@@ -35585,10 +35679,6 @@ msgstr "Même dépôt"
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Same seed = reproducible results"
 msgstr "Même seed = résultats reproductibles"
-
-#: src/features/tasks/components/task-form-dialog.tsx
-msgid "Same thread, fresh context each run"
-msgstr "Même fil, contexte vierge à chaque exécution"
 
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Sampler"
@@ -35823,6 +35913,10 @@ msgstr "Enregistré — l’assistant peut l’utiliser une fois, dans cette ré
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
 msgid "Saved as preset"
 msgstr "Enregistré comme préréglage"
+
+#: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
+msgid "Saved chats"
+msgstr "Conversations enregistrées"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Saved how long you have to stop a teammate's message"
@@ -36102,11 +36196,11 @@ msgid "Search archived chats"
 msgstr "Rechercher dans les discussions archivées"
 
 #: src/components/command-palette.tsx
-msgid "Search by meaning failed, so related threads are not listed. Try again in a moment."
+msgid "Search by meaning failed, so related chats are not listed. Try again in a moment."
 msgstr "La recherche par sens a échoué : les conversations associées ne sont pas affichées. Réessayez dans un instant."
 
 #: src/components/command-palette.tsx
-msgid "Search by meaning isn't available under your account's model rules, so related threads are not listed."
+msgid "Search by meaning isn't available under your account's model rules, so related chats are not listed."
 msgstr "La recherche par sens n'est pas disponible avec les règles de modèles de votre compte : les conversations associées ne sont pas affichées."
 
 #: src/features/admin/components/users-management-card.tsx
@@ -36114,8 +36208,18 @@ msgid "Search by name or email..."
 msgstr "Rechercher par nom ou e-mail..."
 
 #: src/features/chat/thread-list/search-bar.tsx
+msgid "Search chat titles and summaries"
+msgstr "Rechercher dans les titres et résumés des conversations"
+
+#: src/features/chat/signed-out/signed-out-chat.tsx
+#: src/features/chat/thread-list/search-bar.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Search chats"
 msgstr "Rechercher des discussions"
+
+#: src/components/command-palette.tsx
+msgid "Search chats, navigate, or perform actions..."
+msgstr "Recherchez des conversations, naviguez ou effectuez des actions..."
 
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "Search code examples"
@@ -36340,25 +36444,12 @@ msgstr "Rechercher dans la marketplace"
 
 #. placeholder {0}: defaultShortcut("findInThread")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Search the open thread's messages and highlight the matches. Leave it unbound to keep the browser's find ({0})"
-msgstr "Recherche dans les messages du fil ouvert et surligne les résultats. Laissez sans raccourci pour conserver la recherche du navigateur ({0})"
+msgid "Search the open chat's messages and highlight the matches. Leave it unbound to keep the browser's find ({0})"
+msgstr "Recherche dans les messages de la conversation ouverte et surligne les résultats. Laissez sans raccourci pour conserver la recherche du navigateur ({0})"
 
 #: src/features/workflow/components/nodes/agent-node.tsx
 msgid "Search the web"
 msgstr "Rechercher sur le web"
-
-#: src/features/chat/thread-list/search-bar.tsx
-msgid "Search thread titles and summaries"
-msgstr "Rechercher dans les titres et résumés des fils"
-
-#: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Search threads"
-msgstr "Rechercher des conversations"
-
-#: src/components/command-palette.tsx
-msgid "Search threads, navigate, or perform actions..."
-msgstr "Recherchez des conversations, naviguez ou effectuez des actions..."
 
 #: src/features/chat/thread/composer-tiptap/variable-autocomplete-popup.tsx
 #: src/features/prompts/components/variable-autocomplete.tsx
@@ -36574,6 +36665,10 @@ msgstr "Sélectionner comme référence"
 msgid "Select by date"
 msgstr "Sélectionner par date"
 
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "Select chats active in a date range"
+msgstr "Sélectionner les conversations actives sur une période"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Select dictation language"
 msgstr "Sélectionnez la langue de dictée"
@@ -36650,7 +36745,7 @@ msgid "Select model..."
 msgstr "Sélectionner un modèle..."
 
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
-msgid "Select multiple threads"
+msgid "Select multiple chats"
 msgstr "Sélectionner plusieurs conversations"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
@@ -36694,10 +36789,6 @@ msgstr "Sélectionnez le modèle qui a écrit cette réponse pour la poursuivre.
 msgid "Select this reply"
 msgstr "Sélectionner cette réponse"
 
-#: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "Select threads active in a date range"
-msgstr "Sélectionner les fils actifs sur une période"
-
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Select to bottom of table"
 msgstr "Sélectionner jusqu’en bas du tableau"
@@ -36730,6 +36821,10 @@ msgstr "{requestNoun} sélectionné(e)"
 msgid "Selected account"
 msgstr ""
 
+#: src/features/settings/components/chat/thread-select.tsx
+msgid "Selected chat"
+msgstr "Conversation sélectionnée"
+
 #: src/features/develop/components/issues-page.tsx
 msgid "Selected issue"
 msgstr "Issue sélectionnée"
@@ -36746,13 +36841,9 @@ msgstr "Lignes {startLine}-{endLine} sélectionnées"
 msgid "Selected reference"
 msgstr "Référence sélectionnée"
 
-#: src/features/settings/components/chat/thread-select.tsx
-msgid "Selected thread"
-msgstr "Fil sélectionné"
-
 #: src/features/keyboard/hooks/use-shortcut-when.ts
-msgid "Selecting or moving through the thread list"
-msgstr "Pendant une sélection ou un déplacement dans la liste des fils"
+msgid "Selecting or moving through the chat list"
+msgstr "Pendant une sélection ou un déplacement dans la liste des conversations"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Selection"
@@ -36834,11 +36925,11 @@ msgid "Send a new verification link"
 msgstr "Envoyer un nouveau lien de vérification"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Send and open next thread"
+msgid "Send and open next chat"
 msgstr "Envoyer et ouvrir la conversation suivante"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Send and Open Next Thread"
+msgid "Send and Open Next Chat"
 msgstr "Envoyer et ouvrir la conversation suivante"
 
 #: src/features/chat/host/host-question-card.tsx
@@ -36914,7 +37005,7 @@ msgid "Send Message Behavior"
 msgstr "Comportement d’envoi des messages"
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx
-msgid "Send messages to the AI bot via Telegram. Conversations appear as threads in your chat list."
+msgid "Send messages to the AI bot via Telegram. Conversations appear as chats in your chat list."
 msgstr "Envoyez des messages au bot IA via Telegram. Les échanges apparaissent comme des conversations dans votre liste."
 
 #: src/features/chat/host/host-composer.tsx
@@ -36943,8 +37034,8 @@ msgid "Send suggestion"
 msgstr "Envoyer la suggestion"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Send the message, then open the next thread in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the thread. It is off until you record a key; Cmd/Ctrl+Enter works for it only while Enter sends."
-msgstr "Envoie le message, puis ouvre le fil suivant de la barre latérale, ou un nouveau chat après le dernier. Pendant qu'une réponse s'exécute, il met le message en file ou le guide comme un envoi normal et vous restez dans le fil. Désactivé tant que vous n'enregistrez pas de touche ; Cmd/Ctrl+Entrée ne fonctionne pour cela que lorsque Entrée envoie."
+msgid "Send the message, then open the next chat in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the chat. It is off until you record a key; Cmd/Ctrl+Enter works for it only while Enter sends."
+msgstr "Envoie le message, puis ouvre la conversation suivante de la barre latérale, ou un nouveau chat après la dernière. Pendant qu'une réponse s'exécute, il met le message en file ou le guide comme un envoi normal et vous restez dans la conversation. Désactivé tant que vous n'enregistrez pas de touche ; Cmd/Ctrl+Entrée ne fonctionne pour cela que lorsque Entrée envoie."
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Send the secret as <0>X-Gitlab-Token</0>, in plain text, as GitLab's secret token works. GitLab does not sign the body and sends no timestamp, so the secret is a bearer token: whoever holds it can send any request. Every delivery must also carry <1>X-Gitlab-Event-UUID</1>, which GitLab sends itself. Each accepted delivery is remembered by that UUID and its body, and a resend of it is answered as a duplicate. Requests carrying other signature headers are rejected."
@@ -37349,6 +37440,10 @@ msgstr "Partager"
 msgid "Share a snapshot link"
 msgstr "Partager un lien d'instantané"
 
+#: src/features/chat/sharing/thread-share-button.tsx
+msgid "Share Chat"
+msgstr "Partager la conversation"
+
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
 msgid "Share of spend"
@@ -37357,10 +37452,6 @@ msgstr "Part des dépenses"
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Share page"
 msgstr "Partager la page"
-
-#: src/features/chat/sharing/thread-share-button.tsx
-msgid "Share Thread"
-msgstr "Partager la conversation"
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Share with {organizationName}"
@@ -38375,8 +38466,8 @@ msgid "Slack Signing Secret"
 msgstr "Slack Signing Secret"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
-msgid "Slack threads are preserved — replies in a Slack thread stay in the same Neore Chat thread."
-msgstr "Les fils Slack sont conservés — les réponses dans un fil Slack restent dans la même conversation Neore Chat."
+msgid "Slack threads are preserved — replies in a Slack thread stay in the same Neore chat."
+msgstr "Les fils Slack sont conservés — les réponses dans un fil Slack restent dans la même conversation Neore."
 
 #: src/features/chat/thread/create-agent-details.tsx
 msgid "Slash command"
@@ -38517,6 +38608,10 @@ msgstr "Reporter d’1 heure"
 msgid "Snooze all"
 msgstr "Tout reporter"
 
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snooze chat"
+msgstr "Reporter la conversation"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Snooze chats until the limit resets"
 msgstr "Reporter les discussions jusqu’à la réinitialisation de la limite"
@@ -38524,10 +38619,6 @@ msgstr "Reporter les discussions jusqu’à la réinitialisation de la limite"
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "Snooze ended"
 msgstr "Report annulé"
-
-#: src/features/chat/thread-list/thread-node.tsx
-msgid "Snooze thread"
-msgstr "Reporter le fil"
 
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Snooze until"
@@ -38813,8 +38904,8 @@ msgid "Space"
 msgstr "Espace"
 
 #: src/features/appearance/components/appearance-controls.tsx
-msgid "Spacing between messages, in chat bubbles and in the thread list."
-msgstr "Espacement entre les messages, dans les bulles de chat et dans la liste des fils."
+msgid "Spacing between messages, in chat bubbles and in the chat list."
+msgstr "Espacement entre les messages, dans les bulles de chat et dans la liste des conversations."
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Spacious"
@@ -39211,7 +39302,7 @@ msgid "Start a new context: earlier messages are no longer sent to the model"
 msgstr "Démarrer un nouveau contexte : les messages précédents ne sont plus envoyés au modèle"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "Start a new conversation to create your first thread"
+msgid "Start a new conversation to create your first chat"
 msgstr "Démarrez une nouvelle discussion pour créer votre première conversation"
 
 #. placeholder {0}: defaultShortcut("newTemporaryChat")
@@ -39689,7 +39780,7 @@ msgid "Stopping…"
 msgstr "Arrêt en cours…"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
-msgid "Stored conversation data across user shards: threads, message rows and an estimate of their size, by thread group and age. Counts only; no thread or shard is listed."
+msgid "Stored conversation data across user shards: chats, message rows and an estimate of their size, by chat group and age. Counts only; no chat or shard is listed."
 msgstr "Données de conversation stockées sur les shards utilisateurs : conversations, lignes de messages et estimation de leur taille, par groupe et par ancienneté. Chiffres uniquement ; aucune conversation ni aucun shard n’est listé."
 
 #: src/features/canvas/components/design-preset-selector.tsx
@@ -40716,7 +40807,7 @@ msgid "Talk to any model and make images and documents."
 msgstr "Discutez avec n’importe quel modèle et créez des images et des documents."
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx
-msgid "Talk to the AI from Microsoft Teams through an Azure Bot. Each Teams conversation maps to a thread."
+msgid "Talk to the AI from Microsoft Teams through an Azure Bot. Each Teams conversation maps to a chat."
 msgstr "Discutez avec l’IA depuis Microsoft Teams via un Azure Bot. Chaque conversation Teams correspond à une conversation."
 
 #: src/features/chat/thread/composer-search-mode.tsx
@@ -41087,7 +41178,7 @@ msgid "Test drive: {0}"
 msgstr "Essai : {0}"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
-msgid "Test run scheduled — check your threads for the result"
+msgid "Test run scheduled — check your chats for the result"
 msgstr "Exécution de test planifiée — consultez vos conversations pour voir le résultat"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
@@ -41309,8 +41400,8 @@ msgid "That computer cannot give the agent a copy of the repository of its own. 
 msgstr "Cet ordinateur ne peut pas donner à l’agent sa propre copie du dépôt. Mettez à jour l’application Neore dessus, ou laissez l’agent travailler dans le dossier lui-même."
 
 #: src/features/chat/host/start-refusal.ts
-msgid "That computer cannot run this thread in its own worktree. Update the Neore app on it, or start the thread from a computer that can."
-msgstr "Cet ordinateur ne peut pas exécuter ce fil dans son propre worktree. Mettez à jour l'application Neore dessus, ou démarrez le fil depuis un ordinateur qui le peut."
+msgid "That computer cannot run this chat in its own worktree. Update the Neore app on it, or start the chat from a computer that can."
+msgstr "Cet ordinateur ne peut pas exécuter cette conversation dans son propre worktree. Mettez à jour l'application Neore dessus, ou démarrez la conversation depuis un ordinateur qui le peut."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "That computer could not fetch this chat's work from the remote. Check that git can reach the remote there, then try again."
@@ -41518,8 +41609,8 @@ msgid "That token has expired. Create a new one."
 msgstr "Ce jeton a expiré. Créez-en un nouveau."
 
 #: src/features/chat/host/worktree-reasons.ts
-msgid "That worktree belongs to another thread."
-msgstr "Ce worktree appartient à un autre fil."
+msgid "That worktree belongs to another chat."
+msgstr "Ce worktree appartient à une autre conversation."
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "The .zip as it is. It is read in your browser first, and nothing is sent until you say so."
@@ -41732,10 +41823,6 @@ msgstr "L’agent sur votre ordinateur lit la modification…"
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "The agent sent no sign-in link within about 30 seconds, so the sign-in was stopped. Sign in on the computer instead."
 msgstr "L'agent n'a envoyé aucun lien de connexion en 30 secondes environ, la connexion a donc été arrêtée. Connectez-vous plutôt sur l'ordinateur."
-
-#: src/features/devices/lib/agent-sign-in-text.ts
-#~ msgid "The agent sent no sign-in link. Sign in on the computer instead."
-#~ msgstr "L'agent n'a envoyé aucun lien de connexion. Connectez-vous plutôt sur l'ordinateur."
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "The agent starts a new session with a summary of this chat."
@@ -42016,6 +42103,18 @@ msgstr "Le chat est verrouillé."
 msgid "The chat kept its title: it has no message to title it from, or it was renamed meanwhile."
 msgstr "Le chat garde son titre : aucun message ne permet d'en créer un, ou il a été renommé entre-temps."
 
+#: src/features/chat/thread-list/snooze-time-dialog.tsx
+msgid "The chat leaves your active list until then. An approval, a question or a failed run brings it back sooner."
+msgstr "La conversation quitte votre liste active jusque-là. Une approbation, une question ou une exécution échouée la ramène plus tôt."
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "The chat list is in selection mode, not typing in a field"
+msgstr "La liste des conversations est en mode sélection, hors saisie dans un champ"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "The chat list is on the page, not typing in a field"
+msgstr "La liste des conversations est affichée, hors saisie dans un champ"
+
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "The chat says so. The count starts again at midnight UTC, or you can upgrade."
 msgstr "Le chat vous le dit. Le compte repart à minuit UTC, ou vous pouvez changer d’offre."
@@ -42167,12 +42266,12 @@ msgid "The computer is being paused"
 msgstr "L’ordinateur est en cours de mise en pause"
 
 #: src/features/chat/host/host-worktree.tsx
-msgid "The computer is making a folder of its own for this thread. The agent starts when it is ready."
-msgstr "L'ordinateur crée un dossier propre à ce fil. L'agent démarre quand il est prêt."
+msgid "The computer is making a folder of its own for this chat. The agent starts when it is ready."
+msgstr "L'ordinateur crée un dossier propre à cette conversation. L'agent démarre quand il est prêt."
 
 #: src/features/projects/components/project-worktree-option.tsx
-msgid "The computer must allow worktrees for the folder (Folder features, in the Neore desktop app), and run a version that supports them. Otherwise a new thread here does not start, and says why."
-msgstr "L'ordinateur doit autoriser les worktrees pour le dossier (Fonctions du dossier, dans l'application de bureau Neore) et exécuter une version qui les prend en charge. Sinon, un nouveau fil ne démarre pas ici et en explique la raison."
+msgid "The computer must allow worktrees for the folder (Folder features, in the Neore desktop app), and run a version that supports them. Otherwise a new chat here does not start, and says why."
+msgstr "L'ordinateur doit autoriser les worktrees pour le dossier (Fonctions du dossier, dans l'application de bureau Neore) et exécuter une version qui les prend en charge. Sinon, une nouvelle conversation ne démarre pas ici et en explique la raison."
 
 #: src/features/chat/handoff/handoff-branch.tsx
 msgid "The computer that saved the work is not online. Open Neore on it to delete the branch."
@@ -43493,18 +43592,6 @@ msgstr "Le texte contient une formulation réservée aux notes d’équipe. Refo
 msgid "The text is too long. The limit is {bodyLimit} bytes."
 msgstr "Le texte est trop long. La limite est de {bodyLimit} octets."
 
-#: src/features/chat/thread-list/snooze-time-dialog.tsx
-msgid "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
-msgstr "Le fil quitte votre liste active jusque-là. Une approbation, une question ou une exécution échouée le ramène plus tôt."
-
-#: src/features/keyboard/hooks/use-shortcut-when.ts
-msgid "The thread list is in selection mode, not typing in a field"
-msgstr "La liste des fils est en mode sélection, hors saisie dans un champ"
-
-#: src/features/keyboard/hooks/use-shortcut-when.ts
-msgid "The thread list is on the page, not typing in a field"
-msgstr "La liste des fils est affichée, hors saisie dans un champ"
-
 #: src/features/chat/host/host-question-countdown.tsx
 msgid "The time to answer is up. You can still send, but the agent may have moved on."
 msgstr "Le temps pour répondre est écoulé. Vous pouvez encore envoyer, mais l’agent a peut-être déjà continué."
@@ -43863,8 +43950,8 @@ msgid "Thinking…"
 msgstr "Réflexion…"
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "This {requestNoun} already has as many threads linked as it can keep."
-msgstr "Cette {requestNoun} a déjà autant de fils liés qu’elle peut en conserver."
+msgid "This {requestNoun} already has as many chats linked as it can keep."
+msgstr "Cette {requestNoun} a déjà autant de conversations liées qu’elle peut en conserver."
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "This {requestNoun} is in a stack, which cannot be merged from here. Merge it on {hostLabel}."
@@ -44013,6 +44100,14 @@ msgstr "Cette modification a été mise à jour pendant l'enregistrement de votr
 msgid "This change, or your instructions, are too large for that computer to take in one message."
 msgstr "Cette modification, ou vos instructions, sont trop volumineuses pour que cet ordinateur les prenne en un seul message."
 
+#: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
+msgid "This chat"
+msgstr "Cette conversation"
+
+#: src/features/develop/components/thread-pull-requests.tsx
+msgid "This chat already has as many {requestNouns} linked as it can keep."
+msgstr "Cette conversation a déjà autant de {requestNouns} liées qu’elle peut en conserver."
+
 #: src/features/chat/move/move-copy.ts
 msgid "This chat already works in its own worktree."
 msgstr "Ce chat travaille déjà dans son propre worktree."
@@ -44057,6 +44152,10 @@ msgstr "Cette conversation ne peut pas démarrer une conversation parallèle."
 msgid "This chat changed since you reviewed it. Review it again."
 msgstr "Cette discussion a changé depuis votre vérification. Vérifiez-la à nouveau."
 
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "This chat changed since, so this was not applied."
+msgstr "Cette conversation a changé depuis, ceci n’a donc pas été appliqué."
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "This chat continues in a separate git worktree of the same repository, on its own branch."
 msgstr "Ce chat continue dans un worktree git séparé du même dépôt, sur sa propre branche."
@@ -44090,6 +44189,10 @@ msgstr "Ce chat a effectué plus de travail que ce qui est compté ici."
 #: src/features/chat/handoff/handoff-dialog.tsx
 msgid "This chat goes on with an agent on another computer of yours, in a git worktree of its own with the work you have in progress."
 msgstr "Ce chat se poursuit avec un agent sur un autre de vos ordinateurs, dans son propre worktree git, avec le travail que vous avez en cours."
+
+#: src/routes/(chat)/chat/index.tsx
+msgid "This chat has been deleted"
+msgstr "Cette conversation a été supprimée"
 
 #: src/features/chat/compaction/compaction-chip.tsx
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
@@ -44206,6 +44309,18 @@ msgstr "Cette discussion est introuvable."
 msgid "This chat went on with another agent before its files were fetched."
 msgstr "Ce chat s'est poursuivi avec un autre agent avant que ses fichiers soient récupérés."
 
+#: src/features/chat/host/host-worktree.tsx
+msgid "This chat works in its own worktree"
+msgstr "Cette conversation travaille dans son propre worktree"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "This chat works in the folder itself, not in a worktree. The folder is not a git repository with a commit."
+msgstr "Cette conversation travaille dans le dossier lui-même, pas dans un worktree. Le dossier n'est pas un dépôt git avec un commit."
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "This chat's branch is checked out in another folder."
+msgstr "La branche de cette conversation est extraite dans un autre dossier."
+
 #: src/features/chat/host/host-clone.tsx
 msgid "This chat's computer cannot clone repositories."
 msgstr "L'ordinateur de cette conversation ne peut pas cloner de dépôts."
@@ -44214,6 +44329,10 @@ msgstr "L'ordinateur de cette conversation ne peut pas cloner de dépôts."
 msgid "This chat's computer cannot restore files from here."
 msgstr "L'ordinateur de ce chat ne peut pas restaurer de fichiers depuis ici."
 
+#: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
+msgid "This chat's system prompt changed while you were editing."
+msgstr "Le prompt système de cette conversation a changé pendant votre modification."
+
 #: src/features/chat/handoff/handoff-branch.tsx
 msgid "This chat's work is on a branch of the remote"
 msgstr "Le travail de ce chat est sur une branche du dépôt distant"
@@ -44221,6 +44340,14 @@ msgstr "Le travail de ce chat est sur une branche du dépôt distant"
 #: src/features/chat/handoff/handoff-branch.tsx
 msgid "This chat's work may be on a branch of the remote"
 msgstr "Le travail de ce chat est peut-être sur une branche du dépôt distant"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "This chat's worktree was not valid, so nothing was started."
+msgstr "Le worktree de cette conversation n'était pas valide, rien n'a donc été démarré."
+
+#: src/features/chat/host/host-worktree.tsx
+msgid "This chat's worktree was removed"
+msgstr "Le worktree de cette conversation a été supprimé"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "This check can no longer be read here."
@@ -44657,8 +44784,8 @@ msgid "This is a page of your project, not of Neore. It loads only from your com
 msgstr "C'est une page de votre projet, pas de Neore. Elle ne se charge que depuis votre ordinateur : ce qu'elle tente de récupérer sur Internet est bloqué."
 
 #: src/features/chat/aside/aside-panel.tsx
-msgid "This is already in the thread."
-msgstr "Ceci est déjà dans le fil."
+msgid "This is already in the chat."
+msgstr "Ceci est déjà dans la conversation."
 
 #: src/features/auth/components/organization/organization-name-card.tsx
 msgid "This is how your organization appears to members"
@@ -45194,46 +45321,6 @@ msgstr "Ce texte est trop long pour y rechercher des secrets : il n’a pas ét�
 msgid "This text is too long to check for secrets. Look through the file before you send it."
 msgstr "Ce texte est trop long pour y rechercher des secrets. Parcourez le fichier avant de l’envoyer."
 
-#: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
-msgid "This thread"
-msgstr "Cette conversation"
-
-#: src/features/develop/components/thread-pull-requests.tsx
-msgid "This thread already has as many {requestNouns} linked as it can keep."
-msgstr "Ce fil a déjà autant de {requestNouns} liées qu’il peut en conserver."
-
-#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
-msgid "This thread changed since, so this was not applied."
-msgstr "Ce fil a changé depuis, ceci n’a donc pas été appliqué."
-
-#: src/routes/(chat)/chat/index.tsx
-msgid "This thread has been deleted"
-msgstr "Cette conversation a été supprimée"
-
-#: src/features/chat/host/host-worktree.tsx
-msgid "This thread works in its own worktree"
-msgstr "Ce fil travaille dans son propre worktree"
-
-#: src/features/chat/host/worktree-reasons.ts
-msgid "This thread works in the folder itself, not in a worktree. The folder is not a git repository with a commit."
-msgstr "Ce fil travaille dans le dossier lui-même, pas dans un worktree. Le dossier n'est pas un dépôt git avec un commit."
-
-#: src/features/chat/host/worktree-reasons.ts
-msgid "This thread's branch is checked out in another folder."
-msgstr "La branche de ce fil est extraite dans un autre dossier."
-
-#: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
-msgid "This thread's system prompt changed while you were editing."
-msgstr "Le prompt système de ce thread a changé pendant votre modification."
-
-#: src/features/chat/host/worktree-reasons.ts
-msgid "This thread's worktree was not valid, so nothing was started."
-msgstr "Le worktree de ce fil n'était pas valide, rien n'a donc été démarré."
-
-#: src/features/chat/host/host-worktree.tsx
-msgid "This thread's worktree was removed"
-msgstr "Le worktree de ce fil a été supprimé"
-
 #: src/features/knowledge/hooks/use-knowledge-import.ts
 msgid "This URL cannot be added."
 msgstr "Cette URL ne peut pas être ajoutée."
@@ -45291,7 +45378,7 @@ msgid "This will permanently delete all retired memories, including ones the ret
 msgstr "Cela supprimera définitivement tous les souvenirs retirés, y compris ceux que la liste des souvenirs retirés n’affiche pas, comme des faits qu’un résumé supprimé avait remplacés. Vos souvenirs actuels sont conservés. Les résumés quotidiens qui s’appuient sur eux perdent leur texte, et les plus anciens peut-être aussi."
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "This will permanently delete the project and all associated threads. This action cannot be undone."
+msgid "This will permanently delete the project and all associated chats. This action cannot be undone."
 msgstr "Cela supprimera définitivement le projet et toutes les conversations associées. Cette action est irréversible."
 
 #. placeholder {0}: prompt.name
@@ -45343,118 +45430,9 @@ msgstr "A réfléchi quelques secondes"
 msgid "thread"
 msgstr "fil"
 
-#: src/features/chat/sidebar/thread-sidebar.tsx
-#: src/features/settings/components/chat/event-trigger-fields.tsx
-#: src/features/settings/components/chat/precheck-fields.tsx
-#: src/features/settings/components/chat/trigger-settings.tsx
-msgid "Thread"
-msgstr "Conversation"
-
-#: src/components/command-palette.tsx
-msgid "Thread Actions"
-msgstr "Actions sur la conversation"
-
-#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
-msgid "Thread archived"
-msgstr "Conversation archivée"
-
-#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
-msgid "Thread deleted."
-msgstr "Conversation supprimée."
-
-#: src/features/chat/assistant.tsx
-msgid "Thread details"
-msgstr "Détails du fil"
-
-#: src/features/chat/header/temporary-chat-dropdown.tsx
-msgid "Thread is now permanent"
-msgstr "La conversation est désormais permanente"
-
-#: src/features/keyboard/hooks/use-shortcut-labels.ts
-msgid "Thread list"
-msgstr "Liste des fils"
-
-#: src/features/chat/sharing/thread-share-button.tsx
-msgid "Thread made private"
-msgstr "Conversation rendue privée"
-
-#: src/features/chat/sharing/thread-share-button.tsx
-msgid "Thread made public"
-msgstr "Conversation rendue publique"
-
-#: src/routes/(chat)/chat/index.tsx
-msgid "Thread not found or you don't have access to it"
-msgstr "Conversation introuvable ou vous n’y avez pas accès"
-
-#: src/features/chat/thread-list/thread-options-menu.tsx
-msgid "Thread options"
-msgstr "Options du fil"
-
-#: src/features/chat/thread-list/thread-options-menu.tsx
-msgid "Thread options: {label}"
-msgstr "Options du fil : {label}"
-
-#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
-msgid "Thread pinned"
-msgstr "Conversation épinglée"
-
-#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
-msgid "Thread restored"
-msgstr "Conversation restaurée"
-
-#: src/features/chat/thread-list/section-bar.tsx
-msgid "Thread sections (shift-click to show several)"
-msgstr "Sections des fils (Maj-clic pour en afficher plusieurs)"
-
-#: src/features/chat/sidebar/thread-sidebar.tsx
-msgid "Thread settings"
-msgstr "Paramètres de la conversation"
-
-#: src/features/chat/header/thread-download-button.tsx
-#: src/features/chat/header/thread-stats-dialog.tsx
-msgid "Thread statistics"
-msgstr "Statistiques du fil"
-
-#: src/features/chat/sidebar/thread-sidebar.tsx
-msgid "Thread summary"
-msgstr "Résumé de la conversation"
-
 #: src/features/settings/lib/settings-keywords.ts
 msgid "thread titles"
 msgstr "titres des fils"
-
-#: src/features/settings/components/personalization/personalization-settings.tsx
-#: src/features/settings/lib/settings-keywords.ts
-msgid "Thread Titles"
-msgstr "Titres des fils"
-
-#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
-msgid "Thread unpinned"
-msgstr "Conversation désépinglée"
-
-#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
-msgid "Thread unsnoozed"
-msgstr "Fil réactivé"
-
-#: src/features/prompts/components/thread-variables-config.tsx
-msgid "Thread Variables"
-msgstr "Variables de la conversation"
-
-#. placeholder {0}: formatHours(result.retentionHours)
-#: src/features/chat/header/temporary-chat-dropdown.tsx
-msgid "Thread will auto-delete in {0}"
-msgstr "La conversation sera supprimée automatiquement dans {0}"
-
-#: src/components/command-palette.tsx
-#: src/features/admin/components/admin-shard-footprint-row.tsx
-#: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
-#: src/features/chat/thread-list/search-type-switch.tsx
-msgid "Threads"
-msgstr "Conversations"
-
-#: src/features/develop/components/work-on-pull-request.tsx
-msgid "Threads working on this {requestNoun}"
-msgstr "Fils travaillant sur ce(tte) {requestNoun}"
 
 #: src/features/onboarding/components/setup-checklist.tsx
 msgid "Three steps to use coding agents on your own machines. Skip any of them and come back later."
@@ -45894,7 +45872,7 @@ msgstr "Clés des fournisseurs d’outils"
 
 #. placeholder {0}: formatNumber(COMPACT_AFTER_DAYS, locale)
 #: src/features/admin/components/admin-shard-footprint-row.tsx
-msgid "Tool results of 64 KB or more, in threads idle at least {0} days"
+msgid "Tool results of 64 KB or more, in chats idle at least {0} days"
 msgstr "Résultats d’outils de 64 Ko ou plus, dans les conversations inactives depuis au moins {0} jours"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
@@ -46013,8 +45991,8 @@ msgid "Total Users"
 msgstr "Total des utilisateurs"
 
 #: src/features/chat/header/thread-stats-dialog.tsx
-msgid "Totals across every reply in this thread, including regenerated alternatives."
-msgstr "Totaux de toutes les réponses de ce fil, y compris les alternatives régénérées."
+msgid "Totals across every reply in this chat, including regenerated alternatives."
+msgstr "Totaux de toutes les réponses de cette conversation, y compris les alternatives régénérées."
 
 #: src/features/evals/components/model-comparison.tsx
 msgid "Totals per model"
@@ -46347,12 +46325,12 @@ msgid "Try searching for a different term."
 msgstr "Essayez de rechercher un autre terme."
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "Try searching in message content"
-msgstr "Essayez de rechercher dans le contenu des messages"
+msgid "Try searching in chat titles or summaries"
+msgstr "Essayez de rechercher dans les titres ou résumés des conversations"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "Try searching in thread titles or summaries"
-msgstr "Essayez de rechercher dans les titres ou résumés des conversations"
+msgid "Try searching in message content"
+msgstr "Essayez de rechercher dans le contenu des messages"
 
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Try the draft with the settings you accepted, without saving it. Opens a temporary chat in a new tab."
@@ -46421,7 +46399,7 @@ msgid "Turn off for this chat"
 msgstr "Désactiver pour ce chat"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
-msgid "Turn off the bot's computer to check first: text from a page or a shared thread must never drive a shell."
+msgid "Turn off the bot's computer to check first: text from a page or a shared chat must never drive a shell."
 msgstr ""
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
@@ -46445,8 +46423,8 @@ msgid "Turn on the files view for this folder in the Neore app's computer window
 msgstr "Activez la vue des fichiers pour ce dossier dans la fenêtre de l'ordinateur de l'application Neore, sous « Fonctions du dossier »."
 
 #: src/features/chat/host/host-worktree.tsx
-msgid "Turn on Worktrees for this folder under Folder features, in the Neore desktop app on that computer. Until then, new threads in a project that asks for worktrees cannot start there."
-msgstr "Activez les worktrees pour ce dossier dans « Fonctions du dossier », dans l'application de bureau Neore de cet ordinateur. D'ici là, les nouveaux fils d'un projet qui demande des worktrees ne peuvent pas démarrer là."
+msgid "Turn on Worktrees for this folder under Folder features, in the Neore desktop app on that computer. Until then, new chats in a project that asks for worktrees cannot start there."
+msgstr "Activez les worktrees pour ce dossier dans « Fonctions du dossier », dans l'application de bureau Neore de cet ordinateur. D'ici là, les nouvelles conversations d'un projet qui demande des worktrees ne peuvent pas démarrer là."
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Turn telemetry off for members"
@@ -46706,7 +46684,7 @@ msgstr "Désarchiver {title}"
 
 #: src/components/command-palette.tsx
 #: src/features/chat/thread-list/thread-node.tsx
-msgid "Unarchive thread"
+msgid "Unarchive chat"
 msgstr "Désarchiver la conversation"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
@@ -46769,7 +46747,7 @@ msgid "Undo (Ctrl+Z)"
 msgstr "Annuler (Ctrl+Z)"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
-msgid "Unfollow thread"
+msgid "Unfollow chat"
 msgstr "Ne plus suivre la conversation"
 
 #. placeholder {0}: String(index + 1)
@@ -46867,8 +46845,8 @@ msgid "Unlock this chat"
 msgstr "Déverrouiller ce chat"
 
 #: src/features/chat/aside/aside-panel.tsx
-msgid "Unlock this chat to add this to the thread."
-msgstr "Déverrouillez ce chat pour l’ajouter au fil."
+msgid "Unlock this chat to add this to it."
+msgstr "Déverrouillez ce chat pour y ajouter ceci."
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Unlock this chat to ask a side question."
@@ -46906,6 +46884,11 @@ msgstr "Une fluidité de mouvement inégalée"
 msgid "Unpin"
 msgstr "Désépingler"
 
+#: src/components/command-palette.tsx
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Unpin chat"
+msgstr "Désépingler la conversation"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 msgid "Unpin from left"
 msgstr "Détacher de la gauche"
@@ -46927,8 +46910,6 @@ msgid "Unpin this visual or plan"
 msgstr "Désépingler ce visuel ou ce plan"
 
 #: ../../packages/chat-ui/src/threads/thread-item.tsx
-#: src/components/command-palette.tsx
-#: src/features/chat/thread-list/thread-node.tsx
 msgid "Unpin thread"
 msgstr "Désépingler la conversation"
 
@@ -47011,7 +46992,11 @@ msgstr "Jusqu'à une date"
 msgid "Untitled"
 msgstr "Sans titre"
 
+#: src/components/command-palette.tsx
+#: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/develop/components/work-on-issue.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
@@ -47019,13 +47004,6 @@ msgstr "Sans titre"
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "Untitled chat"
 msgstr "Discussion sans titre"
-
-#: src/components/command-palette.tsx
-#: src/features/chat/core/hooks/use-thread-manager.ts
-#: src/features/chat/recent/recent-chat-switcher.tsx
-#: src/features/chat/thread/arrange-chats-details.tsx
-msgid "Untitled Thread"
-msgstr "Conversation sans titre"
 
 #: src/routes/(chat)/workflow/index.tsx
 msgid "Untitled Workflow"
@@ -47267,7 +47245,7 @@ msgid "Upload an image or generate one in this conversation to use it as a refer
 msgstr "Importez une image ou générez-en une dans cette conversation pour l’utiliser comme référence."
 
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
-msgid "Upload an image to any thread or generate one with an image model."
+msgid "Upload an image to any chat or generate one with an image model."
 msgstr "Importez une image dans n’importe quelle conversation ou générez-en une avec un modèle d’image."
 
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
@@ -47529,8 +47507,8 @@ msgid "Use lowercase letters, numbers and single hyphens only"
 msgstr "Utilisez uniquement des lettres minuscules, des chiffres et des tirets simples"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
-msgid "Use models from many providers in a single conversation. Switch models mid-thread to compare answers."
-msgstr "Utilisez des modèles de nombreux fournisseurs dans une seule conversation. Changez de modèle en cours de fil pour comparer les réponses."
+msgid "Use models from many providers in a single conversation. Switch models mid-chat to compare answers."
+msgstr "Utilisez des modèles de nombreux fournisseurs dans une seule conversation. Changez de modèle en cours de conversation pour comparer les réponses."
 
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Use Original Prompt"
@@ -48868,7 +48846,7 @@ msgid "What can it make?"
 msgstr "Que peut-il créer ?"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
-msgid "What changed is given to the run as data, ahead of its input. To be woken the moment a single page or thread changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work."
+msgid "What changed is given to the run as data, ahead of its input. To be woken the moment a single page or chat changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work."
 msgstr ""
 
 #: src/features/marketing/search-pages/switch-page.tsx
@@ -49094,7 +49072,7 @@ msgid "WhatsApp App Secret"
 msgstr "WhatsApp App Secret"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
-msgid "WhatsApp only allows free-form replies within 24 hours of the customer's last message. A reply that would land later is not sent; the thread shows why."
+msgid "WhatsApp only allows free-form replies within 24 hours of the customer's last message. A reply that would land later is not sent; the chat shows why."
 msgstr "WhatsApp n’autorise les réponses libres que dans les 24 heures suivant le dernier message du client. Une réponse qui arriverait plus tard n’est pas envoyée ; la conversation en indique la raison."
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
@@ -49119,7 +49097,7 @@ msgid "When a new fact conflicts with an old one, the old memory is updated, sup
 msgstr "Quand un nouveau fait contredit un ancien, l’ancien souvenir est mis à jour, remplacé, ou le nouveau fait est ignoré."
 
 #: src/features/settings/components/chat/precheck-fields.tsx
-msgid "When a page changed, one short call to a background model can find that there is nothing for this routine to do. It only judges a page it can be shown in full; a long page or a thread always runs the routine. It is free and counted in a daily limit; past it, the routine simply runs. Your model filter rules apply."
+msgid "When a page changed, one short call to a background model can find that there is nothing for this routine to do. It only judges a page it can be shown in full; a long page or a chat always runs the routine. It is free and counted in a daily limit; past it, the routine simply runs. Your model filter rules apply."
 msgstr ""
 
 #: src/features/settings/components/account/account-settings.tsx

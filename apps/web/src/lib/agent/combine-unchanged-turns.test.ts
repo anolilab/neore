@@ -41,7 +41,7 @@ const step = (order: number, stepOrder: number, text: string): UIMessage => {
     return { _creationTime: order * 10 + stepOrder, id, key: id, order, parts, role, status: "success", stepOrder, text } as unknown as UIMessage;
 };
 
-/** A thread of user prompts each answered by a reply in several steps (tool calls, then text). */
+/** A chat of user prompts each answered by a reply in several steps (tool calls, then text). */
 const makeThread = (): UIMessage[] =>
     Array.from({ length: TURNS }, (_, order) =>
         Array.from({ length: STEPS_PER_REPLY + 1 }, (__, stepOrder) => step(order, stepOrder, `turn ${order} step ${stepOrder}`)),

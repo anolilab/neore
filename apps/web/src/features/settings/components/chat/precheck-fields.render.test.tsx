@@ -56,7 +56,7 @@ const EVENT_TRIGGER_HINT = /use an event trigger instead/u;
 const COSTS_NOTHING = /costs nothing/u;
 const MODEL_SWITCH = /Let a model decide too/u;
 const REMOVE_SOURCE = /Remove source/u;
-const THREAD_FIELD = /Thread/u;
+const THREAD_FIELD = /Chat/u;
 
 beforeEach(() => {
     offered.page = [{ _id: "thread-1", title: "Weekly sync" }];
@@ -161,7 +161,7 @@ describe("PrecheckFields", () => {
         // An edit keeps showing the locked chat the routine already has, under a name of its own.
         rerender(<PrecheckFields onChange={vi.fn()} precheck={on({ sources: [{ ...thread, threadId: "thread-locked" }] })} />);
 
-        expect(screen.getByRole("combobox", { name: THREAD_FIELD }).textContent).toContain("Selected thread");
+        expect(screen.getByRole("combobox", { name: THREAD_FIELD }).textContent).toContain("Selected chat");
     });
 
     it("still offers thirty unlocked chats when locked ones come first in the list", () => {

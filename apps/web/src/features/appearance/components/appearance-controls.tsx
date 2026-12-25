@@ -299,7 +299,7 @@ const AppearanceControls: FC = () => {
                 <Label className="text-base font-medium" id={DENSITY_LABEL_ID}>
                     {t`Density`}
                 </Label>
-                <p className="text-muted-foreground text-sm">{t`Spacing between messages, in chat bubbles and in the thread list.`}</p>
+                <p className="text-muted-foreground text-sm">{t`Spacing between messages, in chat bubbles and in the chat list.`}</p>
                 <ChoiceRadioGroup
                     labelId={DENSITY_LABEL_ID}
                     onChange={(value) => {

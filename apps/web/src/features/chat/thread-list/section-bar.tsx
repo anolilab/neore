@@ -114,7 +114,7 @@ const SectionBar: FC = () => {
         <TooltipProvider>
             <div
                 {...{ [SECTION_BAR_ATTRIBUTE]: "" }}
-                aria-label={t`Thread sections (shift-click to show several)`}
+                aria-label={t`Chat sections (shift-click to show several)`}
                 className="surface-well flex gap-0.5 rounded-[11px] p-[3px]"
                 role="group"
             >

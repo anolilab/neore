@@ -152,7 +152,7 @@ describe("useThreadStateActions", () => {
         result.current.snoozeAt("t1", Date.now() + 86_400_000, undefined);
         await flush();
 
-        expect(errors).toEqual(["This thread changed since, so this was not applied."]);
+        expect(errors).toEqual(["This chat changed since, so this was not applied."]);
         expect(toasts).toHaveLength(0);
     });
 

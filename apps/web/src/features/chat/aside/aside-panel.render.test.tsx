@@ -160,7 +160,7 @@ describe("AsidePanel", () => {
         const { rerender } = render(<AsidePanel threadId="thread-1" />);
 
         ask("Why?");
-        const addButton = (await screen.findByRole("button", { name: "Add to thread" })) as HTMLButtonElement;
+        const addButton = (await screen.findByRole("button", { name: "Add to chat" })) as HTMLButtonElement;
 
         expect(addButton.disabled).toBe(true);
         expect(addAside).not.toHaveBeenCalled();
@@ -168,9 +168,9 @@ describe("AsidePanel", () => {
         chat.isRunning = false;
         rerender(<AsidePanel threadId="thread-1" />);
         addAside.mockResolvedValue({ messageId: "m1" });
-        fireEvent.click(screen.getByRole("button", { name: "Add to thread" }));
+        fireEvent.click(screen.getByRole("button", { name: "Add to chat" }));
 
-        await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Added to the thread"));
+        await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Added to the chat"));
         expect(addAside).toHaveBeenCalledOnce();
         expect(addAside).toHaveBeenCalledWith({
             answer: "Because.",
@@ -182,7 +182,7 @@ describe("AsidePanel", () => {
         });
     });
 
-    it("posts once however often Add to thread is pressed, and waits while it is on its way", async () => {
+    it("posts once however often Add to chat is pressed, and waits while it is on its way", async () => {
         askAside.mockResolvedValue({ answer: "Because.", token: "tok-3", withThread: true });
         const pending = deferred();
 
@@ -190,7 +190,7 @@ describe("AsidePanel", () => {
         render(<AsidePanel threadId="thread-1" />);
         ask("Why?");
 
-        const button = (await screen.findByRole("button", { name: "Add to thread" })) as HTMLButtonElement;
+        const button = (await screen.findByRole("button", { name: "Add to chat" })) as HTMLButtonElement;
 
         fireEvent.click(button);
         fireEvent.click(button);
@@ -199,7 +199,7 @@ describe("AsidePanel", () => {
         expect((screen.getByRole("button", { name: "Adding…" }) as HTMLButtonElement).disabled).toBe(true);
 
         pending.resolve({ messageId: "m1" });
-        await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Added to the thread"));
+        await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Added to the chat"));
     });
 
     it("reads an add that the server says already happened as added", async () => {
@@ -207,9 +207,9 @@ describe("AsidePanel", () => {
         addAside.mockRejectedValue({ data: { code: "ASIDE_ALREADY_ADDED" } });
         render(<AsidePanel threadId="thread-1" />);
         ask("Why?");
-        fireEvent.click(await screen.findByRole("button", { name: "Add to thread" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Add to chat" }));
 
-        expect(await screen.findByText("Added to the thread")).toBeTruthy();
+        expect(await screen.findByText("Added to the chat")).toBeTruthy();
         expect(screen.queryByRole("alert")).toBeNull();
     });
 

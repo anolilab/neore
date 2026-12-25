@@ -346,7 +346,7 @@ const PersonalizationSettings: FC = () => {
 
             <SettingsCard
                 description={t`Tell the AI how to word the titles it gives new conversations. This adds to the default title style.`}
-                title={t`Thread Titles`}
+                title={t`Chat Titles`}
             >
                 <SettingsRow
                     description={t`For example: "Keep titles under four words", "Write titles in German", or "Start with a verb".`}

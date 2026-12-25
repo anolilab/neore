@@ -624,7 +624,7 @@ export const ProjectFormWorktreeOption: Story = {
     },
     play: async ({ userEvent }) => {
         const found = await dialog(/project/iu);
-        const toggle = await within(found).findByRole("switch", { name: "A worktree for each thread" }, WAIT);
+        const toggle = await within(found).findByRole("switch", { name: "A worktree for each chat" }, WAIT);
 
         // A switch is a `span`, so `toBeEnabled` cannot tell: it starts disabled until the saved choice has been read.
         await waitFor(() => expect(toggle).not.toHaveAttribute("data-disabled"), WAIT);

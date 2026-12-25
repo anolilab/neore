@@ -40,7 +40,7 @@ const SelectionCollectionItems: FC<CollectionMenuItemsProps> = ({ onFiled, selec
                 return undefined;
             })
             .catch((error: unknown) => {
-                showError(error instanceof Error ? error : t`Failed to move thread`);
+                showError(error instanceof Error ? error : t`Failed to move chat`);
             });
     };
 

@@ -27,7 +27,7 @@ interface SetupInstructions {
 
 const SETUP_INSTRUCTIONS: Record<MessengerPlatformId, SetupInstructions> = {
     discord: {
-        note: msg`Each Discord channel creates a separate thread in Neore Chat. The AI will auto-respond in the channel.`,
+        note: msg`Each Discord channel creates a separate chat in Neore Chat. The AI will auto-respond in the channel.`,
         steps: [
             msg`Go to Settings > API Keys and add your Discord Bot Token and Public Key under "Messenger Bot Keys".`,
             msg`Create a Discord Application at discord.com/developers/applications.`,
@@ -56,7 +56,7 @@ const SETUP_INSTRUCTIONS: Record<MessengerPlatformId, SetupInstructions> = {
         title: msg`Connect LINE`,
     },
     slack: {
-        note: msg`Slack threads are preserved — replies in a Slack thread stay in the same Neore Chat thread.`,
+        note: msg`Slack threads are preserved — replies in a Slack thread stay in the same Neore chat.`,
         steps: [
             msg`Go to Settings > API Keys and add your Slack Bot Token and Signing Secret under "Messenger Bot Keys".`,
             msg`Create a Slack App at api.slack.com/apps with Events API enabled.`,
@@ -75,7 +75,7 @@ const SETUP_INSTRUCTIONS: Record<MessengerPlatformId, SetupInstructions> = {
         title: msg`Connect Microsoft Teams`,
     },
     telegram: {
-        note: msg`Messages sent to your bot will create new threads tagged with "telegram". The AI will auto-respond on Telegram.`,
+        note: msg`Messages sent to your bot will create new chats tagged with "telegram". The AI will auto-respond on Telegram.`,
         steps: [
             msg`Go to Settings > API Keys and add your Telegram Bot Token and Webhook Secret under "Messenger Bot Keys".`,
             msg`Create a bot via @BotFather on Telegram if you haven't already.`,
@@ -94,7 +94,7 @@ const SETUP_INSTRUCTIONS: Record<MessengerPlatformId, SetupInstructions> = {
         title: msg`Connect WeChat Official Account`,
     },
     whatsapp: {
-        note: msg`WhatsApp only allows free-form replies within 24 hours of the customer's last message. A reply that would land later is not sent; the thread shows why.`,
+        note: msg`WhatsApp only allows free-form replies within 24 hours of the customer's last message. A reply that would land later is not sent; the chat shows why.`,
         steps: [
             msg`Create a Meta app with the WhatsApp product at developers.facebook.com and add a business phone number.`,
             msg`Copy the Phone number ID, a permanent (System User) access token, and the App Secret (App settings > Basic). Choose any Verify token.`,

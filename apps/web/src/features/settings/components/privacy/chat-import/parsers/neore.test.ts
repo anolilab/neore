@@ -67,7 +67,7 @@ const threadWithTurns = {
     },
 };
 
-/** A thread whose rows carry ids and parents, as an export made now writes them. `activeLeafMessageId` is the switcher's pointer. */
+/** A chat whose rows carry ids and parents, as an export made now writes them. `activeLeafMessageId` is the switcher's pointer. */
 const branchedThread = (messages: ReturnType<typeof row>[], activeLeafMessageId?: string) => {
     return { messages, thread: { activeLeafMessageId, createdAt: 1_700_000_000_000, title: "Branches" } };
 };

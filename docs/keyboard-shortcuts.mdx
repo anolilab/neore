@@ -29,11 +29,11 @@ These fire anywhere in the app (except while you are typing in a text field), wi
 
 | Shortcut | Action |
 |---|---|
-| `Arrow Up` | Previous item in the thread list |
-| `Arrow Down` | Next item in the thread list |
-| `Home` | Jump to the first thread |
-| `End` | Jump to the last thread |
-| `Enter` | Open the selected thread |
+| `Arrow Up` | Previous item in the chat list |
+| `Arrow Down` | Next item in the chat list |
+| `Home` | Jump to the first chat |
+| `End` | Jump to the last chat |
+| `Enter` | Open the selected chat |
 
 ### Sidebars
 
@@ -43,16 +43,16 @@ These fire anywhere in the app (except while you are typing in a text field), wi
 | `Ctrl+Shift+B` / `Cmd+Shift+B` | Toggle the right sidebar |
 
 :::note
-`Ctrl+B` toggles the sidebar. It does **not** create a thread branch — see
-[Thread actions](#thread-actions) below.
+`Ctrl+B` toggles the sidebar. It does **not** create a chat branch — see
+[Chat actions](#chat-actions) below.
 :::
 
 ### Chat
 
 | Shortcut | Action |
 |---|---|
-| `Ctrl+N` / `Cmd+N` | Create a new thread |
-| `Ctrl+Shift+N` / `Cmd+Shift+N` | Create a new temporary thread |
+| `Ctrl+N` / `Cmd+N` | Create a new chat |
+| `Ctrl+Shift+N` / `Cmd+Shift+N` | Create a new temporary chat |
 | ``Ctrl+` `` (Control on macOS too) | Switch to a recent chat: hold `Ctrl` and press `` ` `` to step through them, release `Ctrl` to open the chosen one |
 | ``Ctrl+Shift+` `` | The same, stepping back |
 | `Ctrl+Shift+R` / `Cmd+Shift+R` | Start / stop audio recording |
@@ -84,37 +84,37 @@ The main button shows its own key. A button that deletes something, or a dialog 
 | Shortcut | Action |
 |---|---|
 | `Ctrl+K` / `Cmd+K` | Open the command palette / global search |
-| `Ctrl+F` / `Cmd+F` | Open the thread search (if it is closed) and focus its input |
+| `Ctrl+F` / `Cmd+F` | Open the chat search (if it is closed) and focus its input |
 | `Ctrl+/` / `Cmd+/` | Show the keyboard help overlay |
 | `Escape` | Close dialogs and menus, cancel the current action |
 
 :::note
-`Ctrl+F` only replaces the browser's find while the thread list is on the page. With
+`Ctrl+F` only replaces the browser's find while the chat list is on the page. With
 the sidebar closed there is nothing to focus, and the browser's find opens as usual.
 You can also leave Focus Search unbound to keep the browser's find everywhere.
 :::
 
-## Thread Actions
+## Chat Actions
 
-Branching, pinning, archiving and deleting a thread are available from the
-**command palette** (`Ctrl+K`) and from the thread's context menu:
+Branching, pinning, archiving and deleting a chat are available from the
+**command palette** (`Ctrl+K`) and from the chat's context menu:
 
 | Action | Where |
 |---|---|
-| Create branch | Command palette, thread menu |
-| Pin / unpin thread | Command palette, thread menu |
-| Archive / unarchive thread | Command palette, thread menu |
-| Delete thread | Command palette, thread menu |
+| Create branch | Command palette, chat menu |
+| Pin / unpin chat | Command palette, chat menu |
+| Archive / unarchive chat | Command palette, chat menu |
+| Delete chat | Command palette, chat menu |
 
 :::note
 These four actions have no keyboard shortcut. Their old defaults (`Ctrl+P`,
 `Ctrl+A`, `Ctrl+D`) collide with the browser's print, select-all and bookmark
-keys, so run them from the palette or the thread menu.
+keys, so run them from the palette or the chat menu.
 :::
 
 ## Command Palette
 
-The Command Palette (`Ctrl+K` or `Cmd+K`) is a global search and action interface that lets you quickly navigate, search threads, and perform actions without using the mouse.
+The Command Palette (`Ctrl+K` or `Cmd+K`) is a global search and action interface that lets you quickly navigate, search chats, and perform actions without using the mouse.
 
 ### Accessing Command Palette
 
@@ -132,7 +132,7 @@ The Command Palette (`Ctrl+K` or `Cmd+K`) is a global search and action interfac
 
 1. Press `Ctrl+K` (Mac: `Cmd+K`)
 2. Start typing to search
-3. Filter by thread name, action, or navigation
+3. Filter by chat name, action, or navigation
 4. Use arrow keys to navigate results
 5. Press Enter to execute
 
@@ -144,17 +144,17 @@ The Command Palette (`Ctrl+K` or `Cmd+K`) is a global search and action interfac
 
 **Features:**
 - Real-time search filtering
-- Grouped results (Navigation, Thread Actions, Active Threads, Archived Threads)
-- Current thread indicator
-- Quick thread actions (branch, pin, archive, delete)
+- Grouped results (Navigation, Chat Actions, Active Chats, Archived Chats)
+- Current chat indicator
+- Quick chat actions (branch, pin, archive, delete)
 
 ### Power User Tips
 
 **Common patterns:**
-- `Ctrl+K` → Type thread name → Enter (switch thread)
-- `Ctrl+K` → Type "new" → Enter (create thread)
+- `Ctrl+K` → Type chat name → Enter (switch chat)
+- `Ctrl+K` → Type "new" → Enter (create chat)
 - `Ctrl+K` → Type "settings" → Enter (go to settings)
-- `Ctrl+K` → Type thread name → Archive/Delete actions
+- `Ctrl+K` → Type chat name → Archive/Delete actions
 
 ## Customization
 
@@ -166,7 +166,7 @@ Some shortcuts can be rebound:
 |---|---|
 | New Chat | Arrow Up / Down, Home, End |
 | New Temporary Chat | Audio recording |
-| Copy Last Code Block | Thread actions (palette-driven) |
+| Copy Last Code Block | Chat actions (palette-driven) |
 | Open Model Picker | |
 | Command Palette | |
 | Focus Search | |
@@ -178,7 +178,7 @@ Some shortcuts can be rebound:
 | Escape | |
 
 Command Palette (`Ctrl+K`) and Focus Search (`Ctrl+F`) are two separate
-shortcuts: the first opens the palette, the second opens and focuses the thread
+shortcuts: the first opens the palette, the second opens and focuses the chat
 list's search.
 
 To change one:
@@ -216,8 +216,8 @@ See [Chat](/docs/chat#slash-commands) and [Skills](/docs/skills).
 
 **Issue**: Shortcut not working
 - **Solution**: Check whether you're in a text input field — shortcuts are disabled while typing
-- **Solution**: Check whether it is one of the four palette-only thread actions above
-- **Solution**: `Ctrl+F` does nothing special when the thread list is not on the page; the browser's find takes it
+- **Solution**: Check whether it is one of the four palette-only chat actions above
+- **Solution**: `Ctrl+F` does nothing special when the chat list is not on the page; the browser's find takes it
 - **Solution**: Ensure no browser extension is intercepting the combination
 
 **Issue**: Shortcut conflicts with the browser
@@ -229,4 +229,4 @@ See [Chat](/docs/chat#slash-commands) and [Skills](/docs/skills).
 ## Related Features
 
 - [Settings](/docs/settings) - Customize shortcuts
-- [Chat](/docs/chat) - Thread management
+- [Chat](/docs/chat) - Chat management

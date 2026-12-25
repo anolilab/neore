@@ -125,7 +125,7 @@ A library of named system prompts you can reuse. Access at
 - Create, edit and delete named presets
 - Optionally scope a preset to a specific model, so it surfaces first when that model is selected
 - Optimize any preset in place with the prompt optimizer
-- Apply a preset to a thread from the thread sidebar
+- Apply a preset to a chat from the chat sidebar
 
 See [Prompts](/docs/prompts#system-prompt-presets) for details.
 
@@ -201,7 +201,7 @@ See [Messenger Integration](/docs/messenger).
 ### Chat Preferences
 
 **Default Settings:**
-- Default thread type
+- Default chat type
 - Default model selection
 - Auto-save preferences
 - Conversation defaults
@@ -312,9 +312,9 @@ Automate agent execution on a schedule, via webhooks, or from external
 events. Access at `/dashboard/settings/chat/triggers` — this page is not yet
 linked from the settings sidebar.
 
-Each trigger creates a new thread when it fires and runs your configured
+Each trigger creates a new chat when it fires and runs your configured
 agent autonomously with Deep Work mode (up to 25 iterations). Results
-appear in your thread list.
+appear in your chat list.
 
 **Trigger types:**
 
@@ -358,7 +358,7 @@ Access at **Settings → Chat → Knowledge Base**.
 **Features:**
 - Upload PDFs, DOCX, TXT, Markdown, and other text files
 - Documents are chunked and semantically indexed (RAG)
-- Attach knowledge bases to individual threads
+- Attach knowledge bases to individual chats
 - Upload progress shown in real time
 
 See [Knowledge Base](/docs/knowledge-base) for full documentation.
@@ -401,7 +401,7 @@ See [Voice](/docs/voice).
 **Interface Options:**
 - Layout preferences
 - Sidebar visibility
-- Density: compact, comfortable (default) or spacious spacing for chat messages and the thread list. Changes vertical space only.
+- Density: compact, comfortable (default) or spacious spacing for chat messages and the chat list. Changes vertical space only.
 - Contrast: **Follow my system** (default), **Standard** or **High contrast**. High contrast uses black and white theme colours (text pairs reach 7:1), stronger borders and a heavier focus ring, in light and dark, and shows dimmed secondary text and borders at full strength. A few hard-coded colours, such as some status badges, are not adjusted. By default it switches on when your operating system asks for more contrast (`prefers-contrast: more`); in Windows High Contrast (forced colors) keyboard focus is drawn as an outline so it stays visible.
 - Dark mode background: **Dark grey** (default) or **Pure black**. Pure black paints the page, the sidebar and the chat panel `#000`, which turns those pixels off on an OLED screen. It applies in dark mode only and is saved for this device, not for your account. High contrast has its own black background and wins over it.
 - Font: sans (default), serif, monospace, system UI or dyslexia-friendly. It applies to the whole interface; code blocks stay monospace. No font is downloaded; a face that is not installed on your device falls back to the next one.
@@ -427,7 +427,7 @@ See [Voice](/docs/voice).
 **Default Shortcuts:**
 - Navigation shortcuts
 - Action shortcuts
-- Thread management
+- Chat management
 - Search and commands
 
 **Customization:**
@@ -601,7 +601,7 @@ See [Chat Import](/docs/chat-import) for detailed instructions.
 
 1. Go to Settings → Chat → Models
 2. Mark frequently used models as favorites
-3. Set default model for new threads
+3. Set default model for new chats
 4. Configure model-specific settings
 
 ### Configuring Agent Capabilities

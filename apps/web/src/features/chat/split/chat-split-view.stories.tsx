@@ -152,7 +152,7 @@ const WithPanelSlot = (args: ComponentProps<typeof ChatSplitView>) => {
             <div className="h-full min-w-0 flex-1">
                 <ChatSplitView {...args} sidebarSlot={slot} />
             </div>
-            <div aria-label="Thread details" data-sidebar-right-wrapper="" ref={setSlot} role="complementary" />
+            <div aria-label="Chat details" data-sidebar-right-wrapper="" ref={setSlot} role="complementary" />
         </div>
     );
 };

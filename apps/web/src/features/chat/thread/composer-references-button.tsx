@@ -17,7 +17,7 @@ interface ComposerReferencesButtonProps {
     disabled?: boolean;
     /** Per-model cap on how many references can be attached. Button is hidden when this is 0. */
     maxReferenceImages: number;
-    /** Thread the references are being attached to. Enables the "This thread" tab. */
+    /** Thread the references are being attached to. Enables the "This chat" tab. */
     threadId?: string;
 }
 

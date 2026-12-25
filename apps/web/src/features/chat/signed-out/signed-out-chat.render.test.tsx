@@ -143,11 +143,11 @@ describe("askToSignIn", () => {
     it("leaves focus on the control that opened the prompt, so closing it returns there", () => {
         render(
             <button onClick={askToSignIn} type="button">
-                New Thread
+                New chat
             </button>,
         );
 
-        const trigger = screen.getByRole("button", { name: "New Thread" });
+        const trigger = screen.getByRole("button", { name: "New chat" });
 
         trigger.focus();
         fireEvent.click(trigger);
@@ -171,7 +171,7 @@ describe("SignedOutChat sidebar", () => {
         useLoginPromptStore.getState().setOpen(false);
     });
 
-    it.each(["Search threads", "Search filters", "Add project", "New Thread"])("keeps the %s control in the dock, and it asks to sign in", (name) => {
+    it.each(["Search chats", "Search filters", "Add project", "New chat"])("keeps the %s control in the dock, and it asks to sign in", (name) => {
         render(<SignedOutChat />);
 
         fireEvent.click(screen.getByRole("button", { name }));

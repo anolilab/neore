@@ -2,7 +2,7 @@
 
 /**
  * The header holds the organization and team switchers; the thread controls are the dock's. A phone's
- * sheet has no top bar, so its header also carries the one search field and New Thread.
+ * sheet has no top bar, so its header also carries the one search field and New chat.
  */
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -153,29 +153,29 @@ describe("ThreadListHeader", () => {
         session.organizations = [{ id: "o1" }];
         render(<ThreadListHeader />);
 
-        for (const name of ["Search threads", "Add project", "New Thread", "Search filters"]) {
+        for (const name of ["Search chats", "Add project", "New chat", "Search filters"]) {
             expect(screen.queryByRole("button", { name })).toBeNull();
         }
     });
 
-    it("carries the search field, at 16px, and New Thread on a phone, bound to the thread list's own query", () => {
+    it("carries the search field, at 16px, and New chat on a phone, bound to the thread list's own query", () => {
         viewport.isMobile = true;
         session.activeOrganization = undefined;
         session.organizations = [];
         render(<ThreadListHeader />);
 
-        const field = screen.getByRole("combobox", { name: "Search thread titles and summaries" });
+        const field = screen.getByRole("combobox", { name: "Search chat titles and summaries" });
 
         expect(screen.getAllByRole("combobox")).toHaveLength(1);
         expect(field.className).toContain("text-base");
-        expect(screen.getByRole("button", { name: "New Thread" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "New chat" })).toBeTruthy();
 
         fireEvent.change(field, { target: { value: "budget" } });
 
         expect(useThreadListUIStore.getState().searchQuery).toBe("budget");
     });
 
-    it("carries the filter menu and Add project beside New Thread on a phone", () => {
+    it("carries the filter menu and Add project beside New chat on a phone", () => {
         viewport.isMobile = true;
         session.activeOrganization = undefined;
         session.organizations = [];

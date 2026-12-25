@@ -193,7 +193,7 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ buttonClassN
                 {!isSharedView && (
                     <DropdownMenuItem onClick={enterSelectionMode}>
                         <ListChecks aria-hidden="true" />
-                        {t`Select multiple threads`}
+                        {t`Select multiple chats`}
                     </DropdownMenuItem>
                 )}
                 <DropdownMenuItem onClick={toggleShowKeyboardHelp}>

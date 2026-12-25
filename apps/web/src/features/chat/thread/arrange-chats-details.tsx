@@ -107,7 +107,7 @@ const ArrangeChatsDetails: FC<ArrangeChatsDetailsProps> = ({ isOwner, moves, nam
             return t`A chat that is no longer available`;
         }
 
-        return chat.isLocked ? t`Locked chat` : chat.title || t`Untitled Thread`;
+        return chat.isLocked ? t`Locked chat` : chat.title || t`Untitled chat`;
     };
 
     return (

@@ -265,7 +265,7 @@ export const useThreadManager = (enabled: boolean = true, currentThreadId?: stri
                         lastActivity: new Date(threadDocument.createdAt ?? threadDocument._creationTime),
                         parentThreadId: threadDocument.parentThreadIds?.[0],
                         status: threadDocument.status === "active" ? "active" : "archived",
-                        title: threadDocument.title || t`Untitled Thread`,
+                        title: threadDocument.title || t`Untitled chat`,
                     };
                 }
             }

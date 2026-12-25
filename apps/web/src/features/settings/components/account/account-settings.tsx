@@ -278,7 +278,7 @@ const AccountSettings: FC = () => {
                                 </SelectContent>
                             </Select>
                         }
-                        description={t`Default language for AI responses in new threads (BCP 47 code).`}
+                        description={t`Default language for AI responses in new chats (BCP 47 code).`}
                         htmlFor="language"
                         title={t`Default AI Response Language`}
                     />
@@ -304,7 +304,7 @@ const AccountSettings: FC = () => {
                                 </SelectContent>
                             </Select>
                         }
-                        description={t`Default dictation language for new threads (BCP 47 code).`}
+                        description={t`Default dictation language for new chats (BCP 47 code).`}
                         htmlFor="dictation-language"
                         title={t`Default Dictation Language`}
                     />

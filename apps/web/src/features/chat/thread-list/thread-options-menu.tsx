@@ -138,7 +138,7 @@ const ThreadOptionsMenu = ({
                                 render={
                                     <Button
                                         aria-busy={isPending}
-                                        aria-label={t`Thread options: ${label}`}
+                                        aria-label={t`Chat options: ${label}`}
                                         className="hover:text-primary h-6 w-6 shrink-0 p-0"
                                         disabled={isPending}
                                         size="icon-sm"
@@ -150,7 +150,7 @@ const ThreadOptionsMenu = ({
                             />
                         }
                     />
-                    <TooltipContent>{t`Thread options`}</TooltipContent>
+                    <TooltipContent>{t`Chat options`}</TooltipContent>
                 </Tooltip>
                 <DropdownMenuContent>
                     {!isLocked && <DropdownMenuItem onClick={onRename}>{t`Rename`}</DropdownMenuItem>}
@@ -178,17 +178,17 @@ const ThreadOptionsMenu = ({
                         lookup fails: a cached state may predate the last change. */}
                     {showFollowChoices && follow.state !== "on" && (
                         <DropdownMenuItem disabled={follow.isPending} onClick={() => follow.setState("on")}>
-                            {t`Follow thread`}
+                            {t`Follow chat`}
                         </DropdownMenuItem>
                     )}
                     {showFollowChoices && follow.state !== "off" && (
                         <DropdownMenuItem disabled={follow.isPending} onClick={() => follow.setState("off")}>
-                            {t`Unfollow thread`}
+                            {t`Unfollow chat`}
                         </DropdownMenuItem>
                     )}
                     {showFollowChoices && follow.state !== "muted" && (
                         <DropdownMenuItem disabled={follow.isPending} onClick={() => follow.setState("muted")}>
-                            {t`Mute thread`}
+                            {t`Mute chat`}
                         </DropdownMenuItem>
                     )}
                     {children !== undefined && children !== null && (

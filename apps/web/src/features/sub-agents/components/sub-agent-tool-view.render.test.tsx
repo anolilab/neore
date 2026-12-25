@@ -123,7 +123,7 @@ const renderRunningCard = () => {
 
     render(createElement(SubAgentToolView, { part }));
 
-    return { link: screen.getByRole("link", { name: "Open the sub-agent's thread" }) };
+    return { link: screen.getByRole("link", { name: "Open the sub-agent's chat" }) };
 };
 
 // testing-library has no auxclick helper: the middle button is an `auxclick` MouseEvent with the button set.
@@ -140,7 +140,7 @@ describe("a sub-agent's card", () => {
         expect(screen.getByRole("status").textContent).toBe("Waiting for your approval");
         expect(screen.queryByTestId("sub-agent-spinner")).toBeNull();
         expect(screen.getByTestId("sub-agent-approvals").textContent).toBe("parent-1/run-1");
-        expect(screen.getByRole("link", { name: "Open the sub-agent's thread" }).getAttribute("href")).toBe("/chat/child-1");
+        expect(screen.getByRole("link", { name: "Open the sub-agent's chat" }).getAttribute("href")).toBe("/chat/child-1");
     });
 
     it("shows a working sub-agent as working, with its spinner", () => {

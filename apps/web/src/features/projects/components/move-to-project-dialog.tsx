@@ -35,7 +35,7 @@ const MoveToProjectDialog: FC<MoveToProjectDialogProps> = ({ currentProjectId, o
 
             onClose();
         } catch {
-            toast.error(t`Failed to move thread`);
+            toast.error(t`Failed to move chat`);
         }
     };
 

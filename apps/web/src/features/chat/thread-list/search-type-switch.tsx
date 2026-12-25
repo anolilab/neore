@@ -20,7 +20,7 @@ const SearchTypeSwitch: FC<{ className?: string }> = ({ className }) => {
     const setSearchType = useThreadListUIStore((state) => state.setSearchType);
     const searchType = isShared ? "threads" : storedType;
     const items = [
-        { label: t`Threads`, value: "threads" as const },
+        { label: t`Chats`, value: "threads" as const },
         { label: t`Messages`, value: "messages" as const },
     ];
 

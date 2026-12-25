@@ -35,7 +35,7 @@ const ThreadSelect: FC<ThreadSelectProps> = ({ id, onChange, value }) => {
     // A thread the list no longer holds keeps a row of its own, so the trigger names it instead of its id.
     const missing = value !== "" && choices.every((thread) => thread._id !== value);
     const items = [
-        ...(missing ? [{ label: t`Selected thread`, value }] : []),
+        ...(missing ? [{ label: t`Selected chat`, value }] : []),
         ...choices.map((thread) => {
             return { label: thread.title || t`Untitled`, value: thread._id };
         }),
@@ -44,7 +44,7 @@ const ThreadSelect: FC<ThreadSelectProps> = ({ id, onChange, value }) => {
     return (
         <Select items={items} onValueChange={(next) => onChange(next ?? "")} value={value}>
             <SelectTrigger id={id}>
-                <SelectValue placeholder={t`Pick a thread`} />
+                <SelectValue placeholder={t`Pick a chat`} />
             </SelectTrigger>
             <SelectContent>
                 {items.map((item) => (

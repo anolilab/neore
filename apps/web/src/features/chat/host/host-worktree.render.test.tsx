@@ -99,7 +99,7 @@ describe("a thread whose worktree is live", () => {
         expect(screen.getByRole("button", { name: "Worktree: neore/0a1b2c3d" })).toBeTruthy();
         await open();
 
-        expect(await screen.findByText("This thread works in its own worktree")).toBeTruthy();
+        expect(await screen.findByText("This chat works in its own worktree")).toBeTruthy();
         expect(screen.getByTestId("worktree-branch").textContent).toBe("neore/0a1b2c3d");
         // The start notice is plain text: the cloud holds no git state of the folder.
         expect(screen.getByText(NOT_COMMITTED)).toBeTruthy();
@@ -111,7 +111,7 @@ describe("a thread whose worktree is not live", () => {
         render(<HostWorktreeView worktree={{}} />);
         await open();
 
-        expect(await screen.findByText("Making this thread's worktree")).toBeTruthy();
+        expect(await screen.findByText("Making this chat's worktree")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Worktree: Making a worktree…" })).toBeTruthy();
     });
 
@@ -121,7 +121,7 @@ describe("a thread whose worktree is not live", () => {
         expect(screen.getByRole("button", { name: "Worktree: No worktree" })).toBeTruthy();
         await open();
         expect(await screen.findByText("The worktree could not be made.")).toBeTruthy();
-        expect(screen.queryByText("Making this thread's worktree")).toBeNull();
+        expect(screen.queryByText("Making this chat's worktree")).toBeNull();
     });
 
     it("gives a failed one's reason from the fixed list in the person's words, never the text it was stored with", async () => {
@@ -160,7 +160,7 @@ describe("a thread whose worktree is not live", () => {
 
     it.each([
         ["kept", "Kept: unsaved work", "This worktree was kept"],
-        ["removed", "Worktree removed", "This thread's worktree was removed"],
+        ["removed", "Worktree removed", "This chat's worktree was removed"],
     ] as const)("names a %s worktree", async (state, label, title) => {
         render(<HostWorktreeView worktree={{ state }} />);
 

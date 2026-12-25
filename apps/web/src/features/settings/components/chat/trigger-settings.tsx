@@ -339,7 +339,7 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
                     }
                     description={
                         formData.precheck.enabled && !formData.botComputer
-                            ? t`A routine that checks first cannot use the bot's computer: text from a page or a shared thread must never drive a shell.`
+                            ? t`A routine that checks first cannot use the bot's computer: text from a page or a shared chat must never drive a shell.`
                             : t`Scheduled runs can run shell commands and edit files on the bot's computer, unless you turn those tools off in your tool settings.`
                     }
                     htmlFor={botComputerId}
@@ -814,7 +814,7 @@ const TriggerSettings: FC = () => {
 
             try {
                 await testRunAction({ triggerId });
-                toast.success(t`Test run scheduled — check your threads for the result`);
+                toast.success(t`Test run scheduled — check your chats for the result`);
                 void refetch();
             } catch {
                 toast.error(t`Failed to start test run`);
@@ -1161,7 +1161,7 @@ const TriggerSettings: FC = () => {
                                                                         href={`/chat/${exec.threadId}`}
                                                                     >
                                                                         <ExternalLink aria-hidden="true" className="size-3" />
-                                                                        {t`Thread`}
+                                                                        {t`Chat`}
                                                                     </a>
                                                                 )}
                                                                 {exec.workflowExecutionId && trigger.workflow && (
@@ -1229,7 +1229,7 @@ const TriggerSettings: FC = () => {
                     </div>
                     <p className="border-t pt-3 text-xs">
                         <Trans>
-                            Each trigger creates a new thread and runs your agent with up to 25 iterations (Deep Work mode). Results are visible in your thread
+                            Each trigger creates a new chat and runs your agent with up to 25 iterations (Deep Work mode). Results are visible in your chat
                             list.
                         </Trans>
                     </p>

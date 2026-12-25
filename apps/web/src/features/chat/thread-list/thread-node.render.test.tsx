@@ -284,7 +284,7 @@ const { readRecentSearches, startRecentSearches } = await import("./lib/recent-s
 const { isOwnAvatarSource } = await import("./thread-participants");
 const { KeyboardSelectionProvider } = await import("./contexts/keyboard-selection-context");
 
-const SNOOZE_BUTTON = /^Snooze thread/u;
+const SNOOZE_BUTTON = /^Snooze chat/u;
 const MORE_REQUESTS_MARK = /^\+\d/u;
 const SHARED_WITH = /^Shared with/u;
 
@@ -354,7 +354,7 @@ const RowHost = () => {
     return (
         <>
             <button data-new-thread="" type="button">
-                New Thread
+                New chat
             </button>
             {!deleted && <ThreadNode {...baseProps} handleDeleteThread={() => setDeleted(true)} />}
         </>
@@ -426,7 +426,7 @@ describe("ThreadNode delete confirmation", () => {
 
         renderWithMenu(<ThreadNode {...baseProps} handleDeleteThread={handleDeleteThread} />);
 
-        fireEvent.click(screen.getByRole("menuitem", { name: "Delete thread: Quarterly plan" }));
+        fireEvent.click(screen.getByRole("menuitem", { name: "Delete chat: Quarterly plan" }));
 
         expect(handleDeleteThread).not.toHaveBeenCalled();
 
@@ -441,35 +441,35 @@ describe("ThreadNode delete confirmation", () => {
 
         renderWithMenu(<ThreadNode {...baseProps} handleDeleteThread={handleDeleteThread} />);
 
-        fireEvent.click(screen.getByRole("menuitem", { name: "Delete thread: Quarterly plan" }));
+        fireEvent.click(screen.getByRole("menuitem", { name: "Delete chat: Quarterly plan" }));
 
         expect(handleDeleteThread).toHaveBeenCalledWith("t1");
         expect(screen.queryByRole("button", { name: "Confirm delete" })).toBeNull();
     });
 
-    it("moves focus to the New Thread button when a delete at once takes the focused row away", async () => {
+    it("moves focus to the New chat button when a delete at once takes the focused row away", async () => {
         userSettings.value = { confirmBeforeDeleteChat: false };
 
         renderWithMenu(<RowHost />);
 
-        const deleteItem = screen.getByRole("menuitem", { name: "Delete thread: Quarterly plan" });
+        const deleteItem = screen.getByRole("menuitem", { name: "Delete chat: Quarterly plan" });
 
         deleteItem.focus();
         fireEvent.click(deleteItem);
 
-        // The menu hands focus back to its trigger as it closes; the New Thread button takes it again once that has happened.
+        // The menu hands focus back to its trigger as it closes; the New chat button takes it again once that has happened.
         // eslint-disable-next-line testing-library/no-node-access -- focus placement (document.activeElement) is what this test asserts
-        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "New Thread" })));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "New chat" })));
     });
 
-    it("moves focus to the New Thread button after a confirmed delete, since the row's item that opened the dialog leaves", async () => {
+    it("moves focus to the New chat button after a confirmed delete, since the row's item that opened the dialog leaves", async () => {
         renderWithMenu(<RowHost />);
 
-        fireEvent.click(screen.getByRole("menuitem", { name: "Delete thread: Quarterly plan" }));
+        fireEvent.click(screen.getByRole("menuitem", { name: "Delete chat: Quarterly plan" }));
         fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement (document.activeElement) is what this test asserts
-        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "New Thread" })));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "New chat" })));
     });
 });
 
@@ -502,7 +502,7 @@ describe("ThreadNode", () => {
         expect(screen.queryByTitle("octo/hello")).toBeNull();
     });
 
-    it.each(["Expand branches", "Pin thread", "Archive thread"])("names the %s button after its thread", (action) => {
+    it.each(["Expand branches", "Pin chat", "Archive chat"])("names the %s button after its thread", (action) => {
         render(<ThreadNode {...baseProps} />);
 
         // The branch toggle's name starts with its visible count, so it is matched by its end.
@@ -512,11 +512,11 @@ describe("ThreadNode", () => {
     it("keeps only Pin, Snooze, Archive and the options menu as quick actions, and no old icon button", () => {
         render(<ThreadNode {...baseProps} node={{ ...baseProps.node, lastReplyAt: 1 }} />);
 
-        for (const action of ["Create branch", "Move to project", "Download thread", "Convert to permanent", "Delete thread", "Chat lock"]) {
+        for (const action of ["Create branch", "Move to project", "Download chat", "Convert to permanent", "Delete chat", "Chat lock"]) {
             expect(screen.queryByRole("button", { name: `${action}: Quarterly plan` })).toBeNull();
         }
 
-        for (const action of ["Pin thread", "Snooze thread", "Archive thread"]) {
+        for (const action of ["Pin chat", "Snooze chat", "Archive chat"]) {
             expect(screen.getByRole("button", { name: `${action}: Quarterly plan` })).toBeTruthy();
         }
     });
@@ -561,7 +561,7 @@ describe("ThreadNode", () => {
             vi.unstubAllGlobals();
         });
 
-        it.each(["Create branch", "Move to project", "Download thread", "Convert to permanent", "Delete thread", "Chat lock"])(
+        it.each(["Create branch", "Move to project", "Download chat", "Convert to permanent", "Delete chat", "Chat lock"])(
             "holds %s as a menu item named after its thread",
             (action) => {
                 renderWithMenu(<ThreadNode {...baseProps} />);
@@ -586,13 +586,13 @@ describe("ThreadNode", () => {
             renderWithMenu(<ThreadNode {...baseProps} />);
             impersonation.active = false;
 
-            expect(screen.queryByRole("button", { name: "Archive thread: Quarterly plan" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Archive chat: Quarterly plan" })).toBeNull();
 
-            for (const action of ["Delete thread", "Chat lock"]) {
+            for (const action of ["Delete chat", "Chat lock"]) {
                 expect(screen.queryByRole("menuitem", { name: `${action}: Quarterly plan` })).toBeNull();
             }
 
-            expect(screen.getByRole("menuitem", { name: "Download thread: Quarterly plan" })).toBeTruthy();
+            expect(screen.getByRole("menuitem", { name: "Download chat: Quarterly plan" })).toBeTruthy();
         });
 
         it("keeps the lock menu for an admin impersonating the owner of a locked chat, so they can still unlock it to read", () => {
@@ -860,7 +860,7 @@ describe("ThreadNode", () => {
         const replied = { ...baseProps.node, lastReplyAt: 1 };
         const { rerender } = render(<ThreadNode {...baseProps} node={replied} />);
 
-        expect(screen.getByRole("button", { name: "Snooze thread: Quarterly plan" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Snooze chat: Quarterly plan" })).toBeTruthy();
 
         rerender(<ThreadNode {...baseProps} node={{ ...child, lastReplyAt: 1 }} />);
 
@@ -1177,7 +1177,7 @@ describe("ThreadNode", () => {
     it("shows the options menu outside the hover-only action strip on a touch screen, and keeps the strip itself hidden", () => {
         render(<ThreadNode {...baseProps} />);
 
-        const [touch, strip] = screen.getAllByRole("button", { name: "Thread options: Quarterly plan" });
+        const [touch, strip] = screen.getAllByRole("button", { name: "Chat options: Quarterly plan" });
         const touchWrapper = touch?.closest("span[role=presentation]");
         const stripWrapper = strip?.closest("span[role=presentation]");
 
@@ -1191,7 +1191,7 @@ describe("ThreadNode", () => {
     it("keeps the touch-screen classes off the action strip, so it never covers the title", () => {
         render(<ThreadNode {...baseProps} />);
 
-        const strip = screen.getByRole("button", { name: "Archive thread: Quarterly plan" }).closest(".absolute");
+        const strip = screen.getByRole("button", { name: "Archive chat: Quarterly plan" }).closest(".absolute");
 
         expect(strip?.className).toContain("opacity-0");
         expect(strip?.className).not.toMatch(TOUCH_CLASSES);
@@ -1262,8 +1262,8 @@ describe("ThreadNode", () => {
         try {
             render(<ThreadNode {...baseProps} />);
 
-            expect(screen.queryAllByRole("menuitem", { name: "Pin thread" })).toHaveLength(count);
-            expect(screen.queryAllByRole("menuitem", { name: "Archive thread" })).toHaveLength(count);
+            expect(screen.queryAllByRole("menuitem", { name: "Pin chat" })).toHaveLength(count);
+            expect(screen.queryAllByRole("menuitem", { name: "Archive chat" })).toHaveLength(count);
         } finally {
             uiState.optionsMenuThreadId = null;
             vi.unstubAllGlobals();

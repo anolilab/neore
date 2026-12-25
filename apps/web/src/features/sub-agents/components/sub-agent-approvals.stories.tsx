@@ -74,7 +74,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const ALLOWED_FOR_A_PERIOD = /for 1 hour|for today/iu;
-const MORE_WAITING = "More requests are waiting in the sub-agent's thread.";
+const MORE_WAITING = "More requests are waiting in the sub-agent's chat.";
 
 /** The sub-agent waits: its request names it, the tool and the server, and offers allow once, deny and always allow, never an allow for a period. */
 export const Waiting: Story = {

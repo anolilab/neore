@@ -89,6 +89,6 @@ export const ChatPath: Story = {
     play: async () => {
         await firstStep();
         await userEvent.click(await screen.findByRole("button", { name: "Next" }));
-        await stepShown("30+ Models, One Thread");
+        await stepShown("30+ Models, One Chat");
     },
 };

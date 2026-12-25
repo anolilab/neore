@@ -1,4 +1,4 @@
-/** A thread list that is still loading or failed is not "no thread has worked on this yet". */
+/** A chat list that is still loading or failed is not "no thread has worked on this yet". */
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -49,7 +49,7 @@ vi.mock("../lib/use-develop", () => {
     };
 });
 
-const NONE = /No thread has worked/u;
+const NONE = /No chat has worked/u;
 const STARTING_WAITS = /Starting work waits/u;
 const address = { number: 1, repository: "o/r" } as never;
 
@@ -66,7 +66,7 @@ describe("WorkOnPullRequest thread list", () => {
             <WorkOnPullRequest address={address} baseBranch="main" baseSha="base1" canStart headBranch="feature" headSha="head1" requestNoun="pull request" />,
         );
 
-        expect(screen.getByText("Loading threads…")).toBeTruthy();
+        expect(screen.getByText("Loading chats…")).toBeTruthy();
         expect(screen.queryByText(NONE)).toBeNull();
     });
 
@@ -76,7 +76,7 @@ describe("WorkOnPullRequest thread list", () => {
             <WorkOnPullRequest address={address} baseBranch="main" baseSha="base1" canStart headBranch="feature" headSha="head1" requestNoun="pull request" />,
         );
 
-        expect(screen.getByRole("alert").textContent).toContain("Could not load the threads");
+        expect(screen.getByRole("alert").textContent).toContain("Could not load the chats");
         expect(screen.queryByText(NONE)).toBeNull();
     });
 

@@ -11,9 +11,9 @@ import SectionBar from "./section-bar";
 import ThreadListTools from "./thread-list-tools";
 
 /**
- * The bottom of the thread sidebar: the section bar over one raised row with "New Thread", the filter menu and "Add project".
+ * The bottom of the thread sidebar: the section bar over one raised row with "New chat", the filter menu and "Add project".
  * Passed to `AppSidebar` as its footer. The search field is not here: it lives in the window's top bar, and a phone's sidebar
- * sheet carries it in its header together with its own "New Thread", the filter menu and "Add project", so the dock holds the
+ * sheet carries it in its header together with its own "New chat", the filter menu and "Add project", so the dock holds the
  * section bar alone there.
  */
 const ThreadListDock: FC = memo(() => {

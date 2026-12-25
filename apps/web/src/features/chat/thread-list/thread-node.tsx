@@ -147,7 +147,7 @@ const getPinTooltip = (isPinning: boolean, isPinned: boolean | undefined): Messa
         return msg`Processing...`;
     }
 
-    return isPinned ? msg`Unpin thread` : msg`Pin thread`;
+    return isPinned ? msg`Unpin chat` : msg`Pin chat`;
 };
 
 const getArchiveTooltip = (isArchiving: boolean, status: string | undefined): MessageDescriptor => {
@@ -155,7 +155,7 @@ const getArchiveTooltip = (isArchiving: boolean, status: string | undefined): Me
         return msg`Processing...`;
     }
 
-    return status === "archived" ? msg`Unarchive thread` : msg`Archive thread`;
+    return status === "archived" ? msg`Unarchive chat` : msg`Archive chat`;
 };
 
 const shortDateFormats = new Map<string, Intl.DateTimeFormat>();
@@ -629,7 +629,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 <DropdownMenuSub>
                     <DropdownMenuSubTrigger>
                         <AlarmClock aria-hidden="true" />
-                        {t`Snooze thread`}
+                        {t`Snooze chat`}
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>
                         <SnoozeMenuItems
@@ -761,9 +761,9 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 </DropdownMenuItem>
             )}
             <DropdownMenuSub>
-                <DropdownMenuSubTrigger aria-label={named(isDownloading ? t`Downloading...` : t`Download thread`)} disabled={isDownloading}>
+                <DropdownMenuSubTrigger aria-label={named(isDownloading ? t`Downloading...` : t`Download chat`)} disabled={isDownloading}>
                     {isDownloading ? <Loader2 aria-hidden="true" className="animate-spin" /> : <DownloadIcon aria-hidden="true" />}
-                    {isDownloading ? t`Downloading...` : t`Download thread`}
+                    {isDownloading ? t`Downloading...` : t`Download chat`}
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
                     <DropdownMenuItem onClick={() => handleDownloadThread(node, "json")}>JSON</DropdownMenuItem>
@@ -785,13 +785,13 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
-                        aria-label={named(isDeleting ? t`Deleting...` : t`Delete thread`)}
+                        aria-label={named(isDeleting ? t`Deleting...` : t`Delete chat`)}
                         disabled={isDeleting}
                         onClick={handleDeleteClick}
                         variant="destructive"
                     >
                         {isDeleting ? <Loader2 aria-hidden="true" className="animate-spin" /> : <TrashIcon aria-hidden="true" />}
-                        {isDeleting ? t`Deleting...` : t`Delete thread`}
+                        {isDeleting ? t`Deleting...` : t`Delete chat`}
                     </DropdownMenuItem>
                 </>
             )}
@@ -1290,7 +1290,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                     <DropdownMenuTrigger
                                         render={
                                             <Button
-                                                aria-label={named(t`Snooze thread`)}
+                                                aria-label={named(t`Snooze chat`)}
                                                 className="text-muted-foreground hover:text-foreground size-[22px] p-0"
                                                 onClick={(e) => {
                                                     e.stopPropagation();
@@ -1304,7 +1304,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                     />
                                 }
                             />
-                            <TooltipContent>{t`Snooze thread`}</TooltipContent>
+                            <TooltipContent>{t`Snooze chat`}</TooltipContent>
                         </Tooltip>
                         <DropdownMenuContent
                             onClick={(e) => {
@@ -1363,7 +1363,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
 
             {!isImpersonating && (
                 <DeleteConfirmationDialog
-                    description={t`Are you sure you want to delete this thread? This action cannot be undone and will permanently remove all messages in this conversation.`}
+                    description={t`Are you sure you want to delete this chat? This action cannot be undone and will permanently remove all messages in this conversation.`}
                     isDeleting={isDeleting}
                     onConfirm={() => {
                         if (isDeleting) {
@@ -1377,7 +1377,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     }}
                     onOpenChange={setShowDeleteDialog}
                     open={showDeleteDialog}
-                    title={t`Delete Thread`}
+                    title={t`Delete Chat`}
                 />
             )}
             {lockMode !== null && (

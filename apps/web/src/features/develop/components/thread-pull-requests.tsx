@@ -259,16 +259,16 @@ const ThreadPullRequests = ({
     }
 
     const statusText: Record<AttachStatus, string> = {
-        already_linked: t`Already linked to this thread.`,
-        attached: t`Linked to this thread.`,
+        already_linked: t`Already linked to this chat.`,
+        attached: t`Linked to this chat.`,
         forbidden: t`You cannot see that ${requestNoun} on the host.`,
         host_error: t`The host did not answer. Try again.`,
         needs_reconnect: t`Reconnect your Git host in settings to link a ${requestNoun}.`,
         not_connected: t`Connect your Git host in settings to link a ${requestNoun}.`,
         not_found: t`The host has no ${requestNoun} at that address.`,
-        pull_request_full: t`This ${requestNoun} already has as many threads linked as it can keep.`,
+        pull_request_full: t`This ${requestNoun} already has as many chats linked as it can keep.`,
         rate_limited: t`The host is limiting requests. Try again shortly.`,
-        thread_full: t`This thread already has as many ${requestNouns} linked as it can keep.`,
+        thread_full: t`This chat already has as many ${requestNouns} linked as it can keep.`,
     };
 
     const reset = () => {
@@ -404,7 +404,7 @@ const ThreadPullRequests = ({
                 <DialogPopup>
                     <DialogHeader>
                         <DialogTitle>{t`Link ${requestNouns}`}</DialogTitle>
-                        <DialogDescription>{t`Add ${requestNouns} that already exist to this thread. Each one is read from the host with your own connection first.`}</DialogDescription>
+                        <DialogDescription>{t`Add ${requestNouns} that already exist to this chat. Each one is read from the host with your own connection first.`}</DialogDescription>
                     </DialogHeader>
                     <div className="space-y-1 px-6">
                         <Label htmlFor={`${dialogId}-input`}>{requestTitles}</Label>

@@ -25,7 +25,7 @@ export const useThreadStateActions = (): ThreadStateActions => {
     const crpc = useCRPC();
     const { mutateAsync: snoozeMutation } = useMutation(crpc.chat.thread_state.snoozeThread.mutationOptions());
     const { mutateAsync: unsnoozeMutation } = useMutation(crpc.chat.thread_state.unsnoozeThread.mutationOptions());
-    const superseded = useCallback(() => showError(t`This thread changed since, so this was not applied.`), [t]);
+    const superseded = useCallback(() => showError(t`This chat changed since, so this was not applied.`), [t]);
 
     // Every write is stamped when the owner makes the choice, not when it is sent: a write queued offline keeps that stamp.
     const restore = useCallback(
@@ -72,7 +72,7 @@ export const useThreadStateActions = (): ThreadStateActions => {
                 })
                 .catch((error) => {
                     console.error("Failed to snooze thread:", error);
-                    showError(t`Could not snooze the thread. Please try again.`);
+                    showError(t`Could not snooze the chat. Please try again.`);
                 });
         },
         [snoozeMutation, restore, superseded, t],
@@ -93,13 +93,13 @@ export const useThreadStateActions = (): ThreadStateActions => {
                         return undefined;
                     }
 
-                    showSuccess(t`Thread unsnoozed`, { action: { label: t`Undo`, onClick: () => restore(threadId, previousUntil) } });
+                    showSuccess(t`Chat unsnoozed`, { action: { label: t`Undo`, onClick: () => restore(threadId, previousUntil) } });
 
                     return undefined;
                 })
                 .catch((error) => {
                     console.error("Failed to unsnooze thread:", error);
-                    showError(t`Could not unsnooze the thread. Please try again.`);
+                    showError(t`Could not unsnooze the chat. Please try again.`);
                 });
         },
         [unsnoozeMutation, restore, superseded, t],

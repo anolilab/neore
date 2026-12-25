@@ -126,7 +126,7 @@ const SelectionToolbar: FC<{
                 <div className="bg-sidebar-accent text-brand-black dark:text-brand-white flex items-center justify-between gap-2 rounded-lg px-3 py-2">
                     <div className="flex items-center gap-2">
                         <span className="text-sm font-medium">
-                            <Plural one="# thread selected" other="# threads selected" value={selectedCount} />
+                            <Plural one="# chat selected" other="# chats selected" value={selectedCount} />
                         </span>
                         <Button className="h-6 px-2 text-xs" onClick={onSelectAll} size="sm" variant="ghost">
                             {isAllSelected ? t`Deselect all` : t`Select all`}
@@ -168,7 +168,7 @@ const SelectionToolbar: FC<{
                 </div>
                 {isDateRangeOpen && (
                     <div
-                        aria-label={t`Select threads active in a date range`}
+                        aria-label={t`Select chats active in a date range`}
                         className="bg-sidebar-accent text-brand-black dark:text-brand-white flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-xs"
                         id="select-by-date-range"
                         role="group"
@@ -209,11 +209,11 @@ const SelectionToolbar: FC<{
                     </div>
                 )}
                 <DeleteConfirmationDialog
-                    description={t`Are you sure you want to delete ${plural(selectedCount, { one: "# thread", other: "# threads" })}? This action cannot be undone and will permanently remove all messages in these conversations.`}
+                    description={t`Are you sure you want to delete ${plural(selectedCount, { one: "# chat", other: "# chats" })}? This action cannot be undone and will permanently remove all messages in these conversations.`}
                     onConfirm={handleConfirmDelete}
                     onOpenChange={setShowDeleteDialog}
                     open={showDeleteDialog}
-                    title={t`Delete Threads`}
+                    title={t`Delete Chats`}
                 />
             </>
         );
@@ -409,12 +409,12 @@ const VirtualizedThreadList: FC<{
                                                 item.group.projectId &&
                                                 !item.group.isEmptiedBySections && (
                                                     <div className="text-muted-foreground px-2 py-4 text-center text-xs">
-                                                        {t`Drop threads here to add them to this project`}
+                                                        {t`Drop chats here to add them to this project`}
                                                     </div>
                                                 )}
                                             {!item.group.isCollapsed && item.group.threads.length === 0 && item.group.collection && (
                                                 <div className="text-muted-foreground px-2 py-4 text-center text-xs">
-                                                    {t`Drop threads here to add them to this collection`}
+                                                    {t`Drop chats here to add them to this collection`}
                                                 </div>
                                             )}
                                         </>
@@ -833,7 +833,7 @@ const HierarchicalThreadList: FC<
             const matchingIds = selectThreadIdsByDate(visibleNodes, range);
 
             if (matchingIds.length === 0) {
-                showInfo(t`No threads were active in that date range.`);
+                showInfo(t`No chats were active in that date range.`);
 
                 return;
             }
@@ -1111,7 +1111,7 @@ const HierarchicalThreadList: FC<
                     updateThreadOrder: updateThreadOrderMutation,
                 });
             } catch {
-                showError(t`Failed to move thread`);
+                showError(t`Failed to move chat`);
             }
 
             setLoadingStates((previous) => {
@@ -1224,7 +1224,7 @@ const HierarchicalThreadList: FC<
                 <div className="flex h-full items-center justify-center">
                     <div className="text-muted-foreground flex items-center gap-2">
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        <span className="text-sm">{t`Loading threads...`}</span>
+                        <span className="text-sm">{t`Loading chats...`}</span>
                     </div>
                 </div>
                 {threadHandlers.confirmDialog}
@@ -1238,7 +1238,7 @@ const HierarchicalThreadList: FC<
         return (
             <>
                 <div className="text-muted-foreground px-3 py-8 text-center text-sm">
-                    <p>{t`No threads in this section`}</p>
+                    <p>{t`No chats in this section`}</p>
                 </div>
                 {threadHandlers.confirmDialog}
             </>
@@ -1252,7 +1252,7 @@ const HierarchicalThreadList: FC<
                 <>
                     <div className="text-muted-foreground flex items-center justify-center gap-2 px-3 py-8" role="status">
                         <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
-                        <span className="text-sm">{t`Loading threads...`}</span>
+                        <span className="text-sm">{t`Loading chats...`}</span>
                     </div>
                     {threadHandlers.confirmDialog}
                 </>
@@ -1279,8 +1279,8 @@ const HierarchicalThreadList: FC<
         return (
             <>
                 <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-                    <p className="text-muted-foreground">{t`No threads yet`}</p>
-                    <p className="text-muted-foreground text-xs">{t`Start a new conversation to create your first thread`}</p>
+                    <p className="text-muted-foreground">{t`No chats yet`}</p>
+                    <p className="text-muted-foreground text-xs">{t`Start a new conversation to create your first chat`}</p>
                     <p className="text-muted-foreground mt-2 text-xs">{t`Press ? for keyboard shortcuts`}</p>
                 </div>
                 {threadHandlers.confirmDialog}
@@ -1302,7 +1302,7 @@ const HierarchicalThreadList: FC<
     }
 
     if (threadGroups.length === 0 && searchQuery.trim()) {
-        const message = searchType === "threads" ? t`No threads found for` : t`No messages found for`;
+        const message = searchType === "threads" ? t`No chats found for` : t`No messages found for`;
 
         return (
             <>
@@ -1316,7 +1316,7 @@ const HierarchicalThreadList: FC<
                         <>
                             <p>{`${message} "${searchQuery}"`}</p>
                             <p className="mt-1 text-xs">
-                                {searchType === "threads" ? t`Try searching in thread titles or summaries` : t`Try searching in message content`}
+                                {searchType === "threads" ? t`Try searching in chat titles or summaries` : t`Try searching in message content`}
                             </p>
                         </>
                     )}
@@ -1513,7 +1513,7 @@ const HierarchicalThreadList: FC<
                                     </Suspense>
                                 )}
                                 <DeleteConfirmationDialog
-                                    description={t`This will permanently delete the project and all associated threads. This action cannot be undone.`}
+                                    description={t`This will permanently delete the project and all associated chats. This action cannot be undone.`}
                                     isDeleting={isDeletingProject}
                                     itemName={projectToDelete?.name}
                                     onConfirm={handleConfirmDeleteProject}
