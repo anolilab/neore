@@ -23,6 +23,9 @@ export const useExtractionReasonText = (): ((reason: ExtractionReason | undefine
             case "too_large": {
                 return t`This document is too large to be read.`;
             }
+            case "too_many_pages": {
+                return t`This document has too many pages to be read. Split it into smaller files.`;
+            }
             case "unavailable": {
                 return t`The document reader is not available right now.`;
             }

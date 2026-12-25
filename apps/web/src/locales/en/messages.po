@@ -41007,6 +41007,10 @@ msgid "This document could not be read. It may be damaged or protected."
 msgstr "This document could not be read. It may be damaged or protected."
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This document has too many pages to be read. Split it into smaller files."
+msgstr "This document has too many pages to be read. Split it into smaller files."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "This document is too large to be read."
 msgstr "This document is too large to be read."
 

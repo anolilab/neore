@@ -36,6 +36,38 @@ const responseBytesBeforeDrop = (error: unknown): number => {
     return 0;
 };
 
+/** A PDF of `pages` empty pages, with a valid cross-reference table. */
+const pdfWithPages = (pages: number): Uint8Array => {
+    const objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        `<< /Type /Pages /Kids [${Array.from({ length: pages }, (_, index) => `${String(index + 3)} 0 R`).join(" ")}] /Count ${String(pages)} >>`,
+    ];
+
+    for (let page = 0; page < pages; page += 1) {
+        objects.push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>");
+    }
+
+    let out = "%PDF-1.4\n";
+    const offsets: number[] = [];
+
+    for (const [index, object] of objects.entries()) {
+        offsets.push(out.length);
+        out += `${String(index + 1)} 0 obj\n${object}\nendobj\n`;
+    }
+
+    const xref = out.length;
+
+    out += `xref\n0 ${String(objects.length + 1)}\n0000000000 65535 f \n`;
+
+    for (const offset of offsets) {
+        out += `${String(offset).padStart(10, "0")} 00000 n \n`;
+    }
+
+    out += `trailer\n<< /Size ${String(objects.length + 1)} /Root 1 0 R >>\nstartxref\n${String(xref)}\n%%EOF\n`;
+
+    return new TextEncoder().encode(out);
+};
+
 /** 25 MiB — `MAX_DOCUMENT_BYTES` in `src/shape.rs`. */
 const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
 
@@ -280,6 +312,18 @@ describe("document-parser Worker", () => {
 
         expect(response.status).toBe(422);
         await expect(response.json()).resolves.toMatchObject({ error: "No text in this document", reason: "no_text", scanned: true });
+    });
+
+    it("answers 422 too_many_pages for a PDF over 600 pages, before reading any text", async () => {
+        const response = await extract(pdfWithPages(601), "application/pdf");
+
+        expect(response.status).toBe(422);
+        await expect(response.json()).resolves.toStrictEqual({
+            details: "This document has more than 600 pages. Split it into smaller files.",
+            error: "Too many pages",
+            maxPages: 600,
+            reason: "too_many_pages",
+        });
     });
 
     it("reads Latin-1 text", async () => {

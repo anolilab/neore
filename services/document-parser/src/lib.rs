@@ -60,10 +60,17 @@ fn error(status: u16, error: &str, details: Option<String>) -> Result<Response> 
     json(status, &ErrorBody::new(error, details))
 }
 
+/// The most pages (slides, TIFF frames) of one document. A wasm isolate holds about 33 bytes per
+/// extracted character, so 128 MB fills at roughly 950 dense pages; a longer document is refused
+/// from its page count alone, before any text is read. Keep it equal to
+/// `MAX_EXTRACTION_DOCUMENT_PAGES` in `backend/lunora/lib/document-limits.ts`.
+const MAX_PAGES: usize = 600;
+
 /// xberg's defaults (500 MB archives, 100 MB content) are sized for a server,
 /// not a 128 MB isolate.
 fn security_limits() -> SecurityLimits {
     SecurityLimits {
+        max_pages: Some(MAX_PAGES),
         max_archive_size: 48 * 1024 * 1024,
         max_content_size: 32 * 1024 * 1024,
         ..SecurityLimits::default()
@@ -120,12 +127,17 @@ pub enum ExtractFailure {
 enum FailureKind {
     Unsupported,
     Unreadable,
+    TooManyPages,
     NoText,
     Unexpected,
 }
 
 impl ExtractFailure {
     fn kind(&self) -> FailureKind {
+        if self.is_too_many_pages() {
+            return FailureKind::TooManyPages;
+        }
+
         // xberg's labels, as `XbergError::extraction_error_type` gives them.
         let readable = |label: &str| match label {
             "unsupported_format" => FailureKind::Unsupported,
@@ -152,10 +164,26 @@ impl ExtractFailure {
         }
     }
 
+    /// xberg's page-count refusal, found by its error type and not by its wording.
+    fn is_too_many_pages(&self) -> bool {
+        let Self::Xberg(xberg::XbergError::Security {
+            source: Some(source),
+            ..
+        }) = self
+        else {
+            return false;
+        };
+
+        matches!(
+            source.downcast_ref::<xberg::extractors::security::SecurityError>(),
+            Some(xberg::extractors::security::SecurityError::TooManyPages { .. })
+        )
+    }
+
     fn status(&self) -> u16 {
         match self.kind() {
             FailureKind::Unsupported => 415,
-            FailureKind::Unreadable | FailureKind::NoText => 422,
+            FailureKind::Unreadable | FailureKind::TooManyPages | FailureKind::NoText => 422,
             FailureKind::Unexpected => 500,
         }
     }
@@ -165,6 +193,7 @@ impl ExtractFailure {
         match self.kind() {
             FailureKind::Unsupported => "Unsupported format",
             FailureKind::Unreadable => "Could not parse this document",
+            FailureKind::TooManyPages => "Too many pages",
             FailureKind::NoText => "No text in this document",
             FailureKind::Unexpected => "Extraction failed",
         }
@@ -187,6 +216,14 @@ impl ExtractFailure {
                     body
                 }
             }
+            _ if self.kind() == FailureKind::TooManyPages => ErrorBody::new(
+                self.message(),
+                Some(format!(
+                    "This document has more than {MAX_PAGES} pages. Split it into smaller files."
+                )),
+            )
+            .with_reason("too_many_pages")
+            .with_max_pages(MAX_PAGES),
             _ => ErrorBody::new(self.message(), None),
         }
     }

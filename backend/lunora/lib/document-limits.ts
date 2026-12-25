@@ -16,8 +16,8 @@
  * 25 MiB.
  *
  * TODO: To support documents above 25 MB, move extraction to a Cloudflare
- * Container (xberg native server / Docker image) — a Worker isolate has 128 MB
- * and PDF parsing needs ~3× the file size.
+ * Container (xberg native server / Docker image) — a Worker isolate has 128 MB.
+ * The file's size is not what fills it: memory follows the extracted text.
  */
 export const MAX_EXTRACTION_DOCUMENT_BYTES = 25 * 1024 * 1024;
 
@@ -25,11 +25,22 @@ export const MAX_EXTRACTION_DOCUMENT_BYTES = 25 * 1024 * 1024;
 export const MAX_EXTRACTION_DOCUMENT_MEGABYTES = MAX_EXTRACTION_DOCUMENT_BYTES / (1024 * 1024);
 
 /**
+ * The most pages the parser reads from a PDF or a presentation (and frames of a TIFF); it refuses a longer one at once, as
+ * `too_many_pages`, before any text is read. Keep it equal to `max_pages` in `services/document-parser/src/lib.rs`.
+ *
+ * Wasm memory is about 33 bytes per extracted character (measured 2026-12-25), so the 128 MiB isolate fills at about
+ * 3.3 million characters, roughly 950 dense pages: a 9 MB, 967-page PDF needs 122 MiB before the request buffer and
+ * the JSON response. A file of sparse pages reads far past that, so the file's size alone says little.
+ */
+export const MAX_EXTRACTION_DOCUMENT_PAGES = 600;
+
+/**
  * Above this size a document is extracted as plain text. Markdown output costs
  * roughly twice the memory of plain on a text-dense PDF (87 MiB against 45 MiB at
- * 6 MB), so past about 9 MB it no longer fits the Worker's 128 MiB, while plain
- * text goes on to about 17 MB. A large file keeps what it could always do and
- * loses only its headings and pages.
+ * 6 MB), so past about 9 MB it no longer fits the Worker's 128 MiB. A large file
+ * keeps what it could always do and loses only its headings and pages. Plain
+ * text is bounded by its characters (about 33 bytes each in wasm) and by
+ * {@link MAX_EXTRACTION_DOCUMENT_PAGES}, not by the file's size.
  */
 export const MARKDOWN_EXTRACTION_MAX_BYTES = 5 * 1024 * 1024;
 

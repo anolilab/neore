@@ -97,7 +97,7 @@
                         }
                     },
                     "422": {
-                        "description": "The document could not be parsed (corrupt, or over a limit the parser guards), or it holds no text (`reason: no_text`)",
+                        "description": "The document could not be parsed (corrupt, or over a limit the parser guards), it holds no text (`reason: no_text`), or it has more pages than the cap (`reason: too_many_pages`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -277,7 +277,11 @@
                     },
                     "reason": {
                         "type": "string",
-                        "description": "A snake_case code to branch on, e.g. `no_text` on a 422"
+                        "description": "A snake_case code to branch on, e.g. `no_text` or `too_many_pages` on a 422"
+                    },
+                    "maxPages": {
+                        "type": "number",
+                        "description": "On a `too_many_pages` 422: the page cap"
                     },
                     "scanned": {
                         "type": "boolean",

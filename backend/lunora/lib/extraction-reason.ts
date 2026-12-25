@@ -5,9 +5,19 @@
  *
  * Only imports the document limits, which import nothing.
  */
-import { MAX_EXTRACTION_DOCUMENT_MEGABYTES } from "./document-limits";
+import { MAX_EXTRACTION_DOCUMENT_MEGABYTES, MAX_EXTRACTION_DOCUMENT_PAGES } from "./document-limits";
 
-export const EXTRACTION_REASONS = ["too_large", "unsupported", "unreadable", "no_text", "scanned", "timeout", "unavailable", "failed"] as const;
+export const EXTRACTION_REASONS = [
+    "too_large",
+    "too_many_pages",
+    "unsupported",
+    "unreadable",
+    "no_text",
+    "scanned",
+    "timeout",
+    "unavailable",
+    "failed",
+] as const;
 
 export type ExtractionReason = (typeof EXTRACTION_REASONS)[number];
 
@@ -21,6 +31,7 @@ export const EXTRACTION_MESSAGES: Record<ExtractionReason, string> = {
     scanned: "This looks like a scan without a text layer, so it could not be read.",
     timeout: "Reading this document took too long.",
     too_large: `This document is larger than ${String(MAX_EXTRACTION_DOCUMENT_MEGABYTES)} MB, so its text could not be read.`,
+    too_many_pages: `This document has more than ${String(MAX_EXTRACTION_DOCUMENT_PAGES)} pages, so its text could not be read. Split it into smaller files.`,
     unavailable: "The document reader is not available right now.",
     unreadable: "This document could not be read. It may be damaged or protected.",
     unsupported: "This file type is not supported, so its text could not be read.",
@@ -33,6 +44,7 @@ const EXTRACTION_CLAUSES: Record<ExtractionReason, string> = {
     scanned: "it is a scan without a text layer",
     timeout: "reading it took too long",
     too_large: `it is larger than ${String(MAX_EXTRACTION_DOCUMENT_MEGABYTES)} MB`,
+    too_many_pages: `it has more than ${String(MAX_EXTRACTION_DOCUMENT_PAGES)} pages`,
     unavailable: "the document reader was not available",
     unreadable: "it may be damaged or protected",
     unsupported: "this file type is not supported",
@@ -63,6 +75,10 @@ const wordingOf = (body: unknown): string =>
 export const classifyParserAnswer = (status: number, body: unknown): ExtractionReason => {
     if (status === 413) {
         return "too_large";
+    }
+
+    if (status === 422 && field(body, "reason") === "too_many_pages") {
+        return "too_many_pages";
     }
 
     if (status === 415) {

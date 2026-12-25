@@ -118,6 +118,17 @@ describe("documentParser", () => {
         expect(mocks.extractDocument).toHaveBeenCalledOnce();
     });
 
+    it("says why a document of too many pages is refused, without a plain retry", async () => {
+        mocks.extractDocument.mockResolvedValue({
+            data: undefined,
+            error: { error: "Too many pages", maxPages: 600, reason: "too_many_pages" },
+            response: { ok: false, status: 422 },
+        });
+
+        await expect(parse(1024)).rejects.toThrow("more than 600 pages");
+        expect(mocks.extractDocument).toHaveBeenCalledOnce();
+    });
+
     it("refuses an over-size document with its own message", async () => {
         mocks.extractDocument.mockResolvedValue(answer(413));
 
