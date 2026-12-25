@@ -43,6 +43,7 @@ import {
     DEVICE_SIGNATURE_WINDOW_MS,
     isSettingsTool,
     MAX_APP_VERSION_INPUT_LENGTH,
+    DEVICE_PICTURE_KEPT_MS,
     MAX_DEVICE_OUTPUT_BYTES,
     MAX_DEVICE_SCOPE_PROJECTS,
     MAX_DEVICE_SERVERS,
@@ -55,6 +56,7 @@ import { scheduleClearDeviceProjects, scheduleRemovedDeviceAlert } from "./inter
 import { noteShardActivity } from "../lib/shard-housekeeping";
 import { readLoadWarnings } from "./lib/load";
 import { announceNewDevice, assertRoomForDevice, insertDevice } from "./lib/register";
+import { isSimulatorTool } from "./lib/simulator-output";
 import { parseAcpOffers, parseFilesFolders, parseFolderFacts, parseManifestTools } from "./lib/manifest";
 import { filterOwnProjectIds, isDeviceInScope, ownProjectTitles, resolveThreadProject } from "./lib/scope";
 import {
@@ -1074,6 +1076,10 @@ export const recordSignedResult = async (
         { status, ...(error !== undefined && { error }), ...((isRestore || carry !== undefined || isAuth) && output && { output: output.text }) },
         now,
     );
+
+    if (output !== undefined && isSimulatorTool(call.toolName)) {
+        await ctx.scheduler.runAfter(DEVICE_PICTURE_KEPT_MS, internal.devices.internal.dropDeviceCallPicture, { callId: call._id });
+    }
 
     ctx.log.event("devices.complete_device_call", { accepted: true, status: result.status });
 

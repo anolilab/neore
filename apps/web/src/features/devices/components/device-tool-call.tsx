@@ -14,6 +14,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { ToolPart } from "@neore/chat-ui/types";
 import { resolveDeviceToolName } from "@neore/chat-ui/utils/device-tool-name";
+import { toolImageSource } from "@neore/chat-ui/utils/tool-image-source";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
@@ -138,6 +139,26 @@ const FsResult: FC<{ input: unknown; output: unknown; toolName: string }> = ({ i
     );
 };
 
+/** A result without the picture in it, which is shown as one. */
+const withoutPicture = (output: unknown): unknown =>
+    typeof output === "object" && output !== null && "screenshotFormat" in output
+        ? { ...output, screenshot: undefined, screenshotFormat: undefined, screenshotUrl: undefined }
+        : output;
+
+/** The screen of a simulator after the call: a small picture in the result, or a signed link once the message is saved. */
+const ScreenPicture: FC<{ device: string; output: unknown }> = ({ device, output }) => {
+    const { t } = useLingui();
+    const { screenshot, screenshotFormat, screenshotUrl } = (output ?? {}) as { screenshot?: string; screenshotFormat?: string; screenshotUrl?: string };
+    const source =
+        screenshotFormat === "jpeg" ? toolImageSource({ inline: screenshot, mediaType: `image/${screenshotFormat}`, url: screenshotUrl }) : undefined;
+
+    return source === undefined ? null : (
+        <div className="px-3 pb-3">
+            <img alt={t`Simulator screen on ${device}`} className="max-h-96 rounded-md border" src={source} />
+        </div>
+    );
+};
+
 const ExpandedBody: FC<{ part: ToolPart; toolName: string }> = ({ part, toolName }) => {
     const { t } = useLingui();
     const uid = useId();
@@ -172,7 +193,7 @@ const ExpandedBody: FC<{ part: ToolPart; toolName: string }> = ({ part, toolName
             {hasOutput && (
                 <div className="mb-2">
                     <span className="font-semibold uppercase opacity-60">{t`Output`}</span>
-                    <pre className="mt-1 overflow-x-auto font-mono whitespace-pre-wrap">{formatJson(part.output)}</pre>
+                    <pre className="mt-1 overflow-x-auto font-mono whitespace-pre-wrap">{formatJson(withoutPicture(part.output))}</pre>
                 </div>
             )}
         </>
@@ -288,6 +309,7 @@ const DeviceToolCall: FC<{ part: ToolPart }> = ({ part }) => {
                     {statusText[display]}
                 </span>
             </div>
+            <ScreenPicture device={device} output={part.output} />
             {leftRunning(part) && <BackgroundJob device={device} toolCallId={part.toolCallId} />}
             {isExpanded && (
                 <div className="border-t border-gray-200 p-3 text-xs text-gray-700 dark:border-gray-700 dark:text-gray-300">

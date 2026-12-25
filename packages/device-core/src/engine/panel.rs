@@ -1,91 +1,127 @@
-//! A browser call, between the person's approval here and the panel in the desktop app. The panel says first what the call would
-//! do, in words made from the page as it is (`describe`), and that is what the person is shown. Once they agreed it is told to do that
-//! description, by the token it gave for it, and not the call again: a page that changed meanwhile is the panel's to notice.
+//! A panel call, between the person's approval here and what the desktop app shows and drives: the browser panel, or the simulators
+//! (`panel_call.rs`). The panel says first what the call would do, in words made from the page or screen as it is (`describe`), and
+//! that is what the person is shown. Once they agreed it is told to do that description, by the token it gave for it, and not the call
+//! again: a page that changed meanwhile is the panel's to notice.
 
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Sender};
 use std::time::Instant;
 
 use super::*;
-use crate::browser_call::BrowserRequest;
 use crate::envelope::CallEnvelope;
+use crate::panel_call::{PanelRequest, Surface};
 
-/// How long the panel may take to look at the page before the person is asked.
-const DESCRIBE_WAIT: Duration = Duration::from_secs(15);
-/// The longest an approved call may run.
-const RUN_WAIT: Duration = Duration::from_secs(90);
 const MAX_DETAIL_BYTES: usize = 16 * 1024;
 
-const NO_ANSWER: &str = "the browser panel did not answer in time";
-pub(crate) const SWITCHED_OFF: &str = "agents may not use the browser panel on this computer";
+type PanelAnswer = Result<Value, String>;
 
-/// The questions the panel has not answered yet.
+/// The questions the panels have not answered yet. An id is used once, whatever it asks.
 #[derive(Default)]
-pub(super) struct BrowserLink {
+pub(super) struct PanelLink {
     next_id: AtomicU64,
-    waiting: Mutex<HashMap<u64, Sender<Result<Value, String>>>>,
+    waiting: Mutex<HashMap<u64, (Surface, Sender<PanelAnswer>)>>,
+}
+
+/// Whether the person lets agents use it. Off until they switch it on in the local window.
+fn switched_on(surface: Surface, settings: &Settings) -> bool {
+    match surface {
+        Surface::Browser => settings.browser_tools,
+        Surface::Simulator => settings.simulator_tools,
+    }
+}
+
+/// How long a panel may take to look before the person is asked. A simulator's tools are programs that have to start.
+fn describe_wait(surface: Surface) -> Duration {
+    Duration::from_secs(match surface {
+        Surface::Browser => 15,
+        Surface::Simulator => 30,
+    })
+}
+
+/// The longest an approved call may run. Installing a large build takes a while.
+fn run_wait(surface: Surface) -> Duration {
+    Duration::from_secs(match surface {
+        Surface::Browser => 90,
+        Surface::Simulator => 150,
+    })
+}
+
+fn event(surface: Surface, request: Value) -> Event {
+    match surface {
+        Surface::Browser => Event::Browser { request },
+        Surface::Simulator => Event::Simulator { request },
+    }
 }
 
 /// What the panel would do, as the person is shown it.
 pub(super) struct Described {
     pub(super) detail: String,
+    surface: Surface,
     token: String,
 }
 
 impl DeviceState {
     /// Asks the panel and waits. The question is over when this returns: a later answer finds nobody.
-    fn ask_browser(&self, mut request: Value, wait: Duration) -> Result<Value, String> {
+    fn ask_panel(&self, surface: Surface, mut request: Value, wait: Duration) -> PanelAnswer {
         let (sender, receiver) = channel();
-        let id = self.browser.next_id.fetch_add(1, Ordering::SeqCst) + 1;
+        let id = self.panels.next_id.fetch_add(1, Ordering::SeqCst) + 1;
 
-        self.browser.waiting.lock().unwrap().insert(id, sender);
+        self.panels
+            .waiting
+            .lock()
+            .unwrap()
+            .insert(id, (surface, sender));
         request["id"] = json!(id);
 
         // Looked at once the question is in the list: a switch turned off before that is seen here, one turned off after it
-        // finds the question there (`browser_stop`).
-        let answer = if self.settings().browser_tools {
-            self.emit(Event::Browser { request });
+        // finds the question there (`stop_panels_unless_allowed`).
+        let answer = if switched_on(surface, &self.settings()) {
+            self.emit(event(surface, request));
             receiver
                 .recv_timeout(wait)
-                .unwrap_or_else(|_| Err(NO_ANSWER.into()))
+                .unwrap_or_else(|_| Err(format!("{} did not answer in time", surface.name())))
         } else {
-            Err(SWITCHED_OFF.into())
+            Err(surface.switched_off().into())
         };
 
-        if self.browser.waiting.lock().unwrap().remove(&id).is_some() {
+        if self.panels.waiting.lock().unwrap().remove(&id).is_some() {
             // Not answered: whatever it is doing for this question, it is to stop.
-            self.emit(Event::Browser {
-                request: json!({ "id": id, "phase": "cancel" }),
-            });
+            self.emit(event(surface, json!({ "id": id, "phase": "cancel" })));
         }
 
         answer
     }
 
-    /// Stops what agents do in the panel now, unless they still may: the switch was turned off, or the pairing it was given
-    /// under is gone.
-    pub(super) fn browser_stop_unless_allowed(&self) {
-        if self.settings().browser_tools {
-            return;
-        }
+    /// Stops what agents do in a panel now, unless they still may: its switch was turned off, or the pairing it was given under is
+    /// gone.
+    pub(super) fn stop_panels_unless_allowed(&self) {
+        let settings = self.settings();
+        let stopped: Vec<_> = {
+            let mut waiting = self.panels.waiting.lock().unwrap();
+            let ids: Vec<u64> = waiting
+                .iter()
+                .filter(|(_, (surface, _))| !switched_on(*surface, &settings))
+                .map(|(id, _)| *id)
+                .collect();
 
-        let waiting = std::mem::take(&mut *self.browser.waiting.lock().unwrap());
+            ids.into_iter()
+                .filter_map(|id| waiting.remove(&id).map(|question| (id, question)))
+                .collect()
+        };
 
-        for (id, sender) in waiting {
-            self.emit(Event::Browser {
-                request: json!({ "id": id, "phase": "cancel" }),
-            });
-            let _ = sender.send(Err(SWITCHED_OFF.into()));
+        for (id, (surface, sender)) in stopped {
+            self.emit(event(surface, json!({ "id": id, "phase": "cancel" })));
+            let _ = sender.send(Err(surface.switched_off().into()));
         }
     }
 
-    /// The panel's answer to one question: `{ "ok": … }` or `{ "error": "…" }`.
-    pub fn browser_answer(&self, id: u64, answer: &str) -> Result<(), String> {
+    /// A panel's answer to one question: `{ "ok": … }` or `{ "error": "…" }`.
+    pub fn panel_answer(&self, id: u64, answer: &str) -> Result<(), String> {
         let answer: Value =
             serde_json::from_str(answer).map_err(|_| "the answer is malformed".to_owned())?;
-        let sender = self.browser.waiting.lock().unwrap().remove(&id);
+        let sender = self.panels.waiting.lock().unwrap().remove(&id);
 
-        if let Some(sender) = sender {
+        if let Some((_, sender)) = sender {
             let _ = sender.send(match answer.get("error").and_then(Value::as_str) {
                 Some(error) => Err(cap_utf8(error, 1000).0),
                 None => Ok(answer["ok"].clone()),
@@ -95,20 +131,22 @@ impl DeviceState {
         Ok(())
     }
 
-    pub(super) fn describe_browser(
+    pub(super) fn describe_panel(
         &self,
-        request: &BrowserRequest,
+        request: &PanelRequest,
         call: &CallEnvelope,
     ) -> Result<Described, String> {
         let left = Duration::from_millis(call.expires_at.saturating_sub(now_ms()));
         // Whose assistant it is: the plain one has no id of its own, and must not find the logins of another account's.
         let account = self.settings().pairing.map(|pairing| pairing.account_label);
-        let answer = self.ask_browser(
+        let surface = request.surface;
+        let answer = self.ask_panel(
+            surface,
             json!({
                 "phase": "describe", "tool": request.tool, "input": request.input, "threadId": call.thread_id,
                 "agent": { "id": call.agent_id, "name": call.agent_name }, "account": account,
             }),
-            DESCRIBE_WAIT.min(left),
+            describe_wait(surface).min(left),
         )?;
         let text = |key: &str| answer[key].as_str().filter(|text| !text.is_empty());
 
@@ -119,13 +157,14 @@ impl DeviceState {
             }
             (Some(detail), Some(token)) => Ok(Described {
                 detail: detail.to_owned(),
+                surface,
                 token: token.to_owned(),
             }),
-            _ => Err("the browser panel gave no description".into()),
+            _ => Err(format!("{} gave no description", surface.name())),
         }
     }
 
-    pub(super) fn run_browser(
+    pub(super) fn run_panel(
         &self,
         described: &Described,
         deadline: Instant,
@@ -133,9 +172,10 @@ impl DeviceState {
     ) -> Outcome {
         let left = deadline.saturating_duration_since(Instant::now());
 
-        match self.ask_browser(
+        match self.ask_panel(
+            described.surface,
             json!({ "phase": "run", "token": described.token }),
-            RUN_WAIT.min(left),
+            run_wait(described.surface).min(left),
         ) {
             Ok(answer) => Outcome::of(
                 decision,
@@ -166,6 +206,10 @@ mod tests {
 
     impl Fixture {
         fn new(name: &str, browser_tools: bool) -> Self {
+            Self::with(name, browser_tools, false)
+        }
+
+        fn with(name: &str, browser_tools: bool, simulator_tools: bool) -> Self {
             crate::store::test_keychain::install();
 
             let dir = TestDir::new(&format!("browser-{name}"));
@@ -175,6 +219,7 @@ mod tests {
                 &dir.join("device.json"),
                 &Settings {
                     browser_tools,
+                    simulator_tools,
                     pairing: Some(Pairing {
                         account_label: "me".into(),
                         device_id: format!("dev-{name}"),
@@ -226,7 +271,7 @@ mod tests {
         fn question(&self) -> Value {
             loop {
                 match self.events.recv_timeout(Duration::from_secs(30)).unwrap() {
-                    Event::Browser { request } => return request,
+                    Event::Browser { request } | Event::Simulator { request } => return request,
                     Event::Prompt { .. } => {
                         panic!("asked the person before the panel said what it is")
                     }
@@ -237,7 +282,7 @@ mod tests {
 
         fn answer(&self, question: &Value, answer: Value) {
             self.state
-                .browser_answer(question["id"].as_u64().unwrap(), &answer.to_string())
+                .panel_answer(question["id"].as_u64().unwrap(), &answer.to_string())
                 .unwrap();
         }
 
@@ -245,7 +290,7 @@ mod tests {
             loop {
                 match self.events.recv_timeout(Duration::from_secs(30)).unwrap() {
                     Event::Prompt { prompt } => return prompt,
-                    Event::Browser { .. } => {
+                    Event::Browser { .. } | Event::Simulator { .. } => {
                         panic!("the panel was told to act before the person agreed")
                     }
                     _ => {}
@@ -419,5 +464,95 @@ mod tests {
         assert!(offered(&fixture.state));
         // The switch is that account's consent: it goes with the pairing.
         assert!(!set(json!({ "unpair": true })).unwrap().browser_tools);
+    }
+
+    #[test]
+    fn a_simulator_call_has_a_switch_of_its_own_and_asks_the_same_way() {
+        let device = json!({ "device": "emulator-5554" });
+        let fixture = Fixture::with("simulator", true, false);
+        let refused = fixture
+            .call("simulator_look", json!({ "device": "off" }), &[])
+            .join()
+            .unwrap();
+
+        assert_eq!(refused["status"], "failed");
+        assert!(!fixture
+            .state
+            .manifest()
+            .unwrap()
+            .payload
+            .contains("simulator_look"));
+
+        let set = |update: Value| {
+            fixture
+                .state
+                .settings_update(serde_json::from_value(update).unwrap())
+        };
+        let epoch = fixture.state.pairing_epoch();
+
+        assert!(set(json!({ "simulatorTools": true, "expectPairingEpoch": epoch + 1 })).is_err());
+        assert!(
+            set(json!({ "simulatorTools": true, "expectPairingEpoch": epoch }))
+                .unwrap()
+                .simulator_tools
+        );
+        assert!(fixture
+            .state
+            .manifest()
+            .unwrap()
+            .payload
+            .contains("simulator_look"));
+
+        // A backend from before them would refuse the whole list over a kind it does not know.
+        let older = fixture.state.manifest_taken_by(None, false).unwrap();
+
+        assert!(older.payload.contains("browser_open"));
+        assert!(!older.payload.contains("simulator_"));
+
+        let worker = fixture.call("simulator_look", device, &[]);
+        let asked = loop {
+            match fixture
+                .events
+                .recv_timeout(Duration::from_secs(30))
+                .unwrap()
+            {
+                Event::Simulator { request } => break request,
+                Event::Browser { .. } => panic!("asked the wrong panel"),
+                _ => {}
+            }
+        };
+
+        assert_eq!(asked["phase"], "describe");
+        fixture.answer(
+            &asked,
+            json!({ "ok": { "detail": "Look at the screen", "token": "k" } }),
+        );
+
+        let prompt = fixture.prompt();
+        let PromptBody::Call {
+            allow_always,
+            tool_kind,
+            ..
+        } = &prompt.body
+        else {
+            panic!("not a call prompt");
+        };
+
+        // Read-only, and still never "Always allow": what is on a screen may be anything.
+        assert!(!allow_always);
+        assert_eq!(tool_kind, "simulator");
+        fixture.state.prompt_answer(prompt.id, "once").unwrap();
+
+        let run = fixture.question();
+
+        assert_eq!(run["token"], "k");
+        // The browser's switch is not this one's.
+        set(json!({ "browserTools": false })).unwrap();
+        assert!(!set(json!({ "unpair": true })).unwrap().simulator_tools);
+        assert_eq!(
+            fixture.question(),
+            json!({ "id": run["id"], "phase": "cancel" })
+        );
+        assert_eq!(worker.join().unwrap()["status"], "failed");
     }
 }

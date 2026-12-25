@@ -149,6 +149,23 @@
                 <p id="sudo-unavailable" class="muted" hidden></p>
                 <p id="sudo-error" class="error" hidden></p>
 
+                <h2 id="simulators-heading">Simulators and emulators</h2>
+                <p id="simulators-help" class="muted">
+                    See the iOS simulators and Android emulators of this computer in a window, use them there, and start and stop them. Needs Xcode or the Android SDK.
+                </p>
+                <button type="button" id="open-simulators" aria-describedby="simulators-help">Open simulators…</button>
+                <p id="simulators-error" class="error" role="alert"></p>
+                <p id="simulator-agents-help" class="muted">
+                    Off by default. When on, an agent in a chat of yours can look at a running simulator or emulator, tap and type in it, start an app, and install a build from a folder you shared.
+                    Every action is shown to you first, in words, and runs only if you allow it. An app in an iOS simulator runs as a program on this Mac. What the agent sees goes to the model of
+                    that chat. For Android, a helper of the SDK (the adb server) runs while Neore does: a command you let use the network could reach a phone that is plugged in through it.
+                </p>
+                <label class="check touch">
+                    <input type="checkbox" id="simulator-agents" aria-describedby="simulator-agents-help" disabled />
+                    Let agents use the simulators, asking me each time
+                </label>
+                <p id="simulator-agents-error" class="error" hidden></p>
+
                 <h2 id="browser-heading">Browser panel</h2>
                 <p id="browser-help" class="muted">
                     Off by default. When on, web links you click open in a browser beside your chats, and View → Browser Panel shows or hides it. It keeps its own cookies on this

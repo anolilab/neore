@@ -36,7 +36,7 @@ export const vDeviceCallPhase = v.union(v.literal("prompting"), v.literal("runni
 /** Untrusted content the model saw before a call (`lib/taint.ts`). Signed into the envelope. */
 export const vDeviceTaintSource = v.union(v.literal("web"), v.literal("knowledge"), v.literal("mcp"), v.literal("device"), v.literal("files"));
 
-export const vDeviceToolKind = v.union(v.literal("browser"), v.literal("fs"), v.literal("shell"), v.literal("mcp"));
+export const vDeviceToolKind = v.union(v.literal("browser"), v.literal("fs"), v.literal("shell"), v.literal("mcp"), v.literal("simulator"));
 
 /** One tool of a device's signed manifest, as stored after verification. */
 export const vDeviceManifestTool = v.object({

@@ -38100,6 +38100,10 @@ msgstr "Carte centrée simple"
 msgid "Simplify"
 msgstr "Simplifier"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Simulator screen on {device}"
+msgstr "Écran du simulateur sur {device}"
+
 #: src/features/chat/thread/memory-usage-action.tsx
 msgid "since replaced"
 msgstr "remplacé depuis"

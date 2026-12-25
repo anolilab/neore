@@ -92,3 +92,32 @@ describe("<DeviceToolCall> with a command left running", () => {
         await expect(screen.findByRole("alert")).resolves.toHaveProperty("textContent", expect.stringContaining("The command ends soon after it is back."));
     });
 });
+
+const SCREEN_TEXT = /The screen now\./u;
+
+describe("<DeviceToolCall> of a simulator", () => {
+    it("shows the screen as a picture, from the result or its saved link, and never as text", async () => {
+        const show = (output: object) =>
+            render(
+                <QueryClientProvider client={new QueryClient()}>
+                    <DeviceToolCall
+                        part={{ input: {}, output, state: "output-available", toolCallId: "tc2", type: "tool-device_abc123__simulator_look" } as never}
+                    />
+                </QueryClientProvider>,
+            );
+        const { unmount } = show({ ok: true, output: "The screen now.", screenshot: "/9j/AAAA", screenshotFormat: "jpeg" });
+
+        const inline = await screen.findByRole("img");
+
+        expect(inline.getAttribute("src")).toBe("data:image/jpeg;base64,/9j/AAAA");
+        fireEvent.click(screen.getByRole("button"));
+        expect(screen.getByText(SCREEN_TEXT).textContent).not.toContain("/9j/AAAA");
+        unmount();
+
+        show({ ok: true, output: "", screenshotFormat: "jpeg", screenshotUrl: "https://files.example/x.jpg?sig=1" });
+
+        const saved = await screen.findByRole("img");
+
+        expect(saved.getAttribute("src")).toBe("https://files.example/x.jpg?sig=1");
+    });
+});

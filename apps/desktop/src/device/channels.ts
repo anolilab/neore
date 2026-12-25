@@ -134,6 +134,7 @@ export const LOCAL_CHANNEL = {
     savedSessionsForget: "neore:device-local:saved-sessions-forget",
     settingsGet: "neore:device-local:settings-get",
     settingsUpdate: "neore:device-local:settings-update",
+    simulatorsOpen: "neore:device-local:simulators-open",
     terminalAvailability: "neore:device-local:terminal-availability",
     terminalSshAvailability: "neore:device-local:terminal-ssh-availability",
 } as const;

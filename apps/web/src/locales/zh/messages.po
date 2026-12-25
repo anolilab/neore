@@ -38100,6 +38100,10 @@ msgstr "简洁居中卡片"
 msgid "Simplify"
 msgstr "简化"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Simulator screen on {device}"
+msgstr "{device} 上的模拟器屏幕"
+
 #: src/features/chat/thread/memory-usage-action.tsx
 msgid "since replaced"
 msgstr "已被替换"

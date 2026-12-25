@@ -119,6 +119,9 @@ export const MAX_DEVICES_PER_USER = 10;
 /** Tool output kept and handed to the model. */
 export const MAX_DEVICE_OUTPUT_BYTES = 64 * 1024;
 
+/** How long a picture of a simulator's screen stays in its call when no run comes for it: a run polls every few seconds. */
+export const DEVICE_PICTURE_KEPT_MS = 10 * 60_000;
+
 /** A call's JSON input. */
 export const MAX_DEVICE_INPUT_BYTES = 32 * 1024;
 

@@ -63,7 +63,7 @@ Code: `apps/desktop/src/browser/`. The rules are in its `AGENTS.md`; this is the
   behind the page's own state. So the page has to hold still for 6 to 12 drawn frames, with no frame near the point. Another put its frame in place in a
   `ResizeObserver`, after every script and just before the drawing, and took it away after: an `IntersectionObserver` of ours sees where a frame was
   drawn. Each is a case in
-  `e2e/agent-browser.spec.ts`, the unit tests or `engine/browser.rs`. A description too long to show is refused, never cut.
+  `e2e/agent-browser.spec.ts`, the unit tests or `engine/panel.rs`. A description too long to show is refused, never cut.
 - **What stays the person's.** From the moment they press a key in the page or take it over, the content of its fields is hidden from the agent
   until the next document, but for what the agent typed after that.
 - **Very large pages** (over 15,000 elements in a document) are read from their beginning, 4,000 nodes at most: a whole tree of 60,000 links took

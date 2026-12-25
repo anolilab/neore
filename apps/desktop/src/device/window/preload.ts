@@ -140,6 +140,7 @@ const api: DeviceWindowApi = {
         return () => ipcRenderer.removeListener(LOCAL_EVENT.prompt, listener);
     },
     openHostTerminal: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.openHostTerminal, deviceId),
+    openSimulators: () => ipcRenderer.invoke(LOCAL_CHANNEL.simulatorsOpen),
     openTerminal: (folder) => ipcRenderer.invoke(LOCAL_CHANNEL.openTerminal, folder),
     overlayPeers: () => ipcRenderer.invoke(LOCAL_CHANNEL.overlayPeers),
     pickFolder: () => ipcRenderer.invoke(LOCAL_CHANNEL.pickFolder),

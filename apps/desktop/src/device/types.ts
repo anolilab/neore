@@ -5,6 +5,7 @@
 
 import type { MediaRead } from "../acp/media";
 import type { BrowserQuestion } from "../browser/agent/agent-browser";
+import type { SimulatorQuestion } from "../simulator/agent-simulators";
 
 /** A payload and its HMAC, exactly as the device or the backend signed it. */
 export interface Signed {
@@ -237,6 +238,8 @@ export interface SettingsView {
     roots: string[];
     sandboxUnavailable: string | null;
     shellNetwork: NetworkTier;
+    /** The same for the simulators and emulators of this computer. */
+    simulatorTools: boolean;
     /** Whether `sudo` in a coding agent's command asks for the person's password in this window. Off until the person turns it on here. */
     sudoPrompts: boolean;
     /** Why it cannot on this computer; `null` when it can. */
@@ -260,6 +263,7 @@ export type CoreEvent =
     | { code: number | null; error: string | null; handle: number; signal: number | null; type: "hostAgentEnded" }
     | { data: string; handle: number; stream: "stderr" | "stdout"; type: "hostAgent" }
     | { request: BrowserQuestion; type: "browser" }
+    | { request: SimulatorQuestion; type: "simulator" }
     | { type: "changed" };
 
 /** The surface of the native `DeviceCore` class. */
@@ -332,8 +336,6 @@ export interface DeviceCore {
     /** Deletes every saved session of Neore's own agent on this computer, whoever opened it: how many went. */
     agentSessionsForgetAll: () => Promise<number>;
     auditTail: () => string[];
-    /** The browser panel's answer to a `browser` event (JSON `{ ok }` or `{ error }`). */
-    browserAnswer: (id: number, answer: string) => void;
     /** The confined writer of file checkpoints (`checkpoint*`): the folder comes from the approval, never from the caller, and only while its switch is on. Each throws a fixed phrase. */
     checkpointRemove: (folderId: string, worktreeId: string | undefined, relativePath: string, expect: string) => void;
     checkpointRemoveEmptyDir: (folderId: string, worktreeId: string | undefined, relativePath: string) => void;
@@ -376,7 +378,7 @@ export interface DeviceCore {
     hostUpgrade: (deviceId: string) => Promise<string>;
     /** These servers' chats are still there: they may go on without a read. */
     keepShellServers: (ids: string[]) => void;
-    manifest: (deviceId?: string) => Promise<string>;
+    manifest: (deviceId?: string, takesSimulators?: boolean) => Promise<string>;
     /** Adds the ticked command servers (`<file>:<entry>`) of the last review to the local server settings (JSON `{ added, skipped }`); refused when a file changed since the review. */
     mcpCommandsAdd: (id: number, ids: string[]) => Promise<string>;
     /** Drops a command-server review without reading or writing anything. */
@@ -396,6 +398,8 @@ export interface DeviceCore {
     pair: (deviceId: string, secret: string, accountLabel: string) => Promise<boolean>;
     /** Moves with every pairing and unpair: what a confirmation was given under. */
     pairingEpoch: () => number;
+    /** A panel's answer to a `browser` or `simulator` event (JSON `{ ok }` or `{ error }`). */
+    panelAnswer: (id: number, answer: string) => void;
     promptAnswer: (id: number, answer: string) => void;
     promptCurrent: () => string | null;
     promptSecret: (id: number, secret: string, keep?: boolean) => void;

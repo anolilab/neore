@@ -83,7 +83,8 @@ export interface NativeDeviceRelay {
     keepShellServers?: (ids: ReadonlyArray<string>) => Promise<void>;
     /** This computer's signed load warnings, for the next heartbeat; absent in an older shell. */
     loadReport?: () => Promise<NativeSigned>;
-    manifest: (deviceId?: string) => Promise<NativeSigned & { appVersion?: string }>;
+    /** `newerKinds`: the kinds of tools this deployment takes beyond the first ones. An older shell ignores it. */
+    manifest: (deviceId?: string, newerKinds?: string[]) => Promise<NativeSigned & { appVersion?: string }>;
     onChanged: (handler: () => void) => UnlistenFunction;
     onProgress: (handler: (report: NativeDeviceProgress) => void) => UnlistenFunction;
     openSettings: () => Promise<void>;

@@ -1,5 +1,5 @@
 /**
- * An agent's use of the panel. The core asks twice about each call (`device-core/src/engine/browser.rs`): first what it WOULD do, in words
+ * An agent's use of the panel. The core asks twice about each call (`device-core/src/engine/panel.rs`): first what it WOULD do, in words
  * for the person, then, once they agreed, to do that. A description is good once, for the page it was made from: when the page, or an
  * element it names, is no longer what the person was shown, nothing is done.
  *
@@ -8,6 +8,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 
+import { shown } from "../../shown.js";
 import { isPrivateTarget, isServicePort, parsePageUrl } from "../address.js";
 import type { PageDriver } from "./driver.js";
 import { isKey, needsElement } from "./driver.js";
@@ -120,24 +121,6 @@ const NO_PAGE = "No page is open. Open one first.";
 const STOPPED = "The call was cancelled.";
 
 const PAST: Readonly<Record<string, string>> = { button: "the button", link: "the link", textbox: "the text field" };
-
-/** Characters that show nothing, or turn the direction of what follows. The last one is a symbol by its class, and blank all the same. */
-const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u{2800}]/gu;
-
-/** Everything that looks like the marks we put around these words. */
-const QUOTES = /[\p{Pi}\p{Pf}„‚❛❜❝❞〝〞〟＂]/gu;
-
-/**
- * Words of the agent or of the page, for the person who approves them. What nobody would see is shown as what it is, and a quotation mark
- * as a plain one: text in “…” ends where we end it, and cannot pass for another step or hide a part of itself.
- */
-const shown = (text: string): string =>
-    text
-        .replaceAll(QUOTES, '"')
-        .replaceAll(/\r?\n/gu, "⏎")
-        .replaceAll(UNSEEN, (mark) => `<U+${(mark.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}>`)
-        .replaceAll(/\p{Zs}{3,}/gu, (run) => ` <${String(run.length)} spaces> `)
-        .replaceAll(/\p{Zs}/gu, " ");
 
 /** An element by its kind and name, and by its site where that is not the page's. */
 const nameOf = ({ name, origin, role }: ElementRef, site: string): string =>

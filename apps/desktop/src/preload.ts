@@ -48,7 +48,7 @@ const deviceRelay = {
     keepShellServers: (ids: string[]) => ipcRenderer.invoke(DEVICE_CHANNEL.keepShellServers, ids),
     listAddProjectMachines: () => ipcRenderer.invoke(DEVICE_CHANNEL.listAddProjectMachines),
     loadReport: () => ipcRenderer.invoke(DEVICE_CHANNEL.loadReport),
-    manifest: (deviceId?: string) => ipcRenderer.invoke(DEVICE_CHANNEL.manifest, deviceId),
+    manifest: (deviceId?: string, newerKinds?: string[]) => ipcRenderer.invoke(DEVICE_CHANNEL.manifest, deviceId, newerKinds),
     onChanged: (handler: () => void): () => void => listen(DEVICE_CHANNEL.changed, () => handler()),
     onProgress: (handler: (report: { callId: string; deviceId: string; payload: string; signature: string }) => void): () => void =>
         listen(DEVICE_CHANNEL.progress, handler),

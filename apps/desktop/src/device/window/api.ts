@@ -188,6 +188,7 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     /** Opens a terminal on a paired server, connecting it first (which asks to trust its key). */
     openHostTerminal: (deviceId: string) => Promise<void>;
     /** Opens a terminal for the folder; `null` asks for one. */
+    openSimulators: () => Promise<void>;
     openTerminal: (folder: string | null) => Promise<void>;
     /** The computers on the person's Tailscale and NetBird networks, asked of the clients installed here. */
     overlayPeers: () => Promise<OverlayResult>;

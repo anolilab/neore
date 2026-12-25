@@ -73,6 +73,8 @@ import { InferenceServers } from "../inference/registry";
 import { handleInferenceRequest } from "../inference/requests";
 import { systemVault } from "../inference/vault";
 import type { LocalFolders } from "../open-folder";
+import type { SimulatorPanel } from "../simulator";
+import type { SimulatorQuestion } from "../simulator/agent-simulators";
 import { backendOrigin, gatewayOrigin, previewDomain, siteOrigin } from "../site";
 import type { TerminalOpener } from "../terminal/index";
 import { loadAgentRuns, loadSecretPath } from "./addon";
@@ -170,8 +172,6 @@ const hostBundleDirectory = (): string | undefined => (app.isPackaged ? path.joi
 export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const state: {
         acp?: AcpManager;
-        /** The pairing the browser panel's agents belong to. */
-        browserEpoch?: number;
         checkpoints?: Checkpoints;
         commands?: HostCommands;
         core?: DeviceCore;
@@ -183,6 +183,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         importer?: AcpImporter;
         installer?: AgentInstaller;
         local?: BrowserWindowInstance;
+        /** The pairing the agents in the browser panel and the simulators belong to. */
+        panelEpoch?: number;
         registry?: AgentRegistry;
         remote?: RemoteAgents;
         saved?: SavedSessions;
@@ -433,17 +435,27 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const answer = options.browser === undefined ? { error: "This computer has no browser panel." } : await options.browser.agent(request);
 
         if (answer !== undefined) {
-            state.core?.browserAnswer(request.id, JSON.stringify(answer));
+            state.core?.panelAnswer(request.id, JSON.stringify(answer));
         }
     };
 
-    /** Another pairing is in force, or none: the agents of the account before have no more business in the browser panel. */
+    /** The same for the simulators of this computer. */
+    const answerSimulator = async (request: SimulatorQuestion): Promise<void> => {
+        const answer = options.simulators === undefined ? { error: "This computer has no simulator window." } : await options.simulators.agent(request);
+
+        if (answer !== undefined) {
+            state.core?.panelAnswer(request.id, JSON.stringify(answer));
+        }
+    };
+
+    /** Another pairing is in force, or none: the agents of the account before have no more business in the browser panel or the simulators. */
     const endAgentsOfOldPairing = (): void => {
         const epoch = state.core?.pairingEpoch();
 
-        if (epoch !== state.browserEpoch) {
-            state.browserEpoch = epoch;
+        if (epoch !== state.panelEpoch) {
+            state.panelEpoch = epoch;
             options.browser?.forgetAgents();
+            options.simulators?.forgetAgents();
         }
     };
 
@@ -500,6 +512,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             }
             case "prompt": {
                 showPrompt(event.prompt);
+                break;
+            }
+            case "simulator": {
+                answerSimulator(event.request);
                 break;
             }
             default: {
@@ -602,7 +618,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         state.transport = created;
         state.core = created.core;
-        state.browserEpoch = created.core.pairingEpoch();
+        state.panelEpoch = created.core.pairingEpoch();
     } catch (error) {
         // Register the handlers anyway: they reject with the reason, and the shell keeps running.
         state.coreError = error;
@@ -626,6 +642,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 sshHosts: () => readSshConfig(),
                 username: () => userInfo().username,
             },
+            shared: () => {
+                const { consents } = JSON.parse(core.acpView()) as AcpView;
+
+                // A coding agent writes in its folder, and in the worktrees beside it.
+                return [
+                    ...(JSON.parse(core.settingsGet()) as SettingsView).roots,
+                    ...consents.flatMap(({ folderPath }) => [folderPath, `${folderPath}.neore-worktrees`]),
+                ];
+            },
+            simulatorTools: () => (JSON.parse(core.settingsGet()) as SettingsView).simulatorTools,
         });
     }
 
@@ -1576,7 +1602,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return requireTransport().loadReport(warnings);
     });
 
-    relay(DEVICE_CHANNEL.manifest, async (_event, deviceId) => {
+    relay(DEVICE_CHANNEL.manifest, async (_event, deviceId, newerKinds) => {
         const target = readOptionalDeviceId(deviceId);
 
         // A folder's remote can change at any time, and the offers name its repository by a keyed hash: read again beside every manifest, never before it.
@@ -1584,7 +1610,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             requireRepoKeyOffers().refresh();
         }
 
-        const signed = await requireTransport().manifest(target);
+        // The page comes with the backend, so it knows what that one takes. One from before the simulators says nothing.
+        const signed = await requireTransport().manifest(target, Array.isArray(newerKinds) && newerKinds.includes("simulator"));
 
         // This computer's app version rides beside its own manifest, unsigned and display-only, so it does not drive the update notice.
         // A server's manifest is signed here for software running there, so it carries none.
@@ -1773,6 +1800,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         return options.browser?.enabled() === true;
     });
+    local(LOCAL_CHANNEL.simulatorsOpen, () => options.simulators?.open());
     local(LOCAL_CHANNEL.overlayPeers, () => readOverlayPeers());
     options.browser?.recordings.watch(() => send(state.local?.webContents, LOCAL_EVENT.browserRecordings));
     local(LOCAL_CHANNEL.browserRecordings, async () => {
@@ -2538,6 +2566,8 @@ export interface DeviceIpcOptions {
     openLink?: (url: string) => void;
     /** Keeps what the agents say is used of their plans (`acp/quota.ts`). Absent in tests that do not cover it. */
     quotas?: AgentQuotas;
+    /** The simulator window, opened from the device window. Absent in tests that do not cover it. */
+    simulators?: Pick<SimulatorPanel, "agent" | "forgetAgents" | "open">;
     /** Opens a terminal from the device window. Absent in tests that do not cover it. */
     terminal?: TerminalOpener;
 }
