@@ -34511,9 +34511,13 @@ msgstr "Antworttext"
 msgid "Reply tools are off by default. You switch them on per connection and choose which groups they may use."
 msgstr "Antwort-Tools sind standardmäßig aus. Du schaltest sie pro Verbindung ein und wählst, welche Gruppen sie nutzen dürfen."
 
-#: src/features/chat/thread/composer-input-area.tsx
+#: src/features/chat/thread/composer-tray.tsx
 msgid "Replying"
 msgstr "Antwortet"
+
+#: src/features/chat/thread/composer-tray.tsx
+msgid "Replying. Open the message box"
+msgstr "Antwortet. Eingabefeld öffnen"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Repos, issues, PRs, and code search"
@@ -39688,8 +39692,7 @@ msgstr "Aktien"
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/header/direct-commit.tsx
-#: src/features/chat/host/host-composer.tsx
-#: src/features/chat/thread/composer-input-area.tsx
+#: src/features/chat/thread/composer-tray.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx

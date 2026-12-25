@@ -116,6 +116,7 @@ const VoiceModeButton: FC<VoiceModeButtonProps> = ({ disabled = false }) => {
                                 !isActive && "size-9 max-sm:size-11",
                                 indicator === "listening" && "bg-red-500 text-white hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700",
                             )}
+                            data-keeps-open={isActive || undefined}
                             data-state={indicator}
                             disabled={disabled && !isActive}
                             onClick={() => {

@@ -1079,6 +1079,64 @@ const LONG_THREAD: ChatMessage[] = [
     assistantMessage(LONG_REPLY, 31),
 ];
 
+/** While the person reads further up, the message box is one line. A click opens it, and nothing they read moves either way. */
+export const BoxFoldsWhileReading: Story = {
+    parameters: {
+        msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures({ messages: LONG_THREAD })) } },
+    },
+    play: async ({ canvas }) => {
+        await settle(canvas);
+        // A chat brings back its draft, another story's here, and a draft keeps the box open, as it should.
+        useChatUIStore.setState({ attachedReferences: [], composerAttachments: [], composerText: "" });
+
+        const scroller = document.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]');
+
+        if (!scroller) {
+            throw new Error("The thread has no scroll viewport");
+        }
+
+        await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0), STATE_WAIT);
+        await expect(await canvas.findByRole("button", { name: "More options" }, STATE_WAIT)).toBeVisible();
+
+        const options = canvas.getByRole("button", { name: "More options" });
+
+        // A turn of the wheel is many small steps, each an event and then the scroll. The first ones can still meet the chat putting
+        // itself at its end. Folded away, the settings are out of reach: a query by role does not know `inert`, so it is asked for.
+        await waitFor(() => {
+            scroller.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -120 }));
+            scroller.scrollTop -= 120;
+            expect(options.closest("[inert]")).not.toBeNull();
+        }, STATE_WAIT);
+        // The last step's own scroll has landed.
+        await new Promise((resolve) => {
+            requestAnimationFrame(() => requestAnimationFrame(resolve));
+        });
+
+        const { scrollHeight, scrollTop } = scroller;
+
+        // Every frame while it opens, not only the end: the chat must not get shorter on the way.
+        const heights = new Set<number>();
+        let isWatching = true;
+        const watch = () => {
+            heights.add(scroller.scrollHeight);
+
+            if (isWatching) {
+                requestAnimationFrame(watch);
+            }
+        };
+
+        watch();
+        await userEvent.click(await canvas.findByRole("textbox", { name: "Message" }));
+        await waitFor(() => expect(options.closest("[inert]")).toBeNull(), STATE_WAIT);
+        await new Promise((resolve) => {
+            setTimeout(resolve, 400);
+        });
+        isWatching = false;
+        await expect([...heights]).toEqual([scrollHeight]);
+        await expect(scroller.scrollTop).toBe(scrollTop);
+    },
+};
+
 /**
  * A long run of replies after the person's last question. Scrolled up, the control beside scroll-to-bottom jumps back to that
  * question, and the `jumpToLastMessage` shortcut does the same from the keyboard.

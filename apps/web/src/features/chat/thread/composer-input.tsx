@@ -115,6 +115,7 @@ import CompletionSound from "./completion-sound";
 import type { TextFileResult } from "./composer-draft-file";
 import { appendPastedText, attachLongPaste, draftFitsAsFile, insertPastedText, moveDraftToFile, pasteHasText, undoLongPaste } from "./composer-draft-file";
 import { isAnnotatableImage } from "./composer-draw-ops";
+import { FoldAway } from "./composer-fold";
 import type { ComposerInputAreaRef } from "./composer-input-area";
 import ComposerInputArea from "./composer-input-area";
 import ComposerLongTextPrompt from "./composer-long-text-prompt";
@@ -2950,7 +2951,11 @@ const ComposerInput = ({
             {isThreadComposer && promptSearchOpen && <ComposerPromptSearch onClose={closePromptSearch} onPick={pickSentPrompt} />}
             {isThreadComposer && <TeammateSteerPanel />}
             {isThreadComposer && threadId && <RequestTray key={threadId} threadId={threadId} />}
-            {isThreadComposer && <ComposerPromptQueue />}
+            {isThreadComposer && (
+                <FoldAway>
+                    <ComposerPromptQueue />
+                </FoldAway>
+            )}
             {isThreadComposer && <AutoReadReplies />}
             {isThreadComposer && <CompletionSound />}
             {isThreadComposer && <ReplyCompleteAnnouncement />}

@@ -13,6 +13,9 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
 import { useImperativeHandle, useRef } from "react";
 
+import { FoldAway } from "./composer-fold";
+import { COMPOSER_STRIP, COMPOSER_TRAY } from "./composer-tray";
+
 export type ComposerMode = "text" | "image" | "video" | "audio";
 
 export interface ComposerBaseRef {
@@ -115,7 +118,7 @@ const ComposerBase = ({
             <motion.div
                 className={clsx(
                     "w-full overflow-hidden",
-                    compact ? "surface-flat rounded-[20px]" : "surface-well rounded-[26px] p-[5px]",
+                    compact ? "surface-flat rounded-[20px]" : COMPOSER_TRAY,
                     "data-[dragging=true]:outline-ring data-[dragging=true]:bg-accent/50 data-[dragging=true]:-outline-offset-2 data-[dragging=true]:outline-2 data-[dragging=true]:outline-dashed",
                     "relative z-10",
                 )}
@@ -131,25 +134,28 @@ const ComposerBase = ({
                 <div className={cn("relative min-w-0", compact && "flex items-center justify-center px-3 pt-1.5")}>{children}</div>
 
                 {/* The tray's bottom edge; hidden in compact mode */}
-                <AnimatePresence>
-                    {bottomToolbar && !compact && (
-                        <motion.div
-                            animate={{ height: "auto", opacity: 1 }}
-                            className={cn(
-                                "@container/strip flex flex-row flex-wrap items-center gap-0.5 px-1 pt-1.5 pb-0.5 [&_button]:rounded-full",
-                                touchToolbar && "max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11",
-                            )}
-                            exit={{ height: 0, opacity: 0 }}
-                            initial={skipEntrance ? false : { height: 0, opacity: 0 }}
-                            transition={{ duration: 0.15, ease: "easeOut" }}
-                        >
-                            {bottomToolbar}
-                        </motion.div>
-                    )}
-                </AnimatePresence>
+                <FoldAway>
+                    <AnimatePresence>
+                        {bottomToolbar && !compact && (
+                            <motion.div
+                                animate={{ height: "auto", opacity: 1 }}
+                                className={cn(COMPOSER_STRIP, touchToolbar && "max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11")}
+                                exit={{ height: 0, opacity: 0 }}
+                                initial={skipEntrance ? false : { height: 0, opacity: 0 }}
+                                transition={{ duration: 0.15, ease: "easeOut" }}
+                            >
+                                {bottomToolbar}
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+                </FoldAway>
             </motion.div>
             {/* Context row, under the panel: where the chat runs. The wrapper hides itself while the row renders nothing. */}
-            {context && <div className="px-2 pt-2 empty:hidden">{context}</div>}
+            {context && (
+                <FoldAway>
+                    <div className="px-2 pt-2 empty:hidden">{context}</div>
+                </FoldAway>
+            )}
         </motion.div>
     );
 };
