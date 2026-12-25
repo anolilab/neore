@@ -29071,6 +29071,10 @@ msgstr "Abrir início"
 msgid "Open in a new tab"
 msgstr "Abrir em uma nova aba"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Open in a window"
+msgstr "Abrir em uma janela"
+
 #: src/features/slides/components/presentation-slide-card.tsx
 #: src/features/slides/components/presentation-viewer.tsx
 msgid "Open in full screen"

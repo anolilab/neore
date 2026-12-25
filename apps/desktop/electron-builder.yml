@@ -72,6 +72,8 @@ mac:
     extendInfo:
         # The web app's voice input and sites in the browser panel ask for these; without its key macOS ends the app that asks.
         NSCameraUsageDescription: Neore uses the camera only for a site in its browser panel that you allow to use it.
+        # macOS asks this once, when the app first connects to another computer of the network.
+        NSLocalNetworkUsageDescription: Neore connects to your other computers to show the dev servers you share, and to model servers you add.
         NSMicrophoneUsageDescription: Neore uses the microphone for voice input when you start dictation, and for a site in its browser panel that you allow to use it.
 # Windows code signing is Authenticode (decided), not Azure Trusted Signing. electron-builder
 # reads WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD from the environment; unset, the installer is unsigned.

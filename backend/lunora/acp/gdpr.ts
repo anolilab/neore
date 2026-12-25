@@ -27,6 +27,7 @@ import {
     vLastRestore,
     vMoveReason,
     vWorktreeState,
+    vPreviewPlace,
 } from "./validators";
 
 const BATCH = 200;
@@ -133,7 +134,7 @@ const vExportSession = v.object({
     optionResult: v.optional(vAcpOptionResult),
     // A dev server shared with the person's other devices right now: its port, when it began and when it ends. The random names of the share are left out:
     // they are what a ticket is made for.
-    preview: v.optional(v.object({ openedAt: v.number(), port: v.number(), until: v.optional(v.number()) })),
+    preview: v.optional(v.object({ openedAt: v.number(), places: v.optional(v.array(vPreviewPlace)), port: v.number(), until: v.optional(v.number()) })),
     reopenInFolder: v.optional(v.boolean()),
     status: vAcpSessionStatus,
     threadId: v.string(),
@@ -317,7 +318,12 @@ export const collectAcpSessionsForExport = internalQuery
                         ...(optionResult !== undefined && { optionResult }),
                         ...(preview !== undefined &&
                             livePreview({ preview, previewUntil, status }, now) !== undefined && {
-                                preview: { openedAt: preview.openedAt, port: preview.port, ...(previewUntil !== undefined && { until: previewUntil }) },
+                                preview: {
+                                    openedAt: preview.openedAt,
+                                    port: preview.port,
+                                    ...(preview.places !== undefined && { places: preview.places }),
+                                    ...(previewUntil !== undefined && { until: previewUntil }),
+                                },
                             }),
                         ...(reopenInFolder !== undefined && { reopenInFolder }),
                         ...(worktreeBranch !== undefined && { worktreeBranch }),
