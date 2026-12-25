@@ -5,6 +5,7 @@
  */
 import { v } from "lunorash/server";
 
+import type { Doc } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { MAX_LENGTH } from "../lib/validators";
 import { isSubmitting, withoutSent } from "./draft-logic";
@@ -12,6 +13,10 @@ import { draftFor } from "./review-drafts";
 import { vDraftComment, vReviewVerdict } from "./validators";
 
 const address = { number: v.number(), repository: v.string().max(MAX_LENGTH.short), userId: v.string().max(MAX_LENGTH.id) };
+
+/** Whether a draft holds more than the word "approve": something an approval on its own must neither go past nor throw away. */
+const holdsReview = (draft: Doc<"reviewDrafts">, now: number): boolean =>
+    draft.comments.length > 0 || draft.body.trim() !== "" || (draft.verdict !== null && draft.verdict !== "approve") || isSubmitting(draft, now);
 
 /**
  * Whether the person has a review of this pull request under way: comments, a summary, or a verdict that is no approval. One being
@@ -23,10 +28,21 @@ export const hasReviewUnderWay = internalQuery
     .query(async ({ args, ctx }) => {
         const draft = await draftFor(ctx, args.userId, args.repository, args.number);
 
-        return (
-            draft !== null &&
-            (draft.comments.length > 0 || draft.body.trim() !== "" || (draft.verdict !== null && draft.verdict !== "approve") || isSubmitting(draft, ctx.now))
-        );
+        return draft !== null && holdsReview(draft, ctx.now);
+    });
+
+/** An approval was posted on its own: a draft that says "approve" and nothing else has had its say, and goes, so it is not posted a second time. */
+export const dropBareApproval = internalMutation
+    .input(address)
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const draft = await draftFor(ctx, args.userId, args.repository, args.number);
+
+        if (draft !== null && !holdsReview(draft, ctx.now)) {
+            await ctx.db.delete("reviewDrafts", draft._id);
+        }
+
+        return null;
     });
 
 /** Takes the draft for one submit. A claim whose lease ran out is taken over: its submitter died. */
