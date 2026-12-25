@@ -187,17 +187,21 @@ describe("grant lifecycle", () => {
         expect(grant.connectorSlug).toBeUndefined();
         // The failure is logged with the account and connector, not swallowed.
         expect(event).toHaveBeenCalledExactlyOnceWith("connectors.grant_definition_read_failed", { connectorId, userId: "alice" });
-        await expect(mutate(harness, clearConnectorGrant, { connectorId, userId: "alice" })).resolves.toBe(true);
+        await expect(mutate(harness, clearConnectorGrant, { connectorId, userId: "alice" })).resolves.not.toBeNull();
         await expect(rowOf(connectorId)).resolves.toMatchObject({ status: "disconnected" });
     });
 
     it("disconnect drops every secret, and only for the owner", async () => {
         const connectorId = await seedGrant();
 
-        await expect(mutate(harness, clearConnectorGrant, { connectorId, userId: "mallory" })).resolves.toBe(false);
+        await expect(mutate(harness, clearConnectorGrant, { connectorId, userId: "mallory" })).resolves.toBeNull();
         await expect(read(harness, getOwnedConnectorGrant, { connectorId, userId: "mallory" })).resolves.toBeNull();
         await expect(read(harness, getOwnedConnectorGrant, { connectorId, userId: "alice" })).resolves.toMatchObject({ encryptedTokens: "c1:first" });
-        await expect(mutate(harness, clearConnectorGrant, { connectorId, userId: "alice" })).resolves.toBe(true);
+        // What it dropped, for the caller to revoke.
+        await expect(mutate(harness, clearConnectorGrant, { connectorId, userId: "alice" })).resolves.toStrictEqual({
+            encryptedTokens: "c1:first",
+            oauthClient,
+        });
 
         const row = await rowOf(connectorId);
 

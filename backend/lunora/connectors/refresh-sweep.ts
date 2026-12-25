@@ -38,7 +38,7 @@ import { toolsLogger } from "../lib/logger";
 import { patchRow } from "../lib/patch";
 import { currentUserShard } from "../lib/shard-context";
 import type { GrantRecord } from "./lib/grant-runtime";
-import { needsRefresh, obtainAccessToken } from "./lib/grant-runtime";
+import { needsRefresh, obtainAccessToken, saveRenewedPair } from "./lib/grant-runtime";
 import type { OAuthFetch } from "./lib/mcp-oauth";
 import { defaultOAuthFetch } from "./lib/mcp-oauth";
 import { deferredAttemptAt, isDueForBackgroundRefresh, isRefreshableStatus, REFRESH_AHEAD_MS, REFRESH_BATCH } from "./lib/refresh-timing";
@@ -190,6 +190,25 @@ export const markGrantSignedOut = internalMutation
         });
 
         return true;
+    });
+
+/**
+ * Saves a renewed pair whose save failed where it was renewed (`lib/grant-runtime.ts#keepRefreshed`). A throw makes the queue deliver it
+ * again; a second delivery finds the pair stored and changes nothing. Carries ciphertext only.
+ */
+export const saveRenewedPairLater = internalAction
+    .input({
+        encryptedTokens: v.string(),
+        expectedEncryptedTokens: v.string(),
+        grant: vGrantRef,
+        oauthClient: vOAuthClientRecord,
+        tokenExpiresAt: v.optional(v.number()),
+    })
+    .output(v.null())
+    .action(async ({ args: { oauthClient, ...pair }, ctx }) => {
+        await saveRenewedPair(ctx, pair, oauthClient);
+
+        return null;
     });
 
 export type BackgroundRefreshResult = "refreshed" | "signed_out" | "skipped" | "transient";

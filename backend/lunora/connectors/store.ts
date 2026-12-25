@@ -634,16 +634,21 @@ export const touchGrantUsed = internalMutation
         return null;
     });
 
-/** Disconnect: drop every secret, keep the row (and its stats) as history. */
+/** Disconnect: drop every secret, keep the row (and its stats) as history. Returns what was dropped, which a refresh may have renewed since the caller read it. */
 export const clearConnectorGrant = internalMutation
     .input({ connectorId: v.id("userConnectors"), userId: v.string() })
-    .output(v.boolean())
+    .output(v.union(v.object({ encryptedTokens: v.optional(v.string()), oauthClient: v.optional(vOAuthClientRecord) }), v.null()))
     .mutation(async ({ args: { connectorId, userId }, ctx }) => {
         const row = await ctx.db.get("userConnectors", connectorId);
 
         if (!row || row.userId !== userId) {
-            return false;
+            return null;
         }
+
+        const dropped = {
+            ...(row.encryptedTokens && { encryptedTokens: row.encryptedTokens }),
+            ...(row.oauthClient && { oauthClient: row.oauthClient }),
+        };
 
         await patchRow(ctx.db, "userConnectors", row, {
             encryptedTokens: undefined,
@@ -651,9 +656,10 @@ export const clearConnectorGrant = internalMutation
             kvTokenKey: undefined,
             lastError: undefined,
             oauthClient: undefined,
+            refreshLeaseUntil: undefined,
             status: "disconnected",
             tokenExpiresAt: undefined,
         });
 
-        return true;
+        return dropped;
     });

@@ -11,6 +11,7 @@ import { internal } from "../../_generated/internal";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import type { MCPServerConfig, MCPServerOAuth } from "../../chat/lib/mcp-tools";
+import { enqueueJob } from "../../lib/job-queue";
 import { toolsLogger } from "../../lib/logger";
 import { readEnvOAuthClient } from "./client-config";
 import type { OAuthClient, OAuthFetch } from "./mcp-oauth";
@@ -164,8 +165,10 @@ const refreshOrReuse = async (
         return await takeWhoeverIsRefreshing(ctx, grant, { current: claim.current ?? null, force, now, sleep: options.sleep ?? pause, tokens });
     }
 
+    let refreshed: Awaited<ReturnType<typeof refreshAccessToken>>;
+
     try {
-        const refreshed = await refreshAccessToken(
+        refreshed = await refreshAccessToken(
             {
                 client: await resolveOAuthClient(grant.oauthClient),
                 refreshToken: tokens.refreshToken,
@@ -174,23 +177,6 @@ const refreshOrReuse = async (
             },
             fetchImpl,
         );
-        const encryptedTokens = await encryptConnectorTokens({ accessToken: refreshed.accessToken, refreshToken: refreshed.refreshToken });
-        const result = await ctx.runMutation(internal.connectors.store.storeRefreshedTokens, {
-            encryptedTokens,
-            expectedEncryptedTokens: grant.encryptedTokens,
-            grant: grant.ref,
-            hasRefreshToken: true,
-            ...(refreshed.expiresAt !== undefined && { tokenExpiresAt: refreshed.expiresAt }),
-        });
-
-        if (result.applied || !result.current) {
-            return { accessToken: refreshed.accessToken, encryptedTokens };
-        }
-
-        // Someone else refreshed first; theirs is the pair the provider now honours.
-        const winner = await decryptConnectorTokens(result.current);
-
-        return { accessToken: winner.accessToken, encryptedTokens: result.current };
     } catch (error) {
         await releaseLease(ctx, grant, claim?.leaseUntil);
 
@@ -208,6 +194,118 @@ const refreshOrReuse = async (
         }
 
         return transientOutcome(grant, tokens, { force, message: error instanceof Error ? error.message : String(error), now });
+    }
+
+    return await keepRefreshed(ctx, grant, refreshed, { fetchImpl, sleep: options.sleep ?? pause });
+};
+
+/** The pauses between the tries to save a renewed pair. Together with the token request's own deadline they end before the lease does. */
+const SAVE_RETRY_MS = [250, 1000, 3000];
+
+/** How long the queued save waits: past the lease, whatever failed has had a moment. */
+const LATE_SAVE_DELAY_MS = 30_000;
+
+/**
+ * Saves the pair the provider just gave. With a rotating provider the old refresh token is spent, so this pair is the only copy of the
+ * connection: a save that fails is tried again, then handed to the jobs queue, and the lease is not given back, since whoever took it
+ * would send the spent token. The run goes on with the new token meanwhile.
+ *
+ * A connection that was removed while the exchange ran is not saved: the removal revoked the old pair, not this one, so it is revoked here.
+ */
+const keepRefreshed = async (
+    ctx: Pick<ActionCtx, "runMutation">,
+    grant: GrantRecord,
+    refreshed: Awaited<ReturnType<typeof refreshAccessToken>>,
+    { fetchImpl, sleep }: { fetchImpl: OAuthFetch; sleep: (ms: number) => Promise<void> },
+): Promise<RefreshOutcome> => {
+    const encryptedTokens = await encryptConnectorTokens({ accessToken: refreshed.accessToken, refreshToken: refreshed.refreshToken });
+    const pair: RenewedPair = {
+        encryptedTokens,
+        expectedEncryptedTokens: grant.encryptedTokens,
+        grant: grant.ref,
+        ...(refreshed.expiresAt !== undefined && { tokenExpiresAt: refreshed.expiresAt }),
+    };
+
+    const saved = await saveOrQueue(ctx, pair, grant.oauthClient, { fetchImpl, sleep });
+
+    if (saved === null) {
+        return { error: "This connection was removed", expired: false };
+    }
+
+    if (saved === encryptedTokens) {
+        return { accessToken: refreshed.accessToken, encryptedTokens };
+    }
+
+    // Someone else refreshed first; theirs is the pair the provider now honours.
+    try {
+        const winner = await decryptConnectorTokens(saved);
+
+        return { accessToken: winner.accessToken, encryptedTokens: saved };
+    } catch {
+        return { error: "Stored credentials could not be decrypted; reconnect this connector", expired: true };
+    }
+};
+
+/** Saves the pair ({@link saveRenewedPair}), again after a failure, and queues it when no try gets through; the pair then counts as saved. */
+const saveOrQueue = async (
+    ctx: Pick<ActionCtx, "runMutation">,
+    pair: RenewedPair,
+    oauthClient: StoredOAuthClient,
+    { fetchImpl, sleep }: { fetchImpl: OAuthFetch; sleep: (ms: number) => Promise<void> },
+): Promise<string | null> => {
+    for (const wait of SAVE_RETRY_MS) {
+        try {
+            return await saveRenewedPair(ctx, pair, oauthClient, fetchImpl);
+        } catch {
+            await sleep(wait);
+        }
+    }
+
+    try {
+        return await saveRenewedPair(ctx, pair, oauthClient, fetchImpl);
+    } catch (error) {
+        await saveLater(pair, oauthClient, error);
+
+        return pair.encryptedTokens;
+    }
+};
+
+/** What saving a renewed pair takes, ciphertext only: it also travels in a queued job. */
+export interface RenewedPair {
+    encryptedTokens: string;
+    expectedEncryptedTokens: string;
+    grant: GrantRef;
+    tokenExpiresAt?: number;
+}
+
+/** Saves a renewed pair and returns the ciphertext the grant holds now, or `null` when it was removed meanwhile: the pair is then revoked. */
+export const saveRenewedPair = async (
+    ctx: Pick<ActionCtx, "runMutation">,
+    pair: RenewedPair,
+    oauthClient: StoredOAuthClient,
+    fetchImpl: OAuthFetch = defaultOAuthFetch,
+): Promise<string | null> => {
+    const { applied, current } = await ctx.runMutation(internal.connectors.store.storeRefreshedTokens, { ...pair, hasRefreshToken: true });
+
+    if (applied) {
+        return pair.encryptedTokens;
+    }
+
+    if (!current) {
+        await revokeStoredGrant(pair.encryptedTokens, oauthClient, fetchImpl);
+    }
+
+    return current;
+};
+
+const saveLater = async (pair: RenewedPair, oauthClient: StoredOAuthClient, cause: unknown): Promise<void> => {
+    const reason = cause instanceof Error ? cause.message : String(cause);
+
+    try {
+        await enqueueJob(internal.connectors.refresh_sweep.saveRenewedPairLater, { ...pair, oauthClient }, { delayMs: LATE_SAVE_DELAY_MS });
+        toolsLogger.warn(`[connectors] a renewed pair could not be saved, and its save was queued: ${reason}`);
+    } catch {
+        toolsLogger.error(`[connectors] a renewed pair could not be saved or queued, so the connection may ask for a new sign-in: ${reason}`);
     }
 };
 
@@ -422,6 +520,29 @@ export const revokeStoredGrant = async (
     } catch {
         return false;
     }
+};
+
+/**
+ * Revokes a connector's grant and drops it. A refresh can renew the pair at any moment of this: one that stored its pair after `grant` was read
+ * has that pair dropped here, so it is revoked too; one still on its way finds no grant to store in and revokes its own (`saveRenewedPair`).
+ * Returns whether the provider took the revocation of the pair that was live last.
+ */
+export const removeConnectorGrant = async (
+    ctx: Pick<ActionCtx, "runMutation">,
+    owner: { connectorId: Id<"userConnectors">; userId: string },
+    grant: { encryptedTokens?: string; oauthClient?: StoredOAuthClient },
+    fetchImpl: OAuthFetch = defaultOAuthFetch,
+): Promise<boolean> => {
+    const revoke = async (stored: typeof grant): Promise<boolean> =>
+        stored.encryptedTokens !== undefined &&
+        stored.oauthClient !== undefined &&
+        (await revokeStoredGrant(stored.encryptedTokens, stored.oauthClient, fetchImpl));
+
+    // Before the drop: an action that dies in between leaves a connection the person can disconnect again, not a grant nobody holds.
+    const revoked = await revoke(grant);
+    const dropped = await ctx.runMutation(internal.connectors.store.clearConnectorGrant, owner);
+
+    return dropped?.encryptedTokens === undefined || dropped.encryptedTokens === grant.encryptedTokens ? revoked : await revoke(dropped);
 };
 
 interface McpServerGrant {
