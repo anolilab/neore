@@ -859,6 +859,11 @@ impl DeviceState {
             env.0.remove(MODEL_ROUTE_NAME);
         }
 
+        // Not for Neore's own agent, whose commands run in a sandbox that no `sudo` works in, nor for a version probe.
+        if !own && folder.is_some() {
+            self.sudo_environment(&mut env.0, &agent.label);
+        }
+
         let (command, args, secrets, secrets_line) = match binary {
             Some(binary) => {
                 let launch =

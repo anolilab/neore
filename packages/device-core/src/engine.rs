@@ -42,6 +42,7 @@ mod load_report;
 mod mcp_commands;
 mod reconnect;
 mod shell_jobs;
+mod sudo_prompts;
 
 pub use folder_files::{FilesAnswer, FilesCheck, FilesOp, FilesRequest};
 pub use hosts::{HostProbe, HostSpec, HostUpdate};
@@ -152,6 +153,8 @@ pub struct DeviceState {
     settings_path: PathBuf,
     sink: SharedSink,
     ssh: SshState,
+    /// The person's `sudo` password for coding agents, asked and kept for a chat (`engine/sudo_prompts.rs`).
+    sudo: sudo_prompts::SudoPrompts,
 }
 
 #[cfg(test)]
@@ -246,6 +249,7 @@ impl DeviceState {
             settings: Mutex::new(settings),
             settings_path,
             sink: Arc::from(sink),
+            sudo: sudo_prompts::SudoPrompts::default(),
             ssh: SshState {
                 agents: Arc::default(),
                 binary: binary.to_owned(),
@@ -386,28 +390,7 @@ impl DeviceState {
     }
 
     pub(crate) fn audit(&self, entry: Value) {
-        if stdfs::metadata(&self.audit_path)
-            .map(|meta| meta.len() > AUDIT_MAX_BYTES)
-            .unwrap_or(false)
-        {
-            let _ = stdfs::rename(&self.audit_path, self.audit_path.with_extension("jsonl.1"));
-        }
-
-        let mut options = stdfs::OpenOptions::new();
-
-        options.create(true).append(true);
-
-        // Owner-only when created, like the device store; an existing file keeps its mode.
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-
-            options.mode(0o600);
-        }
-
-        if let Ok(mut file) = options.open(&self.audit_path) {
-            let _ = writeln!(file, "{entry}");
-        }
+        append_audit(&self.audit_path, &entry);
     }
 
     /// The prompt the approval window should show.
@@ -421,9 +404,9 @@ impl DeviceState {
             .answer(id, Answer::parse(answer).ok_or("unknown answer")?)
     }
 
-    /// Answers a passphrase prompt with what the user typed.
-    pub fn prompt_secret(&self, id: u64, secret: String) -> Result<(), String> {
-        self.prompts.answer_secret(id, secret)
+    /// Answers a passphrase or `sudo` prompt with what the user typed; `keep` lets the chat use a `sudo` password again.
+    pub fn prompt_secret(&self, id: u64, secret: String, keep: bool) -> Result<(), String> {
+        self.prompts.answer_secret(id, secret, keep)
     }
 
     /// Closing the approval window is a "no" to everything it was asking.
@@ -511,6 +494,7 @@ impl DeviceState {
             },
         )?;
         self.drop_stale_connections();
+        self.end_sudo_prompts();
         // The window shows the switch off, and the site sends its manifest again.
         self.emit(Event::Changed);
 
@@ -707,6 +691,8 @@ impl DeviceState {
             dependencies_unavailable: sandbox::dependencies_support().err(),
             hosts,
             mcp_import: settings.mcp_import,
+            sudo_prompts: settings.sudo_prompts,
+            sudo_unavailable: self.sudo_unavailable(),
             mcp_status: mcp_status(&settings),
             mcp_servers: settings.mcp_servers.clone(),
             paired: settings.pairing.is_some(),
@@ -817,6 +803,7 @@ impl DeviceState {
             let enabling = update.acp_context == Some(true)
                 || update.mcp_import == Some(true)
                 || update.acp_remote_sign_in == Some(true)
+                || update.sudo_prompts == Some(true)
                 || update
                     .host
                     .as_ref()
@@ -835,6 +822,8 @@ impl DeviceState {
                     "importing MCP servers"
                 } else if update.acp_remote_sign_in == Some(true) {
                     "signing in from other devices"
+                } else if update.sudo_prompts == Some(true) {
+                    "asking for your password"
                 } else {
                     "guidance"
                 };
@@ -893,6 +882,10 @@ impl DeviceState {
                 settings.acp_remote_sign_in = allowed;
             }
 
+            if let Some(allowed) = update.sudo_prompts {
+                settings.sudo_prompts = allowed;
+            }
+
             if let Some(features) = &update.folder_features {
                 acp_worktree::apply_features(settings, features)?;
             }
@@ -941,6 +934,10 @@ impl DeviceState {
         )?;
         self.mcp.forget(&wipe);
         self.drop_stale_connections();
+
+        if !self.settings().sudo_prompts {
+            self.end_sudo_prompts();
+        }
 
         if unpair || narrows(&policy_before, &shell_policy(&self.settings())) {
             self.jobs.revoke();
@@ -1429,6 +1426,32 @@ impl DeviceState {
     }
 }
 
+/// Adds a line to the audit log at `path`, which starts over (the old one kept beside it) once it is long.
+fn append_audit(path: &Path, entry: &Value) {
+    if stdfs::metadata(path)
+        .map(|meta| meta.len() > AUDIT_MAX_BYTES)
+        .unwrap_or(false)
+    {
+        let _ = stdfs::rename(path, path.with_extension("jsonl.1"));
+    }
+
+    let mut options = stdfs::OpenOptions::new();
+
+    options.create(true).append(true);
+
+    // Owner-only when created, like the device store; an existing file keeps its mode.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+
+        options.mode(0o600);
+    }
+
+    if let Ok(mut file) = options.open(path) {
+        let _ = writeln!(file, "{entry}");
+    }
+}
+
 /// What a shell command may reach: the shared folders, the network, and whether it may run without a sandbox.
 type ShellPolicy = (Vec<String>, NetworkTier, bool);
 
@@ -1912,6 +1935,10 @@ pub struct SettingsView {
     pub hosts: Vec<hosts::HostView>,
     /// The person lets the Neore app ask this computer to read other tools' MCP config files for a review here.
     pub mcp_import: bool,
+    /// A coding agent's `sudo` asks for the person's password in this window.
+    pub sudo_prompts: bool,
+    /// Why it cannot here, in the person's words.
+    pub sudo_unavailable: Option<String>,
     /// One per server in `mcp_servers`, in order.
     pub mcp_status: Vec<McpServerStatus>,
     pub mcp_servers: Vec<McpServerConfig>,
@@ -1988,6 +2015,8 @@ pub struct SettingsUpdate {
     pub host: Option<HostUpdate>,
     /// Lets the Neore app ask for the review of other tools' MCP config files. Only the local window sends a settings update.
     pub mcp_import: Option<bool>,
+    /// Lets a coding agent's `sudo` ask for the person's password here. Only the local window sends a settings update.
+    pub sudo_prompts: Option<bool>,
     pub mcp_servers: Option<Vec<McpServerConfig>>,
     pub require_shell_sandbox: Option<bool>,
     pub roots: Option<Vec<String>>,
@@ -1997,11 +2026,12 @@ pub struct SettingsUpdate {
 }
 
 /// What the person agreed to for one account's app is not agreed to for the next: guidance for this computer and each of its
-/// servers, and the review of other tools' MCP config files.
+/// servers, the review of other tools' MCP config files, and `sudo` asking for the password.
 fn revoke_account_consents(settings: &mut Settings) {
     settings.acp_context = false;
     settings.acp_remote_sign_in = false;
     settings.mcp_import = false;
+    settings.sudo_prompts = false;
     // The folders' switches are that account's consent too. The worktrees stay listed.
     settings.folder_features.clear();
 

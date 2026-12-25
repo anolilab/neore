@@ -1,4 +1,7 @@
+import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { useCallback, useSyncExternalStore } from "react";
+
+import type { SentFile } from "./attachments/attachment-list";
 
 /**
  * A prompt whose send did not go through, kept on the device until its person resends or discards it. It is its own item,
@@ -7,6 +10,10 @@ import { useCallback, useSyncExternalStore } from "react";
  */
 export interface ReturnedPrompt {
     clientMessageId: string | null;
+    /** The mark its first send carried: the server binds the id to it, so a resend names the same one. */
+    draftFrom?: DraftFrom;
+    /** The files it carried, uploaded already: a resend names the same ones. */
+    files?: ReadonlyArray<SentFile>;
     id: string;
     /** Some attempt of this prompt got as far as a request, so the server may hold it: kept across every later attempt. */
     mayHaveBeenSent?: boolean;
@@ -22,6 +29,10 @@ export interface ReturnedPrompt {
      */
     threadId?: string;
 }
+
+/** What a message says of itself: its text, then the names of its files. */
+export const messageTextOf = (prompt: string, files: ReadonlyArray<SentFile> = []): string =>
+    [prompt, ...files.map(({ name }) => name)].filter((line) => line !== "").join("\n");
 
 /** Every unsaved chat's key starts with this, then a number of its own (`app/chat/[threadId].tsx`). */
 export const UNSAVED_CHAT_PREFIX = "new:";
@@ -243,7 +254,7 @@ export const createReturnedPrompts = ({ now = Date.now }: { now?: () => number }
             unsavedSnapshot ??= [...chats]
                 .filter(([key]) => key.startsWith(UNSAVED_CHAT_PREFIX))
                 .map(([key, items]) => {
-                    return { count: items.length, key, mayHaveBeenSent: items.some((item) => item.mayHaveBeenSent === true), preview: items[0]?.prompt ?? "" };
+                    return { count: items.length, key, mayHaveBeenSent: items.some((item) => item.mayHaveBeenSent === true), preview: messageTextOf(items[0]?.prompt ?? "", items[0]?.files) };
                 });
 
             return unsavedSnapshot;
@@ -267,7 +278,8 @@ export const createReturnedPrompts = ({ now = Date.now }: { now?: () => number }
             );
         },
         withPrompt: (chat, prompt) => {
-            const matches = itemsOf(chat).filter((item) => item.prompt === prompt);
+            // Text alone is not a resend of a message that carried files.
+            const matches = itemsOf(chat).filter((item) => item.prompt === prompt && item.files === undefined);
 
             // Two items with this text are two sends: only an item's own Resend says which one is meant.
             return matches.length === 1 ? matches[0] : undefined;
@@ -281,6 +293,13 @@ export const returnedPrompts = createReturnedPrompts();
 /** The chat's returned prompts, as the screen shows them; it re-renders when they change. */
 export const useReturnedPrompts = (store: ReturnedPrompts, chat: string): ReadonlyArray<ReturnedPrompt> => {
     const read = useCallback(() => store.list(chat), [store, chat]);
+
+    return useSyncExternalStore(store.subscribe, read, read);
+};
+
+/** Whether the server refused the chat, and nothing has read it since; it re-renders when that changes. */
+export const useIsChatRefused = (store: ReturnedPrompts, chat: string): boolean => {
+    const read = useCallback(() => store.isRefused(chat), [store, chat]);
 
     return useSyncExternalStore(store.subscribe, read, read);
 };

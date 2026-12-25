@@ -19,7 +19,10 @@ Streaming goes through `expo/fetch` (`src/lib/streaming-fetch.ts`): React
 Native's global `fetch` exposes no readable body.
 
 The workspace packages (`@neore/client-runtime`, `@neore/backend`, `@neore/chat-ui`)
-are TypeScript source, so `metro.config.js` watches the monorepo root.
+are TypeScript source, so `metro.config.js` watches the monorepo root. Two things they
+import are not in the tree: the built `@neore/ai` and the backend's generated API. Run
+`pnpm build:packages` and `pnpm codegen:backend` once before the app is bundled. An EAS
+build does both itself (`eas-build-post-install` in `package.json`), and so does CI.
 
 ## Configuration
 
@@ -51,6 +54,12 @@ TRUSTED_EXTENSION_REDIRECT_URIS=https://c64d88ed4645bb5915bc267506fbc3dcd4a1da90
 
 The URI must match `MOBILE_REDIRECT_URI` in
 `backend/lunora/lib/extension-origins.ts` exactly.
+
+### Sharing into the app
+
+The system share sheet reaches the app through expo-sharing (`app.json`), which adds a share extension on iOS. A build
+that EAS does not sign needs the app group `group.ai.neore.mobile` registered with the Apple team. Expo Go does not
+receive shares.
 
 ## Run
 
