@@ -561,6 +561,16 @@ describe("event triggers", () => {
         vi.useRealTimers();
     });
 
+    it("answer a request to follow the person's time zone as a refusal of the request, not a server error", async () => {
+        await expect(
+            as().mutation(createTrigger as never, { model: "m", name: "Hook", timezoneMode: "follow", type: "webhook" } as never),
+        ).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: "Only a scheduled trigger can follow your time zone.",
+            status: 400,
+        });
+    });
+
     it("are created switched off, with the condition normalised", async () => {
         const triggerId = await create({ ...PAGE, selector: " #price " });
 
