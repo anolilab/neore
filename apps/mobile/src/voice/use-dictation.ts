@@ -2,6 +2,8 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-spe
 import { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 
+import { appLock, useAppLock } from "../app-lock/phone-lock";
+import { settleQuietly } from "../offline/quietly";
 import type { DictationPath } from "./dictation";
 import { createDictationRouter } from "./dictation";
 import { readOnDeviceDictation } from "./dictation-setting";
@@ -47,7 +49,15 @@ const useOnDeviceVoiceInput = ({ onText }: { onText: (text: string) => void }) =
                 callbacks.current.onText(text);
             },
             platform: Platform,
-            recognizer: ExpoSpeechRecognitionModule,
+            recognizer: {
+                abort: () => ExpoSpeechRecognitionModule.abort(),
+                getMicrophonePermissionsAsync: async () => await ExpoSpeechRecognitionModule.getMicrophonePermissionsAsync(),
+                getSupportedLocales: async (options) => await ExpoSpeechRecognitionModule.getSupportedLocales(options),
+                requestMicrophonePermissionsAsync: async () => await appLock.handOff(async () => await ExpoSpeechRecognitionModule.requestMicrophonePermissionsAsync()),
+                start: (options) => ExpoSpeechRecognitionModule.start(options),
+                stop: () => ExpoSpeechRecognitionModule.stop(),
+                supportsOnDeviceRecognition: () => ExpoSpeechRecognitionModule.supportsOnDeviceRecognition(),
+            },
         }),
     );
 
@@ -113,6 +123,14 @@ export const useDictation = ({ onText }: { onText: (text: string) => void }) => 
         }),
     );
     const active = engines.current[path];
+    const isLocked = useAppLock().status === "locked";
+
+    // The microphone does not run on behind the app's lock, where nobody sees it: what was said until then is kept.
+    useEffect(() => {
+        if (isLocked) {
+            settleQuietly(router.finish());
+        }
+    }, [isLocked, router]);
 
     return {
         discard: router.discard,

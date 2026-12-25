@@ -20,6 +20,7 @@ import { getItemAsync, setItemAsync } from "expo-secure-store";
 import { isTaskRegisteredAsync } from "expo-task-manager";
 import { Platform } from "react-native";
 
+import { appLock } from "../app-lock/phone-lock";
 import { sharedKeychainOps } from "../auth/secure-store";
 import { writeIfDifferent } from "../auth/shared-keychain";
 import { loadConfig } from "../lib/config";
@@ -57,7 +58,7 @@ export const devicePushPlatform: PushPlatform = {
     },
     platform: Platform.OS === "ios" ? "ios" : "android",
     requestPermission: async () => {
-        const { granted } = await requestPermissionsAsync();
+        const { granted } = await appLock.handOff(async () => await requestPermissionsAsync());
 
         return granted;
     },

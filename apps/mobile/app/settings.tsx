@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, Platform, ScrollView, Switch, Text, View } from "react-native";
 
+import { AppLockSettings } from "@/app-lock/app-lock-settings";
 import { readReopenLastChat, writeReopenLastChat } from "@/chat/last-thread-store";
 import { SwipeSettings } from "@/chat/swipe/swipe-settings";
 import { swipeSetting, useSwipeActions } from "@/chat/swipe/use-swipe-actions";
@@ -234,6 +235,7 @@ const SettingsScreen = () => {
                 </Text>
                 )
                 : null}
+            <AppLockSettings />
             <SwipeSettings actions={swipeActions} onChange={swipeSetting.set} />
             <View style={{ alignItems: "center", flexDirection: "row", gap: 12, justifyContent: "space-between" }}>
                 <Text style={{ flex: 1 }}>Send crash reports</Text>

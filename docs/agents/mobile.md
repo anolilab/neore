@@ -130,6 +130,23 @@ to `apps/mobile` unless they start with a top-level folder.
   text is in the draft, on Discard, when the chat is left, and, after a crash, at the next recording. The RPC `transcribeClip` stays on the server for older builds.
 - **The phone's recognizer cut off** — its finals and the last words it had not made final go into the draft with the reason beside them; they cannot be asked for again.
 
+## APP LOCK
+
+- **The lock** (`src/app-lock/`) — `app-lock.ts` holds the rules without React or native modules; `phone-lock.ts` is the app's one lock over
+  expo-local-authentication (biometrics, with the phone's passcode as the way around them) and the secure store; `app-lock-gate.tsx` draws it inside
+  `AuthProvider`, above everything else. It asks at every launch, and on a return after the chosen time in the background. "Inactive" (the notification
+  shade, Face ID's own prompt) is no absence. With "Immediately" it locks as the app leaves, so nothing shows on the return.
+- **One prompt per launch and per return** (`isAskOwed`): closing Face ID makes the app active again, so asking on every "active" would loop. While the prompt
+  is up, moves are ignored: Android's passcode screen is another activity, which reads as leaving the app.
+- **Hand-offs** — the camera, the pickers and permission prompts send an Android app to the background. `handOff` gives them two minutes (`HAND_OFF_MS`) whatever the
+  delay is; wrap any new one.
+- **What can open it** — the owner; a sign-out (offered on the lock, it empties the phone first); and a phone whose screen lock was removed, since removing it took the
+  passcode and nothing is left to ask for. A clock that was set back counts as a long absence.
+- **The app switcher** — the system hides the app itself (expo-screen-capture: a blur on iOS, `FLAG_SECURE` on Android, which also refuses screenshots), because the JavaScript
+  cover can come too late. `READ_MEDIA_IMAGES`, which that module declares for a feature the app does not use, is blocked in `app.json`.
+- **Behind the lock** — a dictation ends (its words are kept), and Approve or Deny on an alert waits for the unlock. Alerts still show: their text is the system's setting.
+- Native modules and a Face ID text: a native build is needed. Not checked on a device: the prompt, both covers over an open sheet, the app switcher's picture.
+
 ## PULL REQUESTS
 
 - **Pull requests** (`src/pull-requests/`, `app/pull-requests/`) — read from the Git host through the server's actions, on opening, on Refresh and on a reconnect; never polled, never saved to the device. Every read goes through `useHostRead`/`useHostPages`: only the newest read of the account on screen paints, a refusal for access clears what was shown, any other failure keeps it with its age. A pull request and its checks are ONE read (`readSnapshot`), so the checks are those of the commit on screen; a page read at another comparison is refused (`changed`). The host's name (`{host}` in `text.ts`) and what it can do come from the server's capability report; its text is shown as plain text.
