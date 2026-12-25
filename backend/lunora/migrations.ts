@@ -752,3 +752,15 @@ export const widenMoveReasons = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * The stored config gained an optional `measured` (`chat/lib/tool-run-config.ts`): what a paused run tells product analytics once it
+ * ends. A row without it is named by what started it (`chat/lib/measured-run.ts`). A no-op, so `lunora prepare` records the added
+ * optional key in the baseline.
+ */
+export const addApprovalMeasured = defineMigration({
+    id: "add-approval-measured",
+    table: "toolApprovalRuns",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

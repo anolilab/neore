@@ -100,7 +100,10 @@ import { vAskUserAnswers } from "./tools/ask-user-validators";
 import { INSTRUCTION_READ_TOOL, renderInstructionList } from "../projects/rule-files";
 import { PROCEDURE_READ_TOOL } from "./lib/person-tools";
 import { pauseOnRateLimit } from "./lib/pause-run";
+import { chatFeatureOf } from "./lib/measured-run";
 import { scheduleRepliesUsage } from "./lib/pause-usage";
+import { reportRunEnd } from "../usage/run-analytics";
+import { countsOfRows, type RunEnding, type RunFacts } from "../usage/run-analytics-logic";
 import { runStreamingAgentFields } from "./lib/streaming-run-args";
 import { type RunLatch, toolsUnderLatch } from "./lib/run-latch";
 import { toUserFacingError } from "./lib/user-facing-error";
@@ -210,6 +213,19 @@ export const runStreamingAgent = internalAction
             const { customSystemPrompt, model: requestedModel, reasoningEffort, statelessMode } = streamingConfig;
             // Reassigned once, when an invoked skill names a preferred model.
             let model = requestedModel;
+            // The run for product analytics, once the thread says which space it is in. Cleared when its end is reported, so a write
+            // that fails after it does not report the run again.
+            let measured: Pick<RunFacts, "effort" | "feature" | "organizationId"> | undefined;
+            const reportEnd = (outcome: RunEnding, rows: typeof priorRows): void => {
+                if (!measured) {
+                    return;
+                }
+
+                const facts = measured;
+
+                measured = undefined;
+                reportRunEnd(ctx.scheduler as never, userId, { ...facts, ...countsOfRows(rows), model, outcome });
+            };
             // Set once the run has saved rows: a run that fails still leaves the record of the calls the quick check approved.
             let stampSavedCalls: (() => Promise<void>) | undefined;
             // The rows of the wrap-up written when the reply spent its step cap (`lib/cap-wrap-up.ts`): usage counts them with the reply.
@@ -281,6 +297,12 @@ export const runStreamingAgent = internalAction
                     return;
                 }
 
+                measured = {
+                    feature: chatFeatureOf(origin),
+                    organizationId: policyOrganizationOf(thread, organizationId),
+                    ...(reasoningEffort !== undefined && { effort: reasoningEffort }),
+                };
+
                 // A reply to a row that holds a teammate's message starts latched (`lib/run-latch.ts`); a take sets it later.
                 const latch: RunLatch = { teammate: isTeammateSteerPrompt(sseMessages?.[0]?.message) };
 
@@ -317,6 +339,8 @@ export const runStreamingAgent = internalAction
                         streamId: streamId as Id<"persistentStreams">,
                         threadId: threadId as Id<"threads">,
                     });
+                    // Each speaker reports its own run (`runSpeaker`).
+                    measured = undefined;
                     await runGroupTurn(
                         ctx,
                         { isAnonymous: isAnonymous === true, messageId, organizationId, origin, streamId, streamingConfig, threadId, userId, userPrompt },
@@ -734,6 +758,13 @@ export const runStreamingAgent = internalAction
                         threadEffort: appThread?.reasoningEffort,
                     }),
                 );
+
+                measured = {
+                    feature: measured.feature,
+                    organizationId: policyOrganization,
+                    ...(threadReasoningEffort !== undefined && { effort: threadReasoningEffort }),
+                };
+
                 // A resumed run continues stored rows, so it keeps the stateful mode it registered with: a thread switched to
                 // stateless meanwhile would otherwise send the original prompt alone and restart the reply.
                 // Nor is a latched run: stateless saves its prompt anew as the run user's own, without the guest mark that keeps it latched.
@@ -958,6 +989,9 @@ export const runStreamingAgent = internalAction
                         userId,
                     });
 
+                // A run resumed after a pause records the whole reply: its earlier rows come first, so the key is the reply's first row.
+                const runRows = () => [...priorRows, ...(result.savedMessages ?? []), ...wrapUpRows];
+
                 // A sidebar stop during the run ends it here, with the reply it still owed saved (`endStoppedRun`).
                 const recordRun = async (
                     extra: Pick<
@@ -992,8 +1026,7 @@ export const runStreamingAgent = internalAction
                         organizationId: policyOrganization,
                         policyUserId: thread.userId,
                         retrievedMemories: runContext.retrievedMemories,
-                        // A run resumed after a pause records the whole reply: its earlier rows come first, so the key is the reply's first row.
-                        savedMessages: [...priorRows, ...(result.savedMessages ?? []), ...wrapUpRows],
+                        savedMessages: runRows(),
                         ...(skill && { skill }),
                         steered: steering.steered(),
                         summarizeThread: runContext.prefs.threadSummariesEnabled,
@@ -1020,6 +1053,7 @@ export const runStreamingAgent = internalAction
 
                     // The steps that finished before the stop are a reply like any other on the usage page; nothing is mined for memory.
                     await recordRun({ extractMemory: false, firstTokenTime: undefined, prompt: "" });
+                    reportEnd("stopped", runRows());
                 };
 
                 try {
@@ -1254,6 +1288,7 @@ export const runStreamingAgent = internalAction
                             mcpServerNames: toolResult.mcpServerNames,
                             mcpToolFingerprints: toolResult.mcpToolFingerprints,
                             mcpToolOrigins: toolResult.mcpToolOrigins,
+                            measured: { ...countsOfRows(runRows()), feature: chatFeatureOf(origin) },
                             // A run that pauses extracts at the pause; its continuation extracts only the steers it takes.
                             memory: memoryToCarry({ botId: runContext.botId, extractMemory, prompt }),
                             model,
@@ -1334,6 +1369,13 @@ export const runStreamingAgent = internalAction
                         : { quotablePrompt: "" }),
                 });
 
+                // A run paused on an approval has not ended: the continuation that ends it reports it.
+                if (finished.paused) {
+                    measured = undefined;
+                } else {
+                    reportEnd("completed", runRows());
+                }
+
                 // A run that belongs to a goal is reviewed before the chat settles: the goal keeps the thread running
                 // and holds the follow-ups back until it ends. A run paused on an approval is not finished yet.
                 if (finished.paused) {
@@ -1393,6 +1435,8 @@ export const runStreamingAgent = internalAction
                 if (failed.replaced) {
                     return;
                 }
+
+                reportEnd("failed", [...priorRows, ...savedSoFar()]);
 
                 // A run that failed after its pause still answered with the steps from before it, and with any it saved since: those are its reply.
                 if (priorRows.length > 0) {
