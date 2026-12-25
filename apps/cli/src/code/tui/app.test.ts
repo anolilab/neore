@@ -329,13 +329,17 @@ describe.skipIf(process.platform === "win32")("neore code on a terminal", () => 
             expect(run.raw).not.toContain("PERMISSION NEEDED");
         });
 
-        it("closes with the turn: a cancel, and an agent that dies", async () => {
+        it("closes with the turn: a cancel, an end with two of them open, and an agent that dies", async () => {
             const run = await open();
 
             run.type("permission\r");
             await run.sees("Ctrl-Y  allow this once");
             run.type(CTRL_C);
             await run.sees("* Cancelled.");
+            run.type("permission-twice\r");
+            // Both are withdrawn: the ordinary screen is back, not the second one.
+            await run.sees("| asked twice");
+            await run.sees("-- Ready");
             run.type("permission-exits\r");
             await run.sees("The agent has stopped");
             expect(run.screen).not.toContain("PERMISSION");

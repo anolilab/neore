@@ -136,6 +136,13 @@ const turns = {
         request(90, "bash", { command: "ls" });
         finish(id, "end_turn");
     },
+    // The turn ends while two questions are open.
+    "permission-twice": (id) => {
+        request(90, "bash", { command: "ls first" });
+        request(92, "bash", { command: "ls second" });
+        chunk("asked twice");
+        finish(id, "end_turn");
+    },
     // The agent dies while the question is still open.
     "permission-exits": () => {
         request(90, "bash", { command: "ls" });

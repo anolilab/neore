@@ -1190,8 +1190,9 @@ export class CodeApp {
 
     /** Every open request is withdrawn: the turn or the agent is over, or the person is leaving. */
     private closeRequests(): void {
-        for (const request of this.requests) {
-            request.answer("cancelled");
+        // An answer takes its request out of the list, so the list is not what is walked.
+        while (this.requests[0]) {
+            this.requests[0].answer("cancelled");
         }
     }
 
