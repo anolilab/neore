@@ -721,6 +721,9 @@ catalogs:
     jsonc-eslint-parser:
       specifier: 3.3.2
       version: 3.3.2
+    oxc-parser:
+      specifier: 0.157.0
+      version: 0.157.0
     oxfmt:
       specifier: 0.84.0
       version: 0.84.0
@@ -758,6 +761,9 @@ catalogs:
     '@lunora/d1':
       specifier: 1.0.0-alpha.253
       version: 1.0.0-alpha.253
+    '@lunora/errors':
+      specifier: 1.0.0-alpha.120
+      version: 1.0.0-alpha.120
     '@lunora/mail':
       specifier: 1.0.0-alpha.148
       version: 1.0.0-alpha.148
@@ -1428,6 +1434,9 @@ importers:
       '@eslint/js':
         specifier: catalog:lint
         version: 10.0.1(eslint@10.17.0(jiti@2.7.0)(supports-color@10.2.2))
+      '@lunora/errors':
+        specifier: catalog:lunora
+        version: 1.0.0-alpha.120
       '@swc-node/register':
         specifier: catalog:bundler
         version: 1.12.1(@swc/core@1.16.32(@swc/helpers@0.5.24))(@swc/types@0.1.28)(supports-color@10.2.2)(typescript@6.0.3)
@@ -1500,6 +1509,9 @@ importers:
       jspdf:
         specifier: catalog:utils
         version: 4.2.1
+      oxc-parser:
+        specifier: catalog:lint
+        version: 0.157.0
       oxfmt:
         specifier: catalog:lint
         version: 0.84.0
