@@ -9,6 +9,9 @@
  * What is loaded is read from the messages a step is sent (the calls the model made), never kept anywhere else, so a run
  * resumed after a pause or a crash, and the chat's later turns, offer the same tools while those calls are in the history.
  *
+ * A small model on a person's own endpoint can ask for less still (`leanTools`): then every tool outside a short core is
+ * held back the same way, the built-in ones too, whatever the definitions weigh.
+ *
  * A server writes its tools' names and descriptions. A result listing any tool of a server the user added, by name alone
  * too, taints the run like any other MCP result (`devices/lib/taint.ts`); a result of connector tools only does not.
  */
@@ -84,9 +87,9 @@ const asOwnText = (output: FindToolsOutput): FindToolsOutput => {
     return { [OWN_TEXT_FIELD]: true, ...output };
 };
 
-const findToolsTool = (deferred: ReadonlyArray<DeferredTool>, servers: ReadonlyArray<string>, firstParty: ReadonlySet<string>) =>
+const findToolsTool = (deferred: ReadonlyArray<DeferredTool>, sources: string, firstParty: ReadonlySet<string>) =>
     defineTool({
-        description: `Find more tools. ${String(deferred.length)} tools of the connected servers (${servers.join(", ")}) are not listed yet. Search them by what you need to do, in a few keywords; the matches can be called from your next step. Search here before saying you cannot do something.`,
+        description: `Find more tools. ${String(deferred.length)} tools ${sources} are not listed yet. Search them by what you need to do, in a few keywords; the matches can be called from your next step. Search here before saying you cannot do something.`,
         execute: async ({ query }): Promise<FindToolsOutput> => {
             const found = searchDeferredTools(deferred, query);
 
@@ -99,10 +102,34 @@ const findToolsTool = (deferred: ReadonlyArray<DeferredTool>, servers: ReadonlyA
         toModelOutput: ({ output }) => toonEncodeOutput(output),
     });
 
+/** The deferred tools go last, so the tools offered up front stay the request's unchanged prefix when one is loaded. */
+const withFindTools = (
+    tools: ToolSet,
+    names: ReadonlyArray<string>,
+    sources: string,
+    firstParty: ReadonlySet<string>,
+): { deferred: DeferredTool[]; tools: ToolSet } => {
+    const held = new Set(names);
+    const deferred = names.map((name) => {
+        const { description } = tools[name] as { description?: unknown };
+
+        return { description: typeof description === "string" ? description.replaceAll(/\s+/gu, " ").slice(0, DESCRIPTION_CHARACTERS) : "", name };
+    });
+    const entries = Object.entries(tools);
+
+    return {
+        deferred,
+        tools: {
+            ...Object.fromEntries(entries.filter(([name]) => !held.has(name))),
+            [FIND_TOOLS]: findToolsTool(deferred, sources, firstParty),
+            ...Object.fromEntries(entries.filter(([name]) => held.has(name))),
+        },
+    };
+};
+
 /**
  * Adds `findTools` and marks `serverTools` (name to server name) as deferred when their definitions are over
- * {@link DEFER_TOOLS_ABOVE_TOKENS}; otherwise `tools` comes back as it was. The deferred ones go last, so the tools offered
- * up front stay the request's unchanged prefix when one is loaded. `firstParty` names the connector tools; every other
+ * {@link DEFER_TOOLS_ABOVE_TOKENS}; otherwise `tools` comes back as it was. `firstParty` names the connector tools; every other
  * server tool's name and description are third-party text.
  */
 export const deferServerTools = async (
@@ -123,21 +150,29 @@ export const deferServerTools = async (
         return { deferred: [], tools };
     }
 
-    const deferred = names.map((name) => {
-        const { description } = tools[name] as { description?: unknown };
+    return withFindTools(tools, names, `of the connected servers (${[...new Set(names.map((name) => serverTools.get(name)!))].join(", ")})`, firstParty);
+};
 
-        return { description: typeof description === "string" ? description.replaceAll(/\s+/gu, " ").slice(0, DESCRIPTION_CHARACTERS) : "", name };
-    });
-    const entries = Object.entries(tools);
+/**
+ * Holds back every tool that is not in `core`, for an endpoint whose models do better with few tools. `firstParty` names the
+ * tools whose names and descriptions are ours, the app's own and the connectors', so listing them does not taint the run. A set with little more than
+ * the core comes back as it was: a search step would cost more than it saves.
+ */
+export const deferToCore = (
+    tools: ToolSet,
+    core: ReadonlySet<string>,
+    serverTools: ReadonlyMap<string, string>,
+    firstParty: ReadonlySet<string>,
+): { deferred: DeferredTool[]; tools: ToolSet } => {
+    const names = Object.keys(tools).filter((name) => !core.has(name));
 
-    return {
-        deferred,
-        tools: {
-            ...Object.fromEntries(entries.filter(([name]) => !serverTools.has(name))),
-            [FIND_TOOLS]: findToolsTool(deferred, [...new Set(names.map((name) => serverTools.get(name)!))], firstParty),
-            ...Object.fromEntries(entries.filter(([name]) => serverTools.has(name))),
-        },
-    };
+    if (names.length <= 2) {
+        return { deferred: [], tools };
+    }
+
+    const servers = [...new Set(names.flatMap((name) => serverTools.get(name) ?? []))];
+
+    return withFindTools(tools, names, servers.length === 0 ? "of this app" : `of this app and the connected servers (${servers.join(", ")})`, firstParty);
 };
 
 /** Result outputs that mean the call never succeeded: an unknown or not-offered tool, a thrown one, a refused one. */

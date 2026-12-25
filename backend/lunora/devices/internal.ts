@@ -17,7 +17,7 @@ import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
 import {
     DEVICE_CALL_RETENTION_MS,
-    isGlobalInstructionsTool,
+    isSettingsTool,
     MAX_DEVICE_INPUT_BYTES,
     MAX_DEVICES_PER_USER,
     MAX_OPEN_CALLS_PER_DEVICE,
@@ -145,8 +145,8 @@ export const createDeviceCall = internalMutation
     .mutation(async ({ args, ctx }) => {
         const { deviceId, threadId, toolName, userId } = args;
 
-        // Started only from project settings (`global-instructions.ts`), whose prompt says the agent did not ask: a chat never signs one.
-        if (isGlobalInstructionsTool(toolName)) {
+        // Started only from the settings (`global-instructions.ts`, `computer-skills.ts`), whose prompt says the agent did not ask: a chat never signs one.
+        if (isSettingsTool(toolName)) {
             return { error: "ineligible" as const };
         }
 

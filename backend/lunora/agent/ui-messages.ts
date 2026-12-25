@@ -77,6 +77,8 @@ export type UIMessage<METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDat
     /** The form questions a host turn's agent asked and how each ended (`acp/lib/question-record.ts`); read-only on a saved reply. */
     hostQuestions?: SavedHostQuestion[];
     key: string;
+    /** A coding agent's reply that ran on the person's own model server (`acp/lib/reply.ts`): it cost nothing. Which server is not known here. */
+    linkedServer?: true;
     /** The browser streamed this reply from the user's own model server (`local-browser`): the thread shows its cause and Continue. */
     localReply?: true;
     /** What the media run behind this reply was asked to do (model, references, settings), so a tile of its result can be run again as it was. Never sent to an organization reader. */
@@ -530,6 +532,12 @@ const localReplyOf = (group: ReadonlyArray<MessageDoc>): { localReply?: true } =
     return isLocal ? { localReply: true } : {};
 };
 
+const linkedServerOf = (group: ReadonlyArray<MessageDoc>): { linkedServer?: true } => {
+    const isLinked = group.some((row) => (row.providerMetadata as { neore?: { linkedServer?: unknown } } | undefined)?.neore?.linkedServer === true);
+
+    return isLinked ? { linkedServer: true } : {};
+};
+
 /** The token counts and times a browser reported for its local reply, in the shape a gateway step stores in `usage`. */
 const localUsageOf = (row: MessageDoc): StepUsage | undefined => {
     const neore = (row.providerMetadata as { neore?: { runtime?: unknown; usage?: StepUsage } } | undefined)?.neore;
@@ -566,6 +574,7 @@ const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataT
         ...hostQuestionsOf(group),
         ...usageLimitOf(group),
         ...connectorStatesOf(group),
+        ...linkedServerOf(group),
         ...localReplyOf(group),
         ...mediaRunOf(group),
         stepOrder: firstMessage.stepOrder,
