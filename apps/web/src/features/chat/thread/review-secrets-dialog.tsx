@@ -11,24 +11,15 @@
 import { useLingui } from "@lingui/react/macro";
 import type { HeldSecret } from "@neore/ai/utils";
 import { guessSecretProvider, offeredSecret } from "@neore/ai/utils";
-import { SECRET_HEADER_VALUE_FORBIDDEN_RE, SECRET_HEADER_VALUE_MAX } from "@neore/backend/request-secret-limits";
+import { SECRET_HEADER_VALUE_MAX } from "@neore/backend/request-secret-limits";
+import type { SecretDestination } from "@neore/backend/secret-destination";
+import { destinationKey, emptyDestination, fitsDestination, isSavableSecret, MCP_DESTINATION, savesSecret } from "@neore/backend/secret-destination";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import type { FormEvent } from "react";
 import { useId, useState } from "react";
 
-import type { SecretDestination } from "./secret-destination";
-import {
-    destinationKey,
-    emptyDestination,
-    fitsDestination,
-    MCP_DESTINATION,
-    savesSecret,
-    SecretDestinationFields,
-    SecretValueField,
-    useSaveSecret,
-    useSecretServers,
-} from "./secret-destination";
+import { SecretDestinationFields, SecretValueField, useSaveSecret, useSecretServers } from "./secret-destination";
 
 const LEAVE_OUT = "leave-out";
 const AS_TYPED = "as-typed";
@@ -41,11 +32,8 @@ interface Row {
     value: string;
 }
 
-/** Whether the secret can be stored at all: a private key block has line breaks, which neither a key nor a header takes. */
-const isSavable = (value: string): boolean => value.length <= SECRET_HEADER_VALUE_MAX && !SECRET_HEADER_VALUE_FORBIDDEN_RE.test(value.trim());
-
 const startRow = ({ id, value }: HeldSecret): Row => {
-    const offered = isSavable(value) ? offeredSecret(value, SECRET_HEADER_VALUE_MAX) : value;
+    const offered = isSavableSecret(value) ? offeredSecret(value, SECRET_HEADER_VALUE_MAX) : value;
 
     return { destination: emptyDestination(guessSecretProvider(offered)), id, value: offered };
 };
@@ -172,7 +160,7 @@ const ReviewSecretsDialog = ({ isCurrent, isSending, missing, onCancel, onDone, 
                                     {t`Secret ${row.id}`}
                                 </p>
                                 <SecretDestinationFields
-                                    canSave={isSavable(row.value)}
+                                    canSave={isSavableSecret(row.value)}
                                     destination={row.destination}
                                     onChange={(destination) => change(row.id, { destination })}
                                     servers={servers}
@@ -180,7 +168,7 @@ const ReviewSecretsDialog = ({ isCurrent, isSending, missing, onCancel, onDone, 
                                     <option value={LEAVE_OUT}>{t`Nowhere, leave it out`}</option>
                                     <option value={AS_TYPED}>{t`In the message, as it was typed`}</option>
                                 </SecretDestinationFields>
-                                {!isSavable(row.value) && (
+                                {!isSavableSecret(row.value) && (
                                     <p className="text-muted-foreground text-sm">
                                         {t`This secret has several lines or is too long, so it cannot be saved as a key or a header.`}
                                     </p>
