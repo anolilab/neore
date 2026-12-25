@@ -133,7 +133,6 @@ import {
     readRequestIds,
     readSearchQuery,
     readSecretAnswer,
-    readTouchIdAnswer,
     readServerIds,
     readServerPath,
     readSessionId,
@@ -142,6 +141,7 @@ import {
     readSigned,
     readSignInMethodId,
     readSshAlias,
+    readTouchIdAnswer,
     readWorktreeId,
 } from "./validate";
 

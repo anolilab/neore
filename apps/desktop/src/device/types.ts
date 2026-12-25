@@ -179,7 +179,7 @@ export interface Prompt {
               refused: boolean;
               touchId: "release" | "save" | null;
           }
-        | {
+          | {
               allowAlways: boolean;
               detail: string;
               /** The server the call runs on; absent for this computer. */

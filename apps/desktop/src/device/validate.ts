@@ -183,13 +183,11 @@ export const readTouchIdAnswer = (id: unknown, keep: unknown): { id: number; kee
 
 /** What was typed for a passphrase or `sudo` prompt, and whether it may be used again or saved for Touch ID: only a plain `true` says so. Never logged, never part of an error. */
 export const readSecretAnswer = (id: unknown, secret: unknown, keep: unknown, save: unknown): { id: number; keep: boolean; save: boolean; secret: string } => {
-    const checked = readTouchIdAnswer(id, keep);
-
     if (typeof secret !== "string" || secret.length === 0 || secret.length > MAX_SECRET_LENGTH || LINE_BREAK.test(secret)) {
         throw new Error("device: what was typed is invalid");
     }
 
-    return { ...checked, save: save === true, secret };
+    return { ...readTouchIdAnswer(id, keep), save: save === true, secret };
 };
 
 export const readSigned = (value: unknown): { envelope: string; signature: string } => {

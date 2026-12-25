@@ -65,8 +65,8 @@ pub(crate) struct SudoPrompts {
     vault: Option<Arc<Vault>>,
 }
 
-/// Asks in the local window, and says what becomes of the answer once `sudo` judged it: a password the person had saved is saved
-/// when `sudo` accepts it, and one that was or is saved goes when `sudo` refuses it.
+/// Asks in the local window, and says what becomes of the answer once `sudo` judged it: a password ticked to be saved is saved when
+/// `sudo` accepts it, and a saved one goes when `sudo` refuses it.
 #[cfg(unix)]
 fn ask_person(
     prompts: &Prompts,
@@ -182,11 +182,11 @@ impl DeviceState {
             return Err("that request is no longer waiting".into());
         };
         let agent: String = agent.chars().filter(|c| !c.is_control()).take(60).collect();
-        let held = |again, text: Option<&str>| {
+        let held = |again, text| {
             Ok(TouchIdAnswer {
                 again,
                 answered: false,
-                text: text.map(str::to_owned),
+                text,
             })
         };
 
@@ -212,12 +212,13 @@ impl DeviceState {
             }
             Err(Held::Cancelled) => held(true, None),
             Err(Held::NotNow(reason)) => {
-                held(true, Some(&format!("{reason} You can type the password.")))
+                held(true, Some(format!("{reason} You can type the password.")))
             }
             Err(Held::Unusable) => held(
                 false,
                 Some(
-                    "The saved password can no longer be used and was deleted. Type the password.",
+                    "The saved password can no longer be used and was deleted. Type the password."
+                        .into(),
                 ),
             ),
         }

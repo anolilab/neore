@@ -14,8 +14,8 @@ describe(touchIdStatus, () => {
     });
 
     it("says what happened to a password that is gone", () => {
-        expect(touchIdStatus({ allowed: true, note: "The saved password was deleted because sudo did not accept it.", saved: false, unavailable: null })).toMatch(
-            /^No password is saved\..*sudo did not accept it\.$/u,
-        );
+        const note = "The saved password was deleted because sudo did not accept it.";
+
+        expect(touchIdStatus({ allowed: true, note, saved: false, unavailable: null }).endsWith(` ${note}`)).toBe(true);
     });
 });

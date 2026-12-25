@@ -55,7 +55,6 @@ pub enum TouchId {
 }
 
 /// A secret the person gave for a prompt.
-#[derive(Clone)]
 pub struct Given {
     pub secret: Zeroizing<String>,
     /// The chat may use it again.
