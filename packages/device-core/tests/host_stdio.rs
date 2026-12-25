@@ -846,6 +846,68 @@ fn a_host_told_to_stop_takes_the_whole_agent_tree_with_it() {
     wait_gone("the agent's child", child);
 }
 
+/// The tools of an agent run in sessions of their own, and one that puts a server in the background is gone when the agent ends.
+#[cfg(unix)]
+#[test]
+fn what_an_agent_detached_ends_with_it_however_it_ends() {
+    let setsid = if cfg!(target_os = "macos") {
+        "/usr/bin/perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'"
+    } else {
+        "setsid"
+    };
+
+    for how in ["exit", "cancel", "desktop", "stop"] {
+        let root = agent_folder(&format!("detached-{how}"));
+        let pidfile = root.join("job.pid");
+        let mut host = Host::start();
+
+        host.next();
+        host.request(
+            1,
+            "agent",
+            agent_params(
+                &root,
+                &format!(
+                    "{setsid} /bin/sh -c '(/bin/sh -c \"echo \\$\\$ > {file}; while :; do sleep 1; done\" >/dev/null 2>&1 &)'; \
+                     while [ ! -s {file} ] || [ {how} = exit -a ! -e {folder}/go ]; do sleep 0.02; done; \
+                     [ {how} = exit ] || exec sleep 300",
+                    file = pidfile.display(),
+                    folder = root.display(),
+                ),
+                &json!({}),
+            ),
+        );
+
+        let job: i64 = wait_for_file(&pidfile).parse().unwrap();
+
+        assert!(alive(job), "{how}");
+
+        match how {
+            "exit" => {
+                std::fs::write(root.join("go"), "").unwrap();
+                agent_run(&host, 1);
+            }
+            "cancel" => {
+                host.request(2, "cancel", json!({ "target": 1 }));
+                agent_run(&host, 1);
+            }
+            "desktop" => {
+                host.close_stdin();
+                host.exit_code();
+            }
+            _ => {
+                // SAFETY: SIGTERM to the host this test started.
+                unsafe {
+                    libc::kill(host.child.id() as libc::pid_t, libc::SIGTERM);
+                }
+                host.exit_code();
+            }
+        }
+
+        wait_gone(&format!("the detached job ({how})"), job);
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn agents_have_slots_of_their_own_and_do_not_use_up_the_requests() {

@@ -122,6 +122,8 @@ vi.mock("electron", () => {
     };
 });
 
+const agentRunsKill = vi.hoisted(() => vi.fn());
+
 vi.mock("./addon", () => {
     const CoreStub = function (_dataDirectory: string, onEvent: (json: string) => void) {
         fake.coreEmit = onEvent;
@@ -130,6 +132,9 @@ vi.mock("./addon", () => {
     };
 
     return {
+        loadAgentRuns: () => {
+            return { end: async () => {}, killAll: agentRunsKill, mark: () => null, watch: () => {} };
+        },
         loadDeviceCore: () => {
             if (fake.coreThrows) {
                 throw new Error("Cannot find module '@neore/device-core-node'");
@@ -152,7 +157,7 @@ vi.mock("./ssh-config", async (importOriginal) => {
 const spawnAgent = vi.hoisted(() => vi.fn());
 
 vi.mock("../acp/process", () => {
-    return { acpSupported: true, spawnAgent };
+    return { acpSupported: true, agentSpawner: () => spawnAgent };
 });
 
 const registryFetch = vi.hoisted(() => vi.fn());
@@ -2767,6 +2772,8 @@ describe("shutdown", () => {
         emitApp("will-quit");
 
         expect(core.stop).toHaveBeenCalledTimes(1);
+        // What the agents and terminals detached goes too.
+        expect(agentRunsKill).toHaveBeenCalledTimes(1);
     });
 });
 

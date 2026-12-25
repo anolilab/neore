@@ -35,7 +35,7 @@ import { MoveRefused, runMove } from "../acp/move";
 import { findNodeTools } from "../acp/node-tools";
 import { coreGate } from "../acp/permission";
 import { openPreviewWindow } from "../acp/preview/window";
-import { acpSupported, spawnAgent } from "../acp/process";
+import { acpSupported, agentSpawner } from "../acp/process";
 import { coreQuestionGate } from "../acp/question";
 import { AgentRegistry } from "../acp/registry";
 import { RemoteAuth } from "../acp/remote-auth";
@@ -59,7 +59,7 @@ import { writeAuditLine } from "../host-files/audit";
 import type { LocalFolders } from "../open-folder";
 import { backendOrigin, gatewayOrigin } from "../site";
 import type { TerminalOpener } from "../terminal/index";
-import { loadSecretPath } from "./addon";
+import { loadAgentRuns, loadSecretPath } from "./addon";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
 import { interruptedRestores, resumeRestore } from "./checkpoint-resume";
 import { tooLargeFolders } from "./checkpoints-too-large";
@@ -613,7 +613,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             questions: coreQuestionGate(core),
             registered: (agentKey) => (JSON.parse(core.acpView()) as AcpView).agents.find((agent) => agent.key === agentKey),
             sleepLock,
-            spawn: spawnAgent,
+            // What an agent detached ends with it.
+            spawn: agentSpawner(loadAgentRuns()),
             // Run by the core in the shell sandbox, after a once-only prompt in this computer's window.
             terminals: coreTerminals(core),
         });
@@ -1301,6 +1302,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // Synchronous: `will-quit` cannot await, and an agent left behind would outlive the app.
         state.acp?.killAll();
         state.servers?.killAll();
+
+        // What left an agent's group, and the terminals. Without the core nothing was started.
+        if (state.core !== undefined) {
+            loadAgentRuns().killAll();
+        }
+
         cloneRuns.abortAll();
         sleepLock.release();
         state.host?.stop();
