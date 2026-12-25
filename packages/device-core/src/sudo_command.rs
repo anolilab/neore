@@ -201,6 +201,26 @@ impl Line {
         Some(line)
     }
 
+    /// What the audit log keeps of the line: the program and how many words follow it. Any of them can hold a password
+    /// (`mysql -phunter2`, `env API_KEY=…`), and the log outlives the question by far.
+    pub fn summary(&self) -> String {
+        let Some(program) = self.program else {
+            return if self.edits {
+                "an editor for files"
+            } else {
+                "a shell"
+            }
+            .into();
+        };
+        let words = self.args.len() - program - 1;
+
+        match words {
+            0 => shown_word(&self.args[program]),
+            1 => format!("{} (1 argument)", shown_word(&self.args[program])),
+            _ => format!("{} ({words} arguments)", shown_word(&self.args[program])),
+        }
+    }
+
     /// The file a program named without a folder is found as in the caller's `path`, which decides what runs wherever
     /// `sudo` has no path of its own. `None` when the line itself says where it is, or when there is none.
     pub fn found_as(&self, path: &str, folder: &Path) -> Option<String> {
@@ -374,6 +394,19 @@ mod tests {
 
         // Never cut: a line nobody can read is not asked about.
         assert_eq!(shown(&["echo", &"x".repeat(MAX_SHOWN)]), None);
+    }
+
+    #[test]
+    fn keeps_no_argument_for_the_record() {
+        for (line, summary) in [
+            ("-u root env API_KEY=hunter2 deploy", "env (2 arguments)"),
+            ("API_KEY=hunter2 deploy", "deploy"),
+            ("mysql -phunter2", "mysql (1 argument)"),
+            ("-p hunter2 -s", "a shell"),
+            ("-e /etc/hosts", "an editor for files"),
+        ] {
+            assert_eq!(parse(&words(line)).unwrap().summary(), summary, "{line}");
+        }
     }
 
     #[test]

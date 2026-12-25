@@ -869,7 +869,8 @@ asks the person in the device window and runs `sudo` itself. The agent's command
 - **What it does not protect from.** A program of the same user that reads the app's memory or replaces the app's own files, which
   could as well read a password typed in a terminal. (The two programs that touch the password refuse a debugger and leave no core
   file.) And the command itself: it runs as root, and a script it names can change between the question and the run.
-- **On record.** Every command is a line in the audit log, also when the kept password was used without a question.
+- **On record.** Every command is a line in the audit log, also when the kept password was used without a question: the agent, the folder,
+  the program and how many arguments it had. Never the arguments, since one can be a password and the log stays.
 - **Where it does not work.** Neore's own agent and the commands an agent hands back to the app run in the shell sandbox, where no
   `sudo` can work (`PR_SET_NO_NEW_PRIVS`). An agent on a server would need its question carried over SSH; it is not offered there.
   A command that left its agent (`nohup … &` after its shell ended) is refused. A login shell that sets `PATH` again (macOS's

@@ -75,6 +75,8 @@ pub struct Question {
     pub program: Option<String>,
     /// `sudo` refused the last password.
     pub refused: bool,
+    /// What may be kept of the command ([`Line::summary`]): the line itself can hold a password, and belongs in the window only.
+    pub summary: String,
 }
 
 pub struct Answer {
@@ -645,6 +647,7 @@ impl Served {
             folder: shown_word(&cwd),
             program: found_as(&line, &env, &cwd),
             refused: false,
+            summary: line.summary(),
         };
 
         Ok((

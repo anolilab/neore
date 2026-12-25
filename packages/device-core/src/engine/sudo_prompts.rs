@@ -83,6 +83,7 @@ impl DeviceState {
                 folder,
                 program,
                 refused,
+                ..
             } = question;
 
             prompts
@@ -106,7 +107,7 @@ impl DeviceState {
                 )
                 .map(|(password, keep)| Answer { keep, password })
         };
-        // What ran as root is what a person looks for here later.
+        // Which program ran as root is what a person looks for here later; its arguments can hold a password and are not kept.
         let record = move |question: &Question, asked: bool| {
             append_audit(
                 &audit_path,
@@ -115,7 +116,7 @@ impl DeviceState {
                     "decision": if asked { "approved" } else { "kept password" },
                     "detail": format!(
                         "{} in {}: {}",
-                        question.agent, question.folder, question.command
+                        question.agent, question.folder, question.summary
                     ),
                     "status": "given",
                     "tool": "sudo_password",
