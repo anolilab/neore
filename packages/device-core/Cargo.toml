@@ -46,6 +46,11 @@ windows-confinement-tests = []
 name = "mcp_bridge"
 required-features = ["mcp-bridge"]
 
+# `neore-host run` against a fake backend on the loopback: online, claim, run, refuse, restart, stop, revoked.
+[[test]]
+name = "headless_service"
+required-features = ["headless"]
+
 # The agent against a scripted model: in the process (`agent`), with a model that misbehaves (`agent_robustness`), and
 # the `neore-host agent` binary over stdio (`agent_binary`).
 [[test]]

@@ -1,0 +1,172 @@
+---
+title: Develop
+description: Read, review and merge pull requests and browse issues from GitHub, GitLab and Azure DevOps
+---
+
+# Develop
+
+Develop lists the pull requests that need you, shows one the way a
+reviewer reads it, and sends your review back to the Git host. GitLab
+calls them merge requests, and so does Develop there.
+
+Open it from the sidebar, or go to `/develop`.
+
+## Connect a Git host
+
+You connect hosts under **Settings → Connectors**.
+
+| Host | How it connects |
+|------|-----------------|
+| GitHub | Sign in with the **GitHub** connector |
+| GitLab, on gitlab.com or your own server | An access token, under **Git servers** |
+| Azure DevOps Services | An access token, under **Git servers** |
+
+To connect a Git server:
+
+1. Create a personal access token there.
+   - **GitLab:** with the `api` scope
+   - **Azure DevOps:** for one organization, with read and write access
+     to **Code** and **Work Items**, and read and execute access to
+     **Build**
+2. Click **Connect a Git server** and choose the service
+3. Enter the address, such as `gitlab.com`, `git.example.com/gitlab`
+   or `dev.azure.com/acme`, and paste the token
+
+Neore tries the token on the server before it saves it. It is stored
+encrypted, is only ever sent to that server, and is never shown again.
+To use a new token, click **Replace token**. **Remove** makes Neore
+forget it; revoke it on the server as well.
+
+> **Note:** Your server has to be reachable from the internet over
+> https. Neore refuses private and local addresses.
+
+With more than one host connected, a menu at the top of Develop picks
+whose lists you see. A link to a pull request always opens on the host
+it belongs to.
+
+### The word for a change
+
+Neore says "pull request" or "merge request" as the host does. To read
+one word everywhere, pick it below **Git servers**: Develop, your chats
+and the prompts Neore writes for you then use it. Your host's own pages
+and menus keep theirs, and so do the steps that name them.
+
+## Name a repository
+
+- On GitHub: `owner/name`
+- Anywhere else, with the server in front: `gitlab.com/group/project`
+  or `dev.azure.com/acme/shop/web`
+
+A pull request adds its number, `owner/name#12` or
+`gitlab.com/group/project!12`. You can also paste its link.
+
+## What differs between hosts
+
+| | GitHub | GitLab | Azure DevOps |
+|---|---|---|---|
+| A review is posted | at once | at once, an approval right after | comment by comment, then your vote |
+| Request changes | yes | needs GitLab 19.2 | votes "wait for author" |
+| Merge a stack | yes | no | no |
+| Files you marked viewed | on GitHub | in Neore | in Neore |
+| Issues | issues | issues | the project's work items |
+
+If a review stops half way on Azure DevOps, the comments that arrived
+leave your draft and the rest stay in it, so sending it again repeats
+nothing.
+
+Where Neore keeps the viewed marks, the count says so, and the host's own
+page does not show them. A mark goes back to "changed since" when a push
+changes that file. Marks are deleted two weeks after Neore sees the pull
+request merged or closed, and at the latest 90 days after your last one.
+
+## What descriptions and comments show
+
+Descriptions and comments read as Markdown. `#12`, `!5`, commit ids and
+`@names` link to their page on your host. Azure DevOps has no page for a
+person, so names stay text there.
+
+Images and videos uploaded with a pull request are shown, private ones
+too. Neore reads each one with your own account when you look at it and
+does not store it. A picture can be 15 MB and a video 100 MB. GitLab needs
+version 17.4 for this. A picture from any other address stays text, since
+loading it would tell its server who is reading.
+
+Comments by bots carry a **Bot** badge, and a switch above the
+conversation hides them. Notes the host writes itself, such as "added 2
+commits", are left out and only counted.
+
+## Labels, reviewers and who may push
+
+**Labels and reviewers** changes both in one dialog and one save, and
+then shows what the host has. If the host passes over a part of the
+change (a GitLab project on the free tier takes one reviewer, say),
+Develop names it. On GitHub and GitLab a label has to exist in the
+repository; Azure DevOps makes a new one.
+
+For a change from a fork, **Let maintainers push to this branch** shows
+what the author chose and switches it. Azure DevOps has no such setting.
+
+## Merge options
+
+The merge dialog offers to delete the branch, unless it is protected,
+the default branch, in another repository, or the branch another open
+pull request is to merge into: GitHub would close that one. With a squash you can also
+word the commit. Leave both fields empty and the host words it.
+
+## Open comments count as findings
+
+On GitLab and Azure DevOps a comment on the change as a whole can be
+resolved like one on a line. While it is open it counts as a review
+finding: the chat's list of what blocks the change shows it, **Address
+review** hands it to your agent, and you can reply to it or resolve it
+right there. An agent can read these comments too, on GitHub as well,
+and asks you before it replies or resolves one.
+
+## Catch up with the base branch
+
+When a change linked to a chat falls behind its base branch, the chat
+shows **Behind main** and **Catch up**. It writes a prompt into the
+composer that rebases the branch, resolves conflicts, runs the tests and
+pushes only after it has checked that the change is still open. You read
+the prompt first and send it yourself.
+
+For that check your computer needs the host's own command line program,
+signed in: `gh` for GitHub, `glab` for GitLab (a version whose
+`glab mr view` has `--jq`), `az` with the `azure-devops` extension for
+Azure DevOps. Without it nothing is pushed, and the prompt tells you how
+to push the result yourself.
+
+A branch from a fork is rebased but never pushed. Azure DevOps keeps no
+copy of a fork's branch in the repository, so **Catch up** is not offered
+there.
+
+## Let an agent watch a change
+
+Ask your agent to watch a change that is linked to the chat. It is woken
+once for each of these:
+
+- its checks fail, pass, or the rest of them finish after a failure
+- it conflicts with its base branch, or has to be rebased before it can
+  merge (Azure DevOps never asks for that)
+- its base branch moves
+- someone reviews it, or the approvals change
+- someone writes or edits a comment; a bot's comments do not count
+- it is merged
+
+A watch wakes the chat at most five times, ten minutes apart or more.
+
+## Start a chat from a link
+
+A link such as
+`/chat?prompt=Explain%20the%20build&repo=gitlab.com/group/project` opens a
+new chat with the text as a draft, in the project that lists the
+repository. `repo` takes an address like the ones above, the page of the
+repository, or a git remote, on any host. When none of your projects
+lists it, Neore says so and starts the chat outside a project.
+
+## Keep an eye on a repository
+
+Under **Watched repositories**, add the repositories Neore should
+check for you. You get a notification when someone asks for your
+review. **Set up a webhook** makes that quicker; Neore shows the
+address, the secret and where they go on your host.

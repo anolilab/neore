@@ -127,6 +127,8 @@ export type ApiPath = PathsOf<ApiTypes, "">;
  * the typecheck here instead of silently going live again.
  */
 const NEVER_LIVE: ReadonlySet<string> = new Set<ApiPath>([
+    // A session row is written on every report of a running agent: the sidebar's filter refetches instead.
+    "acp_computer_threads:listComputerThreads",
     "admin_cleanup:previewCleanup",
     "auth_admin:checkUserAdminStatus",
     "auth_admin:getAllUsers",

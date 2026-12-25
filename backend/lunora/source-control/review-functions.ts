@@ -3,7 +3,8 @@
  * ACTION (an external call never belongs in a query or mutation) and every host
  * write is something the user just asked for: nothing here runs on its own.
  *
- * - The review conversation and the viewed marks are READ from the host.
+ * - The review conversation and the viewed marks are READ from the host. One that keeps no such marks has them kept in Neore
+ *   (`viewed-marks.ts`), behind the same procedures.
  * - A reply, a resolve and a viewed mark are written at once, as the user does them.
  * - The review itself is the draft in `review-drafts.ts`, posted by `submitReview`
  *   as one host call, and the draft goes only after the host confirmed it.
@@ -16,13 +17,16 @@ import { LunoraError, v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
+import { requireCapability } from "./capability-gate";
 import { SUBMIT_POST_BY_MS } from "./draft-logic";
 import { openHost } from "./open-host";
 import { requireComparison } from "./files-read";
 import { HostApiError } from "./origin-fetch";
+import { reviewStandingOf } from "./pr-status";
 import { readFromHost } from "./read-host";
 import { submitDraft } from "./submit-review";
 import { vDiffSide, vFailed, vThreadComment, vWriteFailed } from "./validators";
+import { markAt, viewedStatesAt } from "./viewed-marks";
 import { writeToHost } from "./write-host";
 
 /** The comparison the reviewer saw. Never an empty base commit: one the reviewer did not see cannot hold a write to a revision. */
@@ -77,7 +81,7 @@ export const getReviewThreads = authAction
     .input({ ...vRef, after: v.optional(v.string().max(MAX_LENGTH.cursor)) })
     .output(v.union(v.object({ endCursor: v.union(v.string(), v.null()), hasMore: v.boolean(), status: v.literal("ok"), threads: v.array(vThread) }), vFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
         const token = await readToken();
         const outcome = await readFromHost(driver, token, async (request) => {
             const page = await driver.listThreads(request, args, args.after ?? null);
@@ -90,7 +94,44 @@ export const getReviewThreads = authAction
         return outcome;
     });
 
-/** Which files the user has marked viewed on the host, a page at a time. */
+/** Where the reviews stand at the head on screen: how many reviewers approve it and how many ask for changes, from the newest submitted reviews. */
+export const getReviewStanding = authAction
+    .use(rateLimit("sourceControl/read"))
+    .input({ ...vRef, headSha: v.string().max(MAX_LENGTH.short) })
+    .output(
+        v.union(
+            v.object({
+                approvals: v.number(),
+                changesRequested: v.number(),
+                /** `false` when the host has reviews this read did not list: an earlier verdict may be among them. */
+                complete: v.boolean(),
+                /** Approvals of an earlier commit. */
+                earlierApprovals: v.number(),
+                status: v.literal("ok"),
+                /** Approvals the host names no commit for: of this one or of an earlier one. */
+                undatedApprovals: v.number(),
+            }),
+            vFailed,
+        ),
+    )
+    .action(async ({ args, ctx }) => {
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
+
+        requireCapability(driver, "review.read");
+
+        const token = await readToken();
+        const outcome = await readFromHost(driver, token, async (request) => {
+            const reviews = await driver.listReviews(request, args, { commits: true });
+
+            return { ...reviewStandingOf(reviews.items, args.headSha), complete: reviews.total <= reviews.items.length };
+        });
+
+        ctx.log.event("source_control.get_review_standing", { status: outcome.status });
+
+        return outcome;
+    });
+
+/** Which files the user has marked viewed, on the host or in Neore, a page at a time. */
 export const getViewedFiles = authAction
     .use(rateLimit("sourceControl/read"))
     .input({ ...vRef, after: v.optional(v.string().max(MAX_LENGTH.cursor)) })
@@ -98,10 +139,33 @@ export const getViewedFiles = authAction
         v.union(v.object({ endCursor: v.union(v.string(), v.null()), files: v.array(vViewedFile), hasMore: v.boolean(), status: v.literal("ok") }), vFailed),
     )
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { userId } = ctx.user;
+        const { driver, readToken } = await openHost(ctx, userId, args.repository);
+
+        requireCapability(driver, "review.viewedMarks");
+
+        const { listViewed } = driver;
+        const marks =
+            listViewed === undefined
+                ? await ctx.runQuery(internal.source_control.viewed_marks_internal.readViewedMarks, {
+                      number: args.number,
+                      repository: args.repository,
+                      userId,
+                  })
+                : [];
+
+        // Nothing marked is nothing to ask the host about.
+        if (listViewed === undefined && marks.length === 0) {
+            return { endCursor: null, files: [], hasMore: false, status: "ok" as const };
+        }
+
         const token = await readToken();
         const outcome = await readFromHost(driver, token, async (request) => {
-            const page = await driver.listViewed(request, args, args.after ?? null);
+            if (listViewed === undefined) {
+                return { endCursor: null, files: await viewedStatesAt(driver, request, args, marks), hasMore: false };
+            }
+
+            const page = await listViewed(request, args, args.after ?? null);
 
             return { endCursor: page.endCursor, files: page.items, hasMore: page.hasMore };
         });
@@ -111,7 +175,7 @@ export const getViewedFiles = authAction
         return outcome;
     });
 
-/** Marks a file viewed (or not) on the host, so it follows the user to the host's own page. */
+/** Marks a file viewed (or not): on the host, so it follows the user to the host's own page, or in Neore where the host keeps none. */
 export const setFileViewed = authAction
     .use(rateLimit("sourceControl/write"))
     .input({
@@ -124,7 +188,22 @@ export const setFileViewed = authAction
     })
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { userId } = ctx.user;
+        const { driver, readToken } = await openHost(ctx, userId, args.repository);
+
+        requireCapability(driver, "review.viewedMarks");
+
+        const { setViewed } = driver;
+        const address = { number: args.number, repository: args.repository, userId };
+
+        // Taking back a mark of ours concerns nobody's changes, so the host is not asked.
+        if (setViewed === undefined && !args.viewed) {
+            await ctx.runMutation(internal.source_control.viewed_marks_internal.removeViewedMark, { ...address, path: args.path });
+            ctx.log.event("source_control.set_viewed", { status: "ok", viewed: false });
+
+            return { status: "ok" as const };
+        }
+
         const token = await readToken();
         // Whether the driver got as far as the mutation: only a failure from then on may have been taken by the host.
         let mutationSent = false;
@@ -133,9 +212,24 @@ export const setFileViewed = authAction
 
             mutationSent = false;
 
+            if (setViewed === undefined) {
+                await requireComparison(driver, request, args, expected);
+
+                const mark = await markAt(driver, request, args, expected, args.path);
+                const { saved } = await ctx.runMutation(internal.source_control.viewed_marks_internal.saveViewedMark, { ...address, mark });
+
+                if (!saved) {
+                    throw new HostApiError("Too many viewed marks", 422, false, {
+                        detail: "This has more viewed files than Neore keeps. Take some marks back first.",
+                    });
+                }
+
+                return {};
+            }
+
             // GitHub's mark takes no revision, so it cannot be held to one there. The pull request's node id is looked up first and the
             // comparison is checked right before the mutation, so only that one request is left for a push or retarget to land in.
-            await driver.setViewed(request, args, args.path, args.viewed, async () => {
+            await setViewed(request, args, args.path, args.viewed, async () => {
                 await requireComparison(driver, request, args, expected);
 
                 mutationSent = true;
@@ -160,7 +254,7 @@ export const replyToReviewThread = authAction
     .action(async ({ args, ctx }) => {
         requireText(args.body);
 
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
         const token = await readToken();
         const outcome = await writeToHost(driver, token, async (request) => {
             const reply = await driver.replyToThread(request, args, args.commentId, args.body);
@@ -179,7 +273,7 @@ export const setReviewThreadResolved = authAction
     .input({ ...vRefOptional, resolved: v.boolean(), threadId: v.string().max(MAX_LENGTH.id) })
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
         const token = await readToken();
         const outcome = await writeToHost(driver, token, async (request) => {
             await driver.setThreadResolved(request, { number: args.number ?? 0, repository: args.repository ?? "" }, args.threadId, args.resolved);
@@ -221,7 +315,7 @@ export const submitReview = authAction
         }
 
         const address = { number: args.number, repository: args.repository, userId };
-        const { driver, readToken } = await openHost(ctx, userId);
+        const { driver, readToken } = await openHost(ctx, userId, args.repository);
         const token = await readToken();
         // Whether the post got as far as the host's review call: only a failure from then on may have been taken by the host.
         let postSent = false;
@@ -266,14 +360,19 @@ export const submitReview = authAction
                     // on the one the draft happened to be stored at. One with comments stays on the commit its coordinates were written against.
                     const onHead = submission.comments.length === 0 ? { ...submission, commitId: args.expected.headSha } : submission;
 
-                    return { review: await driver.submitReview(request, args, onHead) };
+                    // The last time a host that takes the review in parts may start one: past it the draft may be another submit's.
+                    return { review: await driver.submitReview(request, args, { ...onHead, startBy: claimStartedAt + SUBMIT_POST_BY_MS }) };
                 });
 
                 // A server error from the comparison read comes before anything was sent: a plain host error, not a review to go and check.
                 return !postSent && written.status === "unconfirmed" ? ({ status: "host_error" } as const) : written;
             },
-            release: async (lease) => {
-                await ctx.runMutation(internal.source_control.review_internal.releaseDraftSubmit, { ...address, lease });
+            release: async (lease, posted) => {
+                await ctx.runMutation(internal.source_control.review_internal.releaseDraftSubmit, {
+                    ...address,
+                    lease,
+                    ...(posted !== undefined && { posted }),
+                });
             },
         });
 

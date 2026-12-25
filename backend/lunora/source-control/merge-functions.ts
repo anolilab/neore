@@ -31,6 +31,7 @@ import { recordMergedPullRequest } from "./pr-merged";
 import { MERGE_TIME_PRECISION_MS } from "./pr-thread-links";
 import { readFromHost } from "./read-host";
 import { vFailed, vMergeMethod, vPullRequestStack, vWriteFailed } from "./validators";
+import type { MergedPullRequest } from "./types";
 import type { WriteOutcome } from "./write-host";
 import { writeToHost } from "./write-host";
 
@@ -61,6 +62,7 @@ export const getMergeStatus = authAction
             v.object({
                 autoMergeAllowed: v.boolean(),
                 autoMergeEnabled: v.boolean(),
+                branchDeletion: v.union(v.literal("always"), v.literal("chosen"), v.literal("none"), v.literal("offered")),
                 methods: v.array(vMergeMethod),
                 stack: v.union(vPullRequestStack, v.literal("unreadable"), v.null()),
                 state: v.union(
@@ -78,7 +80,7 @@ export const getMergeStatus = authAction
         ),
     )
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
 
         // The panel is useful with either: a host may offer auto-merge alone.
         if (!isHostCapabilityAvailable(driver.view.capabilities, "merge.now")) {
@@ -99,7 +101,7 @@ export const rerunCheck = authAction
     .input({ ...vRef, checkId: v.string().max(MAX_LENGTH.id) })
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
 
         requireCapability(driver, "checks.rerun");
 
@@ -152,18 +154,33 @@ const hostMergedAt = async (driver: HostDriver, token: HostTokenOutcome, ref: { 
 const mergedAtHead = async (
     driver: HostDriver,
     token: HostTokenOutcome,
-    ref: { expected: { baseBranch: string }; headSha: string; number: number; repository: string },
-): Promise<{ mergedAt: number | undefined } | undefined> => {
+    ref: { deleteSourceBranch?: boolean; expected: { baseBranch: string }; headSha: string; number: number; repository: string },
+): Promise<{ mergedAt: number | undefined; sourceBranch: "deleted" | "kept" | undefined } | undefined> => {
     try {
         const outcome = await readFromHost(driver, token, async (request) => {
             const detail = await driver.getPullRequest(request, ref);
 
-            return { baseBranch: detail.baseBranch, headSha: detail.headSha, mergedAt: detail.mergedAt, state: detail.state };
+            // Only the host's own "no such branch" says that it is gone; a read that fails leaves it unsaid.
+            const sourceBranch =
+                ref.deleteSourceBranch === true && detail.state === "merged"
+                    ? await driver
+                          .getBranchSha(request, ref.repository, detail.headBranch)
+                          .then((sha) => (sha === undefined ? undefined : ("kept" as const)))
+                          .catch((error: unknown) => (error instanceof HostApiError && error.status === 404 ? ("deleted" as const) : undefined))
+                    : undefined;
+
+            return {
+                baseBranch: detail.baseBranch,
+                headSha: detail.headSha,
+                mergedAt: detail.mergedAt,
+                sourceBranch,
+                state: detail.state,
+            };
         });
 
         // Merged into another branch (a retarget before the merge) is not the merge the reviewer confirmed.
         return outcome.status === "ok" && outcome.state === "merged" && outcome.headSha === ref.headSha && outcome.baseBranch === ref.expected.baseBranch
-            ? { mergedAt: outcome.mergedAt }
+            ? { mergedAt: outcome.mergedAt, sourceBranch: outcome.sourceBranch }
             : undefined;
     } catch (error) {
         console.error("[source-control] could not tell whether a pull request was merged at its head", error);
@@ -172,16 +189,45 @@ const mergedAtHead = async (
     }
 };
 
-/** Merges now. The host's rules may refuse it: that is a `rejected` answer carrying the host's reason. */
+/**
+ * Merges now. The host's rules may refuse it: that is a `rejected` answer carrying the host's reason. Asked to delete the source branch,
+ * the driver refuses before the merge for one that is protected, the default one or in another repository, whatever the page offered.
+ */
 export const mergePullRequest = authAction
     .use(rateLimit("sourceControl/write"))
-    .input({ ...vRef, expected: vExpected, headSha: v.string().max(MAX_LENGTH.short), method: vMergeMethod })
-    .output(v.union(v.object({ sha: v.union(v.string(), v.null()), status: v.literal("ok") }), vWriteFailed))
+    .input({
+        ...vRef,
+        commit: v.optional(v.object({ body: v.string().max(MAX_LENGTH.long), title: v.string().min(1).max(MAX_LENGTH.short) })),
+        deleteSourceBranch: v.optional(v.boolean()),
+        expected: vExpected,
+        headSha: v.string().max(MAX_LENGTH.short),
+        method: vMergeMethod,
+    })
+    .output(
+        v.union(
+            v.object({
+                sha: v.union(v.string(), v.null()),
+                sourceBranch: v.optional(v.union(v.literal("deleted"), v.literal("kept"))),
+                status: v.literal("ok"),
+            }),
+            vWriteFailed,
+        ),
+    )
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
 
         requireCapability(driver, "merge.now");
 
+        if (args.deleteSourceBranch !== undefined) {
+            requireCapability(driver, "merge.deleteSourceBranch");
+        }
+
+        if (args.commit !== undefined) {
+            requireCapability(driver, "merge.squashMessage");
+        }
+
+        const { commit, deleteSourceBranch, headSha, method } = args;
+        const merge = { headSha, method, ...(commit !== undefined && { commit }), ...(deleteSourceBranch !== undefined && { deleteSourceBranch }) };
         const token = await readToken();
         // Taken before the merge is asked for, so it is never later than the host's merge time.
         const requestedAt = Date.now();
@@ -196,7 +242,7 @@ export const mergePullRequest = authAction
             // The host's merge names only the head, so a retarget with the same head is caught by the comparison. The driver validates the
             // head and then runs this check immediately before the merge call, with no lookup in between, so one read is enough.
             // Still a read followed by a write.
-            return await driver.mergePullRequest(request, args, { headSha: args.headSha, method: args.method }, async () => {
+            return await driver.mergePullRequest(request, args, merge, async () => {
                 try {
                     await requireComparison(driver, request, args, args.expected);
                 } catch (error) {
@@ -214,10 +260,11 @@ export const mergePullRequest = authAction
         const recovered = written.status === "rejected" && comparisonRefused ? await mergedAtHead(driver, token, args) : undefined;
         const reconciled = recovered !== undefined;
         // A server error from the comparison read comes before anything was sent: a plain host error, not a merge to go and check.
-        let outcome: WriteOutcome<{ sha: string | null }> = written;
+        let outcome: WriteOutcome<MergedPullRequest> = written;
 
         if (reconciled) {
-            outcome = { sha: null, status: "ok" };
+            // That tab may not have asked for the branch to go: what became of it is said, never assumed.
+            outcome = { sha: null, status: "ok", ...(recovered.sourceBranch !== undefined && { sourceBranch: recovered.sourceBranch }) };
         } else if (!mergeSent && written.status === "unconfirmed") {
             outcome = { status: "host_error" };
         }
@@ -265,7 +312,7 @@ export const setAutoMerge = authAction
     .input({ ...vRef, enabled: v.boolean(), expected: v.optional(vExpected), headSha: v.string().max(MAX_LENGTH.short), method: vMergeMethod })
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
 
         requireCapability(driver, "merge.auto");
 

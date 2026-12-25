@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS cached_threads (
     last_reply_at INTEGER,
     last_viewed_at INTEGER,
     snoozed_until INTEGER,
-    collection_id TEXT
+    collection_id TEXT,
+    input_needed_until INTEGER
 );
 CREATE TABLE IF NOT EXISTS cached_collections (
     id TEXT PRIMARY KEY NOT NULL,
@@ -68,15 +69,19 @@ const TABLES = ["cached_messages", "cached_statuses", "cached_threads", "cached_
  * Stored in the file (`PRAGMA user_version`). A file written under an older version is only a cache: unless setUp
  * has a step for that version, its tables are dropped and recreated. Bump it whenever SCHEMA changes.
  */
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
-/** Columns version three added to the saved chats, all nullable: a chat saved before them reads as having none of that state. */
-const THREAD_COLUMNS_ADDED_IN_3: ReadonlyArray<readonly [name: string, type: "INTEGER" | "TEXT"]> = [
+/** Older versions whose saved chats stay: `setUp` adds the columns they lack. */
+const VERSIONS_KEPT: ReadonlySet<number> = new Set([1, 2, 3]);
+
+/** Columns versions three and four (the last one) added to the saved chats, all nullable: a chat saved before them reads as having none of that state. */
+const ADDED_THREAD_COLUMNS: ReadonlyArray<readonly [name: string, type: "INTEGER" | "TEXT"]> = [
     ["awaiting_input", "TEXT"],
     ["last_reply_at", "INTEGER"],
     ["last_viewed_at", "INTEGER"],
     ["snoozed_until", "INTEGER"],
     ["collection_id", "TEXT"],
+    ["input_needed_until", "INTEGER"],
 ];
 
 /** The key in `cache_meta` that holds when the saved collection list was read. */
@@ -133,6 +138,7 @@ interface ThreadSql {
     awaiting_input: string | null;
     collection_id: string | null;
     id: string;
+    input_needed_until: number | null;
     last_reply_at: number | null;
     last_viewed_at: number | null;
     runner: string | null;
@@ -288,12 +294,12 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
             }
         }
 
-        if (version === 1 || version === 2) {
-            // Versions one and two lack the chat state columns of version three. Add them and keep the saved chats: they read as
+        if (version !== undefined && VERSIONS_KEPT.has(version)) {
+            // They lack some or all of the chat state columns. Add those and keep the saved chats: they read as
             // uncollected, not asking and not snoozed until a live read replaces them. The collection table comes from SCHEMA below.
             const columns = await database.getAllAsync<{ name: string }>("PRAGMA table_info(cached_threads)");
 
-            for (const [name, type] of THREAD_COLUMNS_ADDED_IN_3) {
+            for (const [name, type] of ADDED_THREAD_COLUMNS) {
                 if (columns.every((column) => column.name !== name)) {
                     // eslint-disable-next-line no-await-in-loop -- one statement after the other
                     await database.execAsync(`ALTER TABLE cached_threads ADD COLUMN ${name} ${type}`);
@@ -468,6 +474,7 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                             updatedAt: row.updated_at,
                             ...row.awaiting_input !== null && { awaitingInput: row.awaiting_input === "question" ? ("question" as const) : ("approval" as const) },
                             ...row.collection_id !== null && { collectionId: row.collection_id },
+                            ...row.input_needed_until !== null && { inputNeededUntil: row.input_needed_until },
                             ...row.last_reply_at !== null && { lastReplyAt: row.last_reply_at },
                             ...row.last_viewed_at !== null && { lastViewedAt: row.last_viewed_at },
                             ...row.runner === "host" && { runner: "host" as const },
@@ -581,12 +588,12 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                         for (const thread of threads) {
                             // eslint-disable-next-line no-await-in-loop -- statements of one transaction run in order
                             await database.runAsync(
-                                `INSERT INTO cached_threads (id, title, status, runner, updated_at, synced_at, awaiting_input, last_reply_at, last_viewed_at, snoozed_until, collection_id)
-                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                `INSERT INTO cached_threads (id, title, status, runner, updated_at, synced_at, awaiting_input, last_reply_at, last_viewed_at, snoozed_until, collection_id, input_needed_until)
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                                  ON CONFLICT(id) DO UPDATE SET title = excluded.title, status = excluded.status, runner = excluded.runner,
                                      updated_at = excluded.updated_at, synced_at = excluded.synced_at, awaiting_input = excluded.awaiting_input,
                                      last_reply_at = excluded.last_reply_at, last_viewed_at = excluded.last_viewed_at, snoozed_until = excluded.snoozed_until,
-                                     collection_id = excluded.collection_id
+                                     collection_id = excluded.collection_id, input_needed_until = excluded.input_needed_until
                                  ${newerThan("cached_threads")}`,
                                 [
                                     thread.id,
@@ -600,6 +607,7 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                                     orNull(thread.lastViewedAt),
                                     orNull(thread.snoozedUntil),
                                     orNull(thread.collectionId),
+                                    orNull(thread.inputNeededUntil),
                                 ],
                             );
                         }

@@ -40,24 +40,28 @@ import {
     buildCommitCommand,
     buildDiffCommand,
     buildPushCommand,
-    GITHUB_CREDENTIAL_ORIGIN,
-    credentialFor,
     extraheaderKey,
-    githubBasicCredential,
-    gitAuthEnv,
+    gitRemoteOf,
     isValidBranchName,
     parseRepoUrl,
     prBranchName,
     shellJoin,
     shellQuote,
 } from "./commands";
-import { fakeKey } from "./test-fixtures";
+import { createAzureDriver } from "../source-control/drivers/azure";
+import { githubDriver } from "../source-control/drivers/github";
+import { createGitlabDriver } from "../source-control/drivers/gitlab";
 
 /**
  * These scripts run in Linux E2B sandboxes, so the cases that hand them to a real
  * bash skip on Windows, which has no `/bin/bash`. The string assertions still run there.
  */
 const NO_BASH = process.platform === "win32";
+
+const GITHUB_REMOTE = {
+    cloneUrl: "https://github.com/a/b.git",
+    credential: { basic: "eDp5", followRedirects: true, scope: "https://github.com", token: "xyz" },
+};
 
 /** What bash actually receives: run the command through `printf` and read back each argument. */
 const bashArgv = (quotedArgs: string): string[] => {
@@ -71,7 +75,6 @@ const STDIN_SUFFIX = / < \S+$/u;
 const PR_AUTH_SUBSHELL = /\( export GIT_CONFIG_COUNT=1 /gu;
 const EXACT_VERSION = /^\d+\.\d+\.\d+$/u;
 const SUBSHELL_EXPORT = /\( if \[ -s \S+ \]; then export GIT_CONFIG_COUNT=1/u;
-const FAKE_GITHUB_TOKEN = fakeKey("github");
 const NUL_ERROR = /NUL/u;
 const LOCK_REDIRECT = /9> (\S+)/u;
 const SCRIPT_LOCK_REDIRECT = /9> (\S+key\.lock);/u;
@@ -158,7 +161,7 @@ describe("buildAgentCommand", () => {
         // The builders never receive a key, so none can appear.
         for (const agent of ["claude_code", "codex"] as const) {
             expect(buildAgentCommand(agent)).not.toContain("not-real");
-            expect(buildRunScript({ agent, repo: parseRepoUrl("a/b"), timeoutSeconds: 600 })).not.toContain("not-real");
+            expect(buildRunScript({ agent, remote: GITHUB_REMOTE, timeoutSeconds: 600 })).not.toContain("not-real");
         }
     });
 
@@ -183,7 +186,7 @@ describe("buildInstallCommand", () => {
 });
 
 describe("buildRunScript", () => {
-    const script = buildRunScript({ agent: "claude_code", branch: "main", repo: parseRepoUrl("a/b"), timeoutSeconds: 1080 });
+    const script = buildRunScript({ agent: "claude_code", branch: "main", remote: GITHUB_REMOTE, timeoutSeconds: 1080 });
 
     it.skipIf(NO_BASH)("is valid bash", () => {
         expect(() => execFileSync("/bin/bash", ["-n"], { input: script })).not.toThrow();
@@ -279,14 +282,14 @@ describe("buildRunScript", () => {
     });
 
     it("leaves repository setup out when asked, keeping the key hand-off", () => {
-        const skipped = buildRunScript({ agent: "claude_code", repo: parseRepoUrl("a/b"), skipRepoSetup: true, timeoutSeconds: 1080 });
+        const skipped = buildRunScript({ agent: "claude_code", remote: GITHUB_REMOTE, skipRepoSetup: true, timeoutSeconds: 1080 });
 
         expect(skipped).not.toContain(`sudo -n -u ${SETUP_USER}`);
         expect(skipped).not.toContain("setup-failed:repo-setup");
         expect(skipped).toContain(`repository setup (${REPO_SETUP_FILE}) skipped for this run`);
         expect(skipped).toContain(`touch ${KEY_WANTED_PATH}`);
-        expect(buildRunScript({ agent: "claude_code", repo: parseRepoUrl("a/b"), skipRepoSetup: false, timeoutSeconds: 1080 })).toBe(
-            buildRunScript({ agent: "claude_code", repo: parseRepoUrl("a/b"), timeoutSeconds: 1080 }),
+        expect(buildRunScript({ agent: "claude_code", remote: GITHUB_REMOTE, skipRepoSetup: false, timeoutSeconds: 1080 })).toBe(
+            buildRunScript({ agent: "claude_code", remote: GITHUB_REMOTE, timeoutSeconds: 1080 }),
         );
     });
 
@@ -1102,21 +1105,31 @@ describe("parseRepoUrl", () => {
     it("normalises GitHub URLs and shorthand", () => {
         expect(parseRepoUrl("anolilab/neore")).toEqual({
             cloneUrl: "https://github.com/anolilab/neore.git",
-            github: { owner: "anolilab", repo: "neore" },
             host: "github.com",
-            origin: GITHUB_CREDENTIAL_ORIGIN,
+            repository: "anolilab/neore",
         });
         expect(parseRepoUrl("https://github.com/anolilab/neore.git").cloneUrl).toBe("https://github.com/anolilab/neore.git");
-        expect(parseRepoUrl("https://github.com/anolilab/neore/").github).toEqual({ owner: "anolilab", repo: "neore" });
+        expect(parseRepoUrl("https://github.com/anolilab/neore/").repository).toBe("anolilab/neore");
         expect(parseRepoUrl("https://github.com/anolilab/neore.git/").cloneUrl).toBe("https://github.com/anolilab/neore.git");
     });
 
-    it("accepts other https hosts without a GitHub identity", () => {
-        expect(parseRepoUrl("https://gitlab.com/group/project.git")).toEqual({
-            cloneUrl: "https://gitlab.com/group/project.git",
-            host: "gitlab.com",
-            origin: "https://gitlab.com",
-        });
+    it.each([
+        ["https://gitlab.com/group/project.git", "https://gitlab.com/group/project.git", "gitlab.com/group/project"],
+        ["https://gitlab.com/group/project.git/", "https://gitlab.com/group/project.git", "gitlab.com/group/project"],
+        ["https://example.com:8443/gitlab/a/b/c", "https://example.com:8443/gitlab/a/b/c", "example.com:8443/gitlab/a/b/c"],
+        // Azure DevOps offers its clone address with the organization as a user name, which is no credential.
+        ["https://acme@dev.azure.com/acme/My%20Shop/_git/web", "https://dev.azure.com/acme/My%20Shop/_git/web", "dev.azure.com/acme/My%20Shop/web"],
+        ["https://dev.azure.com/acme/_git/web", "https://dev.azure.com/acme/_git/web", "dev.azure.com/acme/web/web"],
+        // An owner with a dot, or a host without one, would name a repository on another host.
+        ["https://github.com/git.example/web", "https://github.com/git.example/web.git", undefined],
+        ["https://localhost/a/b", "https://localhost/a/b", undefined],
+        // Nobody can connect this one, so nothing asks them to.
+        ["https://codeberg.org/a/b", "https://codeberg.org/a/b", undefined],
+    ])("names the repository of %s", (url, cloneUrl, address) => {
+        const repo = parseRepoUrl(url);
+
+        expect(repo.cloneUrl).toBe(cloneUrl);
+        expect(repo.repository).toBe(address);
     });
 
     it.each([
@@ -1125,6 +1138,8 @@ describe("parseRepoUrl", () => {
         ["file transport", "file:///etc"],
         ["plain http", ["http:", "//github.com/a/b"].join("")],
         ["embedded credentials", "https://user:token@github.com/a/b.git"],
+        ["a token as Azure DevOps' user name", "https://token@dev.azure.com/acme/shop/_git/web"],
+        ["a password beside Azure DevOps' user name", ["https://acme:token", "dev.azure.com/acme/shop/_git/web"].join("@")],
         ["query string", "https://github.com/a/b?x=1"],
         ["deep GitHub path", "https://github.com/a/b/tree/main"],
         ["option-looking owner", "https://github.com/-a/b"],
@@ -1156,19 +1171,6 @@ describe("branches", () => {
 });
 
 describe("git credentials", () => {
-    it("injects the token only through GIT_CONFIG_* env", () => {
-        const env = gitAuthEnv(FAKE_GITHUB_TOKEN);
-
-        expect(env["GIT_CONFIG_KEY_0"]).toBe("http.https://github.com/.extraheader");
-        expect(env["GIT_CONFIG_VALUE_0"]).toBe(`AUTHORIZATION: basic ${githubBasicCredential(FAKE_GITHUB_TOKEN)}`);
-        expect(buildCloneCommand(parseRepoUrl("a/b"))).not.toContain(FAKE_GITHUB_TOKEN);
-        expect(buildPushCommand("neore/agent-x")).not.toContain(FAKE_GITHUB_TOKEN);
-    });
-
-    it("sends no auth config without a token", () => {
-        expect(gitAuthEnv(undefined)).toEqual({ GIT_TERMINAL_PROMPT: "0" });
-    });
-
     it("disables hooks on the commit and the push", () => {
         expect(buildCommitCommand("neore/agent-x", "msg")).toContain("'core.hooksPath=/dev/null'");
         expect(buildPushCommand("neore/agent-x")).toContain("'core.hooksPath=/dev/null'");
@@ -1196,72 +1198,63 @@ describe("git credentials", () => {
     });
 });
 
-describe("origin-scoped credentials", () => {
-    it("records the origin a repository is on", () => {
-        expect(parseRepoUrl("anolilab/neore").origin).toBe(GITHUB_CREDENTIAL_ORIGIN);
-        expect(parseRepoUrl("https://github.com/octo/hello.git").origin).toBe(GITHUB_CREDENTIAL_ORIGIN);
-        expect(parseRepoUrl("https://git.example:8443/octo/hello.git").origin).toBe("https://git.example:8443");
+describe(gitRemoteOf, () => {
+    const gitlab = createGitlabDriver({ basePath: "/gitlab", origin: "https://example.com" });
+    const azure = createAzureDriver({ basePath: "/acme", origin: "https://dev.azure.com" });
+
+    it.each([
+        ["a/b", githubDriver, "https://github.com/a/b.git", "x-access-token:tkn", "https://github.com", true],
+        [
+            "https://example.com/gitlab/group/sub/project",
+            gitlab,
+            "https://example.com/gitlab/group/sub/project.git",
+            "oauth2:tkn",
+            "https://example.com/gitlab",
+            false,
+        ],
+        // git compares the path as written, so the address goes out as the token's server was saved.
+        ["https://dev.azure.com/ACME/My%20Shop/_git/web", azure, "https://dev.azure.com/acme/My%20Shop/_git/web", ":tkn", "https://dev.azure.com/acme", false],
+    ])("signs in to the host of %s, for its own server and folder alone", (url, driver, cloneUrl, basic, scope, followRedirects) => {
+        expect(gitRemoteOf(parseRepoUrl(url), driver, "tkn")).toEqual({ cloneUrl, credential: { basic: btoa(basic), followRedirects, scope, token: "tkn" } });
     });
 
-    it("keys the git extraheader on the origin", () => {
-        expect(extraheaderKey(GITHUB_CREDENTIAL_ORIGIN)).toBe("http.https://github.com/.extraheader");
-        expect(gitAuthEnv(FAKE_GITHUB_TOKEN, "https://git.example:8443")).toMatchObject({
-            GIT_CONFIG_KEY_0: "http.https://git.example:8443/.extraheader",
-            GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${githubBasicCredential(FAKE_GITHUB_TOKEN)}`,
-        });
+    it.each([
+        ["there is no token", "https://example.com/gitlab/group/project", gitlab, undefined],
+        ["the repository is on another server", "https://git.example.com/group/project", gitlab, "tkn"],
+        ["the repository is beside the server's folder", "https://example.com/other/project", gitlab, "tkn"],
+        ["git cannot sign in to the host", "https://example.com/gitlab/group/project", { ...gitlab, git: undefined }, "tkn"],
+    ])("offers no credential when %s", (_label, url, driver, token) => {
+        expect(gitRemoteOf(parseRepoUrl(url), driver, token)).toEqual({ cloneUrl: url });
+    });
+});
+
+describe("the credential in the scripts", () => {
+    const remote = {
+        cloneUrl: "https://example.com/gitlab/group/project.git",
+        credential: { basic: "not-in-the-script", followRedirects: false, scope: "https://example.com/gitlab", token: "not-in-the-script" },
+    };
+    const run = buildRunScript({ agent: "claude_code", remote, timeoutSeconds: 600 });
+    const pullRequest = buildPullRequestScript({ baseBranch: "main", branch: "neore/agent-run1", message: "m", remote });
+
+    it("is for the server's folder, never follows a redirect there, and is not in the script itself", () => {
+        for (const script of [run, pullRequest]) {
+            expect(script).toContain(`GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=${shellQuote("http.https://example.com/gitlab/.extraheader")}`);
+            expect(script).toContain(`GIT_CONFIG_KEY_1=${shellQuote("http.https://example.com/gitlab/.followRedirects")} GIT_CONFIG_VALUE_1=false`);
+            expect(script).not.toContain("not-in-the-script");
+        }
     });
 
-    it("gives the credential to the origin the token was saved for alone", () => {
-        const github = parseRepoUrl("anolilab/neore");
-
-        expect(credentialFor(FAKE_GITHUB_TOKEN, github)).toBe(githubBasicCredential(FAKE_GITHUB_TOKEN));
-        expect(credentialFor(FAKE_GITHUB_TOKEN, parseRepoUrl("https://git.example.com/octo/hello.git"))).toBeUndefined();
-        expect(credentialFor(FAKE_GITHUB_TOKEN, github, "https://git.example:8443")).toBeUndefined();
+    it("is not looked for when the run has none", () => {
+        expect(buildRunScript({ agent: "claude_code", remote: { cloneUrl: remote.cloneUrl }, timeoutSeconds: 600 })).not.toContain("extraheader");
     });
 
-    it("sends no auth config without a token, and never over plaintext http", () => {
-        // eslint-disable-next-line unicorn/prefer-https -- the case IS a cleartext origin: it must never receive the credential.
-        expect(gitAuthEnv(FAKE_GITHUB_TOKEN, "http://git.example")).toEqual({ GIT_TERMINAL_PROMPT: "0" });
-    });
-
-    it("binds the scripts' credential to the repository's own origin", () => {
-        const onGithub = buildRunScript({ agent: "claude_code", repo: parseRepoUrl("a/b"), timeoutSeconds: 600 });
-        const offGithub = buildRunScript({ agent: "claude_code", repo: parseRepoUrl("https://git.example.com/octo/hello.git"), timeoutSeconds: 600 });
-        const prOnGithub = buildPullRequestScript({ baseBranch: "main", branch: "neore/agent-run1", message: "m", repo: parseRepoUrl("a/b") });
-        const prOffGithub = buildPullRequestScript({
-            baseBranch: "main",
-            branch: "neore/agent-run1",
-            message: "m",
-            repo: parseRepoUrl("https://git.example.com/octo/hello.git"),
-        });
-
-        expect(onGithub).toContain(extraheaderKey(GITHUB_CREDENTIAL_ORIGIN));
-        expect(offGithub).toContain(extraheaderKey("https://git.example.com"));
-        expect(prOnGithub).toContain(extraheaderKey(GITHUB_CREDENTIAL_ORIGIN));
-        expect(prOffGithub).toContain(extraheaderKey("https://git.example.com"));
-        expect(offGithub).not.toContain(GITHUB_CREDENTIAL_ORIGIN);
-        expect(prOffGithub).not.toContain(GITHUB_CREDENTIAL_ORIGIN);
-    });
-
-    it("quotes the credential key in both scripts, so an origin cannot add shell words", () => {
-        const origin = "https://git.example.com";
-        const key = `GIT_CONFIG_KEY_0=${shellQuote(extraheaderKey(origin))}`;
-        const run = buildRunScript({ agent: "claude_code", repo: parseRepoUrl("https://git.example.com/octo/hello.git"), timeoutSeconds: 600 });
-        const pr = buildPullRequestScript({
-            baseBranch: "main",
-            branch: "neore/agent-run1",
-            message: "m",
-            repo: parseRepoUrl("https://git.example.com/octo/hello.git"),
-        });
-
-        expect(shellQuote("http.https://a b;x/.extraheader")).toMatch(QUOTED);
-        expect(run).toContain(key);
-        expect(pr).toContain(key);
+    it("is keyed with a quoted address, so a server cannot add shell words", () => {
+        expect(shellQuote(extraheaderKey("https://a b;x"))).toMatch(QUOTED);
     });
 });
 
 describe("buildPullRequestScript", () => {
-    const script = buildPullRequestScript({ baseBranch: "main", branch: "neore/agent-run1", message: "fix'; rm -rf /", repo: parseRepoUrl("a/b") });
+    const script = buildPullRequestScript({ baseBranch: "main", branch: "neore/agent-run1", message: "fix'; rm -rf /", remote: GITHUB_REMOTE });
 
     it.skipIf(NO_BASH)("is valid bash", () => {
         expect(() => execFileSync("/bin/bash", ["-n"], { input: script })).not.toThrow();

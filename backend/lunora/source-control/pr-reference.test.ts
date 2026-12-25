@@ -17,6 +17,12 @@ describe("parsePullRequestReference", () => {
         ["https://github.com/octo/hello/pull/12?w=1#discussion", { number: 12, repository: "octo/hello" }],
         ["HTTPS://GitHub.com/octo/hello/pull/12", { number: 12, repository: "octo/hello" }],
         ["https://www.github.com/octo/hello/pull/12", { number: 12, repository: "octo/hello" }],
+        ["!4127", { number: 4127 }],
+        ["mr 4127", { number: 4127 }],
+        ["GitLab.com/Group/sub/project!12", { number: 12, repository: "gitlab.com/group/sub/project" }],
+        ["gitlab.com/group/project#12", { number: 12, repository: "gitlab.com/group/project" }],
+        ["https://gitlab.com/Group/project/-/merge_requests/12/diffs", { number: 12, repository: "gitlab.com/group/project" }],
+        ["https://dev.azure.com/acme/My%20Shop/_git/web/pullrequest/12", { number: 12, repository: "dev.azure.com/acme/my%20shop/web" }],
         ["https://github.com/octo/hello/pull/12/commits/0123abc", { number: 12, repository: "octo/hello" }],
     ])("reads %j", (query, expected) => {
         expect(parsePullRequestReference(query)).toStrictEqual(expected);
@@ -32,6 +38,8 @@ describe("parsePullRequestReference", () => {
         "octo#12",
         "-octo/hello#12",
         "octo/..#12",
+        "gitlab.com/project!12",
+        "group/sub/project!12",
         "https://example.com/octo/hello/pull/12",
         "https://github.com/octo/hello/issues/12",
         "https://github.com/octo/hello/pull/12/files/extra",

@@ -9,6 +9,10 @@ const { threads } = vi.hoisted(() => {
     return { threads: { current: {} as { data?: unknown[]; isError?: boolean; isPending?: boolean } } };
 });
 
+const { session } = vi.hoisted(() => {
+    return { session: { current: true } };
+});
+
 vi.mock("@lingui/react/macro", () => {
     const text = (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values);
 
@@ -31,7 +35,7 @@ const { startThread } = vi.hoisted(() => {
 });
 
 vi.mock("../lib/session-live", () => {
-    return { isSessionUnder: () => true };
+    return { isSessionUnder: () => session.current };
 });
 
 vi.mock("../lib/use-develop", () => {
@@ -52,6 +56,7 @@ const address = { number: 1, repository: "o/r" } as never;
 describe("WorkOnPullRequest thread list", () => {
     beforeEach(() => {
         threads.current = {};
+        session.current = true;
         startThread.mockReset();
     });
 

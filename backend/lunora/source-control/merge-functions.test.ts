@@ -65,10 +65,10 @@ afterEach(() => {
 
 const seen = { baseBranch: "main", baseSha: "base1", headSha: "head1" };
 const ref = { number: 7, repository: "octo/hello" };
-const merge = async (expected: typeof seen) =>
+const merge = async (expected: typeof seen, extra: { deleteSourceBranch?: boolean } = {}) =>
     (await harness
         .withIdentity({ userId: "user-a" })
-        .action(mergePullRequest as never, { ...ref, expected, headSha: "head1", method: "squash" } as never)) as any;
+        .action(mergePullRequest as never, { ...ref, ...extra, expected, headSha: "head1", method: "squash" } as never)) as any;
 const autoMerge = async (expected: typeof seen, enabled = true) =>
     (await harness
         .withIdentity({ userId: "user-a" })
@@ -151,6 +151,30 @@ describe("a merge held to the comparison the reviewer confirmed", () => {
 
             expect(await merge(seen)).toEqual({ sha: null, status: "ok" });
             expect(sent).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ["still there", async () => "head1", "kept"],
+            [
+                "gone",
+                async () => {
+                    throw new HostApiError("no", 404);
+                },
+                "deleted",
+            ],
+            [
+                "not to be read",
+                async () => {
+                    throw new HostApiError("no", 502);
+                },
+                undefined,
+            ],
+        ])("says what became of the branch that was to go with it: %s", async (_name, branch, sourceBranch) => {
+            gate();
+            vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue({ baseBranch: "main", headBranch: "x", headSha: "head1", state: "merged" } as never);
+            vi.spyOn(DEVELOP_DRIVER, "getBranchSha").mockImplementation(branch);
+
+            expect(await merge(seen, { deleteSourceBranch: true })).toEqual({ sha: null, status: "ok", ...(sourceBranch && { sourceBranch }) });
         });
 
         it("records the host's own merge time from the read that confirmed it, with no second read", async () => {

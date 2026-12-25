@@ -17,7 +17,7 @@ import type { SplitAction, SplitLayout } from "./split-layout";
 import { activeThreadIds, findTab, initialSplitLayout, openThreadIds, parseSplitLayout, splitLayoutReducer } from "./split-layout";
 import type { TabInfo } from "./tab-info";
 
-export type TabThread = { awaitingInput?: "approval" | "question"; lockedAt?: number; status?: string; title?: string };
+export type TabThread = { awaitingInput?: "approval" | "question"; inputNeededUntil?: number; lockedAt?: number; status?: string; title?: string };
 
 type SplitLayoutState = {
     /** The open chats a tab must not lose silently (an unsent draft, a reply on its way, something waiting on the person), with the title their tab shows. */
@@ -229,6 +229,7 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
 
                     if (
                         before?.awaitingInput === thread.awaitingInput &&
+                        before?.inputNeededUntil === thread.inputNeededUntil &&
                         before?.lockedAt === thread.lockedAt &&
                         before?.status === thread.status &&
                         before?.title === thread.title

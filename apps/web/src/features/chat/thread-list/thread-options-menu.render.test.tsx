@@ -179,6 +179,16 @@ describe("ThreadOptionsMenu", () => {
         expect(onOpenInSplitView).toHaveBeenCalledTimes(1);
     });
 
+    it("copies the chat's own address, on a locked chat too", async () => {
+        const writeText = vi.fn(async () => {});
+
+        vi.stubGlobal("navigator", { clipboard: { writeText }, userAgent: "" });
+        renderMenu(undefined, { isLocked: true });
+        fireEvent.click(screen.getByRole("menuitem", { name: "Copy chat link" }));
+
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${globalThis.location.origin}/chat/t1`));
+    });
+
     it("regenerates the title of a chat on a computer only for a person whose local model writes titles", () => {
         const item = { name: "Regenerate title" };
 

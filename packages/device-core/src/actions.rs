@@ -86,11 +86,32 @@ pub(crate) fn canonical_home() -> Option<PathBuf> {
     sandbox::home().and_then(|home| stdfs::canonicalize(home).ok())
 }
 
+/// Whether `root` lies in another shared folder and is reached through a link there. Whoever can write in the outer folder can
+/// put such a link in the inner one's place, so it says nothing about what was shared. A link outside every
+/// shared folder is the person's own.
+fn swapped_inside(root: &str, roots: &[String]) -> bool {
+    roots
+        .iter()
+        .filter(|outer| *outer != root)
+        .filter_map(|outer| Some((outer, Path::new(root).strip_prefix(outer).ok()?)))
+        .any(
+            |(outer, rest)| match (stdfs::canonicalize(root), stdfs::canonicalize(outer)) {
+                (Ok(real), Ok(outer)) => real != outer.join(rest),
+                _ => true,
+            },
+        )
+}
+
 /// The shared roots that still exist, canonicalised, and that the home guard allows.
 pub fn shareable_roots(roots: &[String]) -> Vec<PathBuf> {
     let home = canonical_home();
+    let roots: Vec<String> = roots
+        .iter()
+        .filter(|root| !swapped_inside(root, roots))
+        .cloned()
+        .collect();
 
-    fs::canonical_roots(roots)
+    fs::canonical_roots(&roots)
         .into_iter()
         .filter(|root| refused_root(root, home.as_deref()).is_none())
         .collect()
@@ -123,8 +144,8 @@ pub enum JobCall {
 /// Extra confinement a caller may choose for the built-in tools, at plan time: what it needs at run time rides on the
 /// planned [`Action`] (`Action::Write::rules`, `Action::Shell::clear_env` and the policy), so `run` honours it with no
 /// second argument. **Every option is off in `Confinement::default()`, and every existing caller (the chat-side
-/// tools, `neore-host`) uses it**, so they behave exactly as before; only the first-party agent's tool path turns
-/// options on.
+/// tools, `neore-host`) uses it**, so they behave exactly as before; only the first-party agent's tool path and a machine
+/// paired by code (`headless/`) turn options on.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Confinement {
     /// Clear the environment of a shell command that runs without a sandbox (a sandboxed one is cleared anyway). It
@@ -135,6 +156,8 @@ pub struct Confinement {
     /// [`sandbox::Policy::own_git_config`] for a sandboxed shell command: `git` finds an empty global configuration of the run's
     /// own instead of a refusal where the home folder is hidden.
     pub own_git_config: bool,
+    /// [`sandbox::Policy::isolate_ipc`] for a sandboxed shell command.
+    pub isolate_ipc: bool,
     /// `Some` turns protected paths on ([`Protect`], whose roots are the planned folders) with these extra files, the
     /// absolute canonical paths of e.g. the agent's settings file: for a sandboxed shell command by the macOS profile
     /// ([`sandbox::Policy::protect`]), for the file tools by [`fs::WriteRules::protect`] on every platform.
@@ -494,6 +517,7 @@ fn plan_shell(
     .map(|policy| sandbox::Policy {
         hide_processes: confinement.hide_processes,
         own_git_config: confinement.own_git_config,
+        isolate_ipc: confinement.isolate_ipc,
         protect: confinement.protect(roots),
         ..policy
     });
@@ -730,9 +754,41 @@ mod tests {
         }
     }
 
+    /// A command may write in the outer folder, so it can put a link where the inner one was: the next call must not follow it.
+    #[cfg(unix)]
+    #[test]
+    fn a_shared_folder_swapped_for_a_link_inside_another_is_no_longer_shared() {
+        let dir = TestDir::new("actions-swapped").canonical();
+        let text = |path: &Path| path.to_string_lossy().into_owned();
+        let (outer, inner, private) = (
+            dir.join("outer"),
+            dir.join("outer/a/inner"),
+            dir.join("private"),
+        );
+
+        stdfs::create_dir_all(&inner).unwrap();
+        stdfs::create_dir(&private).unwrap();
+
+        let shared = [text(&outer), text(&inner)];
+
+        assert_eq!(shareable_roots(&shared), [outer.clone(), inner.clone()]);
+
+        stdfs::remove_dir(&inner).unwrap();
+        std::os::unix::fs::symlink(&private, &inner).unwrap();
+        assert_eq!(shareable_roots(&shared), std::slice::from_ref(&outer));
+
+        // A link the person made themselves, in no shared folder, still leads where they shared.
+        let link = dir.join("link");
+
+        std::os::unix::fs::symlink(&private, &link).unwrap();
+        assert_eq!(shareable_roots(&[text(&link)]), [private]);
+    }
+
     #[test]
     fn every_option_is_off_by_default() {
         let none = Confinement::default();
+
+        assert!(!none.isolate_ipc);
 
         assert!(!none.clear_env);
         assert!(!none.hide_processes);

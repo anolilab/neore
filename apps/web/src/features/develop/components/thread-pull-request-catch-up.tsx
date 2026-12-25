@@ -10,8 +10,9 @@ import { subscribeTurnEnded, turnEndedGeneration } from "@/features/chat/core/ut
 import { prefillComposer, useComposerTakesPrefill } from "@/features/chat/thread/composer-prefill";
 import { focusIsLost, useReportFocusLoss } from "@/lib/focus-loss";
 
-import { catchUpPrompt, catchUpRunId, hostOfPullRequestUrl, isPlainBranchName, isPlainRepo } from "../lib/catch-up-prompt";
+import { canCatchUp, catchUpPrompt, catchUpRunId, isPlainBranchName, isPlainRepo } from "../lib/catch-up-prompt";
 import { useBranchComparison, usePullRequest } from "../lib/use-develop";
+import { useRequestWords } from "../lib/use-request-noun";
 
 /**
  * What a control last heard, per thread and pull request, kept while it is not mounted (a split pane without focus unmounts it,
@@ -73,6 +74,7 @@ const CatchUpControl = ({
     const [stale, setStale] = useState(() => missedTurn(key, threadId));
     const address = { number: link.number, repository: link.repository };
     const pull = usePullRequest(address);
+    const { englishNoun, requestNoun } = useRequestWords(pull.data?.status === "ok" ? pull.data.requestNoun : undefined);
     const detail = pull.data?.status === "ok" ? pull.data.detail : undefined;
     const open = detail?.state === "open" && !detail.draft;
     const comparison = useBranchComparison(address, open ? { baseBranch: detail.baseBranch, headSha: detail.headSha } : undefined);
@@ -81,9 +83,13 @@ const CatchUpControl = ({
         open && !comparison.isError && compared !== undefined && compared.baseBranch === detail.baseBranch && compared.headSha === detail.headSha;
     const behind = comparisonAnswered && compared.behindBy > 0;
     // Only names plain enough for a command make a prompt; a pull request whose names are not shows nothing, behind or not.
-    const host = open ? hostOfPullRequestUrl(detail.url) : undefined;
+    // Strictly `true`: a detail from before the host reported it reads as a fork, which is never pushed to.
+    const sameRepo = detail?.headInBaseRepository === true;
+    // How git reaches the branch, or nothing where the host has no way to it (a fork's branch without a ref here).
+    const checkout =
+        pull.data?.status === "ok" && pull.data.checkout !== undefined && canCatchUp(pull.data.checkout, sameRepo) ? pull.data.checkout : undefined;
     const promptable =
-        open && host !== undefined && isPlainBranchName(detail.baseBranch) && isPlainBranchName(detail.headBranch) && isPlainRepo(link.repository);
+        open && checkout !== undefined && isPlainBranchName(detail.baseBranch) && isPlainBranchName(detail.headBranch) && isPlainRepo(link.repository);
     const shows = behind && promptable && !pull.isError;
     const settled = !pull.isError && detail !== undefined && (!open || !promptable || (comparisonAnswered && !behind));
     // A read in flight (a first read too) may have started before a turn that ends now: its answer may be the state from before it.
@@ -235,7 +241,7 @@ const CatchUpControl = ({
         [key, threadId],
     );
 
-    if (stale || owing || !shows || host === undefined) {
+    if (stale || owing || !shows || checkout === undefined) {
         return null;
     }
 
@@ -244,8 +250,7 @@ const CatchUpControl = ({
 
     const pullRequest = `${link.repository}#${String(link.number)}`;
     const label = t`Catch up ${pullRequest} with ${base}`;
-    // Strictly `true`: a detail from before the host reported it reads as a fork, which is never pushed to.
-    const sameRepo = detail.headInBaseRepository === true;
+    const cli = checkout.cli.name;
 
     return (
         <Shown
@@ -264,9 +269,10 @@ const CatchUpControl = ({
                                     threadId,
                                     catchUpPrompt({
                                         baseBranch: base,
+                                        checkout,
                                         headBranch: head,
                                         headInBaseRepository: sameRepo,
-                                        host,
+                                        noun: englishNoun,
                                         ...address,
                                         run,
                                     }),
@@ -281,7 +287,7 @@ const CatchUpControl = ({
                 />
                 <TooltipContent side="bottom">
                     {sameRepo
-                        ? t`Puts a prompt in the composer to rebase this branch on ${base}, resolve conflicts, and check the build and tests. It pushes only when a signed-in gh confirms the pull request is still open on that base. Nothing is sent.`
+                        ? t`Puts a prompt in the composer to rebase this branch on ${base}, resolve conflicts, and check the build and tests. It pushes only when a signed-in ${cli} confirms the ${requestNoun} is still open on that base. Nothing is sent.`
                         : t`Puts a prompt in the composer to rebase this fork's branch on ${base} in a local copy, resolve conflicts, and check the build and tests. It is not pushed. Nothing is sent.`}
                 </TooltipContent>
             </Tooltip>

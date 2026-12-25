@@ -36,7 +36,11 @@ export const useWaitingDetails = (enabled: boolean): ReadonlyMap<string, Waiting
 };
 
 /**
- * How many chats wait for the person, for the desktop app's dock badge. Undefined until the read answers. A read cut short gives a
+ * How many chats wait for the person, for an answer or for a command on their computer, for the desktop app's dock badge. Undefined until the read answers. A read cut short gives a
  * lower bound, and the number is shown as it is.
  */
-export const useWaitingChatCount = (enabled: boolean): number | undefined => useWaitingAnswer(enabled)?.chats.length;
+export const useWaitingChatCount = (enabled: boolean): number | undefined => {
+    const data = useWaitingAnswer(enabled);
+
+    return data && data.chats.length + data.commandWaits;
+};
