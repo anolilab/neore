@@ -222,11 +222,10 @@ fn is_bare_number(normalized: &str) -> bool {
         .chars()
         .filter(|character| !character.is_whitespace())
         .collect();
+    // Markdown escapes a line-start `-` (`\- 3 -`), which is still the same page number.
+    let compact = compact.strip_prefix('\\').unwrap_or(&compact);
 
-    matches!(
-        compact.as_str(),
-        "#" | "-#-" | "–#–" | "—#—" | "[#]" | "(#)" | "#/#"
-    )
+    matches!(compact, "#" | "-#-" | "–#–" | "—#—" | "[#]" | "(#)" | "#/#")
 }
 
 /// The first number of `line`.
@@ -702,5 +701,11 @@ mod tests {
             insert_notes("  one\n\n  two", &[("one", Some("memo")), ("two", None)]).as_deref(),
             Some("  one\n\nNotes:\nmemo\n\n  two")
         );
+    }
+    #[test]
+    fn counts_a_markdown_escaped_dash_page_number() {
+        assert!(is_bare_number("\\- # -"));
+        assert!(is_bare_number("- # -"));
+        assert!(!is_bare_number("\\# Heading"));
     }
 }
