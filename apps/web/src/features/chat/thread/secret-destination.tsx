@@ -7,13 +7,9 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
-import {
-    SECRET_HEADER_VALUE_FORBIDDEN_RE,
-    SECRET_HEADER_VALUE_MAX,
-    SECRET_PROVIDER_KEY_MAX,
-    SECRET_PROVIDERS,
-    secretProviderName,
-} from "@neore/backend/request-secret-limits";
+import { SECRET_HEADER_VALUE_MAX, SECRET_PROVIDERS, secretProviderName } from "@neore/backend/request-secret-limits";
+import type { SecretDestination } from "@neore/backend/secret-destination";
+import { MCP_DESTINATION, uniquelyNamed } from "@neore/backend/secret-destination";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
@@ -24,60 +20,18 @@ import { useCallback, useId, useState } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 
-export const MCP_DESTINATION = "mcp";
-
 const NATIVE_SELECT = "border-input bg-background focus-visible:ring-ring h-9 w-full rounded-md border px-3 text-sm outline-none focus-visible:ring-2";
 
-export interface SecretDestination {
-    header: string;
-    /** A provider, `MCP_DESTINATION`, one of the caller's own options, or nothing chosen yet. */
-    kind: string;
-    server: string;
-}
-
-export const emptyDestination = (kind = ""): SecretDestination => {
-    return { header: "Authorization", kind, server: "" };
-};
-
-const isProvider = (kind: string): boolean => (SECRET_PROVIDERS as ReadonlyArray<string>).includes(kind);
-
-/** Whether this destination stores the secret (a caller's own option, such as leaving it out, does not). */
-export const savesSecret = ({ kind }: SecretDestination): boolean => kind === MCP_DESTINATION || isProvider(kind);
-
-/** The person's saved MCP servers a header can go to. A name two servers share cannot say which one gets the value, so it is not offered. */
+/** The person's saved MCP servers a header can go to. */
 export const useSecretServers = (isNeeded: boolean) => {
     const crpc = useCRPC();
     const { data, refetch } = useQuery(crpc.auth.functions.getAIUserPreferences.queryOptions(isNeeded ? {} : skipToken));
-    const servers = (data?.mcpServers ?? []).filter((candidate, _index, all) => all.filter((other) => other.name === candidate.name).length === 1);
+    const servers = uniquelyNamed(data?.mcpServers ?? []);
 
     return { refetch, servers };
 };
 
 export type SecretServers = ReturnType<typeof useSecretServers>["servers"];
-
-/** Whether `value` can be stored at `destination`, as the server will judge it. */
-export const fitsDestination = (value: string, destination: SecretDestination, servers: SecretServers): boolean => {
-    const trimmed = value.trim();
-
-    if (trimmed.length === 0) {
-        return false;
-    }
-
-    if (destination.kind !== MCP_DESTINATION) {
-        return isProvider(destination.kind) && trimmed.length <= SECRET_PROVIDER_KEY_MAX && !SECRET_HEADER_VALUE_FORBIDDEN_RE.test(trimmed);
-    }
-
-    return (
-        servers.some((candidate) => candidate.name === destination.server) &&
-        destination.header.trim() !== "" &&
-        trimmed.length <= SECRET_HEADER_VALUE_MAX &&
-        !SECRET_HEADER_VALUE_FORBIDDEN_RE.test(trimmed)
-    );
-};
-
-/** Two secrets with the same place key would overwrite each other there. */
-export const destinationKey = ({ header, kind, server }: SecretDestination): string =>
-    kind === MCP_DESTINATION ? `${kind}:${server}:${header.trim().toLowerCase()}` : kind;
 
 /** Saves one secret, and answers with the plain line that stands for it in the message, or with why it was not saved. */
 export const useSaveSecret = (servers: SecretServers) => {

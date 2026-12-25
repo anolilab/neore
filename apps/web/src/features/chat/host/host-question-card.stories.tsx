@@ -39,6 +39,7 @@ const meta = {
         onDecline: fn(),
         question: { fields: FIELDS, message: "Which branch should I use for this change?", requestId: "q1" },
         send: "idle",
+        until: Date.now() + 28 * 60_000,
     },
     component: HostQuestionCard,
     decorators: [inList],
@@ -94,6 +95,12 @@ export const FailedSend: Story = {
         await expect(canvas.getByLabelText(/Branch name/u)).toHaveValue("keep-me");
     },
 };
+
+/** The last minutes before the computer stops waiting: the time left becomes a warning. */
+export const EndsSoon: Story = { args: { until: Date.now() + 4 * 60_000 } };
+
+/** The time is up and the computer has not yet said the question ended. */
+export const TimeIsUp: Story = { args: { until: 0 } };
 
 /** A long message, long labels and long choices wrap; the agent's Markdown stays plain text. */
 export const LongText: Story = {

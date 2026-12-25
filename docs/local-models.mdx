@@ -52,9 +52,18 @@ The window shows for each server whether it answers, its models with their conte
 
 Web search, tools and files other than images are not available: nothing in this path could run them.
 
+## Titles, Commit and Pull Request Text
+
+A cloud model normally writes the titles of your cloud chats. Your own model can do it instead: in Settings → Default Models, under **Text**, set **Titles, commit and pull request text** to one of your local models. The setting is being rolled out, so you may not see it yet.
+
+- **Chat titles**: the app asks your model when you open a chat that nobody has named, and after each reply. This works for every chat of yours, also one that runs a coding agent on your computer. **Regenerate title** uses your model too.
+- **Commit and pull request text**: in a coding chat, **Write with my local model** fills the commit and pull request form from the files the chat changed. You read it before anything is sent.
+
+While the setting is on, no cloud model writes these texts, also when your model cannot be reached. A new chat is then named after the start of your message, until you open it on the computer where your model runs. On a server on your network these texts wait until your chats have been answered.
+
 ## What Is Saved
 
-The text of each finished turn, and the images you attach, are saved to your chat history like any other chat. The title comes from your prompt and no hosted model reads it.
+The text of each finished turn, and the images you attach, are saved to your chat history like any other chat. The title comes from your prompt, or from the local model you chose for titles, and no hosted model reads it.
 
 ## When a Reply Stops
 
