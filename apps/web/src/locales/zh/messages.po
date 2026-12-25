@@ -33283,6 +33283,10 @@ msgstr "运行你的工作流后，可在此查看执行历史。"
 msgid "Running"
 msgstr "运行中"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running {toolName}"
+msgstr "正在运行 {toolName}"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Running code..."
 msgstr "正在运行代码..."
@@ -33297,6 +33301,10 @@ msgstr "正在 {device} 上运行…"
 #: src/features/workflow/components/nodes/base-node.tsx
 msgid "Running..."
 msgstr "正在运行..."
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running…"
+msgstr "正在运行…"
 
 #. placeholder {0}: String(runs.length)
 #: src/features/evals/components/dataset-panel.tsx
@@ -46355,6 +46363,10 @@ msgstr "开始写作，或输入“/”调用命令…"
 msgid "Writing"
 msgstr "写作"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing a call to {toolName}"
+msgstr "正在编写对 {toolName} 的调用"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing or changing code, configuration or scripts."
 msgstr "编写或修改代码、配置或脚本。"
@@ -46362,6 +46374,14 @@ msgstr "编写或修改代码、配置或脚本。"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing tests and checking that a change works."
 msgstr "编写测试并检查更改是否有效。"
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call…"
+msgstr "正在编写调用…"
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call… {written} characters"
+msgstr "正在编写调用… {written} 个字符"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Writing the guide…"
