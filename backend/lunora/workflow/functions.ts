@@ -2,15 +2,17 @@ import { LunoraError, v } from "lunorash/server";
 
 import { ownedStorageRefsInUrlFields, signOwnedUrlFieldsForDisplay } from "../lib/stored-url-fields";
 import { bytesOf, stepsOf } from "./engine";
-import type { RunGraph } from "./graph";
+import { MAX_ANSWER_LENGTH, MAX_CHOICE_LENGTH } from "./wait-shape";
+import { inputSchemaOf, resultNamesOf, type RunGraph, runGraphOf } from "./graph";
 import { signWorkflowImages } from "./images";
-import { launchRun } from "./launch";
+import { launchRun, repeatRun } from "./launch";
 import { resolveRunAccount } from "./run-setup";
 import { api } from "../_generated/api";
 import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { vWorkflowContent } from "../agent/validators";
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
 import { paginatedDocsOf } from "../lib/output-validators";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
@@ -18,6 +20,8 @@ import { throwForbidden, throwNotFound } from "../lib/error-helpers";
 import { systemDb } from "../lib/rls/scope";
 import { assertJsonWithinLimit, MAX_LENGTH, vJsonValue } from "../lib/validators";
 import { storedRow } from "../lib/stored-row";
+
+const STARTABLE_WORKFLOWS_PAGE = 50;
 
 // Get a workflow project
 export const getWorkflow = authQuery
@@ -170,31 +174,154 @@ export const updateWorkflowContent = authMutation
         return updatedProject._id;
     });
 
+/**
+ * The caller's workflows as something to start: what each takes and gives back. For a trigger's form, the public API and the CLI.
+ * With `projectId`, that one alone.
+ */
+export const listStartableWorkflows = authQuery
+    .input({
+        cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())),
+        limit: v.optional(
+            v.number().check((n) => Number.isSafeInteger(n) && n >= 1 && n <= 100, {
+                message: "limit must be an integer between 1 and 100",
+                schema: { maximum: 100, minimum: 1, type: "integer" },
+            }),
+        ),
+        projectId: v.optional(v.id("projects")),
+    })
+    .output(
+        v.object({
+            continueCursor: v.union(v.string(), v.null()),
+            isDone: v.boolean(),
+            workflows: v.array(
+                v.object({
+                    description: v.union(v.string(), v.null()),
+                    id: v.id("projects"),
+                    inputs: v.optional(v.any()),
+                    results: v.array(v.object({ name: v.string(), schema: v.optional(v.any()) })),
+                    title: v.string(),
+                    updatedAt: v.union(v.number(), v.null()),
+                }),
+            ),
+        }),
+    )
+    .query(async ({ args: { cursor, limit = STARTABLE_WORKFLOWS_PAGE, projectId }, ctx: context }) => {
+        const { continueCursor, isDone, page } = await context.db.projects.findMany({
+            cursor: cursor ?? null,
+            limit,
+            orderBy: [{ updatedAt: "desc" }],
+            where: { projectType: "workflow", userId: context.user.userId, ...(projectId && { _id: projectId as Id<"projects"> }) },
+        });
+        const workflows = page.map((project) => {
+            const graph = runGraphOf((project.workflowContent ?? { edges: [], nodes: [] }) as RunGraph);
+            const inputs = inputSchemaOf(graph);
+
+            return {
+                description: project.description ?? null,
+                id: project._id as Id<"projects">,
+                ...(inputs?.ok && { inputs: inputs.value }),
+                results: resultNamesOf(graph).map(({ name, node }) => {
+                    return { name, ...(node.data.schema !== undefined && { schema: node.data.schema }) };
+                }),
+                title: project.title,
+                updatedAt: project.updatedAt ?? null,
+            };
+        });
+
+        return { continueCursor: continueCursor || null, isDone, workflows };
+    });
+
 /** Checks the workflow and starts a run of it, which goes on without this call. Follow it with `getExecution` and `listNodeExecutions`. */
 export const startWorkflow = authAction
     .use(rateLimit("workflow/execute"))
     .input({
         inputs: v.optional(v.record(v.string().max(MAX_LENGTH.short), vJsonValue)),
+        /** Where the run was started from, for its history. A command line has only texts, so an API run reads them as the inputs' types. */
+        origin: v.optional(v.union(v.literal("api"), v.literal("manual"))),
         projectId: v.id("projects"),
         variables: v.optional(v.record(v.string().max(MAX_LENGTH.document), v.string().max(MAX_LENGTH.document))),
     })
     .output(v.object({ executionId: v.string() }))
-    .action(async ({ args: { inputs, projectId, variables }, ctx: context }) => {
+    .action(async ({ args: { inputs, origin = "manual", projectId, variables }, ctx: context }) => {
         assertJsonWithinLimit(inputs, "inputs");
 
         const { userId } = context.user;
         const executionId = await launchRun(context, {
             account: await resolveRunAccount(context, userId),
+            coerceInputs: origin === "api",
             inputs,
-            origin: "manual",
+            origin,
             projectId: projectId as Id<"projects">,
             userId,
             variables,
         });
 
-        context.log.event("workflow.start", { origin: "manual" });
+        context.log.event("workflow.start", { origin });
 
         return { executionId };
+    });
+
+/** Starts a new run from one step of an ended one, keeping the results before it; with `output`, from the person's version of that result. */
+export const repeatFromStep = authAction
+    .use(rateLimit("workflow/execute"))
+    .input({
+        executionId: v.id("workflowExecutions"),
+        nodeId: v.string().max(MAX_LENGTH.id),
+        output: v.optional(vJsonValue),
+    })
+    .output(v.object({ executionId: v.string() }))
+    .action(async ({ args: { executionId, nodeId, output }, ctx: context }) => {
+        assertJsonWithinLimit(output, "output");
+
+        const { userId } = context.user;
+
+        return {
+            executionId: await repeatRun(context, {
+                account: await resolveRunAccount(context, userId),
+                executionId: executionId as Id<"workflowExecutions">,
+                nodeId,
+                output,
+                userId,
+            }),
+        };
+    });
+
+/** Answers a run's open question. Its owner alone, and only the first answer counts. */
+export const answerQuestion = authMutation
+    .use(rateLimit("projects/update"))
+    .input({
+        choice: v.optional(v.string().max(MAX_CHOICE_LENGTH)),
+        executionId: v.id("workflowExecutions"),
+        nodeId: v.string().max(MAX_LENGTH.id),
+        text: v.optional(v.string().max(MAX_ANSWER_LENGTH)),
+    })
+    .output(v.null())
+    .mutation(async ({ args: { choice, executionId, nodeId, text }, ctx: context }) => {
+        if (await callerSessionNotOwn(context)) {
+            throwForbidden("Only the workflow's owner can answer its question");
+        }
+
+        const { error, outcome } = await context.runMutation(internal.workflow.engine.answerStep, {
+            answer: { choice, text },
+            executionId: executionId as Id<"workflowExecutions">,
+            nodeId,
+            userId: context.user.userId,
+        });
+
+        switch (outcome) {
+            case "closed": {
+                throw new LunoraError("CONFLICT", "This question has already been answered, or its run has ended.");
+            }
+            case "invalid": {
+                throw new LunoraError("BAD_REQUEST", error ?? "The answer does not fit the question.");
+            }
+            case "not_found": {
+                throw new LunoraError("NOT_FOUND", "Question not found");
+            }
+            default: {
+                return null;
+            }
+        }
     });
 
 /** Stops a run: running steps finish and keep their results, and no other step starts. */

@@ -936,6 +936,7 @@ for a schema table that is neither policed nor listed:
 | `voice_functions.authorizeScribeToken` | mutation | authMutation + RL | user | caller-scoped (ctx.user) | ok |
 | `voice_speech.synthesizeSpeech` | action | authAction + RL | — (rate limits, gateway) | caller-scoped (ctx.user); no id in args, nothing persisted; guests refused; text capped per call, charged by length to `voice/dailySpeechChars` before the gateway call, and the gateway deducts the per-character cost from the caller's credits (BYOK FAL key → `byok`) | ok |
 | `voice_transcription.transcribeClip` | action | authAction + RL | — (rate limits, gateway) | caller-scoped (ctx.user); no id in args; the clip and its text are persisted nowhere; guests refused; clip capped by size and stated length, its seconds charged to `voice/dailyTranscribeSeconds` before the gateway call, and the gateway deducts the provider-measured cost from the caller's credits (BYOK OpenAI key → `byok`) | ok |
+| `workflow_functions.answerQuestion` | mutation | authMutation + RL | workflowExecutions, nodeExecutions | row.userId == caller | ok — the run's owner alone, never through an impersonated session; another person's run answers not found, a second answer is refused |
 | `workflow_functions.cancelExecution` | mutation | authMutation + RL | workflowExecutions | row.userId == caller | ok — another person's run answers not found |
 | `workflow_functions.createWorkflow` | mutation | authMutation + RL | — | org membership/role | **fixed** (medium) — organizationId must be the active org |
 | `workflow_functions.getExecution` | query | authQuery | workflowExecutions | row.userId == caller | ok |
@@ -944,6 +945,8 @@ for a schema table that is neither policed nor listed:
 | `workflow_functions.listExecutions` | query | authQuery | projects | row.userId == caller | ok |
 | `workflow_functions.listNodeExecutions` | query | authQuery | workflowExecutions | row.userId == caller | ok |
 | `workflow_functions.listWorkflows` | query | authQuery | — | caller-scoped (ctx.user) | **fixed** (high) — via `agent_projects.listProjects`; the machine and folder are owner-only |
+| `workflow_functions.listStartableWorkflows` | query | authQuery | projects | caller-scoped (ctx.user) | ok |
+| `workflow_functions.repeatFromStep` | action | authAction + RL | workflowExecutions, nodeExecutions | row.userId == caller | ok — the earlier run is read by its owner and never changed; the new run passes the checks of `startWorkflow` |
 | `workflow_functions.startWorkflow` | action | authAction + RL | projects, workflowExecutions, nodeExecutions | row.userId == caller | ok — guests are refused paid media nodes, and paid-plan video models need a paid plan or an admin of the run's account, before a row is written; membership of the run's organization is checked again at every step |
 | `workflow_functions.updateWorkflowContent` | mutation | authMutation + RL | projects | row.userId == caller | ok |
 | `workflow_gallery.browseGallery` | query | publicQuery | projects | none (public rows) | **fixed** (low) — explicit projection without owner id; page size clamped to 50 |
@@ -954,6 +957,9 @@ for a schema table that is neither policed nor listed:
 | `workflow_gallery.unpublishWorkflow` | mutation | authMutation + RL | projects | row.userId == caller | ok |
 | `workflow_gallery.updateGalleryMeta` | mutation | authMutation + RL | projects | row.userId == caller | ok |
 | `workflow_generate.generateWorkflowFromPrompt` | action | authAction + RL | — | caller-scoped (ctx.user) | accepted — rate-limited; platform-paid |
+| `workflow_pools.deletePool` | mutation | authMutation + RL | workflowPools | caller-scoped (ctx.user) | ok |
+| `workflow_pools.listPools` | query | authQuery | workflowPools | caller-scoped (ctx.user) | ok |
+| `workflow_pools.setPool` | mutation | authMutation + RL | workflowPools | caller-scoped (ctx.user) | ok |
 | `workflow_presence.checkNodeLock` | query | authQuery | projects | workflow owner; row.userId == caller | ok |
 | `workflow_presence.disconnect` | mutation | authMutation | — | row.userId == caller | ok |
 | `workflow_presence.heartbeat` | mutation | authMutation | projects, workflowPresence | workflow owner; row.userId == caller | accepted — no rate limit; own rows only |

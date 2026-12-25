@@ -5,7 +5,8 @@ import { internal } from "../_generated/internal";
 import { internalAction } from "../_generated/server";
 import { chatLogger } from "../lib/logger";
 import { MAX_LENGTH } from "../lib/validators";
-import type { ExecutionContext, NodeExecutionResult } from "./core";
+import { type AgentStepResult, runAgentStep } from "./agent-step";
+import type { ExecutionContext } from "./core";
 import { runNode } from "./executor";
 
 const FINISH_ATTEMPTS = 3;
@@ -20,7 +21,7 @@ export const runWorkflowStep = internalAction
             return null;
         }
 
-        let result: NodeExecutionResult;
+        let result: AgentStepResult;
         const frames: Record<string, string> = {};
 
         try {
@@ -41,7 +42,16 @@ export const runWorkflowStep = internalAction
                 variables: run.variables,
             };
 
-            result = await runNode(ctx, node, context, run.userId);
+            result =
+                node.type === "agent"
+                    ? await runAgentStep(ctx, node, context, {
+                          claimId,
+                          executionId,
+                          inputs: run.inputs,
+                          untrustedInputs: run.untrustedInputs,
+                          userId: run.userId,
+                      })
+                    : await runNode(ctx, node, context, run.userId);
 
             // A frame that could not be cut has already failed the step; the others are kept for the steps that read them too.
             const known = context.frames ?? new Map<string, Promise<string>>();

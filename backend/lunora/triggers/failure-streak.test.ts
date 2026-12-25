@@ -18,7 +18,7 @@ import {
     runOutcome,
     TRIGGER_PAUSE_AFTER_FAILURES,
 } from "./failure-streak";
-import { admitTriggerRun, createExecution, setTriggerEnabledInternal, updateExecution } from "./functions";
+import { admitTriggerRun, createExecution, setTriggerEnabledInternal, settleWorkflowRun, updateExecution } from "./functions";
 
 type Harness = ReturnType<typeof lunoraTest>;
 
@@ -201,6 +201,33 @@ describe("pausing a trigger after repeated user-fixable failures", () => {
 
         expect(trigger.enabled).toBe(true);
         expect(trigger.failureStreak ?? 0).toBe(0);
+    });
+
+    it("counts how a workflow it started ended, not that it started", async () => {
+        const triggerId = await insertTrigger();
+        const endOf = async (status: "completed" | "failed", counts: boolean): Promise<void> => {
+            const executionId = await startRun(triggerId);
+
+            await harness.run(async (ctx: any) => await ctx.runMutation(updateExecution, { executionId, status: "completed", workflowExecutionId: "run-1" }));
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.runMutation(settleWorkflowRun, { counts, error: "No", startedAt: Date.now(), status, triggerId, workflowExecutionId: "run-1" }),
+            );
+        };
+
+        await endOf("failed", true);
+        await endOf("failed", false);
+        await endOf("failed", true);
+        expect(await readTrigger(triggerId)).toMatchObject({ enabled: true, failureStreak: 2 });
+
+        await endOf("completed", true);
+        expect(await readTrigger(triggerId)).toMatchObject({ enabled: true, failureStreak: 0 });
+
+        for (let index = 0; index < TRIGGER_PAUSE_AFTER_FAILURES; index += 1) {
+            await endOf("failed", true);
+        }
+
+        expect(await readTrigger(triggerId)).toMatchObject({ enabled: false, lastError: "No" });
     });
 
     it("leaves the streak alone on a transient failure between user-fixable ones", async () => {
