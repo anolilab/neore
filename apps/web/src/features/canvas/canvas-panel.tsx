@@ -49,7 +49,6 @@ import { trackEvent } from "@/lib/analytics";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError, showSuccess, showWarning } from "@/lib/toast";
 
-import CanvasSheetViewer from "./canvas-sheet-viewer";
 import CanvasTextViewer from "./canvas-text-viewer";
 import CanvasAiDiffBanner from "./components/canvas-ai-diff-banner";
 import CanvasCodePreview from "./components/canvas-code-preview";
@@ -73,6 +72,7 @@ const CanvasUniverSheetEditor = lazy(() =>
         return { default: m.UniverSheetEditor };
     }),
 );
+const CanvasSheetViewer = lazy(() => import("./canvas-sheet-viewer"));
 const CanvasVersionHistory = lazy(() => import("./components/canvas-version-history"));
 // Lazy like the other editors: `reactjs-tiptap-editor` brings KaTeX with it,
 // and a static import put both on every chat page, open canvas or not. The
@@ -374,7 +374,11 @@ const CanvasContent: FC<{
         }
         case "sheet": {
             if (isStreaming || editMode === "preview") {
-                return <CanvasSheetViewer content={document.content ?? ""} />;
+                return (
+                    <Suspense fallback={<EditorLoadingFallback label={t`Loading table…`} />}>
+                        <CanvasSheetViewer content={document.content ?? ""} isStreaming={isStreaming} title={document.title} />
+                    </Suspense>
+                );
             }
 
             return (

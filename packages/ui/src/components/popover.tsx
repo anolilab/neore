@@ -62,14 +62,23 @@ const PopoverAnchor = ({ children, nativeButton = true, render, ...props }: Popo
 };
 
 export interface PopoverContentProps
-    extends Pick<PopoverPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">, PopoverPrimitive.Popup.Props {
+    extends Pick<PopoverPrimitive.Positioner.Props, "align" | "alignOffset" | "anchor" | "side" | "sideOffset">, PopoverPrimitive.Popup.Props {
     /** Keep the content mounted while closed. */
     keepMounted?: boolean;
 }
 
-const PopoverContent = ({ align = "center", alignOffset = 0, className, keepMounted, side = "bottom", sideOffset = 4, ...props }: PopoverContentProps) => (
+const PopoverContent = ({
+    align = "center",
+    alignOffset = 0,
+    anchor,
+    className,
+    keepMounted,
+    side = "bottom",
+    sideOffset = 4,
+    ...props
+}: PopoverContentProps) => (
     <PopoverPrimitive.Portal keepMounted={keepMounted}>
-        <PopoverPrimitive.Positioner align={align} alignOffset={alignOffset} className="isolate z-50" side={side} sideOffset={sideOffset}>
+        <PopoverPrimitive.Positioner align={align} alignOffset={alignOffset} anchor={anchor} className="isolate z-50" side={side} sideOffset={sideOffset}>
             <PopoverPrimitive.Popup
                 className={cn(
                     "bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2 surface-edge z-50 flex w-72 origin-(--transform-origin) flex-col gap-4 rounded-xl p-2.5 text-xs outline-hidden duration-100",

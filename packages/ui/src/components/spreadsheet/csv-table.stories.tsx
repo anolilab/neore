@@ -2,37 +2,43 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, userEvent } from "storybook/test";
 
-import type { CsvTableProps, SortConfig } from "./csv-table";
+import type { CsvTableProps } from "./csv-table";
 import { CsvTable } from "./csv-table";
+import type { SortConfig } from "./use-sheet-view";
 
-const HEADERS = ["name", "city", "age", "member"];
-
-const DATA: Record<string, unknown>[] = [
-    { age: 31, city: "Berlin", member: true, name: "Ada" },
-    { age: 27, city: "Lisbon", member: false, name: "Grace" },
-    { age: 45, city: "Oslo", member: true, name: "Linus" },
-    { age: 52, city: "Boston", member: true, name: "Margaret" },
+const COLUMNS = [
+    { index: 0, label: "name", numeric: false, widthCh: 10 },
+    { index: 1, label: "city", numeric: false, widthCh: 10 },
+    { index: 2, label: "age", numeric: true, widthCh: 6 },
+    { index: 3, label: "member", numeric: false, widthCh: 8 },
 ];
 
-const Harness = ({ onSort, sortConfig: initialSort, ...props }: CsvTableProps) => {
-    const [sortConfig, setSortConfig] = useState<SortConfig>(initialSort);
+const ROWS = [
+    ["Ada", "Berlin", 31, true],
+    ["Grace", "Lisbon", 27, false],
+    ["Linus", "Oslo", 45, true],
+    ["Margaret", "Boston", 52, true],
+];
+
+const Harness = ({ onSort, sort: initialSort, ...props }: CsvTableProps) => {
+    const [sort, setSort] = useState<SortConfig | null>(initialSort);
 
     return (
         <CsvTable
             {...props}
             onSort={(column) => {
                 onSort(column);
-                setSortConfig((current) => {
-                    return { column, direction: current.column === column && current.direction === "asc" ? "desc" : "asc" };
+                setSort((current) => {
+                    return { column, direction: current?.column === column && current.direction === "asc" ? "desc" : "asc" };
                 });
             }}
-            sortConfig={sortConfig}
+            sort={sort}
         />
     );
 };
 
 const meta = {
-    args: { data: DATA, headers: HEADERS, onSort: fn(), sortConfig: { column: "", direction: null } },
+    args: { columns: COLUMNS, onSort: fn(), rows: ROWS, sort: null },
     component: Harness,
     title: "UI/Files/CSV table",
 } satisfies Meta<typeof Harness>;
@@ -48,20 +54,20 @@ export const Default: Story = {
 };
 
 export const SortedAscending: Story = {
-    args: { sortConfig: { column: "age", direction: "asc" } },
+    args: { sort: { column: 2, direction: "asc" } },
 };
 
 export const SortByClick: Story = {
     play: async ({ args, canvas }) => {
         await userEvent.click(await canvas.findByRole("button", { name: /name/i }));
-        await expect(args.onSort).toHaveBeenCalledWith("name");
+        await expect(args.onSort).toHaveBeenCalledWith(0);
     },
 };
 
 export const NoSearchResults: Story = {
-    args: { data: [], onClearSearch: fn(), searchTerm: "Zurich" },
+    args: { onClearSearch: fn(), rows: [], searchTerm: "Zurich" },
 };
 
 export const EmptyData: Story = {
-    args: { data: [] },
+    args: { rows: [] },
 };
