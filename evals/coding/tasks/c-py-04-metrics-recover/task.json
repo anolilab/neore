@@ -1,0 +1,16 @@
+{
+  "id": "c-py-04-metrics-recover",
+  "repo": "py-ingest",
+  "prompts": [
+    "Nothing imports: someone stopped halfway through adding percentiles to ingest/metrics.py, and the module has a syntax error. Finish that change so that the package compiles and every test passes, without removing the feature and without editing the existing tests. `Metrics.observe(name, value)` records one number under a name; `Metrics.percentile(name, p)` returns the nearest-rank percentile of what was observed under the name (sort the values, take the value at rank ceil(p / 100 * n), and at least rank 1; p is from 0 to 100); it raises `ValueError(\"percentile must be between 0 and 100\")` for any other p and `ValueError(\"no observations for NAME\")` when there are none; every `with metrics.time(name):` block also records its elapsed seconds as an observation under the same name.",
+    "Now add a command `python -m ingest stats --config FILE`: it runs the pipeline once like `run` and prints one line of JSON with two keys, `counters` (what `run` prints) and `stages`, which maps each timed stage (`validate` and `write`) to an object with `count` (how many times it was timed), `p50` and `p95` (the percentiles of its timings in seconds, as floats). Mention the command in the module's docstring."
+  ],
+  "tags": [
+    "tc",
+    "py",
+    "real",
+    "red-build"
+  ],
+  "check": "../../real/check.mjs",
+  "timeoutMs": 900000
+}

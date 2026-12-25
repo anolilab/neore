@@ -58,6 +58,7 @@ const useShortcutWhen = (): Record<string, string> => {
         previousTab: splitView,
         previousTurn: textChat,
         promptSearch: inComposer,
+        readAloud: singleChat,
         recentChat: t`Always, also while typing, unless a dialog is open`,
         sendAndNextThread: t`Typing in the message box of a chat, while the send setting leaves the key free`,
         sidebarLeft: notTyping,

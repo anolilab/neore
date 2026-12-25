@@ -33602,6 +33602,10 @@ msgstr "Odczytuj na głos każdą odpowiedź asystenta po jej zakończeniu, gło
 msgid "Read how the import works"
 msgstr "Przeczytaj, jak działa import"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Read Latest Reply Aloud"
+msgstr "Odczytaj na głos ostatnią odpowiedź"
+
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Read only"
 msgstr "Tylko odczyt"
@@ -33626,6 +33630,14 @@ msgstr "Przeczytaj dokumentację"
 #: src/features/onboarding/components/setup-checklist.tsx
 msgid "Read the guide"
 msgstr "Przeczytaj przewodnik"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Read the latest reply aloud, or stop reading"
+msgstr "Odczytaj na głos ostatnią odpowiedź lub zatrzymaj czytanie"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Read the latest reply of the open chat aloud, or stop reading. The message box keeps the focus. Not bound by default."
+msgstr "Odczytuje na głos ostatnią odpowiedź otwartego czatu lub zatrzymuje czytanie. Pole wiadomości zachowuje fokus. Domyślnie nieprzypisane."
 
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -43251,6 +43263,10 @@ msgstr "ostatnim razem"
 msgid "The last turn stopped before it finished."
 msgstr "Ostatnia tura zatrzymała się, zanim się zakończyła."
 
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "The latest reply has no text to read aloud"
+msgstr "Ostatnia odpowiedź nie zawiera tekstu do odczytania"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "The limit has reset"
 msgstr "Limit został zresetowany"
@@ -43747,6 +43763,10 @@ msgstr "Odpowiedź zakończyła się błędem."
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The reply goes back to the same chat. Files are fetched when the reply is made, with a 20 MB limit and a list of allowed types."
 msgstr "Odpowiedź wraca do tego samego czatu. Pliki są pobierane przy tworzeniu odpowiedzi, z limitem 20 MB i listą dozwolonych typów."
+
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "The reply is still being written"
+msgstr "Odpowiedź jest jeszcze pisana"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "The reply is still running. Add it when the reply finishes."
@@ -44258,6 +44278,10 @@ msgstr "Nie ma jeszcze zakończonej odpowiedzi, od której można rozwidlić."
 msgid "There is no page here"
 msgstr "Tu nie ma żadnej strony"
 
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "There is no reply to read yet"
+msgstr "Nie ma jeszcze odpowiedzi do odczytania"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "There is no saved state for this turn."
 msgstr "Dla tej tury nie ma zapisanego stanu."
@@ -44535,6 +44559,10 @@ msgstr "Ta gałąź została w międzyczasie zmieniona. Sprawdź ją i zapisz po
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "This branch's condition is written as code, which no longer runs. Choose a rule instead."
 msgstr "Warunek tej gałęzi jest zapisany jako kod, który nie jest już wykonywany. Wybierz zamiast niego regułę."
+
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "This browser cannot read text aloud"
+msgstr "Ta przeglądarka nie potrafi czytać tekstu na głos"
 
 #: src/features/notifications/components/notification-settings.tsx
 msgid "This browser cannot receive push notifications here."

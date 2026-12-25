@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "typescript",
+  "hidden": [
+    "test/hidden-schema.test.ts"
+  ],
+  "required": [
+    "hidden: a ConfigError is what callers see, and it is an Error",
+    "hidden: a default is used when the value is explicitly missing, not when it is wrong",
+    "hidden: a rule that names an unknown destination is refused after the schema passes",
+    "hidden: defaults are filled in",
+    "hidden: every problem is reported, with its path, in order",
+    "hidden: the exported schemas still describe one destination and one rule",
+    "hidden: the route from file to destinations still works"
+  ],
+  "minPassed": 41,
+  "testPaths": [
+    "test/*.test.ts"
+  ]
+}

@@ -175,6 +175,15 @@ const useKeyboardShortcutHandler = (): ((action: keyof KeyboardShortcuts, event:
                     items[previousIndex]?.focus();
                     break;
                 }
+                case "readAloud": {
+                    // A held key repeats its keydown: a repeat must not stop what the press started.
+                    if (!event.repeat) {
+                        // The open chat's listener owns the messages and the voice (`read-aloud-shortcut.tsx`).
+                        globalThis.dispatchEvent(new CustomEvent("readAloud"));
+                    }
+
+                    break;
+                }
                 // sidebarLeft and sidebarRight are handled by TanStackSidebarProvider
                 case "sidebarLeft":
                 case "sidebarRight": {

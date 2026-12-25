@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "rust",
+  "hidden": [
+    "tests/hidden_alias_stats.rs"
+  ],
+  "required": [
+    "hidden_alias_mistakes_are_parse_errors_with_their_line",
+    "hidden_an_alias_applies_only_below_its_line",
+    "hidden_an_alias_books_postings_to_its_account",
+    "hidden_help_lists_the_new_command",
+    "hidden_only_a_whole_account_text_is_an_alias_and_aliases_do_not_nest",
+    "hidden_stats_follow_the_query",
+    "hidden_stats_list_every_currency_in_order",
+    "hidden_stats_of_a_whole_journal",
+    "hidden_strict_check_sees_the_resolved_account"
+  ],
+  "minPassed": 18
+}

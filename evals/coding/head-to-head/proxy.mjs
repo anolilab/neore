@@ -16,8 +16,9 @@
  *   - a request that ends early, or without usage, is counted once: with the usage seen so far, or at an estimate of its input tokens (`partial`, `estimated`).
  *
  * Environment: H2H_UPSTREAM_KEY (required), H2H_LOG (the JSONL file, required), H2H_PORT (default 8799),
- * H2H_RUN_MAX_USD (default 3), H2H_TOTAL_MAX_USD (default 45), H2H_UPSTREAM (default https://api.anthropic.com).
- * `GET /__h2h/stats` answers the totals as JSON.
+ * H2H_RUN_MAX_USD (default 3), H2H_TOTAL_MAX_USD (default 45), H2H_UPSTREAM (default https://api.anthropic.com),
+ * H2H_WINDOW_TOKENS (default 0: none; a declared context window, never enforced by a refusal: requests over it are marked `overWindow` in the log).
+ * `GET /__h2h/stats` answers the totals as JSON; `GET /__h2h/runs` the figures of each run tag (`requests`, `peak`, `freshInput`, `overWindow`).
  */
 import { appendFileSync } from "node:fs";
 import http from "node:http";
@@ -61,6 +62,23 @@ const ALLOWED = [
 
 // The largest request body the proxy holds in memory to read its model from; a bigger one is refused with a 413.
 const MAX_BODY = 16 * 1024 * 1024;
+
+// The declared window of a long-session track (`H2H_WINDOW_TOKENS`, 0 for none): the proxy never refuses a request for it (a refusal would change each agent's behaviour in its
+// own way); it records, per request, the input side (input, cache read and cache write tokens) and whether it was over the window, and per run (tag) the figures
+// `summarize.py` judges a long session by: the most the input side reached (`peak`), the tokens sent to the model for the first time (`freshInput`: uncached input and cache writes,
+// summed over the requests), and how many requests went over the window.
+const windowTokens = Number(process.env.H2H_WINDOW_TOKENS ?? 0);
+const runs = new Map();
+
+const noteRun = (tag, usage, inputSide) => {
+    const run = runs.get(tag) ?? { freshInput: 0, overWindow: 0, peak: 0, requests: 0 };
+
+    run.requests += 1;
+    run.peak = Math.max(run.peak, inputSide);
+    run.freshInput += usage.in + usage.cw;
+    run.overWindow += windowTokens > 0 && inputSide > windowTokens ? 1 : 0;
+    runs.set(tag, run);
+};
 
 const spent = new Map();
 let total = 0;
@@ -167,7 +185,14 @@ const server = http.createServer((req, res) => {
 
     if (url.pathname === "/__h2h/stats") {
         res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ requests, totalUsd: total }));
+        res.end(JSON.stringify({ requests, totalUsd: total, windowTokens }));
+
+        return;
+    }
+
+    if (url.pathname === "/__h2h/runs") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify(Object.fromEntries(runs)));
 
         return;
     }
@@ -291,13 +316,21 @@ const forward = (req, res, tag, path, body) => {
         }
 
         const cost = unbilled || model === "" ? 0 : costOf(model, usage);
+        const inputSide = usage.in + usage.cr + usage.cw;
 
         total += cost;
         requests += 1;
         spent.set(tag, (spent.get(tag) ?? 0) + cost);
+
+        if (!unbilled && model !== "") {
+            noteRun(tag, usage, inputSide);
+        }
+
         log({
             ...usage,
             costUsd: cost,
+            inputSide,
+            ...(windowTokens > 0 && inputSide > windowTokens && { overWindow: true }),
             ...(estimated && { estimated: true }),
             model: seen.model || model,
             ...(seen.model !== "" && seen.model !== model && { modelMismatch: model }),

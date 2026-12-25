@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -24,7 +24,10 @@ describe("ForkBranchDialog", () => {
 
         await user.type(input, "にほん");
         // As a browser sends it: still composing, and keyCode 229, the input method's mark.
-        fireEvent.keyDown(input, { isComposing: true, key: "Enter", keyCode: 229, which: 229 });
+        // user-event cannot send it, so it is dispatched as the browser would.
+        act(() => {
+            input.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, isComposing: true, key: "Enter", keyCode: 229 }));
+        });
 
         expect(onCreate).not.toHaveBeenCalled();
 

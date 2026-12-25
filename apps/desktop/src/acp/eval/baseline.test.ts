@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { ARMS } from "./arms";
 import type { BaselineFile } from "./baseline";
 import { buildBaseline, compareArms, defaultOutputFolder, setsOf, validateBaseline, writeBaseline } from "./baseline";
 import type { RunRecord } from "./runner";
@@ -572,6 +573,12 @@ describe("a comparison says how the feature is judged and which runs the agent's
         expect(comparison("s6", ["s6"]).judgedAs).toContain("no false stop");
         expect(comparison("all", ["s6"]).judgedAs).toBeUndefined();
         expect(comparison("s4a", ["s6"]).judgedAs).toBeUndefined();
+    });
+
+    it("carries the success rule of s7 on its set (the whole set) and not when another arm is on", () => {
+        expect(comparison("all", ["s7"]).judgedAs).toBe(ARMS.s7.judgedAs);
+        expect(comparison("all", ["s6"]).judgedAs).toBeUndefined();
+        expect(comparison("s6", ["s7"]).judgedAs).toBeUndefined();
     });
 
     it("carries no rule when the feature agent has another arm on, or none, whatever set is compared", () => {

@@ -38,7 +38,7 @@
 //! | `NEORE_AGENT_MODEL` | a model id, `anthropic:<id>` or `openai:<id>` (a bare id when one provider is set up), for a provider with no list-models call; it leads the list |
 //! | `NEORE_AGENT_PRICE` | `<input>,<output>` US dollars per million tokens: the price a cost is computed from when the provider's list gives none; with arm `s3a` it also goes before the catalog's price (`model-catalog.json`) |
 //! | `NEORE_AGENT_CACHE_PRICE` | `<read>,<write>` US dollars per million tokens for what a provider's prompt cache serves and takes: without it, cached tokens are priced at the input rate (or, with arm `s3a` and a catalog price for the model, its cached-input price for a read) and the usage update says so |
-//! | `NEORE_AGENT_CONTEXT` | the context size in tokens reported when the provider's list gives none; with arm `s3a` it goes before the model catalog's window (`catalog.rs`); default 128000 |
+//! | `NEORE_AGENT_CONTEXT` | the context size in tokens the agent reports and holds its thresholds to; named, it goes before the provider's own figure for the model and before the model catalog's window (`catalog.rs`); not named, the provider's list gives it, then the catalog (arm `s3a`), then 128000 |
 //! | `NEORE_MODEL_ROUTE` | `gateway` asks for Neore's gateway as a model route; it takes effect only with a minted token on the first line of standard input (`NEORE_GATEWAY_TOKEN`, never from the environment) and the gateway address of the policy (`gateway.rs`) |
 //! | `NEORE_AGENT_RECORD` | a file to which every request and reply is written as JSON lines, scrubbed ([`replay`]) |
 //! | `NEORE_AGENT_SESSIONS_DIR` | an absolute folder for saved sessions instead of the person's own (`agent_sessions`); a starter's choice (the eval, a test) |

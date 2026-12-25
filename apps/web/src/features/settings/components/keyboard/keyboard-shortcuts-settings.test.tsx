@@ -118,6 +118,7 @@ describe("KeyboardShortcutsSettings", () => {
             "nextTurn",
             "openModelPicker",
             "previousTurn",
+            "readAloud",
             "sendAndNextThread",
             "sidebarLeft",
             "sidebarRight",

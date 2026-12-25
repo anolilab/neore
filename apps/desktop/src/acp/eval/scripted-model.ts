@@ -45,6 +45,9 @@ export const COMPLETION_TOKENS = 20;
 /** The command the script runs once, in whichever shell tool the agent offers: it prints one word and touches nothing. */
 export const SCRIPTED_COMMAND = "echo neore-eval-scripted";
 
+/** The command the script runs: `SCRIPTED_COMMAND`, or what `EVAL_ACP_SCRIPTED_COMMAND` names (the tool probe of `head-to-head/host-tools.sh` runs its checks in the agent's own shell this way). */
+export const scriptedCommand = (env: NodeJS.ProcessEnv = process.env): string => (env.EVAL_ACP_SCRIPTED_COMMAND === undefined || env.EVAL_ACP_SCRIPTED_COMMAND === "" ? SCRIPTED_COMMAND : env.EVAL_ACP_SCRIPTED_COMMAND);
+
 /** What the loop guard's warning says to do, in either of its two forms (`device-core/src/agent/loop_guard.rs`): the scripted model acts on it. */
 export const WARNING_MARK = "change approach";
 
@@ -159,7 +162,7 @@ export const scriptOf = (task: EvalTask, loop: LoopKind = "repeat"): ScriptedSte
 
     return [
         { arguments: {}, tool: "list" },
-        { arguments: { command: SCRIPTED_COMMAND }, tool: "shell" },
+        { arguments: { command: scriptedCommand() }, tool: "shell" },
         ...loopStepsOf(task, loop),
         ...filesUnder(solution).flatMap((file): ScriptedStep[] => [
             { arguments: { path: file }, tool: "read_file" },
@@ -280,7 +283,7 @@ export const patchScriptOf = (task: EvalTask, workdir: string): ScriptedStep[] =
 
     return [
         { arguments: { pattern: "*" }, tool: FIND_TOOL },
-        { arguments: { command: SCRIPTED_COMMAND }, tool: "shell" },
+        { arguments: { command: scriptedCommand() }, tool: "shell" },
         ...(task.tags.includes("plan") && checklist.length > 0 ? [{ arguments: { entries: [...checklist, { content: "Run the checks", status: "pending" }] }, tool: PLAN_TOOL } as const] : []),
         ...(outlined === undefined ? [] : [{ arguments: { path: outlined }, tool: OUTLINE_TOOL } as const]),
         { arguments: { pattern: line ?? "" }, tool: SEARCH_TOOL },

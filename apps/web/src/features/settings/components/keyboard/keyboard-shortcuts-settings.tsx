@@ -53,7 +53,7 @@ const sendAndNextValueSchema = z.string().refine((value) => value === "" || isAl
 
 // The thread actions also run on a chord a fixed binding already answers to (audio recording, list navigation), so both would fire.
 // Only these are checked: other defaults share a chord with a fixed binding (Escape) by design.
-const THREAD_ACTION_KEYS = ["archiveThread", "deleteThread", "nextTurn", "previousTurn", "toggleThreadRead"] as const;
+const THREAD_ACTION_KEYS = ["archiveThread", "deleteThread", "nextTurn", "previousTurn", "readAloud", "toggleThreadRead"] as const;
 
 const CTRL_MODIFIER = /\bctrl\b/u;
 
@@ -77,6 +77,7 @@ const keyboardShortcutSchema = z
         nextTurn: shortcutValueSchema,
         openModelPicker: shortcutValueSchema,
         previousTurn: shortcutValueSchema,
+        readAloud: shortcutValueSchema,
         sendAndNextThread: sendAndNextValueSchema,
         sidebarLeft: shortcutValueSchema,
         sidebarRight: shortcutValueSchema,
@@ -283,6 +284,7 @@ const KeyboardShortcutsSettings: FC = () => {
         nextTurn: t`Next Prompt`,
         openModelPicker: t`Open Model Picker`,
         previousTurn: t`Previous Prompt`,
+        readAloud: t`Read Latest Reply Aloud`,
         sendAndNextThread: t`Send and Open Next Chat`,
         sidebarLeft: t`Sidebar Left`,
         sidebarRight: t`Sidebar Right`,
@@ -308,6 +310,7 @@ const KeyboardShortcutsSettings: FC = () => {
         nextTurn: t`Scroll the open chat to your next prompt. Not bound by default.`,
         openModelPicker: t`Open the model picker in the composer (${defaultShortcut("openModelPicker")})`,
         previousTurn: t`Scroll the open chat to your previous prompt. Not bound by default.`,
+        readAloud: t`Read the latest reply of the open chat aloud, or stop reading. The message box keeps the focus. Not bound by default.`,
         sendAndNextThread: t`Send the message, then open the next chat in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the chat. It is off until you record a key; Cmd/Ctrl+Enter works for it only while Enter sends.`,
         sidebarLeft: t`Toggle left sidebar (${defaultShortcut("sidebarLeft")})`,
         sidebarRight: t`Toggle right sidebar (${defaultShortcut("sidebarRight")})`,
