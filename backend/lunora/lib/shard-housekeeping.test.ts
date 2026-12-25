@@ -55,6 +55,7 @@ beforeAll(async () => {
     registerModule(registry, "acp_ingest", await import("../acp/ingest"));
     registerModule(registry, "acp_checkpoints", await import("../acp/checkpoints"));
     registerModule(registry, "usage_gdpr", await import("../usage/gdpr"));
+    registerModule(registry, "workflow_engine", await import("../workflow/engine"));
     const { resumeStalledGuestMergesOnTick } = await import("./account-merge");
 
     registry.set("lib_account_merge:resumeStalledGuestMergesOnTick", resumeStalledGuestMergesOnTick);
