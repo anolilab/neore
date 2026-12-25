@@ -34375,6 +34375,13 @@
           "optional": true,
           "unique": false
         },
+        "impersonated": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "loopExitedAt": {
           "kind": "number",
           "nullable": false,
@@ -39807,6 +39814,13 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "preview": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "refined": true
         },
         "reminderSentAt": {
           "kind": "number",

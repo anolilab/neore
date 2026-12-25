@@ -117,12 +117,15 @@ describe("ThreadListDock", () => {
         expect(Object.hasOwn(button.dataset, "newThread")).toBe(true);
     });
 
-    it("leaves New Thread to the sheet's header on a phone", () => {
+    it("holds the section bar alone on a phone: New Thread, the filter menu and Add project are the sheet's header's", () => {
         viewport.isMobile = true;
         render(<ThreadListDock />);
 
-        expect(screen.queryByRole("button", { name: "New Thread" })).toBeNull();
-        expect(screen.getByRole("button", { name: "Add project" })).toBeTruthy();
+        expect(screen.getByRole("group", { name: SECTIONS_GROUP })).toBeTruthy();
+
+        for (const name of ["New Thread", "Search filters", "Add project"]) {
+            expect(screen.queryByRole("button", { name })).toBeNull();
+        }
     });
 
     it("hides the section bar while a query is typed in the top bar, as a search looks through every thread", () => {

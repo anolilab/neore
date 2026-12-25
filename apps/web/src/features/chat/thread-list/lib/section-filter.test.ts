@@ -22,11 +22,14 @@ const groups = [needsYou, toReview, working, pinned, today, snoozed, archived];
 
 describe("sanitizeSectionFilter", () => {
     it("keeps known keys in bar order and falls back to Active for anything else", () => {
-        expect(sanitizeSectionFilter(["archived", "needsYou", "bogus"])).toEqual(["needsYou", "archived"]);
+        expect(sanitizeSectionFilter(["archived", "snoozed", "bogus"])).toEqual(["snoozed", "archived"]);
         expect(sanitizeSectionFilter([])).toEqual(["active"]);
         expect(sanitizeSectionFilter(["bogus"])).toEqual(["active"]);
         // A choice saved while the bar still offered Working: running chats are part of Active.
         expect(sanitizeSectionFilter(["working"])).toEqual(["active"]);
+        // So with Needs you, which is a group at the top of Active and no section of its own: alone it is Active, mixed only that key goes.
+        expect(sanitizeSectionFilter(["needsYou"])).toEqual(["active"]);
+        expect(sanitizeSectionFilter(["needsYou", "archived"])).toEqual(["archived"]);
         expect(sanitizeSectionFilter("archived")).toEqual(["active"]);
         expect(sanitizeSectionFilter(undefined)).toEqual(["active"]);
     });
@@ -49,7 +52,7 @@ describe("nextSectionFilter", () => {
 
 describe("countSections", () => {
     it("counts threads per section, with Needs you, To review and Working inside Active", () => {
-        expect(countSections(groups)).toEqual({ active: 1 + 1 + 2 + 1 + 3, archived: 2, needsYou: 1, snoozed: 1 });
+        expect(countSections(groups)).toEqual({ active: 1 + 1 + 2 + 1 + 3, archived: 2, snoozed: 1 });
     });
 });
 
@@ -82,7 +85,7 @@ describe("filterGroupsBySection", () => {
     });
 
     it("shows several sections at once", () => {
-        expect(filterGroupsBySection(groups, ["needsYou", "snoozed"], undefined)).toEqual([needsYou, snoozed]);
+        expect(filterGroupsBySection(groups, ["snoozed", "archived"], undefined)).toEqual([snoozed, archived]);
     });
 
     it("names the collapsed groups a pick newly shows, every one of them, and none it already showed", () => {

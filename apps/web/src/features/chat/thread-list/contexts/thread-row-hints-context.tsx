@@ -19,6 +19,11 @@ export const ThreadRowHintsContext = createContext<ThreadRowHints>({ defaultMode
 /** The project whose section the row sits in, so the row does not repeat the name its section header already shows. */
 export const GroupProjectContext = createContext<string | undefined>(undefined);
 
+/** Whether the row sits in To review. Every chat at the top of that section has an unread reply, so its unread dot would say nothing. */
+export const GroupToReviewContext = createContext<boolean>(false);
+
 export const useThreadRowHints = (): ThreadRowHints => use(ThreadRowHintsContext);
 
 export const useGroupProjectId = (): string | undefined => use(GroupProjectContext);
+
+export const useIsInToReview = (): boolean => use(GroupToReviewContext);

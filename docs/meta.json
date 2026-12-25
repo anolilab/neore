@@ -3,6 +3,7 @@
     "pages": [
         "index",
         "chat",
+        "local-models",
         "voice",
         "projects",
         "tools",
