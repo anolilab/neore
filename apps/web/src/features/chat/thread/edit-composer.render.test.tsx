@@ -28,7 +28,7 @@ const harness = vi.hoisted(() => {
 });
 
 vi.mock("@/features/chat/host/host-send", () => {
-    return { MAX_HOST_PROMPT_CHARS: 30_000, sendHostMessage: harness.sendHostMessage };
+    return { sendHostMessage: harness.sendHostMessage };
 });
 vi.mock("@/features/chat/core/context/chat-context", () => {
     return {

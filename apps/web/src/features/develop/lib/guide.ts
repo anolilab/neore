@@ -1,6 +1,5 @@
 import { folderMatchesRepo } from "@neore/backend/source-control/guide-logic";
-
-import { DEVICE_ONLINE_WINDOW_MS } from "@/features/devices/lib/device-relay";
+import { DEVICE_ONLINE_WINDOW_MS } from "@neore/client-runtime";
 
 export interface HostOffer {
     agentKey: string;

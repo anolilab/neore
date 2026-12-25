@@ -1,20 +1,16 @@
-import { forgetAllUnlockProofs, rememberUnlockProof } from "@neore/client-runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/auth/server-functions", () => {
-    return { default: async () => "token-1" };
-});
-vi.mock("@/lib/env", () => {
-    return { default: { VITE_LUNORA_URL: "https://backend.test" } };
-});
-
-const { sendHostMessage } = await import("./host-send");
+import { postHostMessage } from "./host-send";
+import { forgetAllUnlockProofs, rememberUnlockProof } from "./unlock-proofs";
 
 const INPUT = { requestId: "r1", text: "fix it", threadId: "t1" };
 
+const sendHostMessage = async (input: typeof INPUT & { fromMessageId?: string }, { fetch }: { fetch: never }) =>
+    await postHostMessage(input, { backendUrl: "https://backend.test", fetch, token: async () => "token-1" });
+
 const answering = (status: number, body: unknown) => vi.fn(async () => Response.json(body, { status }));
 
-describe("sendHostMessage", () => {
+describe("postHostMessage", () => {
     afterEach(() => {
         forgetAllUnlockProofs();
     });
@@ -27,7 +23,7 @@ describe("sendHostMessage", () => {
         await sendHostMessage(INPUT, { fetch: fetcher as never });
         await sendHostMessage({ ...INPUT, threadId: "t2" }, { fetch: fetcher as never });
 
-        const calls = fetcher.mock.calls as unknown as [URL, RequestInit][];
+        const calls = fetcher.mock.calls as unknown as [string, RequestInit][];
         const bodies = calls.map(([, init]) => JSON.parse(init.body as string) as Record<string, unknown>);
 
         expect(bodies[0]).toEqual({ ...INPUT, unlockProof: "proof-1" });
@@ -37,14 +33,24 @@ describe("sendHostMessage", () => {
     it("posts the prompt with the caller's bearer to the backend, and nowhere else", async () => {
         const fetcher = answering(200, { messageId: "m1", streamId: "s1", streamToken: "x" });
 
-        await expect(sendHostMessage(INPUT, { fetch: fetcher as never })).resolves.toEqual({ ok: true, streamId: "s1" });
+        await expect(sendHostMessage(INPUT, { fetch: fetcher as never })).resolves.toEqual({ messageId: "m1", ok: true, streamId: "s1" });
 
-        const [url, init] = fetcher.mock.calls[0] as unknown as [URL, RequestInit];
+        const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
 
-        expect(url.href).toBe("https://backend.test/hosts/send");
+        expect(url).toBe("https://backend.test/hosts/send");
         expect(init.method).toBe("POST");
         expect((init.headers as Record<string, string>).authorization).toBe("Bearer token-1");
         expect(JSON.parse(init.body as string)).toEqual(INPUT);
+    });
+
+    it("sends the prompt a message replaces, and names a refusal to go on from it", async () => {
+        const fetcher = answering(409, { error: "earlier_session" });
+
+        await expect(sendHostMessage({ ...INPUT, fromMessageId: "m0" }, { fetch: fetcher as never })).resolves.toEqual({ error: "earlier_session", ok: false });
+
+        const [, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+
+        expect(JSON.parse(init.body as string)).toEqual({ ...INPUT, fromMessageId: "m0" });
     });
 
     it("treats a repeat of an earlier request as sent, and says so with the turn that request started", async () => {

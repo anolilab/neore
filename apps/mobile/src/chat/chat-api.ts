@@ -1,3 +1,5 @@
+import type { DraftFrom } from "@neore/backend/not-typed-text";
+
 import type { Fetch } from "../auth/grant";
 
 export interface StartedChat {
@@ -15,6 +17,10 @@ export interface StartedChat {
 export interface StartChatBody {
     /** One per composed message, the same on every retry of it: the server saves the message once (`/chat/start`). */
     clientMessageId?: string;
+    /** Where the prompt came from when the person did not type it: the server saves it marked. */
+    draftFrom?: DraftFrom;
+    /** The uploaded files the message carries (`attachments/`). With none, the message needs a prompt. */
+    fileIds?: string[];
     model: string;
     prompt: string;
     threadId?: string;
