@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ToolCtx } from "../../agent/client/create-tool";
 import { wrapTools } from "../../agent/client/create-tool";
 import { APPROVED_IN_THE_CHAT } from "../lib/approved-in-the-chat";
-import { resolveToolPermission, toolPermissionKey } from "../lib/tool-permissions";
+import { isAlwaysAllowRefused, resolveToolPermission, toolPermissionKey } from "../lib/tool-permissions";
 import { arrangeChatsTool, listChatsTool } from "./arrange-chats";
 
 vi.mock("../../lib/shard-context", async (importOriginal) => {
@@ -35,6 +35,9 @@ describe("the sidebar tools", () => {
         expect(mode("arrangeChats")).toBe("ask");
         expect(mode("listChats", { headless: true })).toBe("off");
         expect(mode("arrangeChats", { headless: true })).toBe("off");
+        // The card names the chats every time: nothing allows a later call ahead.
+        expect(arrangeChatsTool.needsApproval).toBe(true);
+        expect(isAlwaysAllowRefused("builtin:arrangeChats")).toBe(true);
         // The lock screen cannot show which chats it is about.
         expect(APPROVED_IN_THE_CHAT.has("arrangeChats")).toBe(true);
     });

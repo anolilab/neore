@@ -154,6 +154,9 @@ describe("tool approval card", () => {
         const list = screen.getByRole("region", { name: "Changes to your chats" });
 
         expect(approve().disabled).toBe(false);
+        // Each arrangement is approved for its own chats: nothing allows the next one ahead.
+        expect(screen.queryByRole("button", { name: ALWAYS_ALLOW })).toBeNull();
+        expect(screen.queryByRole("button", { name: FOR_AN_HOUR })).toBeNull();
         expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
             "Press release",
             "Launch email",

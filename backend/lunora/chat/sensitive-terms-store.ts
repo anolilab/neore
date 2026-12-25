@@ -4,7 +4,7 @@
  * (`chat/execute.ts`). Server-only: `redactPreferences` keeps the column out of every client view and the audit
  * history leaves it out.
  */
-import { withholdAgentProposals } from "./lib/private-tool-results";
+import { withholdOwnerOnlyParts } from "./lib/private-tool-results";
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
@@ -190,7 +190,7 @@ export const viewRowsFor = async <ROW extends { maskOwner?: string; message?: un
     rows: ROW[],
 ): Promise<ROW[]> => {
     // A proposed agent's text is cut for everyone but the thread's owner, masked or not.
-    const readable = await withholdAgentProposals(context, viewer, rows);
+    const readable = await withholdOwnerOnlyParts(context, viewer, rows);
 
     if (readable.every((row) => row.maskOwner === undefined)) {
         return readable;

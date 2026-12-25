@@ -225,15 +225,18 @@ const modelContentOf = (message: unknown): unknown[] => {
     return Array.isArray(content) ? content : [];
 };
 
-/** Whether a stored part is a `createAgent` call or result. */
-export const isAgentProposal = (part: unknown): boolean => ruleOf(part) !== undefined && (part as SavedPart).toolName === "createAgent";
+/** What the owner alone reads back: a proposed agent's text, and the titles of their other chats. */
+const OWNER_ONLY_TOOLS: ReadonlySet<string> = new Set(["arrangeChats", "createAgent", "listChats"]);
+
+/** Whether a stored part is a call or result only the owner may read ({@link OWNER_ONLY_TOOLS}). */
+export const isOwnerOnlyPart = (part: unknown): boolean => ruleOf(part) !== undefined && OWNER_ONLY_TOOLS.has((part as SavedPart).toolName ?? "");
 
 /**
- * Stored rows as `readerId` may read them: a proposed agent's text is its owner's alone, so anyone else (a grantee of a chat shared
+ * Stored rows as `readerId` may read them: what `isOwnerOnlyPart` names is the owner's alone, so anyone else (a grantee of a chat shared
  * after the call was saved) gets the call cut as a save in a shared chat would cut it. `readerId` is `null` for a reader with no
  * person or an impersonating session. Reads a thread only when a row carries such a call.
  */
-export const withholdAgentProposals = async <ROW extends { message?: unknown; threadId?: string }>(
+export const withholdOwnerOnlyParts = async <ROW extends { message?: unknown; threadId?: string }>(
     ctx: Pick<QueryCtx, "db">,
     readerId: string | null,
     rows: ROW[],
@@ -242,7 +245,7 @@ export const withholdAgentProposals = async <ROW extends { message?: unknown; th
         rows.map(async (row) => {
             const content = modelContentOf(row.message);
 
-            if (content.every((part) => !isAgentProposal(part))) {
+            if (content.every((part) => !isOwnerOnlyPart(part))) {
                 return row;
             }
 
@@ -252,11 +255,14 @@ export const withholdAgentProposals = async <ROW extends { message?: unknown; th
                 return row;
             }
 
-            const cut = content.map((part) => (isAgentProposal(part) ? withholdPrivateToolPartFromReader(part) : part));
+            const cut = content.map((part) => (isOwnerOnlyPart(part) ? withholdPrivateToolPartFromReader(part) : part));
 
             return { ...row, message: { ...(row.message as object), content: cut } };
         }),
     );
+
+/** Private-chat-only tools that hold no memory text: memory being off leaves their calls and results. */
+const WITHOUT_MEMORY_TEXT: ReadonlySet<string> = new Set([...OWNER_ONLY_TOOLS, "scheduleFollowUp"]);
 
 /** Whether any of the model's `messages` carries a call or result of a private-chat-only tool. */
 export const carriesPrivateTool = (messages: ReadonlyArray<unknown>): boolean =>
@@ -278,9 +284,7 @@ export const withholdPrivateReplay = (messages: ReadonlyArray<unknown>, readable
                   content: modelContentOf(message).map((part) => {
                       const saved = part as SavedPart;
                       const rule = ruleOf(part);
-                      // Neither call holds memory text: memory being off leaves it.
-                      const allowed =
-                          saved.toolName === "createAgent" || saved.toolName === "scheduleFollowUp" ? readable.chat : readable.chat && readable.memory;
+                      const allowed = readable.chat && (readable.memory || WITHOUT_MEMORY_TEXT.has(saved.toolName ?? ""));
 
                       if (!rule || allowed) {
                           return part;

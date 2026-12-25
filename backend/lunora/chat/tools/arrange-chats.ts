@@ -1,7 +1,7 @@
 /**
  * `listChats` and `arrangeChats`: the agent reads the person's chat list by title and tidies it: pin, file in a collection, snooze,
- * archive, and back. The list is read without asking; every arrangement asks first, on a card that names each chat. What may be read
- * and moved is decided by the queries and the write (`chat/sidebar-agent.ts`).
+ * archive, and back. The list is read without asking. `needsApproval: true` is hard-coded on the arrangement, so no "always allow",
+ * thread mode or quick check skips the card that names each chat. What may be read and moved is decided by the queries and the write (`chat/sidebar-agent.ts`).
  */
 import z from "zod/v4";
 
@@ -55,7 +55,7 @@ export const listChatsTool = createTool<{ archived?: boolean; titleContains?: st
                               ...(typeof chat.snoozed === "number" && { snoozed: new Date(chat.snoozed).toISOString() }),
                           };
                       }),
-                      note: output.truncated ? `${TITLES_NOTE} There are more: narrow it with titleContains.` : TITLES_NOTE,
+                      note: output.truncated ? `${TITLES_NOTE} There are more: look for the older ones with titleContains.` : TITLES_NOTE,
                   }
                 : { note: NOT_PRIVATE },
         ),
@@ -69,6 +69,7 @@ const REASONS: Record<string, string> = {
     guest_link: "it is shared by a guest link, which archiving would end: the person archives it themselves",
     locked: "it is locked",
     not_archived: "it is not archived",
+    newer_choice: "the person changed its snooze after asking",
     not_root: "it is a branch or side chat of another chat",
     running: "a reply is still running in it",
     stateless: "a stateless chat cannot be filed",
@@ -117,6 +118,7 @@ export const arrangeChatsTool = createTool<{ moves: ChatMove[] }, ArrangeResult,
                 context.addIssue({ code: "custom", message: problem });
             }
         }),
+    needsApproval: true,
     title: "Arrange Chats",
     toModelOutput: (_context, { output }) =>
         toonEncodeOutput({

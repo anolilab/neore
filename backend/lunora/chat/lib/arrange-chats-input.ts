@@ -23,7 +23,7 @@ export interface ChatMove {
 }
 
 /** Why a chat was left as it was. */
-export type MoveRefusal = ArchiveSkipCode | CollectionRefusalCode | "not_archived";
+export type MoveRefusal = ArchiveSkipCode | CollectionRefusalCode | "newer_choice" | "not_archived";
 
 export const MAX_MOVES = 10;
 /** Chats one move may name: as many as a collection holds. */

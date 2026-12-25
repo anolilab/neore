@@ -156,7 +156,7 @@ const ArrangeChatsApproval: FC<ArrangeChatsApprovalProps> = ({ approvalId, input
         chatIds: [...new Set(moves.flatMap((move) => move.chatIds))],
         collectionIds: [...new Set(moves.flatMap(({ collectionId }) => collectionId ?? []))],
     };
-    const { data, isError, refetch } = useQuery(crpc.chat.sidebar_agent.describeArrangement.queryOptions(isOwner ? named : skipToken));
+    const { data, isError, refetch } = useQuery(crpc.chat.sidebar_agent.describeArrangement.queryOptions(isOwner && threadId ? { ...named, threadId: threadId as Id<"threads"> } : skipToken));
     const retry = (): void => {
         refetch().catch(() => undefined);
     };
@@ -165,10 +165,12 @@ const ArrangeChatsApproval: FC<ArrangeChatsApprovalProps> = ({ approvalId, input
         <ToolApprovalCard
             approvalId={approvalId}
             approveBlocked={data === undefined}
+            canAllowForAPeriod={false}
             details={<ArrangeChatsDetails isOwner={isOwner} moves={moves} names={data} onRetry={isError ? retry : undefined} />}
             heading={t`Arrange your chats?`}
             input={input}
             isOwner={isOwner}
+            onceOnly
             threadId={threadId}
             tool={tool}
         />

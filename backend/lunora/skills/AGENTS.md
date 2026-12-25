@@ -66,7 +66,7 @@
   works only in a chat with no skills on) and `chat/history-refusal.ts` (web, MCP, device and knowledge results, text the
   person did not type, other authors, summaries). It refuses a slug `findSkillBySlug` resolves in any of the person's
   organizations, brings no `BUILTIN_TOOLS_PRIVATE_CHAT_ONLY` tool as an extra tool, and is itself private-chat-only.
-  Its call is cut for every reader but the thread's owner (`withholdAgentProposals`, through `viewRowsFor`): a new read of
+  Its call is cut for every reader but the thread's owner (`withholdOwnerOnlyParts`, through `viewRowsFor`): a new read of
   stored rows goes through it.
 - Opt-in: `userSettings.learnedSkillsEnabled`, absent = off, and memory must be on too. Turning it off stops capture
   and keeps the rows. They are erased with the account (`gdpr.ts`) and exported (`collectLearnedSkillsForExport`).

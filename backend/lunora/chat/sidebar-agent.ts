@@ -25,10 +25,13 @@ import { parseFollowUpInstant } from "./lib/follow-up-time";
 import { requestedChatRefusal } from "./lib/private-chat";
 import { isSnoozeInRange, SNOOZE_NO_END } from "./lib/thread-state-logic";
 
-/** Chats read, newest activity first, before the ones the list leaves out are dropped. */
-const CHATS_READ = 400;
+/** Chats one read takes, newest activity first, before the ones the list leaves out are dropped. */
+const CHATS_PER_READ = 400;
+/** Reads one call makes when it looks for a title: the 2,000 newest chats. A plain list needs one. */
+const READS_FOR_A_TITLE = 5;
 
 type RunChat = Doc<"threads">;
+type ThreadPage = { continueCursor: string | null; isDone: boolean; page: unknown[] };
 
 /** The run's own chat, when it may read and move the owner's others: a cloud chat that is theirs alone. */
 const runChatOf = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, userId: string, now: number): Promise<RunChat | undefined> => {
@@ -39,6 +42,10 @@ const runChatOf = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, use
 
 /** The ids among `threadIds` that hang under another chat (a branch, side chat, continuation or sub-agent child): no rows of their own. */
 const childIdsOf = async (ctx: Pick<QueryCtx, "db">, threadIds: ReadonlyArray<Id<"threads">>): Promise<Set<string>> => {
+    if (threadIds.length === 0) {
+        return new Set();
+    }
+
     const { page } = await ctx.db.threadRelationships.findMany({ limit: threadIds.length * 4, where: { threadId: { in: [...threadIds] } } });
 
     return new Set(page.map((relationship) => relationship.threadId as string));
@@ -94,25 +101,35 @@ export const listSidebarChats = internalQuery
             return { chats: [], collections: [], truncated: false, unavailable: "not_private" as const };
         }
 
-        const [{ page }, collections] = await Promise.all([
-            ctx.db.threads.findMany({
-                limit: CHATS_READ,
+        const wanted = titleContains?.trim().toLocaleLowerCase() ?? "";
+        const matching: Doc<"threads">[] = [];
+        let cursor: string | null = null;
+        let isComplete = false;
+
+        for (let read = 0; read < (wanted === "" ? 1 : READS_FOR_A_TITLE) && !isComplete && matching.length <= MAX_LISTED_CHATS; read += 1) {
+            const { continueCursor, isDone, page }: ThreadPage = await ctx.db.threads.findMany({
+                cursor,
+                limit: CHATS_PER_READ,
                 orderBy: [{ updatedAt: "desc" }],
-                where: { organizationId: run.organizationId ?? { isNull: true }, userId },
-            }),
+                where: { organizationId: run.organizationId ?? { isNull: true }, status: archived ? "archived" : { ne: "archived" }, userId },
+            });
+
+            cursor = continueCursor;
+            isComplete = isDone;
+            matching.push(
+                ...(page as unknown as Doc<"threads">[]).filter(
+                    (thread) => isListable(thread, run, userId) && (wanted === "" || thread.title?.toLocaleLowerCase().includes(wanted) === true),
+                ),
+            );
+        }
+
+        const [children, collections] = await Promise.all([
+            childIdsOf(
+                ctx,
+                matching.map((thread) => thread._id),
+            ),
             listUserCollections(ctx, userId),
         ]);
-        const wanted = titleContains?.trim().toLocaleLowerCase() ?? "";
-        const matching = (page as unknown as Doc<"threads">[]).filter(
-            (thread) =>
-                isListable(thread, run, userId) &&
-                (thread.status === "archived") === archived &&
-                (wanted === "" || thread.title?.toLocaleLowerCase().includes(wanted) === true),
-        );
-        const children = await childIdsOf(
-            ctx,
-            matching.map((thread) => thread._id),
-        );
         const roots = matching.filter((thread) => !children.has(thread._id));
 
         return {
@@ -132,18 +149,19 @@ export const listSidebarChats = internalQuery
             collections: collections.map((collection) => {
                 return { id: collection._id as string, name: collection.name };
             }),
-            truncated: roots.length > MAX_LISTED_CHATS || page.length === CHATS_READ,
+            truncated: roots.length > MAX_LISTED_CHATS || !isComplete,
         };
     });
 
 /**
- * What an `arrangeChats` call names, for its approval card: the ids mean nothing to a person. Only the caller's own; anything else, and a
- * chat that is gone, is left out, and the card says so. A locked chat comes without its title.
+ * What an `arrangeChats` call names, for its approval card: the ids mean nothing to a person. Only what the call would move in this chat;
+ * anything else is left out, and the card says it is not available. A locked chat, which stays where it is, comes without its title.
  */
 export const describeArrangement = authQuery
     .input({
         chatIds: v.array(v.string().max(MAX_LENGTH.id)).max(MAX_MOVES * MAX_CHATS_PER_MOVE),
         collectionIds: v.array(v.string().max(MAX_LENGTH.id)).max(MAX_MOVES),
+        threadId: v.id("threads"),
     })
     .output(
         v.object({
@@ -151,18 +169,25 @@ export const describeArrangement = authQuery
             collections: v.array(v.object({ id: v.string(), name: v.string() })),
         }),
     )
-    .query(async ({ args: { chatIds, collectionIds }, ctx }) => {
+    .query(async ({ args: { chatIds, collectionIds, threadId }, ctx }) => {
         const { userId } = ctx.user;
+        const run = await runChatOf(ctx, threadId, userId, ctx.now);
+
+        if (run === undefined) {
+            return { chats: [], collections: [] };
+        }
+
         const ids = [...new Set(chatIds)].flatMap((id) => ctx.db.normalizeId("threads", id) ?? []) as Id<"threads">[];
-        const [chats, collections] = await Promise.all([
+        const [chats, children, collections] = await Promise.all([
             ids.length === 0 ? undefined : ctx.db.threads.findMany({ limit: ids.length, where: { _id: { in: ids }, userId } }),
+            childIdsOf(ctx, ids),
             collectionIds.length === 0 ? [] : listUserCollections(ctx, userId),
         ]);
         const named = (chats?.page ?? []) as unknown as Doc<"threads">[];
 
         return {
             chats: named
-                .filter((thread) => thread.deleted !== true)
+                .filter((thread) => !children.has(thread._id) && (isThreadLocked(thread) || isListable(thread, run, userId)))
                 .map((thread) => {
                     const isLocked = isThreadLocked(thread);
 
@@ -267,9 +292,7 @@ const applyToChat = async (ctx: MutationCtx, userId: string, thread: Doc<"thread
                 return "already_archived";
             }
 
-            await setThreadSnooze(ctx.db, thread, move === "wake" ? undefined : snoozeEnd(until), ctx.now);
-
-            return undefined;
+            return (await setThreadSnooze(ctx.db, thread, move === "wake" ? undefined : snoozeEnd(until), ctx.now)) ? undefined : "newer_choice";
         }
         default: {
             return undefined;
@@ -336,7 +359,16 @@ export const arrangeSidebar = internalMutation
             }
 
             if (move === "file" || move === "unfile") {
-                const threadIds = [...rows.values()].map((thread) => thread._id);
+                const threadIds: Id<"threads">[] = [];
+
+                // Before a collection is made for them, or one would be left empty.
+                for (const [id, thread] of rows) {
+                    if (move === "file" && thread.statelessMode === true) {
+                        refuse(id, "stateless");
+                    } else {
+                        threadIds.push(thread._id);
+                    }
+                }
 
                 if (threadIds.length === 0) {
                     continue;

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import schema from "../schema";
 import type { ChatMove } from "./lib/arrange-chats-input";
 import { arrangeProblem, MAX_CHATS_PER_MOVE } from "./lib/arrange-chats-input";
+import { withholdOwnerOnlyParts, withholdPrivateReplay } from "./lib/private-tool-results";
 import { SNOOZE_NO_END } from "./lib/thread-state-logic";
 import type { ArrangeResult, SidebarListing } from "./sidebar-agent";
 import { arrangeSidebar, describeArrangement, listSidebarChats, sidebarToolsOffered } from "./sidebar-agent";
@@ -165,11 +166,69 @@ describe("the agent and the owner's sidebar", () => {
         expect(answer.refused.map(({ reason }) => reason)).toEqual(["Collection not found", "A collection with this name already exists"]);
     });
 
+    it("finds archived chats and old titles behind hundreds of newer chats", async () => {
+        const archived = await chat("Old website", { status: "archived", updatedAt: 1 });
+        const old = await chat("Old invoices", { updatedAt: 2 });
+
+        await run(async (ctx) => {
+            for (let index = 0; index < 405; index += 1) {
+                await ctx.db.insert("threads", { status: "active", title: "Newer", updatedAt: 2000 + index, userId: OWNER });
+            }
+        });
+
+        const inArchive = await list({ archived: true });
+        const byTitle = await list({ titleContains: "invoices" });
+        const plain = await list();
+
+        expect(inArchive.chats.map(({ id }) => id)).toEqual([archived]);
+        expect(byTitle.chats.map(({ id }) => id)).toEqual([old]);
+        expect(plain).toMatchObject({ truncated: true });
+        expect(plain.chats).toHaveLength(100);
+    });
+
+    it("makes no collection for chats that cannot be filed", async () => {
+        const stateless = await chat("Stateless", { statelessMode: true });
+
+        expect(await arrange([{ chatIds: [stateless], move: "file", newCollection: { name: "Launch" } }])).toMatchObject({
+            createdCollectionIds: [],
+            moved: 0,
+            refused: [{ chatId: stateless, reason: "stateless" }],
+        });
+        expect(await run(async (ctx) => await ctx.db.query("threadCollections").collect())).toEqual([]);
+    });
+
+    it("keeps the titles from a person the chat is shared with later, and from no run of the owner's", async () => {
+        const listed = {
+            message: {
+                content: [
+                    {
+                        output: { type: "json", value: { chats: [{ id: "c1", lastActivityAt: 1, title: "Salary talks" }], collections: [], truncated: false } },
+                        toolCallId: "call-1",
+                        toolName: "listChats",
+                        type: "tool-result",
+                    },
+                ],
+                role: "tool",
+            },
+            threadId: runChat,
+        };
+        const readBy = async (readerId: string): Promise<string> =>
+            JSON.stringify(await run(async (ctx) => await withholdOwnerOnlyParts(ctx, readerId, [listed])));
+
+        expect(await readBy(OWNER)).toContain("Salary talks");
+        expect(await readBy(OTHER)).not.toContain("Salary talks");
+        // Memory being off says nothing about the chat list.
+        expect(JSON.stringify(withholdPrivateReplay([listed.message], { chat: true, memory: false }))).toContain("Salary talks");
+        expect(JSON.stringify(withholdPrivateReplay([listed.message], { chat: false, memory: true }))).not.toContain("Salary talks");
+    });
+
     it("names the chats of a call for its card, to their owner only, without a locked chat's title", async () => {
         const mine = await chat("Mine");
         const locked = await chat("Salary", { lockedAt: 1 });
+        // In another space: the call would not move it, so the card does not name it.
+        const atWork = await chat("At work", { organizationId: "org-1" });
         const namesFor = async (userId: string) =>
-            await harness.withIdentity({ userId } as never).query(describeArrangement as never, { chatIds: [mine, locked, "nothing"], collectionIds: [] } as never);
+            await harness.withIdentity({ userId } as never).query(describeArrangement as never, { chatIds: [mine, locked, "nothing", atWork], collectionIds: [], threadId: runChat } as never);
 
         expect(await namesFor(OWNER)).toEqual({
             chats: expect.arrayContaining([
