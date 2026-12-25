@@ -2795,6 +2795,10 @@ msgstr "パソコン上でこのワークツリーの隣に、末尾が .undo �
 msgid "A secret belongs to its client ID: with a new client ID and no new secret, the saved secret is removed."
 msgstr "シークレットはクライアント ID に紐づきます。クライアント ID を変更して新しいシークレットを入力しない場合、保存済みのシークレットは削除されます。"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "A secret for you"
+msgstr "あなた宛てのシークレット"
+
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "A secret is saved. Type a new one to replace it."
 msgstr "シークレットが保存されています。置き換えるには新しいものを入力してください。"
@@ -7059,6 +7063,7 @@ msgstr "カナダ"
 #: src/features/chat/thread/fork-branch-dialog.tsx
 #: src/features/chat/thread/generation-model-menu.tsx
 #: src/features/chat/thread/review-secrets-dialog.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 #: src/features/develop/components/comment-composer.tsx
@@ -9962,6 +9967,7 @@ msgstr "クッキー"
 
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/develop/components/files-tab.tsx
 #: src/features/local-models/components/local-setup-guide.tsx
 #: src/features/pages/components/page-kept-draft.tsx
@@ -9996,6 +10002,7 @@ msgstr "コピーしました！"
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -10166,6 +10173,10 @@ msgstr "Webhook URL をコピー"
 #: src/features/pages/components/page-kept-draft.tsx
 msgid "Copy your unsaved version"
 msgstr "未保存のバージョンをコピー"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Copying was not allowed. Show the secret and select it instead."
+msgstr "コピーは許可されませんでした。シークレットを表示して選択してください。"
 
 #: src/features/develop/components/guide-view.tsx
 msgid "Core change"
@@ -12073,6 +12084,7 @@ msgstr "委任された{0}の作業はこのモデルで実行されます。"
 #: src/features/chat/checkpoints/restore-copy.ts
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/evals-page.tsx
@@ -12194,6 +12206,10 @@ msgstr "データセット「{0}」を削除しますか？"
 #: src/features/vault/components/item-actions.tsx
 msgid "Delete File"
 msgstr "ファイルを削除"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Delete for good"
+msgstr "完全に削除"
 
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Delete goal \"{deleteTitle}\"?"
@@ -12393,6 +12409,10 @@ msgstr "削除されたチャット"
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Deleted user"
 msgstr "削除されたユーザー"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Deleted."
+msgstr "削除されました。"
 
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Deletes 3 files in /drafts"
@@ -15239,6 +15259,10 @@ msgstr "期限切れ — 再接続してください"
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "Expired Sessions ({0})"
 msgstr "期限切れのセッション（{0}）"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Expired. Ask the assistant for a new one."
+msgstr "期限切れです。アシスタントに新しいものを依頼してください。"
 
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
@@ -18831,6 +18855,7 @@ msgstr "gitから非表示"
 msgid "Hidden in Model Picker"
 msgstr "モデルピッカーで非表示"
 
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "Hide"
 msgstr "非表示"
@@ -22326,6 +22351,7 @@ msgstr "読み込んでいます..."
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/thread/memory-usage-action.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/code/components/code-workspace.tsx
 #: src/features/develop/components/issue-filters.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -25967,6 +25993,10 @@ msgstr "使われなくなったメモリはありません。"
 msgid "No runs yet. Start one to score every case."
 msgstr "実行はまだありません。実行を開始してすべてのケースを採点しましょう。"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "No secret was sent."
+msgstr "シークレットは送信されませんでした。"
+
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "No sensitive terms yet."
 msgstr "機密用語はまだありません。"
@@ -27131,6 +27161,10 @@ msgstr "新しいコンテキストを開始できるのはチャットの所有
 msgid "Only the owner of the chat can answer. Everyone else in a shared chat sees that the owner has to decide."
 msgstr "回答できるのはチャットの所有者だけです。共有チャットの他の参加者には、所有者が判断する必要があることが表示されます。"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Only the owner of this chat can read it."
+msgstr "このチャットの所有者だけが読めます。"
+
 #: src/features/projects/components/project-repositories.tsx
 msgid "Only the project's owner can change its repositories."
 msgstr "このプロジェクトのリポジトリを変更できるのはプロジェクトの所有者だけです。"
@@ -27170,6 +27204,10 @@ msgstr "含む場合のみ（任意）"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Only when:"
 msgstr "条件:"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Only you can read it, until {until}. It is not in the chat."
+msgstr "{until} まで、あなただけが読めます。チャットには含まれていません。"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Only you can see and use it."
@@ -29508,6 +29546,10 @@ msgstr "質問を準備中…"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Preparing a request…"
 msgstr "リクエストを準備中…"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Preparing a secret for you…"
+msgstr "シークレットを準備しています…"
 
 #: src/features/knowledge/components/knowledge-import-actions.tsx
 msgid "Preparing the import…"
@@ -34871,6 +34913,10 @@ msgstr "ショートカット"
 msgid "Shortcuts"
 msgstr "ショートカット"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Show"
+msgstr ""
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Show {fieldLabel}"
 msgstr "{fieldLabel}を表示"
@@ -40070,6 +40116,18 @@ msgstr "スクリーンショットを保存できませんでした。"
 msgid "The search failed. Try again."
 msgstr "検索に失敗しました。もう一度お試しください。"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "The secret could not be checked. Reload the page to try again."
+msgstr "シークレットを確認できませんでした。ページを再読み込みしてもう一度お試しください。"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "The secret could not be deleted. Try again."
+msgstr "シークレットを削除できませんでした。もう一度お試しください。"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "The secret could not be read. Try again."
+msgstr "シークレットを読み取れませんでした。もう一度お試しください。"
+
 #: src/features/chat/thread/review-secrets-dialog.tsx
 msgid "The secret could not be saved. Try again."
 msgstr "シークレットを保存できませんでした。もう一度お試しください。"
@@ -41188,6 +41246,10 @@ msgstr "メンバーに表示される組織の名前です"
 msgid "This is longer than {maxPasteChars} characters. Paste it in parts and bring in each one."
 msgstr "{maxPasteChars} 文字を超えています。複数回に分けて貼り付け、それぞれを取り込んでください。"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "This is more than one plain line. Check it before you copy it, above all for a terminal."
+msgstr "単純な 1 行ではありません。特にターミナルに貼り付ける場合は、コピーする前に確認してください。"
+
 #: src/features/projects/components/project-repositories.tsx
 msgid "This is not a valid branch name."
 msgstr "有効なブランチ名ではありません。"
@@ -41521,6 +41583,10 @@ msgstr ""
 #: src/features/chat/thread/review-secrets-dialog.tsx
 msgid "This secret has several lines or is too long, so it cannot be saved as a key or a header."
 msgstr "このシークレットは複数行であるか長すぎるため、キーやヘッダーとして保存できません。"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "This secret is no longer available."
+msgstr "このシークレットは利用できなくなりました。"
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "This selection is too large to import at once. Import fewer files at a time."

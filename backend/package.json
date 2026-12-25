@@ -67,6 +67,7 @@
         "./request-bearer": "./lunora/lib/request-bearer.ts",
         "./url-login": "./lunora/lib/url-login.ts",
         "./ask-user-limits": "./lunora/chat/tools/ask-user-constants.ts",
+        "./sent-secret-limits": "./lunora/chat/tools/send-secret-constants.ts",
         "./request-secret-limits": "./lunora/chat/tools/request-secret-constants.ts",
         "./knowledge/citations": "./lunora/knowledge/citations.ts",
         "./memory/import-file-limits": "./lunora/memory/import-file-limits.ts",

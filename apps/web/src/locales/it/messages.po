@@ -2795,6 +2795,10 @@ msgstr "Accanto a questo worktree, sul tuo computer, c'è una seconda cartella c
 msgid "A secret belongs to its client ID: with a new client ID and no new secret, the saved secret is removed."
 msgstr "Un segreto appartiene al suo ID client: con un nuovo ID client e senza un nuovo segreto, il segreto salvato viene rimosso."
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "A secret for you"
+msgstr "Un segreto per te"
+
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "A secret is saved. Type a new one to replace it."
 msgstr "Un segreto è salvato. Inseriscine uno nuovo per sostituirlo."
@@ -7059,6 +7063,7 @@ msgstr "Canada"
 #: src/features/chat/thread/fork-branch-dialog.tsx
 #: src/features/chat/thread/generation-model-menu.tsx
 #: src/features/chat/thread/review-secrets-dialog.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 #: src/features/develop/components/comment-composer.tsx
@@ -9962,6 +9967,7 @@ msgstr "cookie"
 
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/develop/components/files-tab.tsx
 #: src/features/local-models/components/local-setup-guide.tsx
 #: src/features/pages/components/page-kept-draft.tsx
@@ -9996,6 +10002,7 @@ msgstr "Copiato!"
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -10166,6 +10173,10 @@ msgstr "Copia URL del webhook"
 #: src/features/pages/components/page-kept-draft.tsx
 msgid "Copy your unsaved version"
 msgstr "Copia la tua versione non salvata"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Copying was not allowed. Show the secret and select it instead."
+msgstr "La copia non è stata consentita. Mostra il segreto e selezionalo."
 
 #: src/features/develop/components/guide-view.tsx
 msgid "Core change"
@@ -12073,6 +12084,7 @@ msgstr "Il lavoro di {0} delegato viene eseguito su questo modello."
 #: src/features/chat/checkpoints/restore-copy.ts
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/evals-page.tsx
@@ -12194,6 +12206,10 @@ msgstr "Eliminare il dataset \"{0}\"?"
 #: src/features/vault/components/item-actions.tsx
 msgid "Delete File"
 msgstr "Elimina file"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Delete for good"
+msgstr "Elimina definitivamente"
 
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Delete goal \"{deleteTitle}\"?"
@@ -12393,6 +12409,10 @@ msgstr "Chat eliminata"
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Deleted user"
 msgstr "Utente eliminato"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Deleted."
+msgstr "Eliminato."
 
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Deletes 3 files in /drafts"
@@ -15239,6 +15259,10 @@ msgstr "Scaduto: ricollega"
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "Expired Sessions ({0})"
 msgstr "Sessioni scadute ({0})"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Expired. Ask the assistant for a new one."
+msgstr "Scaduto. Chiedine uno nuovo all’assistente."
 
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
@@ -18831,6 +18855,7 @@ msgstr "Nascosto a git"
 msgid "Hidden in Model Picker"
 msgstr "Nascosto nel selettore dei modelli"
 
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "Hide"
 msgstr "Nascondi"
@@ -22326,6 +22351,7 @@ msgstr "Caricamento..."
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/thread/memory-usage-action.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/code/components/code-workspace.tsx
 #: src/features/develop/components/issue-filters.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -25967,6 +25993,10 @@ msgstr "Nessun ricordo ritirato."
 msgid "No runs yet. Start one to score every case."
 msgstr "Ancora nessuna esecuzione. Avviane una per assegnare un punteggio a ogni caso."
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "No secret was sent."
+msgstr "Nessun segreto è stato inviato."
+
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "No sensitive terms yet."
 msgstr "Nessun termine sensibile ancora."
@@ -27131,6 +27161,10 @@ msgstr "Solo il proprietario della chat può avviare un nuovo contesto."
 msgid "Only the owner of the chat can answer. Everyone else in a shared chat sees that the owner has to decide."
 msgstr "Solo il proprietario della chat può rispondere. Gli altri nella chat condivisa vedono che la decisione spetta al proprietario."
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Only the owner of this chat can read it."
+msgstr "Solo il proprietario di questa chat può leggerlo."
+
 #: src/features/projects/components/project-repositories.tsx
 msgid "Only the project's owner can change its repositories."
 msgstr "Solo il proprietario del progetto può modificarne i repository."
@@ -27170,6 +27204,10 @@ msgstr "Solo quando contiene (facoltativo)"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Only when:"
 msgstr "Solo quando:"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Only you can read it, until {until}. It is not in the chat."
+msgstr "Solo tu puoi leggerlo, fino a {until}. Non è nella chat."
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Only you can see and use it."
@@ -29508,6 +29546,10 @@ msgstr "Preparazione di una domanda…"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Preparing a request…"
 msgstr "Preparazione di una richiesta…"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Preparing a secret for you…"
+msgstr "Preparazione di un segreto per te…"
 
 #: src/features/knowledge/components/knowledge-import-actions.tsx
 msgid "Preparing the import…"
@@ -34871,6 +34913,10 @@ msgstr "scorciatoia"
 msgid "Shortcuts"
 msgstr "Scorciatoie"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Show"
+msgstr ""
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Show {fieldLabel}"
 msgstr "Mostra {fieldLabel}"
@@ -40070,6 +40116,18 @@ msgstr "Non è stato possibile salvare lo screenshot."
 msgid "The search failed. Try again."
 msgstr "La ricerca non è riuscita. Riprova."
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "The secret could not be checked. Reload the page to try again."
+msgstr "Impossibile verificare il segreto. Ricarica la pagina per riprovare."
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "The secret could not be deleted. Try again."
+msgstr "Impossibile eliminare il segreto. Riprova."
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "The secret could not be read. Try again."
+msgstr "Impossibile leggere il segreto. Riprova."
+
 #: src/features/chat/thread/review-secrets-dialog.tsx
 msgid "The secret could not be saved. Try again."
 msgstr "Impossibile salvare il segreto. Riprova."
@@ -41188,6 +41246,10 @@ msgstr "Così la tua organizzazione appare ai membri"
 msgid "This is longer than {maxPasteChars} characters. Paste it in parts and bring in each one."
 msgstr "Questo testo supera i {maxPasteChars} caratteri. Incollalo a parti e importa ciascuna."
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "This is more than one plain line. Check it before you copy it, above all for a terminal."
+msgstr "È più di una semplice riga. Controllalo prima di copiarlo, soprattutto per un terminale."
+
 #: src/features/projects/components/project-repositories.tsx
 msgid "This is not a valid branch name."
 msgstr "Questo non è un nome di branch valido."
@@ -41521,6 +41583,10 @@ msgstr ""
 #: src/features/chat/thread/review-secrets-dialog.tsx
 msgid "This secret has several lines or is too long, so it cannot be saved as a key or a header."
 msgstr "Questo segreto ha più righe o è troppo lungo, quindi non può essere salvato come chiave o intestazione."
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "This secret is no longer available."
+msgstr "Questo segreto non è più disponibile."
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "This selection is too large to import at once. Import fewer files at a time."

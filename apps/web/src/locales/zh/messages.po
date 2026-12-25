@@ -2795,6 +2795,10 @@ msgstr "在你的电脑上，此工作树旁边还有一个以 .undo 结尾的�
 msgid "A secret belongs to its client ID: with a new client ID and no new secret, the saved secret is removed."
 msgstr "密钥属于其客户端 ID:更改客户端 ID 且未输入新密钥时,已保存的密钥会被移除。"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "A secret for you"
+msgstr "给你的密钥"
+
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "A secret is saved. Type a new one to replace it."
 msgstr "已保存密钥。输入新密钥即可替换。"
@@ -7059,6 +7063,7 @@ msgstr "加拿大"
 #: src/features/chat/thread/fork-branch-dialog.tsx
 #: src/features/chat/thread/generation-model-menu.tsx
 #: src/features/chat/thread/review-secrets-dialog.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 #: src/features/develop/components/comment-composer.tsx
@@ -9962,6 +9967,7 @@ msgstr "cookie"
 
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/develop/components/files-tab.tsx
 #: src/features/local-models/components/local-setup-guide.tsx
 #: src/features/pages/components/page-kept-draft.tsx
@@ -9996,6 +10002,7 @@ msgstr "已复制！"
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -10166,6 +10173,10 @@ msgstr "复制 webhook URL"
 #: src/features/pages/components/page-kept-draft.tsx
 msgid "Copy your unsaved version"
 msgstr "复制你未保存的版本"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Copying was not allowed. Show the secret and select it instead."
+msgstr "不允许复制。请显示密钥并手动选择。"
 
 #: src/features/develop/components/guide-view.tsx
 msgid "Core change"
@@ -12073,6 +12084,7 @@ msgstr "委派的{0}工作在此模型上运行。"
 #: src/features/chat/checkpoints/restore-copy.ts
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/evals-page.tsx
@@ -12194,6 +12206,10 @@ msgstr "删除数据集“{0}”？"
 #: src/features/vault/components/item-actions.tsx
 msgid "Delete File"
 msgstr "删除文件"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Delete for good"
+msgstr "永久删除"
 
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Delete goal \"{deleteTitle}\"?"
@@ -12393,6 +12409,10 @@ msgstr "已删除的聊天"
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Deleted user"
 msgstr "已删除的用户"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Deleted."
+msgstr "已删除。"
 
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Deletes 3 files in /drafts"
@@ -15239,6 +15259,10 @@ msgstr "已过期——重新连接"
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "Expired Sessions ({0})"
 msgstr "已过期会话（{0}）"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Expired. Ask the assistant for a new one."
+msgstr "已过期。请让助手提供新的。"
 
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
@@ -18831,6 +18855,7 @@ msgstr "对 git 隐藏"
 msgid "Hidden in Model Picker"
 msgstr "在模型选择器中隐藏"
 
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "Hide"
 msgstr "隐藏"
@@ -22326,6 +22351,7 @@ msgstr "正在加载..."
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/thread/memory-usage-action.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/code/components/code-workspace.tsx
 #: src/features/develop/components/issue-filters.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -25967,6 +25993,10 @@ msgstr "没有已停用的记忆。"
 msgid "No runs yet. Start one to score every case."
 msgstr "还没有运行记录。开始一次运行来为每个用例评分。"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "No secret was sent."
+msgstr "未发送任何密钥。"
+
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "No sensitive terms yet."
 msgstr "还没有敏感词。"
@@ -27131,6 +27161,10 @@ msgstr "只有聊天的所有者才能开始新的上下文。"
 msgid "Only the owner of the chat can answer. Everyone else in a shared chat sees that the owner has to decide."
 msgstr "只有聊天的所有者可以作答。共享聊天中的其他人会看到需要所有者决定。"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Only the owner of this chat can read it."
+msgstr "只有此聊天的所有者可以查看。"
+
 #: src/features/projects/components/project-repositories.tsx
 msgid "Only the project's owner can change its repositories."
 msgstr "只有项目所有者可以更改其仓库。"
@@ -27170,6 +27204,10 @@ msgstr "仅当包含时（可选）"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Only when:"
 msgstr "仅当："
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Only you can read it, until {until}. It is not in the chat."
+msgstr "只有你可以查看，有效期至 {until}。它不在聊天中。"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Only you can see and use it."
@@ -29508,6 +29546,10 @@ msgstr "正在准备问题…"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Preparing a request…"
 msgstr "正在准备请求…"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Preparing a secret for you…"
+msgstr "正在为你准备密钥…"
 
 #: src/features/knowledge/components/knowledge-import-actions.tsx
 msgid "Preparing the import…"
@@ -34871,6 +34913,10 @@ msgstr "快捷键"
 msgid "Shortcuts"
 msgstr "快捷键"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Show"
+msgstr ""
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Show {fieldLabel}"
 msgstr "显示{fieldLabel}"
@@ -40070,6 +40116,18 @@ msgstr "无法保存屏幕截图。"
 msgid "The search failed. Try again."
 msgstr "搜索失败，请重试。"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "The secret could not be checked. Reload the page to try again."
+msgstr "无法检查该密钥。请重新加载页面后重试。"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "The secret could not be deleted. Try again."
+msgstr "无法删除该密钥。请重试。"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "The secret could not be read. Try again."
+msgstr "无法读取该密钥。请重试。"
+
 #: src/features/chat/thread/review-secrets-dialog.tsx
 msgid "The secret could not be saved. Try again."
 msgstr "无法保存密钥。请重试。"
@@ -41188,6 +41246,10 @@ msgstr "这是你的组织向成员显示的名称"
 msgid "This is longer than {maxPasteChars} characters. Paste it in parts and bring in each one."
 msgstr "内容超过 {maxPasteChars} 个字符。请分段粘贴并分别导入。"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "This is more than one plain line. Check it before you copy it, above all for a terminal."
+msgstr "这不只是一行普通文本。复制前请先检查，尤其是要粘贴到终端时。"
+
 #: src/features/projects/components/project-repositories.tsx
 msgid "This is not a valid branch name."
 msgstr "这不是有效的分支名称。"
@@ -41521,6 +41583,10 @@ msgstr ""
 #: src/features/chat/thread/review-secrets-dialog.tsx
 msgid "This secret has several lines or is too long, so it cannot be saved as a key or a header."
 msgstr "此密钥包含多行或过长，无法保存为密钥或请求头。"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "This secret is no longer available."
+msgstr "该密钥已不可用。"
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "This selection is too large to import at once. Import fewer files at a time."

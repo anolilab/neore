@@ -24,6 +24,12 @@ export const ENVIRONMENT = read("ENVIRONMENT");
  */
 export const TEAMMATE_STEERING = read("TEAMMATE_STEERING") === "true" || read("TEAMMATE_STEERING") === "1";
 
+/**
+ * `"true"` or `"1"` offers the agent `sendSecret` (`chat/tools/send-secret.ts`), which hands the person a secret on a card.
+ * Anything else, including unset, is off.
+ */
+export const AGENT_SENDS_SECRETS = read("AGENT_SENDS_SECRETS") === "true" || read("AGENT_SENDS_SECRETS") === "1";
+
 export const SITE_URL = read("SITE_URL");
 
 /** Creem subscriptions (`billing/`). Checkout is off while the API key is unset. */

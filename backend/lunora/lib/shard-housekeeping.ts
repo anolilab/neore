@@ -132,6 +132,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "sweepPausedReleases", ref: internal.chat.pause_release.sweepPausedReleases },
     // References the agent was never able to spend within their 24 hours (`chat/request-secret.ts`).
     { name: "sweepRequestedSecrets", ref: internal.chat.request_secret.sweepRequestedSecrets },
+    // Secrets the agent handed over, past the 24 hours the person could read them (`chat/sent-secrets.ts`).
+    { name: "sweepSentSecrets", ref: internal.chat.sent_secrets.sweepSentSecrets },
     // OAuth sign-ins about to expire are renewed before a run needs them (`connectors/refresh-sweep.ts`); behind a PostHog flag.
     { name: "sweepConnectorRefresh", ref: internal.connectors.refresh_sweep.sweepConnectorRefresh },
     // Guest links past their 24 hours, with what guests left on them (`chat/guest-links.ts`).
