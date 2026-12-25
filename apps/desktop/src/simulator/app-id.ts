@@ -44,7 +44,7 @@ const readAt = async (file: FileHandle, offset: number, length: number): Promise
 
 /** The one file of this name in a zip archive. */
 const zipEntry = async (file: FileHandle, size: number, wanted: string): Promise<Buffer> => {
-    const tailSize = Math.min(size, END_OF_DIRECTORY + ELSEWHERE);
+    const tailSize = Math.min(size, LARGE_LOCATOR + END_OF_DIRECTORY + ELSEWHERE);
     const tail = await readAt(file, size - tailSize, tailSize);
     const at = tail.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
 

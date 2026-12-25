@@ -165,6 +165,8 @@ describe("the app in an .apk", () => {
             // The way to a second list of files: a comment as long as can be, and what stands before the end record.
             zipOf([manifestEntry(good)], { comment: "x".repeat(65_535) }),
             zipOf([manifestEntry(good), OTHER], { note: Buffer.concat([u32(0x07_06_4b_50), Buffer.alloc(16)]) }),
+            // The same behind a comment that nearly fills what is read of the end of the file.
+            zipOf([manifestEntry(good), OTHER], { comment: "x".repeat(65_530), note: Buffer.concat([u32(0x07_06_4b_50), Buffer.alloc(16)]) }),
             // Broken, or nothing of the kind.
             zipOf([manifestEntry(cut)]),
             zipOf([OTHER]),
