@@ -48,6 +48,7 @@ import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
 import ContextUsageMeter from "@/features/chat/thread/context-usage-meter";
 import DeviceLoadWarnings from "@/features/devices/components/device-load-warnings";
 import { isHeldSendAndNextKeyRepeat } from "@/features/keyboard/lib/send-and-next-binding";
+import isImeKey from "@/lib/is-ime-key";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
 import DiffCommentsDraft from "./diff-comments-draft";
@@ -185,6 +186,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
     const id = threadId as Id<"threads">;
+    // The account the box's draft, and a queue whose tab closed, are kept for.
+    const { data: sessionData } = useAuthSession();
     // The text a new chat's draft brought along when this host chat was started from it (`peekWorkerDraft`, kept by thread id),
     // taken once: the box starts with it, and the hand-over is spent.
     const [seed] = useState(() => peekWorkerDraft(threadId) ?? "");
@@ -224,13 +227,6 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const prefillsDuringSend = useRef<string[] | null>(null);
     // What a direct send that is running carries: the box is not kept with it when the thread is left, or it would be sent twice.
     const directSend = useRef<{ draft: string; quotes: ReadonlyArray<string> } | undefined>(undefined);
-
-    useKeptBoxDraft(threadId, () => {
-        const left = quotesRef.current.filter((quote) => directSend.current?.quotes.includes(quote.id) !== true);
-        const typed = boxText.current === directSend.current?.draft ? "" : boxText.current;
-
-        return left.length === 0 ? typed : composeHostPrompt(left, typed);
-    });
 
     // A direct send whose answer was lost may be the turn running now.
     const directMayBeTaken = useMayBeTaken(threadId);
@@ -343,8 +339,6 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     // Not before Lunora confirms the session: the optimistic chat layout (`OptimisticAuthGate`) paints before that.
     const { isAuthenticated } = useLunoraAuth();
-    // The account a queue is kept for once its tab closes.
-    const { data: sessionData } = useAuthSession();
     const queueOwnerId = sessionData?.user?.id;
 
     useEffect(() => {
@@ -446,6 +440,27 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     const { phase } = machine;
     const sending = phase.kind === "sending";
+
+    // The box is kept for the next one of this chat and, across a reload, for the account (`useKeptBoxDraft`): what it keeps is what a new
+    // send would carry, so a direct send in flight is not in it, and its answer coming back lost never makes it an unsent draft again.
+    const { flush: keepDraftNow } = useKeptBoxDraft(
+        threadId,
+        () => {
+            const left = quotesRef.current.filter((quote) => directSend.current?.quotes.includes(quote.id) !== true);
+            const typed = boxText.current === directSend.current?.draft ? "" : boxText.current;
+
+            return left.length === 0 ? typed : composeHostPrompt(left, typed);
+        },
+        {
+            onRestore: (kept) => {
+                pendingCursor.current = kept.length;
+                boxText.current = kept;
+                setText(kept);
+            },
+            revision: [text, quotes.map((quote) => quote.id).join(","), phase.kind].join("\u{1}"),
+            userId: sessionData?.user?.id,
+        },
+    );
     const interrupting = phase.kind === "awaiting-stop";
 
     const trimmed = cleanPromptText(text);
@@ -594,6 +609,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         prefillsDuringSend.current = queuedId === undefined && draft !== undefined ? [] : null;
 
         directSend.current = queuedId === undefined && draft !== undefined ? { draft, quotes: sentQuotes } : undefined;
+        // What this send carries leaves the stored draft now: a reload before its answer must not bring it back to be sent again.
+        keepDraftNow();
 
         const result = await sendHostMessage({ requestId, text: prompt, threadId });
         const prefills = prefillsDuringSend.current ?? [];
@@ -1136,7 +1153,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         // with a modifier, which the textarea uses to extend the selection.
         const menuKey = SLASH_KEYS.has(event.key) && !((event.key === "Enter" || event.key === "Tab") && modified) && !(arrow && modified);
 
-        if (menuOpen && !event.nativeEvent.isComposing && menuKey) {
+        if (menuOpen && !isImeKey(event.nativeEvent) && menuKey) {
             event.preventDefault();
 
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -1150,7 +1167,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
-        if (!canSubmit || event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) {
+        if (!canSubmit || event.key !== "Enter" || event.shiftKey || isImeKey(event.nativeEvent)) {
             return;
         }
 

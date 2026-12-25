@@ -3,6 +3,7 @@
  * and it shows the worker's live cloud browser as the chat composer does.
  */
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
@@ -156,17 +157,30 @@ describe("the worker composer", () => {
         expect(box.value).toBe("Fix checks on octo/hello#7");
     });
 
-    it("empties a draft edited while its send ran, so the sent message does not stay to go out twice", async () => {
+    it("keeps what the person wrote in place of the sent text while its send ran, and the words typed after it", async () => {
+        const user = userEvent.setup();
+
         render(<WorkerComposer archived={false} busy={false} followUp="queue" workerId="w4" />);
 
         const box = screen.getByLabelText("Message the worker") as HTMLTextAreaElement;
+        const rewrite = async (text: string) => {
+            await user.clear(box);
+            await user.type(box, text);
+        };
 
-        fireEvent.change(box, { target: { value: "run the tests" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
-        fireEvent.change(box, { target: { value: "run the test" } });
+        await rewrite("run the tests");
+        await user.click(screen.getByRole("button", { name: "Send" }));
+        await rewrite("something else entirely");
         await act(async () => sent.answer());
 
-        expect(box.value).toBe("");
+        expect(box.value).toBe("something else entirely");
+
+        await rewrite("second");
+        await user.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, " and then");
+        await act(async () => sent.answer());
+
+        expect(box.value).toBe("and then");
     });
 
     it("keeps a fix prompt that arrived after the draft was edited during its send, and drops the edit", async () => {

@@ -308,8 +308,9 @@ const session = (fields: Record<string, unknown> = {}) => {
 };
 
 beforeEach(() => {
-    // A box that goes keeps its text, and a send its id, for the next one of its chat, the last test's included.
-    clearDraftsForSessionSwitch("after", "user-a");
+    // A box that goes keeps its text (in memory, and stored for the signed-in account), and a send its id, for the next one of its chat,
+    // the last test's included.
+    clearDraftsForSessionSwitch("after", "user-1");
     harness.calls = [];
     harness.sendResults = [];
     harness.hold = [];
