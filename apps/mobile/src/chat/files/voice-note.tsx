@@ -8,6 +8,7 @@ import { settleQuietly } from "@/offline/quietly";
 import type { ChatFile } from "./chat-files";
 import { chatRecordings } from "./file-tools";
 import { voicePlayer } from "./phone-voice-player";
+import { keyOf } from "./pictures";
 import { fileText } from "./text";
 
 /** `1:05` */
@@ -15,8 +16,7 @@ const clockOf = (seconds: number): string => `${String(Math.floor(seconds / 60))
 
 /** A voice note in a chat, with `failed` below it when the recording could not be fetched or played; Play tries again. */
 export const VoiceNote = ({ failed, file: { mediaType, url }, threadId }: { failed: ReactNode; file: ChatFile; threadId: string }) => {
-    // Without the signature, which is a new one on every read of the chat.
-    const key = `${threadId} ${url.split("?", 1)[0] ?? url}`;
+    const key = keyOf(threadId, url);
     const read = () => voicePlayer.stateOf(key);
     const state = useSyncExternalStore(voicePlayer.subscribe, read, read);
     const isHeld = useSyncExternalStore(voicePlayer.subscribe, voicePlayer.isHeld, voicePlayer.isHeld);
@@ -27,7 +27,6 @@ export const VoiceNote = ({ failed, file: { mediaType, url }, threadId }: { fail
     const isOff = isLoading || isHeld;
     const action = phase === "playing" ? text.pause : text.play;
     const time = duration > 0 ? `${clockOf(state?.currentTime ?? 0)} / ${clockOf(duration)}` : undefined;
-
     const phaseBefore = useRef(phase);
 
     // Spoken on both platforms: VoiceOver reads neither a live region nor a new alert. Not again when a failed note is scrolled back.

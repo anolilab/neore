@@ -15,7 +15,7 @@ export interface PictureTools {
 const MAX_KEPT = 40;
 
 /** A stored file keeps its path; what follows is the signature, which is a new one on every read of the chat. */
-const keyOf = (threadId: string, url: string): string => `${threadId} ${url.split("?", 1)[0] ?? url}`;
+export const keyOf = (threadId: string, url: string): string => `${threadId} ${url.split("?", 1)[0] ?? url}`;
 
 export interface PictureRequest {
     mediaType: string;
@@ -42,10 +42,6 @@ export const createPictures = (tools: PictureTools, maxKept: number = MAX_KEPT) 
     };
 
     return {
-        /** Drops one whose file turned out to be unreadable: the next ask fetches it anew. */
-        discard: ({ threadId, url }: Omit<PictureRequest, "mediaType">): void => {
-            drop(keyOf(threadId, url));
-        },
         /** Forgets every picture and removes its file: a sign-out. One still on its way is removed when it comes. */
         clear: async (): Promise<void> => {
             for (const key of kept.keys()) {
@@ -53,6 +49,10 @@ export const createPictures = (tools: PictureTools, maxKept: number = MAX_KEPT) 
             }
 
             await tools.clear();
+        },
+        /** Drops one whose file turned out to be unreadable: the next ask fetches it anew. */
+        discard: ({ threadId, url }: Omit<PictureRequest, "mediaType">): void => {
+            drop(keyOf(threadId, url));
         },
         /** Removes the pictures of chats the reader may no longer see. */
         forget: (threadIds: ReadonlyArray<string>): void => {
