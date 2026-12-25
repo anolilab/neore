@@ -55,6 +55,16 @@ describe(buildLocalTurnMessages, () => {
         expect(assistant).not.toHaveProperty("usage");
     });
 
+    it("keeps the reported counts for display and out of the billed usage column", () => {
+        expect.assertions(2);
+
+        const usage = { completionTokens: 20, durationMs: 2000, promptTokens: 12, ttftMs: 250 };
+        const [, assistant] = buildLocalTurnMessages({ modelId: "m", outcome: "complete", prompt: "p", reply: "r", usage });
+
+        expect(assistant).toMatchObject({ providerMetadata: { neore: { billed: false, usage } } });
+        expect(assistant).not.toHaveProperty("usage");
+    });
+
     it("keeps partial text and the error on a failed stream", () => {
         expect.assertions(1);
 

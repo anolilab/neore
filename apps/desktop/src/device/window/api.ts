@@ -23,6 +23,7 @@ import type { RemovalOutcome } from "../../acp/worktree-registry";
 import type { CleanupView } from "../../acp/worktree-sweep";
 import type { ImportRequest, ImportResult } from "../../browser/import/import-cookies";
 import type { ProfileView } from "../../browser/profiles";
+import type { InferenceWindowApi } from "../../inference/channels";
 import type { Availability } from "../../terminal/shell";
 import type { InterruptedRestore, ResumeRequest, ResumeResult } from "../checkpoint-resume";
 import type { TooLargeFolder } from "../checkpoints-too-large";
@@ -41,7 +42,7 @@ declare global {
     var neoreDevice: DeviceWindowApi;
 }
 
-export interface DeviceWindowApi {
+export interface DeviceWindowApi extends InferenceWindowApi {
     acpCancel: (sessionId: string) => Promise<void>;
     acpClose: (sessionId: string) => Promise<void>;
     acpForget: (sessionId: string) => Promise<void>;

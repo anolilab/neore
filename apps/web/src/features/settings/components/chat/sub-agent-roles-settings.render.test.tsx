@@ -91,6 +91,11 @@ vi.mock("@/features/auth/hooks/use-is-anonymous", () => {
     };
 });
 
+// It has a test of its own.
+vi.mock("@/features/settings/components/chat/ask-before-other-model-setting", () => {
+    return { default: () => null };
+});
+
 vi.mock("@/lib/toast", () => {
     return { showError: vi.fn() };
 });

@@ -256,6 +256,21 @@ const renderAccess = (tab: TabView | undefined): void => {
     $("access-text").textContent = `This site may use your ${used.join(" and ")}.`;
 };
 
+const renderAgent = (tab: TabView | undefined): void => {
+    const mark = tab?.agent;
+
+    $("agent").hidden = mark === undefined;
+
+    if (mark === undefined) {
+        return;
+    }
+
+    const working = mark.busy ? "An agent is working in this page now." : "An agent uses this page.";
+
+    $("agent-text").textContent = mark.held ? "You have this page. The agent waits." : working;
+    $("agent-hold").textContent = mark.held ? "Give it back" : "Take control";
+};
+
 const render = (view: PanelView): void => {
     const active = view.tabs.find((tab) => tab.active);
 
@@ -292,6 +307,7 @@ const render = (view: PanelView): void => {
     renderQuestion(active?.question);
     renderFind(active);
     renderAccess(active);
+    renderAgent(active);
     show(active?.error ?? (active === undefined ? "" : statusOf(active)), active?.error !== undefined);
 };
 
@@ -398,6 +414,11 @@ $("refuse").addEventListener("click", () => answer(false));
 $("question").addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
         answer(false);
+    }
+});
+$("agent-hold").addEventListener("click", () => {
+    if (page.active?.agent !== undefined) {
+        api.hold(page.active.id, !page.active.agent.held);
     }
 });
 $("access-revoke").addEventListener("click", () => {

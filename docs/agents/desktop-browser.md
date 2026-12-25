@@ -44,6 +44,37 @@ Code: `apps/desktop/src/browser/`. The rules are in its `AGENTS.md`; this is the
   someone typing `co.uk`.
 - **Idle tabs** (30 minutes off screen) lose their page and keep their address.
 
+## An agent in the panel
+
+- **Why the core asks the panel first.** The person has to see "Click the button “Place order”", not "click 14", and only the panel knows
+  what 14 is. So the core asks it for the words, shows those, and hands the token of that description back once the person agreed. The
+  signature, the switch, the expiry and the prompt stay in Rust; the panel cannot start a call.
+- **Why every call asks.** After a page was read, everything the agent does may be the page's idea (`taint.ts`), and that is every call after
+  the first. Up to 10 steps are one approval, so a form is one question.
+- **Real input, through the debugging protocol.** Clicks and keys go in as Chromium's own input events, so sites see what they see from a
+  person. They are taken only by a page whose view is in a window that has been shown; lying under the person's own tab is enough, which is
+  why an agent can work while the person reads something else. Frames of other sites are sessions of their own and are read and typed into
+  through those. The debugger is attached only while a call runs and six seconds after: that long a page may still use the click to open a file
+  dialog, which is held back (only the person has files to give).
+- **What a hostile page tried, in a real Electron.** An invisible frame of another site over the button that was approved got the click; a button that
+  moved the keyboard to "Delete account" before the approved Enter; a list whose first option had the approved one's value; a redirect from the
+  internet while a local page was still on screen; 4,000 invisible characters that pushed a step out of the prompt. A frame inside the approved button, and one that jumped over it and away
+  with every drawn frame, got the click too while the page was looked at only once: the browser routes input by the last drawn frame, a little
+  behind the page's own state. So the page has to hold still for 6 to 12 drawn frames, with no frame near the point. Another put its frame in place in a
+  `ResizeObserver`, after every script and just before the drawing, and took it away after: an `IntersectionObserver` of ours sees where a frame was
+  drawn. Each is a case in
+  `e2e/agent-browser.spec.ts`, the unit tests or `engine/browser.rs`. A description too long to show is refused, never cut.
+- **What stays the person's.** From the moment they press a key in the page or take it over, the content of its fields is hidden from the agent
+  until the next document, but for what the agent typed after that.
+- **Very large pages** (over 15,000 elements in a document) are read from their beginning, 4,000 nodes at most: a whole tree of 60,000 links took
+  1.1 GB of the main process.
+- **After a step** the page gets a moment (`afterStep`), or the next step would land in the page the last one is leaving.
+- **Its own profile per agent**, by the agent id the backend signs, and only for an agent of the person who owns the device. The
+  plain assistant's belongs to the paired account. A pairing or unpair closes the agents' tabs and forgets every plan. It is signed in where the
+  person signed it in: in its tab, or by copying one site's login to it.
+- **Local addresses.** An agent may open one itself (the person sees that it is local), but never a debugger's, a database's or another
+  service's port, and a page from the internet cannot send it there.
+
 ## Checked in a real Electron
 
 `pnpm --filter @neore/desktop exec playwright test e2e/browser.spec.ts` (not part of CI, like the other desktop e2e tests): the menu
@@ -51,3 +82,7 @@ entry only when switched on; the site narrower with the panel and after a reload
 absent from a page on the same host; no bridge and no app name in a page; a popup that reaches its opener; `file:` refused from the
 address field and from a page; a foreign frame in a local page reaching no other port; a tab that outlives its opener; tab buttons that
 still work under a page that keeps changing its title.
+
+`e2e/agent-browser.spec.ts`: an agent reads a page and a frame of another site in it, fills in both, and the person's own field keeps the
+keyboard; it works under the person's tab, its link opens in its own profile, steps after a page change are not done, and it gets nothing
+while the person holds the tab. The core's side of it (signature, prompt, switch) is stood in for there and tested in Rust.

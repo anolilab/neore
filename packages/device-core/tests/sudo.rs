@@ -223,7 +223,12 @@ fn runs_the_command_as_a_terminal_would_and_shows_it_first() {
         r#"sudo sh -c 'read -r line; echo "$line in $(pwd)"; echo wrong >&2; exit 7'"#
     );
     assert_eq!(question.folder, format!("'{}'", work.display()));
-    assert_eq!(question.program.as_deref(), Some("/bin/sh"));
+    // The agent's `PATH` has `/usr/bin` first, which holds a `sh` on a Linux with merged folders and none on a Mac.
+    let found = ["/usr/bin/sh", "/bin/sh"]
+        .into_iter()
+        .find(|file| Path::new(file).exists());
+
+    assert_eq!(question.program.as_deref(), found);
     assert!(!question.refused);
     assert_eq!(
         *fixture.recorded.lock().unwrap(),

@@ -11,6 +11,7 @@ const api: BrowserControlsApi = {
     closeTab: (id) => ipcRenderer.invoke(BROWSER_CHANNEL.closeTab, id),
     find: (id, text, forward) => ipcRenderer.invoke(BROWSER_CHANNEL.find, id, text, forward),
     go: (id, action) => ipcRenderer.invoke(BROWSER_CHANNEL.go, id, action),
+    hold: (id, isHeld) => ipcRenderer.invoke(BROWSER_CHANNEL.hold, id, isHeld),
     navigate: (id, text) => ipcRenderer.invoke(BROWSER_CHANNEL.navigate, id, text),
     newTab: () => ipcRenderer.invoke(BROWSER_CHANNEL.newTab),
     onChanged: (handler) => {

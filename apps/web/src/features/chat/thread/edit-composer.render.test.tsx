@@ -122,7 +122,7 @@ describe("EditComposer in a coding-agent chat", () => {
     it("sends the changed prompt in place of the earlier one, and stays open when the computer cannot take it", async () => {
         harness.thread = { runner: "host" };
         harness.sendHostMessage.mockResolvedValueOnce({ error: "turn_running", ok: false }).mockResolvedValueOnce({ ok: true });
-        render(<EditComposer message={{ id: "m1", role: "user", text: "Fix the bug" } as never} />);
+        render(<EditComposer message={{ id: "m1", parts: [{ text: "Fix the bug", type: "text" }], role: "user", text: "Fix the bug" } as never} />);
 
         fireEvent.change(screen.getByRole("textbox"), { target: { value: "Fix both bugs" } });
         fireEvent.click(screen.getByRole("button", { name: "Send from here" }));
