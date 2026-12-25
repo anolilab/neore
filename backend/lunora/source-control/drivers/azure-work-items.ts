@@ -14,6 +14,7 @@ import { ISSUE_ME, ISSUE_NOBODY, ISSUE_NUMBER_MAX, ISSUE_TEXT_MAX_CHARS } from "
 import type { HostRequest } from "../origin-fetch";
 import { HostApiError } from "../origin-fetch";
 import type { CursorPage } from "../types";
+import { cutText } from "../../lib/cut-text";
 import type { AzureContext } from "./azure-context";
 import { GUID, identitySchema, inParallel, loginOf, pullSchema, readable } from "./azure-context";
 import { BODY_MAX_CHARS, clampPage, toMs } from "./shared";
@@ -323,7 +324,7 @@ export const createWorkItemReader = (context: AzureContext): IssueReader => {
                     : [
                           {
                               authorLogin: loginOf(comment.createdBy),
-                              body: body.slice(0, COMMENT_MAX_CHARS),
+                              body: cutText(body, COMMENT_MAX_CHARS),
                               bodyTruncated: body.length > COMMENT_MAX_CHARS,
                               createdAt: toMs(comment.createdDate),
                               hidden: false,
@@ -425,7 +426,7 @@ export const createWorkItemReader = (context: AzureContext): IssueReader => {
             comments,
             detail: {
                 ...toSummary(item, project, categories, pulls),
-                body: body.slice(0, BODY_MAX_CHARS),
+                body: cutText(body, BODY_MAX_CHARS),
                 bodyTruncated: body.length > BODY_MAX_CHARS,
                 // The root of the iterations is the project itself, which plans nothing.
                 milestone: iteration.includes("\\") ? (iteration.split("\\").at(-1) ?? null) : null,

@@ -6,6 +6,7 @@
  */
 import type z from "zod/v4";
 
+import { cutText } from "../lib/cut-text";
 import type { HostRequest } from "./origin-fetch";
 import { HostApiError, retryAtOf } from "./origin-fetch";
 import { parse, readJson } from "./response";
@@ -61,7 +62,7 @@ export const graphqlRequest = async <T>(
     if (first !== undefined) {
         const type = typeof first.type === "string" ? first.type : undefined;
         const status = type === undefined && options.untypedMayHaveRun === true && !isValidationError(first) ? 0 : statusOfGraphqlError(type);
-        const detail = typeof first.message === "string" ? first.message.slice(0, DETAIL_MAX_CHARS) : undefined;
+        const detail = typeof first.message === "string" ? cutText(first.message, DETAIL_MAX_CHARS) : undefined;
 
         throw new HostApiError("The host refused the GraphQL request", status, status === 429, {
             detail,

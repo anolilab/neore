@@ -2,6 +2,7 @@
  * The decisions of Develop's freshness, pure so each is pinned by a table: what is a new review request, when a
  * watched repository is polled next, what a cached list keeps. No clock, database or host in here.
  */
+import { cutText } from "../lib/cut-text";
 import type { ReadFailure } from "./read-host";
 /** Repositories one user can watch: each is a poll every few minutes against their own API budget. */
 export const MAX_WATCHED_REPOSITORIES = 20;
@@ -58,7 +59,7 @@ export interface CachedRequest {
 /** What the cache keeps of a driver's summaries: the fields the list shows, bounded. */
 export const cachedRequestsOf = (requested: ReadonlyArray<CachedRequest>): CachedRequest[] =>
     requested.slice(0, MAX_CACHED_REQUESTS).map(({ authorLogin, number, title, updatedAt, url }) => {
-        return { authorLogin, number, title: title.slice(0, TITLE_MAX_CHARS), updatedAt, url };
+        return { authorLogin, number, title: cutText(title, TITLE_MAX_CHARS), updatedAt, url };
     });
 
 /** The requests in `next` that were not in `previous`: a review newly asked for. One that left and came back is new again. */
