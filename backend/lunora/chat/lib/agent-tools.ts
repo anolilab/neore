@@ -792,8 +792,8 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     const offered = lean
         ? deferToCore(
               { ...permitted, ...waitTool },
-              // What an invoked skill adds is named in its instructions, and the two readers in the run's context: all stay in sight.
-              new Set([...LEAN_CORE_TOOLS, ...(skillTools?.additionalTools ?? []), INSTRUCTION_READ_TOOL, PROCEDURE_READ_TOOL]),
+              // What an invoked skill adds is named in its instructions, two readers in the run's context and the third in a cut document: all stay in sight.
+              new Set([...LEAN_CORE_TOOLS, ...(skillTools?.additionalTools ?? []), INSTRUCTION_READ_TOOL, PROCEDURE_READ_TOOL, READ_DOCUMENT_TOOL]),
               serverTools,
               // A device's and a user's server's tools describe themselves; every other name and description is ours.
               new Set([
