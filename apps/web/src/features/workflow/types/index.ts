@@ -29,6 +29,7 @@ export type WorkflowNodeType =
     | "branch"
     | "controlnet"
     | "advanced-controls"
+    | "input"
     | "group"
     | "comment";
 
@@ -233,6 +234,7 @@ export interface CodeNodeData extends BaseNodeData {
     code: string;
     // `typescript` is only on older steps; it runs as JavaScript.
     language: "javascript" | "typescript" | "python";
+    outputSchema?: unknown;
 }
 
 // File node - file input
@@ -246,6 +248,7 @@ export interface FileNodeData extends BaseNodeData {
 // Output node - display results
 export interface OutputNodeData extends BaseNodeData {
     outputType: "text" | "image" | "video" | "audio" | "json" | "markdown";
+    schema?: unknown; // The type the run's result must have (`ValueSchema`)
 }
 
 // Branch node - conditional branching
@@ -257,6 +260,11 @@ export interface BranchNodeData extends BaseNodeData {
         predicate?: BranchPredicate;
     }[];
     condition?: string; // Saved before rules were data; read through `branchRuleOf`, never written.
+}
+
+// Input node - the typed fields a run is started with
+export interface InputNodeData extends BaseNodeData {
+    schema?: unknown; // `ObjectSchema` of `@neore/backend/workflow/value-schema`
 }
 
 // Group node - container for organizing workflow nodes.
@@ -293,6 +301,7 @@ export type WorkflowNodeData =
     | FileNodeData
     | OutputNodeData
     | BranchNodeData
+    | InputNodeData
     | GroupNodeData
     | CommentNodeData;
 
@@ -415,6 +424,16 @@ const NODE_CONFIGS: Record<WorkflowNodeType, NodeConfig> = {
         icon: "Scissors",
         label: msg`Background Removal`,
         type: "background-removal",
+    },
+    input: {
+        color: "#22c55e",
+        defaultData: { label: "Inputs", schema: { properties: {}, type: "object" } } as InputNodeData,
+        defaultLabel: msg`Inputs`,
+        description: msg`The fields a run is started with`,
+        handles: { inputs: 0, outputs: 1 },
+        icon: "ListChecks",
+        label: msg`Inputs`,
+        type: "input",
     },
     branch: {
         color: "#f97316",

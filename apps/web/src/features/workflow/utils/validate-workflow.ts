@@ -6,6 +6,7 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { branchRuleOf } from "@neore/backend/workflow/predicates";
+import { parseValueSchema } from "@neore/backend/workflow/value-schema";
 
 import type { AINodeData, BranchNodeData, CodeNodeData, ImageNodeData, InpaintNodeData, WorkflowEdge, WorkflowNode, WorkflowNodeType } from "../types";
 
@@ -15,6 +16,23 @@ export interface ValidationError {
     nodeId: string;
     nodeLabel: string;
 }
+
+/** Where a step declares the fields it takes or gives. */
+const TYPE_FIELDS: Readonly<Record<string, string>> = { agent: "outputSchema", code: "outputSchema", input: "schema", output: "schema" };
+
+/** Why the fields a step declares cannot be used, if a run would refuse them. */
+const typeProblemOf = (node: WorkflowNode): MessageDescriptor | undefined => {
+    const raw = node.data[TYPE_FIELDS[node.type ?? ""] ?? ""];
+    const parsed = raw === undefined ? undefined : parseValueSchema(raw);
+
+    if (!parsed || parsed.ok) {
+        return undefined;
+    }
+
+    const problem = parsed.error;
+
+    return msg`Its fields cannot be used: ${problem}`;
+};
 
 /**
  * Validate all nodes have their required fields filled in before execution.
@@ -26,6 +44,12 @@ export function validateNodes(nodes: WorkflowNode[]): ValidationError[] {
         if (node.type === "group" || node.type === "comment") continue;
 
         const label = (node.data as { label?: string }).label ?? node.type ?? "Unknown";
+
+        const typeProblem = typeProblemOf(node);
+
+        if (typeProblem) {
+            errors.push({ message: typeProblem, nodeId: node.id, nodeLabel: label });
+        }
 
         switch (node.type as WorkflowNodeType) {
             case "ai": {

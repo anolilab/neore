@@ -15,6 +15,7 @@ import ImageNode from "./image-node";
 import ImageToVideoNode from "./image-to-video-node";
 import Img2ImgNode from "./img2img-node";
 import InpaintNode from "./inpaint-node";
+import InputNode from "./input-node";
 import ObjectEditorNode from "./object-editor-node";
 import OutpaintNode from "./outpaint-node";
 import OutputNode from "./output-node";
@@ -41,6 +42,7 @@ export const nodeTypes: NodeTypes = {
     "image-to-video": ImageToVideoNode,
     img2img: Img2ImgNode,
     inpaint: InpaintNode,
+    input: InputNode,
     "object-editor": ObjectEditorNode,
     outpaint: OutpaintNode,
     output: OutputNode,
@@ -68,6 +70,7 @@ export { default as ImageNode } from "./image-node";
 export { default as ImageToVideoNode } from "./image-to-video-node";
 export { default as Img2ImgNode } from "./img2img-node";
 export { default as InpaintNode } from "./inpaint-node";
+export { default as InputNode } from "./input-node";
 export { default as ObjectEditorNode } from "./object-editor-node";
 export { default as OutpaintNode } from "./outpaint-node";
 export { default as OutputNode } from "./output-node";

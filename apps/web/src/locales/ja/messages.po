@@ -241,6 +241,7 @@ msgstr "（新しいタブで開きます）"
 
 #: src/features/settings/components/chat/mcp/server-form.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/workflow/components/run-inputs-dialog.tsx
 msgid "(optional)"
 msgstr "（任意）"
 
@@ -3364,6 +3365,10 @@ msgstr "エラー処理を追加"
 #: src/features/chat/pins/pin-item.tsx
 msgid "Add excerpt"
 msgstr "抜粋を追加"
+
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Add field"
+msgstr "フィールドを追加"
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Add filter"
@@ -7115,6 +7120,7 @@ msgstr "カナダ"
 #: src/features/workflow/components/nodes/mask-editor.tsx
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx
+#: src/features/workflow/components/run-inputs-dialog.tsx
 #: src/routes/auth/extension.tsx
 msgid "Cancel"
 msgstr "キャンセル"
@@ -7799,6 +7805,14 @@ msgstr "中国語（簡体字）"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Chinese (Traditional)"
 msgstr "中国語（繁体字）"
+
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Choice"
+msgstr "選択肢"
+
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Choices, separated by commas"
+msgstr "選択肢（カンマ区切り）"
 
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "Choose .md or .zip"
@@ -16681,6 +16695,10 @@ msgstr "リンクを取得中…"
 msgid "Field in the result (optional)"
 msgstr "結果内のフィールド（任意）"
 
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Field name"
+msgstr "フィールド名"
+
 #: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "Field, for example items.0.title"
 msgstr "フィールド（例: items.0.title）"
@@ -20154,6 +20172,10 @@ msgstr "入力トークン"
 msgid "Input:"
 msgstr "入力:"
 
+#: src/features/workflow/types/index.ts
+msgid "Inputs"
+msgstr "入力"
+
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Insert a saved prompt"
 msgstr "保存したプロンプトを挿入"
@@ -20735,6 +20757,10 @@ msgstr "最終生成の前にライブプレビューで結果を磨き上げる
 msgid "Its branch is still there. The next message makes the folder again from that branch."
 msgstr "ブランチは残っています。次のメッセージで、そのブランチからフォルダーが再び作られます。"
 
+#: src/features/workflow/utils/validate-workflow.ts
+msgid "Its fields cannot be used: {problem}"
+msgstr "フィールドを使用できません: {problem}"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "この手順は所有者が編集したため、所有者として操作している間は編集も削除もできません。"
@@ -20994,6 +21020,7 @@ msgid "Kind of event"
 msgstr "イベントの種類"
 
 #: src/features/workflow/components/nodes/predicate-fields.tsx
+#: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "Kind of value"
 msgstr "値の種類"
 
@@ -21866,6 +21893,10 @@ msgstr "利用可能なすべてのモデルと料金を一覧表示"
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "List everything you remember about me from our past conversations and your saved memory. Write one fact per line, in the third person, starting with \"The user\" (for example: \"The user works as a nurse in Hamburg.\"). Where you know when you learned a fact, add the date in brackets at the end of its line. Leave out passwords, keys, account numbers and health details. Write no introduction, headings or comments."
 msgstr "過去の会話と保存されたメモリから、私について覚えていることをすべて一覧にしてください。1 行に 1 つの事実を、三人称で \"The user\" から始めて書いてください（例: \"The user works as a nurse in Hamburg.\"）。事実を知った日付がわかる場合は、その行の末尾に角括弧で日付を書いてください。パスワード、キー、口座番号、健康に関する詳細は省いてください。前置き、見出し、コメントは書かないでください。"
+
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "List of texts"
+msgstr "テキストのリスト"
 
 #: src/features/prompts/components/prompt-list.tsx
 msgid "List view"
@@ -24585,6 +24616,7 @@ msgid "n/a"
 msgstr "該当なし"
 
 #: src/features/settings/lib/settings-keywords.ts
+#: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "name"
 msgstr "名前"
 
@@ -25349,6 +25381,7 @@ msgstr "{label} のニックネーム"
 #: src/features/chat/thread/host-questions-record.tsx
 #: src/features/settings/components/privacy/data-access.tsx
 #: src/features/workflow/components/nodes/predicate-fields.tsx
+#: src/features/workflow/components/run-inputs-dialog.tsx
 msgid "No"
 msgstr "いいえ"
 
@@ -26649,6 +26682,7 @@ msgstr "NSFW レビューのバックエンドはまだ実装されていませ�
 
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 #: src/features/workflow/components/nodes/predicate-fields.tsx
+#: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "Number"
 msgstr "数値"
 
@@ -26982,6 +27016,10 @@ msgstr "モデル ID は 1 行に 1 つ。"
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "One model or inference-profile id per line, e.g. us.anthropic.claude-sonnet-4-20250514-v1:0. The model must be enabled in this region."
 msgstr "モデル ID または推論プロファイル ID を 1 行に 1 つ入力してください（例：us.anthropic.claude-sonnet-4-20250514-v1:0）。モデルはこのリージョンで有効化されている必要があります。"
+
+#: src/features/workflow/components/run-inputs-dialog.tsx
+msgid "One per line"
+msgstr "1行に1つ"
 
 #: src/features/evals/components/case-fields.tsx
 msgid "One per line, matched by file name — for files not in your knowledge base yet."
@@ -31630,6 +31668,10 @@ msgstr "チェック {0} を削除"
 msgid "Remove endpoint?"
 msgstr "エンドポイントを削除しますか？"
 
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Remove field"
+msgstr "フィールドを削除"
+
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 #: src/features/workflow/components/nodes/file-node.tsx
 msgid "Remove file"
@@ -32095,6 +32137,7 @@ msgstr "必須"
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/prompts/components/variable-definitions.tsx
 #: src/features/prompts/components/variable-fill-dialog.tsx
+#: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "Required"
 msgstr "必須"
 
@@ -32339,6 +32382,10 @@ msgstr "リスタイル"
 #: src/features/workflow/templates/index.ts
 msgid "Result"
 msgstr "結果"
+
+#: src/features/workflow/components/nodes/result-type-section.tsx
+msgid "Result has fixed fields"
+msgstr "結果のフィールドを固定"
 
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Result not delivered"
@@ -32859,6 +32906,7 @@ msgstr "ルール名は必須です"
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/tasks/components/task-card.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/components/run-inputs-dialog.tsx
 msgid "Run"
 msgstr "実行"
 
@@ -32945,6 +32993,10 @@ msgstr "比較するには、このデータセットを 2 つ以上のモデル
 #: src/features/chat/goal/composer-goal.tsx
 msgid "Run until done"
 msgstr "完了するまで実行"
+
+#: src/features/workflow/components/run-inputs-dialog.tsx
+msgid "Run with these inputs"
+msgstr "この入力で実行"
 
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 msgid "Run workflow"
@@ -36521,6 +36573,10 @@ msgstr "実行を開始"
 msgid "Start test drive"
 msgstr "試用を開始"
 
+#: src/features/workflow/components/run-inputs-dialog.tsx
+msgid "Start the run"
+msgstr "実行を開始"
+
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "Start writing..."
 msgstr "書き始めてください..."
@@ -38255,6 +38311,7 @@ msgstr "テキスト"
 #: src/features/workflow/components/gallery/gallery-card.tsx
 #: src/features/workflow/components/nodes/output-node.tsx
 #: src/features/workflow/components/nodes/predicate-fields.tsx
+#: src/features/workflow/components/nodes/schema-editor.tsx
 #: src/features/workflow/components/nodes/text-node.tsx
 #: src/features/workflow/components/template-picker.tsx
 #: src/features/workflow/types/index.ts
@@ -39070,6 +39127,10 @@ msgstr "現在コードを確認できません。しばらくしてからもう
 msgid "The code must contain the letters and digits shown in your terminal."
 msgstr "コードには、ターミナルに表示された英字と数字を含める必要があります。"
 
+#: src/features/workflow/components/nodes/code-node.tsx
+msgid "The code must return these fields."
+msgstr "コードはこれらのフィールドを返す必要があります。"
+
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "The coding agent could not start."
 msgstr "コーディングエージェントを起動できませんでした。"
@@ -39292,6 +39353,10 @@ msgstr "拡張機能を接続できませんでした。"
 #: src/routes/auth/extension.tsx
 msgid "The extension will be able to read and send chats as {0}. You can disconnect it at any time by signing out in the extension or ending its session in your account settings."
 msgstr "拡張機能は {0} としてチャットを読み取り・送信できるようになります。拡張機能でサインアウトするか、アカウント設定でセッションを終了すれば、いつでも切断できます。"
+
+#: src/features/workflow/types/index.ts
+msgid "The fields a run is started with"
+msgstr "実行を開始するときのフィールド"
 
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 msgid "The file changed since this was suggested, so it can no longer be applied."
@@ -40082,6 +40147,10 @@ msgstr "ルールファイルを読み込めませんでした。"
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The rules folder holds {0, plural, one {# more file} other {# more files}} than this list shows."
 msgstr "ルールフォルダーには、この一覧に表示されているより{0, plural, other {# 個}}多くのファイルがあります。"
+
+#: src/features/workflow/components/nodes/output-node.tsx
+msgid "The run fails when its result does not have these fields."
+msgstr "結果にこれらのフィールドがない場合、実行は失敗します。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The run goes where you chose: a new chat each time, the same chat as before, or the same chat with a fresh context."
@@ -41224,6 +41293,10 @@ msgstr "{maxPasteChars} 文字を超えています。複数回に分けて貼�
 #: src/features/projects/components/project-repositories.tsx
 msgid "This is not a valid branch name."
 msgstr "有効なブランチ名ではありません。"
+
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "This is not valid JSON."
+msgstr "有効な JSON ではありません。"
 
 #: src/features/chat/core/context/chat-context.tsx
 #: src/features/chat/core/hooks/use-comparison-refusal-message.ts
@@ -42869,6 +42942,10 @@ msgstr "チュートリアル"
 msgid "Tutorials — Learn Neore Chat | Neore"
 msgstr "チュートリアル — Neore Chat を学ぶ | Neore"
 
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Two fields have the same name."
+msgstr "同じ名前のフィールドが2つあります。"
+
 #: src/features/chat/group/group-mode.ts
 msgid "Two participants argue for and against over several rounds, then a synthesizer weighs both sides."
 msgstr "2人の参加者が数ラウンドにわたって賛否を論じ、その後統合役が双方を比較検討します。"
@@ -42930,6 +43007,10 @@ msgstr "リポジトリを owner/name の形式で入力してください。"
 #: src/features/develop/components/issue-filters.tsx
 msgid "Type an exact username."
 msgstr "正確なユーザー名を入力してください。"
+
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Type as JSON Schema"
+msgstr "JSON Schema での型"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 msgid "Type into \"{selector}\""
@@ -45050,6 +45131,10 @@ msgstr "ウェールズ語"
 msgid "Welsh (UK)"
 msgstr "ウェールズ語（英国）"
 
+#: src/features/workflow/components/nodes/input-node.tsx
+msgid "What a run is started with. Every later step can use these fields."
+msgstr "実行の開始時に渡す内容です。以降のすべてのステップでこれらのフィールドを使えます。"
+
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "What are some creative date night ideas?"
 msgstr "クリエイティブなデートのアイデアを教えて"
@@ -45186,6 +45271,10 @@ msgstr "エージェントのブラウザーに表示されている内容"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "What the agent's browser sees on {site}"
 msgstr "{site} でエージェントのブラウザーに表示されている内容"
+
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "What the field is (optional)"
+msgstr "フィールドの説明（任意）"
 
 #: src/features/prompts/components/variable-definitions.tsx
 msgid "What this variable represents..."
@@ -45880,10 +45969,12 @@ msgstr "黄"
 #: src/features/chat/thread/host-questions-record.tsx
 #: src/features/settings/components/privacy/data-access.tsx
 #: src/features/workflow/components/nodes/predicate-fields.tsx
+#: src/features/workflow/components/run-inputs-dialog.tsx
 msgid "Yes"
 msgstr "はい"
 
 #: src/features/workflow/components/nodes/predicate-fields.tsx
+#: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "Yes or no"
 msgstr "はい／いいえ"
 

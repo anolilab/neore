@@ -2,7 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Popover, PopoverContent, PopoverTrigger } from "@ui/components/responsive-popover";
 import cn from "@ui/utils/cn";
 import { NodeToolbar, Position } from "@xyflow/react";
-import { Brain, Code, File, GitBranch, Image, Maximize2, Mic, Monitor, Plus, Scissors, Type, Video, Volume2, Wand2 } from "lucide-react";
+import { Brain, Code, File, GitBranch, Image, ListChecks, Maximize2, Mic, Monitor, Plus, Scissors, Type, Video, Volume2, Wand2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useState } from "react";
 
@@ -22,6 +22,7 @@ const NODE_ICONS: Partial<Record<WorkflowNodeType, React.ComponentType<{ classNa
     image: Image,
     "image-to-video": Video,
     img2img: Wand2,
+    input: ListChecks,
     output: Monitor,
     text: Type,
     transcription: Mic,
@@ -32,7 +33,7 @@ const NODE_ICONS: Partial<Record<WorkflowNodeType, React.ComponentType<{ classNa
 // ─── Quick-add sets ────────────────────────────────────────────────────────────
 
 const QUICK_ADD_OUTPUT: WorkflowNodeType[] = ["image", "ai", "upscale", "video", "output", "text", "code"];
-const QUICK_ADD_INPUT: WorkflowNodeType[] = ["text", "image", "file", "ai", "code", "branch", "video"];
+const QUICK_ADD_INPUT: WorkflowNodeType[] = ["input", "text", "image", "file", "ai", "code", "branch", "video"];
 
 // ─── Animation variants ────────────────────────────────────────────────────────
 

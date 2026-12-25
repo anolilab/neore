@@ -17,6 +17,7 @@ import {
     GitBranch,
     Hand,
     Image,
+    ListChecks,
     Maximize2,
     MessageSquare,
     Mic,
@@ -87,6 +88,7 @@ const QUICK_ADD_GROUPS: QuickAddGroup[] = [
     {
         items: [
             { icon: Type, type: "text" },
+            { icon: ListChecks, type: "input" },
             { icon: Brain, type: "ai" },
             { icon: Code, type: "code" },
             { icon: File, type: "file" },

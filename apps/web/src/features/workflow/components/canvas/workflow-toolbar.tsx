@@ -14,6 +14,7 @@ import {
     File,
     GitBranch,
     Image,
+    ListChecks,
     Maximize2,
     Mic,
     Monitor,
@@ -80,6 +81,7 @@ const TOOLBAR_ENTRIES: ToolbarEntry[] = [
     },
     // Standalone utility nodes
     { icon: Type, type: "text" },
+    { icon: ListChecks, type: "input" },
     { icon: Brain, type: "ai" },
     { icon: Code, type: "code" },
     { icon: File, type: "file" },

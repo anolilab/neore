@@ -241,6 +241,7 @@ msgstr "(s’ouvre dans un nouvel onglet)"
 
 #: src/features/settings/components/chat/mcp/server-form.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
+#: src/features/workflow/components/run-inputs-dialog.tsx
 msgid "(optional)"
 msgstr "(facultatif)"
 
@@ -3364,6 +3365,10 @@ msgstr "Ajouter la gestion des erreurs"
 #: src/features/chat/pins/pin-item.tsx
 msgid "Add excerpt"
 msgstr "Ajouter un extrait"
+
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Add field"
+msgstr "Ajouter un champ"
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Add filter"
@@ -7115,6 +7120,7 @@ msgstr "Canada"
 #: src/features/workflow/components/nodes/mask-editor.tsx
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx
+#: src/features/workflow/components/run-inputs-dialog.tsx
 #: src/routes/auth/extension.tsx
 msgid "Cancel"
 msgstr "Annuler"
@@ -7799,6 +7805,14 @@ msgstr "Chinois (simplifié)"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Chinese (Traditional)"
 msgstr "Chinois (traditionnel)"
+
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Choice"
+msgstr "Choix"
+
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Choices, separated by commas"
+msgstr "Choix, séparés par des virgules"
 
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "Choose .md or .zip"
@@ -16681,6 +16695,10 @@ msgstr "Récupération du lien…"
 msgid "Field in the result (optional)"
 msgstr "Champ du résultat (facultatif)"
 
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Field name"
+msgstr "Nom du champ"
+
 #: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "Field, for example items.0.title"
 msgstr "Champ, par exemple items.0.title"
@@ -20154,6 +20172,10 @@ msgstr "Tokens d’entrée"
 msgid "Input:"
 msgstr "Entrée :"
 
+#: src/features/workflow/types/index.ts
+msgid "Inputs"
+msgstr "Entrées"
+
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Insert a saved prompt"
 msgstr "Insérer un prompt enregistré"
@@ -20735,6 +20757,10 @@ msgstr "Création vidéo itérative où les aperçus en direct aident à affiner
 msgid "Its branch is still there. The next message makes the folder again from that branch."
 msgstr "La branche existe toujours. Le prochain message recrée le dossier à partir de cette branche."
 
+#: src/features/workflow/utils/validate-workflow.ts
+msgid "Its fields cannot be used: {problem}"
+msgstr "Ses champs ne peuvent pas être utilisés : {problem}"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "Son propriétaire a modifié cette procédure : elle ne peut être ni modifiée ni supprimée tant que vous agissez en son nom."
@@ -20994,6 +21020,7 @@ msgid "Kind of event"
 msgstr "Type d'événement"
 
 #: src/features/workflow/components/nodes/predicate-fields.tsx
+#: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "Kind of value"
 msgstr "Type de valeur"
 
@@ -21866,6 +21893,10 @@ msgstr "Lister tous les modèles disponibles et leurs tarifs"
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "List everything you remember about me from our past conversations and your saved memory. Write one fact per line, in the third person, starting with \"The user\" (for example: \"The user works as a nurse in Hamburg.\"). Where you know when you learned a fact, add the date in brackets at the end of its line. Leave out passwords, keys, account numbers and health details. Write no introduction, headings or comments."
 msgstr "Listez tout ce que vous retenez de moi à partir de nos conversations passées et de votre mémoire enregistrée. Écrivez un fait par ligne, à la troisième personne, en commençant par « The user » (par exemple : « The user works as a nurse in Hamburg. »). Si vous savez quand vous avez appris un fait, ajoutez la date entre crochets à la fin de sa ligne. Omettez les mots de passe, clés, numéros de compte et détails de santé. N’écrivez ni introduction, ni titres, ni commentaires."
+
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "List of texts"
+msgstr "Liste de textes"
 
 #: src/features/prompts/components/prompt-list.tsx
 msgid "List view"
@@ -24585,6 +24616,7 @@ msgid "n/a"
 msgstr "s. o."
 
 #: src/features/settings/lib/settings-keywords.ts
+#: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "name"
 msgstr "nom"
 
@@ -25349,6 +25381,7 @@ msgstr "Surnom pour {label}"
 #: src/features/chat/thread/host-questions-record.tsx
 #: src/features/settings/components/privacy/data-access.tsx
 #: src/features/workflow/components/nodes/predicate-fields.tsx
+#: src/features/workflow/components/run-inputs-dialog.tsx
 msgid "No"
 msgstr "Non"
 
@@ -26649,6 +26682,7 @@ msgstr "Le backend de modération NSFW n’est pas encore implémenté. Cette pa
 
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 #: src/features/workflow/components/nodes/predicate-fields.tsx
+#: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "Number"
 msgstr "Nombre"
 
@@ -26982,6 +27016,10 @@ msgstr "Un identifiant de modèle par ligne."
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "One model or inference-profile id per line, e.g. us.anthropic.claude-sonnet-4-20250514-v1:0. The model must be enabled in this region."
 msgstr "Un ID de modèle ou de profil d'inférence par ligne, par ex. us.anthropic.claude-sonnet-4-20250514-v1:0. Le modèle doit être activé dans cette région."
+
+#: src/features/workflow/components/run-inputs-dialog.tsx
+msgid "One per line"
+msgstr "Un par ligne"
 
 #: src/features/evals/components/case-fields.tsx
 msgid "One per line, matched by file name — for files not in your knowledge base yet."
@@ -31630,6 +31668,10 @@ msgstr "Retirer la vérification {0}"
 msgid "Remove endpoint?"
 msgstr "Supprimer le point de terminaison ?"
 
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Remove field"
+msgstr "Supprimer le champ"
+
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 #: src/features/workflow/components/nodes/file-node.tsx
 msgid "Remove file"
@@ -32095,6 +32137,7 @@ msgstr "obligatoire"
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/prompts/components/variable-definitions.tsx
 #: src/features/prompts/components/variable-fill-dialog.tsx
+#: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "Required"
 msgstr "Obligatoire"
 
@@ -32339,6 +32382,10 @@ msgstr "restyler"
 #: src/features/workflow/templates/index.ts
 msgid "Result"
 msgstr "Résultat"
+
+#: src/features/workflow/components/nodes/result-type-section.tsx
+msgid "Result has fixed fields"
+msgstr "Le résultat a des champs fixes"
 
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Result not delivered"
@@ -32859,6 +32906,7 @@ msgstr "Le nom de la règle est requis"
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/tasks/components/task-card.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/components/run-inputs-dialog.tsx
 msgid "Run"
 msgstr "Exécuter"
 
@@ -32945,6 +32993,10 @@ msgstr "Exécutez ce jeu de données sur au moins deux modèles pour les compare
 #: src/features/chat/goal/composer-goal.tsx
 msgid "Run until done"
 msgstr "Poursuivre jusqu’à la fin"
+
+#: src/features/workflow/components/run-inputs-dialog.tsx
+msgid "Run with these inputs"
+msgstr "Exécuter avec ces entrées"
 
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 msgid "Run workflow"
@@ -36521,6 +36573,10 @@ msgstr "Lancer l’exécution"
 msgid "Start test drive"
 msgstr "Lancer l’essai"
 
+#: src/features/workflow/components/run-inputs-dialog.tsx
+msgid "Start the run"
+msgstr "Démarrer l'exécution"
+
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "Start writing..."
 msgstr "Commencez à écrire..."
@@ -38255,6 +38311,7 @@ msgstr "texte"
 #: src/features/workflow/components/gallery/gallery-card.tsx
 #: src/features/workflow/components/nodes/output-node.tsx
 #: src/features/workflow/components/nodes/predicate-fields.tsx
+#: src/features/workflow/components/nodes/schema-editor.tsx
 #: src/features/workflow/components/nodes/text-node.tsx
 #: src/features/workflow/components/template-picker.tsx
 #: src/features/workflow/types/index.ts
@@ -39070,6 +39127,10 @@ msgstr "Le code n’a pas pu être vérifié pour le moment. Réessayez dans un 
 msgid "The code must contain the letters and digits shown in your terminal."
 msgstr "Le code doit contenir les lettres et chiffres affichés dans votre terminal."
 
+#: src/features/workflow/components/nodes/code-node.tsx
+msgid "The code must return these fields."
+msgstr "Le code doit renvoyer ces champs."
+
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "The coding agent could not start."
 msgstr "L’agent de code n’a pas pu démarrer."
@@ -39292,6 +39353,10 @@ msgstr "L’extension n’a pas pu être connectée."
 #: src/routes/auth/extension.tsx
 msgid "The extension will be able to read and send chats as {0}. You can disconnect it at any time by signing out in the extension or ending its session in your account settings."
 msgstr "L’extension pourra lire et envoyer des conversations en tant que {0}. Vous pouvez la déconnecter à tout moment en vous déconnectant dans l’extension ou en mettant fin à sa session dans les paramètres de votre compte."
+
+#: src/features/workflow/types/index.ts
+msgid "The fields a run is started with"
+msgstr "Les champs avec lesquels une exécution démarre"
 
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 msgid "The file changed since this was suggested, so it can no longer be applied."
@@ -40082,6 +40147,10 @@ msgstr "Les fichiers de règles n’ont pas pu être chargés."
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The rules folder holds {0, plural, one {# more file} other {# more files}} than this list shows."
 msgstr "Le dossier de règles contient {0, plural, one {# fichier de plus} other {# fichiers de plus}} que cette liste n'en affiche."
+
+#: src/features/workflow/components/nodes/output-node.tsx
+msgid "The run fails when its result does not have these fields."
+msgstr "L'exécution échoue si son résultat n'a pas ces champs."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The run goes where you chose: a new chat each time, the same chat as before, or the same chat with a fresh context."
@@ -41224,6 +41293,10 @@ msgstr "Ce texte dépasse {maxPasteChars} caractères. Collez-le par parties et 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This is not a valid branch name."
 msgstr "Ce nom de branche n'est pas valide."
+
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "This is not valid JSON."
+msgstr "Ce n'est pas du JSON valide."
 
 #: src/features/chat/core/context/chat-context.tsx
 #: src/features/chat/core/hooks/use-comparison-refusal-message.ts
@@ -42869,6 +42942,10 @@ msgstr "Tutoriels"
 msgid "Tutorials — Learn Neore Chat | Neore"
 msgstr "Tutoriels — Apprendre Neore Chat | Neore"
 
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Two fields have the same name."
+msgstr "Deux champs portent le même nom."
+
 #: src/features/chat/group/group-mode.ts
 msgid "Two participants argue for and against over several rounds, then a synthesizer weighs both sides."
 msgstr "Deux participants argumentent pour et contre sur plusieurs tours, puis un synthétiseur pèse les deux camps."
@@ -42930,6 +43007,10 @@ msgstr "Saisissez un dépôt sous la forme owner/name."
 #: src/features/develop/components/issue-filters.tsx
 msgid "Type an exact username."
 msgstr "Saisissez un nom d’utilisateur exact."
+
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "Type as JSON Schema"
+msgstr "Type en JSON Schema"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 msgid "Type into \"{selector}\""
@@ -45050,6 +45131,10 @@ msgstr "Gallois"
 msgid "Welsh (UK)"
 msgstr "Gallois (Royaume-Uni)"
 
+#: src/features/workflow/components/nodes/input-node.tsx
+msgid "What a run is started with. Every later step can use these fields."
+msgstr "Ce avec quoi une exécution démarre. Chaque étape suivante peut utiliser ces champs."
+
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "What are some creative date night ideas?"
 msgstr "Quelles sont des idées originales de soirée en amoureux ?"
@@ -45186,6 +45271,10 @@ msgstr "Ce que voit le navigateur de l’agent"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "What the agent's browser sees on {site}"
 msgstr "Ce que voit le navigateur de l’agent sur {site}"
+
+#: src/features/workflow/components/nodes/schema-editor.tsx
+msgid "What the field is (optional)"
+msgstr "À quoi sert le champ (facultatif)"
 
 #: src/features/prompts/components/variable-definitions.tsx
 msgid "What this variable represents..."
@@ -45880,10 +45969,12 @@ msgstr "Jaune"
 #: src/features/chat/thread/host-questions-record.tsx
 #: src/features/settings/components/privacy/data-access.tsx
 #: src/features/workflow/components/nodes/predicate-fields.tsx
+#: src/features/workflow/components/run-inputs-dialog.tsx
 msgid "Yes"
 msgstr "Oui"
 
 #: src/features/workflow/components/nodes/predicate-fields.tsx
+#: src/features/workflow/components/nodes/schema-editor.tsx
 msgid "Yes or no"
 msgstr "Oui ou non"
 
