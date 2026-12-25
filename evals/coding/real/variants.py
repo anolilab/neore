@@ -4,12 +4,16 @@
 
 Needs docker and the check image, like `build.mjs --verify`. The copies are made under the home folder (the container mounts only there) and removed. Prints one line for each case; a case that does
 not behave as its name says (the reference and the differently written one pass, every other one fails) is the bug."""
-import pathlib, shutil, subprocess, sys, os, re
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
 build = pathlib.Path(sys.argv[1]); task = sys.argv[2]
 repo = build / "repos" / task; taskdir = build / "tasks" / task; sol = taskdir / "solution"
 check = str(pathlib.Path(__file__).resolve().parent / "check.mjs")
 env = {"DOCKER_HOST": f"unix://{os.path.expanduser('~')}/.colima/default/docker.sock", "EVAL_CHECK_IMAGE": "neore-h2h-check", **os.environ}
-import tempfile
 work = pathlib.Path(tempfile.mkdtemp(prefix="neore-variants-", dir=os.path.expanduser("~")))
 
 def run(name, edit):
@@ -22,13 +26,6 @@ def run(name, edit):
     reason = next((l for l in (r.stdout + r.stderr).splitlines() if l.startswith("real check:") or l.startswith("FAILED") or l.startswith("rule ")), "")
     print(f"{name}: {'PASSED' if passed else 'FAILED'}  {reason[:170]}")
     shutil.rmtree(w, ignore_errors=True)
-
-def sub(path, old, new, count=1):
-    def go(w):
-        p = w / path; t = p.read_text(); assert old in t, (name_of(old))
-        p.write_text(t.replace(old, new, count))
-    return go
-def name_of(s): return s[:50]
 
 TYPES = "src/click/types.py"
 run("reference", lambda w: None)
