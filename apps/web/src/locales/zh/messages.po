@@ -45617,6 +45617,7 @@ msgstr "工作流运行完成"
 msgid "Workflow Templates"
 msgstr "工作流模板"
 
+#: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/routes/(chat)/workflow/index.tsx
 msgid "Workflows"

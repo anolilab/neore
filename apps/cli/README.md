@@ -56,6 +56,7 @@ streams).
 | Threads   | `thread start <prompt> [--effort N] [--wait]`, `thread send <id> <prompt> [--effort N] [--fresh] [--wait]`, `threads ls`, `threads show <id>`, `threads rm <id> [--yes]` |
 | Skills    | `skills ls`, `skills run <slug> [input]`                                                                                                                                 |
 | Tasks     | `tasks ls`, `tasks create`, `tasks run <id>`, `tasks status <id>`                                                                                                        |
+| Workflows | `workflows ls`, `workflows show <id>`, `workflows run <id> [name=value …] [--wait]`, `workflows status <run-id>`, `workflows cancel <run-id>`                            |
 | Knowledge | `kb upload <file>`, `kb ls`, `kb search <query>`                                                                                                                         |
 | Policy    | `policy show [--org ID]`, `policy check <file\|->` (offline, no key needed)                                                                                              |
 

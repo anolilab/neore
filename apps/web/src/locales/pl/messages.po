@@ -45617,6 +45617,7 @@ msgstr "Uruchomienie przepływu pracy zakończone"
 msgid "Workflow Templates"
 msgstr "Szablony przepływów pracy"
 
+#: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/routes/(chat)/workflow/index.tsx
 msgid "Workflows"

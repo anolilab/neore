@@ -45617,6 +45617,7 @@ msgstr "Workflow-Ausführung abgeschlossen"
 msgid "Workflow Templates"
 msgstr "Workflow-Vorlagen"
 
+#: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/routes/(chat)/workflow/index.tsx
 msgid "Workflows"
