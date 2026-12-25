@@ -1,13 +1,14 @@
 /** The chat already on an issue comes first; a new one gets the request in its message box, and a refusal says why. */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import WorkOnIssue from "./work-on-issue";
 
-const { chats, info, navigate, prefill, start } = vi.hoisted(() => {
+const { chats, devices, info, navigate, prefill, start } = vi.hoisted(() => {
     return {
         chats: { current: {} as { data?: unknown[]; isError?: boolean; isPending?: boolean; isSuccess?: boolean } },
+        devices: { current: [] as unknown[] },
         info: vi.fn(),
         navigate: vi.fn(),
         prefill: vi.fn(),
@@ -61,6 +62,15 @@ vi.mock("../lib/use-develop", () => {
     return { useDevelopGrant: () => 3, useDevelopUser: () => "user-a" };
 });
 
+vi.mock("../lib/use-guide", () => {
+    return {
+        useGuideDevices: () => {
+            return { data: devices.current };
+        },
+        useNow: () => 1000,
+    };
+});
+
 vi.mock("../lib/use-issue-work", () => {
     return {
         useIssueChats: () => chats.current,
@@ -70,6 +80,7 @@ vi.mock("../lib/use-issue-work", () => {
     };
 });
 
+const NO_WORKTREE = /cannot give the agent a copy/u;
 const NONE = "No chat has worked on this issue yet.";
 const CHAT = { archived: false, createdAt: 2, createdBy: "agent", current: true, threadId: "t2", title: "Fix the button" };
 
@@ -77,21 +88,24 @@ const listed = (data: unknown[]) => {
     chats.current = { data, isError: false, isPending: false, isSuccess: true };
 };
 
-const renderSection = (canStart = true) =>
-    render(
-        <WorkOnIssue
-            address={{ number: 12, repository: "octo/hello" }}
-            canStart={canStart}
-            hostLabel="Host"
-            requestNoun="merge request"
-            url="https://host.example/octo/hello/issues/12"
-        />,
-    );
+const section = (canStart = true) => (
+    <WorkOnIssue
+        address={{ number: 12, repository: "octo/hello" }}
+        canStart={canStart}
+        hostLabel="Host"
+        requestNoun="merge request"
+        url="https://host.example/octo/hello/issues/12"
+    />
+);
+
+const renderSection = (canStart = true) => render(section(canStart));
 
 describe("WorkOnIssue", () => {
     beforeEach(() => {
         session.current = true;
         listed([]);
+        devices.current = [];
+        info.mockReset();
         navigate.mockReset();
         prefill.mockReset();
         start.mockReset();
@@ -149,6 +163,93 @@ describe("WorkOnIssue", () => {
         fireEvent.click(screen.getByRole("button", { name: "Work on this issue" }));
 
         await waitFor(() => expect(start).toHaveBeenCalledWith(expect.objectContaining({ another: false })));
+    });
+
+    describe("with an agent on a computer that offers the repository", () => {
+        const offer = { agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "~/code/hello" };
+
+        /** Chooses the computer and opens the dialog that asks before anything starts. */
+        const askToStart = async () => {
+            fireEvent.click(screen.getByRole("radio", { name: "Claude Code on Laptop, in ~/code/hello" }));
+            fireEvent.click(screen.getByRole("button", { name: "Work on this issue" }));
+
+            return await screen.findByRole("alertdialog", { name: "Start Claude Code on Laptop?" });
+        };
+
+        beforeEach(() => {
+            devices.current = [
+                { _id: "d1", acpOffers: [offer, { ...offer, folderId: "f2", folderLabel: "~/code/other" }], lastSeenAt: 1000, name: "Laptop" },
+                { _id: "d2", acpOffers: [offer], lastSeenAt: undefined, name: "Office" },
+            ];
+        });
+
+        it("says what will happen before it starts, and starts it in a worktree of its own", async () => {
+            start.mockResolvedValue({ created: true, status: "ok", threadId: "t1" });
+            renderSection();
+
+            // The other folder is another repository's, and the other computer is not online.
+            expect(screen.getAllByRole("radio")).toHaveLength(2);
+
+            const dialog = await askToStart();
+
+            expect(start).not.toHaveBeenCalled();
+            expect(dialog.textContent).toContain("It starts now, from the folder ~/code/hello.");
+            expect(dialog.textContent).toContain("push a branch and open a merge request");
+            expect(dialog.textContent).toContain("Other people wrote them");
+            expect(dialog.textContent).toContain("waits on Laptop");
+            expect(dialog.textContent).toContain("checkout of octo/hello");
+
+            fireEvent.click(within(dialog).getByRole("button", { name: "Start the agent" }));
+
+            await waitFor(() => expect(navigate).toHaveBeenCalled());
+            expect(start).toHaveBeenCalledWith(expect.objectContaining({ runner: { agentKey: "claude", deviceId: "d1", folderId: "f1", worktree: true } }));
+            // It was sent the request with the issue: nothing waits in the message box.
+            expect(prefill).not.toHaveBeenCalled();
+        });
+
+        it("works in the folder itself only when the person says so, and says why a computer did not start", async () => {
+            start.mockResolvedValue({ reason: "no_worktree", status: "unavailable" });
+            renderSection();
+
+            const dialog = await askToStart();
+
+            fireEvent.click(within(dialog).getByRole("checkbox"));
+            fireEvent.click(within(dialog).getByRole("button", { name: "Start the agent" }));
+
+            await waitFor(() => expect(start).toHaveBeenCalledWith(expect.objectContaining({ runner: expect.objectContaining({ worktree: false }) })));
+            expect(await screen.findByText(NO_WORKTREE)).toBeTruthy();
+        });
+
+        it("starts nothing when the dialog is closed", async () => {
+            renderSection();
+
+            fireEvent.click(within(await askToStart()).getByRole("button", { name: "Cancel" }));
+
+            await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+            expect(start).not.toHaveBeenCalled();
+        });
+
+        it("does not ask for a second agent when a chat for the issue appeared under the open dialog", async () => {
+            start.mockResolvedValue({ created: false, status: "ok", threadId: "t2" });
+
+            const { rerender } = renderSection();
+            const dialog = await askToStart();
+
+            listed([CHAT]);
+            rerender(section());
+            fireEvent.click(within(dialog).getByRole("button", { name: "Start the agent" }));
+
+            await waitFor(() => expect(start).toHaveBeenCalledWith(expect.objectContaining({ another: false })));
+        });
+
+        it("tells that a chat was open already, and that no agent was started", async () => {
+            start.mockResolvedValue({ created: false, status: "ok", threadId: "t2" });
+            renderSection();
+
+            fireEvent.click(within(await askToStart()).getByRole("button", { name: "Start the agent" }));
+
+            await waitFor(() => expect(info).toHaveBeenCalledWith(expect.stringContaining("no agent was started")));
+        });
     });
 
     it("says when a chat that was there already was opened, and leaves its message box alone", async () => {

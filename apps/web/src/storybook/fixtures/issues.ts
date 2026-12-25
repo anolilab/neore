@@ -138,6 +138,7 @@ export const issueFixtures = ({
         };
     }),
     lunora(api.source_control.issue_work.listChatsForIssue, chats),
+    lunora(api.devices.functions.listDevices, []),
     lunora(api.source_control.issue_functions.getIssueComments, (): ReturnOf<Procedures["getIssueComments"]> => {
         return {
             comments: { endCursor: null, hasMore: false, items: [{ ...(COMMENTS[0] as IssueComment), body: "Fixed on my branch.", id: "c3" }] },

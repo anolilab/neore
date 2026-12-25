@@ -1,6 +1,6 @@
 import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { Route as ShortcutRoute } from "@/routes/_shortcut";
 import { Route as IssuesRoute } from "@/routes/_shortcut/develop/issues";
@@ -12,7 +12,7 @@ import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
 import type { LunoraFixture } from "@/storybook/lunora";
-import { lunoraHandlers, lunoraPending } from "@/storybook/lunora";
+import { lunora, lunoraHandlers, lunoraPending } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
 
 // A page loads its route chunk, then its data; with four browser projects running at once that can outlast a few seconds.
@@ -107,6 +107,42 @@ export const ChatsOnTheIssue: Story = {
         await expect(within(chats).getByRole("button", { name: "Start another chat" })).toBeVisible();
         await expect(within(chats).getByText("Linked by the agent")).toBeVisible();
         chats.scrollIntoView({ block: "center" });
+    },
+};
+
+/** A computer that offers a checkout of the repository can take the issue instead of a cloud chat. */
+export const ChooseComputer: Story = {
+    args: { url: `${LIST_URL}&number=518` },
+    parameters: {
+        msw: {
+            handlers: handlers(
+                {},
+                lunora(api.devices.functions.listDevices, [
+                    {
+                        _id: "device_laptop",
+                        acpOffers: [
+                            { agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "~/code/storefront" },
+                            { agentKey: "codex", agentLabel: "Codex", folderId: "f1", folderLabel: "~/code/storefront" },
+                        ],
+                        lastSeenAt: ago(0),
+                        name: "Ada's laptop",
+                    },
+                ] as never),
+            ),
+        },
+    },
+    play: async ({ canvas }) => {
+        const chats = await canvas.findByRole("region", { name: "Chats working on this issue" }, PAGE_WAIT);
+        const computer = await within(chats).findByRole("radio", { name: "Claude Code on Ada's laptop, in ~/code/storefront" }, PAGE_WAIT);
+
+        await userEvent.click(computer);
+        await expect(computer).toBeChecked();
+        chats.scrollIntoView({ block: "center" });
+        await userEvent.click(within(chats).getByRole("button", { name: "Work on this issue" }));
+
+        const dialog = await screen.findByRole("alertdialog", { name: "Start Claude Code on Ada's laptop?" });
+
+        await waitFor(() => expect(within(dialog).getByRole("button", { name: "Start the agent" })).toBeVisible());
     },
 };
 
