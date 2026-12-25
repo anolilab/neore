@@ -9624,8 +9624,12 @@ msgid "Coding tasks requiring Mistral's specialized development-focused model"
 msgstr "Mistral の開発特化型モデルを必要とするコーディングタスク"
 
 #: src/features/projects/components/project-repositories.tsx
-msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
-msgstr "このプロジェクトのコーディングエージェントの実行では、これらのリポジトリが選択肢に表示され、デフォルトがあらかじめ選択されます。"
+#~ msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
+#~ msgstr "このプロジェクトのコーディングエージェントの実行では、これらのリポジトリが選択肢に表示され、デフォルトがあらかじめ選択されます。"
+
+#: src/features/projects/components/project-repositories.tsx
+msgid "Coding-agent runs in this project offer these repositories, with the default preselected. New worktrees and pull requests start from and go into a repository's default branch."
+msgstr "このプロジェクトのコーディングエージェントの実行では、これらのリポジトリから選べ、既定のものがあらかじめ選択されます。新しいワークツリーはリポジトリの既定ブランチから始まり、プルリクエストはそのブランチに向けて作成されます。"
 
 #: src/lib/model-descriptions.ts
 msgid "Coding-specialized model from Alibaba"
@@ -22468,8 +22472,12 @@ msgid "It runs this once. Next time, it asks again."
 msgstr "今回だけ実行します。次回はまた確認します。"
 
 #: src/features/chat/host/host-worktree.tsx
-msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
-msgstr "フォルダーの最新のコミットから始まります。フォルダー内のコミットされていない変更や、リポジトリが無視するファイルは含まれません。"
+msgid "It starts from the default branch the project sets for this repository, if the folder has that branch, and from the folder's last commit otherwise. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+msgstr "プロジェクトがこのリポジトリに設定した既定ブランチがフォルダーにあればそこから、なければフォルダーの最後のコミットから始まります。フォルダー内のコミットされていない変更と、リポジトリが無視するファイルは含まれません。"
+
+#: src/features/chat/host/host-worktree.tsx
+#~ msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+#~ msgstr "フォルダーの最新のコミットから始まります。フォルダー内のコミットされていない変更や、リポジトリが無視するファイルは含まれません。"
 
 #: src/features/develop/components/start-on-computer-dialog.tsx
 msgid "It starts now, from the folder {folderLabel}. It is asked to change the code, run the tests, push a branch and open a {requestNoun}."
