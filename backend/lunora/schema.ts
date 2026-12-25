@@ -5974,6 +5974,8 @@ export const schema = defineSchema({
         autoCompactThreshold: v.optional(v.number()),
         // Opt-in: speak every finished reply aloud (`features/chat/voice-mode`). Absent = off.
         autoReadReplies: v.optional(v.boolean()),
+        // `custom:<endpoint>/<model>`: the person's own local model writes titles, commit and pull request text, on their computer, and no cloud model does. Absent or "" = Neore's.
+        backgroundModel: v.optional(v.string()),
         // The single backup model saved before `backupModels`, read only while that list is absent (`chat/lib/backup-model.ts#storedBackupModels`).
         backupModel: v.optional(v.string()),
         // Models a reply is retried on, in order, when the chosen model fails with an infrastructure error (`chat/lib/backup-model.ts`). Empty = none; absent = `backupModel`.

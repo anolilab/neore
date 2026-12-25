@@ -24,7 +24,7 @@ import SettingsRow from "@/components/settings/settings-row";
 import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
 import { ReasoningEffortSelector } from "@/features/chat/model-settings/reasoning-effort-selector";
 import AskBeforeOtherModelSetting from "@/features/settings/components/chat/ask-before-other-model-setting";
-import { ModelSelect } from "@/features/settings/components/chat/default-models-settings";
+import ModelSelect from "@/features/settings/components/chat/model-select";
 import SubAgentOpenPlaceSettings from "@/features/settings/components/chat/sub-agent-open-place-settings";
 import { offerableBackupModels } from "@/features/settings/lib/backup-model-options";
 import { toCustomGatewayModels } from "@/features/settings/lib/custom-models";
