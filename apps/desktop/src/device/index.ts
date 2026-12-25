@@ -448,6 +448,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 },
                 sign: (payload) => core.signUpload(payload),
             },
+            sessionOver: async (sessionId) => await state.acp?.closeIdle(sessionId),
             sign: (payload) => core.signTurn(payload),
             stateFile: path.join(app.getPath("userData"), "acp-host-turns.json"),
         });
@@ -590,6 +591,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         state.acp ??= new AcpManager({
             appVersion: app.getVersion(),
             checkpoints: requireCheckpoints(),
+            freePlaces: async () => await host.checkSessions(),
             gate: coreGate(core),
             ...gatewayTokens !== undefined && { gateway: gatewayTokens },
             hooks: { approvals: requireHookApprovals() },
@@ -606,8 +608,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             // Off the main thread: the plan hashes an installed npm agent's files before it answers.
             // The token is the core's to place: on the first stdin line, in the plan's `secrets` for masking, never in the environment.
             plan: async (agentKey, folder, gateway) => (await spawnPlanWith(core, agentKey, folder, gateway)) as SpawnPlan,
-            registered: (agentKey) => (JSON.parse(core.acpView()) as AcpView).agents.find((agent) => agent.key === agentKey),
             questions: coreQuestionGate(core),
+            registered: (agentKey) => (JSON.parse(core.acpView()) as AcpView).agents.find((agent) => agent.key === agentKey),
             sleepLock,
             spawn: spawnAgent,
             // Run by the core in the shell sandbox, after a once-only prompt in this computer's window.
