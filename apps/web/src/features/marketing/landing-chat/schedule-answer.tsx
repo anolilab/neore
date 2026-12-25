@@ -1,6 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
 import { Slider } from "@neore/ui/components/slider";
-import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import type { FC } from "react";
 import { useState } from "react";
 
@@ -8,22 +7,10 @@ import { formatClock } from "@/features/tasks/lib/schedule-text";
 
 import Answer from "./answer";
 
-/** The app keeps schedules in UTC: what it shows for an hour of the visitor's day, today. */
-const utcClock = (hour: number): string => {
-    const at = new Date();
-
-    at.setHours(hour, 0, 0, 0);
-
-    return formatClock(at.getUTCHours(), at.getUTCMinutes());
-};
-
 const ScheduleAnswer: FC = () => {
     const { t } = useLingui();
     const [hour, setHour] = useState(8);
     const local = formatClock(hour, 0);
-    const time = utcClock(hour);
-    // The server does not know the visitor's time zone.
-    const isHydrated = useIsHydrated();
 
     return (
         <Answer
@@ -45,11 +32,9 @@ const ScheduleAnswer: FC = () => {
                     thumbLabel={t`Hour of the day`}
                     value={[hour]}
                 />
-                <div className="text-muted-foreground flex flex-wrap justify-between gap-x-6 gap-y-1" role="status">
-                    {/* Only today: a schedule in UTC moves by an hour when the clocks change. */}
-                    <span>{t`${local} your time today`}</span>
-                    {isHydrated && <span>{t`Every day at ${time} UTC`}</span>}
-                </div>
+                <p className="text-muted-foreground" role="status">
+                    {t`Every day at ${local}, in your time zone`}
+                </p>
             </div>
         </Answer>
     );

@@ -17,7 +17,7 @@ import type { FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
-import { hasNativeCapability, isNativeShell } from "@/lib/native/bridge";
+import { hasNativeCapability, isNativeShell, openNativeSharedPreview } from "@/lib/native/bridge";
 
 import { enterPreview, isPreviewEntry, openPreviewTab, PREVIEW_DOMAIN } from "./host-preview-entry";
 import useKeepFocus from "./use-keep-focus";
@@ -84,6 +84,7 @@ export const SharedPreviewCard: FC<{ share: PreviewShare; threadId: string }> = 
     const { mutateAsync: ask } = useMutation(crpc.acp.preview.openPreviewView.mutationOptions());
     const stop = useMutation(crpc.acp.preview.stopPreviewShare.mutationOptions());
     const [isShown, setIsShown] = useState(false);
+    const [isOpening, setIsOpening] = useState(false);
     const [failure, setFailure] = useState<"blocked" | "refused">();
     const headingId = useId();
 
@@ -116,6 +117,24 @@ export const SharedPreviewCard: FC<{ share: PreviewShare; threadId: string }> = 
         }
     };
 
+    /** The desktop app's own window, which goes straight to the other computer where the two reach each other. */
+    const openWindow = async (): Promise<void> => {
+        setFailure(undefined);
+        setIsOpening(true);
+
+        const answer = await ask({ direct: true, threadId: threadId as never }).catch(() => undefined);
+        const isOpen =
+            answer?.open === true &&
+            isPreviewEntry(answer.action) &&
+            (await openNativeSharedPreview({ action: answer.action, direct: answer.direct, port, ticket: answer.ticket }));
+
+        setIsOpening(false);
+
+        if (!isOpen) {
+            setFailure("refused");
+        }
+    };
+
     const openTab = (): void => {
         const name = `neore-preview-${crypto.randomUUID()}`;
         const tab = openPreviewTab(name);
@@ -141,6 +160,11 @@ export const SharedPreviewCard: FC<{ share: PreviewShare; threadId: string }> = 
                 {canShow && (
                     <Button aria-expanded={isShown} onClick={() => setIsShown(!isShown)} size="sm" type="button" variant="outline">
                         {isShown ? t`Hide` : t`Show here`}
+                    </Button>
+                )}
+                {hasNativeCapability("preview-window") && (
+                    <Button disabled={isOpening} onClick={openWindow} size="sm" type="button" variant="outline">
+                        {t`Open in a window`}
                     </Button>
                 )}
                 {!isShell && (

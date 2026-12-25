@@ -206,12 +206,12 @@ describe("TaskSuggestions", () => {
         expect(screen.getByRole("button", { name: 'Dismiss "Weekly notes"' })).toBeTruthy();
         expect(screen.getByRole("button", { name: 'Accept "Morning plants"' })).toBeTruthy();
         expect(screen.getAllByRole("listitem")).toHaveLength(5);
-        expect(screen.getByText("Mondays at 09:00 UTC")).toBeTruthy();
-        expect(screen.getByText("Weekdays at 08:30 UTC")).toBeTruthy();
-        expect(screen.getByText("Repeats (0 9 1,15 * * UTC)")).toBeTruthy();
-        expect(screen.getByText("Day 15 of every month at 09:00 UTC")).toBeTruthy();
+        expect(screen.getByText("Every Monday at 09:00 (UTC)")).toBeTruthy();
+        expect(screen.getByText("Weekdays at 08:30 (UTC)")).toBeTruthy();
+        expect(screen.getByText("Repeats (0 9 1,15 * *, UTC)")).toBeTruthy();
+        expect(screen.getByText("Day 15 of every month at 09:00 (UTC)")).toBeTruthy();
         // The scheduler skips a month without the date: the words do not promise a run every month.
-        expect(screen.getByText("Day 31 of the months that have one, at 09:00 UTC")).toBeTruthy();
+        expect(screen.getByText("Day 31 of the months that have one, at 09:00 (UTC)")).toBeTruthy();
     });
 
     it("clamps long instructions by default, and a button named after the suggestion shows and hides all of them", async () => {

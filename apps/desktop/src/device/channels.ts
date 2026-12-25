@@ -121,6 +121,8 @@ export const LOCAL_CHANNEL = {
     openTerminal: "neore:device-local:open-terminal",
     overlayPeers: "neore:device-local:overlay-peers",
     pickFolder: "neore:device-local:pick-folder",
+    previewDirectGet: "neore:device-local:preview-direct-get",
+    previewDirectSet: "neore:device-local:preview-direct-set",
     promptAnswer: "neore:device-local:prompt-answer",
     promptCurrent: "neore:device-local:prompt-current",
     promptSecret: "neore:device-local:prompt-secret",

@@ -43,6 +43,7 @@ export const userSettingsFieldsWithoutUserId = {
         }),
     ),
     autoReadReplies: v.optional(v.boolean()), // Speak every finished assistant reply aloud. OPT-IN: absent means off.
+    autoUpdateTimezone: v.optional(v.boolean()), // A device that moves to another time zone changes `timezone` and says so. OPT-IN: absent means the person is asked.
     // The person's own local model (`custom:<endpoint>/<model>`) that writes titles, commit and pull request text on their computer;
     // no cloud model writes them then. "" or absent = Neore's.
     backgroundModel: v.optional(

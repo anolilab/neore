@@ -5,6 +5,7 @@
     "add-agent-commands-persistent-chunks",
     "add-approval-bot-lookup",
     "add-approval-chain-source",
+    "add-approval-chain-task-run-id",
     "add-approval-measured",
     "add-approval-procedure-scopes",
     "add-approval-project-id",
@@ -16,6 +17,7 @@
     "add-group-pause-file-ids",
     "add-headless-approved",
     "add-headless-resume-bounds",
+    "add-preview-places-acp-sessions",
     "add-project-runner-thread-at",
     "add-project-runner-thread-id",
     "add-pull-request-watch-notes",
@@ -4358,6 +4360,33 @@
               "nullable": false,
               "optional": false,
               "unique": false
+            },
+            "places": {
+              "kind": "array",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "of": {
+                "kind": "object",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "fields": {
+                  "address": {
+                    "kind": "string",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "refined": true
+                  },
+                  "port": {
+                    "kind": "number",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false
+                  }
+                }
+              }
             },
             "port": {
               "kind": "number",
@@ -34553,6 +34582,13 @@
           "unique": false,
           "refined": true
         },
+        "chainTaskRunId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "refined": true
+        },
         "childThreadId": {
           "kind": "string",
           "nullable": false,
@@ -35206,6 +35242,85 @@
           "optional": false,
           "unique": false
         },
+        "scope": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "files": {
+              "kind": "object",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "fields": {
+                "collectionIds": {
+                  "kind": "array",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "of": {
+                    "kind": "id",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "ref": "knowledgeCollections"
+                  }
+                },
+                "fileIds": {
+                  "kind": "array",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "of": {
+                    "kind": "id",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "ref": "knowledgeFiles"
+                  }
+                },
+                "ruleFileIds": {
+                  "kind": "array",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "of": {
+                    "kind": "string",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false
+                  }
+                }
+              }
+            },
+            "skillIds": {
+              "kind": "array",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "of": {
+                "kind": "id",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "ref": "skills"
+              }
+            },
+            "tools": {
+              "kind": "array",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "of": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
+            }
+          }
+        },
         "startedAt": {
           "kind": "number",
           "nullable": false,
@@ -35433,6 +35548,12 @@
           "optional": true,
           "unique": false,
           "ref": "tasks"
+        },
+        "timezone": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
         },
         "title": {
           "kind": "string",
@@ -35786,6 +35907,85 @@
             }
           ]
         },
+        "scope": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "files": {
+              "kind": "object",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "fields": {
+                "collectionIds": {
+                  "kind": "array",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "of": {
+                    "kind": "id",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "ref": "knowledgeCollections"
+                  }
+                },
+                "fileIds": {
+                  "kind": "array",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "of": {
+                    "kind": "id",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "ref": "knowledgeFiles"
+                  }
+                },
+                "ruleFileIds": {
+                  "kind": "array",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "of": {
+                    "kind": "string",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false
+                  }
+                }
+              }
+            },
+            "skillIds": {
+              "kind": "array",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "of": {
+                "kind": "id",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "ref": "skills"
+              }
+            },
+            "tools": {
+              "kind": "array",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "of": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
+            }
+          }
+        },
         "skillId": {
           "kind": "id",
           "nullable": false,
@@ -35893,6 +36093,34 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "timezone": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "timezoneMode": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"fixed\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"follow\""
+            }
+          ]
         },
         "title": {
           "kind": "string",
@@ -39586,6 +39814,13 @@
               "unique": false,
               "refined": true
             },
+            "chainTaskRunId": {
+              "kind": "string",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "refined": true
+            },
             "contextFromOrder": {
               "kind": "number",
               "nullable": false,
@@ -41374,6 +41609,28 @@
           "optional": true,
           "unique": false
         },
+        "timezoneMode": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"fixed\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"follow\""
+            }
+          ]
+        },
         "triggerCount": {
           "kind": "number",
           "nullable": false,
@@ -41530,6 +41787,14 @@
             "userId",
             "sourceThreadId",
             "sourceToolCallId"
+          ],
+          "unique": false
+        },
+        "by_userId_timezoneMode_timezone": {
+          "fields": [
+            "userId",
+            "timezoneMode",
+            "timezone"
           ],
           "unique": false
         },
@@ -42843,6 +43108,12 @@
           "unique": false
         },
         "autoReadReplies": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "autoUpdateTimezone": {
           "kind": "boolean",
           "nullable": false,
           "optional": true,

@@ -211,7 +211,7 @@ const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, inp
     // The card shows the first run the approval will set, which is read at NOW and moves on while the card waits: the first firing that is
     // far enough ahead (`nextFiring`), so a run that comes within the minimum interval is replaced by the one after it before it passes.
     const [now, setNow] = useState(() => Date.now());
-    const nextRun = followUp.kind === "task" ? nextFiring(followUp.cron ?? "", now) : null;
+    const nextRun = followUp.kind === "task" ? nextFiring(followUp.cron ?? "", now, followUp.timezone) : null;
     const reminderAt = followUp.kind === "reminder" ? parseFollowUpInstant(followUp.when ?? "") : undefined;
     // The creating write refuses a reminder under its minimum lead (`followUpProblem`, the same constant), so one that has got that close
     // is not offered for approval.
@@ -246,7 +246,7 @@ const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, inp
         const current = Date.now();
         const stale =
             followUp.kind === "task"
-                ? nextFiring(followUp.cron ?? "", current) !== nextRun
+                ? nextFiring(followUp.cron ?? "", current, followUp.timezone) !== nextRun
                 : reminderAt !== undefined && reminderAt < current + FOLLOW_UP_MIN_AHEAD_MS;
 
         if (stale) {

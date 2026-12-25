@@ -10,8 +10,9 @@ import { MAX_REQUEST_BYTES } from "@neore/preview-wire/limits";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
 
+import { ENDED, webSocketLink } from "./link";
 import type { Tunnel } from "./tunnel";
-import { ENDED, localHeaders, localPath, openTunnel } from "./tunnel";
+import { localHeaders, localPath, openTunnel } from "./tunnel";
 
 const ORIGIN = "https://abc.previews.example";
 /** Patient, because the machines that run this are busy. */
@@ -147,7 +148,11 @@ beforeEach(async () => {
 
     const connected = once(relayServer, "connection");
 
-    tunnel = openTunnel(() => new WebSocket(`ws://127.0.0.1:${String((relayServer.address() as AddressInfo).port)}/`), {
+    const { port: relayPort } = relayServer.address() as AddressInfo;
+
+    const link = webSocketLink(new WebSocket(`ws://127.0.0.1:${String(relayPort)}/`));
+
+    tunnel = openTunnel(link, {
         log: () => {},
         onOver,
         origin: ORIGIN,
@@ -438,10 +443,10 @@ describe("what the server is told, and what it says of itself", () => {
         expect(localPath(location, target)).toBe(expected);
     });
 
-    it("reaches nothing of the app: the wire, Node's client and the WebSocket are all it imports", () => {
+    it("reaches nothing of the app: the wire, the link, Node's client and the WebSocket are all it imports", () => {
         const source = readFileSync(fileURLToPath(new URL("tunnel.ts", import.meta.url)), "utf8");
         const imported = Array.from(source.matchAll(/from "([^"]+)"/gu), ([, name]) => name);
 
-        expect(new Set(imported)).toEqual(new Set(["@neore/preview-wire/frames", "@neore/preview-wire/limits", "node:http", "ws"]));
+        expect(new Set(imported)).toEqual(new Set(["./link", "@neore/preview-wire/frames", "@neore/preview-wire/limits", "node:http", "ws"]));
     });
 });

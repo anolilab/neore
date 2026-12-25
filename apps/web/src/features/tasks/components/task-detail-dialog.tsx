@@ -12,11 +12,14 @@ import { Check, MessageSquare, RotateCcw, X } from "lucide-react";
 import { lazy, Suspense, useId, useState } from "react";
 import { toast } from "sonner";
 
+import { formatMoment } from "@/features/chat/thread/follow-up-schedule";
 import { useCRPC } from "@/lib/lunora/crpc";
 
+import { useScheduleLabel } from "../hooks/use-schedule-label";
 import type { BoardTask } from "../lib/task-board";
-import { NOTE_MAX, reviewReason } from "../lib/task-board";
+import { limitsAnything, NOTE_MAX, reviewReason } from "../lib/task-board";
 import TaskRunNotice from "./task-run-notice";
+import TaskScopeSummary from "./task-scope-summary";
 import TaskSkippedSlot from "./task-skipped-slot";
 import { TaskStatusBadge } from "./task-status";
 import TaskUnavailableTools from "./task-unavailable-tools";
@@ -201,6 +204,24 @@ const RunHistory = ({ task }: { task: BoardTask }) => {
     );
 };
 
+/** When a recurring task runs, in the zone its schedule is read in. */
+const TaskSchedule = ({ cronExpression, task }: { cronExpression: string; task: BoardTask }) => {
+    const { i18n, t } = useLingui();
+    const scheduleLabel = useScheduleLabel();
+    const moment = task.nextRunAt === null ? "" : formatMoment(task.nextRunAt, i18n.locale, task.timezone ?? "UTC");
+
+    return (
+        <div>
+            <dt className="text-xs font-medium">{t`Schedule`}</dt>
+            <dd className="text-muted-foreground">
+                {scheduleLabel(cronExpression, task.timezone ?? undefined)}
+                {task.timezoneMode === "follow" && ` · ${t`follows your time zone`}`}
+                {task.nextRunAt !== null && <span className="block">{t`Next run: ${moment}`}</span>}
+            </dd>
+        </div>
+    );
+};
+
 const TaskDetailDialog = ({ onClose, task }: TaskDetailDialogProps) => {
     const { t } = useLingui();
 
@@ -235,6 +256,8 @@ const TaskDetailDialog = ({ onClose, task }: TaskDetailDialogProps) => {
                                     <dt className="text-xs font-medium">{t`Instructions`}</dt>
                                     <dd className="text-muted-foreground whitespace-pre-wrap">{task.instructions}</dd>
                                 </div>
+                                {task.cronExpression && <TaskSchedule cronExpression={task.cronExpression} task={task} />}
+                                {limitsAnything(task.scope) && <TaskScopeSummary scope={task.scope} />}
                                 {task.successCriteria && (
                                     <div>
                                         <dt className="text-xs font-medium">{t`Success criteria`}</dt>

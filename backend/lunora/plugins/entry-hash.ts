@@ -58,6 +58,8 @@ export interface TriggerContent {
     searchMode?: string;
     systemPrompt?: string;
     timezone?: string;
+    // Set by the person after install, as `deliverTo` is: a routine switched to follow their zone reads as edited.
+    timezoneMode?: string;
     type: string;
     webhookSignatureScheme?: string;
 }
@@ -80,6 +82,7 @@ export const triggerContent = (source: TriggerContent): TriggerContent => {
         searchMode: source.searchMode,
         systemPrompt: source.systemPrompt,
         timezone: source.timezone,
+        timezoneMode: source.timezoneMode,
         type: source.type,
         webhookSignatureScheme: source.webhookSignatureScheme,
     };

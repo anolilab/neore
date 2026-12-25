@@ -24,6 +24,8 @@ export const CHANNEL = {
     openFolder: "neore:open-folder",
     /** Opens one page in its own window; the site passes the page id, the shell builds the URL. */
     openPageWindow: "neore:open-page-window",
+    /** Opens a page that another computer of the person's shares, in a window here (`acp/preview/direct`). */
+    openSharedPreview: "neore:open-shared-preview",
     /** Opens one thread in its own window; the site passes the thread id, the shell builds the URL. */
     openThreadWindow: "neore:open-thread-window",
     /** Quick Composer only: its own page sends these, nothing else. */

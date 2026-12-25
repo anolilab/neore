@@ -15,6 +15,7 @@ measured: `docs/agents/desktop-preview.md`.
 - **One door per share.** A frame to the computer carries a path, never a scheme, host or port (`isTarget`); the computer knows the one server.
 - **A viewer enters by a form the app posts** (`Origin` must be `SITE_URL`), never by a link: a link is good for whoever opens it first, and stays in
   a history. What the browser keeps then is signed for that share (`mintViewer`), so a stranger is turned away without waking an object.
+- `/__neore/here` counts as a look and answers nothing: a desktop app that reaches the other computer directly keeps the share alive with it.
 - **No service worker** (`isServiceWorker`). One answers the page's requests itself, without any of our headers, and stays after the share.
 - **After an `await`, look again** whether the share is still the same one: it can end while a ticket is read, and nothing may be written then.
 - **The checks are in this order** (`index.ts`, then `share.ts`): a host that is a share, a cookie or a good ticket, a live share, a grant, the

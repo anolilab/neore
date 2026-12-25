@@ -31,6 +31,7 @@ import { queueMessengerDelivery } from "../notifications/messenger-delivery";
 import { notify, notifyQuietly } from "../notifications/notify";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { patchById, withoutUndefined } from "../lib/patch";
+import { zoneAfterSlot } from "../lib/schedule-zone";
 import type { SkillContext } from "../skills/executor";
 import { prepareSkillInvocation } from "../skills/executor";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
@@ -552,6 +553,7 @@ export const claimRound = internalMutation
             cycle,
             origin: round > 0 ? "repair" : origin,
             round,
+            ...(task.scope && { scope: task.scope }),
             startedAt: now,
             status: "running",
             taskId,
@@ -664,6 +666,8 @@ export const runProjectFor = internalQuery
                 // The project's `auto` rule files, from the same read: listed, and read with `instruction_read`.
                 instructions: v.optional(v.array(v.object({ content: v.string(), description: v.string(), id: v.string(), title: v.string() }))),
                 projectId: v.id("projects"),
+                // The task is limited to files it names. The project's team notes are none of them, so the run gets no notes.
+                withoutTeamNotes: v.optional(v.literal(true)),
             }),
         ),
     )
@@ -677,10 +681,13 @@ export const runProjectFor = internalQuery
 
         // A task's run attaches no files: its project's `always` rule files, a legacy `context` first, as a chat gets them;
         // read on the primary, as a chat's are (`getProjectContextForRun`).
+        const files = await readProjectRuleFiles(ctx, project, { primary: true });
+        // A task limited to some files takes only the project files it names (`tasks/scope.ts`).
+        const allowed = task?.scope?.files?.ruleFileIds;
         const { instructions, text, textWithoutInstructions } = projectRunContext(
             ctx,
             project._id,
-            await readProjectRuleFiles(ctx, project, { primary: true }),
+            allowed ? files.filter((file) => allowed.includes(file.id)) : files,
             [],
         );
 
@@ -689,6 +696,7 @@ export const runProjectFor = internalQuery
             ...(text && { context: text }),
             ...(instructions.length > 0 && { instructions }),
             ...(textWithoutInstructions !== undefined && { contextWithoutInstructions: textWithoutInstructions }),
+            ...(allowed && { withoutTeamNotes: true as const }),
         };
     });
 
@@ -1139,12 +1147,13 @@ export const checkDueTasks = internalMutation
             // this one run. `updatedAt` is left alone, including on a skip: only a task that
             // really starts changes, and the stale-round check above reads `updatedAt` as the
             // run's last sign of life.
-            const advance = { nextRunAt: nextRecurrenceAt(dueTask.cronExpression, now) };
+            const { next: nextRunAt, timezone } = await zoneAfterSlot(ctx, dueTask, nextRecurrenceAt(dueTask.cronExpression, now, dueTask.timezone), now);
+            const advance = withoutUndefined({ nextRunAt, timezone });
             // The skip a slot this sweep cannot run leaves on the task: the latest real slot, or nothing when the
             // schedule had no real slot to skip. Bounded work, so a skipped task never holds up the rest of the batch.
             const { cronExpression, nextRunAt: dueSlot } = dueTask;
             const skipRecord = (reason: TaskSkipReason) => {
-                const at = latestSlotAtOrBefore(cronExpression, dueSlot, now, dueTask.createdAt);
+                const at = latestSlotAtOrBefore(cronExpression, dueSlot, now, dueTask.createdAt, dueTask.timezone);
 
                 return withoutUndefined(at === undefined ? {} : { lastSkippedAt: at, lastSkipReason: reason });
             };

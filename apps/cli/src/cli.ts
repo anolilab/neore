@@ -91,7 +91,12 @@ Skills
 
 Tasks
   tasks ls
-  tasks create --title T --instructions I [--criteria C] [--cron EXPR] [--skill ID] [-m MODEL]
+  tasks create --title T --instructions I [--criteria C] [--cron EXPR [--timezone ZONE|follow]]
+               [--skill ID] [-m MODEL]
+               [--tools A,B] [--files ID,..] [--collections ID,..] [--rule-files ID,..]
+               [--skills ID,..]       Limit what its runs may use; "" allows none. --files,
+                                      --collections and --rule-files (the project's) are one
+                                      limit: naming one leaves out the rest, team notes too.
   tasks run <task-id>
   tasks status <task-id>
 

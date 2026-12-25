@@ -117,7 +117,7 @@ export const PartsWork: Story = {
 
         canvas.getByRole("slider", { name: "Hour of the day" }).focus();
         await userEvent.keyboard("{End}");
-        await expect(await canvas.findByText("23:00 your time today")).toBeVisible();
+        await expect(await canvas.findByText("Every day at 23:00, in your time zone")).toBeVisible();
 
         const memories = within(canvas.getByRole("region", { name: "Will it remember me?" }));
 

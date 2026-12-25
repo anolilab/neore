@@ -831,6 +831,17 @@ export const addPullRequestWatchNotes = defineMigration({
 });
 
 /**
+ * The stored config gained an optional `chainTaskRunId` (`chat/lib/tool-run-config.ts`): the task round a paused sub-agent belongs to. A
+ * row without it names no round, as before the key existed. A no-op, so `lunora prepare` records the added optional key in the baseline.
+ */
+export const addApprovalChainTaskRunId = defineMigration({
+    id: "add-approval-chain-task-run-id",
+    table: "toolApprovalRuns",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
  * The stored config gained an optional `measured` (`chat/lib/tool-run-config.ts`): what a paused run tells product analytics once it
  * ends. A row without it is named by what started it (`chat/lib/measured-run.ts`). A no-op, so `lunora prepare` records the added
  * optional key in the baseline.
@@ -838,6 +849,17 @@ export const addPullRequestWatchNotes = defineMigration({
 export const addApprovalMeasured = defineMigration({
     id: "add-approval-measured",
     table: "toolApprovalRuns",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * A shared preview gained an optional `places`: where the owner's other computers reach it directly (`acp/lib/preview.ts`). A share that has none is seen through
+ * the relay, as before. A no-op, so `lunora prepare` records the added optional key in the baseline.
+ */
+export const addPreviewPlaces = defineMigration({
+    id: "add-preview-places-acp-sessions",
+    table: "acpSessions",
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
