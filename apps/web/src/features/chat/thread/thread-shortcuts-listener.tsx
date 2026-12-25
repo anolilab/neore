@@ -9,10 +9,15 @@ import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import useCurrentModel from "@/features/chat/core/hooks/use-current-model";
 import { useCurrentThreadId, useOptimisticStatuses } from "@/features/chat/core/stores/thread-store-hooks";
 import useThreadHandlers from "@/features/chat/thread-list/hooks/use-thread-handlers";
+import { useThreadStateActions } from "@/features/chat/thread-list/hooks/use-thread-state-actions";
 
 interface ThreadShortcutsListenerProperties {
     /** Whether the signed-in person owns the open thread. A shared thread's viewer cannot archive or delete it, so the shortcuts do nothing for them. */
     isOwner?: boolean;
+    /** Whether the open chat's latest reply counts as unseen: what the read shortcut turns around. */
+    isUnseen?: boolean;
+    /** When the open chat was last answered. Absent, there is nothing to mark. */
+    lastReplyAt?: number;
     /** The open thread's own model: archiving goes through the thread's model path, not the globally selected one. */
     model?: string;
     /** The open thread's stored status. A pending archive change in the optimistic map takes precedence. */
@@ -23,10 +28,10 @@ interface ThreadShortcutsListenerProperties {
 
 /**
  * Archives or restores the open thread on the `archiveThread` shortcut, and deletes it on `deleteThread` after the owner
- * confirms (`use-keyboard-shortcut-handler.ts`). Renders only the confirmation dialog. Mounted by the thread view, which
+ * confirms, and marks it as unread or read on `toggleThreadRead` (`use-keyboard-shortcut-handler.ts`). Renders only the confirmation dialog. Mounted by the thread view, which
  * owns the open thread's document, in both its normal and its comparison layout.
  */
-const ThreadShortcutsListener: FC<ThreadShortcutsListenerProperties> = ({ isOwner = false, model, status, threadId }) => {
+const ThreadShortcutsListener: FC<ThreadShortcutsListenerProperties> = ({ isOwner = false, isUnseen = false, lastReplyAt, model, status, threadId }) => {
     const { t } = useLingui();
     const urlThreadId = useCurrentThreadId();
     const currentThreadId = threadId ?? urlThreadId;
@@ -74,6 +79,26 @@ const ThreadShortcutsListener: FC<ThreadShortcutsListenerProperties> = ({ isOwne
             globalThis.removeEventListener("deleteThread", askToDelete);
         };
     }, [confirmBeforeDelete, currentModel, currentThreadId, handleDeleteThread, mayChange, model, optimisticStatuses, status, updateThread]);
+
+    const { markRead, markUnread } = useThreadStateActions();
+
+    useEffect(() => {
+        const toggleRead = () => {
+            if (!isOwner || currentThreadId === undefined || currentThreadId === "default" || lastReplyAt === undefined) {
+                return;
+            }
+
+            if (isUnseen) {
+                markRead(currentThreadId);
+            } else {
+                markUnread(currentThreadId, lastReplyAt);
+            }
+        };
+
+        globalThis.addEventListener("toggleThreadRead", toggleRead);
+
+        return () => globalThis.removeEventListener("toggleThreadRead", toggleRead);
+    }, [currentThreadId, isOwner, isUnseen, lastReplyAt, markRead, markUnread]);
 
     return (
         <>

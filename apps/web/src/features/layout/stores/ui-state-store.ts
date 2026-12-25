@@ -66,10 +66,18 @@ export type KeyboardShortcuts = {
     /** Scrolls the open thread to the newest prompt you sent, so its reply is in view (`jump-to-last-message.tsx`). */
     jumpToLastMessage: string;
     lastItem: string;
+    /** Moves down in an open menu or list, beside Arrow Down and Ctrl+N (`list-keys.ts`). Unbound until the person records a key. */
+    listNext?: string;
+    /** Moves up in an open menu or list, beside Arrow Up and Ctrl+P (`list-keys.ts`). Unbound until the person records a key. */
+    listPrevious?: string;
     newChat: string;
     newTemporaryChat: string;
     nextItem: string;
+    /** Scrolls the open chat to the next prompt (`turn-navigation.ts`). Unbound until the person records a key. */
+    nextTurn?: string;
     openModelPicker: string;
+    /** Scrolls the open chat to the previous prompt (`turn-navigation.ts`). Unbound until the person records a key. */
+    previousTurn?: string;
     prevItem: string;
 
     /**
@@ -79,6 +87,8 @@ export type KeyboardShortcuts = {
     sendAndNextThread?: string;
     sidebarLeft: string;
     sidebarRight: string;
+    /** Marks the open chat as unread, or as read when it is unread (`thread-shortcuts-listener.tsx`). Unbound until the person records a key. */
+    toggleThreadRead?: string;
 };
 
 export type Direction = "ltr" | "rtl";
@@ -102,10 +112,14 @@ export type UserPreferences = {
     resizeOffUsers?: Record<string, true>;
     /** Labs, this browser only: the split view's panes keep their width and scroll sideways (`features/chat/split/scrolling-panes`). Absent means off. */
     scrollingPanes?: boolean;
+    /** This browser only: selecting text in a message opens the Pin, Quote and Copy toolbar. Absent counts as on (`showsSelectionToolbar`). */
+    selectionToolbar?: boolean;
     sendBehavior: "enter" | "shiftEnter" | "modEnter" | "button";
     /** The accounts (by user id) whose thread list is on "Shared" (`features/chat/shared`): this browser only. Unset is their own list. */
     sharedViewUsers?: Record<string, true>;
     showTimestamps: boolean;
+    /** This browser only: the side panel's share of the chat area in percent, as last dragged, for every chat. Absent until it is dragged (`side-panel-size.ts`). */
+    sidePanelSize?: number;
     soundEffects: boolean;
     /** Opt-in, this browser only: open several chats side by side (`features/chat/split`). */
     splitViewEnabled: boolean;
@@ -116,6 +130,9 @@ export type UserPreferences = {
 /** Whether Tab inserts the suggested next prompt. On unless it was switched off: a set saved before the setting has no key. */
 export const acceptsSuggestionWithTab = (preferences: Pick<Partial<UserPreferences>, "acceptSuggestionWithTab">): boolean =>
     preferences.acceptSuggestionWithTab !== false;
+
+/** Whether selecting text in a message opens its toolbar. On unless it was switched off. */
+export const showsSelectionToolbar = (preferences: Pick<Partial<UserPreferences>, "selectionToolbar">): boolean => preferences.selectionToolbar !== false;
 
 /** Whether a photo `userId` attaches to a chat is resized before upload. On unless that account switched it off here; an unknown account is on. */
 export const resizesImageAttachments = (preferences: Pick<Partial<UserPreferences>, "resizeOffUsers">, userId: string | undefined): boolean =>

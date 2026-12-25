@@ -52,6 +52,30 @@ const LIST_SELECTOR = ".message-list";
  */
 const READING_LINE_RATIO = 0.5;
 
+/** The element that scrolls the list `row` is in. */
+export const scrollerOf = (row: HTMLElement): HTMLElement => findScroller(row.closest<HTMLElement>(LIST_SELECTOR));
+
+/** The id of the prompt being read, of the prompts in `order`, measured now. */
+export const activePromptId = (order: ReadonlyArray<string>): string | undefined => {
+    const wanted = new Set(order);
+    const rows: { element: HTMLElement; id: string; top: number }[] = [];
+
+    for (const element of document.querySelectorAll<HTMLElement>(ROW_SELECTOR)) {
+        const id = element.dataset.listMessageId;
+
+        if (id !== undefined && wanted.has(id)) {
+            rows.push({ element, id, top: element.getBoundingClientRect().top });
+        }
+    }
+
+    // The list these rows are in: with split panes there are several.
+    const list = rows[0]?.element.closest<HTMLElement>(LIST_SELECTOR) ?? document.querySelector<HTMLElement>(LIST_SELECTOR);
+
+    const atEnd = isScrolledToEnd(findScroller(list));
+
+    return lastReachedId(order, reachedRows(rows, window.innerHeight * READING_LINE_RATIO, window.innerHeight, atEnd));
+};
+
 /**
  * Returns the id of the prompt being read. It is measured from the rows themselves on every
  * scroll, resize and list change, rather than from observer entries, so a row that jumps past
@@ -64,7 +88,6 @@ export const useActivePromptId = (ids: ReadonlyArray<string>): string | undefine
 
     useEffect(() => {
         const order = key === "" ? [] : key.split("\u{0}");
-        const wanted = new Set(order);
 
         if (order.length === 0) {
             setActive(undefined);
@@ -77,19 +100,7 @@ export const useActivePromptId = (ids: ReadonlyArray<string>): string | undefine
         const measure = () => {
             frame = 0;
 
-            const rows: { id: string; top: number }[] = [];
-
-            for (const row of document.querySelectorAll<HTMLElement>(ROW_SELECTOR)) {
-                const id = row.dataset.listMessageId;
-
-                if (id !== undefined && wanted.has(id)) {
-                    rows.push({ id, top: row.getBoundingClientRect().top });
-                }
-            }
-
-            const atEnd = isScrolledToEnd(findScroller(document.querySelector<HTMLElement>(LIST_SELECTOR)));
-
-            setActive(lastReachedId(order, reachedRows(rows, window.innerHeight * READING_LINE_RATIO, window.innerHeight, atEnd)));
+            setActive(activePromptId(order));
         };
 
         // At most one measure per frame: scroll events arrive far faster than the screen repaints.
