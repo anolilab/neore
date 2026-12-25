@@ -13,7 +13,7 @@
         "lint:types": "tsc --noEmit",
         "lint:types:fast": "tsrs --noEmit",
         "test": "pnpm run test:rust && pnpm run test:worker",
-        "test:rust": "cargo test --locked && cargo test --locked --profile attack-test xml_attacks -- --test-threads=1 && cargo test --manifest-path vendor/roxmltree/Cargo.toml && cargo test --manifest-path vendor/quick-xml/Cargo.toml --lib attribute_cap && cargo test --manifest-path vendor/html5ever/Cargo.toml --lib",
+        "test:rust": "cargo test --locked && cargo test --locked --profile attack-test xml_attacks -- --test-threads=1 && cargo test --manifest-path vendor/roxmltree/Cargo.toml && cargo test --manifest-path vendor/quick-xml/Cargo.toml --lib attribute_cap && cargo test --manifest-path vendor/html5ever/Cargo.toml --lib && cargo test --manifest-path vendor/string_cache/Cargo.toml --lib",
         "test:worker": "vitest run"
     },
     "devDependencies": {

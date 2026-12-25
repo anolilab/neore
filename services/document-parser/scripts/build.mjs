@@ -36,7 +36,7 @@ const executable = process.platform === "win32" ? ".exe" : "";
 const outputs = ["build/index.js", "build/index_bg.wasm"].map((file) => join(packageDir, file));
 
 /** The crates under `vendor/`, each with a `PATCHES.md`. */
-const vendored = ["roxmltree", "quick-xml", "html5ever"];
+const vendored = ["roxmltree", "quick-xml", "html5ever", "string_cache"];
 
 /** Every file the build reads: newest mtime wins. */
 const newestInput = () => {

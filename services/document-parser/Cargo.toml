@@ -43,7 +43,14 @@ quick-xml = "0.42"
 encoding_rs = "0.8.44"
 # The patched copy (see [patch.crates-io]); the namespace budget is shared across the parts of one request.
 roxmltree = "0.21"
+# The patched copy (see [patch.crates-io]): html5ever interns every long attribute and tag name in its
+# global table, and the seed (`seed_name_interning`) makes the bucket of a name unguessable.
+string_cache = "0.11"
 zip = { version = "9.9", default-features = false, features = [ "deflate-flate2" ] }
+
+[dev-dependencies]
+# `LocalName`, the atom type html5ever interns names as, for the colliding-name tests.
+markup5ever = "0.40"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # xberg's graph pulls three getrandom majors; each needs its JS backend on wasm32.
@@ -88,3 +95,9 @@ quick-xml = { path = "vendor/quick-xml" }
 # The patched copy uses a set past 16 attributes and gives the same output (see
 # vendor/html5ever/PATCHES.md). Re-apply the patch on a bump.
 html5ever = { path = "vendor/html5ever" }
+
+# string_cache: html5ever and markup5ever intern every attribute and element name over 7 bytes in
+# one global table of 4,096 buckets under a public hash, so names crafted to share a bucket make a
+# chain whose cost is quadratic (40,000 names: 2.2 s; a 25 MB page: far past the CPU limit). The
+# patched copy mixes a per-process secret into the hash (see vendor/string_cache/PATCHES.md).
+string_cache = { path = "vendor/string_cache" }

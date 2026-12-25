@@ -336,6 +336,33 @@ impl AttributeCap {
     }
 }
 
+/// A secret for this process's table of interned names. html5ever and markup5ever intern every
+/// attribute and element name over 7 bytes in one global table whose hash is public, so names
+/// crafted to share a bucket make a chain with a quadratic cost (`vendor/string_cache/PATCHES.md`).
+/// The patched string_cache mixes this seed in; it is fixed by the first request, before any
+/// document is parsed, and lives as long as the isolate, so names crafted for one request do not
+/// collide in the next.
+fn seed_name_interning() {
+    static SEEDED: std::sync::Once = std::sync::Once::new();
+
+    SEEDED.call_once(|| {
+        #[cfg(target_arch = "wasm32")]
+        let seed = getrandom::u64().unwrap_or(0);
+        // std's `RandomState` is seeded by the OS on a host; on wasm32 it has no source.
+        #[cfg(not(target_arch = "wasm32"))]
+        let seed = {
+            use std::hash::{BuildHasher, Hasher};
+
+            std::collections::hash_map::RandomState::new()
+                .build_hasher()
+                .finish()
+        };
+
+        // `0` would leave the table unkeyed; a failed source must not do that silently.
+        string_cache::set_hash_seed(seed | 1);
+    });
+}
+
 /// Extracts one document and shapes it into the `/extract` response.
 pub async fn extract_document(
     body: Vec<u8>,
@@ -344,6 +371,7 @@ pub async fn extract_document(
 ) -> core::result::Result<ExtractResponse, ExtractFailure> {
     // The XML parts of this one upload (a package has hundreds) share one namespace budget,
     // cleared when the request ends, on every path.
+    seed_name_interning();
     let _budget = NamespaceBudget::share(XML_NAMESPACE_BUDGET);
     let attribute_cap = AttributeCap::watch();
 

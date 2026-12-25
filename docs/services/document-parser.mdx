@@ -57,8 +57,9 @@ whole document with a 422, whichever part it is in: the reader would otherwise s
 its later attributes. (This overrides the part-by-part handling above: a deck with one good slide
 and one slide with such a shape was read for the good slide before, and is now refused as a
 whole.) A page with a custom element of hundreds of thousands of attributes is read as usual:
-the duplicate-attribute check is linear now. Crafted attribute names that collide in the
-HTML parser's name table remain an open cost, tracked as a follow-up.
+the duplicate-attribute check is linear now. Attribute and element names crafted to
+collide in the HTML parser's name table (about 4,000 buckets under a public hash; 40,000 names
+cost 2.2 s) are spread by a random per-isolate seed, so they read as usual too.
 
 ## How the backend reaches it
 

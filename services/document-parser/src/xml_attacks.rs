@@ -775,6 +775,137 @@ fn html_custom_elements_with_a_wide_start_tag() {
     );
 }
 
+/// Names over 7 bytes that html5ever interns in string_cache's global table (4,096 buckets, a
+/// hash keyed with a public constant), all in one bucket: the chain a lookup walks is as long as
+/// the names are many. 40,000 of them cost 2.2 s without the per-process seed
+/// (`vendor/string_cache/PATCHES.md`). One in 4,096 candidates collides, so this searches about
+/// 205 million: a second or two of the optimised build, on all cores.
+fn colliding_names(count: usize) -> &'static [String] {
+    use markup5ever::LocalName;
+    use std::sync::{
+        OnceLock,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    static NAMES: OnceLock<Vec<String>> = OnceLock::new();
+
+    let names = NAMES.get_or_init(|| {
+        const NEEDED: usize = 50_000;
+        const BATCH: usize = 1 << 16;
+
+        let next = AtomicUsize::new(0);
+        let mut found: Vec<(usize, String)> = Vec::new();
+        let threads = std::thread::available_parallelism().map_or(4, usize::from);
+
+        // Batches of candidates in order, so the first `NEEDED` hits are the same on every run.
+        // A batch is searched whole, so the hits past `NEEDED` are cut after the sort.
+        let hits = std::sync::Mutex::new(Vec::new());
+        std::thread::scope(|scope| {
+            for _ in 0..threads {
+                scope.spawn(|| {
+                    loop {
+                        if hits.lock().unwrap().len() >= NEEDED + BATCH {
+                            return;
+                        }
+                        let start = next.fetch_add(BATCH, Ordering::Relaxed);
+                        let batch: Vec<(usize, String)> = (start..start + BATCH)
+                            .filter_map(|n| {
+                                let name = format!("data-x-{n}");
+
+                                LocalName::unseeded_hash(&name)
+                                    .is_some_and(|hash| hash & 0xFFF == 0)
+                                    .then_some((n, name))
+                            })
+                            .collect();
+                        hits.lock().unwrap().extend(batch);
+                    }
+                });
+            }
+        });
+        found.extend(hits.into_inner().unwrap());
+        found.sort();
+        found.truncate(NEEDED);
+
+        found.into_iter().map(|(_, name)| name).collect()
+    });
+
+    assert!(count <= names.len());
+    &names[..count]
+}
+
+/// The attack on the name table, not on a tag: the names are crafted, the page is otherwise plain.
+/// Each case is refused or reads as the same page without the names; the guard is the time.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timings need --release")]
+fn html_names_crafted_to_share_a_hash_bucket() {
+    const COUNT: usize = 50_000;
+
+    let names = colliding_names(COUNT);
+    // Not a vacuous generator: every name is long enough to be interned, and they collide.
+    assert!(names.iter().all(|name| name.len() > 7));
+
+    let as_attributes = |names: &[String]| -> String {
+        names.iter().map(|name| format!(r#" {name}="""#)).collect()
+    };
+    let plain = page("<foo-x>Custom text</foo-x>");
+
+    // One tag with 50,000 colliding attribute names.
+    let one_tag = page(&format!(
+        "<foo-x{}>Custom text</foo-x>",
+        as_attributes(names)
+    ));
+    let outcome = assert_bounded(
+        "html 50k colliding names in one tag",
+        "text/html",
+        one_tag,
+        plain.clone(),
+    );
+    assert!(
+        matches!(&outcome, Outcome::Read(text) if text.contains("Intro text") && text.contains("Custom text")),
+        "{outcome:?}"
+    );
+
+    // The same names over 20 tags of 2,500: a cap per tag does not bound the chain they share.
+    let many_tags: String = names
+        .chunks(2_500)
+        .map(|chunk| format!("<foo-x{}>Custom text</foo-x>", as_attributes(chunk)))
+        .collect();
+    assert_bounded(
+        "html 50k colliding names, 20 tags",
+        "text/html",
+        page(&many_tags),
+        page(&"<foo-x>Custom text</foo-x>".repeat(20)),
+    );
+
+    // As element names: no attribute at all.
+    let elements: String = names
+        .iter()
+        .map(|name| format!("<{name}>t</{name}>"))
+        .collect();
+    assert_bounded(
+        "html 50k colliding element names",
+        "text/html",
+        page(&elements),
+        page(&"<foo-x>t</foo-x>".repeat(names.len())),
+    );
+
+    // Control: 40,000 long names that do not collide read exactly as the page without them.
+    let spread: String = (0..40_000)
+        .map(|i| format!(r#" data-attribute-{i}="""#))
+        .collect();
+    let (read, elapsed) = run(
+        "text/html",
+        page(&format!("<foo-x{spread}>Custom text</foo-x>")),
+    );
+    let (expected, _) = run("text/html", plain);
+    eprintln!("{:<34} {elapsed:>10.2?}", "html 40k plain long names");
+    assert!(elapsed < LIMIT, "{elapsed:?}");
+    assert!(
+        matches!((&read, &expected), (Outcome::Read(got), Outcome::Read(want)) if got == want && got.contains("Custom text")),
+        "{read:?} {expected:?}"
+    );
+}
+
 fn epub(container: &str, package: &str, chapter: &str) -> Vec<u8> {
     test_fixtures::zip(&[
         ("mimetype", "application/epub+zip"),
