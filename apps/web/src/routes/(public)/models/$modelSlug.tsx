@@ -4,6 +4,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import ModelDetailPage from "@/features/marketing/components/model-detail-page";
 import type { MarketingModel } from "@/features/marketing/data/models-data";
 import env from "@/lib/env";
+import { localizedPage } from "@/lib/localized-page";
 import { jsonLd, seo } from "@/lib/seo";
 
 const TRAILING_SLASH_RE = /\/$/;
@@ -51,7 +52,7 @@ export const Route = createFileRoute("/(public)/models/$modelSlug")({
         const { localizeModelDescription } = await import("@/lib/model-descriptions");
         const { i18n } = match.context;
         const { model, seo: modelSeo } = loaderData;
-        const url = `${env.VITE_SITE_URL.replace(TRAILING_SLASH_RE, "")}/models/${model.slug}`;
+        const page = localizedPage(`/models/${model.slug}`, i18n.locale);
         const totalModels = ALL_MODELS.length;
         const { name } = model;
         const description = localizeModelDescription(model.desc, (descriptor) => i18n._(descriptor));
@@ -79,14 +80,14 @@ export const Route = createFileRoute("/(public)/models/$modelSlug")({
         }
 
         return {
-            links: [{ href: url, rel: "canonical" }],
+            links: page.links,
             meta: seo({
                 description: pageDescription,
                 image: `${env.VITE_SITE_URL.replace(TRAILING_SLASH_RE, "")}/og.png`,
                 // Search keywords stay English, like every other route's.
                 keywords: `${model.name}, ${model.provider}, ${modeLabel}, ${modelSeo.tags.join(", ")}, AI models, Neore`,
                 title: pageTitle,
-                url: `/models/${model.slug}`,
+                url: page.url,
             }),
             scripts: [
                 jsonLd({
@@ -97,7 +98,7 @@ export const Route = createFileRoute("/(public)/models/$modelSlug")({
                     name: model.name,
                     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
                     operatingSystem: "Web",
-                    url,
+                    url: page.url,
                 }),
                 jsonLd({
                     "@context": "https://schema.org",

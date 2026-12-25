@@ -1,5 +1,9 @@
+import { languageAlternates, locales, localizedUrl } from "@/lib/intl/shared";
+
 interface SitemapEntry {
     changefreq: "monthly" | "weekly" | "yearly";
+    /** Written in one language only, so it has one address. */
+    oneLanguage?: true;
     path: string;
     priority: string;
 }
@@ -18,8 +22,8 @@ const PUBLIC_ROUTES: SitemapEntry[] = [
     { changefreq: "monthly", path: "/use-cases/memory", priority: "0.6" },
     { changefreq: "monthly", path: "/download", priority: "0.6" },
     { changefreq: "monthly", path: "/tutorials", priority: "0.6" },
-    { changefreq: "yearly", path: "/impressum", priority: "0.2" },
-    { changefreq: "yearly", path: "/datenschutz", priority: "0.2" },
+    { changefreq: "yearly", oneLanguage: true, path: "/impressum", priority: "0.2" },
+    { changefreq: "yearly", oneLanguage: true, path: "/datenschutz", priority: "0.2" },
 ];
 
 /** `docs` are addresses (`/docs/memory`), `models` the last part of theirs (`gpt-5-nano`). */
@@ -28,7 +32,7 @@ export const buildSitemap = (baseUrl: string, { docs, models }: { docs: string[]
     const entries: SitemapEntry[] = [
         ...PUBLIC_ROUTES,
         ...docs.map((path): SitemapEntry => {
-            return { changefreq: "weekly", path, priority: "0.6" };
+            return { changefreq: "weekly", oneLanguage: true, path, priority: "0.6" };
         }),
         ...models.map((slug): SitemapEntry => {
             return { changefreq: "monthly", path: `/models/${encodeURIComponent(slug)}`, priority: "0.4" };
@@ -36,11 +40,22 @@ export const buildSitemap = (baseUrl: string, { docs, models }: { docs: string[]
     ];
 
     const urls = entries
-        .map(
-            ({ changefreq, path, priority }) =>
-                `  <url>\n    <loc>${baseUrl}${path}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`,
-        )
+        .flatMap(({ changefreq, oneLanguage, path, priority }) => {
+            const facts = `<lastmod>${today}</lastmod>\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>`;
+
+            if (oneLanguage) {
+                return [`  <url>\n    <loc>${baseUrl}${path}</loc>\n    ${facts}\n  </url>`];
+            }
+
+            const alternates = languageAlternates(baseUrl, path)
+                .map(({ href, hrefLang }) => `    <xhtml:link rel="alternate" hreflang="${hrefLang}" href="${href}"/>`)
+                .join("\n");
+
+            return Object.keys(locales).map(
+                (locale) => `  <url>\n    <loc>${localizedUrl(baseUrl, path, locale)}</loc>\n${alternates}\n    ${facts}\n  </url>`,
+            );
+        })
         .join("\n");
 
-    return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>`;
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls}\n</urlset>`;
 };
