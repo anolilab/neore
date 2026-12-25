@@ -242,13 +242,30 @@ pub fn exit_on_term(pid_file: Option<PathBuf>) -> io::Result<()> {
     })
 }
 
-/// Runs `then` on the first of `signals` this process gets, then exits with `128 + signal`. The handler only writes
-/// the signal's number to a pipe; a thread does the rest, because little is allowed in a handler. Neither end of the
-/// pipe is inherited by a program the process starts, and a handler (unlike a blocked signal) is reset when it does.
+/// Runs `then` on the first of `signals` this process gets, then exits with `128 + signal`.
 #[cfg(unix)]
 pub fn exit_on_signals(
     signals: &[libc::c_int],
     then: impl FnOnce() + Send + 'static,
+) -> io::Result<()> {
+    let mut then = Some(then);
+
+    on_signals(signals, move |signal| {
+        if let Some(then) = then.take() {
+            then();
+        }
+
+        std::process::exit(128 + signal);
+    })
+}
+
+/// Runs `then` with the number of each of `signals` this process gets. The handler only writes the signal's number to a
+/// pipe; a thread does the rest, because little is allowed in a handler. Neither end of the pipe is inherited by a
+/// program the process starts, and a handler (unlike a blocked signal) is reset when it does.
+#[cfg(unix)]
+pub fn on_signals(
+    signals: &[libc::c_int],
+    mut then: impl FnMut(libc::c_int) + Send + 'static,
 ) -> io::Result<()> {
     static WAKE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
 
@@ -304,7 +321,9 @@ pub fn exit_on_signals(
             let read_bytes = unsafe { libc::read(read, byte.as_mut_ptr().cast(), 1) };
 
             if read_bytes == 1 {
-                break;
+                then(libc::c_int::from(byte[0]));
+
+                continue;
             }
 
             if read_bytes < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
@@ -313,10 +332,6 @@ pub fn exit_on_signals(
 
             return;
         }
-
-        then();
-
-        std::process::exit(128 + i32::from(byte[0]));
     });
 
     Ok(())

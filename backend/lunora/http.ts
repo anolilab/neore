@@ -270,6 +270,10 @@ app.post("/hosts/ingest", httpAction(lazy(async () => await import("./acp/http")
 app.post("/hosts/fork-hold", httpAction(lazy(async () => await import("./acp/http"), "hostForkHoldHttpAction")));
 app.post("/hosts/worktree-state", httpAction(lazy(async () => await import("./acp/http"), "hostWorktreeStateHttpAction")));
 
+// A machine paired by code (`neore-host run`): it comes online, takes the calls signed for it and answers them. Signed under a domain of its
+// own; off (404) unless HEADLESS_HOST_SERVICE is set. `devices/service-http.ts`.
+app.post("/hosts/service", httpAction(lazy(async () => await import("./devices/service-http"), "hostServiceHttpAction")));
+
 // The same computer asks for the gateway token of a session started from the web, and gives it back when the session ends (signed like
 // an ingest post; the token is in the answer once, never in a call, the page or a record). `acp/gateway-token-http.ts`.
 app.post("/hosts/gateway-token", httpAction(lazy(async () => await import("./acp/gateway-token-http"), "hostGatewayMintHttpAction")));

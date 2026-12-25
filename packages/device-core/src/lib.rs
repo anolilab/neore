@@ -85,6 +85,7 @@ pub mod powershell;
 pub mod protect;
 pub mod reads;
 pub mod sandbox;
+pub(crate) mod seccomp;
 pub mod secret_names;
 pub mod shell;
 #[cfg(feature = "keychain")]
