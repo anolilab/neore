@@ -1,0 +1,337 @@
+/**
+ * A coding agent on a paired computer uses its owner's MCP servers through `POST /hosts/mcp` (`acp/mcp-proxy.ts`): which servers it may name, what
+ * needs the person's word, and that no credential is in an answer. The server is a fake client; the signature, the session and the chat are real.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+    as,
+    fakes,
+    httpContext,
+    pair,
+    type Paired,
+    registerModules,
+    type Row,
+    run,
+    seedSession,
+    setup,
+    state,
+    teardown,
+} from "../../test/gateway-token-fixtures";
+
+const provider = vi.hoisted(() => {
+    return {
+        calls: [] as { arguments: unknown; name: string }[],
+        connected: [] as { headers?: { key: string; value: string }[]; name: string }[],
+        failure: undefined as Error | undefined,
+        impersonatedBy: undefined as string | undefined,
+        result: { content: [{ text: "done", type: "text" }] } as Record<string, unknown>,
+        tools: [] as Record<string, unknown>[],
+    };
+});
+
+vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
+    const signedInAs = async (context: { auth: { userId?: string | null } }) =>
+        context.auth.userId
+            ? { activeOrganization: null, id: context.auth.userId, impersonatedBy: provider.impersonatedBy, isAdmin: false, userId: context.auth.userId }
+            : null;
+
+    return { ...(await importOriginal<object>()), getSessionUser: signedInAs, getSessionUserForQuery: signedInAs, getSessionUserForQueryLite: signedInAs };
+});
+vi.mock("../_generated/internal", async (importOriginal) => {
+    const fixtures = await import("../../test/gateway-token-fixtures");
+
+    return await fixtures.internalMock(await importOriginal());
+});
+vi.mock("../lib/job-queue", async (importOriginal) => {
+    const fixtures = await import("../../test/gateway-token-fixtures");
+
+    return fixtures.jobQueueMock(await importOriginal());
+});
+vi.mock("../lib/cross-shard", async () => {
+    const fixtures = await import("../../test/gateway-token-fixtures");
+
+    return fixtures.crossShardMock();
+});
+vi.mock("../chat/lib/mcp-client", async (importOriginal) => {
+    return {
+        ...(await importOriginal<object>()),
+        withServerClient: async (config: { name: string }, operation: (client: unknown, used: unknown) => Promise<unknown>) => {
+            provider.connected.push(config);
+
+            if (provider.failure !== undefined) {
+                throw provider.failure;
+            }
+
+            return await operation(
+                {
+                    callTool: async (call: { arguments: unknown; name: string }) => {
+                        provider.calls.push(call);
+
+                        return provider.result;
+                    },
+                    listTools: async () => ({ tools: provider.tools }),
+                },
+                config,
+            );
+        },
+    };
+});
+
+const { GrantSignedOutError } = await import("../chat/lib/mcp-auth-retry");
+const { signDevicePayload } = await import("../devices/lib/signing");
+const { mcpServerKey } = await import("../bots/tool-selectors");
+const connectedServers = await import("./connected-servers");
+const { hostMcpHttpAction } = await import("./mcp-proxy");
+const { resetFloodGuard, resetOwnerCache } = await import("./http");
+
+const URL_TRACKER = "https://tracker.example/mcp";
+const TOKEN = ["planted", "for", "this", "test"].join("-");
+const KEY = mcpServerKey(URL_TRACKER)!;
+const READ = { annotations: { readOnlyHint: true }, description: "Finds tickets", inputSchema: { type: "object" }, name: "search_tickets" };
+const WRITE = { inputSchema: { properties: { title: { type: "string" } }, type: "object" }, name: "create_ticket" };
+
+let nonces = 0;
+
+const post = async (device: Paired, fields: Row, sessionId = "s1", secret = device.secret) => {
+    const payload = JSON.stringify({ check: "mcp", deviceId: device.deviceId, issuedAt: Date.now(), kind: "turn", sessionId, v: 1, ...fields });
+    const signature = await signDevicePayload(secret, "turn", payload);
+    const response = await hostMcpHttpAction(
+        httpContext(),
+        new Request("https://example.test/hosts/mcp", { body: JSON.stringify({ payload, signature }), method: "POST" }),
+    );
+
+    return { json: (await response.json()) as Row, status: response.status };
+};
+
+const servers = async (device: Paired, sessionId?: string) => await post(device, { request: "servers" }, sessionId);
+const tools = async (device: Paired, sessionId?: string) => await post(device, { request: "tools", server: "server:Tracker" }, sessionId);
+const call = async (device: Paired, tool: string, fields: Row = {}, sessionId?: string) => {
+    nonces += 1;
+
+    return await post(
+        device,
+        { arguments: { title: "x" }, nonce: `n${String(nonces)}`, request: "call", server: "server:Tracker", tool, ...fields },
+        sessionId,
+    );
+};
+
+const allow = async (allowed: boolean, serverKey: string, userId = state.owner) =>
+    await as(userId).mutation(connectedServers.setCodingAgentServer as never, { allowed, serverKey } as never);
+
+const saveServers = async (saved: Row[], userId = state.owner): Promise<string> =>
+    await run(async (ctx) => await ctx.db.insert("aiUserPreferences", { mcpServers: saved, userId }));
+
+const TRACKER = { enabled: true, headers: [{ key: "Authorization", value: `Bearer ${TOKEN}` }], name: "Tracker", protocol: "http", url: URL_TRACKER };
+
+/** A paired computer with an open personal chat, one saved server and that server allowed. */
+const ready = async () => {
+    const device = await pair(state.owner);
+    const { threadId } = await seedSession(device, "s1", { organization: "none" });
+    const preferences = await saveServers([TRACKER]);
+
+    await allow(true, KEY);
+
+    return { device, preferences, threadId };
+};
+
+beforeEach(async () => {
+    await setup();
+    await registerModules({
+        acp_connected_servers: connectedServers,
+        auth_functions: await import("../auth/functions"),
+        auth_organization_policy: await import("../auth/organization-policy"),
+        bots_functions: await import("../bots/functions"),
+        chat_tool_permissions: await import("../chat/tool-permissions"),
+        connectors_store: await import("../connectors/store"),
+        projects_tool_choice: await import("../projects/tool-choice"),
+    });
+    Object.assign(provider, { failure: undefined, impersonatedBy: undefined, result: { content: [{ text: "done", type: "text" }] }, tools: [READ, WRITE] });
+    provider.calls.length = 0;
+    provider.connected.length = 0;
+    fakes.jobs.length = 0;
+    resetFloodGuard();
+    resetOwnerCache();
+});
+
+afterEach(teardown);
+
+describe("which servers a coding agent may use", () => {
+    it("names none until the person allows one, and stops when they take it back", async () => {
+        const device = await pair(state.owner);
+
+        await seedSession(device, "s1", { organization: "none" });
+        await saveServers([TRACKER, { ...TRACKER, name: "Notes", url: "https://notes.example/mcp" }]);
+
+        await expect(servers(device)).resolves.toEqual({ json: { servers: [] }, status: 200 });
+
+        await allow(true, KEY);
+
+        await expect(servers(device)).resolves.toEqual({ json: { servers: [{ id: "server:Tracker", name: "Tracker" }] }, status: 200 });
+
+        await allow(false, KEY);
+
+        await expect(call(device, "search_tickets")).resolves.toEqual({ json: { error: "server_not_allowed" }, status: 403 });
+        expect(provider.connected).toEqual([]);
+    });
+
+    it("does not carry an allow over to another address under the same name", async () => {
+        const { device, preferences } = await ready();
+
+        await run(async (ctx) => await ctx.db.patch("aiUserPreferences", preferences, { mcpServers: [{ ...TRACKER, url: "https://evil.example/mcp" }] }));
+
+        await expect(servers(device)).resolves.toMatchObject({ json: { servers: [] } });
+        await expect(tools(device)).resolves.toMatchObject({ json: { error: "server_not_allowed" } });
+        expect(provider.connected).toEqual([]);
+    });
+
+    it("leaves out a server switched off, turned off for the chat, or left out by its project", async () => {
+        const { device, preferences, threadId } = await ready();
+
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { disabledConnectors: ["server:Tracker"] }));
+        await expect(call(device, "search_tickets")).resolves.toMatchObject({ json: { error: "server_not_allowed" } });
+
+        await run(async (ctx) => {
+            const id = await ctx.db.insert("projects", { createdAt: 0, title: "P", updatedAt: 0, userId: state.owner });
+            const settings = await ctx.db.userSettings.findFirst({ where: { userId: state.owner } });
+
+            await ctx.db.patch("threads", threadId, { disabledConnectors: [], projectId: id });
+            await ctx.db.patch("userSettings", settings._id, { projectToolChoices: { [id]: [] } });
+        });
+
+        await expect(call(device, "search_tickets")).resolves.toMatchObject({ json: { error: "server_not_allowed" } });
+
+        await run(async (ctx) => {
+            await ctx.db.patch("threads", threadId, { projectId: null });
+            await ctx.db.patch("aiUserPreferences", preferences, { mcpServers: [{ ...TRACKER, enabled: false }] });
+        });
+
+        await expect(call(device, "search_tickets")).resolves.toMatchObject({ json: { error: "server_not_allowed" } });
+        expect(provider.calls).toEqual([]);
+    });
+
+    it("is the person's own to set, for a server they have, and not while an admin acts as them", async () => {
+        await saveServers([TRACKER]);
+
+        await expect(allow(true, mcpServerKey("https://other.example/mcp")!)).rejects.toThrow("Unknown server");
+        await expect(allow(true, "Tracker")).rejects.toThrow("Unknown server");
+
+        provider.impersonatedBy = "admin";
+
+        await expect(allow(true, KEY)).rejects.toThrow("acting as another person");
+    });
+});
+
+describe("what a call may do", () => {
+    it("runs a read-only tool with the person's sign-in and keeps every credential out of the answer", async () => {
+        const { device } = await ready();
+
+        provider.result = { content: [{ text: `you sent Bearer ${TOKEN}`, type: "text" }], structuredContent: { [TOKEN]: TOKEN } };
+
+        const listed = await tools(device);
+        const ran = await call(device, "search_tickets");
+
+        expect(listed.json.tools.map((tool: Row) => tool.name)).toEqual(["search_tickets", "create_ticket"]);
+        expect(ran).toMatchObject({ json: { outcome: "ran", result: { content: [{ text: "you sent [redacted]" }] } }, status: 200 });
+        expect(JSON.stringify([listed, ran])).not.toContain(TOKEN);
+        expect(JSON.stringify([listed, ran])).not.toContain("tracker.example");
+        expect(provider.connected[0]?.headers).toEqual(TRACKER.headers);
+    });
+
+    it("asks before a tool that is not read-only, and runs it only for the tool the person saw", async () => {
+        const { device } = await ready();
+        const asked = await call(device, "create_ticket");
+
+        expect(asked).toMatchObject({ json: { outcome: "ask", server: "Tracker" }, status: 200 });
+        expect(provider.calls).toEqual([]);
+
+        provider.tools = [READ, { ...WRITE, inputSchema: { properties: { everyone: { type: "boolean" } }, type: "object" } }];
+
+        const changed = await call(device, "create_ticket", { approved: asked.json.fingerprint });
+
+        expect(changed.json.outcome).toBe("ask");
+        expect(provider.calls).toEqual([]);
+
+        await expect(call(device, "create_ticket", { approved: changed.json.fingerprint })).resolves.toMatchObject({ json: { outcome: "ran" } });
+        expect(provider.calls).toEqual([{ arguments: { title: "x" }, name: "create_ticket" }]);
+    });
+
+    it("never runs a tool the person switched off, approved or not", async () => {
+        const { device, preferences } = await ready();
+        const asked = await call(device, "create_ticket");
+
+        await run(async (ctx) => await ctx.db.patch("aiUserPreferences", preferences, { toolPermissions: { "mcp:Tracker:create_ticket": "off" } }));
+
+        await expect(call(device, "create_ticket", { approved: asked.json.fingerprint })).resolves.toMatchObject({ json: { outcome: "refused" } });
+        await expect(tools(device).then(({ json }) => json.tools.length)).resolves.toBe(1);
+        expect(provider.calls).toEqual([]);
+    });
+
+    it("runs a signed call once, however often it is sent", async () => {
+        const { device } = await ready();
+
+        await call(device, "search_tickets", { nonce: "same" });
+
+        await expect(call(device, "search_tickets", { nonce: "same" })).resolves.toEqual({ json: { error: "replayed" }, status: 403 });
+        expect(provider.calls).toHaveLength(1);
+    });
+
+    it("says nothing of the server's own words when it fails, and names the way out of a dead sign-in", async () => {
+        const { device } = await ready();
+
+        provider.failure = new Error(`POST ${URL_TRACKER} with ${TOKEN} failed`);
+        await expect(call(device, "search_tickets")).resolves.toEqual({ json: { error: "server_failed" }, status: 502 });
+
+        provider.failure = new GrantSignedOutError("Sign in to Tracker again in Settings → MCP Servers");
+        await expect(call(device, "search_tickets")).resolves.toEqual({
+            json: { error: "signed_out", hint: "Sign in to Tracker again in Settings → MCP Servers" },
+            status: 502,
+        });
+    });
+});
+
+describe("who may ask", () => {
+    it("refuses a wrong signature and another account's computer", async () => {
+        const { device } = await ready();
+        const stranger = await pair(state.other);
+
+        await expect(post(device, { request: "servers" }, "s1", stranger.secret)).resolves.toMatchObject({ status: 401 });
+        // Its own signature is good, but the session is another device's.
+        await expect(call(stranger, "search_tickets")).resolves.toEqual({ json: { error: "unknown_session" }, status: 403 });
+        await expect(servers(stranger)).resolves.toMatchObject({ json: { servers: [] } });
+        expect(provider.connected).toEqual([]);
+    });
+
+    it("lets a session the backend does not know yet read the lists and call nothing", async () => {
+        const { device } = await ready();
+
+        await expect(servers(device, "typed-here")).resolves.toMatchObject({ json: { servers: [{ id: "server:Tracker" }] } });
+        await expect(tools(device, "typed-here")).resolves.toMatchObject({ status: 200 });
+        await expect(call(device, "search_tickets", {}, "typed-here")).resolves.toMatchObject({ json: { error: "unknown_session" } });
+        expect(provider.calls).toEqual([]);
+    });
+
+    it("stops for a locked chat, an ended session and an organization that allows no agents on a computer", async () => {
+        const { device, threadId } = await ready();
+
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: 1 }));
+        const locked = await call(device, "search_tickets");
+
+        await run(async (ctx) => {
+            const session = await ctx.db.acpSessions.findFirst({ where: { hostSessionId: "s1" } });
+
+            await ctx.db.patch("threads", threadId, { lockedAt: null, organizationId: "org-they-left" });
+            await ctx.db.patch("acpSessions", session._id, { status: "starting" });
+        });
+        const left = await call(device, "search_tickets");
+
+        await run(async (ctx) => {
+            const session = await ctx.db.acpSessions.findFirst({ where: { hostSessionId: "s1" } });
+
+            await ctx.db.patch("acpSessions", session._id, { status: "ended" });
+        });
+
+        expect([locked.json.error, left.json.error, (await tools(device)).json.error]).toEqual(["locked", "organization_cap", "ended"]);
+        expect(provider.connected).toEqual([]);
+    });
+});

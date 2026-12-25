@@ -24,6 +24,7 @@ import type { AcpCommand, Answered, AppliedCall, StartHandoff } from "../acp/com
 import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
 import { commitAndPush, detailOf, FOLDER_NOT_APPROVED, PAIRING_CHANGED } from "../acp/commit";
 import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED } from "../acp/early-sends";
+import { ConnectedServers } from "../acp/connected-servers";
 import { gatewayRequests, GatewayTokens, spawnPlanWith } from "../acp/gateway-token";
 import type { Fetched } from "../acp/handoff";
 import { HandoffRefused, receiveHandoff, RepoKeyOffers, RepoKeys, runHandoff } from "../acp/handoff";
@@ -722,6 +723,18 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return state.hookApprovals;
     };
 
+    /** The person's MCP servers for the coding agents of this computer. The requests are signed by the core like a turn post. */
+    const connectedServers = (core: DeviceCore): ConnectedServers =>
+        new ConnectedServers({
+            appVersion: app.getVersion(),
+            bridgeProgram: async () => await core.mcpBridgeProgram(),
+            deviceId: () => (JSON.parse(core.status()) as { deviceId: string | null }).deviceId ?? undefined,
+            directory: path.join(app.getPath("userData"), "acp-mcp"),
+            endpoint: new URL("hosts/mcp", backendOrigin()),
+            log: (message) => console.error(message),
+            sign: (payload) => core.signTurn(payload),
+        });
+
     const requireAcp = (): AcpManager => {
         const core = requireCore();
 
@@ -735,6 +748,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         state.acp ??= new AcpManager({
             appVersion: app.getVersion(),
             checkpoints: requireCheckpoints(),
+            connectedServers: connectedServers(core),
             freePlaces: async () => await host.checkSessions(),
             gate: coreGate(core),
             ...gatewayTokens !== undefined && { gateway: gatewayTokens },

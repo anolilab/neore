@@ -1,0 +1,172 @@
+/**
+ * Which of their MCP servers and connected apps a person lets coding agents on their own computers use (`userSettings.codingAgentServers`), and the
+ * check every request of such an agent passes first (`acp/mcp-proxy.ts`). None until the person allows one.
+ */
+import { LunoraError, v } from "lunorash/server";
+
+import { internalMutation } from "../_generated/server";
+import { saveUserSettings } from "../auth/lib/preference-writes";
+import { isServerChoiceKey, serverKeyOf } from "../bots/tool-selectors";
+import { DEVICE_SIGNATURE_WINDOW_MS } from "../devices/lib/constants";
+import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
+import { claimOnce } from "../lib/claim-once";
+import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { checkRateLimit } from "../lib/rate-limiter";
+import { MAX_LENGTH } from "../lib/validators";
+import { MAX_CODING_AGENT_SERVERS } from "./lib/connected-servers";
+import { judgeOpenSession } from "./lib/open-session";
+import { hostOrganizationRefusalCode } from "./lib/organization-cap";
+
+/** A key holds a server's encoded address: up to nine characters for one of the address, and its kind. */
+const MAX_SERVER_KEY = MAX_LENGTH.url * 9 + 16;
+
+/** The keys of the servers the caller allows. */
+export const listCodingAgentServers = authQuery
+    .input({})
+    .output(v.array(v.string()))
+    .query(async ({ ctx }) => {
+        const settings = await ctx.db.userSettings.findFirst({ where: { userId: ctx.user.userId } });
+
+        return settings?.codingAgentServers ?? [];
+    });
+
+/**
+ * Allows one server, or takes it back. Refused while impersonating: it decides what the person's own sign-ins may be used for. Allowing takes a server
+ * the person has: one of their saved servers by its address, or a connected app by its slug. Keys of saved servers that are gone are dropped with
+ * every write, so a server removed and added again is asked about again.
+ */
+export const setCodingAgentServer = authMutation
+    .use(rateLimit("chat/update"))
+    // The key carries the server's address, so it stays out of the request log.
+    .input({ allowed: v.boolean(), serverKey: v.sensitive(v.string().max(MAX_SERVER_KEY)) })
+    .output(v.null())
+    .mutation(async ({ args: { allowed, serverKey }, ctx }) => {
+        const { userId } = ctx.user;
+
+        if (ctx.user.impersonatedBy) {
+            throw new LunoraError("FORBIDDEN", "Not available while acting as another person.");
+        }
+
+        // Never echo the key back: it holds a server's address.
+        if (!isServerChoiceKey(serverKey)) {
+            throw new LunoraError("BAD_REQUEST", "Unknown server");
+        }
+
+        const [settings, preferences, connections] = await Promise.all([
+            ctx.db.userSettings.findFirst({ where: { userId } }),
+            ctx.db
+                .query("aiUserPreferences")
+                .withIndex("by_userId", (q) => q.eq("userId", userId))
+                .unique(),
+            ctx.db
+                .query("userConnectors")
+                .withIndex("by_user_and_definition", (q) => q.eq("userId", userId))
+                .collect(),
+        ]);
+        const connected = connections.filter((row) => row.encryptedTokens !== undefined);
+        const { page: definitions } =
+            connected.length === 0
+                ? { page: [] }
+                : await ctx.db.connectorDefinitions.findMany({
+                      limit: connected.length,
+                      where: { _id: { in: connected.map((row) => row.connectorDefinitionId) } },
+                  });
+        const known = new Set([
+            ...(preferences?.mcpServers ?? []).map((server) => serverKeyOf({ url: server.url })),
+            ...definitions.map((definition) => serverKeyOf({ connectorSlug: definition.slug })),
+        ]);
+
+        if (allowed && !known.has(serverKey)) {
+            throw new LunoraError("BAD_REQUEST", "Unknown server");
+        }
+
+        const next = (settings?.codingAgentServers ?? []).filter((key) => key !== serverKey && known.has(key));
+
+        if (allowed) {
+            next.push(serverKey);
+        }
+
+        if (next.length > MAX_CODING_AGENT_SERVERS) {
+            throw new LunoraError("BAD_REQUEST", `Coding agents can use at most ${String(MAX_CODING_AGENT_SERVERS)} servers. Take one back first.`);
+        }
+
+        await saveUserSettings(ctx.db, settings, userId, { codingAgentServers: next }, ctx.user.activeOrganization?.id ?? null);
+        ctx.log.event("acp.set_coding_agent_server", { allowed, count: next.length });
+
+        return null;
+    });
+
+const NONCE_SCOPE = "host-mcp-call";
+
+/** Past the window in which the signed request would still be fresh, either side of now. */
+const NONCE_TTL_MS = 2 * DEVICE_SIGNATURE_WINDOW_MS + 60_000;
+
+/**
+ * Lets one request of a paired computer through, or says why not: the per-device limit (keyed by the VERIFIED device, so a forged request spends
+ * nobody's budget), the session and its chat (`judgeOpenSession`), the organization's cap on agents on a computer, and, for a call, its nonce, so a
+ * signed call that is sent again never runs again. A session the backend does not know yet (typed on the computer: its row is made once the agent
+ * has opened) may read the list of servers and tools, and call nothing.
+ */
+export const admitHostMcpRequest = internalMutation
+    .input({ deviceId: v.string().max(MAX_LENGTH.id), nonce: v.optional(v.string().max(MAX_LENGTH.id)), sessionId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.union(
+            v.object({ allowed: v.array(v.string()), outcome: v.literal("admitted"), threadId: v.union(v.string(), v.null()) }),
+            v.object({ outcome: v.literal("limited") }),
+            v.object({
+                outcome: v.literal("refused"),
+                reason: v.union(
+                    v.literal("ended"),
+                    v.literal("locked"),
+                    v.literal("not_allowed"),
+                    v.literal("organization_cap"),
+                    v.literal("replayed"),
+                    v.literal("unknown_session"),
+                ),
+            }),
+        ),
+    )
+    .mutation(async ({ args, ctx }) => {
+        const limited = await checkRateLimit(ctx, "hosts/mcp", { key: args.deviceId });
+
+        if (!limited.ok) {
+            return { outcome: "limited" as const };
+        }
+
+        const deviceId = ctx.db.normalizeId("devices", args.deviceId);
+        const device = deviceId ? await ctx.db.devices.findFirst({ where: { _id: deviceId } }) : null;
+        const session = device ? await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId: args.sessionId } }) : null;
+        const isNewToUs = session === null && args.nonce === undefined;
+        let threadId: string | null = null;
+
+        if (!isNewToUs) {
+            const judged = await judgeOpenSession(ctx, session, device);
+
+            if (typeof judged === "string") {
+                return { outcome: "refused" as const, reason: judged };
+            }
+
+            const thread = await ctx.db.threads.findFirst({ where: { _id: judged.session.threadId } });
+
+            // `||`, not `??`: a project moved out of an organization keeps `organizationId: ""`.
+            if ((await hostOrganizationRefusalCode(ctx, thread?.organizationId || thread?.capOrganizationId, judged.userId)) !== null) {
+                return { outcome: "refused" as const, reason: "organization_cap" as const };
+            }
+
+            threadId = judged.session.threadId;
+        } else if (!device?.encryptedSecret || device.viaDeviceId !== undefined || device.transport !== undefined) {
+            return { outcome: "refused" as const, reason: "unknown_session" as const };
+        } else if (await isAccountDeletionUnderway(ctx, device.userId)) {
+            return { outcome: "refused" as const, reason: "not_allowed" as const };
+        }
+
+        const userId = device!.userId;
+
+        if (args.nonce !== undefined && !(await claimOnce(ctx, NONCE_SCOPE, `${userId}:${args.nonce}`, NONCE_TTL_MS, userId))) {
+            return { outcome: "refused" as const, reason: "replayed" as const };
+        }
+
+        const settings = await ctx.db.userSettings.findFirst({ where: { userId } });
+
+        return { allowed: settings?.codingAgentServers ?? [], outcome: "admitted" as const, threadId };
+    });

@@ -393,6 +393,8 @@ export interface DeviceCore {
     mcpImportDiscard: (id: number) => void;
     /** Plans the read (JSON `{ detail, id }`); refused while the switch is off. */
     mcpImportPlan: (tools: string[], scope: string) => Promise<string>;
+    /** The program that connects a coding agent to this app's own MCP server (`neore-host`), after its file was checked; rejects when this build has none. */
+    mcpBridgeProgram: () => Promise<string>;
     /** Reads a planned, confirmed read once (JSON, one listing per file); refused if the switch or any setting changed since the plan. */
     mcpImportRun: (id: number) => Promise<string>;
     pair: (deviceId: string, secret: string, accountLabel: string) => Promise<boolean>;

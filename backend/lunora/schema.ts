@@ -6227,6 +6227,9 @@ export const schema = defineSchema({
         // (`bots/tool-selectors.ts`: `mcp=<address>`, `connector=<slug>`), so they can carry an address and are read only by the person's own runs.
         // Absent = every server; a list = only those (empty = none). Written only by `setProjectToolChoice` (`projects/tool-choice.ts`).
         projectToolChoices: v.optional(v.record(v.string(), v.array(v.string()))),
+        // The MCP servers and connected apps this person lets coding agents on their own computers use, as server keys (above), so they can carry
+        // an address. Absent = none. Written only by `setCodingAgentServer` (`acp/connected-servers.ts`), read by the proxy (`acp/mcp-proxy.ts`).
+        codingAgentServers: v.optional(v.array(v.string())),
         // The organization projects this person starts each new coding-agent thread in its own worktree for, keyed by project id; the value is the
         // organization the choice was made in, so it stops applying once the project is in another one (`acp/lib/worktree-option.ts`). At most 200, refused past that, never evicted.
         projectWorktrees: v.optional(v.record(v.string(), v.string())),

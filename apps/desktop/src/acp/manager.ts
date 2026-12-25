@@ -16,6 +16,7 @@ import { reportFromHandshake } from "./capabilities";
 import type { CheckpointRoot, Checkpoints } from "./checkpoints";
 import { rootIdOf } from "./checkpoints";
 import { ForkHeldError } from "./fork-held";
+import type { ConnectedServers } from "./connected-servers";
 import type { GatewayGrant, GatewayStart, GatewayTokens } from "./gateway-token";
 import { GATEWAY_NOTICE } from "./gateway-token";
 import type { HookApprovals } from "./hooks/approvals";
@@ -204,6 +205,8 @@ export interface ManagerOptions {
     /** Asks which idle sessions have lost their chat and ends those (`HostPoster.checkSessions`): called before a start is refused for want of a place. */
     freePlaces?: () => Promise<void>;
     gate?: PermissionGate;
+    /** The person's MCP servers for agents on this computer (`connected-servers.ts`). Absent, and for a folder on a server: an agent is given none. */
+    connectedServers?: ConnectedServers;
     /** The gateway tokens of the web-started sessions of Neore's own agent (`gateway-token.ts`). Absent: no session asks for one. */
     gateway?: GatewayTokens;
     /** File-event hooks (`hooks/runner.ts`). Without it, a folder's `.neore/hooks.json` is not looked at. */
@@ -593,6 +596,8 @@ export class AcpManager {
                         appVersion: this.options.appVersion,
                         cancelGraceMs: this.options.cancelGraceMs,
                         ...(recorded && { checkpoints: checkpointsOf(checkpoints, root) }),
+                        // Only for a session the backend sees, on this computer: the servers are reached over its loopback address.
+                        ...(root !== undefined && this.options.connectedServers !== undefined && { connectedServers: this.options.connectedServers }),
                         firstParty: plan.firstParty,
                         folder: plan.cwd,
                         folderIsRemote: this.options.folderIsRemote,

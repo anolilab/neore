@@ -1,0 +1,55 @@
+# A person's MCP servers in coding agents (the proxy)
+
+A coding agent on a paired computer can use the MCP servers and connected apps its owner is signed in to on the site. The sign-in never leaves the
+backend: the agent asks, the backend calls, the agent gets the result.
+
+```text
+agent <- stdio -> neore-host mcp-bridge <- 127.0.0.1 -> desktop app <- signed post -> backend <-> the MCP server
+```
+
+Neore's own agent is the same binary as the bridge, so it speaks to the desktop app itself (`device-core/src/agent/connected.rs`).
+
+| Part | Where |
+| --- | --- |
+| The person's switch per server | `acp/connected-servers.ts`, `userSettings.codingAgentServers`; web: `coding-agent-switch.tsx` |
+| Who may ask, once per request | `acp/connected-servers.ts#admitHostMcpRequest`, `acp/lib/open-session.ts` |
+| The servers, the tools and the call | `acp/mcp-proxy.ts`, `POST /hosts/mcp`; the client is `chat/lib/mcp-client.ts`, shared with the MCP App proxy |
+| The local server | `apps/desktop/src/acp/connected-servers.ts`; `AgentSession.askServerCall` asks the person |
+| The bridge | `device-core/src/mcp_bridge.rs`, `NEORE_MCP_BRIDGE_HEADERS_FILE` |
+
+## Rules
+
+- **Off until the person allows a server.** The allow is stored by the server's key (its address, or the connector's slug), so an edited address or
+  another server under the same name is not allowed by itself. Two saved servers at one address, or with one name, are both left out.
+- **It only narrows.** On top of the allow: the chat's project choice, the servers turned off for the chat, a teammate's level on a connection, a bot's
+  tools, the person's tool permissions and the organization's cap. A read that fails leaves out, never lets in.
+- **A tool that is not read-only asks**, every time. "Always allow" in the tool settings lifts that for one tool, except for one that sends or pays.
+  `full` mode and time-boxed allows do not: they are for the chat's own model, and an agent on a computer reads files anyone may have written.
+- **The question is the agent's kind of question** (`session.ts#decide`): in the device window, and on the web and the phone, allow once or reject. A
+  tainted session's is answered in the window only, as for any other request. Outside a turn nobody is asked and nothing runs.
+- **What was asked is what runs.** The `ask` answer carries the tool's fingerprint (`mcp-tool-fingerprint.ts`) and the approved call must bring it back.
+  A tool whose schema, hints or address changed meanwhile is asked about again.
+- **A signed call runs once**: its nonce is claimed before anything is sent. The desktop never repeats a call whose answer was lost; it tells the agent
+  that the call may have run.
+- **No server's words in an error.** They can hold an address or a credential. A dead sign-in is answered with the app's own "Reconnect …" text.
+- **The list is the account's.** Never add a server from a repository (`.mcp.json`, `.codex/config.toml`) or from the agent's own configuration to it.
+- **Not for a server over SSH or a machine paired by code.** The local server is on this computer's loopback address, and nobody is asked there.
+- A session the backend does not know yet (typed on the computer: its row is made once the agent has opened) may read the lists and call nothing.
+
+## Threat model
+
+| Who | What they could try | What stops it |
+| --- | --- | --- |
+| The agent, steered by text in a repository | Read or send with the person's accounts | Only allowed servers; a tool that is not read-only asks with its whole input shown; `off` and the cap hold whatever it says |
+| The agent | Get hold of a token | It has none: no answer carries a header, and values of the connection's headers are blanked in every result |
+| The agent | Keep using the servers after the chat | The local secret dies with the session; the backend asks again for the open, newest session of an unlocked chat at every call |
+| Another program of the same account | Use the local server | It needs the session's secret from a 0600 file. A program that can read the person's files can also drive the agent itself: no boundary is claimed there |
+| Another account on the computer | Read the secret off a command line | Agents may put a server's settings there, so only the file's path is in them |
+| A web page | Reach `127.0.0.1` | A request with an `Origin`, another `Host` or no secret is a 404 |
+| Somebody with a stolen signed post | Run it again | Freshness window and the nonce |
+| The MCP server | Attack the agent with its tool descriptions or results | Same exposure as in a chat, and the person chose the server. Descriptions are cut in Neore's own agent; other agents have their own rules |
+| The MCP server | Change a tool after it was approved | The fingerprint |
+| An admin acting as the person | Allow a server | Refused while impersonating |
+
+**Left open on purpose.** A read-only tool runs unasked, and "read-only" is its server's own word, as in a chat. Its input can carry text from the
+repository to that server, which is one the person signed in to and allowed. A person who wants to be asked sets the tool to Ask.

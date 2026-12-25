@@ -12,7 +12,7 @@
  */
 import { randomUUID } from "node:crypto";
 
-import type { CreateElicitationResponse } from "@agentclientprotocol/sdk";
+import type { CreateElicitationResponse, McpServer } from "@agentclientprotocol/sdk";
 import type { CapabilityReport } from "@neore/ai/capabilities";
 import { capabilityOf, isAvailable } from "@neore/ai/capabilities";
 
@@ -26,6 +26,7 @@ import type { CheckpointEvent } from "./checkpoints/types";
 import { childEventOf, childParentOf, completionText, contentText, isRecord, text, toolIdOf } from "./child-updates";
 import type { ChildEvent } from "./children";
 import { ChildLedger } from "./children";
+import type { ConnectedServers, ServerCallQuestion } from "./connected-servers";
 import type { AgentOption, AgentUsage, QuestionResolvedEvent, TerminalExit, TurnSummary } from "./host-events";
 import { questionFitsOnePost } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
@@ -274,6 +275,8 @@ export interface SessionOptions {
      * guidance is on): what the agent says or prints about it is then never reported as the agent worded it. Meaningless for a new session.
      */
     guidanceMayBeHeld?: boolean;
+    /** The person's MCP servers, for an agent on this computer (`connected-servers.ts`). Absent: the agent is given none. */
+    connectedServers?: Pick<ConnectedServers, "close" | "open">;
     /** What the backend shows for this session (labels only). With `observer`, opening the session makes its thread. */
     hostInfo?: HostSessionInfo;
     /** Told, without coalescing, when a turn starts or ends and when the session ends (by any path), for what must not miss one. */
@@ -464,6 +467,9 @@ export class AgentSession {
 
     private agent: Handshake | undefined;
 
+    /** The person's MCP servers this session opens, loads or forks with. */
+    private mcpServers: McpServer[] = [];
+
     /** What the agent reported at the handshake. Unset until it has. */
     private report: CapabilityReport | undefined;
 
@@ -537,6 +543,11 @@ export class AgentSession {
         return this.agent;
     }
 
+    /** Read through a method, because the status can change across an `await` where the compiler still takes it for what it was. */
+    private hasEnded(): boolean {
+        return this.status === "ended";
+    }
+
     /** Handshakes and opens the session; ends the process when either fails. */
     public async start(): Promise<void> {
         try {
@@ -547,6 +558,13 @@ export class AgentSession {
             const reported = this.options.capabilityReport?.(this.agent) ?? reportFromHandshake(this.agent.capabilities, Date.now());
 
             this.report = this.recordsTurns() ? withCheckpointCapabilities(reported) : reported;
+            this.mcpServers = (await this.options.connectedServers?.open(this.id, async (question) => await this.askServerCall(question))) ?? [];
+
+            // The session can have ended while the servers were asked for: `end` ran before there was anything to close.
+            if (this.hasEnded()) {
+                this.options.connectedServers?.close(this.id);
+            }
+
             this.agentSessionId = await this.openAgentSession();
 
             // A usage report the agent sent before its session answered reaches the meter now. Its session id is checked like any
@@ -1121,7 +1139,7 @@ export class AgentSession {
             try {
                 // The answer is the agent's current state. What it sent while the session loaded is the history it replayed, so it
                 // is not carried over: an option the answer does not name is not offered.
-                const answer = await loadSession(this.connection, resumeSessionId, folder);
+                const answer = await loadSession(this.connection, resumeSessionId, folder, this.mcpServers);
 
                 this.offered = optionsOf(answer, this.options.process.scrub);
                 // The answer's options already show the model the session runs on now (reported to the backend with the rest); the person is told once.
@@ -1151,7 +1169,7 @@ export class AgentSession {
     }
 
     private async openFresh(folder: string, timeoutMs?: number): Promise<string> {
-        const { response, sessionId } = await openNewSession(this.connection, folder, timeoutMs);
+        const { response, sessionId } = await openNewSession(this.connection, folder, timeoutMs, this.mcpServers);
 
         return this.adoptOpened(sessionId, response);
     }
@@ -1181,7 +1199,7 @@ export class AgentSession {
             this.fork = { forked: false, reason: "fork_failed" };
         } else if (isAvailable(capabilityOf(this.report, "sessions.fork"))) {
             try {
-                const forked = await forkSession(this.connection, source, folder);
+                const forked = await forkSession(this.connection, source, folder, this.mcpServers);
 
                 // An answer naming the source is not a fork: prompting it would write into the session the fork must leave alone.
                 if (forked.sessionId === source) {
@@ -1742,6 +1760,7 @@ export class AgentSession {
         this.connection.close(new Error(said));
         this.options.gate.cancelSession(this.id);
         this.options.questions?.cancelSession(this.id);
+        this.options.connectedServers?.close(this.id);
         // An ended session never leaves its process behind, whatever ended it (an error answer, a closed
         // output, a cancel that went unanswered).
         this.stopping = this.stopProcess();
@@ -2395,6 +2414,35 @@ export class AgentSession {
         }
 
         return { outcome: await this.untilWithdrawn(agentRequestId, async (withdrawn) => await this.decide(params, { agentRequestId, withdrawn })) };
+    }
+
+    /**
+     * A call to one of the person's MCP servers that needs their word (`connected-servers.ts`): asked like a request of the agent's own, so it is answered in
+     * the device window or on another device, once, and only while a turn runs. The server and the tool are named; the arguments are shown whole.
+     */
+    private async askServerCall({ arguments: rawInput, server, signal, tool }: ServerCallQuestion): Promise<boolean> {
+        if (signal.aborted) {
+            return false;
+        }
+
+        const id = `neore-mcp-${randomUUID()}`;
+        const params = {
+            options: [{ kind: "allow_once", name: "Allow once", optionId: "allow" }, { kind: "reject_once", name: "Reject", optionId: "reject" }],
+            sessionId: this.agentSessionId,
+            toolCall: { kind: "other", rawInput, title: `${server}: ${tool}`, toolCallId: id },
+        };
+
+        return await this.untilWithdrawn(id, async (withdrawn) => {
+            const taken = AbortSignal.any([signal, withdrawn]);
+
+            taken.addEventListener("abort", () => {
+                this.withdraw({ requestId: id });
+            }, { once: true });
+
+            const outcome = await this.decide(params, { agentRequestId: id, withdrawn: taken });
+
+            return outcome.outcome === "selected" && outcome.optionId === "allow";
+        });
     }
 
     /** Does the work of one of the agent's requests, with a signal that says the agent withdrew it meanwhile. */

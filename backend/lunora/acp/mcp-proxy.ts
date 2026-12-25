@@ -1,0 +1,368 @@
+/**
+ * `POST /hosts/mcp`: a coding agent on a paired computer uses the MCP servers and connected apps its owner is signed in to (`docs/agents/acp-mcp-proxy.md`).
+ *
+ * The computer asks for the agent; the backend holds the sign-in, makes the call and answers with the result. No token, header value or address of a
+ * server is in any answer. Body `{ payload, signature }`, signed under the `turn` domain like a turn post:
+ *
+ *   { v: 1, kind: "turn", check: "mcp", deviceId, issuedAt, sessionId, request: "servers" }
+ *   { …, request: "tools", server }
+ *   { …, request: "call", server, tool, arguments, nonce, approved? }
+ *
+ * Only servers the person allowed for coding agents are named or reached, narrowed further by the chat's project, the chat's own list, a teammate's
+ * access and a bot's tools, as a chat run and the MCP App proxy (`chat/lib/mcp-apps.ts`) are. A tool that needs the person's word is not run: the answer
+ * is `ask` with the tool's fingerprint, the computer asks the person (its window, or their other devices), and the call comes back with that
+ * fingerprint as `approved`. A tool that changed meanwhile is asked about again.
+ */
+import { jsonSchema, type ToolSet } from "ai";
+import type { HttpActionCtx } from "lunorash/server";
+
+import { internal } from "../_generated/internal";
+import { selectionKeeps, selectionServerKey } from "../bots/tool-selectors";
+import { GrantSignedOutError } from "../chat/lib/mcp-auth-retry";
+import type { SDKClient } from "../chat/lib/mcp-client";
+import { MAX_TOOL_LIST_PAGES, withOperationTimeout, withServerClient } from "../chat/lib/mcp-client";
+import { descriptorFor } from "../chat/lib/mcp-apps";
+import { fingerprintMcpTool } from "../chat/lib/mcp-tool-fingerprint";
+import type { MCPServerConfig } from "../chat/lib/mcp-tools";
+import { projectToolFilter, readRunProjectToolChoice } from "../chat/lib/project-tool-choice";
+import { readPermissionCap } from "../chat/lib/run-permission-cap";
+import { threadOffFilter } from "../chat/lib/thread-server-off";
+import type { ThreadPermissionMode } from "../chat/lib/thread-permission-mode";
+import type { ToolPermissionMode, ToolPermissionOverrides } from "../chat/lib/tool-permissions";
+import { resolveToolPermission } from "../chat/lib/tool-permissions";
+import { levelOfConnection, toolOfferedAt } from "../connectors/access-levels";
+import type { ServerKeep } from "../connectors/lib/user-mcp-servers";
+import { resolveUserMcpServers } from "../connectors/lib/user-mcp-servers";
+import { inSystemShard } from "../lib/http-shard";
+import { logger } from "../lib/logger";
+import { MAX_LENGTH } from "../lib/validators";
+import { sharedServerKeys } from "../projects/tool-choice-rules";
+import { json, verifyDevicePost } from "./http";
+import { hostServerId, uniquelyNamed } from "./lib/connected-servers";
+
+const log = logger.scope("acp-mcp");
+
+/** A call's arguments: text an agent wrote, such as the body of a ticket or a page. */
+export const MAX_HOST_MCP_BYTES = 1024 * 1024;
+
+/** One answer: a tool's result, or a server's list of tools. The computer's bridge takes no more. */
+const MAX_ANSWER_CHARS = 4 * 1024 * 1024;
+
+const MAX_LISTED_TOOLS = 200;
+const LIST_DEADLINE_MS = 25_000;
+
+/** A tool may search or build something; the computer waits a little longer than this. */
+const CALL_DEADLINE_MS = 90_000;
+
+/** A header value shorter than this is no credential, and blanking it could garble a result. */
+const MIN_SECRET_CHARS = 8;
+
+type ShardContext = Pick<HttpActionCtx, "runMutation" | "runQuery">;
+type ListedTool = Awaited<ReturnType<SDKClient["listTools"]>>["tools"][number];
+type ThreadAccess = Awaited<ReturnType<typeof readThreadAccess>>;
+
+type HostMcpRequest =
+    | { request: "servers" }
+    | { request: "tools"; server: string }
+    | { approved?: string; arguments: Record<string, unknown>; nonce: string; request: "call"; server: string; tool: string };
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+const textField = (value: unknown, max: number): string | null => (typeof value === "string" && value.length > 0 && value.length <= max ? value : null);
+
+/** `connector:` or `server:` before a name. */
+const MAX_SERVER_ID = MAX_LENGTH.short + 16;
+
+const readRequest = (claimed: Record<string, unknown>): HostMcpRequest | null => {
+    if (claimed.check !== "mcp") {
+        return null;
+    }
+
+    if (claimed.request === "servers") {
+        return { request: "servers" };
+    }
+
+    const server = textField(claimed.server, MAX_SERVER_ID);
+
+    if (server === null) {
+        return null;
+    }
+
+    if (claimed.request === "tools") {
+        return { request: "tools", server };
+    }
+
+    const nonce = textField(claimed.nonce, MAX_LENGTH.id);
+    const tool = textField(claimed.tool, MAX_LENGTH.short);
+    const approved = claimed.approved === undefined ? undefined : textField(claimed.approved, MAX_LENGTH.id);
+
+    return claimed.request === "call" && nonce !== null && tool !== null && approved !== null && isRecord(claimed.arguments)
+        ? { arguments: claimed.arguments, nonce, request: "call", server, tool, ...(approved !== undefined && { approved }) }
+        : null;
+};
+
+/** What the chat says of its agent's calls. `null` when the chat is not the person's to act in. */
+const readThreadAccess = async (ctx: ShardContext, userId: string, threadId: string) => {
+    const [found, project] = await Promise.all([
+        ctx.runQuery(internal.chat.tool_permissions.getThreadPermissionModeForApp, { threadId, userId }),
+        readRunProjectToolChoice(ctx, { threadId, userId }),
+    ]);
+
+    return found.allowed ? { ...found, project } : null;
+};
+
+/** The servers an agent may use: what the person allowed for coding agents, less what the chat's project and the chat itself leave out. */
+const keepFor = (allowed: ReadonlyArray<string>, thread: ThreadAccess): ServerKeep => {
+    const agent = projectToolFilter([allowed]);
+    const off = threadOffFilter(thread?.disabledServers);
+
+    return {
+        connector: (slug) => agent.keepsConnector(slug) && off.keepsConnector(slug) && (thread?.project.keepsConnector(slug) ?? true),
+        server: (server, shared) =>
+            server.enabled && agent.keepsServer(server, shared) && off.keepsServer(server) && (thread?.project.keepsServer(server, shared) ?? true),
+    };
+};
+
+/** The ids and names of the servers `keep` leaves, from the stored lists alone: no sign-in is read or renewed. */
+const listServers = async (ctx: ShardContext, userId: string, keep: ServerKeep): Promise<{ id: string; name: string }[]> => {
+    const [saved, grants] = await Promise.all([
+        ctx.runQuery(internal.auth.functions.getMCPServersQuery, { userId }) as Promise<MCPServerConfig[]>,
+        ctx.runQuery(internal.connectors.store.listConnectorGrants, { userId }) as Promise<{ name: string; slug: string }[]>,
+    ]);
+    const shared = sharedServerKeys(saved.map((server) => server.url));
+
+    return [
+        ...uniquelyNamed(saved).filter((server) => keep.server?.(server, shared)),
+        ...grants.filter((grant) => keep.connector?.(grant.slug)).map(({ name, slug }) => ({ connectorSlug: slug, name })),
+    ].map((server) => ({ id: hostServerId(server), name: server.name }));
+};
+
+/** The one server `id` names, with its sign-in, or `null` when `keep` leaves it out. No other server's sign-in is read or renewed. */
+const findServer = async (ctx: ShardContext, userId: string, keep: ServerKeep, id: string): Promise<MCPServerConfig | null> => {
+    const servers = await resolveUserMcpServers(ctx, userId, {
+        connector: (slug) => id === `connector:${slug}` && keep.connector?.(slug) === true,
+        server: (server, shared) => id === hostServerId(server) && keep.server?.(server, shared) === true,
+    });
+    const shared = sharedServerKeys(servers.flatMap((server) => (server.connectorSlug === undefined ? [server.url] : [])));
+    const [found] = uniquelyNamed(servers).filter((server) => hostServerId(server) === id);
+
+    // A server `keep` leaves out comes back as saved, without a sign-in.
+    if (found === undefined || (found.connectorSlug === undefined && keep.server?.(found, shared) !== true)) {
+        return null;
+    }
+
+    return found;
+};
+
+const listTools = async (client: SDKClient): Promise<ListedTool[]> => {
+    const tools: ListedTool[] = [];
+    let cursor: string | undefined;
+
+    for (let page = 0; page < MAX_TOOL_LIST_PAGES; page += 1) {
+        const listed = await withOperationTimeout(client.listTools(cursor ? { cursor } : undefined), LIST_DEADLINE_MS, "MCP listTools");
+
+        tools.push(...listed.tools);
+        cursor = listed.nextCursor;
+
+        if (!cursor) {
+            break;
+        }
+    }
+
+    return tools;
+};
+
+/** Whether the bot the chat runs as keeps a tool of `server`. The person's saved servers are read once for all of them. */
+const botKeeps = async (ctx: ShardContext, userId: string, thread: ThreadAccess, server: MCPServerConfig): Promise<(toolName: string) => boolean> => {
+    const chosen = thread?.toolSelection;
+
+    if (!chosen) {
+        return () => true;
+    }
+
+    const savedUrls = await ctx.runQuery(internal.bots.functions.getSavedMcpServerUrls, { userId });
+    const key = selectionServerKey(chosen.selection, server, savedUrls, { runs: chosen.ownerId === userId, serverKeys: chosen.ownerServerKeys });
+
+    return (toolName) => selectionKeeps(chosen.selection, toolName, { server: key, tool: toolName });
+};
+
+/** What decides a tool's mode for this request, read once. */
+interface Rules {
+    kept: (toolName: string) => boolean;
+    overrides: ToolPermissionOverrides;
+    permissionCap: ToolPermissionMode;
+    threadMode: ThreadPermissionMode | undefined;
+}
+
+const readRules = async (ctx: ShardContext, userId: string, thread: ThreadAccess, server: MCPServerConfig): Promise<Rules> => {
+    const [kept, overrides, permissionCap] = await Promise.all([
+        botKeeps(ctx, userId, thread, server),
+        ctx.runQuery(internal.chat.tool_permissions.getToolPermissionsQuery, { userId }) as Promise<ToolPermissionOverrides>,
+        readPermissionCap(ctx, thread?.organizationId),
+    ]);
+
+    // `full` lifts what a chat's model may do unasked. An agent on a computer reads files anyone may have written, so its calls keep asking.
+    return { kept, overrides, permissionCap, threadMode: thread?.mode === "full" ? undefined : (thread?.mode ?? undefined) };
+};
+
+/** The mode of one tool; `off` for one the agent is not offered at all. Time-boxed allows are the chat's own and are not read here. */
+const modeOf = (tool: ListedTool, server: MCPServerConfig, thread: ThreadAccess, rules: Rules): ToolPermissionMode => {
+    const level = server.connectorSlug === undefined ? undefined : levelOfConnection(thread?.connectorAccess ?? [], server.connectorSlug);
+
+    if ((level !== undefined && !toolOfferedAt(level, tool.annotations)) || !rules.kept(tool.name)) {
+        return "off";
+    }
+
+    return resolveToolPermission({ ...descriptorFor(server, tool.name), ...(tool.annotations && { annotations: tool.annotations }) }, rules.overrides, {
+        permissionCap: rules.permissionCap,
+        threadMode: rules.threadMode,
+    });
+};
+
+/**
+ * `answer` with every credential of the connection blanked: a server's words can echo a header. The values are looked for as they stand in JSON.
+ */
+export const withoutCredentials = <Answer>(answer: Answer, used: Pick<MCPServerConfig, "headers">): Answer => {
+    const secrets = (used.headers ?? [])
+        .flatMap(({ value }) => [value, value.slice(value.indexOf(" ") + 1)])
+        .map((value) => value.trim())
+        .filter((value) => value.length >= MIN_SECRET_CHARS)
+        .toSorted((left, right) => right.length - left.length);
+    let text = JSON.stringify(answer);
+
+    for (const secret of secrets) {
+        text = text.replaceAll(JSON.stringify(secret).slice(1, -1), "[redacted]");
+    }
+
+    return JSON.parse(text) as Answer;
+};
+
+/** What a tool looks like to the agent. The server's address and its own metadata are left out. */
+const describeTool = ({ annotations, description, inputSchema, name, title }: ListedTool) => {
+    return { inputSchema, name, ...(annotations && { annotations }), ...(description && { description }), ...(title && { title }) };
+};
+
+const fingerprintOf = async (tool: ListedTool, server: MCPServerConfig): Promise<string> =>
+    await fingerprintMcpTool({ inputSchema: jsonSchema(tool.inputSchema as Parameters<typeof jsonSchema>[0]) } as ToolSet[string], {
+        ...(tool.annotations && { annotations: tool.annotations }),
+        ...(server.connectorSlug !== undefined && { connectorSlug: server.connectorSlug }),
+        protocol: server.protocol,
+        serverName: server.name,
+        toolName: tool.name,
+        url: server.url,
+    });
+
+const refusal = (error: string, status = 403): Response => json({ error }, status);
+
+/**
+ * A failed connection or call. The server's own words are not passed on: they can hold its address or a credential. A dead sign-in names the way out,
+ * which is the app's own text.
+ */
+const failure = (error: unknown, server: MCPServerConfig): Response => {
+    if (error instanceof GrantSignedOutError) {
+        return json({ error: "signed_out", hint: error.message }, 502);
+    }
+
+    log.warn("A coding agent's MCP request failed", { connector: server.connectorSlug ?? null, error: error instanceof Error ? error.name : "unknown" });
+
+    return refusal("server_failed", 502);
+};
+
+const answerOnShard = async (ctx: ShardContext, userId: string, deviceId: string, sessionId: string, asked: HostMcpRequest): Promise<Response> => {
+    const admitted = await ctx.runMutation(internal.acp.connected_servers.admitHostMcpRequest, {
+        deviceId,
+        sessionId,
+        ...(asked.request === "call" && { nonce: asked.nonce }),
+    });
+
+    if (admitted.outcome === "limited") {
+        return refusal("rate_limited", 429);
+    }
+
+    if (admitted.outcome === "refused") {
+        return refusal(admitted.reason);
+    }
+
+    const thread = admitted.threadId === null ? null : await readThreadAccess(ctx, userId, admitted.threadId);
+
+    if (admitted.threadId !== null && thread === null) {
+        return refusal("not_allowed");
+    }
+
+    const keep = keepFor(admitted.allowed, thread);
+
+    if (asked.request === "servers") {
+        return json({ servers: admitted.allowed.length === 0 ? [] : await listServers(ctx, userId, keep) }, 200);
+    }
+
+    const server = admitted.allowed.length === 0 ? null : await findServer(ctx, userId, keep, asked.server);
+
+    if (server === null) {
+        return refusal("server_not_allowed");
+    }
+
+    const rules = await readRules(ctx, userId, thread, server);
+
+    try {
+        const answer = await withServerClient(server, async (client, used) => {
+            const tools = await listTools(client);
+
+            if (asked.request === "tools") {
+                const offered = tools.filter((tool) => modeOf(tool, server, thread, rules) !== "off");
+
+                return withoutCredentials({ cut: offered.length > MAX_LISTED_TOOLS, tools: offered.slice(0, MAX_LISTED_TOOLS).map(describeTool) }, used);
+            }
+
+            const tool = tools.find((candidate) => candidate.name === asked.tool);
+            const mode = tool === undefined ? "off" : modeOf(tool, server, thread, rules);
+
+            if (tool === undefined || mode === "off") {
+                return { outcome: "refused" as const };
+            }
+
+            const fingerprint = await fingerprintOf(tool, server);
+
+            if (mode === "ask" && asked.approved !== fingerprint) {
+                return { fingerprint, outcome: "ask" as const, server: server.name, ...(tool.title && { title: withoutCredentials(tool.title, used) }) };
+            }
+
+            // The SDK's own deadline is shorter than a slow tool takes.
+            const result = await client.callTool({ arguments: asked.arguments, name: asked.tool }, undefined, { timeout: CALL_DEADLINE_MS });
+            const { content, isError, structuredContent } = result;
+
+            return {
+                outcome: "ran" as const,
+                result: withoutCredentials(
+                    { content, ...(isError !== undefined && { isError }), ...(structuredContent !== undefined && { structuredContent }) },
+                    used,
+                ),
+            };
+        });
+
+        if (JSON.stringify(answer).length > MAX_ANSWER_CHARS) {
+            return refusal("too_large", 502);
+        }
+
+        return json(answer, 200);
+    } catch (error: unknown) {
+        return failure(error, server);
+    }
+};
+
+export const hostMcpHttpAction = async (context: HttpActionCtx, request: Request): Promise<Response> => {
+    const verified = await verifyDevicePost(context, request, MAX_HOST_MCP_BYTES);
+
+    if (verified instanceof Response) {
+        return verified;
+    }
+
+    const { claimed, deviceId, ownerId } = verified;
+    const asked = readRequest(claimed);
+    const sessionId = textField(claimed.sessionId, MAX_LENGTH.id);
+
+    if (asked === null || sessionId === null) {
+        return refusal("malformed", 400);
+    }
+
+    return await inSystemShard(context, ownerId, async (shardContext) => await answerOnShard(shardContext, ownerId, deviceId, sessionId, asked));
+};

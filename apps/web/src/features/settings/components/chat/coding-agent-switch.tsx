@@ -1,0 +1,75 @@
+import { useLingui } from "@lingui/react/macro";
+import { serverKeyOf } from "@neore/backend/bots/tool-selectors";
+import { Label } from "@neore/ui/components/label";
+import { Switch } from "@neore/ui/components/switch";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { FC } from "react";
+import { useId } from "react";
+
+import { useCRPC } from "@/lib/lunora/crpc";
+import { showError } from "@/lib/toast";
+
+interface CodingAgentSwitchProps {
+    server: { connectorSlug: string } | { url: string };
+    /** Another saved server has the same address: neither can be allowed, since an allowed address could not say which one it means. */
+    sharesAddress?: boolean;
+}
+
+/**
+ * Lets coding agents on the person's own computers use this server (`acp/connected-servers.ts`). Off until switched on, and shown only to a person with a
+ * paired computer, or where it is on already so it can be taken back.
+ */
+export const CodingAgentSwitch: FC<CodingAgentSwitchProps> = ({ server, sharesAddress = false }) => {
+    const { t } = useLingui();
+    const crpc = useCRPC();
+    const queryClient = useQueryClient();
+    const switchId = useId();
+    const detailsId = useId();
+    const allowedOptions = crpc.acp.connected_servers.listCodingAgentServers.queryOptions({});
+    const { data: allowed } = useQuery(allowedOptions);
+    const { data: devices } = useQuery(crpc.devices.functions.listDevices.queryOptions({}));
+    const { isPending, mutate } = useMutation(crpc.acp.connected_servers.setCodingAgentServer.mutationOptions());
+    const serverKey = serverKeyOf(server);
+
+    if (allowed === undefined || serverKey === undefined) {
+        return null;
+    }
+
+    const isAllowed = allowed.includes(serverKey);
+
+    if (!isAllowed && !devices?.length) {
+        return null;
+    }
+
+    const handleChange = (next: boolean) => {
+        mutate(
+            { allowed: next, serverKey },
+            {
+                onError: (error) => showError(error instanceof Error ? error : t`Failed to change what coding agents can use`),
+                onSettled: () => {
+                    void queryClient.invalidateQueries({ queryKey: allowedOptions.queryKey });
+                },
+            },
+        );
+    };
+
+    return (
+        <div className="mt-2 flex items-start justify-between gap-4 border-t pt-2">
+            <div className="space-y-0.5">
+                <Label htmlFor={switchId}>{t`Use in coding agents on my computers`}</Label>
+                <p className="text-muted-foreground text-xs" id={detailsId}>
+                    {sharesAddress
+                        ? t`Another of your servers has the same address, so coding agents can use neither. Remove one of them first.`
+                        : t`Claude Code, Codex and other agents in the desktop app can call its tools. Your sign-in stays with Neore. Anything that is not read-only asks you first. New chats pick up a change.`}
+                </p>
+            </div>
+            <Switch
+                aria-describedby={detailsId}
+                checked={isAllowed}
+                disabled={isPending || (sharesAddress && !isAllowed)}
+                id={switchId}
+                onCheckedChange={handleChange}
+            />
+        </div>
+    );
+};
