@@ -22625,10 +22625,6 @@ msgid "Local"
 msgstr "本地"
 
 #: src/features/chat/core/context/chat-context.tsx
-#~ msgid "Local models are text only. Remove the attachments to send."
-#~ msgstr "本地模型仅支持文本。请移除附件后再发送。"
-
-#: src/features/chat/core/context/chat-context.tsx
 #: src/features/local-models/components/local-composer-notice.tsx
 msgid "Local models take text and images only. Remove the other files to send."
 msgstr "本地模型仅支持文本和图片。请移除其他文件后再发送。"
@@ -27960,10 +27956,6 @@ msgstr "最小规模模型也具备 OpenAI 的可靠性"
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose \"On this computer\": your browser then talks to it directly — no tools, not billed, and only in this browser."
 msgstr "兼容 OpenAI 和 Anthropic 的端点由我们的服务器调用，因此必须是公开的 HTTPS 地址。对于此电脑上的 Ollama 或 LM Studio，请选择“在此电脑上”：浏览器会直接与其通信，不支持工具、不计费，且仅限此浏览器。"
-
-#: src/features/settings/components/chat/custom-providers-settings.tsx
-#~ msgid "OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose \"On this computer\": your browser then talks to it directly — text only, not billed, and only in this browser."
-#~ msgstr "兼容 OpenAI 和 Anthropic 的端点由我们的服务器调用，因此必须是公开的 HTTPS URL。如果是本机上的 Ollama 或 LM Studio，请选择“在此电脑上”：你的浏览器会直接与其通信——仅支持文本，不计费，且仅限此浏览器。"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "OpenAI-compatible"
@@ -38709,10 +38701,6 @@ msgstr "文本生成模型"
 msgid "Text generation with streaming support"
 msgstr "支持流式输出的文本生成"
 
-#: src/features/local-models/components/local-setup-guide.tsx
-#~ msgid "Text only: no web search, tools, or file and image input."
-#~ msgstr "仅支持文本：不支持网络搜索、工具以及文件和图片输入。"
-
 #: src/features/workflow/templates/index.ts
 msgid "text processing"
 msgstr "文本处理"
@@ -39807,10 +39795,6 @@ msgstr "此回合之前没有记录文件。"
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "The filters and the signature come from the event. Only the provider's own deliveries for it run."
 msgstr "筛选条件和签名来自事件。只有提供方自己的相关投递才会运行。"
-
-#: src/features/local-models/components/local-setup-guide.tsx
-#~ msgid "The finished text of each turn is saved to your chat history, like any other chat."
-#~ msgstr "每轮对话的最终文本都会像其他聊天一样保存到你的聊天记录中。"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "The finished text of each turn, and the images you attach, are saved to your chat history, like any other chat."

@@ -22625,10 +22625,6 @@ msgid "Local"
 msgstr "Local"
 
 #: src/features/chat/core/context/chat-context.tsx
-#~ msgid "Local models are text only. Remove the attachments to send."
-#~ msgstr "Les modèles locaux gèrent uniquement le texte. Retirez les pièces jointes pour envoyer."
-
-#: src/features/chat/core/context/chat-context.tsx
 #: src/features/local-models/components/local-composer-notice.tsx
 msgid "Local models take text and images only. Remove the other files to send."
 msgstr "Les modèles locaux n'acceptent que du texte et des images. Retirez les autres fichiers pour envoyer."
@@ -27960,10 +27956,6 @@ msgstr "La fiabilité d’OpenAI dans son plus petit modèle"
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose \"On this computer\": your browser then talks to it directly — no tools, not billed, and only in this browser."
 msgstr "Les points de terminaison compatibles OpenAI et Anthropic sont appelés depuis nos serveurs : ils doivent donc être des URL HTTPS publiques. Pour Ollama ou LM Studio sur cet ordinateur, choisissez « Sur cet ordinateur » : votre navigateur lui parle alors directement, sans outils, sans facturation et uniquement dans ce navigateur."
-
-#: src/features/settings/components/chat/custom-providers-settings.tsx
-#~ msgid "OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose \"On this computer\": your browser then talks to it directly — text only, not billed, and only in this browser."
-#~ msgstr "Les points de terminaison compatibles OpenAI et Anthropic sont appelés depuis nos serveurs : ils doivent donc être des URL HTTPS publiques. Pour Ollama ou LM Studio sur cet ordinateur, choisissez « Sur cet ordinateur » : votre navigateur communique alors directement avec lui — texte uniquement, non facturé, et seulement dans ce navigateur."
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "OpenAI-compatible"
@@ -38709,10 +38701,6 @@ msgstr "Modèle de génération de texte"
 msgid "Text generation with streaming support"
 msgstr "Génération de texte avec prise en charge du streaming"
 
-#: src/features/local-models/components/local-setup-guide.tsx
-#~ msgid "Text only: no web search, tools, or file and image input."
-#~ msgstr "Texte uniquement : pas de recherche web, d’outils, ni d’entrée de fichiers et d’images."
-
 #: src/features/workflow/templates/index.ts
 msgid "text processing"
 msgstr "traitement de texte"
@@ -39807,10 +39795,6 @@ msgstr "Les fichiers n'ont pas été enregistrés avant ce tour."
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "The filters and the signature come from the event. Only the provider's own deliveries for it run."
 msgstr "Les filtres et la signature proviennent de l’événement. Seules les livraisons propres au fournisseur pour cet événement s’exécutent."
-
-#: src/features/local-models/components/local-setup-guide.tsx
-#~ msgid "The finished text of each turn is saved to your chat history, like any other chat."
-#~ msgstr "Le texte final de chaque échange est enregistré dans votre historique, comme pour toute autre conversation."
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "The finished text of each turn, and the images you attach, are saved to your chat history, like any other chat."

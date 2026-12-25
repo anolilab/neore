@@ -300,10 +300,10 @@ export const SlidesClosedAndOpenOnTheRight: Story = { args: { side: "right", wit
 
 /**
  * A sidebar that starts beside a launcher slides far enough to clear it: by its width plus the launcher's, so its last frames before
- * it settles off screen do not sit over the launcher.
+ * it settles off screen do not sit over the launcher. Its handle comes to rest beside the launcher, to open it again.
  */
 export const SlidesClearOfTheLauncher: Story = {
-    args: { withLauncher: true },
+    args: { withLauncher: true, withRail: true },
     play: async ({ canvasElement }) => {
         if (globalThis.matchMedia(MOBILE_BREAKPOINT_QUERY).matches) {
             return;
@@ -346,5 +346,15 @@ export const SlidesClearOfTheLauncher: Story = {
 
         await expect(container.getBoundingClientRect().right).toBeLessThanOrEqual(launcherBox.left);
         await expect(width).toBeGreaterThan(0);
+
+        const handle = canvasElement.querySelector<HTMLElement>('[data-slot="sidebar-rail"]');
+
+        await expect(handle).not.toBeNull();
+
+        if (handle) {
+            await settled(handle);
+            // Within the few pixels the handle is nudged by.
+            await expect(Math.abs(handle.getBoundingClientRect().left - launcherBox.right)).toBeLessThanOrEqual(8);
+        }
     },
 };

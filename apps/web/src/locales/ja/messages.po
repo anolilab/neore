@@ -22625,10 +22625,6 @@ msgid "Local"
 msgstr "ローカル"
 
 #: src/features/chat/core/context/chat-context.tsx
-#~ msgid "Local models are text only. Remove the attachments to send."
-#~ msgstr "ローカルモデルはテキストのみに対応しています。送信するには添付ファイルを削除してください。"
-
-#: src/features/chat/core/context/chat-context.tsx
 #: src/features/local-models/components/local-composer-notice.tsx
 msgid "Local models take text and images only. Remove the other files to send."
 msgstr "ローカルモデルはテキストと画像のみ対応しています。送信するには他のファイルを削除してください。"
@@ -27960,10 +27956,6 @@ msgstr "最小規模のモデルで OpenAI の信頼性"
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose \"On this computer\": your browser then talks to it directly — no tools, not billed, and only in this browser."
 msgstr "OpenAI および Anthropic 互換のエンドポイントは当社のサーバーから呼び出されるため、公開 HTTPS URL である必要があります。このコンピューター上の Ollama や LM Studio には「このコンピューター」を選んでください。ブラウザーが直接通信し、ツールなし、課金なしで、このブラウザーでのみ使えます。"
-
-#: src/features/settings/components/chat/custom-providers-settings.tsx
-#~ msgid "OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose \"On this computer\": your browser then talks to it directly — text only, not billed, and only in this browser."
-#~ msgstr "OpenAI および Anthropic 互換のエンドポイントは当社のサーバーから呼び出されるため、公開された HTTPS URL である必要があります。このコンピューター上の Ollama や LM Studio を使う場合は「このコンピューター上」を選択してください。ブラウザーが直接通信します（テキストのみ、課金なし、このブラウザーのみ）。"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "OpenAI-compatible"
@@ -38709,10 +38701,6 @@ msgstr "テキスト生成モデル"
 msgid "Text generation with streaming support"
 msgstr "ストリーミング対応のテキスト生成"
 
-#: src/features/local-models/components/local-setup-guide.tsx
-#~ msgid "Text only: no web search, tools, or file and image input."
-#~ msgstr "テキストのみ：Web 検索、ツール、ファイルや画像の入力には対応していません。"
-
 #: src/features/workflow/templates/index.ts
 msgid "text processing"
 msgstr "テキスト処理"
@@ -39807,10 +39795,6 @@ msgstr "このターンの前にファイルは記録されていませんでし
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "The filters and the signature come from the event. Only the provider's own deliveries for it run."
 msgstr "フィルターと署名はイベントから取得されます。そのプロバイダ自身の配信のみが実行されます。"
-
-#: src/features/local-models/components/local-setup-guide.tsx
-#~ msgid "The finished text of each turn is saved to your chat history, like any other chat."
-#~ msgstr "各ターンの完成したテキストは、通常のチャットと同様にチャット履歴に保存されます。"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "The finished text of each turn, and the images you attach, are saved to your chat history, like any other chat."
