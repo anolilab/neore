@@ -99,6 +99,8 @@ const subscribeToMenuCommands = (handler: (command: MenuCommand) => void): () =>
 
 if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
     contextBridge.exposeInMainWorld("neoreNative", {
+        /** What each coding agent of this computer last said is used of its account's plan. Exposed only with the `agent-quotas` capability. */
+        agentQuotas: capabilities.includes("agent-quotas") ? () => ipcRenderer.invoke(CHANNEL.agentQuotas) : undefined,
         /** What this build can do. The web side must read this, not assume it. */
         capabilities,
 

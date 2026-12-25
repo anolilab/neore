@@ -1,5 +1,7 @@
 /** IPC channel names shared by the main process and the preloads. */
 export const CHANNEL = {
+    /** Asked what each coding agent last said is used of its account's plan (`acp/quota.ts`). */
+    agentQuotas: "neore:agent-quotas",
     closeQuickComposer: "neore:close-quick-composer",
     compose: "neore:compose",
     /** Downloads a chat file and puts it on the clipboard as a file; the site passes its URL and name (`copy-file.ts`). */

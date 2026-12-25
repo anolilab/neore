@@ -5,6 +5,7 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@neore/ui/components/field";
 import { Input } from "@neore/ui/components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
@@ -162,9 +163,9 @@ const ConnectDialog: FC<{ onClose: () => void; replacing: Server | null }> = ({ 
                         <Button onClick={onClose} type="button" variant="outline">
                             {t`Cancel`}
                         </Button>
-                        <Button disabled={connect.isPending} focusableWhenDisabled type="submit">
+                        <DialogAction disabled={connect.isPending} focusableWhenDisabled type="submit">
                             {connect.isPending ? t`Checking the token…` : t`Connect`}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </form>
             </DialogPopup>

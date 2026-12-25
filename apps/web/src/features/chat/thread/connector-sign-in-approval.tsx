@@ -14,13 +14,14 @@
 import { useLingui } from "@lingui/react/macro";
 import { CONNECTOR_SIGN_IN_FLAG, connectorStateKey } from "@neore/backend/agent/connector-state-shape";
 import type { Id } from "@neore/backend/dataModel";
-import { Button } from "@neore/ui/components/button";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { Check, KeyRound, X } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useId, useState } from "react";
 
 import { errorCode } from "@/features/chat/guest-links/error-code";
+import { RequestCard } from "@/features/chat/requests/request-card";
+import { RequestButton } from "@/features/chat/requests/request-control";
 import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
@@ -92,7 +93,7 @@ const ConnectorSignInApproval: FC<ConnectorSignInApprovalProps> = ({ approvalId,
     }
 
     return (
-        <div aria-labelledby={headingId} className="surface-flat mb-4 rounded-xl p-3" role="group">
+        <RequestCard isAnswered={answered} isOpen={!closed} labelledBy={headingId}>
             <div className="flex items-start gap-2">
                 <KeyRound aria-hidden="true" className="text-attention mt-0.5 size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
@@ -109,27 +110,27 @@ const ConnectorSignInApproval: FC<ConnectorSignInApprovalProps> = ({ approvalId,
             {!closed && !answered && (
                 <div className="mt-3 flex flex-wrap gap-2">
                     {signedIn ? (
-                        <Button disabled={isPending} onClick={() => respond("continue")} size="sm">
+                        <RequestButton answer="primary" disabled={isPending} onClick={() => respond("continue")} size="sm">
                             <Check aria-hidden="true" />
                             {t`Continue`}
                             <span className="sr-only">, {name}</span>
-                        </Button>
+                        </RequestButton>
                     ) : (
-                        <Button disabled={isPending || startingKey !== undefined} onClick={() => signIn(request)} size="sm">
+                        <RequestButton answer="primary" disabled={isPending || startingKey !== undefined} onClick={() => signIn(request)} size="sm">
                             <KeyRound aria-hidden="true" />
                             {starting ? t`Opening…` : t`Sign in`}
                             <span className="sr-only">, {name}</span>
-                        </Button>
+                        </RequestButton>
                     )}
-                    <Button disabled={isPending || starting} onClick={() => respond("without")} size="sm" variant="outline">
+                    <RequestButton answer="refuse" disabled={isPending || starting} onClick={() => respond("without")} size="sm" variant="outline">
                         <X aria-hidden="true" />
                         {t`Continue without it`}
                         <span className="sr-only">, {name}</span>
-                    </Button>
+                    </RequestButton>
                 </div>
             )}
             {dialog}
-        </div>
+        </RequestCard>
     );
 };
 

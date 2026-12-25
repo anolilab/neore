@@ -2,8 +2,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
-import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { useAppForm } from "@neore/ui/components/form";
 import { Input } from "@neore/ui/components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
@@ -183,10 +183,10 @@ const CreateAPIKeyDialog = ({ classNames, onOpenChange, onSuccess, refetch, ...p
                         <DialogFooter className={classNames?.dialog?.footer}>
                             <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting }) as unknown as typeof state}>
                                 {({ canSubmit, isSubmitting }) => (
-                                    <Button className={classNames?.button} disabled={!canSubmit} type="submit">
+                                    <DialogAction className={classNames?.button} disabled={!canSubmit} type="submit">
                                         {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                                         {t`Create API Key`}
-                                    </Button>
+                                    </DialogAction>
                                 )}
                             </form.Subscribe>
                         </DialogFooter>

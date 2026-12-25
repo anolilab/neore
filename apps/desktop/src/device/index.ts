@@ -39,6 +39,7 @@ import type { DirectSetting } from "../acp/preview/direct/setting";
 import { openPreviewWindow } from "../acp/preview/window";
 import { acpSupported, agentSpawner } from "../acp/process";
 import { coreQuestionGate } from "../acp/question";
+import type { AgentQuotas } from "../acp/quota";
 import { AgentRegistry } from "../acp/registry";
 import { RemoteAuth } from "../acp/remote-auth";
 import { RemoteAgents } from "../acp/remote-process";
@@ -716,6 +717,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 send(state.local?.webContents, LOCAL_EVENT.acp);
                 sessionsChanged();
             },
+            onQuota: (source, pools) => options.quotas?.note(source, pools),
             onSavedSession: (nativeSessionId) => requireSavedSessions().record(HERE, nativeSessionId),
             openPreviewWindow,
             ...previewRelay !== undefined && { previewShare: shareThrough(core, previewRelay) },
@@ -785,6 +787,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             guidanceEpoch: (deviceId) => core.guidanceEpoch(deviceId),
             log: (message) => console.error(message),
             onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
+            onQuota: (source, pools) => options.quotas?.note(source, pools),
             onSavedSession: (deviceId, nativeSessionId) => requireSavedSessions().record(deviceId, nativeSessionId),
             questions: coreQuestionGate(core),
             remote: state.remote,
@@ -1975,6 +1978,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 releaseServers();
 
                 if (unpair === true) {
+                    options.quotas?.clear();
                     unpairing = false;
                 }
             }
@@ -2060,6 +2064,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // What an agent reported says nothing about a different program.
         if (key !== undefined && (op === "saveAgent" || op === "removeAgent")) {
             state.acp?.forgetReport(key);
+            options.quotas?.forget(key);
         }
 
         // A running agent was started under an approval this update may have taken away.
@@ -2205,10 +2210,26 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     local(LOCAL_CHANNEL.acpSignInStatus, (agentKey) => requireSignIn().status(readAgentKey(agentKey)));
 
-    local(LOCAL_CHANNEL.acpSignOut, (agentKey) => requireSignIn().signOut(readAgentKey(agentKey)));
+    local(LOCAL_CHANNEL.acpSignOut, async (agentKey) => {
+        const key = readAgentKey(agentKey);
+
+        try {
+            return await requireSignIn().signOut(key);
+        } finally {
+            // Last, once the agent's sessions are closed: one of them could still report the old account's plan until then.
+            options.quotas?.forget(key);
+        }
+    });
 
     // The sign-in link is the agent's word: the window names an agent and a method, never a link, and main opens only the link it holds.
-    local(LOCAL_CHANNEL.acpSignInStart, (agentKey, methodId) => requireSignIn().start(readAgentKey(agentKey), readSignInMethodId(methodId)));
+    local(LOCAL_CHANNEL.acpSignInStart, (agentKey, methodId) => {
+        const key = readAgentKey(agentKey);
+
+        // The account it signs in to may be another one: what the last one used says nothing about it.
+        options.quotas?.forget(key);
+
+        return requireSignIn().start(key, readSignInMethodId(methodId));
+    });
 
     local(LOCAL_CHANNEL.acpSignInAttempts, () => requireSignIn().attemptsNow());
 
@@ -2426,6 +2447,8 @@ export interface DeviceIpcOptions {
     onStartCleanup?: (cleaned: Promise<void>) => void;
     /** Opens an agent's sign-in link in the system browser, after the person clicked Open. It must take `https` only and log nothing of the link. Absent in tests that do not cover it. */
     openLink?: (url: string) => void;
+    /** Keeps what the agents say is used of their plans (`acp/quota.ts`). Absent in tests that do not cover it. */
+    quotas?: AgentQuotas;
     /** Opens a terminal from the device window. Absent in tests that do not cover it. */
     terminal?: TerminalOpener;
 }

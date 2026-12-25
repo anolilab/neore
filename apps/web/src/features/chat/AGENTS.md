@@ -73,6 +73,11 @@ quotes into a message ([rules](../../../../../docs/agents/files-viewer-quote.md)
 component state only: never a query or mutation, `history`, storage, a URL or analytics (`files-tab.render.test.tsx` checks it). The open
 file is `PreviewFile` with a `rel`; its panel reads its own bytes, an image is a `blob:` URL revoked on cleanup. "Save a copy" (`file-save-button.tsx`) reads the whole file again (`op: "save"`) into one download. Both are `lazy()`: keep them out of the entry chunk.
 
+**Requests** (`requests/`): a card that waits for the person (approval, question, secret, connector sign-in) draws itself in `RequestCard`,
+which shows it in the tray above the message box (`request-tray.tsx`, registered per chat) while open, and in the transcript otherwise.
+Keep the card's state above `RequestCard`: it remounts between the two. Its buttons are `RequestButton` / `RequestChoiceButton`, which
+carry the keys `use-request-keys.ts` acts on: only the first card, only while nothing has the focus. A new kind of request does the same.
+
 ## ANTI-PATTERNS
 
 - Don't bypass thread manager hooks

@@ -7,6 +7,7 @@ import { MAX_ENABLED_SKILLS } from "@neore/backend/skills/constants";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
@@ -328,9 +329,9 @@ const BotSkillsForm: FC<BotSkillsDialogProps & { bot: BotSkillsTarget; onSavingC
                 <Button disabled={updateMutation.isPending} onClick={() => onClose(bot._id)} type="button" variant="outline">
                     {t`Cancel`}
                 </Button>
-                <Button disabled={updateMutation.isPending || isPending} onClick={handleSave} type="button">
+                <DialogAction disabled={updateMutation.isPending || isPending} onClick={handleSave} type="button">
                     {updateMutation.isPending ? t`Saving…` : t`Save`}
-                </Button>
+                </DialogAction>
                 <p className="sr-only" role="status">
                     {updateMutation.isPending && t`Saving…`}
                 </p>

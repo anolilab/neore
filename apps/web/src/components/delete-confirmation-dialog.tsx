@@ -61,6 +61,7 @@ const DeleteConfirmationDialog: FC<DeleteConfirmationDialogProperties> = ({
                         className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                         disabled={isDeleting}
                         onClick={handleConfirm}
+                        shortcut="mod-enter"
                     >
                         {isDeleting ? (
                             <div className="flex items-center gap-2">

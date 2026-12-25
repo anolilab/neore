@@ -335,6 +335,7 @@ const OllamaModelManager: FC<OllamaModelManagerProps> = ({ baseUrl, onSyncPicker
             <ConfirmDialog
                 confirmLabel={t`Delete`}
                 description={t`This removes the model files from your computer. You can pull it again later.`}
+                destructive
                 loading={isDeleting}
                 onConfirm={confirmDelete}
                 onOpenChange={(open) => !open && !isDeleting && setDeleting(null)}

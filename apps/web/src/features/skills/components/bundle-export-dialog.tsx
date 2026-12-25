@@ -5,6 +5,7 @@ import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
@@ -218,14 +219,14 @@ const BundleExportDialogBody: FC<Omit<BundleExportDialogProps, "open">> = ({ onC
                 <Button onClick={onClose} type="button" variant="outline">
                     {t`Cancel`}
                 </Button>
-                <Button disabled={nothingPicked || overLimit || isExporting} onClick={handleExport} type="button">
+                <DialogAction disabled={nothingPicked || overLimit || isExporting} onClick={handleExport} type="button">
                     {isExporting ? (
                         <Loader2Icon aria-hidden="true" className="mr-2 size-4 animate-spin" />
                     ) : (
                         <FileDownIcon aria-hidden="true" className="mr-2 size-4" />
                     )}
                     {t`Download`}
-                </Button>
+                </DialogAction>
             </DialogFooter>
         </>
     );

@@ -719,6 +719,7 @@ const NativeProvidersSettings: FC = () => {
             <ConfirmDialog
                 confirmLabel={t`Remove`}
                 description={t`Chats that use its models will stop working until you pick another model.`}
+                destructive
                 loading={isDeleting}
                 onConfirm={handleConfirmDelete}
                 onOpenChange={(open) => !open && !isDeleting && setDeleting(null)}

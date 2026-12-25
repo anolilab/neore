@@ -6,6 +6,7 @@ import { api } from "@neore/backend/api";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle, DialogTrigger } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { Textarea } from "@neore/ui/components/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
@@ -308,14 +309,18 @@ const MemoryImportDialog: FC<MemoryImportDialogProps> = ({ memoryEnabled, onEnab
                                 >
                                     {t`Back`}
                                 </Button>
-                                <Button disabled={isSaving || kept.length === 0} onClick={() => runSave({ app, facts: kept })}>
+                                <DialogAction disabled={isSaving || kept.length === 0} onClick={() => runSave({ app, facts: kept })} shortcut="mod-enter">
                                     {plural(kept.length, { one: "Save # memory", other: "Save # memories" })}
-                                </Button>
+                                </DialogAction>
                             </>
                         ) : (
-                            <Button disabled={isEnabling || isPreviewing || tooLong || text.trim().length === 0} onClick={startPreview}>
+                            <DialogAction
+                                disabled={isEnabling || isPreviewing || tooLong || text.trim().length === 0}
+                                onClick={startPreview}
+                                shortcut="mod-enter"
+                            >
                                 {isPreviewing ? t`Reading…` : t`Preview`}
-                            </Button>
+                            </DialogAction>
                         )}
                     </DialogFooter>
                 )}
