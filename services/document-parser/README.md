@@ -41,6 +41,24 @@ ingestion.
   (48 MB of parts, compressed plus inflated, counted once per reference), with a
   slide listed twice, with zip entries that share bytes, or with XML namespace
   declarations the check cannot follow (PowerPoint writes none such).
+- XML is read with a patched roxmltree (`vendor/roxmltree/`, changes in its `PATCHES.md`),
+  because the cost is in the parser: the duplicate-attribute check was quadratic, every
+  element that declares a namespace copied all those in scope, and entity expansion was
+  unbounded. `ParsingOptions` has budgets, with defaults, because xberg only ever builds
+  its options as `ParsingOptions { allow_dtd: true, ..Default::default() }` or calls
+  `Document::parse`: 4,096 attributes (and namespace declarations) per element,
+  4 M namespace steps per document (the parts of one request share 4 M,
+  with 64,000 left for each part after that) and 1 MiB of entity expansion per document
+  (an expanded byte costs about 40 bytes of tree). A part over a budget is refused, not
+  truncated. The cases are in `src/xml_attacks.rs`; they need optimised code
+  (`cargo test --profile attack-test`, which `test:rust` runs). The shared namespace budget
+  is thread-local, which is right on the single-threaded Worker; a multi-threaded native
+  server must pass `namespace_copies` per request (a `spawn_blocking` parse would fall back
+  to 4 M per document, and a task resumed on another thread would draw on another
+  request's pool), or use a process-wide counter with one job per instance. An xberg or roxmltree bump must re-apply `PATCHES.md`.
+  Not covered, because the cost is outside roxmltree: xberg copies a JATS or DocBook
+  formula's start tag with a quadratic scan of its own (65,000 attributes: 3.4 s), and its
+  HTML reader takes 0.7 s for a custom element of 65,000 attributes.
 - Nothing inside a document is extracted (`max_archive_depth: 0`): no embedded
   file, no PDF attachment, and of an archive only its file list and text
   entries. The response never held what xberg found in them.
