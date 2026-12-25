@@ -212,7 +212,7 @@ export const titleBlockedIn = async (context: Reader, check: TitleCheck): Promis
 
     if (
         check.requestedBy !== undefined &&
-        (await threadGateOutcome(context, { level: "admin", threadId: check.threadId, userId: check.requestedBy })) !== "ok"
+        (await threadGateOutcome(context, { level: "admin", threadId: check.threadId, unlockProof: undefined, userId: check.requestedBy })) !== "ok"
     ) {
         return "access-withdrawn";
     }
@@ -236,7 +236,10 @@ export const readTitlePrompt = internalQuery
     .query(async ({ args, ctx }) => {
         const thread = await ctx.db.get("threads", args.threadId);
 
-        if (closedToTitles(thread) || (await threadGateOutcome(ctx, { level: "admin", threadId: args.threadId, userId: args.requestedBy })) !== "ok") {
+        if (
+            closedToTitles(thread) ||
+            (await threadGateOutcome(ctx, { level: "admin", threadId: args.threadId, unlockProof: undefined, userId: args.requestedBy })) !== "ok"
+        ) {
             return { outcome: "refused" as const };
         }
 

@@ -583,7 +583,7 @@ describe("reading workers", () => {
 
 describe("the chat entry points", () => {
     const gate = async (threadId: string, level: "read" | "write") =>
-        await run(async (context) => await gateThreadActionHandler(context, { level, threadId: threadId as never, userId: OWNER }));
+        await run(async (context) => await gateThreadActionHandler(context, { level, threadId: threadId as never, unlockProof: undefined, userId: OWNER }));
 
     it("flag a worker's thread at the write gate, which /chat/start, /chat/edit, /chat/media and the public API all pass through", async () => {
         const workerId = await idleWorker();

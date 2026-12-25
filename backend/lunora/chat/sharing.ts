@@ -77,6 +77,7 @@ export const checkThreadAccess = internalQuery
         const result = await checkThreadAccessBatchHandler(context, {
             requiredPermission,
             threadId: threadId as Id<"threads">,
+            unlockProof: undefined,
             userId,
         });
 
@@ -114,6 +115,7 @@ export const checkThreadAccessWithData = internalQuery
             await checkThreadAccessBatchHandler(context, {
                 requiredPermission,
                 threadId: threadId as Id<"threads">,
+                unlockProof: undefined,
                 userId,
             }),
     );

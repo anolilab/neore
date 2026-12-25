@@ -115,7 +115,7 @@ const read = async (threadId: string, userId: string): Promise<any> => await as(
 const messages = async (threadId: string, userId: string): Promise<any> =>
     await as(userId).query(listMessagesByThreadId as never, { order: "asc", threadId } as never);
 const gate = async (threadId: string, userId: string, level: "read" | "write") =>
-    await run(async (ctx) => await threadGateOutcome(ctx, { level, primary: true, threadId: threadId as never, userId }));
+    await run(async (ctx) => await threadGateOutcome(ctx, { level, primary: true, threadId: threadId as never, unlockProof: undefined, userId }));
 
 beforeEach(async () => {
     // A pinned clock, as the revocation tests have: expiry, "joined before the share" and "joined after" never ride on how long a run took.
@@ -686,6 +686,7 @@ describe("the read gate an action asks to place a reader's space", () => {
                     ...(allowOrganization !== undefined && { allowOrganization }),
                     level: "read",
                     threadId: threadId as never,
+                    unlockProof: undefined,
                     userId,
                 }),
         );

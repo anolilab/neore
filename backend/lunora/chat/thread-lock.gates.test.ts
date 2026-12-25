@@ -240,7 +240,7 @@ describe("the shared gate outcome", () => {
                 userId: STRANGER,
             });
 
-            return await gateThreadActionHandler(context, { level: "write", threadId: shared, userId: STRANGER });
+            return await gateThreadActionHandler(context, { level: "write", threadId: shared, unlockProof: undefined, userId: STRANGER });
         });
 
         expect(answer).toMatchObject({ outcome: "ok", ownerId: OWNER });
@@ -467,7 +467,7 @@ describe("branching a locked chat", () => {
         const forkProof = minted.proof;
 
         const refused = await harness.run(
-            async (context: any) => await threadGateOutcome(context, { level: "read", threadId: forkId as never, userId: OWNER }),
+            async (context: any) => await threadGateOutcome(context, { level: "read", threadId: forkId as never, unlockProof: undefined, userId: OWNER }),
         );
         const opened = await harness.run(
             async (context: any) => await threadGateOutcome(context, { level: "read", threadId: forkId as never, unlockProof: forkProof, userId: OWNER }),
