@@ -63,7 +63,7 @@ export const takeTeammateSteer = async (
     }
 
     // The grant as the primary holds it now: the message was proposed under one that may be gone.
-    if ((await threadGateOutcome(ctx, { level: "write", primary: true, threadId, userId: authorId })) !== "ok") {
+    if ((await threadGateOutcome(ctx, { level: "write", primary: true, threadId, unlockProof: undefined, userId: authorId })) !== "ok") {
         await patchRow(ctx.db, "persistentStreams", stream, {
             steers: entries.map((entry) => (entry === due ? { authorId, id: entry.id, status: "lapsed" as const } : entry)),
         });
