@@ -2403,11 +2403,6 @@ msgstr "Una chat con agente di programmazione viene eseguita sul tuo computer e 
 msgid "A collection holds at most 25 chats."
 msgstr "Una raccolta contiene al massimo 25 chat."
 
-#: src/features/chat/thread-list/thread-node.tsx
-#: src/features/notifications/lib/notification-labels.ts
-msgid "A command on your computer needs you"
-msgstr "Un comando sul tuo computer ha bisogno di te"
-
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."
 msgstr "Un commit ha bisogno di un messaggio."
@@ -2812,7 +2807,6 @@ msgstr "Un server o un'app che aggiungi in seguito resta escluso finché non lo 
 msgid "A shared or temporary chat cannot start a side chat."
 msgstr "Una chat condivisa o temporanea non può avviare una chat laterale."
 
-#: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/notifications/components/notification-settings.tsx
 msgid "A short summary each morning of what finished, what is running and what needs you. It counts toward your daily usage."
 msgstr "Un breve riepilogo ogni mattina di ciò che è finito, di ciò che è in corso e di ciò che richiede la tua attenzione. Conta nel tuo utilizzo giornaliero."
@@ -11614,7 +11608,6 @@ msgstr "Ceco (Repubblica Ceca)"
 msgid "Czech Republic"
 msgstr "Repubblica Ceca"
 
-#: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/home/components/daily-brief-offer.tsx
 #: src/features/notifications/components/notification-settings.tsx
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
@@ -20116,10 +20109,6 @@ msgstr "Immagine di input"
 #: src/features/evals/components/case-fields.tsx
 msgid "Input is required"
 msgstr "L'input è obbligatorio"
-
-#: src/features/chat/thread-list/thread-node.tsx
-msgid "Input needed"
-msgstr "Serve il tuo intervento"
 
 #: src/features/workflow/types/index.ts
 msgid "Input or generate images"
@@ -46530,10 +46519,6 @@ msgstr "La tua organizzazione non lo consente."
 #: src/features/chat/move/move-copy.ts
 msgid "Your organization does not allow this chat to move."
 msgstr "La tua organizzazione non permette di spostare questa chat."
-
-#: src/features/home/components/daily-brief-offer.tsx
-msgid "Your organization manages the Daily Brief."
-msgstr "La tua organizzazione gestisce il Daily Brief."
 
 #: src/features/auth/hooks/use-effective-setting.ts
 msgid "Your organization's policy could not be read, so this setting may not apply."
