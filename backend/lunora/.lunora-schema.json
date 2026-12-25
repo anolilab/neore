@@ -39498,6 +39498,13 @@
                       "optional": false,
                       "unique": false,
                       "literal": "\"trigger\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"workflow\""
                     }
                   ]
                 },
