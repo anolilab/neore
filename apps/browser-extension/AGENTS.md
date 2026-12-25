@@ -2,6 +2,17 @@
 
 The rules for working in `apps/browser-extension/`. The protocol and the reasoning are in this folder's `README.md`.
 
+## AGENTS IN THE PERSON'S BROWSER (`src/agent-browser/`)
+
+The threat model is [docs/agents/extension-agent-browser.md](../../docs/agents/extension-agent-browser.md). Read it before a change here, and change it first when a rule moves.
+
+- The panel is a paired device (`use-agent-browser.ts`): it verifies every call's signature, signs every answer, and works only while it is open and not stopped.
+- `agent.ts` decides, with no browser API in it: is the call ours, may the site be used, must the person be asked, is the page still what they were asked about. Acting always asks; opening and reading ask unless the site is set to "read" and the call carries no taint.
+- `sites.ts` is the one test of an address (`https`, a public host, never Neore, a sign-in page, a password manager or a store). `store.ts#modeOf` counts a site only while the browser's own host permission is there.
+- `page-agent.ts#pageAgent` is serialised into the page: no import, no outside helper. It never returns what a field holds, never offers a secret field, and acts only on the element that was shown. Check a change in a real browser too: jsdom has no layout.
+- Never add the `tabs` permission, a content script that stays, a message channel for pages, or a way to answer a question but the card.
+- A click must reach `permissions.request` before anything is awaited (`QuestionCard.tsx`).
+
 ## SIGN-IN
 
 - Both builds (Chrome, Firefox) sign in through the app grant only: `identity.launchWebAuthFlow` → `/extension/auth/exchange` → grant token in `storage.local` → `/extension/auth/token` for the bearer (`src/lib/extension-grant.ts`). Never add a cookie path back: the server must tell the extension's sends from the web app's.

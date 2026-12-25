@@ -1,0 +1,86 @@
+/** What the extension keeps of an agent's browser. The browser's storage and its permissions are stand-ins. */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { forgetAll, modeOf, readState, removeSite, savePairing, saveSite, setPaused } from "./store";
+
+vi.mock("@/lib/env", () => {
+    return { APP_URL: "https://app.chat.example", LLM_GATEWAY_URL: "", LUNORA_URL: "" };
+});
+
+const KEY = "neore.agentBrowser";
+const PAIRING = { deviceId: "d1", secret: "s", userId: "u1" };
+
+let stored: Record<string, unknown>;
+let granted: Set<string>;
+
+beforeEach(() => {
+    stored = {};
+    granted = new Set();
+    vi.stubGlobal("chrome", {
+        permissions: {
+            contains: async ({ origins }: { origins: string[] }) => origins.every((origin) => granted.has(origin)),
+            remove: async ({ origins }: { origins: string[] }) => {
+                for (const origin of origins) {
+                    granted.delete(origin);
+                }
+
+                return true;
+            },
+        },
+        storage: {
+            local: {
+                get: async (key: string) => ({ [key]: stored[key] }),
+                remove: async (key: string) => {
+                    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- the storage's own removal
+                    delete stored[key];
+                },
+                set: async (values: Record<string, unknown>) => {
+                    Object.assign(stored, values);
+                },
+            },
+        },
+    });
+    vi.stubGlobal("navigator", { locks: { request: async (_name: string, work: () => Promise<unknown>) => await work() } });
+});
+
+describe("the sites agents may use", () => {
+    it("count only while the browser itself still grants them", async () => {
+        granted.add("https://mail.example/*");
+        await saveSite("mail.example", "read");
+        await expect(modeOf("mail.example")).resolves.toBe("read");
+        await expect(modeOf("other.example")).resolves.toBeUndefined();
+
+        // Taken away in the browser's own settings.
+        granted.clear();
+        await expect(modeOf("mail.example")).resolves.toBeUndefined();
+    });
+
+    it("are never one of the sites no agent may use, or anything else that was put into the storage", async () => {
+        stored[KEY] = {
+            pairing: { deviceId: "d1" },
+            paused: "yes",
+            sites: { "": "read", "app.chat.example": "read", "mail.example": "always", "ok.example": "ask" },
+        };
+
+        await expect(readState()).resolves.toEqual({ sites: { "ok.example": "ask" } });
+    });
+
+    it("go with the browser's permission, one at a time or all with the pairing", async () => {
+        granted = new Set(["https://a.example/*", "https://b.example/*"]);
+        await savePairing(PAIRING);
+        await saveSite("a.example", "read");
+        await saveSite("b.example", "ask");
+
+        await removeSite("a.example");
+        expect([...granted]).toEqual(["https://b.example/*"]);
+
+        await setPaused(true);
+        await expect(readState()).resolves.toEqual({ paused: true, pairing: PAIRING, sites: { "b.example": "ask" } });
+        await setPaused(false);
+        await expect(readState()).resolves.toEqual({ pairing: PAIRING, sites: { "b.example": "ask" } });
+
+        await forgetAll();
+        expect([...granted]).toEqual([]);
+        await expect(readState()).resolves.toEqual({ sites: {} });
+    });
+});

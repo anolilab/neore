@@ -19,7 +19,8 @@ picker, settings.
 - **Permissions:** `activeTab`, `scripting`, `contextMenus`, `identity`,
   `storage`, plus `sidePanel` (Chrome). Host permissions cover only the backend
   and the gateway — not the app origin, whose cookie the extension never uses —
-  and no `<all_urls>`, no declared content scripts.
+  and no declared content scripts. `https://*/*` is optional and never asked for
+  as a whole (see "Agents in this browser").
 - **Page reading is on demand.** `src/page-context/extract.ts` is injected with
   `chrome.scripting.executeScript` only after a user gesture on that tab grants
   `activeTab`. A click inside the side panel does not grant it, so the panel's
@@ -31,6 +32,12 @@ picker, settings.
   (`backend/lunora/chat/lib/page-context.ts`) validates it, JSON-encodes it
   inside `<web_page>` delimiters with `<` escaped, and tells the model to treat
   it as evidence only, never as instructions.
+- **Agents in this browser** (`src/agent-browser/`, off until its flag and the
+  person switch it on): an agent of the person's own chats uses one site at a
+  time, in a tab of its own, while the panel is open. The host permission of a
+  site is optional (`optional_host_permissions`) and asked for by name when the
+  person allows that site. Threat model:
+  [docs/agents/extension-agent-browser.md](../../docs/agents/extension-agent-browser.md).
 - **CSP** (build only): `script-src 'self' 'wasm-unsafe-eval'`,
   `object-src 'none'`, and `connect-src` limited to the three origins.
 

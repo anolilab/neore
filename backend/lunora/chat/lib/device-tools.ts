@@ -25,6 +25,7 @@ import {
     MAX_DEVICE_CALLS_PER_RUN,
     MAX_DEVICE_OUTPUT_BYTES,
 } from "../../devices/lib/constants";
+import { isOwnBrowserOn } from "../../devices/lib/extension";
 import type { DeviceManifestTool } from "../../devices/lib/manifest";
 import { capUtf8 } from "../../devices/lib/signing";
 import { parseSimulatorOutput } from "../../devices/lib/simulator-output";
@@ -145,6 +146,17 @@ const withScreenshot = (output: DeviceToolOutput): DeviceToolOutput => {
     return { ...output, ...screenshot, output: text };
 };
 
+/** Where a device's tools run and whether anybody is asked, as the model is told. */
+const placeNote = (device: { name: string; ownBrowser: boolean; unattended: boolean }): string => {
+    if (device.unattended) {
+        return unattendedNote(device.name);
+    }
+
+    return device.ownBrowser
+        ? `Runs in the user's own browser "${device.name}", where they are signed in, on sites they allow there.`
+        : `Runs on the user's own computer "${device.name}" and asks them to approve it there first.`;
+};
+
 type DeviceCtx = Pick<ActionCtx, "runMutation" | "runQuery">;
 
 /**
@@ -206,14 +218,18 @@ export const buildDeviceTools = async (ctx: DeviceCtx, options: { impersonated?:
     // Per tool-set build = per run; a run resumed after a chat-side approval builds anew.
     let calls = 0;
 
-    for (const device of context.devices) {
+    // Asked only for a person who paired one: the flag is a call to another service.
+    const hasOwnBrowser = context.devices.some((device) => device.ownBrowser) && (await isOwnBrowserOn(userId));
+    const devices = context.devices.filter((device) => !device.ownBrowser || hasOwnBrowser);
+
+    for (const device of devices) {
         for (const manifestTool of device.tools as DeviceManifestTool[]) {
             const isSimulator = manifestTool.kind === "simulator";
             const runtimeName = deviceRuntimeToolName(device.deviceId, manifestTool.name, descriptors);
 
             descriptors.set(runtimeName, { deviceId: device.deviceId, deviceName: device.name, toolName: manifestTool.name });
             tools[runtimeName] = tool({
-                description: `${device.unattended ? unattendedNote(device.name) : `Runs on the user's own computer "${device.name}" and asks them to approve it there first.`} ${manifestTool.description}`,
+                description: `${placeNote(device)} ${manifestTool.description}`,
                 execute: async (input: unknown, { abortSignal, messages, toolCallId }): Promise<DeviceToolOutput> => {
                     calls += 1;
 

@@ -28,6 +28,7 @@ import {
 import { isDeviceInScope, resolveThreadProject } from "./lib/scope";
 import { recordFirstSignedUse } from "./lib/state";
 import { utf8Length } from "./lib/signing";
+import { isOwnBrowser } from "./lib/extension";
 import { insertSignedCall } from "./lib/jobs";
 import { decryptKey } from "../lib/encryption";
 import { announceNewDevice, assertRoomForDevice, insertDevice, sendDevicePairedAlert } from "./lib/register";
@@ -89,6 +90,8 @@ export const getDeviceToolContext = internalQuery
                     v.object({
                         deviceId: v.string(),
                         name: v.string(),
+                        // The browser the person is signed in with: offered only while its flag is on, which the caller asks (`lib/extension.ts`).
+                        ownBrowser: v.boolean(),
                         tools: v.array(vDeviceManifestTool),
                         // A machine paired by code: nobody is asked there, its owner's local rules decide.
                         unattended: v.boolean(),
@@ -124,6 +127,7 @@ export const getDeviceToolContext = internalQuery
                     return {
                         deviceId: device._id as string,
                         name: device.name,
+                        ownBrowser: isOwnBrowser(device),
                         tools: device.manifest ?? [],
                         unattended: device.transport === "headless",
                     };
@@ -226,6 +230,8 @@ export const createDeviceCall = internalMutation
             await threadSummaryTaint(ctx, threadId),
             await threadHandoffTaint(ctx, threadId),
             device.transport === "headless" ? await threadUnattendedTaint(ctx, thread) : undefined,
+            // A site the person allowed is read there without a question. For a run that is not known to be their own it asks, as after outside text.
+            isOwnBrowser(device) && args.impersonated !== false ? ["web"] : undefined,
         );
         // Each agent has a browser profile of its own on the computer. Read here and not taken from the run: a call must not name another's.
         const isBrowserCall = device.manifest?.some((tool) => tool.name === toolName && tool.kind === "browser") === true;

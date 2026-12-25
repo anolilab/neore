@@ -17,6 +17,27 @@ Simply ask the AI to perform a web task:
 
 The AI will automatically use the browser tool when your request requires interacting with a live web page.
 
+## Your own browser
+
+The cloud browser is signed in nowhere. For a page that needs your sign-in, an agent can use a tab in your own browser through the Neore extension.
+
+> This is being introduced step by step. If you do not see **Agents in this browser** in the extension's settings, it is not available to you yet.
+
+1. Open the Neore side panel, then **Settings**, and click **Switch on** under **Agents in this browser**
+2. Ask for something in one of your own chats, for example "Look up my latest invoice on example.com"
+3. The side panel asks whether the agent may use that site. Your browser then asks once more for the site itself
+
+What an agent can and cannot do there:
+
+- It gets a tab of its own. It never sees your other tabs
+- Each site is allowed by you, by its exact name. Neore, sign-in pages of identity providers, password managers and extension stores are never open to agents
+- Everything it does (a click, text it types) is shown to you first, and you allow it each time
+- Opening and reading a page ask too, unless you set the site to **Read without asking**. Once a chat has read text you did not write, they ask again
+- It never sees what your fields hold, and it cannot fill in passwords, one-time codes, card numbers or files. Do that yourself in its tab
+- It works only while the side panel is open. **Stop** ends it at once
+
+What the agent reads on a page goes into the chat and to the chat's model. Signing out of the extension, or switching this off, forgets every site.
+
 ## Available Actions
 
 The browser tool supports six actions:

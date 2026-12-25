@@ -32,7 +32,6 @@ import { callerSignInStanding } from "../auth/lib/caller-session";
 import { isThreadLocked } from "../lib/thread-lock";
 import { endHostSessionsOfDevice } from "../acp/lib/revoke";
 import { internal } from "../_generated/internal";
-import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { authMutation, authQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
@@ -55,7 +54,8 @@ import { recordJobResult, serversToKeep, stopJobOfCall } from "./lib/jobs";
 import { scheduleClearDeviceProjects, scheduleRemovedDeviceAlert } from "./internal";
 import { noteShardActivity } from "../lib/shard-housekeeping";
 import { readLoadWarnings } from "./lib/load";
-import { announceNewDevice, assertRoomForDevice, insertDevice } from "./lib/register";
+import { isOwnBrowser, ownBrowserTools } from "./lib/extension";
+import { announceNewDevice, assertMayPair, assertRoomForDevice, insertDevice } from "./lib/register";
 import { isSimulatorTool } from "./lib/simulator-output";
 import { parseAcpOffers, parseFilesFolders, parseFolderFacts, parseManifestTools } from "./lib/manifest";
 import { filterOwnProjectIds, isDeviceInScope, ownProjectTitles, resolveThreadProject } from "./lib/scope";
@@ -152,16 +152,7 @@ export const registerDevice = authMutation
             throw new LunoraError("FORBIDDEN", "A device cannot be paired while impersonating");
         }
 
-        const account = await ctx.db.user.findFirst({ where: { _id: ctx.db.asId("user", userId) } });
-
-        if (!account || account.isAnonymous === true) {
-            throw new LunoraError("FORBIDDEN", "Pairing a device requires an account");
-        }
-
-        if (await isAccountDeletionUnderway(ctx, userId)) {
-            throw new LunoraError("FORBIDDEN", "This account is being deleted");
-        }
-
+        await assertMayPair(ctx, userId);
         await assertRoomForDevice(ctx, userId);
 
         // A server is paired by a desktop of the caller's that is itself paired directly: no chains.
@@ -518,8 +509,10 @@ export const storeSignedManifest = async (
         throw new LunoraError("BAD_REQUEST", "Manifest is stale or malformed");
     }
 
-    const tools = parseManifestTools(manifest.tools);
-    const offers = parseAcpOffers(manifest.acpOffers);
+    const listed = parseManifestTools(manifest.tools);
+    // The person's own browser is that and nothing more, whatever it signs.
+    const tools = listed && isOwnBrowser(device) ? ownBrowserTools(listed) : listed;
+    const offers = isOwnBrowser(device) ? [] : parseAcpOffers(manifest.acpOffers);
 
     if (!tools || !offers) {
         throw new LunoraError("BAD_REQUEST", "Manifest tools are invalid");

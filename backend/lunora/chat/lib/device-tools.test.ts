@@ -9,6 +9,21 @@ import { internal } from "../../_generated/internal";
 import { DEVICE_CALL_DEADLINE_MS, DEVICE_CLAIM_WINDOW_MS, MAX_DEVICE_CALLS_PER_RUN } from "../../devices/lib/constants";
 import { awaitDeviceCall, buildDeviceTools, deviceRuntimeToolName, toDeviceToolOutput } from "./device-tools";
 
+const flag = vi.hoisted(() => {
+    return { asked: 0, isOn: false };
+});
+
+vi.mock("../../devices/lib/extension", async (importOriginal) => {
+    return {
+        ...(await importOriginal<object>()),
+        isOwnBrowserOn: async () => {
+            flag.asked += 1;
+
+            return flag.isOn;
+        },
+    };
+});
+
 type State = { createdAt: number; deadline: number; error?: string; output?: string; status: string };
 
 /** A fake action ctx over one call row whose state the test scripts. */
@@ -133,8 +148,8 @@ describe("buildDeviceTools", () => {
             context: {
                 ...context,
                 devices: [
-                    { ...laptop, unattended: false },
-                    { ...laptop, deviceId: "dev000002", name: "build-box", unattended: true },
+                    { ...laptop, ownBrowser: false, unattended: false },
+                    { ...laptop, deviceId: "dev000002", name: "build-box", ownBrowser: false, unattended: true },
                 ],
             },
         });
@@ -144,6 +159,26 @@ describe("buildDeviceTools", () => {
         expect(asks).toContain('own computer "Laptop" and asks them to approve it');
         expect(decides).toContain('own machine "build-box" without asking anyone');
         expect(decides).not.toContain("approve");
+    });
+
+    it("offers the person's own browser only while its flag is on, and asks for the flag only when there is one", async () => {
+        const [laptop] = context.devices;
+        const names = async (devices: object[]) => {
+            const { tools } = await buildDeviceTools(fakeCtx([], { context: { ...context, devices } }).ctx as never, { threadId: "t", userId: "u" });
+
+            return Object.values(tools).map((built) => (built as { description: string }).description);
+        };
+        const browser = { ...laptop, deviceId: "dev000003", name: "Chrome on macOS", ownBrowser: true, unattended: false };
+
+        await names([{ ...laptop, ownBrowser: false }]);
+        expect(flag.asked).toBe(0);
+        await expect(names([{ ...laptop, ownBrowser: false }, browser])).resolves.toHaveLength(1);
+
+        flag.isOn = true;
+
+        const [, offered] = await names([{ ...laptop, ownBrowser: false }, browser]);
+
+        expect(offered).toContain('own browser "Chrome on macOS", where they are signed in, on sites they allow there');
     });
 
     it("passes on who started the run, and judges a machine nobody sits at by what the owner typed", async () => {

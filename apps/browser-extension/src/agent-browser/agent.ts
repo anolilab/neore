@@ -1,0 +1,436 @@
+/**
+ * One call of an agent, from the backend's signed envelope to this browser's signed answer (`docs/agents/extension-agent-browser.md`): is it ours, may the
+ * site be used, does the person have to be asked and with which words, and is the page still what they were asked about. No React and no backend here.
+ */
+import { signDevicePayload, verifyDevicePayload } from "@neore/backend/devices/signing";
+
+import type { PageAnswer, PageElement } from "./page-agent";
+import { originPattern, parseAddress, plainAddress, siteOf } from "./sites";
+import type { SiteMode } from "./store";
+import type { AgentPage } from "./tab";
+import type { Request, Step } from "./tools";
+import { ACT, OPEN, READ, requestOf } from "./tools";
+import { shown } from "./words";
+
+/** A question for the person. */
+export interface Question {
+    /** Who asks: the chat's agent, or the plain assistant. */
+    agent: string;
+    /** The site is not allowed yet: a yes has to come with the browser's permission for it. */
+    allowSite?: { origin: string };
+    chat: string;
+    host: string;
+    id: string;
+    /** What it would do, one line each. */
+    lines: string[];
+    /** The chat has read text the person did not write. */
+    tainted: boolean;
+}
+
+export type Answer = { allowed: false; reason: "denied" | "stopped" | "timeout" } | { allowed: true; mode?: SiteMode };
+
+/** The browser and the person, as a call needs them; tests stand in for both. */
+export interface AgentPorts {
+    ask: (question: Question, until: number, aborted: AbortSignal) => Promise<Answer>;
+    goBack: (page: AgentPage, aborted: AbortSignal) => Promise<void>;
+    inPage: (page: AgentPage, command: Parameters<typeof import("./tab").inPage>[1], aborted: AbortSignal) => Promise<PageAnswer>;
+    modeOf: (host: string) => Promise<SiteMode | undefined>;
+    now: () => number;
+    openIn: (thread: string, url: URL, aborted: AbortSignal) => Promise<void>;
+    pageOf: (thread: string) => Promise<AgentPage | { refused: string }>;
+    /** Tells the chat where the call is: the question is shown, or it runs. */
+    progress: (callId: string, phase: "prompting" | "running") => void;
+    saveSite: (host: string, mode: SiteMode) => Promise<void>;
+}
+
+/** What a page may bring into the chat. */
+const MAX_PAGE_CHARS = 30_000;
+
+/** The answer has to be back before the backend gives the call up. */
+const ANSWER_MARGIN_MS = 5000;
+
+/** The backend takes a stamp this old at most; a call that waited longer than its own time is over anyway. */
+const MAX_ID = 128;
+
+interface Call {
+    agent: string;
+    callId: string;
+    chat: string;
+    expiresAt: number;
+    request: Request;
+    tainted: boolean;
+    thread: string;
+}
+
+/** Why a call is not done, in our own words: the agent reads them. */
+class Refusal extends Error {}
+
+/** The person said no, or nothing. */
+class Denial extends Error {
+    public constructor(public readonly reason: "denied" | "stopped" | "timeout") {
+        super(reason);
+    }
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+const text = (value: unknown, max: number): string => (typeof value === "string" ? value.slice(0, max) : "");
+
+const readCall = (envelope: string, deviceId: string, now: number): Call => {
+    const parsed: unknown = JSON.parse(envelope);
+
+    if (!isRecord(parsed) || parsed.v !== 1 || parsed.kind !== "call" || parsed.deviceId !== deviceId) {
+        throw new Refusal("the call is not for this browser");
+    }
+
+    const { callId, expiresAt, taintedBy, threadId } = parsed;
+    const request = requestOf(parsed.tool, parsed.input);
+
+    if (typeof callId !== "string" || callId.length > MAX_ID || typeof threadId !== "string" || threadId.length > MAX_ID || typeof expiresAt !== "number") {
+        throw new Refusal("the call is not whole");
+    }
+
+    if (now >= expiresAt - ANSWER_MARGIN_MS) {
+        throw new Refusal("the call came too late");
+    }
+
+    if (request === undefined) {
+        throw new Refusal("the input is not complete");
+    }
+
+    return {
+        agent: text(parsed.agentName, 80) || "The assistant",
+        callId,
+        chat: text(parsed.threadTitle, 200),
+        expiresAt,
+        request,
+        // Anything but an empty list counts: an older or a damaged answer must not read as clean.
+        tainted: !(Array.isArray(taintedBy) && taintedBy.length === 0),
+        thread: threadId,
+    };
+};
+
+const KINDS: Readonly<Record<string, string>> = { listbox: "the list", textbox: "the text field" };
+
+const nameOf = ({ name, role }: PageElement): string => `${KINDS[role] ?? `the ${role}`} “${name === "" ? "(no name)" : shown(name)}”`;
+
+const lineOf = (step: Step, element: PageElement | undefined): string => {
+    if (step.do === "back") {
+        return "Go back to the page before";
+    }
+
+    if (step.do === "scroll") {
+        return `Scroll ${step.direction}`;
+    }
+
+    if (element === undefined) {
+        throw new Refusal(`There is no element ${String(step.ref)} on this page that can be used. Read the page again.`);
+    }
+
+    if (step.do === "select") {
+        return `Choose “${shown(step.option)}” in ${nameOf(element)}`;
+    }
+
+    if (step.do === "type") {
+        return `Type “${shown(step.text)}” into ${nameOf(element)}${step.submit ? " and send the form" : ""}`;
+    }
+
+    if (element.role === "link" && element.detail !== "") {
+        const target = parseAddress(element.detail);
+        const address = shown(element.detail);
+
+        // `https://bank.example@evil.example` is a page of the second.
+        return `Click ${nameOf(element)}, which leads to ${address.length > 500 ? `${address.slice(0, 500)}…` : address}${target?.username ? ` (the site ${target.hostname})` : ""}`;
+    }
+
+    return `Click ${nameOf(element)}${element.detail === "" ? "" : `, which is ${element.detail} now`}`;
+};
+
+const REASONS: Readonly<Record<string, string>> = {
+    changed: "The page changed since the user agreed, so the rest was not done. Read it again.",
+    covered: "Something else is on top of the element, so it was not used. Read the page again.",
+    download: "That link saves a file, which agents do not do here. Ask the user.",
+    "no-option": "The list has no such option.",
+    "not-allowed": "That element takes no text.",
+    stale: "The page changed since it was read, so nothing was done. Read it again.",
+};
+
+/** The page as text, after a last look that it is still on an allowed site. */
+const reading = async (call: Call, ports: AgentPorts, aborted: AbortSignal): Promise<{ document: string; output: string }> => {
+    const page = await ports.pageOf(call.thread);
+
+    if ("refused" in page) {
+        throw new Refusal(page.refused);
+    }
+
+    const answer = await ports.inPage(page, { do: "read", maxChars: MAX_PAGE_CHARS }, aborted);
+    const after = await ports.pageOf(call.thread);
+
+    // The page can have moved on while it was read: what came back is kept only when the tab is still where it was.
+    if (!answer.ok || !("document" in answer) || "refused" in after || after.host !== page.host) {
+        throw new Refusal("The page moved on while it was read. Read it again.");
+    }
+
+    return { document: answer.document, output: `Page: ${answer.title}\nAddress: ${plainAddress(after.url)}\n\n${answer.text}` };
+};
+
+export interface AgentBrowser {
+    /** Does one call and signs its answer. Rejects for an envelope that is not the backend's: that is refused, never answered. */
+    execute: (signed: { envelope: string; signature: string }) => Promise<{ payload: string; signature: string }>;
+    /** Ends what runs and what waits; everything after it is refused. */
+    stop: () => void;
+}
+
+export const createAgentBrowser = (pairing: { deviceId: string; secret: string }, ports: AgentPorts): AgentBrowser => {
+    const stopped = new AbortController();
+    /** The document each chat's agent last read: its numbers are of that one. */
+    const documents = new Map<string, string>();
+    const seen = new Set<string>();
+    /** One call after the other: two at once would share a tab, and two questions would cover each other. */
+    let last: Promise<unknown> = Promise.resolve();
+
+    const assertRunning = () => {
+        if (stopped.signal.aborted) {
+            throw new Refusal("The user stopped agents in this browser. Do not try again unless they ask.");
+        }
+    };
+
+    /** Asks, unless it need not, and returns how the call was decided. A no ends the call. */
+    const decide = async (call: Call, site: { host: string; mode: SiteMode | undefined }, lines: string[], mustAsk: boolean): Promise<"once" | "rule"> => {
+        if (!mustAsk && !call.tainted && site.mode === "read") {
+            return "rule";
+        }
+
+        ports.progress(call.callId, "prompting");
+
+        const answer = await ports.ask(
+            {
+                agent: shown(call.agent),
+                ...(site.mode === undefined && { allowSite: { origin: originPattern(site.host) } }),
+                chat: shown(call.chat),
+                host: site.host,
+                id: call.callId,
+                lines,
+                tainted: call.tainted,
+            },
+            call.expiresAt - ANSWER_MARGIN_MS,
+            stopped.signal,
+        );
+
+        assertRunning();
+
+        if (!answer.allowed) {
+            throw new Denial(answer.reason);
+        }
+
+        if (site.mode === undefined) {
+            await ports.saveSite(site.host, answer.mode ?? "ask");
+        }
+
+        return "once";
+    };
+
+    const open = async (call: Call, address: string): Promise<{ decision: string; output: string }> => {
+        const site = siteOf(address);
+
+        if ("refused" in site) {
+            throw new Refusal(site.refused);
+        }
+
+        const decision = await decide(
+            call,
+            { host: site.host, mode: await ports.modeOf(site.host) },
+            [`Open ${shown(site.url.href)} and read the page`],
+            false,
+        );
+
+        // The browser's word, after the answer: a yes without its permission is a no.
+        if ((await ports.modeOf(site.host)) === undefined) {
+            throw new Denial("denied");
+        }
+
+        ports.progress(call.callId, "running");
+        await ports.openIn(call.thread, site.url, stopped.signal);
+        assertRunning();
+
+        const { document, output } = await reading(call, ports, stopped.signal);
+
+        documents.set(call.thread, document);
+
+        return { decision, output };
+    };
+
+    const currentPage = async (call: Call): Promise<AgentPage> => {
+        const page = await ports.pageOf(call.thread);
+
+        if ("refused" in page) {
+            throw new Refusal(page.refused);
+        }
+
+        return page;
+    };
+
+    const read = async (call: Call): Promise<{ decision: string; output: string }> => {
+        const page = await currentPage(call);
+        const decision = await decide(call, page, [`Read the page ${shown(plainAddress(page.url))}`], false);
+
+        ports.progress(call.callId, "running");
+
+        const { document, output } = await reading(call, ports, stopped.signal);
+
+        documents.set(call.thread, document);
+
+        return { decision, output };
+    };
+
+    const act = async (call: Call, steps: Step[]): Promise<{ decision: string; output: string }> => {
+        const page = await currentPage(call);
+        const document = documents.get(call.thread);
+
+        if (document === undefined) {
+            throw new Refusal("Read the page first.");
+        }
+
+        const refs = [...new Set(steps.flatMap((step) => ("ref" in step ? [step.ref] : [])))];
+        const looked = await ports.inPage(page, { do: "look", document, refs }, stopped.signal);
+
+        if (!looked.ok || !("elements" in looked)) {
+            throw new Refusal(REASONS.stale ?? "");
+        }
+
+        const elements = new Map(refs.map((ref, index) => [ref, looked.elements[index] ?? undefined]));
+        const lines = steps.map((step) => lineOf(step, "ref" in step ? elements.get(step.ref) : undefined));
+        const decision = await decide(call, page, [...lines, "Read the page afterwards"], true);
+
+        ports.progress(call.callId, "running");
+
+        let done = 0;
+        let problem: string | undefined;
+
+        for (const step of steps) {
+            assertRunning();
+
+            // Judged again before every step: the step before may have led to another site.
+            // eslint-disable-next-line no-await-in-loop -- one step after the other
+            const now = await ports.pageOf(call.thread);
+
+            if ("refused" in now || now.host !== page.host) {
+                problem = "The page went to another site, so the rest was not done.";
+                break;
+            }
+
+            if (step.do === "back") {
+                // eslint-disable-next-line no-await-in-loop -- as above
+                await ports.goBack(now, stopped.signal);
+            } else {
+                const expect = "ref" in step ? elements.get(step.ref) : undefined;
+                // eslint-disable-next-line no-await-in-loop -- as above
+                const answer = await ports.inPage(now, { do: "step", document, step, ...(expect !== undefined && { expect }) }, stopped.signal);
+
+                if (!answer.ok) {
+                    problem = REASONS[answer.reason];
+                    break;
+                }
+
+                // A box that was ticked says so now; the next step on it was agreed to with the words of before.
+                if (expect?.detail === "on" || expect?.detail === "off") {
+                    elements.set((step as { ref: number }).ref, { ...expect, detail: expect.detail === "on" ? "off" : "on" });
+                }
+            }
+
+            done += 1;
+        }
+
+        assertRunning();
+        documents.delete(call.thread);
+
+        const said = problem === undefined ? "" : `Only ${String(done)} of ${String(steps.length)} steps were done. ${problem}\n\n`;
+
+        try {
+            const { document: next, output } = await reading(call, ports, stopped.signal);
+
+            documents.set(call.thread, next);
+
+            return { decision, output: said + output };
+        } catch (error) {
+            if (!(error instanceof Refusal)) {
+                throw error;
+            }
+
+            // The steps were done, so this is no failure: a page that went elsewhere is only not read.
+            return { decision, output: `${said || "The steps were done. "}${error.message}` };
+        }
+    };
+
+    const perform = async (call: Call): Promise<Record<string, unknown>> => {
+        try {
+            assertRunning();
+
+            const { request } = call;
+            const handlers = {
+                [ACT]: async () => await act(call, "steps" in request ? request.steps : []),
+                [OPEN]: async () => await open(call, "address" in request ? request.address : ""),
+                [READ]: async () => await read(call),
+            };
+            const { decision, output } = await handlers[request.tool]();
+
+            return { decision, output, status: "completed" };
+        } catch (error) {
+            if (error instanceof Denial) {
+                return { decision: error.reason === "timeout" ? "timeout" : "denied", status: "denied" };
+            }
+
+            // A browser error can quote an address: only our own words go out.
+            return { error: error instanceof Refusal ? error.message : "The browser could not do it.", status: "failed" };
+        }
+    };
+
+    return {
+        execute: async ({ envelope, signature }) => {
+            if (!(await verifyDevicePayload(pairing.secret, "call", envelope, signature))) {
+                throw new Refusal("the call is not signed for this browser");
+            }
+
+            const call = readCall(envelope, pairing.deviceId, ports.now());
+
+            if (seen.has(call.callId)) {
+                throw new Refusal("the call was already taken");
+            }
+
+            seen.add(call.callId);
+
+            const turn = last.then(async () => await perform(call));
+
+            last = turn;
+
+            const payload = JSON.stringify({ ...(await turn), callId: call.callId, deviceId: pairing.deviceId, kind: "result", v: 1 });
+
+            return { payload, signature: await signDevicePayload(pairing.secret, "result", payload) };
+        },
+        stop: () => {
+            stopped.abort();
+        },
+    };
+};
+
+/** The signed list of what this browser offers; empty while it is switched off. */
+export const signedManifest = async (
+    pairing: { deviceId: string; secret: string },
+    tools: ReadonlyArray<object>,
+    now: number,
+): Promise<{ payload: string; signature: string }> => {
+    const payload = JSON.stringify({ deviceId: pairing.deviceId, issuedAt: now, kind: "manifest", tools, v: 1 });
+
+    return { payload, signature: await signDevicePayload(pairing.secret, "manifest", payload) };
+};
+
+export const signedProgress = async (
+    pairing: { deviceId: string; secret: string },
+    callId: string,
+    phase: "prompting" | "running",
+    now: number,
+): Promise<{ payload: string; signature: string }> => {
+    const payload = JSON.stringify({ callId, deviceId: pairing.deviceId, issuedAt: now, kind: "progress", phase, v: 1 });
+
+    return { payload, signature: await signDevicePayload(pairing.secret, "progress", payload) };
+};
