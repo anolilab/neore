@@ -165,5 +165,10 @@ export const allowsRequest = (page: string, raw: string): boolean => {
         return false;
     }
 
-    return INLINE_PROTOCOLS.has(url.protocol) || isPdfViewer(raw) || raw.startsWith("chrome://resources/") || (NETWORK_PROTOCOLS.has(url.protocol) && !reachesIn(page, url));
+    return (
+        INLINE_PROTOCOLS.has(url.protocol) ||
+        isPdfViewer(raw) ||
+        raw.startsWith("chrome://resources/") ||
+        (NETWORK_PROTOCOLS.has(url.protocol) && !reachesIn(page, url))
+    );
 };
