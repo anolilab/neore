@@ -1327,8 +1327,8 @@ impl DeviceState {
     }
 
     /// Signs one post about a shared dev server (hex HMAC under the `preview` domain): that it begins, goes on or ends. Only a payload that names
-    /// itself for THIS device and holds nothing but the ids of the session and the share, and for a beginning the port, is signed: no address, no
-    /// path, and no general signing oracle.
+    /// itself for THIS device and holds nothing but the ids of the session and the share, for a beginning the port, and for a beat the private
+    /// addresses the person's other computers reach it at, is signed: no path, no public address, and no general signing oracle.
     pub fn sign_preview(&self, payload: &str) -> Result<String, String> {
         let pairing = usable_pairing(&self.settings())?;
         let refused = || "the request is not about a preview of this computer".to_string();
@@ -1355,6 +1355,10 @@ impl DeviceState {
             }
             && has("port") == (op == "share")
             && has("connectId") == (op == "connect")
+            && match fields.get("places") {
+                None => true,
+                Some(places) => matches!(op, "beat" | "connect") && are_places(places),
+            }
             && fields.keys().all(|key| {
                 matches!(
                     key.as_str(),
@@ -1366,6 +1370,7 @@ impl DeviceState {
                         | "op"
                         | "port"
                         | "connectId"
+                        | "places"
                 )
             });
 
@@ -2175,6 +2180,36 @@ pub struct SettingsUpdate {
     pub unpair: bool,
 }
 
+/// Whether a value is a short list of private addresses with ports, and nothing else: where the person's other computers reach this one.
+fn are_places(value: &Value) -> bool {
+    let is_private = |address: &str| match address.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(v4)) => {
+            let [a, b, ..] = v4.octets();
+
+            v4.is_private() || (a == 100 && (64..128).contains(&b))
+        }
+        Ok(std::net::IpAddr::V6(v6)) => v6.segments()[0] & 0xfe00 == 0xfc00,
+        Err(_) => false,
+    };
+    let is_place = |place: &Value| {
+        place.as_object().is_some_and(|place| {
+            place.len() == 2
+                && place
+                    .get("address")
+                    .and_then(Value::as_str)
+                    .is_some_and(is_private)
+                && place
+                    .get("port")
+                    .and_then(Value::as_u64)
+                    .is_some_and(|port| (1024..=65_535).contains(&port))
+        })
+    };
+
+    value
+        .as_array()
+        .is_some_and(|places| places.len() <= 8 && places.iter().all(is_place))
+}
+
 /// What the person agreed to for one account's app is not agreed to for the next: guidance for this computer and each of its
 /// servers, the review of other tools' MCP config files, and `sudo` asking for the password.
 fn revoke_account_consents(settings: &mut Settings) {
@@ -2507,6 +2542,55 @@ mod tests {
         assert!(state.sign_preview(&beat.to_string()).is_ok());
         beat["op"] = json!("beat");
         assert!(state.sign_preview(&beat.to_string()).is_err());
+        beat.as_object_mut().unwrap().remove("connectId");
+
+        // Where the person's other computers reach this one: private addresses, and nothing else.
+        let mut at = |places: Value| {
+            beat["places"] = places;
+            state.sign_preview(&beat.to_string()).is_ok()
+        };
+        let place = |address: &str| json!([{ "address": address, "port": 40_000 }]);
+
+        assert!(at(json!([])));
+
+        for private in [
+            "192.168.1.4",
+            "10.0.0.1",
+            "172.31.0.1",
+            "100.64.0.1",
+            "fd7a:115c::1",
+        ] {
+            assert!(at(place(private)), "{private}");
+        }
+
+        for public in [
+            "8.8.8.8",
+            "127.0.0.1",
+            "169.254.1.1",
+            "172.32.0.1",
+            "100.128.0.1",
+            "2a02::1",
+            "fe80::1",
+            "host.example",
+            "10.0.0.1/x",
+        ] {
+            assert!(!at(place(public)), "{public}");
+        }
+
+        assert!(!at(json!([{ "address": "10.0.0.1", "port": 22 }])));
+        assert!(!at(
+            json!([{ "address": "10.0.0.1", "port": 40_000, "x": 1 }])
+        ));
+        assert!(!at(json!("10.0.0.1")));
+        assert!(!at(Value::Array(vec![
+            json!({ "address": "10.0.0.1", "port": 40_000 });
+            9
+        ])));
+
+        let mut share = post.clone();
+
+        share["places"] = place("10.0.0.1");
+        assert!(state.sign_preview(&share.to_string()).is_err());
 
         for refused in [
             with("kind", json!("turn")),

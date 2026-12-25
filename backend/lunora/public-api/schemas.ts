@@ -107,6 +107,30 @@ export const zSkillSchema = z.object({
 
 const zTimeZoneModeSchema = z.enum(["fixed", "follow"]);
 
+const zTaskScopeSchema = z
+    .object({
+        files: z
+            .object({
+                collectionIds: z.array(z.string()).max(100).default([]),
+                fileIds: z.array(z.string()).max(100).default([]),
+                ruleFileIds: z.array(z.string()).max(100).default([]).meta({ description: "Ids of the task's project's rule files." }),
+            })
+            .optional()
+            .meta({
+                description:
+                    "The knowledge files and collections, and the project's rule files, its runs may read. The project's team notes are left out. A collection someone else shares is searched only while the task's project has it attached.",
+            }),
+        skillIds: z.array(z.string()).max(100).optional().meta({ description: "The skills a sub-agent of the task may run as." }),
+        tools: z.array(z.string()).max(100).optional().meta({
+            description:
+                "Built-in tools by name, a connected app's as `connector=<slug>:<tool>` or `connector=<slug>:*`, an MCP server's as `mcp=<encoded url>:<tool>`. `instruction_read` reads the project rule files a run only lists.",
+        }),
+    })
+    .meta({
+        description:
+            "Limits on what the task's runs may use. Each list only narrows what a run would get; absent, it limits nothing, and empty, it leaves nothing. Refused for a task a coding agent works.",
+    });
+
 export const zTaskSchema = z.object({
     attemptCount: z.number(),
     createdAt: z.number(),
@@ -120,6 +144,7 @@ export const zTaskSchema = z.object({
     model: z.string().nullable(),
     nextRunAt: z.number().nullable(),
     resultSummary: z.string().nullable(),
+    scope: zTaskScopeSchema.nullable(),
     skillId: z.string().nullable(),
     status: z.string(),
     successCriteria: z.string().nullable(),
@@ -318,6 +343,7 @@ export const zTaskCreateRequestSchema = z.object({
     instructions: z.string().min(1).max(20_000),
     maxRepairRounds: z.int().min(0).max(10).optional(),
     model: z.string().max(200).optional(),
+    scope: zTaskScopeSchema.optional(),
     skillId: zIdSchema.optional(),
     successCriteria: z.string().max(5000).optional(),
     ...zTimeZoneFields,

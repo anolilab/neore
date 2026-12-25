@@ -8,12 +8,20 @@ import { z } from "zod";
 const KEY = "task-hand-off";
 const KEPT_MS = 60 * 60 * 1000;
 
-const handOffSchema = z.object({ at: z.number(), cronExpression: z.string(), instructions: z.string().min(1), model: z.string().optional() });
+const handOffSchema = z.object({
+    at: z.number(),
+    cronExpression: z.string(),
+    instructions: z.string().min(1),
+    model: z.string().optional(),
+    timezone: z.string(),
+});
 
 export interface TaskHandOff {
     cronExpression: string;
     instructions: string;
     model?: string;
+    /** The zone `cronExpression` is read in: the browser's, where the person said "at 2:00". */
+    timezone: string;
 }
 
 /** Throws when storage is unavailable or full: the caller still has the text. */
@@ -30,9 +38,9 @@ export const readTaskHandOff = (now = Date.now()): TaskHandOff | undefined => {
             return undefined;
         }
 
-        const { cronExpression, instructions, model } = data;
+        const { cronExpression, instructions, model, timezone } = data;
 
-        return { cronExpression, instructions, ...(model && { model }) };
+        return { cronExpression, instructions, timezone, ...(model && { model }) };
     } catch {
         // No storage, or something else under the key.
         return undefined;

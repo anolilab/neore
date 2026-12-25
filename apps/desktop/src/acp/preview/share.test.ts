@@ -1,12 +1,16 @@
-import { EventEmitter } from "node:events";
+/* eslint-disable sonarjs/no-hardcoded-ip -- addresses on private networks are what is under test */
+import { EventEmitter, once } from "node:events";
+import type { AddressInfo } from "node:net";
+import net from "node:net";
 
+import { encodeFrame, headPayload } from "@neore/preview-wire/frames";
 import { createShareId } from "@neore/preview-wire/tickets";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WebSocket } from "ws";
 
+import { ENDED } from "./link";
 import type { ShareSubject } from "./share";
 import { BEAT_MS, MAX_MISSES, SHARE_REASON, ShareController } from "./share";
-import { ENDED } from "./tunnel";
 
 const HOUR = 3_600_000;
 
@@ -14,6 +18,10 @@ const CONNECT_ID = /^[\da-f]{32}$/u;
 
 // eslint-disable-next-line unicorn/prefer-event-target -- `ws` gives its sockets this interface
 class FakeSocket extends EventEmitter {
+    public readonly OPEN = 1;
+
+    public bufferedAmount = 0;
+
     public readyState = 0;
 
     public readonly send = vi.fn();
@@ -35,6 +43,9 @@ const confirm = vi.fn(async (_port: number) => true);
 const onChange = vi.fn();
 const share = createShareId();
 
+/** Where this computer listens for the person's others, and whether it still does. */
+const direct = { isOn: true, links: [] as ((link: never) => void)[], listeners: [] as { close: ReturnType<typeof vi.fn>; key: Uint8Array; share: string }[], places: [{ address: "192.168.1.4", port: 40_000 }] };
+
 const createController = () =>
     new ShareController({
         confirm,
@@ -46,6 +57,15 @@ const createController = () =>
             return socket as unknown as WebSocket;
         },
         domain: "previews.example",
+        isDirectOn: () => direct.isOn,
+        listen: ({ key, onLink, share: name }) => {
+            const close = vi.fn();
+
+            direct.links.push(onLink);
+            direct.listeners.push({ close, key, share: name });
+
+            return { close, places: () => direct.places, refresh: async () => await undefined };
+        },
         log: () => {},
         now: () => now.clock,
         onChange,
@@ -101,7 +121,10 @@ const shared = async () => {
 beforeEach(() => {
     now.clock = 1_000_000;
 
-    for (const list of [sockets, posts, answers, beats]) {
+    direct.isOn = true;
+    direct.places = [{ address: "192.168.1.4", port: 40_000 }];
+
+    for (const list of [sockets, posts, answers, beats, direct.links, direct.listeners]) {
         list.length = 0;
     }
 
@@ -178,6 +201,89 @@ describe("beginning a share", () => {
         await beat();
         expect(controller.mark("s1")).toEqual({ reason: SHARE_REASON.ended, state: "unshared" });
         expect(posts.at(-1)).toMatchObject({ op: "stop" });
+    });
+});
+
+describe("the person's other computers, directly", () => {
+    const KEY = "0a".repeat(32);
+
+    it("are told where this one listens, with the key of this share, and no longer once it is over", async () => {
+        const controller = createController();
+
+        answers.push(yes({ direct: KEY }), { body: { continue: true }, status: 200 });
+        await controller.start("s1", subject(), () => true);
+        await vi.waitFor(() => expect(posts.at(-1)).toMatchObject({ op: "beat", places: direct.places }));
+        expect(direct.listeners).toMatchObject([{ key: Buffer.from(KEY, "hex"), share }]);
+
+        // The computer has moved to another network.
+        direct.places = [{ address: "10.0.0.7", port: 40_001 }];
+        answers.push({ body: { continue: true }, status: 200 });
+        await beat();
+        expect(posts.at(-1)).toMatchObject({ places: [{ address: "10.0.0.7", port: 40_001 }] });
+        expect(direct.listeners).toHaveLength(1);
+
+        controller.stop("s1");
+        expect(direct.listeners[0]?.close).toHaveBeenCalledWith();
+    });
+
+    it("are not let in when the person has switched that off, also in the middle of a share", async () => {
+        const controller = createController();
+
+        direct.isOn = false;
+        answers.push(yes({ direct: KEY }));
+        await controller.start("s1", subject(), () => true);
+        expect(direct.listeners).toEqual([]);
+
+        direct.isOn = true;
+        answers.push({ body: { continue: true }, status: 200 });
+        await beat();
+        await vi.waitFor(() => expect(posts.at(-1)).toMatchObject({ places: direct.places }));
+
+        direct.isOn = false;
+        answers.push({ body: { continue: true }, status: 200 });
+        // Not with the next beat: at once.
+        controller.directChanged();
+        await vi.waitFor(() => expect(posts.at(-1)).toMatchObject({ places: [] }));
+        expect(direct.listeners[0]?.close).toHaveBeenCalledWith();
+    });
+
+    it("lose what they had open at the server with the share, not when the connection is found dead", async () => {
+        const server = net.createServer();
+        const accepted = once(server, "connection");
+
+        server.listen(0, "127.0.0.1");
+        await once(server, "listening");
+
+        const { port } = server.address() as AddressInfo;
+        const controller = createController();
+
+        answers.push(yes({ direct: KEY }), { body: { continue: true }, status: 200 });
+        await controller.start("s1", { ...subject(), target: { address: "127.0.0.1", port } }, () => true);
+        await vi.waitFor(() => expect(direct.links).toHaveLength(1));
+
+        const link = { bufferedAmount: 0, close: vi.fn(), isOpen: true, onClose: () => {}, onMessage: vi.fn(), onOpen: (listener: () => void) => listener(), send: vi.fn() };
+
+        direct.links[0]?.(link as never);
+        link.onMessage.mock.calls[0]?.[0](encodeFrame("open", 1, headPayload({ body: false, headers: [], kind: "http", method: "GET", path: "/events" })));
+
+        const [socket] = (await accepted) as [net.Socket];
+        const closed = once(socket, "close");
+
+        socket.on("error", () => {});
+        socket.resume();
+        controller.stop("s1");
+        await closed;
+        expect(link.close).toHaveBeenCalledWith();
+        server.close();
+    });
+
+    it("are not listened for with a key that is none", async () => {
+        const controller = createController();
+
+        answers.push(yes({ direct: "short" }));
+        await controller.start("s1", subject(), () => true);
+        expect(direct.listeners).toEqual([]);
+        expect(posts.map(({ op }) => op)).toEqual(["share"]);
     });
 });
 

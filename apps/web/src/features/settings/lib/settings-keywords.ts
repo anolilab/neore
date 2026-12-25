@@ -41,6 +41,7 @@ export const SETTINGS_KEYWORDS: Record<SettingsTab, ReadonlyArray<SettingsKeywor
         { keywords: [msg`voice`, msg`speech`, msg`microphone`], label: msg`Default Dictation Language`, section: msg`Language & Localization` },
         { keywords: [msg`city`, msg`country`, msg`place`], label: msg`Location`, section: msg`Language & Localization` },
         { keywords: [msg`time zone`, msg`clock`, msg`utc`], label: msg`Timezone`, section: msg`Language & Localization` },
+        { keywords: [msg`travel`, msg`time zone`], label: msg`Update my time zone automatically`, section: msg`Language & Localization` },
         { keywords: [msg`suggestions`, msg`follow up`, msg`next question`], label: msg`Enable Follow-up Suggestions`, section: msg`Chat` },
     ],
     "app-keyboard": [

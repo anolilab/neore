@@ -221,9 +221,14 @@ export const vMoveMarker = v.object({
     worktreeId: v.string().max(8),
 });
 
+/** Where the owner's other computers reach a shared dev server directly: a private address of the computer, and the port it listens on for this share. */
+export const vPreviewPlace = v.object({ address: v.string().max(45), port: v.number() });
+
 /** A dev server shared with its owner's other devices (`lib/preview.ts`). */
 export const vPreviewShare = v.object({
     openedAt: v.number(),
+    // Absent until the computer has said it, and where its owner has switched direct connections off.
+    places: v.optional(v.array(vPreviewPlace)),
     port: v.number(),
     // The computer's name for the share, and the relay's.
     previewId: v.string().max(64),

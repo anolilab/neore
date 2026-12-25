@@ -1,6 +1,6 @@
 /**
- * The computer's end of a shared preview: one WebSocket out to the relay (`services/preview-relay`), and behind it the ONE server on this computer the person
- * chose to share. What comes in are frames that carry a method, a path, headers and bytes. Where they go is fixed when the tunnel is made: a frame cannot
+ * The computer's end of a shared preview: a connection to the relay (`services/preview-relay`), or to another computer of the person's directly (`direct/`), and
+ * behind it the ONE server on this computer the person chose to share. What comes in are frames that carry a method, a path, headers and bytes. Where they go is fixed when the tunnel is made: a frame cannot
  * name a host, a port or a scheme (`readOpen` takes a path only), so whoever writes the frames reaches this server and nothing else here.
  *
  * It imports the wire, Node's own client and `ws`, and nothing of the app: no IPC, no device core, no manager (`tunnel.test.ts` holds it to that).
@@ -38,8 +38,10 @@ import {
     MAX_SHARE_BYTES,
     MAX_VIEWER_SOCKETS,
 } from "@neore/preview-wire/limits";
-import type { RawData } from "ws";
 import { WebSocket } from "ws";
+
+import type { Link } from "./link";
+import { bytesOf, LOST } from "./link";
 
 /** The one server: a literal loopback address and its port, as the preview's own checks made them (`eligibility.ts`). */
 export interface TunnelTarget {
@@ -158,18 +160,9 @@ const answerHead = (answer: IncomingMessage, target: TunnelTarget): Uint8Array |
     return headPayload({ headers: sendableHeaders(headers), status: statusOf(answer) });
 };
 
-const bytesOf = (data: RawData): Uint8Array => {
-    if (Array.isArray(data)) {
-        return Buffer.concat(data);
-    }
-
-    return data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-};
-
-/** Opens the connection. `connect` makes the WebSocket; the relay's address and the ticket are the caller's. */
-export const openTunnel = (connect: () => WebSocket, options: TunnelOptions): Tunnel => {
+/** Serves what comes over a link. How it was made, and to whom, is the caller's. */
+export const openTunnel = (relay: Link, options: TunnelOptions): Tunnel => {
     const { origin, target } = options;
-    const relay = connect();
     const streams = new Map<number, Stream>();
     const state = { bytes: 0, heardAt: Date.now(), isOver: false, requests: new Set<number>(), sockets: new Set<number>() };
 
@@ -187,11 +180,11 @@ export const openTunnel = (connect: () => WebSocket, options: TunnelOptions): Tu
         }
 
         streams.clear();
-        relay.terminate();
+        relay.close();
         options.onOver(code);
     };
     const send = (type: FrameType, stream: number, payload?: Uint8Array): void => {
-        if (state.isOver || relay.readyState !== WebSocket.OPEN) {
+        if (state.isOver || !relay.isOpen) {
             return;
         }
 
@@ -223,9 +216,11 @@ export const openTunnel = (connect: () => WebSocket, options: TunnelOptions): Tu
             headers["content-length"] = "0";
         }
 
+        // A connection of its own: none is kept open to a server that may not be the same one the next time. The server is not told so, or it would hang up on
+        // the rest of a request it answered early, and the answer would be lost with it.
+        const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
         const call = http.request({
-            // A connection of its own: none is kept open to a server that may not be the same one the next time.
-            agent: false,
+            agent,
             headers,
             host: target.address,
             maxHeaderSize: MAX_HEAD_BYTES,
@@ -247,6 +242,8 @@ export const openTunnel = (connect: () => WebSocket, options: TunnelOptions): Tu
             if (open.body && !progress.hasEnded) {
                 call.destroy();
             }
+
+            agent.destroy();
 
             return true;
         };
@@ -636,6 +633,13 @@ export const openTunnel = (connect: () => WebSocket, options: TunnelOptions): Tu
             return true;
         }
 
+        // Another computer of the person's asks whether this one is still there.
+        if (type === "ping") {
+            send("pong", 0);
+
+            return true;
+        }
+
         if (type !== "open") {
             // What still comes for a stream that is over is nobody's.
             return streams.get(id)?.frame(type, payload) ?? true;
@@ -660,23 +664,12 @@ export const openTunnel = (connect: () => WebSocket, options: TunnelOptions): Tu
         return true;
     };
 
-    relay.on("message", (data, isBinary) => {
-        state.heardAt = Date.now();
-
-        const frame = isBinary ? decodeFrame(bytesOf(data)) : undefined;
-
-        if (frame === undefined || !deliver(frame)) {
-            options.log("[preview] the relay sent something that is no frame");
-            over(PROTOCOL);
-        }
-    });
-    relay.on("open", () => clearTimeout(connecting));
-    relay.on("close", (code) => over(code));
-    relay.on("error", () => over(LOST));
-    // A ticket is fresh when it is used, so one that is refused is for a share the relay no longer has.
-    relay.on("unexpected-response", (_call, answer) => over(answer.statusCode === 401 ? ENDED : LOST));
+    relay.onClose((code) => over(code));
 
     const connecting = setTimeout(over, CONNECT_MS, LOST);
+
+    relay.onOpen(() => clearTimeout(connecting));
+
     const pinging = setInterval(() => {
         if (Date.now() - state.heardAt > SILENT_MS) {
             over(LOST);
@@ -685,15 +678,23 @@ export const openTunnel = (connect: () => WebSocket, options: TunnelOptions): Tu
         }
     }, PING_MS);
 
+    // Last: a link may have messages already, and the end of it must have somebody to tell.
+    relay.onMessage((message) => {
+        state.heardAt = Date.now();
+
+        const frame = decodeFrame(message);
+
+        if (frame === undefined || !deliver(frame)) {
+            options.log("[preview] the relay sent something that is no frame");
+            over(PROTOCOL);
+        }
+    });
+
     return { close: () => over(ENDED_HERE) };
 };
 
-/** The relay's own word that the share is over for good (`services/preview-relay/src/share.ts`). */
-export const ENDED = 4001;
 /** A newer connection of this computer took its place. */
 export const REPLACED = 4003;
-/** Ends of this side: closed here, a peer that broke the agreement, a connection that was lost. */
+/** Ends of this side: closed here, and a peer that broke the agreement. */
 export const ENDED_HERE = 1000;
 const PROTOCOL = 1002;
-
-export const LOST = 1006;

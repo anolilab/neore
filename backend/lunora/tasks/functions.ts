@@ -17,7 +17,9 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { callerPlace } from "../auth/session-organization";
+import { CONTEXT_TOOL_NAMES } from "../bots/tool-selectors";
 import { assertNotPaused } from "../chat/lib/pause-scope";
+import { listBuiltInTools } from "../chat/lib/tool-builder";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchById, patchRow } from "../lib/patch";
 import type { TimeZoneMode } from "../lib/schedule-zone";
@@ -52,6 +54,8 @@ import {
     validateParent,
 } from "./logic";
 import { isValidCronExpression } from "../triggers/schedule";
+import type { TaskScope } from "./scope";
+import { normalizeTaskScope } from "./scope";
 import { requireTaskAccount } from "./account";
 import { loadUserTasks, promoteDependents, queueCycle, startTask, statusMap } from "./internal";
 import {
@@ -60,6 +64,7 @@ import {
     vTaskRunNoticeReason,
     vTaskRunOrigin,
     vTaskRunStatus,
+    vTaskScope,
     vTaskSkipReason,
     vTaskStatus,
     vUnavailableTools,
@@ -73,6 +78,9 @@ import { assertAgentFollowUpPlace } from "../chat/follow-up-cap";
 import { throwForbidden } from "../lib/error-helpers";
 import { isThreadLocked } from "../lib/thread-lock";
 import { resolveTimeZone } from "../lib/zoned-time";
+
+/** Every built-in tool a task may be limited to, whether this deployment offers it or not, and the ones a run gets only with something to read. */
+const BUILT_IN_TOOL_NAMES = (): ReadonlySet<string> => new Set([...listBuiltInTools().map((tool) => tool.name as string), ...CONTEXT_TOOL_NAMES]);
 
 /** Runs shown per task in the history panel. */
 const MAX_RUNS_LISTED = 50;
@@ -132,6 +140,7 @@ const vTaskBoard = v.object({
             resultSummary: v.union(v.string(), v.null()),
             reviewNote: v.union(v.string(), v.null()),
             runDestination: v.union(vTaskRunDestination, v.null()),
+            scope: v.union(vTaskScope, v.null()),
             skillId: v.union(v.id("skills"), v.null()),
             sourceThreadId: v.union(v.string(), v.null()),
             status: vTaskStatus,
@@ -152,6 +161,7 @@ const vTaskRuns = v.array(
         finalAnswer: v.union(v.string(), v.null()),
         origin: vTaskRunOrigin,
         round: v.number(),
+        scope: v.union(vTaskScope, v.null()),
         startedAt: v.number(),
         status: vTaskRunStatus,
         threadId: v.union(v.string(), v.null()),
@@ -249,6 +259,8 @@ export interface TaskDefinitionInput {
     projectId?: Id<"projects">;
     reasoningEffort?: number;
     runDestination?: TaskRunDestination;
+    /** `null` removes the limits; absent keeps the ones the task has. */
+    scope?: TaskScope | null;
     skillId?: Id<"skills">;
     successCriteria?: string;
     timezone?: string;
@@ -433,6 +445,20 @@ const resolveDefinition = async (
         projectId = undefined;
     }
 
+    // Absent keeps the limits: a client that does not know them must not widen what the task's runs may use.
+    const scope =
+        input.scope === undefined
+            ? current?.scope
+            : await normalizeTaskScope(ctx, { organizationId, userId }, input.scope ?? undefined, current?.scope, BUILT_IN_TOOL_NAMES());
+
+    // A coding agent works a repository in its own sandbox with its own tools, which none of these can hold it to.
+    if (codingAgent && scope) {
+        throw new LunoraError(
+            "BAD_REQUEST",
+            "A task assigned to a coding agent cannot be limited to tools, files or skills. Remove the limits, or let the chat agent work it.",
+        );
+    }
+
     // Choosing to keep one thread whose chat is locked is refused: a scheduled run cannot write into a locked chat
     // (no unlock proof). A lock that arrives later is caught at the run, which starts a new thread and says so.
     const keepsThread = input.runDestination !== undefined && input.runDestination !== "new_thread";
@@ -460,6 +486,7 @@ const resolveDefinition = async (
         recurring: cronExpression !== undefined,
         // Kept for a one-off task too, so clearing and re-adding a schedule keeps the choice; only a recurring run reads it.
         runDestination: input.runDestination,
+        scope,
         skillId: input.skillId,
         successCriteria,
         timezone: zone.timezone,
@@ -567,6 +594,7 @@ export const getTaskBoard = authQuery
                     resultSummary: task.resultSummary ?? null,
                     reviewNote: task.reviewNote ?? null,
                     runDestination: task.runDestination ?? null,
+                    scope: task.scope ?? null,
                     skillId: task.skillId ?? null,
                     sourceThreadId: task.sourceThreadId ?? null,
                     status: task.status,
@@ -602,6 +630,7 @@ export const getTaskRuns = authQuery
                 finalAnswer: run.finalAnswer ?? null,
                 origin: run.origin,
                 round: run.round,
+                scope: run.scope ?? null,
                 startedAt: run.startedAt,
                 status: run.status,
                 threadId: run.threadId ?? null,
@@ -739,6 +768,7 @@ export const createTask = authMutation
         projectId: v.optional(v.id("projects")),
         reasoningEffort: v.optional(v.number()),
         runDestination: v.optional(vTaskRunDestination),
+        scope: v.optional(v.union(vTaskScope, v.null())),
         skillId: v.optional(v.id("skills")),
         successCriteria: v.optional(v.string().max(MAX_LENGTH.text)),
         // The zone the cron is read in (UTC when absent), or `timezoneMode: "follow"` for the caller's own.
@@ -771,6 +801,7 @@ export const updateTask = authMutation
         projectId: v.optional(v.id("projects")),
         reasoningEffort: v.optional(v.number()),
         runDestination: v.optional(vTaskRunDestination),
+        scope: v.optional(v.union(vTaskScope, v.null())),
         skillId: v.optional(v.id("skills")),
         successCriteria: v.optional(v.string().max(MAX_LENGTH.text)),
         taskId: v.id("tasks"),
@@ -833,6 +864,7 @@ export const updateTask = authMutation
             reasoningEffort: definition.reasoningEffort,
             recurring: definition.recurring,
             runDestination: definition.runDestination,
+            scope: definition.scope,
             skillId: definition.skillId,
             stuckCheckAt: firstStuckCheckAt(now),
             successCriteria: definition.successCriteria,

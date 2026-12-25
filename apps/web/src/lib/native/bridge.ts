@@ -48,6 +48,8 @@ export interface NativeBridge {
     /** Opens a host thread's folder, by ids only. Only with the `open-folder` capability. */
     openFolder?: (request: { deviceId: string; folderId: string; target: string }) => Promise<unknown>;
     openPageWindow: (pageId: string) => Promise<void>;
+    /** Opens a page that another computer of the person's shares, in a window of its own. Only with the `preview-window` capability. */
+    openSharedPreview?: (request: NativeSharedPreview) => Promise<unknown>;
     openThreadWindow: (threadId: string) => Promise<void>;
     /** The dock / launcher badge: the number of chats waiting for the person. Optional: older shells lack it. */
     setBadge?: (count: number) => Promise<void>;
@@ -57,6 +59,15 @@ export interface NativeBridge {
     takePendingFiles?: () => Promise<NativeDroppedFile[]>;
     takePendingNavigate?: () => Promise<string | undefined>;
     takePendingSignIn: () => Promise<NativeSignIn | undefined>;
+}
+
+/** A shared preview as the backend named it (`acp.preview.openPreviewView`). The shell checks every field again. */
+export interface NativeSharedPreview {
+    action: string;
+    /** Where the other computer is reached without the relay. */
+    direct?: { key: string; places: { address: string; port: number }[] };
+    port: number;
+    ticket: string;
 }
 
 /** The device relay the shell exposes when it advertises `device` (`apps/desktop/src/preload.ts`). Relay only. */
@@ -156,6 +167,21 @@ export const getAddProjectBridge = (): AddProjectMachinesBridge | undefined => {
  * so the boot script and render code can branch on it; always `false` outside the shell.
  */
 export const hasNativeCapability = (capability: string): boolean => getNative()?.capabilities.includes(capability) === true;
+
+/** Whether the shell opened a shared preview in a window of its own. */
+export const openNativeSharedPreview = async (request: NativeSharedPreview): Promise<boolean> => {
+    const native = getNative();
+
+    if (!hasNativeCapability("preview-window") || typeof native?.openSharedPreview !== "function") {
+        return false;
+    }
+
+    try {
+        return (await native.openSharedPreview(request)) === true;
+    } catch {
+        return false;
+    }
+};
 
 /** The commands the shell's application menu sends to the page. */
 export type NativeMenuCommand = "new-chat" | "settings";
