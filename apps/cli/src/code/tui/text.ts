@@ -300,30 +300,31 @@ export const widestCells = (line: string): Cell[] =>
 
 export const widthOf = (text: string): number => (isAscii(text) ? text.length : cells(text).reduce((sum, cell) => sum + cell.width, 0));
 
+/** The cells at the start of `row` that fit in `width`. */
+const cellsWithin = (row: ReadonlyArray<Cell>, width: number): Cell[] => {
+    let used = 0;
+    const end = row.findIndex((cell) => {
+        used += cell.width;
+
+        return used > width;
+    });
+
+    return row.slice(0, end === -1 ? row.length : end);
+};
+
+const joined = (row: ReadonlyArray<Cell>): string => row.map((cell) => cell.text).join("");
+
+const cutMark = (width: number): string => (width >= 8 ? "..." : "");
+
 /** `text` cut to `width` cells, with `...` where it was cut and there is room for it. */
 export const fit = (text: string, width: number): string => {
     if (widthOf(text) <= width) {
-        return isAscii(text)
-            ? text
-            : cells(text)
-                  .map((cell) => cell.text)
-                  .join("");
+        return isAscii(text) ? text : joined(cells(text));
     }
 
-    const mark = width >= 8 ? "..." : "";
-    let used = mark.length;
-    let kept = "";
+    const mark = cutMark(width);
 
-    for (const cell of cells(text)) {
-        if (used + cell.width > width) {
-            break;
-        }
-
-        used += cell.width;
-        kept += cell.text;
-    }
-
-    return kept + mark;
+    return joined(cellsWithin(cells(text), width - mark.length)) + mark;
 };
 
 /** `text` cut to `width` cells at its beginning: the end of a path is what tells it from others. */
@@ -332,18 +333,8 @@ export const fitEnd = (text: string, width: number): string => {
         return fit(text, width);
     }
 
-    const mark = width >= 8 ? "..." : "";
-    let used = mark.length;
-    let kept = "";
+    const mark = cutMark(width);
+    const kept = cellsWithin(cells(text).toReversed(), width - mark.length);
 
-    for (const cell of cells(text).toReversed()) {
-        if (used + cell.width > width) {
-            break;
-        }
-
-        used += cell.width;
-        kept = cell.text + kept;
-    }
-
-    return mark + kept;
+    return mark + joined(kept.toReversed());
 };

@@ -12,7 +12,7 @@ import type { Transcript } from "./transcript";
 export const MAX_SHOWN_CHARS = 20_000;
 
 /** The deepest nesting that is shown: written out, every level is indented further, so depth costs more than length says. */
-export const MAX_DEPTH = 32;
+const MAX_DEPTH = 32;
 
 const QUESTION = "Allow once? [y/N] ";
 
