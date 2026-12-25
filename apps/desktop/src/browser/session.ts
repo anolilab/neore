@@ -1,12 +1,18 @@
 /**
- * The rules of a browser profile's session. A page in it is hostile: it gets no Node, no preload, no permission, no device and no
- * download, and a page from the internet reaches nothing on this computer or its network (`address.ts`).
+ * The rules of a browser profile's session. A page in it is hostile: it gets no Node, no preload and no device, its camera,
+ * microphone and downloads only when the person says so (`questions.ts`), and a page from the internet reaches nothing on this
+ * computer or its network (`address.ts`).
  */
-import type { OnBeforeRequestListenerDetails, Session } from "electron";
-import { session as electronSession } from "electron";
+import type { MediaAccessPermissionRequest, OnBeforeRequestListenerDetails, Session, WebContents } from "electron";
+import { session as electronSession, systemPreferences } from "electron";
 
 import { allowsRequest, isPdfViewer, parsePageUrl } from "./address.js";
-import { partitionOf } from "./profile.js";
+import type { DownloadIo } from "./downloads.js";
+import { runDownload } from "./downloads.js";
+import { partitionOf, PERSON_PROFILE } from "./profile.js";
+import type { SiteAnswer, SiteQuestion } from "./questions.js";
+import type { MediaAccess } from "./site-access.js";
+import { siteAccess } from "./site-access.js";
 
 /** Sites judge the browser by this string: Chromium's own, without the app's and Electron's names, which many refuse. */
 export const browserUserAgent = (raw: string): string => raw.replaceAll(/ (?:Electron|Neore|@neore\/desktop)\/\S+/gu, "");
@@ -23,7 +29,81 @@ const askersOf = ({ initiatorOrigin, webContents }: OnBeforeRequestListenerDetai
     return askers.length === 0 ? [""] : askers;
 };
 
-const lockDown = (ses: Session): void => {
+/** How a session reaches the tab a request came from. Only the panel's own pages have one; anything else is refused. */
+export interface PageHost {
+    ask: (question: SiteQuestion) => Promise<SiteAnswer>;
+    /** Says something in the panel's status line. */
+    notify: (text: string) => void;
+}
+
+const hosts = new WeakMap<WebContents, PageHost>();
+
+export const registerPage = (contents: WebContents, host: PageHost): void => {
+    hosts.set(contents, host);
+};
+
+const originOf = (raw: string | undefined): string | undefined => {
+    const url = raw === undefined ? null : URL.parse(raw);
+
+    return url === null || url.origin === "null" ? undefined : url.origin;
+};
+
+const DEVICES = ["camera", "microphone"] as const;
+
+/** The devices one of them lists. */
+const devicesOf = ({ camera, microphone }: MediaAccess): (typeof DEVICES)[number][] => DEVICES.filter((device) => (device === "camera" ? camera : microphone));
+
+/** Asks macOS, which asks the person once for the app itself. Elsewhere the capture fails by itself where the system forbids it. */
+const systemAllows = async (access: MediaAccess): Promise<string | undefined> => {
+    if (process.platform !== "darwin") {
+        return undefined;
+    }
+
+    const devices = devicesOf(access);
+
+    for (const device of devices) {
+        // eslint-disable-next-line no-await-in-loop -- one system prompt after the other
+        if (!(await systemPreferences.askForMediaAccess(device))) {
+            return `macOS does not let Neore use the ${device}. Turn it on in System Settings → Privacy & Security.`;
+        }
+    }
+
+    return undefined;
+};
+
+/** Camera and microphone: asked once per site while the app runs, for the page itself and never for a frame of another site in it. */
+const decideMedia = async (profile: string, contents: WebContents, request: MediaAccess, asking: string | undefined): Promise<boolean> => {
+    const origin = originOf(contents.getURL());
+    const host = hosts.get(contents);
+
+    if (host === undefined || origin === undefined || origin !== asking || (!request.camera && !request.microphone)) {
+        return false;
+    }
+
+    const allowed = devicesOf(siteAccess.mediaOf(profile, origin));
+
+    if (devicesOf(request).some((device) => !allowed.includes(device))) {
+        const { allow } = await host.ask({ ...request, kind: "media", site: origin });
+
+        if (!allow) {
+            return false;
+        }
+    }
+
+    const refusal = await systemAllows(request);
+
+    if (refusal !== undefined) {
+        host.notify(refusal);
+
+        return false;
+    }
+
+    siteAccess.allowMedia(profile, origin, request);
+
+    return true;
+};
+
+const lockDown = (ses: Session, profile: string, downloads: DownloadIo): void => {
     ses.webRequest.onBeforeRequest((details, callback) => {
         // The tab's own page is judged as a navigation (`page-view.ts`), which knows whose profile it is.
         const allowed =
@@ -39,25 +119,67 @@ const lockDown = (ses: Session): void => {
 
         callback({ cancel: isServiceWorker });
     });
-    ses.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-    ses.setPermissionCheckHandler(() => false);
+    ses.setPermissionRequestHandler(async (contents, permission, callback, details) => {
+        if (permission === "clipboard-sanitized-write") {
+            // A copy button. Only for the page that has the keyboard, so one in the background cannot change what is pasted.
+            callback(contents.isFocused());
+
+            return;
+        }
+
+        const { mediaTypes = [], requestingUrl } = details as MediaAccessPermissionRequest;
+        const request = { camera: mediaTypes.includes("video"), microphone: mediaTypes.includes("audio") };
+
+        callback(permission === "media" && (await decideMedia(profile, contents, request, originOf(requestingUrl))));
+    });
+    // Chromium asks this first and makes a request when the answer is no.
+    ses.setPermissionCheckHandler((contents, permission, requestingOrigin, details) => {
+        const origin = originOf(requestingOrigin);
+
+        if (contents === null || origin === undefined || origin !== originOf(contents.getURL())) {
+            return false;
+        }
+
+        if (permission === "clipboard-sanitized-write") {
+            return contents.isFocused();
+        }
+
+        const access = siteAccess.mediaOf(profile, origin);
+
+        return permission === "media" && ((details.mediaType === "video" && access.camera) || (details.mediaType === "audio" && access.microphone));
+    });
     ses.setDevicePermissionHandler(() => false);
     ses.setDisplayMediaRequestHandler((_request, callback) => callback(null));
     // The spell checker would download dictionaries.
     ses.setSpellCheckerEnabled(false);
     ses.setUserAgent(browserUserAgent(ses.getUserAgent()));
-    ses.on("will-download", (event) => event.preventDefault());
+    ses.on("will-download", async (event, item, contents) => {
+        const host = hosts.get(contents);
+
+        // An agent's page saves nothing on this computer.
+        if (host === undefined || profile !== PERSON_PROFILE) {
+            event.preventDefault();
+
+            return;
+        }
+
+        const result = await runDownload(item, { from: originOf(item.getURL()), site: originOf(contents.getURL()) ?? "This page" }, host.ask, downloads);
+
+        if (result !== undefined) {
+            host.notify(result);
+        }
+    });
 };
 
 /** The sessions already locked down: a partition is one session for the app's life. */
 const locked = new WeakSet<Session>();
 
-export const profileSession = (profile: string): Session => {
+export const profileSession = (profile: string, downloads: DownloadIo): Session => {
     const ses = electronSession.fromPartition(partitionOf(profile));
 
     if (!locked.has(ses)) {
         locked.add(ses);
-        lockDown(ses);
+        lockDown(ses, profile, downloads);
     }
 
     return ses;

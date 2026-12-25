@@ -175,6 +175,8 @@ const pendingDeepLinks: string[] = [];
  * has no API to list trays, so the shell reports what it created.
  */
 const shellProbe: {
+    /** Asks the browser panel what the core asks it about an agent's call. Only in an unpackaged build. */
+    agentBrowser?: Browser["agent"];
     device: boolean;
     dictation?: DictationProbe;
     openTerminal: (folder: string) => Promise<void>;
@@ -1739,12 +1741,22 @@ const start = (): void => {
     state.dictation = dictation;
 
     state.browser = createBrowser({
+        confirm: async ({ accept, detail, message }) => {
+            const { response } = await dialog.showMessageBox({ buttons: ["Cancel", accept], cancelId: 0, defaultId: 0, detail, message, noLink: true, type: "question" });
+
+            return response === 1;
+        },
         focusMain,
         log,
         mainWindow: () => state.mainWindow,
         onEnabledChange: installAppMenu,
         openExternally: openWebLinkExternally,
     });
+
+    if (!app.isPackaged) {
+        shellProbe.agentBrowser = state.browser.agent;
+    }
+
     registerIpc();
     registerSchemeInDev();
     installAppMenu();
