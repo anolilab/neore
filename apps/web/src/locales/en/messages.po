@@ -1340,6 +1340,10 @@ msgstr "{hidden} more"
 msgid "{hiddenColumns, plural, one {+# more column is not shown.} other {+# more columns are not shown.}}"
 msgstr "{hiddenColumns, plural, one {+# more column is not shown.} other {+# more columns are not shown.}}"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "{hiddenCount, plural, one {# viewed file is hidden} other {# viewed files are hidden}}"
+msgstr "{hiddenCount, plural, one {# viewed file is hidden} other {# viewed files are hidden}}"
+
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
 msgstr "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
@@ -4586,6 +4590,10 @@ msgstr "All events"
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "All files ({0})"
 msgstr "All files ({0})"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "All files are collapsed"
+msgstr "All files are collapsed"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "All files removed from knowledge base"
@@ -9160,6 +9168,10 @@ msgstr "Collapse {groupLabel} operations"
 msgid "Collapse {title}"
 msgstr "Collapse {title}"
 
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Collapse all files"
+msgstr "Collapse all files"
+
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Collapse branches"
 msgstr "Collapse branches"
@@ -13574,6 +13586,10 @@ msgstr "Did not pass"
 #: src/features/chat/thread/widgets/wolfram-widget.tsx
 msgid "Did you mean: {suggestion}?"
 msgstr "Did you mean: {suggestion}?"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Diff view"
+msgstr "Diff view"
 
 #: src/features/develop/components/files-tab.tsx
 msgid "Diffs are not available from this host."
@@ -19852,6 +19868,10 @@ msgstr "Hide this side question. It is already being answered and still counts a
 #: src/features/chat/translation/translate-action.tsx
 msgid "Hide translation"
 msgstr "Hide translation"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Hide viewed files"
+msgstr "Hide viewed files"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Hides your name and email from the UI."
@@ -46697,6 +46717,10 @@ msgstr "View only"
 msgid "View only for members"
 msgstr "View only for members"
 
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "View options"
+msgstr "View options"
+
 #: src/features/settings/components/privacy/privacy-policy.tsx
 msgid "View Privacy Policy"
 msgstr "View Privacy Policy"
@@ -48026,6 +48050,10 @@ msgstr "world knowledge"
 #: src/features/develop/components/readiness-card.tsx
 msgid "Worth a look"
 msgstr "Worth a look"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Wrap long lines"
+msgstr "Wrap long lines"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Write"

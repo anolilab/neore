@@ -3,6 +3,7 @@ import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
+import { useDiffViewStore } from "@/features/develop/lib/diff-view-store";
 import { Route as ShortcutRoute } from "@/routes/_shortcut";
 import { Route as DevelopRoute } from "@/routes/_shortcut/develop/index";
 import { chatFixtures } from "@/storybook/fixtures/chat";
@@ -128,6 +129,34 @@ export const FilesDiffOpen: Story = {
         await userEvent.click(await canvas.findByRole("button", FILE_ROW, PAGE_WAIT));
         await expect(await canvas.findByText("const hit = cache.get(key);", { exact: false }, PAGE_WAIT)).toBeVisible();
         await showTabs(canvas);
+    },
+};
+
+/** Long lines break instead of scrolling sideways; the toolbar's menu has every choice by name. */
+export const FilesDiffWrapped: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    // The choice is kept in the browser: the next story starts without it.
+    beforeEach: () => () => {
+        useDiffViewStore.setState({ hideViewed: false, wrapLines: false });
+    },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", FILE_ROW, PAGE_WAIT));
+
+        const wrap = canvas.getByRole("button", { name: "Wrap long lines" });
+
+        await userEvent.click(wrap);
+        await expect(wrap).toHaveAttribute("aria-pressed", "true");
+
+        const line = await canvas.findByText("const hit = cache.get(key);", { exact: false }, PAGE_WAIT);
+
+        await expect(getComputedStyle(line).whiteSpace).toBe("pre-wrap");
+        await showTabs(canvas);
+        await userEvent.click(canvas.getByRole("button", { name: "View options" }));
+
+        const hide = await screen.findByRole("menuitemcheckbox", { name: "Hide viewed files" });
+
+        // The menu fades in.
+        await waitFor(() => expect(hide).toBeVisible(), PAGE_WAIT);
     },
 };
 
