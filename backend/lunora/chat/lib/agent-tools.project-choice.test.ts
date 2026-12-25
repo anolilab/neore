@@ -115,6 +115,8 @@ let deletedProjects: Set<string>;
 /** The project each task names (`getTaskToolProject`); `"fail"` throws (a task that is gone), `null` is no project. */
 let taskProject: Record<string, "fail" | string | null>;
 let taskReads: unknown[];
+/** What the task allows its runs (`getTaskRunLimits`); `"fail"` throws. */
+let taskLimits: "fail" | { skillIds?: string[]; tools?: string[] };
 /** The entries turned off for each chat (`getRunOffServers`); `"fail"` throws, absent = nothing off. */
 let threadOff: Record<string, "fail" | string[]>;
 let offReads: unknown[];
@@ -202,6 +204,13 @@ const ctx = () =>
 
                     return found;
                 }
+                case "tasks_scope:getTaskRunLimits": {
+                    if (taskLimits === "fail") {
+                        throw new Error("task gone");
+                    }
+
+                    return taskLimits;
+                }
                 default: {
                     return {};
                 }
@@ -238,6 +247,7 @@ beforeEach(() => {
     deletedProjects = new Set();
     taskProject = {};
     taskReads = [];
+    taskLimits = {};
 });
 
 describe("buildAgentTools with a person's choice of servers for the project", () => {
@@ -619,5 +629,54 @@ describe("buildAgentTools with servers the owner turned off for the chat", () =>
         await buildAgentTools(ctx(), { model: "m", organizationId: null, searchMode: "web", userId: "person" });
 
         expect(offReads).toStrictEqual([{ threadId: "thread-1" }]);
+    });
+});
+
+describe("buildAgentTools with the tools a task allows its runs", () => {
+    const ofTask = async (extra: Partial<Parameters<typeof buildAgentTools>[1]> = {}) =>
+        await toolNames({ chainSource: "task:task-1", headless: true, threadId: "child-thread", ...extra });
+
+    it("offers a task's run, and a sub-agent of it, only what the task names, and connects to no other server", async () => {
+        taskLimits = { tools: ["webSearch", `${DOCS}:read`] };
+
+        expect(await ofTask()).toStrictEqual(["mcp_docs__read", "webSearch"]);
+        expect(connected).toStrictEqual([["Docs (renamed)"]]);
+        expect(signInsUsed).toStrictEqual([["Docs (renamed)"]]);
+        expect(connectorsSetUp).toStrictEqual([[]]);
+        taskLimits = { tools: [`${MAIL}:*`] };
+        expect(await ofTask()).toStrictEqual([]);
+        // A person's own chat is no task's run.
+        expect(await toolNames()).toStrictEqual(EVERYTHING);
+    });
+
+    it("never widens: a tool the run would not get stays away, and a list whose tools are all gone leaves none", async () => {
+        choices = { "project-1": [MAIL] };
+        taskLimits = { tools: [`${DOCS}:*`, "webSearch"] };
+        expect(await ofTask({ projectId: "project-1" })).toStrictEqual(["webSearch"]);
+
+        taskLimits = { tools: ["aToolThatWasRemoved"] };
+        expect(await ofTask()).toStrictEqual([]);
+
+        taskLimits = { tools: [] };
+        expect(await ofTask()).toStrictEqual([]);
+    });
+
+    it("lets a run read the project's listed files only when the task names that tool", async () => {
+        const instructions = [{ content: "c", description: "", id: "r1", title: "Rules" }];
+
+        taskLimits = { tools: ["webSearch"] };
+        expect(await ofTask({ instructions })).toStrictEqual(["webSearch"]);
+
+        taskLimits = { tools: ["instruction_read", "webSearch"] };
+        expect(await ofTask({ instructions })).toStrictEqual(["instruction_read", "webSearch"]);
+    });
+
+    it("offers no tools when the task cannot be read, and every one when it names none", async () => {
+        taskLimits = "fail";
+        expect(await ofTask()).toStrictEqual([]);
+
+        taskLimits = {};
+        // Without the mail tool, which sends: nobody is there to approve it, whatever the task allows.
+        expect(await ofTask()).toStrictEqual(["dateTime", "mcp_docs__read", "webSearch"]);
     });
 });

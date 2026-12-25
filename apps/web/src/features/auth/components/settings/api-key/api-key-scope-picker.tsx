@@ -34,6 +34,7 @@ const ApiKeyScopePicker = ({ onChange, value }: ApiKeyScopePickerProperties) => 
         tasks: t`Tasks`,
         threads: t`Threads`,
         triggers: t`Triggers`,
+        usage: t`Usage`,
         workflows: t`Workflows`,
     };
     const actionLabels: Record<ApiAction, string> = { read: t`Read`, write: t`Write` };
