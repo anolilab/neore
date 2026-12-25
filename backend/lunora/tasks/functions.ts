@@ -302,9 +302,9 @@ export const taskOrganizationOf = async (ctx: MutationCtx, userId: string): Prom
  * Validates a task definition against the caller's other tasks and returns the
  * columns to write. `taskId` is the task being edited (undefined on create).
  *
- * `organizationId` is the caller's ACTIVE organization from the cRPC
- * user — resolved from the session and membership-checked there
- * (`resolveActiveMembership`), never taken from args. It is stored on the task
+ * `organizationId` is the caller's active organization, read from the request's
+ * own sign-in and membership-checked there (`taskOrganizationOf`), never taken
+ * from args. It is stored on the task
  * so a headless run can resolve a skill shared with that organization.
  */
 const resolveDefinition = async (
