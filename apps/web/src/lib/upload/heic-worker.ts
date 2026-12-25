@@ -51,7 +51,7 @@ const post = (message: HeicWorkerResponse): void => {
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : "The photo could not be converted.");
 
 // The library decodes in a timer of its own, so a crash there rejects a promise nobody holds: said here, or the page would wait for its limit.
-globalThis.addEventListener("unhandledrejection", (event) => {
+globalThis.addEventListener("unhandledrejection", (event: PromiseRejectionEvent) => {
     event.preventDefault();
     post({ error: reasonOf(event.reason) });
 });
