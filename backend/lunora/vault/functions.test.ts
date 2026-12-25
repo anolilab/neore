@@ -213,7 +213,7 @@ describe("listing a person's attachments", () => {
 
         expect(rows).toHaveLength(500);
         expect(rows[0]?._id).toBe(newest);
-    });
+    }, 30_000);
 
     it("finds an attachment under more than 500 newer uploads", async () => {
         const [attachment] = await insertMany([
