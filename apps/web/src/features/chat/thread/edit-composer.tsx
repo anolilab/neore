@@ -12,6 +12,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
 import type { Id } from "@neore/backend/dataModel";
+import { MAX_HOST_PROMPT_CHARS } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Separator } from "@neore/ui/components/separator";
 import { useMutation } from "@tanstack/react-query";
@@ -24,7 +25,6 @@ import { useChatActions, useChatMessages, useChatThread } from "@/features/chat/
 import { isValidThreadId } from "@/features/chat/core/hooks/use-validated-thread";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useDiffCommentStore } from "@/features/chat/host/diff-comments-store";
-import { MAX_HOST_PROMPT_CHARS } from "@/features/chat/host/host-send";
 import { draftFromSent, parseDiffComments } from "@/features/chat/host/parse-diff-comments";
 import useHostEdit from "@/features/chat/host/use-host-edit";
 import type { UIMessage } from "@/lib/agent";
