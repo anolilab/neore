@@ -322,11 +322,13 @@ export class AndroidEmulators implements DeviceDriver {
 
     // eslint-disable-next-line class-methods-use-this -- of the driver, like the rest
     public requireBuild(build: string): void {
-        requireApk(build);
+        if (!build.endsWith(".apk")) {
+            throw new SimulatorError("An Android emulator takes an .apk file.");
+        }
     }
 
     public async install(device: Device, build: string, signal?: AbortSignal): Promise<void> {
-        requireApk(build);
+        this.requireBuild(build);
         // `install` is none of the device's shell: the number of the connection holds it, and an `adb` too old for one is asked right before.
         must(await this.shell(device, "true", signal), "The emulator did not answer.");
         must(await this.adb(device, ["install", "-r", build], { signal, timeoutMs: INSTALL_MS }), "The emulator did not take the build. Is it signed, and made for this emulator's processor?");
@@ -432,12 +434,6 @@ export class AndroidEmulators implements DeviceDriver {
         return answer;
     }
 }
-
-const requireApk = (build: string): void => {
-    if (!build.endsWith(".apk")) {
-        throw new SimulatorError("An Android emulator takes an .apk file.");
-    }
-};
 
 const pixels = ({ x, y }: Place, { height, width }: ScreenSize): string =>
     `${countOn(x, width)} ${countOn(y, height)}`;

@@ -202,11 +202,13 @@ export class IosSimulators implements DeviceDriver {
 
     // eslint-disable-next-line class-methods-use-this -- of the driver, like the rest
     public requireBuild(build: string): void {
-        requireApp(build);
+        if (!build.endsWith(".app")) {
+            throw new SimulatorError("An iOS simulator takes an .app folder built for the simulator.");
+        }
     }
 
     public async install({ id }: Device, build: string, signal?: AbortSignal): Promise<void> {
-        requireApp(build);
+        this.requireBuild(build);
         must(
             await this.simctl(["install", udid(id), build], { signal, timeoutMs: INSTALL_MS }),
             "The simulator did not take the build. Was it built for the simulator, and not for a phone?",
@@ -324,12 +326,6 @@ export class IosSimulators implements DeviceDriver {
         return await this.run({ args, env: { DEVELOPER_DIR: xcode }, file: SIMCTL, ...options });
     }
 }
-
-const requireApp = (build: string): void => {
-    if (!build.endsWith(".app")) {
-        throw new SimulatorError("An iOS simulator takes an .app folder built for the simulator.");
-    }
-};
 
 /** Never `booted` or `all`, which `simctl` takes in the place of an id. */
 const udid = (id: string): string => {

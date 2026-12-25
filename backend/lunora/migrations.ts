@@ -873,8 +873,8 @@ export const addPreviewPlaces = defineMigration({
 });
 
 /**
- * A computer's stored tools (`devices.manifest`) gained the kind `simulator`, the simulator window of the desktop app. Only the union widened, so every stored tool still fits. A no-op, so `lunora prepare` records the wider
- * shape in the baseline.
+ * A computer's stored tools (`devices.manifest`) gained the kind `simulator`, the simulator window of the desktop app. Only the union
+ * widened, so every stored tool still fits. A no-op, so `lunora prepare` records the wider shape in the baseline.
  */
 export const addSimulatorToolKind = defineMigration({
     id: "add-simulator-tool-kind",
