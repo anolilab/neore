@@ -2,7 +2,8 @@
  * Starting and stopping an agent process. The only way in is a `SpawnPlan` from the Rust core, which decided
  * the command, the folder and the environment; nothing here reads the app's own environment.
  *
- * Unix agents run in their own process group, so stopping one stops the shells and tools it started.
+ * Unix agents run in their own process group, so stopping one stops the shells and tools it started. A tool that left the group
+ * (`setsid`, `nohup … &`) is found and ended by the core (`AgentRuns`, `device-core/src/agent_run.rs`).
  * Windows has no process groups and Node has no Job Object API, so only Neore's own agent runs there (`agentSupported`,
  * `agent-platform.ts`): a real executable, started without a shell, that puts ITSELF in a kill-on-close Job Object as its
  * first act, so everything it starts dies when it does, whether it is stopped, killed, or the desktop crashes (the handle
@@ -42,7 +43,10 @@ const MIN_SCRUBBED_LENGTH = 4;
 export const acpSupported = process.platform !== "win32";
 
 export interface AgentProcess {
+    /** Settles once the agent has exited and what it left running has ended too. */
     readonly exited: Promise<{ code: number | null; signal: string | null }>;
+    /** Settles once the agent itself has exited, before {@link exited}: what it left running may still be ending. */
+    readonly gone: Promise<{ code: number | null; signal: string | null }>;
     /** SIGKILL to the group, now and without waiting (the app is quitting). */
     killNow: () => void;
     readonly pid: number | undefined;
@@ -53,7 +57,7 @@ export interface AgentProcess {
     stderrTail: () => string;
     readonly stdin: Writable;
     readonly stdout: Readable;
-    /** SIGTERM to the group, then SIGKILL after a grace period. Resolves once the process has exited. */
+    /** SIGTERM to the group, then SIGKILL after a grace period. Resolves with `exited`. */
     stop: () => Promise<void>;
 }
 
@@ -436,20 +440,31 @@ export const windowsTree = (options: WindowsTreeOptions = {}): TreeControl => {
 /** The control of this platform. */
 const platformTree = (): TreeControl => (process.platform === "win32" ? windowsTree() : unixGroup);
 
-/** A spawner that holds and ends its agents' trees with `tree`. */
-export const createSpawner = (tree: TreeControl): Spawner => (plan) => {
+/** The core's hold on what an agent starts, also once that left the agent's group and tree. */
+export interface AgentRuns {
+    /** The agent is gone: ends what it left running, politely and then by force. */
+    end: (mark: string) => Promise<void>;
+    /** A new mark, and the variable that carries it into everything the agent starts; `null` where the platform needs none. */
+    mark: () => { mark: string; name: string; value: string } | null;
+    /** The agent `pid` was started with `mark`. */
+    watch: (pid: number, mark: string) => void;
+}
+
+/** A spawner that holds and ends its agents' trees with `tree`, and what left them with `runs`. */
+export const createSpawner = (tree: TreeControl, runs?: AgentRuns): Spawner => (plan) => {
         requireSupported(plan);
 
         let child: ChildProcess;
         const host = hostPriority();
         const launch = agentLaunch(plan, host);
+        const run = runs?.mark() ?? undefined;
 
         try {
             child = spawn(launch.command, launch.args, {
                 cwd: plan.cwd,
                 detached: tree.detached,
                 // Not inherited: the plan's environment is the whole environment.
-                env: launch.env,
+                env: { ...launch.env, ...(run !== undefined && { [run.name]: run.value }) },
                 stdio: ["pipe", "pipe", "pipe"],
                 windowsHide: true,
             });
@@ -458,6 +473,10 @@ export const createSpawner = (tree: TreeControl): Spawner => (plan) => {
             // itself is not kept as a cause for the same reason.
             // eslint-disable-next-line preserve-caught-error -- the cause can quote an environment value
             throw new Error(`could not start ${plan.command}: ${scrub((error as Error).message, plan)}`);
+        }
+
+        if (run !== undefined && child.pid !== undefined) {
+            runs?.watch(child.pid, run.mark);
         }
 
         if (child.pid !== undefined && (launch.lowerAfterSpawn.nice || launch.lowerAfterSpawn.oomScoreAdj)) {
@@ -472,7 +491,7 @@ export const createSpawner = (tree: TreeControl): Spawner => (plan) => {
             stderr = scrub(stderr + chunk, plan).slice(-STDERR_KEEP_BYTES);
         });
 
-        const exited: Exited = new Promise((resolve) => {
+        const gone: Exited = new Promise((resolve) => {
             // `error` is a failed spawn (ENOENT, EACCES): the process never ran.
             child.once("error", (error) => {
                 stderr = scrub(`${stderr}${error.message}`, plan).slice(-STDERR_KEEP_BYTES);
@@ -484,6 +503,19 @@ export const createSpawner = (tree: TreeControl): Spawner => (plan) => {
                 resolve({ code, signal });
             });
         });
+        const exited: Exited = (async () => {
+            const end = await gone;
+
+            if (run !== undefined) {
+                try {
+                    await runs?.end(run.mark);
+                } catch (error) {
+                    console.warn(`[neore-desktop] what an agent left running could not be ended: ${(error as Error).message}`);
+                }
+            }
+
+            return end;
+        })();
 
         // Without a listener a failed spawn would be an uncaught exception.
         child.on("error", () => {});
@@ -498,8 +530,12 @@ export const createSpawner = (tree: TreeControl): Spawner => (plan) => {
 
         return {
             exited,
+            gone,
             killNow: () => {
-                tree.killNow(child);
+                // Once it has exited its group was ended with it, and the number may be another group's by now.
+                if (child.exitCode === null && child.signalCode === null) {
+                    tree.killNow(child);
+                }
             },
             pid: child.pid,
             scrub: (text) => scrub(text, plan),
@@ -508,13 +544,16 @@ export const createSpawner = (tree: TreeControl): Spawner => (plan) => {
             stdin: child.stdin as Writable,
             stdout: child.stdout as Readable,
             stop: async () => {
-                if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) {
-                    return;
+                if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) {
+                    await tree.stop(child, gone);
                 }
 
-                await tree.stop(child, exited);
+                await exited;
             },
         };
     };
 
-export const spawnAgent: Spawner = (plan, agentKey) => createSpawner(platformTree())(plan, agentKey);
+/** The spawner of this platform. */
+export const agentSpawner = (runs?: AgentRuns): Spawner => createSpawner(platformTree(), runs);
+
+export const spawnAgent: Spawner = (plan, agentKey) => agentSpawner()(plan, agentKey);

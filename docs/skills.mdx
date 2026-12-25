@@ -95,6 +95,18 @@ Disabled skills remain saved but have no effect on conversations.
 - A skills.sh link is turned into a GitHub path by trying the usual repository layouts (`skills/<name>/`, `<name>/`, `.claude/skills/<name>/`) on the default branch. If the skill lives elsewhere, paste its GitHub link instead.
 - Only public GitHub repositories are read, only over `https`, redirects are not followed, and a `SKILL.md` over 64 KB is refused. The text is untrusted: it is parsed and checked again on import, and tools the app does not have are dropped with a warning.
 
+### Skills on Your Computers
+
+If you use Claude Code, Codex, Cursor or Gemini on a paired computer, **From my computer** shows which skills they keep there and lets you take them into your account.
+
+1. Pick the computer and press **Look for skills**. The desktop app on it asks you first, then tells Neore the names, descriptions and sizes, not the text.
+2. Tick what you want and press **Import or update**. The computer asks again and sends the `SKILL.md` of those skills.
+
+- It looks in `~/.claude/skills`, `~/.codex/skills`, `~/.cursor/skills`, `~/.gemini/skills` and `~/.agents/skills`.
+- Look again later to see what changed. A skill changed only on the computer is ticked for you; if you changed it in Neore as well, you are told that your text is replaced. The version before stays in the skill's history, and its slash command stays the same.
+- Only `SKILL.md` is taken. Scripts and other files stay on the computer, and a file over 48 KB is not read.
+- Nothing on the computer is changed. To let its coding agents use your Neore skills, turn on **Let Neore send my skills and project rules to coding agents on this computer** in the desktop app.
+
 ### Share a Bundle
 
 A **bundle** is a chosen set of your skills, schedules or webhooks, and group chats as **one Markdown file**. Use it to hand a team the same setup, or to move your own to another account. **Export bundle** and **Import bundle** sit beside **Import** on the Skills page.

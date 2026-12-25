@@ -133,6 +133,7 @@ export const triggerFixtures = (): LunoraFixture[] => [
     ...userFixtures(),
     lunora(api.chat.pause_scope.getPauseState, {}),
     lunora(api.bots.functions.listBots, []),
+    lunora(api.bots.computers.listBotComputers, []),
     lunora(api.triggers.functions.getTriggers, [
         {
             ...TRIGGER_BASE,

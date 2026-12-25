@@ -27,6 +27,8 @@ export type PermissionOutcome = { optionId: string; outcome: "selected" } | { ou
 
 export interface PermissionGate {
     ask: (request: PermissionRequest) => Promise<PermissionOutcome>;
+    /** Answers one request as cancelled, by our id for it: the agent withdrew it, so nobody can allow it any more. `false` when it is gone. */
+    cancelRequest: (sessionId: string, requestId: string) => boolean;
     /** Answers every request still waiting for this session as cancelled. */
     cancelSession: (sessionId: string) => void;
 }
@@ -141,6 +143,7 @@ export const remoteOptions = (described: DescribedRequest): DescribedRequest["op
 /** The core, as far as the gate needs it. */
 interface PermissionCore {
     acpPermissionAsk: (request: string) => Promise<string>;
+    acpPermissionCancel: (sessionId: string, requestId: string) => boolean;
     acpPermissionCancelSession: (sessionId: string) => void;
 }
 
@@ -164,6 +167,7 @@ export const coreGate = (core: PermissionCore): PermissionGate => {
 
             return { outcome: "cancelled" };
         },
+        cancelRequest: (sessionId, requestId) => core.acpPermissionCancel(sessionId, requestId),
         cancelSession: (sessionId) => core.acpPermissionCancelSession(sessionId),
     };
 };
@@ -175,5 +179,6 @@ export const declineGate: PermissionGate = {
 
         return reject === undefined ? { outcome: "cancelled" } : { optionId: reject.optionId, outcome: "selected" };
     },
+    cancelRequest: () => false,
     cancelSession: () => {},
 };

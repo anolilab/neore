@@ -1,0 +1,26 @@
+{
+    "name": "@neore/preview-wire",
+    "version": "0.0.0",
+    "private": true,
+    "sideEffects": false,
+    "type": "module",
+    "exports": {
+        "./frames": "./src/frames.ts",
+        "./limits": "./src/limits.ts",
+        "./tickets": "./src/tickets.ts",
+        "./package.json": "./package.json"
+    },
+    "scripts": {
+        "lint:types": "tsc --noEmit",
+        "lint:types:fast": "tsrs --noEmit",
+        "test": "vitest run"
+    },
+    "devDependencies": {
+        "@types/node": "catalog:types",
+        "typescript": "catalog:tsc",
+        "vitest": "catalog:test"
+    },
+    "engines": {
+        "node": ">=22.x"
+    }
+}

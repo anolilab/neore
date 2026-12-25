@@ -14,6 +14,7 @@ import { useDateBoundaries } from "../contexts/date-boundaries-context";
 import { buildCollectionGroups } from "../lib/collection-state";
 import { isIdleThread, nextSnoozeWake, partitionDerivedSections } from "../lib/derived-sections";
 import { lastActivityAt } from "../lib/elapsed";
+import { fitsInRecent } from "../lib/recent-group";
 import { ancestorsOf } from "../lib/section-filter";
 import type { NodesById } from "../lib/share-unchanged-nodes";
 import { shareUnchangedNodes } from "../lib/share-unchanged-nodes";
@@ -151,6 +152,8 @@ const useThreadGroups = (
     const [now, setNow] = useState(() => Date.now());
     // The last build's nodes, shared with the one before (see the sharing step below).
     const [sharedNodes, setSharedNodes] = useState<SharedNodes | null>(null);
+    // Whether the date sections' chats last fit in "Recent": null before any list, which then decides by the count alone.
+    const [recentFits, setRecentFits] = useState<boolean | null>(null);
 
     // --- Stage 1: Build lookup maps (only recomputes when raw data changes) ---
     const lookupMaps = useMemo(() => {
@@ -570,18 +573,19 @@ const useThreadGroups = (
     }, [hierarchyData, searchQuery, sortThreadsByPriority, t]);
 
     // --- Stage 5: Build final thread groups (grouping + collapse state) ---
-    const threadGroups = useMemo(() => {
+    // `fits` is whether the date sections' chats are few enough for "Recent" (see `fitsInRecent`); undefined where there are no date sections.
+    const grouping = useMemo((): { fits?: boolean; groups: ThreadGroup[] } => {
         // Early return for search results
         if (searchResultsGroup) {
-            return searchResultsGroup;
+            return { groups: searchResultsGroup };
         }
 
         if (!hierarchyData) {
-            return [];
+            return { groups: [] };
         }
 
         if (!threadsByProject) {
-            return [];
+            return { groups: [] };
         }
 
         const { statelessThreads, temporaryThreadsList } = hierarchyData;
@@ -776,10 +780,35 @@ const useThreadGroups = (
             { groupType: "archived", threads: archivedThreads, title: t`Archived` },
         ];
 
+        // A short ordinary list is one "Recent" section in the place of the date sections: its own collapsed flag, so a date section
+        // folded earlier neither hides its chats here nor loses its state, and its blocks are the sections it stands for.
+        const dateBlocks = groupConfigs.filter((config) => DATE_GROUPS.has(config.groupType) && config.threads.length > 0);
+        const dateCount = dateBlocks.reduce((total, config) => total + config.threads.length, 0);
+        const fitsRecent = fitsInRecent(dateCount, recentFits);
+        const isRecentMerged = fitsRecent && dateBlocks.length > 1;
+        let recentPushed = false;
+
         for (const config of groupConfigs) {
             // Snoozed sits just above Archived. Its stored flag means "expanded", so a stored list that never heard of it opens it shut.
             if (config.groupType === "archived") {
                 groups.push(...derivedGroup("snoozed", derived.snoozed, t`Snoozed`, !collapsedGroups.has("snoozed")));
+            }
+
+            if (isRecentMerged && DATE_GROUPS.has(config.groupType)) {
+                if (!recentPushed) {
+                    const orderBlocks = dateBlocks.map((block) => sortThreadsInGroup(block.threads, lastActivityAt));
+
+                    recentPushed = true;
+                    groups.push({
+                        groupType: "recent",
+                        isCollapsed: collapsedGroups.has("recent"),
+                        orderBlocks,
+                        threads: orderBlocks.flat(),
+                        title: t({ context: "section of the chat list", message: "Recent" }),
+                    });
+                }
+
+                continue;
             }
 
             if (config.threads.length > 0) {
@@ -792,7 +821,7 @@ const useThreadGroups = (
             }
         }
 
-        return groups;
+        return { fits: fitsRecent, groups };
     }, [
         searchResultsGroup,
         hierarchyData,
@@ -805,9 +834,18 @@ const useThreadGroups = (
         isPlaceholderData,
         now,
         openMemberId,
+        recentFits,
         review,
         t,
     ]);
+
+    // The answer is kept so the next build can hold the shape between the two limits; set during render, as the shared nodes are.
+    // The stored copy's is not kept: it has no Needs you, To review or Working yet, so it counts chats the live list takes out of the date sections.
+    if (!isPlaceholderData && grouping.fits !== undefined && grouping.fits !== recentFits) {
+        setRecentFits(grouping.fits);
+    }
+
+    const { groups: threadGroups } = grouping;
 
     return { isPlaceholderData, pinnedThreads, threadGroups, threadsData };
 };

@@ -12,8 +12,9 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useCurrentThreadId } from "@/features/chat/core/stores/thread-store-hooks";
+import { useWaitingChatCount } from "@/features/chat/thread-list/hooks/use-waiting-details";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
-import { notifyNative, setNativeBadge } from "@/lib/native/bridge";
+import { isNativeShell, notifyNative, setNativeBadge } from "@/lib/native/bridge";
 
 import useNotificationInbox from "../hooks/use-notification-inbox";
 import { findNewArrivals, nativeAlertOptions, pickAlertArrival, wantedArrivals } from "../lib/new-arrivals";
@@ -27,6 +28,8 @@ const POPOVER_ITEMS = 15;
  * The bell in the app sidebar: unread badge, a popover inbox, and the
  * announcements for new arrivals — a polite live region for screen readers,
  * plus a system notification from the native shell (a no-op in the browser).
+ * In the desktop shell it also keeps the dock badge at the number of chats
+ * that wait for the person.
  *
  * The inbox query is live, so it costs a subscription; it waits until after
  * first paint, like the sidebar's admin link.
@@ -47,14 +50,25 @@ const NotificationBell: FC<{ className?: string }> = ({ className }) => {
     const { data: userSettings } = useUserSettings();
     const wanted = useEffectEvent((arrivals: (typeof items)[number][]) => wantedArrivals(arrivals, userSettings));
 
-    // Publish only after the first snapshot: before it, `unreadCount` is a placeholder zero that would
-    // overwrite a real count. Sign-out clears the badge explicitly. Not on unmount: closing a thread
-    // window unmounts a bell too, and that must not zero the main window's count.
+    // The desktop shell's dock badge counts the chats that wait for the person, which is not the bell's unread number: reading a
+    // notification must not drop a chat that still waits. Read after mount, as `isNativeShell` is read in effects: the shell exists only
+    // in the browser, and the server render must match the first client render. A browser asks nothing for it.
+    const [inShell, setInShell] = useState(false);
+
     useEffect(() => {
-        if (loaded) {
-            void setNativeBadge(unreadCount);
+        setInShell(isNativeShell());
+    }, []);
+
+    const waitingChats = useWaitingChatCount(inShell && afterFirstPaint);
+
+    // Publish only after the first answer: before it there is no number, and a placeholder zero would overwrite a real count. A read cut
+    // short gives a lower bound, shown as it is. Sign-out clears the badge explicitly. Not on unmount: closing a thread window unmounts
+    // a bell too, and that must not zero the main window's count.
+    useEffect(() => {
+        if (waitingChats !== undefined) {
+            void setNativeBadge(waitingChats);
         }
-    }, [loaded, unreadCount]);
+    }, [waitingChats]);
 
     useEffect(() => {
         if (!loaded) {

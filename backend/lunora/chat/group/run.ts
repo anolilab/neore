@@ -307,13 +307,14 @@ const runSpeaker = async (
         // The Workers AI default cannot keep to a region rule: a user with one runs on a default their rules allow.
         const model = isDefaultChatModel(skillModel) ? defaultModelUnderRules(skillModel, modelFilterRules, readsImagesAndCallsTools) : skillModel;
         const searchMode = (speaker.config?.searchMode ?? turn.searchMode) as SearchMode;
-        const { allowTools, customProvider } = await resolveRunModel(ctx, model, turn.userId, modelFilterRules);
+        const { allowTools, customProvider, leanTools } = await resolveRunModel(ctx, model, turn.userId, modelFilterRules);
 
         const toolResult = allowTools
             ? await buildAgentTools(ctx, {
                   // The group turn runs inside the admitted stream (`runGroupTurn`, after `streamRunThread`).
                   admittedRun: true,
                   autoMediaEnrichment: turn.agentPrefs.autoMediaEnrichment,
+                  ...(leanTools && { lean: true }),
                   mcpProgress: toolProgressSink(ctx, turn.streamId),
                   mcpServerNames: turn.mcpServerNames,
                   model,

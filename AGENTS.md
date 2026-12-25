@@ -21,10 +21,11 @@ Neore Chat v2 — AI chat app: React + TypeScript frontend, a **Lunora** backend
 │   ├── client-runtime/     # Framework-free client runtime shared by web and mobile
 │   ├── device-core/        # Rust core of device execution, `neore-host`
 │   ├── device-core-node/   # N-API addon around device-core for the Electron shell
+│   ├── preview-wire/       # What a computer, the relay and the backend agree on for a shared preview
 │   ├── service-sdk/        # Typed client for the Workers services
 │   └── ui/                 # Base UI component library
-├── services/               # 5 Workers: llm-gateway, browser-renderer, embeddings,
-│                           #   nsfw-checker (Hono), document-parser (Rust)
+├── services/               # 6 Workers: llm-gateway, browser-renderer, embeddings,
+│                           #   nsfw-checker (Hono), preview-relay, document-parser (Rust)
 └── docs/                   # User-facing docs tree
 ```
 
@@ -90,6 +91,7 @@ the files from the root down to their working directory, so **read the file for 
 | Storybook: stories, MSW fixtures, page stories, a11y in CI                          | `apps/web/src/storybook/AGENTS.md`                      |
 | Web auth (session reads), chat UI, local models                                     | `apps/web/src/features/{auth,chat,local-models}/AGENTS.md` |
 | Desktop shell, dictation, ACP registry installs, port preview, browser panel; mobile app; UI components | `apps/desktop/AGENTS.md`, `apps/desktop/src/{acp/preview,browser}/AGENTS.md`, `apps/mobile/AGENTS.md`, `packages/ui/AGENTS.md` |
+| Preview relay: a dev server on a computer, on the owner's other devices             | `services/preview-relay/AGENTS.md`                      |
 | Browser extension: sign-in through the app grant, no cookies                        | `apps/browser-extension/AGENTS.md`                      |
 | Device execution, sandbox, SSH servers, `neore-host`, Neore's own agent             | `packages/device-core/AGENTS.md`, `packages/device-core/src/agent/AGENTS.md` |
 | Dev servers, build, deploy, pnpm, vis; review checklist and test rules for a PR      | `docs/agents/{local-dev,build-and-deploy,tooling,review-checklist,testing}.md` |

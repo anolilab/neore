@@ -13,6 +13,9 @@
 "package: html-to-markdown":
     - changed-files:
           - any-glob-to-any-file: "packages/html-to-markdown/**/*"
+"package: preview-wire":
+    - changed-files:
+          - any-glob-to-any-file: "packages/preview-wire/**/*"
 "package: service-sdk":
     - changed-files:
           - any-glob-to-any-file: "packages/service-sdk/**/*"
