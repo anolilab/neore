@@ -15,6 +15,7 @@ interface ThreadStateActions {
     markRead: (threadId: string) => void;
     /** Shows the chat as unread again, also when it is the open one. `replyAt` is its latest reply (`lastReplyAt`). */
     markUnread: (threadId: string, replyAt: number) => void;
+
     /**
      * Hides the thread until the choice's time, until it is woken, or until its pull request changes; the toast offers an undo that
      * restores the previous snooze, if any.

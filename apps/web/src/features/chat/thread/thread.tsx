@@ -33,7 +33,7 @@ import ForwardSelectionBar from "@/features/chat/forward/forward-selection-bar";
 import ChatImageGallery from "@/features/chat/image-gallery/chat-image-gallery";
 import { useImageGalleryStore } from "@/features/chat/image-gallery/image-gallery-store";
 import useStoredDrafts, { keepsStoredDraft, storedDraftKnown } from "@/features/chat/split/use-stored-drafts";
-import { hasUnseenState } from "@/features/chat/thread-list/lib/thread-state-rules";
+import { hasUnseenReply, hasUnseenState } from "@/features/chat/thread-list/lib/thread-state-rules";
 import { isThreadLocked } from "@/features/chat/thread-list/thread-lock";
 import { showsSelectionToolbar, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import LocalTitleWriter from "@/features/local-models/components/local-title-writer";
