@@ -336,7 +336,8 @@ fn start(
 }
 
 /// Waits for the command, and asks it to end when the app closes its side: the caller is gone. The command runs as root, so
-/// only `sudo` may signal it, and the `sudo` in front of it passes the signal on.
+/// only `sudo` may signal it, and the `sudo` in front of it passes the signal on, unless a process of its own group sent it
+/// (so a command cannot kill itself): the one that sends it leads a group of its own.
 fn wait(mut child: Child, mut app: UnixStream, sudo: &Path) -> i32 {
     let id = child.id();
     let running = Arc::new(Mutex::new(true));
@@ -355,6 +356,7 @@ fn wait(mut child: Child, mut app: UnixStream, sudo: &Path) -> i32 {
         if *still {
             let _ = own_sudo(&sudo)
                 .args(["-n", "/bin/kill", "-TERM", &id.to_string()])
+                .process_group(0)
                 .output();
         }
     });
