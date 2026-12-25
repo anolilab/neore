@@ -1,5 +1,3 @@
-import type { AgentConfig } from "@neore/ai/providers";
-
 /**
  * Workflow Streaming HTTP Endpoint
  *
@@ -17,6 +15,7 @@ import { getCurrentUserInternal } from "../auth/lib/helper";
 import type { BetterAuthUser } from "../auth/lib/types";
 import { pausedResponse } from "../chat/lib/pause-gate-http";
 import { rateLimitTierOf } from "../chat/lib/daily-limit";
+import { getAgents } from "../lib/load-agents";
 import { checkRateLimit, getRateLimitKey } from "../lib/rate-limiter";
 import { readTextWithin } from "../lib/sign-request";
 import { MAX_LENGTH } from "../lib/validators";
@@ -43,16 +42,6 @@ import { imageCountOf, type MediaCharge, withMediaCharge } from "./media-billing
 import { executeTextNode } from "./mention-targets";
 import { buildExecutionContext, resolveRunAccount, workflowRunErrors } from "./run-setup";
 import { aiNodeModel, directModelRefusal, nodeMaxTokens, runsOnGatewayOnly, workflowModelRefusals } from "./executor";
-
-let _agentsPromise: Promise<Record<string, AgentConfig>> | undefined;
-
-const getAgents = (): Promise<Record<string, AgentConfig>> => {
-    if (!_agentsPromise) {
-        _agentsPromise = import("@neore/ai/providers").then(({ buildAgents }) => buildAgents());
-    }
-
-    return _agentsPromise;
-};
 
 // ============================================================================
 // Types
