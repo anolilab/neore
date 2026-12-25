@@ -1,4 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
+import { isChildRunThread } from "@neore/backend/chat/typed-chat-kind";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -13,6 +14,7 @@ import { useDateBoundaries } from "../contexts/date-boundaries-context";
 import { buildCollectionGroups } from "../lib/collection-state";
 import { isIdleThread, nextSnoozeWake, partitionDerivedSections } from "../lib/derived-sections";
 import { lastActivityAt } from "../lib/elapsed";
+import { matchesRunner } from "../lib/runner-filter";
 import { ancestorsOf } from "../lib/section-filter";
 import type { NodesById } from "../lib/share-unchanged-nodes";
 import { shareUnchangedNodes } from "../lib/share-unchanged-nodes";
@@ -21,6 +23,8 @@ import { selectSelectedTagIds, useThreadListUIStore } from "../stores/thread-lis
 import type { BranchNode, GroupType, MinimalThreadRelationship, ThreadGroup } from "../types";
 import { collectionCollapseKey, isLinkedHit } from "../utilities";
 import { useResumableThreadIds } from "./use-resumable-thread-ids";
+import { useReviewContext } from "./use-review-context";
+import { useRunnerFilter } from "./use-runner-filter";
 import { usePersistThreadList, useThreadListPlaceholder } from "./use-thread-list-cache";
 
 /**
@@ -122,6 +126,12 @@ const useThreadGroups = (
     // The stored copy of an older build has neither: read as no collections, so its chats stay where they were.
     const collectedThreads = compositeData?.collectedThreads;
     const collectionRows = compositeData?.threadCollections;
+    // The chats on a computer: when one starts or stops running there, the filter's own read is asked again.
+    const hostThreadKey = (threadsData?.page ?? [])
+        .filter((thread: any) => thread.runner === "host")
+        .map((thread: any) => thread._id)
+        .join(",");
+    const { filter: runnerFilter, isPending: isRunnerPending, threadIds: computerThreadIds, threads: computerThreads } = useRunnerFilter(hostThreadKey);
     // Use relationships from composite query when available, fall back to prop
     const effectiveRelationships = compositeData?.relationships ?? threadRelationships;
 
@@ -170,6 +180,13 @@ const useThreadGroups = (
 
                 threadsToUse = past.length > 0 ? [...threadsToUse, ...past] : threadsToUse;
             }
+
+            // The chosen computer's chats, the ones past the page with them. The page's own copy is the live one.
+            if (threadsToUse && computerThreads.length > 0) {
+                const listed = new Set<string>(threadsToUse.map((thread: any) => thread._id));
+
+                threadsToUse = [...threadsToUse, ...(computerThreads as any[]).filter((thread) => !listed.has(thread._id))];
+            }
         }
 
         if (!threadsToUse) {
@@ -198,7 +215,19 @@ const useThreadGroups = (
         const linkedRootIds = new Set<string>(isSearching ? threadsToUse.filter((thread: any) => isLinkedHit(thread)).map((thread: any) => thread._id) : []);
 
         // Find root threads (threads without parent relationships; a side chat is a child, so it is never one)
-        const rootThreads = threadsToUse.filter((thread: any) => !relationshipMap.has(thread._id) || linkedRootIds.has(thread._id));
+        // A chat handed to the chosen computer goes on under the one it came from: with that one past the page, it is a row of its own.
+        const handedOverIds = new Set<string>(
+            computerThreads
+                .map((thread) => String(thread._id))
+                .filter((threadId) => {
+                    const relationship = relationshipMap.get(threadId);
+
+                    return relationship?.branchType === "continuation" && !threadMap.has(relationship.parentThreadId ?? "");
+                }),
+        );
+        const rootThreads = threadsToUse.filter(
+            (thread: any) => !relationshipMap.has(thread._id) || linkedRootIds.has(thread._id) || handedOverIds.has(thread._id),
+        );
 
         // Build temporary root threads
         const temporaryRootThreads = temporaryThreadsPage.filter((thread: any) => !relationshipMap.has(thread._id));
@@ -219,6 +248,7 @@ const useThreadGroups = (
         threadsData?.page,
         temporaryThreads?.page,
         collectedThreads,
+        computerThreads,
         threadSearchResults?.page,
         messageSearchResults?.page,
         effectiveRelationships,
@@ -278,6 +308,7 @@ const useThreadGroups = (
                 branchType: "branch",
                 category: thread.category,
                 collectionId: thread.collectionId,
+                ...(isChildRunThread(thread) && { isChildRun: true }),
                 isIdle: isIdleThread(
                     {
                         awaitingInput: thread.awaitingInput,
@@ -384,6 +415,8 @@ const useThreadGroups = (
         // Single pass: separate threads by type (more efficient than multiple filters)
         // Apply category + tag filters if selected
         const filters = { category: selectedCategory, tagIds: selectedTagIds };
+        const runner = { filter: runnerFilter, threadIds: computerThreadIds };
+        const isShown = (thread: BranchNode): boolean => matchesThreadFilters(thread, filters) && matchesRunner(thread, runner);
         const statelessThreads: BranchNode[] = [];
         const regularThreads: BranchNode[] = [];
 
@@ -392,11 +425,11 @@ const useThreadGroups = (
                 continue;
             }
 
-            // Skip threads that don't match the selected category / tags. A chat in a collection stays: the collection shows all
+            // Skip threads that don't match the selected category, tags or computer. A chat in a collection stays: the collection shows all
             // its chats, so what "Archive all" and "Snooze all" act on is what the section lists.
             const isMember = thread.collectionId !== undefined && knownCollectionIds.has(thread.collectionId);
 
-            if (!isMember && !matchesThreadFilters(thread, filters)) {
+            if (!isMember && !isShown(thread)) {
                 continue;
             }
 
@@ -409,8 +442,8 @@ const useThreadGroups = (
 
         // Also filter temporary threads
         const filteredTemporaryThreadsList =
-            selectedCategory || selectedTagIds.length > 0
-                ? temporaryThreadsList.filter((candidate) => matchesThreadFilters(candidate, filters))
+            selectedCategory || selectedTagIds.length > 0 || runnerFilter !== undefined
+                ? temporaryThreadsList.filter((candidate) => isShown(candidate))
                 : temporaryThreadsList;
 
         return {
@@ -419,7 +452,7 @@ const useThreadGroups = (
             statelessThreads,
             temporaryThreadsList: filteredTemporaryThreadsList,
         };
-    }, [sharedLists, selectedCategory, selectedTagIds, knownCollectionIds]);
+    }, [sharedLists, selectedCategory, selectedTagIds, runnerFilter, computerThreadIds, knownCollectionIds]);
 
     // --- Stage 3: Sort callback for search results (stable reference) ---
     const sortThreadsByPriority = useCallback(
@@ -432,6 +465,11 @@ const useThreadGroups = (
                 }
 
                 return isLinkedHit(a) ? -1 : 1;
+            }
+
+            // The person's own chats before the ones their sub-agents ran in, as the search gave them.
+            if (a.isChildRun !== b.isChildRun) {
+                return a.isChildRun ? 1 : -1;
             }
 
             // Message search relevance (only for message search)
@@ -528,6 +566,8 @@ const useThreadGroups = (
         return undefined;
     }, [openThreadId, threadsByProject]);
 
+    const review = useReviewContext(hierarchyData?.regularThreads, openThreadId, { isPlaceholderData, recentSince: dateBoundaries.sevenDaysAgo });
+
     // Snoozes end on their own: one timer to the next wake, none while nothing is snoozed. Every root counts, since an idle
     // marker reads the clock too, and stateless and temporary roots sit outside the regular list.
     const nextWake = useMemo(
@@ -611,12 +651,12 @@ const useThreadGroups = (
             }
         }
 
-        // Needs you / Working / Snoozed are derived over every active regular chat, project chats included, and take them out of the groups below.
-        // The stored placeholder copy has none of these fields, so its held project chats stay where they are.
+        // Needs you / To review / Working / Snoozed are derived over every active regular chat, project chats included, and take them out of the groups below.
+        // The stored placeholder copy yields none of them (`useReviewContext`), so its held project chats stay where they are.
         const projectRoots = [...threadsByProject.map.values()].flat();
         const activeRoots = [...threadsWithoutProject, ...projectRoots].filter((thread) => thread.status !== "archived");
-        const derived = partitionDerivedSections(activeRoots, now);
-        const derivedThreads = [...derived.needsYou, ...derived.working, ...derived.snoozed];
+        const derived = partitionDerivedSections(activeRoots, now, review);
+        const derivedThreads = [...derived.needsYou, ...derived.toReview, ...derived.working, ...derived.snoozed];
         const derivedIds = new Set(derivedThreads.map((thread) => thread.threadId));
 
         // Single pass grouping for regular threads without projects
@@ -656,10 +696,11 @@ const useThreadGroups = (
         archivedThreads.push(...archivedMembers);
 
         const derivedGroup = (groupType: GroupType, threads: BranchNode[], title: string, isCollapsed: boolean): ThreadGroup[] =>
-            threads.length > 0 ? [{ groupType, isCollapsed, isPlaceholder: true, threads, title }] : [];
+            threads.length > 0 ? [{ ...(groupType === "toReview" && { canDragOut: true }), groupType, isCollapsed, isPlaceholder: true, threads, title }] : [];
 
         groups.push(
             ...derivedGroup("needsYou", derived.needsYou, t`Needs you`, collapsedGroups.has("needsYou")),
+            ...derivedGroup("toReview", derived.toReview, t`To review`, collapsedGroups.has("toReview")),
             ...derivedGroup("working", derived.working, t`Working`, collapsedGroups.has("working")),
             ...collectionGroups,
         );
@@ -735,11 +776,13 @@ const useThreadGroups = (
                 }
             }
 
+            const isEmptiedBySections = activeProjectThreads.length === 0 && projectThreads.some((candidate) => derivedIds.has(candidate.threadId));
             // Check if this specific project group is collapsed
             const isCollapsed = collapsedProjects.has(projectId);
 
             groups.push({
                 groupType: "project" as GroupType,
+                ...(isEmptiedBySections && { isEmptiedBySections }),
                 isCollapsed,
                 projectColor: project.color,
                 projectIcon: project.icon,
@@ -794,10 +837,11 @@ const useThreadGroups = (
         isPlaceholderData,
         now,
         openMemberId,
+        review,
         t,
     ]);
 
-    return { isPlaceholderData, pinnedThreads, threadGroups, threadsData };
+    return { isPlaceholderData, isRunnerPending, pinnedThreads, threadGroups, threadsData };
 };
 
 export default useThreadGroups;

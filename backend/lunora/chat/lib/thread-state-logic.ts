@@ -1,8 +1,18 @@
 /** How far ahead a thread may be snoozed. */
 export const SNOOZE_MAX_MS = 366 * 24 * 60 * 60 * 1000;
 
-/** A snooze ends in the future, and not more than {@link SNOOZE_MAX_MS} from now. */
-export const isSnoozeInRange = (until: number, now: number): boolean => Number.isFinite(until) && until > now && until <= now + SNOOZE_MAX_MS;
+/**
+ * The stored time of a snooze with no end: the last time a `Date` can hold. It is a time like any other to every reader that asks
+ * whether a snooze is still ahead. The clients carry the same value (`packages/client-runtime/src/snooze.ts`).
+ */
+export const SNOOZE_NO_END = 8_640_000_000_000_000;
+
+/** A snooze ends in the future, and not more than {@link SNOOZE_MAX_MS} from now, or it has no end ({@link SNOOZE_NO_END}). */
+export const isSnoozeInRange = (until: number, now: number): boolean => until === SNOOZE_NO_END || (until > now && until <= now + SNOOZE_MAX_MS);
+
+/** The length of a snooze for the request log; a snooze with no end has none. */
+export const snoozeLengthLog = (until: number, now: number): { hasNoEnd: true } | { snoozedForMs: number } =>
+    until === SNOOZE_NO_END ? { hasNoEnd: true } : { snoozedForMs: until - now };
 
 /** How far ahead of the server's clock a client's choice stamp is trusted as it is. */
 export const CHOICE_AHEAD_ALLOWANCE_MS = 60 * 1000;

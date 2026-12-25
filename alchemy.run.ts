@@ -183,6 +183,7 @@ const customDomain = (origin: string, name: (typeof REQUIRED_DEPLOY_ENV)[number]
  * exceptions — ids, hostnames and addresses that are not credentials.
  */
 const PLAIN_ENV_KEYS = new Set([
+    "AGENT_SENDS_SECRETS",
     "AMADEUS_CLIENT_ID",
     "ANDROID_DATA_ONLY_PUSH",
     "APP_NAME",
@@ -621,8 +622,8 @@ const backendWorkflows = Object.fromEntries(
 export const DocumentParser = Cloudflare.Worker("document-parser", {
     ...RUST_WORKER_UPLOAD,
     compatibility: { date: COMPATIBILITY_DATE },
-    // Parsing is pure CPU: a text-dense 24 MB / 5,765-page PDF took 36s locally,
-    // past the 30s default. 60s = the backend's own deadline for the call
+    // Parsing is pure CPU: dense text under the 600-page cap, rendered as Markdown,
+    // can pass the 30s default. 60s = the backend's own deadline for the call
     // (`FETCH_TIMEOUT_LONG_MS`); past that nobody is waiting for the answer.
     limits: { cpuMs: 60_000 },
     main: "./services/document-parser/build/index.js",

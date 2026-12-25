@@ -52,6 +52,10 @@ export interface StartWorktree {
 }
 
 export type AcpCommand =
+    /** Another device's sign-in calls (`remote-auth.ts`); the core judged the switch, the agent and the method. */
+    | { agentKey: string; kind: "authStart"; methodId: string }
+    | { agentKey: string; kind: "authStatus" }
+    | { action: "cancel" | "sign_out" | "wait"; agentKey: string; attemptId?: string; kind: "authStep"; seen: number }
     | { keepQueue?: boolean; kind: "cancel"; sessionId: string; turnId: string }
     | { directory: string; folderId: string; folderLabel: string; folderPath: string; kind: "clone"; url: string }
     | {
@@ -208,7 +212,11 @@ const CLONE_INTERRUPTED = "the app restarted before the clone finished, so the f
 /** What a redelivered restore is refused with when the app went down before it ended: files may or may not have been put back. A fixed phrase the backend maps. */
 export const RESTORE_INTERRUPTED = "interrupted";
 
-/** The calls that answer with a closed document the core signs (`acpSignList`): a restore's and a move's. */
+/**
+ * The calls that answer with a closed document the core signs (`acpSignList`): a restore's and a move's. A sign-in call's document is
+ * held in memory until it is signed like a restore's plan, and no receipt keeps it (it may hold a sign-in link): a redelivery after it
+ * was signed answers a bare `accepted`, which the backend cannot read as a document: it ends that attempt (or notes the failed ask) and the person starts again.
+ */
 const DOCUMENT_TOOLS: ReadonlySet<string> = new Set(["acp_move", "acp_restore"]);
 
 /** What a restore whose answer the core would not sign is refused with: the backend reads any word it does not know as a failure. */

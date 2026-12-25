@@ -927,8 +927,7 @@ describe("ThreadNode", () => {
     it("says a running chat needs input when a command it left running waits for the person", () => {
         render(<ThreadNode {...baseProps} node={{ ...baseProps.node, inputNeededUntil: Date.now() + 600_000, status: "running" }} />);
 
-        expect(screen.getByText("Input needed")).toBeTruthy();
-        expect(screen.getAllByText("A command on your computer needs you").length).toBeGreaterThan(0);
+        expect(screen.getByRole("status").textContent).toBe("Input needed for a command on your computer");
     });
 
     it("announces a thread that starts waiting for the user, and clears when it stops", () => {
@@ -945,6 +944,19 @@ describe("ThreadNode", () => {
         rerender(<ThreadNode {...baseProps} node={{ ...baseProps.node, awaitingInput: "question" }} />);
 
         expect(region.textContent).toBe("Waiting for your answer");
+    });
+
+    it("prints what a waiting chat wants under its title, once for a screen reader, and nothing on a chat that does not wait", () => {
+        const { rerender } = render(<ThreadNode {...baseProps} node={{ ...baseProps.node, awaitingInput: "approval" }} />);
+        const [announced, printed] = screen.getAllByText("Waiting for your approval");
+
+        expect(announced?.getAttribute("role")).toBe("status");
+        expect(printed?.getAttribute("aria-hidden")).toBe("true");
+
+        // A run in flight shows as running, whatever it asked before.
+        rerender(<ThreadNode {...baseProps} node={{ ...baseProps.node, awaitingInput: "approval", status: "running" }} />);
+
+        expect(screen.queryByText("Waiting for your approval")).toBeNull();
     });
 
     /* eslint-disable testing-library/no-node-access -- where a control sits relative to the hover-only strip, and its classes, are what these assert */

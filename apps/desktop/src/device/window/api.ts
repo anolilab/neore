@@ -27,6 +27,7 @@ import type { TooLargeFolder } from "../checkpoints-too-large";
 import type { LoadWarnings } from "../load";
 import type { CommandsResult, CommandsView } from "../mcp-commands";
 import type { ReviewView } from "../mcp-import";
+import type { OverlayResult } from "../overlay-peers";
 import type { ServerRemoval } from "../saved-sessions";
 import type { Download, FileRead, FilesPage, HostProbe, HostUpgrade, Prompt, SettingsView } from "../types";
 
@@ -165,6 +166,8 @@ export interface DeviceWindowApi {
     openHostTerminal: (deviceId: string) => Promise<void>;
     /** Opens a terminal for the folder; `null` asks for one. */
     openTerminal: (folder: string | null) => Promise<void>;
+    /** The computers on the person's Tailscale and NetBird networks, asked of the clients installed here. */
+    overlayPeers: () => Promise<OverlayResult>;
     pickFolder: () => Promise<string | null>;
     promptAnswer: (id: number, answer: "always" | "deny" | "once") => Promise<void>;
     promptCurrent: () => Promise<Prompt | null>;

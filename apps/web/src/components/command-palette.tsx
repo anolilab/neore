@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
+import { phrasesOf } from "@neore/backend/chat/search-phrases";
 import {
     Command,
     CommandCollection,
@@ -358,9 +359,11 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
     // The hits are one account's thread titles: the key names the account, so a switch never shows the previous one's.
     const { data: sessionData } = useAuthSession();
     const sessionUserId = sessionData?.user.id;
+    // Not for a quoted phrase either: it asks for those exact words, which a match by meaning need not hold.
     const isMeaningSearchCurrent =
         shouldQuery &&
         !isStateTagged &&
+        phrasesOf(trimmedSearch).length === 0 &&
         threadRowsVisible(scope) &&
         projectFilter === undefined &&
         sessionUserId !== undefined &&

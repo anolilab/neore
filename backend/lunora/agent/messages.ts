@@ -55,6 +55,7 @@ import { agentSwitchOf, withoutSwitchIds } from "./agent-switch-logic";
 import { candidatesOnActivePath, parentOf, resolveLeafRow } from "./branch-rows";
 import { BRANCH_ROOT, resolveBranchParent } from "./branch-tree";
 import { changeMessageFiles, changeRefcount } from "./files";
+import { filteredMessagesPage } from "./filtered-page";
 import { isStoppedMedia } from "../chat/lib/media-run-stamp";
 import { rowsForViewer } from "./connector-state-shape";
 import { orgReaderMessageRow } from "./org-reader-projection";
@@ -825,9 +826,8 @@ export const cloneMessageBatch = internalMutation
         let result: { continueCursor: null | string; isDone: boolean; page: Doc<"messages">[] };
         let activePath: Set<string> | undefined;
 
-        // The two filters are applied below, NOT passed to the list: a list with a status or tool subset merges one bounded read per
-        // (status, tool) stream and pages that merge by offset (`lib/streams.ts`), which ends at 1,024 rows with `isDone` true and no error.
-        // Without them the list is one index read with a real cursor, and a page the filters empty still lets the copy go on to the next.
+        // The two filters are applied below, not passed to the list, which then is one index read: a page the filters empty still lets
+        // the copy go on to the next.
         const statuses: ReadonlyArray<string> = args.statuses ?? messageStatuses;
         // `copyEndAnyStatus`: the row `upToAndIncludingMessageId` names is copied when it failed or was interrupted (a fork that ends at
         // such a reply; a reply still being written is never copied), and no other row is: `statuses` is not widened, so an older failed row is left out.
@@ -852,7 +852,7 @@ export const cloneMessageBatch = internalMutation
             // A caller that copies a branched thread by cursor, with no slice: only this page's rows are placed on the path (a walk from
             // the leaf down to the page's oldest row), never the whole thread's.
             if (sourceThread?.activeLeafMessageId) {
-                activePath = await candidatesOnActivePath(ctx, args.sourceThreadId, sourceThread.activeLeafMessageId, result.page);
+                activePath = await candidatesOnActivePath(ctx, args.sourceThreadId, sourceThread.activeLeafMessageId, result.page, { beyond: "throw" });
             }
         } else {
             assert(args.pathMessageIds.length <= FORK_PATH_SLICE_MAX, "A copy batch takes at most FORK_PATH_SLICE_MAX rows");
@@ -1123,6 +1123,9 @@ export const cloneThread = internalAction
         return copiedSoFar;
     });
 
+/** The most rows one message list call returns. A longer thread is read by its cursor. */
+export const MESSAGE_PAGE_MAX_ROWS = 500;
+
 export const listMessagesByThreadIdArgs = {
     excludeToolMessages: v.optional(v.boolean()),
     order: v.union(v.literal("asc"), v.literal("desc")),
@@ -1251,71 +1254,41 @@ export const listMessagesByThreadIdHandler = async (
  * admitted the run under the thread's lock state (`listMessagesByThreadIdAdmitted`).
  */
 const listMessagesPage = async (context: QueryContext, args: InferArgs<typeof listMessagesByThreadIdArgs>): Promise<PaginationResult<Doc<"messages">>> => {
-    const allStatuses = messageStatuses;
-    const statuses = args.statuses ?? allStatuses;
+    const statuses = args.statuses ?? messageStatuses;
     const last = args.upToAndIncludingMessageId && (await context.db.get("messages", args.upToAndIncludingMessageId));
 
     assert(!last || last.threadId === args.threadId, "upToAndIncludingMessageId must be a message in the thread");
-    const toolOptions = args.excludeToolMessages ? [false] : [true, false];
     const order = args.order ?? "desc";
+    const { cursor, numItems, ...pinned } = args.paginationOpts ?? { cursor: null, numItems: DEFAULT_RECENT_MESSAGES };
+    // One call never reads a thread whole, whatever a caller asks for: the page is short and the cursor goes on.
+    const pageRows = Math.min(numItems, MESSAGE_PAGE_MAX_ROWS);
 
-    // Fast path: when all statuses AND all tool types are requested (the common listUIMessages case),
-    // use a single index scan instead of 6 merged streams
-    const isAllStatusesRequested = statuses.length === allStatuses.length && allStatuses.every((s) => statuses.includes(s));
-    const isAllToolsRequested = toolOptions.length === 2;
+    // Every status and both tool flags (the message list itself) is one index scan with a native cursor.
+    if (args.excludeToolMessages !== true && messageStatuses.every((status) => statuses.includes(status))) {
+        const messages = await admittedThreadDb(context, args.threadId)
+            .query("messages")
+            .withIndex("by_threadId_order_stepOrder", (q) =>
+                last ? q.eq("threadId", args.threadId).lte("order", last.order) : q.eq("threadId", args.threadId),
+            )
+            .order(order)
+            .paginate({ ...pinned, cursor, numItems: pageRows });
 
-    let queryStream;
-    const database = admittedThreadDb(context, args.threadId);
+        if (messages.page.length === 0) {
+            messages.isDone = true;
+        }
 
-    if (isAllStatusesRequested && isAllToolsRequested) {
-        queryStream = stream(database)
-            .query<Doc<"messages">>("messages")
-            .withIndex("by_threadId_order_stepOrder", (q) => {
-                const qq = q.eq("threadId", args.threadId);
-
-                if (last) {
-                    return qq.lte("order", last.order);
-                }
-
-                return qq;
-            })
-            .order(order);
-        // Note: Removed redundant filterWith - the index query already filters by lte("order")
-    } else {
-        const streams = toolOptions.flatMap((tool) =>
-            statuses.map(
-                (status) =>
-                    stream(database)
-                        .query<Doc<"messages">>("messages")
-                        .withIndex("threadId_status_tool_order_stepOrder", (q) => {
-                            const qq = q.eq("threadId", args.threadId).eq("status", status).eq("tool", tool);
-
-                            if (last) {
-                                return qq.lte("order", last.order);
-                            }
-
-                            return qq;
-                        })
-                        .order(order),
-                // Note: Removed redundant filterWith - the index query already filters by lte("order")
-            ),
-        );
-
-        queryStream = mergedStream<Doc<"messages">>(streams, ["order", "stepOrder"]);
+        return messages;
     }
 
-    const messages = await queryStream.paginate(
-        args.paginationOpts ?? {
-            cursor: null,
-            numItems: DEFAULT_RECENT_MESSAGES,
-        },
-    );
-
-    if (messages.page.length === 0) {
-        messages.isDone = true;
-    }
-
-    return messages;
+    return await filteredMessagesPage(context, {
+        cursor,
+        numItems: pageRows,
+        order,
+        statuses: messageStatuses.filter((status) => statuses.includes(status)),
+        threadId: args.threadId,
+        tools: args.excludeToolMessages === true ? [false] : [true, false],
+        ...(last && { upToOrder: last.order }),
+    });
 };
 
 export const getMessagesByIds = internalQuery

@@ -472,6 +472,11 @@ msgstr "{0, plural, other {# 个结果}}，{1}"
 msgid "{0, plural, one {# rule file imported.} other {# rule files imported.}} Review, then save."
 msgstr "{0, plural, other {已导入 # 个规则文件。}} 请检查后保存。"
 
+#. placeholder {0}: held.length
+#: src/features/develop/components/held-runs.tsx
+msgid "{0, plural, one {# run is waiting for approval} other {# runs are waiting for approval}}"
+msgstr "{0, plural, other {# 个运行正在等待批准}}"
+
 #. placeholder {0}: executions.length
 #: src/features/workflow/components/canvas/execution-history-panel.tsx
 msgid "{0, plural, one {# run} other {# runs}}"
@@ -1037,6 +1042,10 @@ msgstr "{characterCount}/{maxLength} 个字符"
 #: src/features/workflow/components/nodes/group-node.tsx
 msgid "{childCount, plural, one {# node} other {# nodes}}"
 msgstr "{childCount, plural, other {# 个节点}}"
+
+#: src/features/chat/recent/recent-chat-switcher.tsx
+msgid "{chosenName}, {position} of {total}"
+msgstr "{chosenName}，第 {position} 个，共 {total} 个"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "{commentCount, plural, one {# comment is waiting to be submitted} other {# comments are waiting to be submitted}}"
@@ -1676,6 +1685,10 @@ msgstr "{name} 已恢复"
 msgid "{name} wants to run \"{tool}\""
 msgstr "{name} 想要运行“{tool}”"
 
+#: src/features/develop/components/held-runs.tsx
+msgid "{name} was allowed to run."
+msgstr "已允许 {name} 运行。"
+
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "{name}, {pages, plural, one {# page} other {# pages}}"
 msgstr "{name}，{pages, plural, other {# 页}}"
@@ -1687,6 +1700,10 @@ msgstr "{name}，无法预览"
 #: src/features/chat/shared/shared-thread-list.tsx
 msgid "{name}: no longer shared with you."
 msgstr "{name}：已不再与你共享。"
+
+#: src/features/chat/core/hooks/use-comparison-refusal-message.ts
+msgid "{names} could not be added to the comparison."
+msgstr "无法将 {names} 添加到比较中。"
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{namesText}, +{more} more"
@@ -2403,7 +2420,6 @@ msgstr "编码代理聊天在你的电脑上运行，无法共享。"
 msgid "A collection holds at most 25 chats."
 msgstr "一个集合最多包含 25 个对话。"
 
-#: src/features/chat/thread-list/thread-node.tsx
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A command on your computer needs you"
 msgstr "你电脑上的一个命令需要你操作"
@@ -2772,6 +2788,10 @@ msgstr "规则文件的名称不能以“id:”开头。请重命名“{name}”
 msgid "A run never writes into a chat that is locked or shared by link. It starts a new chat instead, and the task says why."
 msgstr "运行绝不会写入已锁定或已通过链接分享的聊天，而会改为开启一个新聊天，任务中会说明原因。"
 
+#: src/features/develop/components/held-runs.tsx
+msgid "A run uses the code of this change at commit {commit}. Read the changed files, workflow files above all, before you let it start."
+msgstr "运行会使用此更改在提交 {commit} 处的代码。在允许其开始之前，请先阅读更改的文件，尤其是工作流文件。"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A run's thread is filed in this project. Moving the task to another project starts a new thread."
 msgstr "运行的对话会归入此项目。将任务移到其他项目会新建对话。"
@@ -2796,6 +2816,10 @@ msgstr "在你的电脑上，此工作树旁边还有一个以 .undo 结尾的�
 msgid "A secret belongs to its client ID: with a new client ID and no new secret, the saved secret is removed."
 msgstr "密钥属于其客户端 ID:更改客户端 ID 且未输入新密钥时,已保存的密钥会被移除。"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "A secret for you"
+msgstr "给你的密钥"
+
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "A secret is saved. Type a new one to replace it."
 msgstr "已保存密钥。输入新密钥即可替换。"
@@ -2815,6 +2839,10 @@ msgstr "共享或临时聊天无法开启侧边聊天。"
 #: src/features/notifications/components/notification-settings.tsx
 msgid "A short summary each morning of what finished, what is running and what needs you. It counts toward your daily usage."
 msgstr "每天早上简要汇总已完成、正在运行和需要你处理的事项。计入每日用量。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "A sign-in is already running on this computer."
+msgstr "这台电脑上已有登录在进行中。"
 
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "A sign-in you already have keeps working. Sign in again to use the change."
@@ -3220,6 +3248,7 @@ msgstr "添加 {WORKERS_AI_PROVIDER}"
 msgid "Add a backup model"
 msgstr "添加备用模型"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Add a comment"
 msgstr "添加评论"
@@ -5046,7 +5075,6 @@ msgstr "正在应用..."
 msgid "approval"
 msgstr "审批"
 
-#: src/features/chat/thread-list/thread-node.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Approval"
 msgstr "审批"
@@ -7060,11 +7088,13 @@ msgstr "加拿大"
 #: src/features/chat/thread/fork-branch-dialog.tsx
 #: src/features/chat/thread/generation-model-menu.tsx
 #: src/features/chat/thread/review-secrets-dialog.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 #: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-reviewers-action.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/features/evals/components/case-form-dialog.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/evals/components/import-cases-dialog.tsx
@@ -7354,6 +7384,10 @@ msgstr "变化（分）"
 msgid "Change colors"
 msgstr "更改颜色"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Change icon: {icon}"
+msgstr "更改图标：{icon}"
+
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Change it in settings"
 msgstr "在设置中更改"
@@ -7484,6 +7518,7 @@ msgstr "聊天"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/chat/collections/use-collection-actions.tsx
+#: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/chat-split-view.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/split/split-layout-store.ts
@@ -7637,10 +7672,6 @@ msgstr "聊天会看到名称和这一行，并在适用时读取该文件。"
 msgid "Chats that use its models will stop working until you pick another model."
 msgstr "使用其模型的聊天将无法工作，直到你选择其他模型。"
 
-#: src/features/chat/shared/shared-view-switch.tsx
-msgid "Chats to show"
-msgstr "要显示的聊天"
-
 #. placeholder {0}: percentFormat.format(percent / 100)
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Chats will be compacted at {0} of the context window"
@@ -7670,6 +7701,10 @@ msgstr "Hailuo 2.3 最便宜的中等质量档 — 最佳性价比"
 msgid "Cheapest medium-quality video model"
 msgstr "最便宜的中等品质视频模型"
 
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Check"
+msgstr "检查"
+
 #. placeholder {0}: String(index + 1)
 #: src/features/evals/components/case-fields.tsx
 msgid "Check {0} type"
@@ -7696,6 +7731,10 @@ msgstr ""
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Check for old packages"
 msgstr "检查过时的软件包"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "Check the agent first, then start the sign-in."
+msgstr "请先检查智能体，再开始登录。"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "Check this answer."
@@ -7859,6 +7898,10 @@ msgstr "选择一个 Token，生成 EncodingAESKey，并将消息加解密方式
 #: src/features/auth/components/settings/account/update-username-card.tsx
 msgid "Choose a unique username"
 msgstr "选择一个唯一的用户名"
+
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Choose an icon"
+msgstr "选择图标"
 
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 msgid "Choose at least one permission"
@@ -8436,6 +8479,7 @@ msgstr "因不在计划内而关闭"
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "已关闭标签页“{title}”以腾出空间。"
 
+#: src/features/chat/thread-list/runner-filter-items.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Cloud"
 msgstr "云端"
@@ -8774,6 +8818,7 @@ msgstr "命令"
 msgid "Commands from {agentLabel}"
 msgstr "来自 {agentLabel} 的命令"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-panel.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 #: src/features/pages/components/page-view.tsx
@@ -9891,6 +9936,10 @@ msgstr "ControlNet"
 msgid "ControlNet Model"
 msgstr "ControlNet 模型"
 
+#: src/features/develop/components/conversation.tsx
+msgid "Conversation"
+msgstr "对话"
+
 #: src/features/prompts/lib/prompt-variables.ts
 msgid "Conversation data"
 msgstr "对话数据"
@@ -9963,6 +10012,7 @@ msgstr "cookie"
 
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/develop/components/files-tab.tsx
 #: src/features/local-models/components/local-setup-guide.tsx
 #: src/features/pages/components/page-kept-draft.tsx
@@ -9997,7 +10047,9 @@ msgstr "已复制！"
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Copy"
@@ -10167,6 +10219,10 @@ msgstr "复制 webhook URL"
 #: src/features/pages/components/page-kept-draft.tsx
 msgid "Copy your unsaved version"
 msgstr "复制你未保存的版本"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Copying was not allowed. Show the secret and select it instead."
+msgstr "不允许复制。请显示密钥并手动选择。"
 
 #: src/features/develop/components/guide-view.tsx
 msgid "Core change"
@@ -10484,6 +10540,10 @@ msgstr "无法识别聊天来源。请确认你上传的是来自 ChatGPT、Gemi
 msgid "Could not do this. Try again."
 msgstr "无法完成此操作。请重试。"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Could not end the snooze. Please try again."
+msgstr "无法取消搁置，请重试。"
+
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "Could not export the workflow"
 msgstr "无法导出工作流"
@@ -10770,8 +10830,8 @@ msgid "Could not remove the participant"
 msgstr "无法移除参与者"
 
 #: src/features/chat/collections/collection-dialogs.tsx
-msgid "Could not rename the collection. Please try again."
-msgstr "无法重命名集合，请重试。"
+#~ msgid "Could not rename the collection. Please try again."
+#~ msgstr "无法重命名集合，请重试。"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not rename the device."
@@ -10965,6 +11025,10 @@ msgstr "无法切换代理，请重试。"
 msgid "Could not switch the model. Please try again."
 msgstr "无法切换模型。请重试。"
 
+#: src/features/chat/thread/use-attachment-extraction.ts
+msgid "Could not try reading this document again. Try again in a moment."
+msgstr "无法重新读取此文档。请稍后再试。"
+
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Could not turn on the Daily Brief. Try again."
 msgstr "无法开启每日简报。请重试。"
@@ -10977,6 +11041,7 @@ msgstr "无法撤销。请重试。"
 msgid "Could not unsnooze the thread. Please try again."
 msgstr "无法取消暂时搁置该对话。请重试。"
 
+#: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
 msgid "Could not update the collection. Please try again."
 msgstr "无法更新集合，请重试。"
@@ -12070,6 +12135,7 @@ msgstr "委派的{0}工作在此模型上运行。"
 #: src/features/chat/checkpoints/restore-copy.ts
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/evals-page.tsx
@@ -12191,6 +12257,10 @@ msgstr "删除数据集“{0}”？"
 #: src/features/vault/components/item-actions.tsx
 msgid "Delete File"
 msgstr "删除文件"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Delete for good"
+msgstr "永久删除"
 
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Delete goal \"{deleteTitle}\"?"
@@ -12390,6 +12460,10 @@ msgstr "已删除的聊天"
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Deleted user"
 msgstr "已删除的用户"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Deleted."
+msgstr "已删除。"
 
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Deletes 3 files in /drafts"
@@ -13672,6 +13746,7 @@ msgstr "边缘检测"
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/chat/thread/message-item.tsx
+#: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/pages/components/page-version-panel.tsx
 #: src/features/projects/components/project-team-notes.tsx
@@ -13711,6 +13786,7 @@ msgstr "编辑用例"
 msgid "Edit case {0}"
 msgstr "编辑用例 {0}"
 
+#: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Edit collection"
@@ -13880,6 +13956,15 @@ msgstr "编辑触发器"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "edit video"
 msgstr "编辑视频"
+
+#: src/features/develop/components/comment-item.tsx
+msgid "Edit your comment"
+msgstr "编辑你的评论"
+
+#. placeholder {0}: new Date(comment.createdAt).toLocaleString()
+#: src/features/develop/components/comment-item.tsx
+msgid "Edit your comment of {0}"
+msgstr "编辑你在 {0} 发表的评论"
 
 #: src/features/chat/thread/edit-composer.tsx
 msgid "Edit your message..."
@@ -14977,6 +15062,10 @@ msgstr "包含团队版的全部功能"
 msgid "Everything is paused. Nothing new starts until you resume."
 msgstr "所有内容已暂停。继续之前不会开始任何新任务。"
 
+#: src/features/chat/thread-list/runner-filter-items.tsx
+msgid "Everywhere"
+msgstr "所有位置"
+
 #: src/features/evals/components/case-fields.tsx
 msgid "Exact match"
 msgstr "完全匹配"
@@ -15236,6 +15325,10 @@ msgstr "已过期——重新连接"
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "Expired Sessions ({0})"
 msgstr "已过期会话（{0}）"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Expired. Ask the assistant for a new one."
+msgstr "已过期。请让助手提供新的。"
 
 #: src/features/auth/components/organization/invitation-cell.tsx
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
@@ -18828,6 +18921,7 @@ msgstr "对 git 隐藏"
 msgid "Hidden in Model Picker"
 msgstr "在模型选择器中隐藏"
 
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "Hide"
 msgstr "隐藏"
@@ -19309,6 +19403,7 @@ msgstr "冰岛语"
 msgid "Icelandic (Iceland)"
 msgstr "冰岛语（冰岛）"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Icon"
 msgstr "图标"
@@ -20116,8 +20211,8 @@ msgid "Input is required"
 msgstr "请输入内容"
 
 #: src/features/chat/thread-list/thread-node.tsx
-msgid "Input needed"
-msgstr "需要你操作"
+msgid "Input needed for a command on your computer"
+msgstr "你电脑上的命令需要你输入"
 
 #: src/features/workflow/types/index.ts
 msgid "Input or generate images"
@@ -21568,6 +21663,11 @@ msgstr "镜头类型"
 msgid "Less"
 msgstr "少"
 
+#. placeholder {0}: target?.name ?? ""
+#: src/features/develop/components/held-runs.tsx
+msgid "Let {0} run?"
+msgstr "允许 {0} 运行吗？"
+
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Let a model decide too"
 msgstr ""
@@ -21584,6 +21684,15 @@ msgstr "让 Claude Code 修改我在 GitHub 上的仓库。仓库：… 要做�
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Let Codex find out why the login test fails once in a while."
 msgstr "让 Codex 查明登录测试为什么偶尔会失败。"
+
+#: src/features/develop/components/held-runs.tsx
+msgid "Let it run"
+msgstr "允许运行"
+
+#. placeholder {0}: run.name
+#: src/features/develop/components/held-runs.tsx
+msgid "Let it run: {0}"
+msgstr "允许运行：{0}"
 
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Let replies use tools"
@@ -21924,6 +22033,7 @@ msgid "Load earlier messages"
 msgstr "加载更早的消息"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/inbox-list.tsx
 #: src/features/develop/components/issue-list.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
@@ -21976,6 +22086,7 @@ msgid "Loaded {0} of {1, plural, one {# file} other {# files}}…"
 msgstr "已加载 {0}/{1, plural, other {# 个文件}}…"
 
 #: ../../packages/ui/src/components/spinner.tsx
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/develop-page.tsx
 #: src/features/develop/components/inbox-list.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -22327,6 +22438,7 @@ msgstr "正在加载..."
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/thread/memory-usage-action.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/sent-secret-card.tsx
 #: src/features/code/components/code-workspace.tsx
 #: src/features/develop/components/issue-filters.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -22407,6 +22519,7 @@ msgid "Locked"
 msgstr "已锁定"
 
 #: src/features/chat/header/chat-header.tsx
+#: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
@@ -23727,7 +23840,6 @@ msgstr "里程碑：{0}"
 msgid "Min"
 msgstr "Min"
 
-#: src/features/chat/shared/shared-view-switch.tsx
 #: src/features/develop/components/inbox-list.tsx
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Mine"
@@ -24586,6 +24698,10 @@ msgstr "名称"
 msgid "Name (A to Z)"
 msgstr "名称（A 到 Z）"
 
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Name and icon"
+msgstr "名称和图标"
+
 #. placeholder {0}: bot.name
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Name and instructions of {0}"
@@ -25414,6 +25530,10 @@ msgstr "无上限"
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "将没有可用的聊天模型：列表中没有任何 ID 是允许的提供商的聊天模型，成员将无法聊天。"
 
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "No chats run here"
+msgstr "这里没有运行中的聊天"
+
 #: src/features/home/components/home-page.tsx
 msgid "No chats yet. Start one above."
 msgstr "还没有对话，在上方开始一个吧。"
@@ -25442,6 +25562,7 @@ msgstr "还没有编程智能体运行记录。"
 msgid "No columns found."
 msgstr "未找到列。"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No comments yet."
 msgstr "还没有评论。"
@@ -25499,10 +25620,6 @@ msgstr "无数据"
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "No Data"
 msgstr "无数据"
-
-#: src/features/chat/header/thread-download-button.tsx
-msgid "No data to export"
-msgstr "没有可导出的数据"
 
 #: src/features/evals/components/evals-page.tsx
 msgid "No datasets yet"
@@ -25823,6 +25940,10 @@ msgstr "没有在线的已配对电脑。请在“设置”的“设备”中配
 msgid "No paired computer yet."
 msgstr "还没有配对的电脑。"
 
+#: src/features/chat/thread-list/runner-filter-items.tsx
+msgid "No paired computers"
+msgstr "没有已配对的电脑"
+
 #: src/features/auth/components/organization/user-invitations-card.tsx
 msgid "No pending invitations"
 msgstr "没有待处理的邀请"
@@ -25968,6 +26089,10 @@ msgstr "没有已停用的记忆。"
 msgid "No runs yet. Start one to score every case."
 msgstr "还没有运行记录。开始一次运行来为每个用例评分。"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "No secret was sent."
+msgstr "未发送任何密钥。"
+
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "No sensitive terms yet."
 msgstr "还没有敏感词。"
@@ -26077,6 +26202,10 @@ msgstr "此幻灯片无文本内容"
 #: ../../packages/chat-ui/src/chat/page-context-chip.tsx
 msgid "No text to show."
 msgstr "无可显示的文本。"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "No text was found in this document."
+msgstr "在此文档中未找到文本。"
 
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "No thread has worked on this {requestNoun} yet."
@@ -26238,6 +26367,10 @@ msgstr "没有活跃的"
 msgid "None of this chat's files has a change to commit."
 msgstr "此聊天的文件都没有可提交的更改。"
 
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "None of your latest chats run here"
+msgstr "你最近的对话都不在这里运行"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Normal"
 msgstr "正常"
@@ -26311,6 +26444,10 @@ msgstr "本次运行中不可用：{list}。这些工具可以发送内容或付
 #: src/features/develop/components/pull-request-reviewers-action.tsx
 msgid "Not changed"
 msgstr "未更改"
+
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Not checked"
+msgstr "未检查"
 
 #: src/features/chat/thread/host-questions-record.tsx
 msgid "Not collected"
@@ -26495,6 +26632,10 @@ msgstr "{repo} 中没有符合这些筛选条件的内容。"
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "Nothing in this collection could be snoozed."
 msgstr "此集合中没有可搁置的内容。"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Nothing in this collection is snoozed."
+msgstr "此合集中没有被搁置的对话。"
 
 #: src/features/local-models/lib/local-errors.ts
 msgid "Nothing is listening at that address. Start Ollama or LM Studio's server, check the port, and make sure the URL ends in /v1."
@@ -27128,6 +27269,10 @@ msgstr "只有聊天的所有者才能开始新的上下文。"
 msgid "Only the owner of the chat can answer. Everyone else in a shared chat sees that the owner has to decide."
 msgstr "只有聊天的所有者可以作答。共享聊天中的其他人会看到需要所有者决定。"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Only the owner of this chat can read it."
+msgstr "只有此聊天的所有者可以查看。"
+
 #: src/features/projects/components/project-repositories.tsx
 msgid "Only the project's owner can change its repositories."
 msgstr "只有项目所有者可以更改其仓库。"
@@ -27167,6 +27312,10 @@ msgstr "仅当包含时（可选）"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Only when:"
 msgstr "仅当："
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Only you can read it, until {until}. It is not in the chat."
+msgstr "只有你可以查看，有效期至 {until}。它不在聊天中。"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Only you can see and use it."
@@ -27515,6 +27664,10 @@ msgstr "打开此次运行的对话"
 msgid "Open the side-question panel without interrupting a running reply ({0})"
 msgstr "在不打断正在运行的回复的情况下打开旁支问题面板（{0}）"
 
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Open the sign-in page"
+msgstr "打开登录页面"
+
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Open the sub-agent's thread"
 msgstr "打开子代理的对话"
@@ -27531,6 +27684,11 @@ msgstr "请在桌面应用中打开此聊天"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Open this model's chat on its own to take control of its browser."
 msgstr "请单独打开此模型的聊天，以接管它的浏览器。"
+
+#. placeholder {0}: link.host
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Open this page to finish signing in. It opens {0}."
+msgstr "打开此页面完成登录。它会打开 {0}。"
 
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Open thread"
@@ -28202,6 +28360,11 @@ msgstr "其他文本模型"
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Other video models"
 msgstr "其他视频模型"
+
+#. placeholder {0}: device.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Other ways to sign in are finished in the Neore app on {0}."
+msgstr "其他登录方式需在 {0} 上的 Neore 应用中完成。"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Our checkout test has failed since yesterday. Find out why and fix it."
@@ -29369,6 +29532,10 @@ msgstr "姿态检测"
 msgid "Position"
 msgstr "位置"
 
+#: src/features/develop/components/conversation.tsx
+msgid "Post comment"
+msgstr "发表评论"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Postcard"
 msgstr "明信片"
@@ -29505,6 +29672,10 @@ msgstr "正在准备问题…"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Preparing a request…"
 msgstr "正在准备请求…"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Preparing a secret for you…"
+msgstr "正在为你准备密钥…"
 
 #: src/features/knowledge/components/knowledge-import-actions.tsx
 msgid "Preparing the import…"
@@ -30485,10 +30656,6 @@ msgstr "路由引擎分配的查询复杂度等级"
 msgid "Query usage analytics and costs"
 msgstr "查询用量分析和成本"
 
-#: src/features/chat/thread-list/thread-node.tsx
-msgid "Question"
-msgstr "问题"
-
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/marketing/components/model-detail-page.tsx
@@ -30869,6 +31036,10 @@ msgstr "阅读顺序"
 msgid "Reading the folder on your computer…"
 msgstr "正在读取你电脑上的文件夹…"
 
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Reading this document took too long."
+msgstr "读取此文档耗时过长。"
+
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Reading…"
 msgstr "正在读取…"
@@ -31016,6 +31187,7 @@ msgstr "变基并合并"
 msgid "Recent"
 msgstr "最近"
 
+#: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/home/components/home-page.tsx
 msgid "Recent chats"
 msgstr "最近的对话"
@@ -31634,6 +31806,10 @@ msgstr "从星标中移除"
 msgid "Remove header"
 msgstr "移除请求头"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Remove icon"
+msgstr "移除图标"
+
 #: src/features/chat/thread/composer-secret-notice.tsx
 msgid "Remove it"
 msgstr "移除"
@@ -31790,14 +31966,13 @@ msgstr "移除："
 msgid "Removing the host…"
 msgstr "正在移除主机…"
 
-#: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Rename"
 msgstr "重命名"
 
 #: src/features/chat/collections/collection-dialogs.tsx
-msgid "Rename collection"
-msgstr "重命名集合"
+#~ msgid "Rename collection"
+#~ msgstr "重命名集合"
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "Rename thread"
@@ -31812,6 +31987,7 @@ msgid "Renames, lockfiles, snapshots and generated files. Read last, and only as
 msgstr "重命名、锁文件、快照和生成的文件。最后阅读，且只需读到你需要的程度。"
 
 #: src/features/chat/split/split-layout-store.ts
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reopen"
@@ -31941,6 +32117,7 @@ msgstr "所选期间内每个项目的回复、令牌和花费"
 msgid "Replies, tokens and spend per skill or agent for the selected period"
 msgstr "所选期间内每个技能或智能体的回复、token 和支出"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reply"
@@ -32186,6 +32363,7 @@ msgstr "调整窗格大小"
 msgid "Resolution"
 msgstr "分辨率"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Resolve"
@@ -32199,6 +32377,7 @@ msgstr "解决冲突"
 msgid "Resolve the merge conflicts between pull request {address} and its base branch. Bring the base branch into the pull request's branch, resolve each conflict so both sides' changes keep working, and push. Run the tests locally after resolving and show that they pass; then confirm the pull request no longer reports a conflict and its checks are green."
 msgstr "解决拉取请求 {address} 与其基础分支之间的合并冲突。将基础分支合入拉取请求的分支，解决每个冲突，使双方的更改都能继续正常工作，然后推送。解决后在本地运行测试并证明它们已通过；然后确认拉取请求不再报告冲突，且其检查项均为绿色。"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 msgid "Resolved"
 msgstr "已解决"
@@ -32966,6 +33145,10 @@ msgstr "在云端沙盒中使用你自己的 {keyProvider} API 密钥（设置 �
 msgid "Runs of {0}"
 msgstr "{0} 的运行"
 
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx
+msgid "Runs on"
+msgstr "运行位置"
+
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Runs on Cloudflare Workers — sub-50ms cold starts, 300+ edge locations worldwide."
 msgstr "运行在 Cloudflare Workers 上——冷启动低于 50ms，全球 300+ 个边缘节点。"
@@ -33115,6 +33298,7 @@ msgstr "沙特阿拉伯"
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
@@ -34312,6 +34496,7 @@ msgstr "立即发送"
 msgid "Send queued message {0} now"
 msgstr "立即发送排队消息 {0}"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 msgid "Send reply now"
 msgstr "立即发送回复"
@@ -34738,7 +34923,7 @@ msgstr "与社区分享你的工作流。其他人可以浏览、查看并复刻
 msgid "shared"
 msgstr "已共享"
 
-#: src/features/chat/shared/shared-view-switch.tsx
+#: src/features/chat/thread-list/section-bar.tsx
 msgid "Shared"
 msgstr "共享"
 
@@ -34864,6 +35049,10 @@ msgstr "快捷键"
 msgid "Shortcuts"
 msgstr "快捷键"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "Show"
+msgstr ""
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Show {fieldLabel}"
 msgstr "显示{fieldLabel}"
@@ -34904,6 +35093,10 @@ msgstr "显示全部 {changes} 项"
 #: ../../packages/ui/src/components/chat-markdown.tsx
 msgid "Show all {lines} lines"
 msgstr "显示全部 {lines} 行"
+
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "Show all chats"
+msgstr "显示所有聊天"
 
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Show all instructions for \"{title}\""
@@ -35252,6 +35445,11 @@ msgstr "登录你的账号"
 msgid "Sign in to your account to use it."
 msgstr "登录你的账户即可使用。"
 
+#. placeholder {0}: method.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Sign in with {0}"
+msgstr "使用 {0} 登录"
+
 #: src/features/auth/components/auth/email-otp-button.tsx
 msgid "Sign in with email code"
 msgstr "使用邮箱验证码登录"
@@ -35268,6 +35466,10 @@ msgstr "使用通行密钥登录"
 #: src/features/auth/components/auth/magic-link-button.tsx
 msgid "Sign in with password"
 msgstr "使用密码登录"
+
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Sign out"
+msgstr "退出登录"
 
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
@@ -35310,6 +35512,11 @@ msgstr "注册以解锁所有模型"
 msgid "Sign-in expired"
 msgstr "登录已过期"
 
+#. placeholder {0}: device.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Sign-in of the coding agents on {0}"
+msgstr "{0} 上编程智能体的登录"
+
 #: src/features/vault/components/site-logins.tsx
 msgid "Sign-in page (optional)"
 msgstr "登录页面（可选）"
@@ -35335,6 +35542,7 @@ msgstr "注册需要邀请"
 msgid "Signature"
 msgstr "签名"
 
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Signed in"
 msgstr "已登录"
@@ -35357,6 +35565,7 @@ msgid "Signed in. Return to the Neore app — you can close this tab."
 msgstr "已登录。返回 Neore 应用——你可以关闭此标签页。"
 
 #: src/features/auth/components/auth/signed-out.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/routes/auth/signed-out.tsx
 msgid "Signed out"
 msgstr "已退出登录"
@@ -35372,6 +35581,14 @@ msgstr "相比 Gemini 2.5 Pro 能力显著提升"
 #: src/features/marketing/data/models-data.ts
 msgid "Significant improvements over Gemini 3 Pro"
 msgstr "相比 Gemini 3 Pro 显著提升"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "Signing in from other devices is switched off on this computer. Turn it on in the Neore app there."
+msgstr "此电脑已关闭来自其他设备的登录。请在该电脑的 Neore 应用中开启。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "Signing in from other devices was switched off on the computer."
+msgstr "电脑上已关闭来自其他设备的登录。"
 
 #: src/lib/native/native-bridge.tsx
 msgid "Signing in through your browser did not work. Try again."
@@ -35760,7 +35977,7 @@ msgid "Snooze"
 msgstr "暂时搁置"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze 1 hour"
 msgstr "暂时搁置 1 小时"
 
@@ -35772,6 +35989,10 @@ msgstr "全部搁置"
 msgid "Snooze chats until the limit resets"
 msgstr "在上限重置前暂时搁置对话"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snooze ended"
+msgstr "已取消搁置"
+
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Snooze thread"
 msgstr "暂时搁置对话"
@@ -35780,18 +36001,26 @@ msgstr "暂时搁置对话"
 msgid "Snooze until"
 msgstr "暂时搁置至"
 
+#: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until I wake it"
+msgstr "暂时搁置，直到我取消"
+
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snooze until I wake them"
+msgstr "全部暂时搁置，直到我取消"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until next week"
 msgstr "暂时搁置至下周"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until tomorrow 09:00"
 msgstr "暂时搁置至明天 09:00"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until…"
 msgstr "暂时搁置至…"
 
@@ -35805,6 +36034,15 @@ msgstr "已暂时搁置"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Snoozed until {when}"
 msgstr "已暂时搁置至 {when}"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snoozed until you wake it"
+msgstr "已暂时搁置，直到你取消"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snoozed until you wake them"
+msgstr "已全部暂时搁置，直到你取消"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Social Announcement"
@@ -36553,6 +36791,10 @@ msgstr "正在你的电脑上启动智能体。你现在发送的消息会在其
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "Starting the coding agent…"
 msgstr "正在启动编程智能体…"
+
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Starting the sign-in…"
+msgstr "正在开始登录…"
 
 #: src/features/chat/thread/composer-voice-input.tsx
 msgid "Starting voice input…"
@@ -37605,6 +37847,10 @@ msgstr "切换到 {label}"
 msgid "Switch to {name}?"
 msgstr "切换到 {name}？"
 
+#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+msgid "Switch to a recent chat (hold Ctrl, press again for the next)"
+msgstr "切换到最近的聊天（按住 Ctrl，再次按下切换到下一个）"
+
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Switch to a text model to send this message."
 msgstr "请切换到文本模型以发送此消息。"
@@ -38402,6 +38648,7 @@ msgid "That did not work. Please try again."
 msgstr "操作未成功。请重试。"
 
 #: src/features/develop/components/guide-tab.tsx
+#: src/features/devices/lib/agent-sign-in-text.ts
 msgid "That did not work. Try again."
 msgstr "未成功。请重试。"
 
@@ -38540,6 +38787,14 @@ msgstr "该请求无效。请关闭后重试。"
 msgid "that session no longer exists"
 msgstr "该会话已不存在"
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "That sign-in is finished on the computer itself."
+msgstr "此登录需在电脑本机上完成。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "That sign-in is no longer running."
+msgstr "该登录已不在进行。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "That suggestion cannot be added any more."
 msgstr "该建议已无法再添加。"
@@ -38620,6 +38875,10 @@ msgstr "智能体已确认。正在等待 {0} 显示 {1}。"
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "The agent could not be started on that computer."
 msgstr "无法在那台电脑上启动代理。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The agent could not finish the sign-in. Its own message is on the computer."
+msgstr "智能体无法完成登录。它自己的消息显示在电脑上。"
 
 #: src/features/chat/host/host-options.tsx
 msgid "the agent did not accept the change"
@@ -38714,9 +38973,17 @@ msgstr "智能体循环始终启用，以系统化地执行任务。这些设置
 msgid "The agent made no file changes."
 msgstr "智能体未更改任何文件。"
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The agent offered a sign-in link that is not a plain https address, so it was not shown."
+msgstr "智能体给出的登录链接不是普通的 https 地址，因此未显示。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent on your computer is reading the change…"
 msgstr "你电脑上的智能体正在读取此变更…"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The agent sent no sign-in link. Sign in on the computer instead."
+msgstr "智能体没有发送登录链接。请改为在电脑上登录。"
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "The agent starts a new session with a summary of this chat."
@@ -39018,6 +39285,10 @@ msgstr "暂时无法检查验证码，请稍后重试。"
 msgid "The code must contain the letters and digits shown in your terminal."
 msgstr "验证码必须包含终端中显示的字母和数字。"
 
+#: src/features/develop/components/held-runs.tsx
+msgid "The code of commit {targetCommit} runs on the repository's runners."
+msgstr "提交 {targetCommit} 的代码会在仓库的运行器上运行。"
+
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "The coding agent could not start."
 msgstr "编程智能体无法启动。"
@@ -39031,8 +39302,8 @@ msgid "The command could not be stopped. Try again."
 msgstr "无法停止该命令。请重试。"
 
 #: src/features/auth/components/device-approval.tsx
-msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge and memories through the API. It gets its own API key, which you can revoke in Settings."
-msgstr "下方电脑的命令行将以 {email} 身份登录，并通过 API 对你的聊天、技能、任务、知识和记忆拥有只读访问权限。它会获得自己的 API 密钥，你可以在设置中撤销。"
+msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge, memories and usage through the API. It gets its own API key, which you can revoke in Settings."
+msgstr "下方电脑的命令行将以 {email} 身份登录，并通过 API 对你的聊天、技能、任务、知识、记忆和用量拥有只读访问权限。它会获得自己的 API 密钥，你可以在设置中撤销。"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line was not signed in. You can close this tab."
@@ -39071,6 +39342,7 @@ msgid "The computer could not commit and push."
 msgstr "电脑无法完成提交和推送。"
 
 #: src/features/chat/header/commit-reasons.ts
+#: src/features/devices/lib/agent-sign-in-text.ts
 msgid "The computer did not answer."
 msgstr "电脑没有响应。"
 
@@ -39089,6 +39361,10 @@ msgstr "电脑正在为此对话创建独立的文件夹。准备好后智能体
 #: src/features/projects/components/project-worktree-option.tsx
 msgid "The computer must allow worktrees for the folder (Folder features, in the Neore desktop app), and run a version that supports them. Otherwise a new thread here does not start, and says why."
 msgstr "电脑必须允许该文件夹使用工作树（在 Neore 桌面应用的“文件夹功能”中），并且运行支持工作树的版本。否则这里的新对话无法启动，并会说明原因。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The computer's answer could not be read."
+msgstr "无法读取电脑的回复。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
@@ -39186,6 +39462,10 @@ msgstr "本轮结束时的差异。之后对这些文件的编辑不包含在内
 #: src/features/chat/thread/host-changes.tsx
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "差异过大，无法保留。这里显示文件及其行数。"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "The document reader is not available right now."
+msgstr "文档读取服务目前不可用。"
 
 #: src/features/evals/components/case-fields.tsx
 msgid "The documents the answer should be retrieved from. Used for hit rate, MRR, precision and recall."
@@ -40059,6 +40339,18 @@ msgstr "无法保存屏幕截图。"
 msgid "The search failed. Try again."
 msgstr "搜索失败，请重试。"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "The secret could not be checked. Reload the page to try again."
+msgstr "无法检查该密钥。请重新加载页面后重试。"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "The secret could not be deleted. Try again."
+msgstr "无法删除该密钥。请重试。"
+
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "The secret could not be read. Try again."
+msgstr "无法读取该密钥。请重试。"
+
 #: src/features/chat/thread/review-secrets-dialog.tsx
 msgid "The secret could not be saved. Try again."
 msgstr "无法保存密钥。请重试。"
@@ -40091,9 +40383,21 @@ msgstr "此电脑上无法使用该共享文件夹。"
 msgid "The sharing history could not be loaded."
 msgstr "无法加载共享历史。"
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The sign-in finished but the agent still shows no account."
+msgstr "登录已结束，但智能体仍未显示任何账户。"
+
 #: src/features/vault/components/site-logins.tsx
 msgid "The sign-in page must be an https:// address on the same site, with no username or password in it."
 msgstr "登录页面必须是同一网站的 https:// 地址，且不含用户名或密码。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The sign-in took too long and was stopped."
+msgstr "登录用时过长，已被停止。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The sign-in was cancelled."
+msgstr "登录已取消。"
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The size of the repository could not be read."
@@ -40527,6 +40831,10 @@ msgstr "此操作无法撤销。所有团队成员都将被移除。"
 msgid "This action cannot be undone. This will permanently delete the organization and all associated data."
 msgstr "此操作无法撤销。这将永久删除该组织及所有相关数据。"
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "This agent cannot be signed out from Neore. Use the agent's own sign-out on the computer."
+msgstr "Neore 无法让此智能体退出登录。请在电脑上使用智能体自己的退出登录。"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "This agent cannot fork a session."
 msgstr "此智能体无法复刻会话。"
@@ -40833,6 +41141,11 @@ msgstr "此集合由你组织中的成员共享给你。你可以将其附加到
 msgid "This command name is reserved"
 msgstr "此命令名称已被保留"
 
+#: src/features/develop/components/comment-item.tsx
+msgid "This comment changed on {hostLabel} since you opened it. Copy your text, cancel, and edit the new version."
+msgstr "自你打开此评论后，它在 {hostLabel} 上已被更改。请复制你的文字，取消，然后编辑新版本。"
+
+#: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/issue-view.tsx
 msgid "This comment is cut short."
 msgstr "此评论已被截断。"
@@ -40879,6 +41192,10 @@ msgstr "这台电脑未能恢复其自身会话，因此已移交对话"
 msgid "This computer has no settings file for the agents you picked."
 msgstr "这台电脑上没有你所选智能体的设置文件。"
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "This computer is busy. Try again in a moment."
+msgstr "这台电脑正忙。请稍后再试。"
+
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "This computer is limited to projects that are not available to you."
 msgstr "这台电脑仅限你无法使用的项目。"
@@ -40906,6 +41223,10 @@ msgstr "此计算机尚未配对。"
 #: src/features/chat/files/files-notice.tsx
 msgid "This computer is offline"
 msgstr "这台电脑已离线"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "This computer is offline."
+msgstr "这台电脑已离线。"
 
 #. placeholder {0}: pairedHere.name
 #: src/features/devices/components/devices-settings.tsx
@@ -40935,6 +41256,10 @@ msgstr "此电脑须先完成配对。"
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "this computer: {viaName}"
 msgstr "这台电脑：{viaName}"
+
+#: src/features/chat/thread-list/hooks/use-runner-filter.ts
+msgid "This computer's chats could not be loaded, so the filter was removed."
+msgstr "无法加载这台电脑的聊天，因此已移除筛选。"
 
 #: src/features/devices/components/device-relay.tsx
 msgid "This computer's clock is about {minutes} minutes ahead of the server's, so its signed messages are refused. Set the date and time to update automatically, then try again."
@@ -40983,6 +41308,26 @@ msgstr "此 CSV 文件似乎为空或无效。"
 #: src/features/develop/components/files-tab.tsx
 msgid "This diff is cut short."
 msgstr "此差异已被截断。"
+
+#: src/features/chat/thread/use-attachment-extraction.ts
+msgid "This document can no longer be read again."
+msgstr "此文档无法再重新读取。"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This document could not be read."
+msgstr "无法读取此文档。"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This document could not be read. It may be damaged or protected."
+msgstr "无法读取此文档。它可能已损坏或受保护。"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This document has too many pages to be read. Split it into smaller files."
+msgstr "此文档页数过多，无法读取。请将其拆分为较小的文件。"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This document is too large to be read."
+msgstr "此文档太大，无法读取。"
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "This does not look right: it must start with {prefix}."
@@ -41059,6 +41404,10 @@ msgstr "此文件过大（约 {0} 个 token），超出了模型的上下文窗�
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "This file is too large to copy."
 msgstr "此文件过大，无法复制。"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This file type is not supported, so its text could not be read."
+msgstr "不支持此文件类型，因此无法读取其文本。"
 
 #: src/features/chat/move/move-copy.ts
 msgid "This folder already has as many worktrees as Neore keeps. Remove one, then try again."
@@ -41157,6 +41506,10 @@ msgstr "这是你的组织向成员显示的名称"
 msgid "This is longer than {maxPasteChars} characters. Paste it in parts and bring in each one."
 msgstr "内容超过 {maxPasteChars} 个字符。请分段粘贴并分别导入。"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "This is more than one plain line. Check it before you copy it, above all for a terminal."
+msgstr "这不只是一行普通文本。复制前请先检查，尤其是要粘贴到终端时。"
+
 #: src/features/projects/components/project-repositories.tsx
 msgid "This is not a valid branch name."
 msgstr "这不是有效的分支名称。"
@@ -41225,6 +41578,10 @@ msgstr "此登录信息已在别处更改，并已重新加载。你对用户名
 #: src/features/vault/components/site-logins.tsx
 msgid "This login was changed elsewhere. Reload the page to see it before saving again."
 msgstr "此登录信息已在别处更改。请先刷新页面查看，再重新保存。"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This looks like a scan without a text layer, so it could not be read."
+msgstr "这看起来是没有文本层的扫描件，因此无法读取。"
 
 #: src/features/chat/thread/composer-secret-notice.tsx
 msgid "This looks like a secret. Save it, remove it, or send it anyway."
@@ -41487,6 +41844,10 @@ msgstr ""
 msgid "This secret has several lines or is too long, so it cannot be saved as a key or a header."
 msgstr "此密钥包含多行或过长，无法保存为密钥或请求头。"
 
+#: src/features/chat/thread/sent-secret-card.tsx
+msgid "This secret is no longer available."
+msgstr "该密钥已不可用。"
+
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "This selection is too large to import at once. Import fewer files at a time."
 msgstr "所选内容过多，无法一次导入。请减少每次导入的文件数量。"
@@ -41544,6 +41905,10 @@ msgstr "此工作表似乎为空。"
 #: src/routes/auth/extension.tsx
 msgid "This sign-in link is incomplete. Start signing in from the extension again."
 msgstr "此登录链接不完整。请从扩展中重新开始登录。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "This sign-in method is finished on the computer itself."
+msgstr "此登录方式需在电脑本机上完成。"
 
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 #: src/features/skills/components/skill-list.tsx
@@ -41941,6 +42306,10 @@ msgstr "时区"
 msgid "Timezone updated"
 msgstr "时区已更新"
 
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Tint the whole section"
+msgstr "为整个分区着色"
+
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/projects/components/project-form-dialog.tsx
@@ -41988,6 +42357,15 @@ msgstr "待办"
 #: src/features/download/components/download-page.tsx
 msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen."
 msgstr "要在 iPhone 或 iPad 上安装 Neore，请在 Safari 中点按“分享”，然后点按“添加到主屏幕”。"
+
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts
+msgid "To review"
+msgstr ""
+
+#. placeholder {0}: device.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "To sign in to the coding agents on {0} from here, turn on \"Let my other devices sign in coding agents on this computer\" in the Neore app on that computer."
+msgstr "要从这里登录 {0} 上的编程智能体，请在那台电脑的 Neore 应用中开启“允许我的其他设备登录这台电脑上的编程智能体”。"
 
 #: src/features/marketing/landing-chat/memory-answer.tsx
 msgid "today"
@@ -42627,6 +43005,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
@@ -42666,6 +43045,10 @@ msgstr "重试"
 #: src/features/chat/thread/chat-error.tsx
 msgid "Try again in {retryMinutes}m"
 msgstr "{retryMinutes} 分钟后重试"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Try again to read {name}"
+msgstr "重新尝试读取 {name}"
 
 #: src/features/vault/components/empty-states.tsx
 msgid "Try another search term"
@@ -43123,6 +43506,7 @@ msgstr "未知"
 
 #: src/features/admin/components/user-sessions-dialog.tsx
 #: src/features/auth/components/team/team-member-cell.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 msgid "Unknown"
 msgstr "未知"
 
@@ -43245,9 +43629,13 @@ msgstr "针对此列表不显示差异的文件的未保存评论"
 msgid "Unsent draft"
 msgstr "未发送的草稿"
 
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Unsnooze"
 msgstr "取消暂时搁置"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Unsnooze all"
+msgstr "全部取消搁置"
 
 #: src/features/settings/components/privacy/chat-import/parsers/index.ts
 msgid "Unsupported file format. Please upload a .json, .jsonl or .zip file."
@@ -43291,6 +43679,7 @@ msgstr "未命名对话"
 
 #: src/components/command-palette.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/recent/recent-chat-switcher.tsx
 msgid "Untitled Thread"
 msgstr "无标题对话"
 
@@ -43362,6 +43751,15 @@ msgstr "请先更新这台电脑上的桌面应用。"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Update the instructions and settings for this skill."
 msgstr "更新此技能的指令和设置。"
+
+#. placeholder {0}: device.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Update the Neore app on {0} to sign in to its coding agents from here."
+msgstr "请更新 {0} 上的 Neore 应用，以便从这里登录其编程智能体。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "Update the Neore app on this computer to sign in from here."
+msgstr "请更新这台电脑上的 Neore 应用，以便从这里登录。"
 
 #: src/features/chat/files/files-notice.tsx
 msgid "Update the Neore desktop app on this computer to see its files here."
@@ -43639,6 +44037,7 @@ msgstr "乌拉圭"
 msgid "US"
 msgstr "美国"
 
+#: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/projects/components/project-usage-summary.tsx
@@ -44691,6 +45090,10 @@ msgstr "正在等待智能体将 {changeName} 更改为 {changeValueName}。"
 msgid "Waiting for the agent…"
 msgstr "正在等待智能体…"
 
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Waiting for the agent's sign-in link…"
+msgstr "正在等待智能体的登录链接…"
+
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Waiting for the owner"
@@ -45552,7 +45955,6 @@ msgstr "工作流"
 
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
-#: src/features/chat/thread-list/section-bar.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
@@ -46288,6 +46690,14 @@ msgstr "你的 Claude 或 ChatGPT 订阅"
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Your clicks, typing and scrolling in the view go to the browser. The agent waits until you hand it back."
 msgstr "你在画面中的点击、输入和滚动都会发送到浏览器。在你交还之前，智能体会等待。"
+
+#: src/features/develop/components/conversation.tsx
+msgid "Your comment was posted."
+msgstr "你的评论已发表。"
+
+#: src/features/develop/components/conversation.tsx
+msgid "Your comment was posted. It is at the end: load more to see it."
+msgstr "你的评论已发表。它位于末尾：加载更多即可查看。"
 
 #: src/features/develop/components/review-diff.tsx
 msgid "Your comments from an earlier revision ({earlierCommit}); their line numbers refer to that revision, not to this diff"

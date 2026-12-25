@@ -67,7 +67,7 @@ export const isOwnerLive = (ownerId: string | undefined): boolean => {
 
 interface AppendOptions {
     isStillWanted: () => boolean;
-    onAdded: () => void;
+    onAdded?: () => void;
     /** Whose saved drafts to add to; none for nobody signed in. */
     userId: string | undefined;
 }
@@ -217,7 +217,7 @@ const addWhenDraftKeeps = (
             }
         }
 
-        onAdded();
+        onAdded?.();
     });
 };
 
