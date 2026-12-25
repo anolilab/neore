@@ -18,6 +18,13 @@ This module implements full EU GDPR (General Data Protection Regulation) complia
 - **[Article 20](https://gdpr-info.eu/art-20-gdpr/)** - Right to data portability
 - **[Article 30](https://gdpr-info.eu/art-30-gdpr/)** - Records of processing activities (audit logging)
 
+## Operations
+
+- **A deletion request that is `failed` with "Some chats could not be deleted"**: the walk over the person's chats kept failing; everything else is
+  erased and nobody else can read the chats left. Find the cause in the logs of `_deletePageForUserId`, then start `accountDeletion` again as a NEW
+  instance with the request's id, address and user id (a restarted instance answers from its finished steps). It walks the chats again, and only then
+  completes the request and confirms.
+
 ## Implementation Overview
 
 ### Architecture

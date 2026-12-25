@@ -7,8 +7,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 
+import { internalMutation } from "../_generated/server";
 import schema from "../schema";
-import { deleteThread, deleteThreads, hardDeleteThread, softDeleteThread } from "./functions";
+import { deleteThread, deleteThreadOfOwner, deleteThreads, hardDeleteThread, softDeleteThread } from "./functions";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -105,6 +106,72 @@ describe("share routes of a deleted thread", () => {
         await expect(as(OWNER).mutation(deleteThreads as never, { threadIds: [mine, mine, theirs] } as never)).resolves.toMatchObject({ deletedCount: 1 });
 
         await expect(routeKeys()).resolves.toEqual([`thread-public:tok-2`, `thread-share:${theirs}`]);
+    });
+
+    it("deleteThreads deletes the first chat itself and gives the others a job each, which deletes them the same way and records each once", async () => {
+        const mine: string[] = [];
+
+        for (let index = 0; index < 8; index += 1) {
+            mine.push(await publicThread(`tok-${String(index)}`));
+        }
+
+        await expect(as(OWNER).mutation(deleteThreads as never, { threadIds: mine } as never)).resolves.toMatchObject({ deletedCount: 8 });
+
+        const jobs = harness.scheduler.list().filter((job: any) => job.args.userId === OWNER && job.args.threadId !== undefined);
+
+        expect(jobs.map((job: any) => job.args)).toStrictEqual(
+            mine.slice(1).map((threadId) => {
+                return { threadId, userId: OWNER };
+            }),
+        );
+
+        // The same chats asked for twice: a job that finds the chat gone, or going, adds nothing.
+        for (const job of [...jobs, ...jobs]) {
+            await harness.run(async (ctx: any) => await ctx.runMutation(deleteThreadOfOwner, (job as any).args));
+        }
+
+        await expect(routeKeys()).resolves.toEqual([]);
+    });
+
+    /** Runs `work` with a registered procedure replaced by one that throws. */
+    const withFailing = async (name: string, work: () => Promise<void>): Promise<void> => {
+        const real = registry.get(name);
+
+        registry.set(
+            name,
+            internalMutation.input({}).mutation(async () => {
+                throw new Error("the database is down");
+            }),
+        );
+
+        try {
+            await work();
+        } finally {
+            registry.set(name, real);
+        }
+    };
+
+    it("deletes the batch although one chat's history entry could not be written", async () => {
+        const mine = [await publicThread("tok-1"), await publicThread("tok-2")];
+
+        await withFailing("lib_document_history:recordHistory", async () => {
+            await expect(as(OWNER).mutation(deleteThreads as never, { threadIds: mine } as never)).resolves.toMatchObject({ deletedCount: 2 });
+        });
+        await expect(harness.run(async (ctx: any) => await ctx.db.get("threads", mine[0]))).resolves.toBeNull();
+        expect(harness.scheduler.list().filter((job: any) => job.args.threadId === mine[1])).toHaveLength(1);
+    });
+
+    it("keeps a chat closed whose delete failed after it began, and finishes it by a job", async () => {
+        const threadId = await publicThread("tok-1");
+
+        await withFailing("agent_threads:deleteAllForThreadIdAsync", async () => {
+            await expect(as(OWNER).mutation(deleteThreads as never, { threadIds: [threadId] } as never)).resolves.toMatchObject({ deletedCount: 1 });
+        });
+
+        const thread = await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId));
+
+        expect(thread?.deletingAt).toBeTypeOf("number");
+        expect(harness.scheduler.list().filter((job: any) => job.args.threadId === threadId)).toHaveLength(1);
     });
 
     it("deleting a thread that was never public touches no route", async () => {

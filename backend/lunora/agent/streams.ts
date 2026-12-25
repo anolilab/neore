@@ -4,6 +4,7 @@ import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx as MutationContext, type QueryCtx as QueryContext } from "../_generated/server";
 import { anyOwnersRun, protectedOwnerOf, throwOwnerRun } from "../chat/lib/owner-run-guard";
+import { throwThreadNotFound } from "../lib/error-helpers";
 import { query } from "../lib/crpc";
 import { getAuthUserIdentity } from "../auth";
 import { getSessionUserForQuery } from "../lib/crpc-auth-helpers";
@@ -153,6 +154,12 @@ export const create = internalMutation
         // A row with no owner is one no owner-scoped cleanup finds, so the thread's owner fills it in when the caller gave none. A caller's
         // own `userId` is kept: a shared chat's reply may be written for a collaborator.
         const thread = await ctx.db.get("threads", args.threadId);
+
+        // The chat was deleted while the run began: a stream made now would be found by nothing but the account's erasure.
+        if (thread === null) {
+            return throwThreadNotFound();
+        }
+
         // `stateKind` mirrors `state.kind` and is what the
         // `threadId_state_order_stepOrder` index actually reads — Lunora cannot
         // index a nested path. Every write of one must write the other.
@@ -160,14 +167,14 @@ export const create = internalMutation
             ...args,
             state,
             stateKind: state.kind,
-            userId: args.userId ?? thread?.userId,
+            userId: args.userId ?? thread.userId,
         });
         const timeoutFunctionId = await ctx.scheduler.runAfter(TIMEOUT_INTERVAL, internal.agent.streams.timeoutStream, { streamId });
 
         await ctx.db.patch("streamingMessages", streamId, { state: { ...state, timeoutFnId: timeoutFunctionId }, stateKind: state.kind });
 
         // Update thread status to "running" when stream starts
-        if (thread && thread.status === "active") {
+        if (thread.status === "active") {
             await patchThread(ctx.db, args.threadId, { status: "running", updatedAt: ctx.now });
         }
 
@@ -500,7 +507,8 @@ export const timeoutStream = internalMutation
         return null;
     });
 
-const deletePageForStreamId = async (context: MutationContext, args: { cursor?: string; streamId: Id<"streamingMessages"> }) => {
+/** Deletes a page of a stream's deltas, and the stream with the last of them. */
+export const deletePageForStreamId = async (context: MutationContext, args: { cursor?: string; streamId: Id<"streamingMessages"> }) => {
     const deltas = await context.db
         .query("streamDeltas")
         .withIndex("streamId_start_end", (q) => q.eq("streamId", args.streamId))
@@ -528,7 +536,15 @@ const deletePageForStreamId = async (context: MutationContext, args: { cursor?: 
     return deltas;
 };
 
-export const deleteStreamsPageForThreadId = async (context: MutationContext, args: { deltaCursor?: string; streamOrder?: number; threadId: Id<"threads"> }) => {
+/**
+ * Deletes a page of one stream of the chat, its deltas first. Always from the start: what a page visits is gone after it, and a place kept from
+ * the page before skips whatever took a place ahead of it since (a stream that ended, or one of another state with a lower order).
+ * `deltaCursor` and `streamOrder` are what jobs scheduled by an older version carry; neither is read.
+ */
+export const deleteStreamsPageForThreadId = async (
+    context: MutationContext,
+    args: { deltaCursor?: string; streamOrder?: number; threadId: Id<"threads"> },
+): Promise<{ deltaCursor?: string; isDone: boolean; streamOrder?: number }> => {
     // Was `streamingMessagesFields.state.members.flatMap(s => s.fields.kind.value)`
     // — the previous validators exposed their union members at runtime; Lunora's do not.
     // These are the values of the denormalised `stateKind` column, which is what
@@ -536,30 +552,17 @@ export const deleteStreamsPageForThreadId = async (context: MutationContext, arg
     const allStreamMessages = (["streaming", "finished", "aborted"] as const).map((stateKind) =>
         stream(context.db)
             .query<Doc<"streamingMessages">>("streamingMessages")
-            .withIndex("threadId_state_order_stepOrder", (q) =>
-                q
-                    .eq("threadId", args.threadId)
-                    .eq("stateKind", stateKind)
-                    .gte("order", args.streamOrder ?? 0),
-            ),
+            .withIndex("threadId_state_order_stepOrder", (q) => q.eq("threadId", args.threadId).eq("stateKind", stateKind)),
     );
-    let { deltaCursor } = args;
     const streamMessage = await mergedStream<Doc<"streamingMessages">>(allStreamMessages, ["threadId", "stateKind", "order", "stepOrder"]).first();
 
     if (!streamMessage) {
-        return { deltaCursor: undefined, isDone: true, streamOrder: undefined };
+        return { isDone: true };
     }
 
-    const result = await deletePageForStreamId(context, {
-        cursor: deltaCursor,
-        streamId: streamMessage._id,
-    });
+    await deletePageForStreamId(context, { streamId: streamMessage._id });
 
-    if (result.isDone) {
-        deltaCursor = undefined;
-    }
-
-    return { deltaCursor, isDone: false, streamOrder: streamMessage.order };
+    return { isDone: false };
 };
 
 export const deleteStreamsPageForThreadIdMutation = internalMutation

@@ -48,6 +48,11 @@ const workflowContext = () => {
             return { owners: [], resume: null, routes: 0, ...(answer(entry.ref, round, args) as object) };
         }
 
+        // The walk over the chats is over at once unless a test says so.
+        if (entry.ref === "agent_users:_deletePageForUserId") {
+            return { isDone: true, messagesCursor: null, threadInProgress: null, threadsCursor: null, ...(answer(entry.ref, round, args) as object) };
+        }
+
         return answer(entry.ref, round, args);
     };
 
@@ -111,6 +116,41 @@ describe("account deletion workflow: order", () => {
 
         await expect(execute()).rejects.toThrow("failed");
         expect(completionIndex()).toBe(-1);
+    });
+
+    it("walks every chat to its end before what needs the chats gone, and when the walk fails erases the rest and fails the request", async () => {
+        const walk = "agent_users:_deletePageForUserId";
+
+        answer = (ref, round) => {
+            return { cursor: null, hasMore: false, owners: [], ...(ref === walk && { isDone: round >= 450, threadInProgress: `thread-${String(round)}` }) };
+        };
+        await execute();
+
+        const pages = runs().filter((entry) => entry.ref === walk);
+
+        // Three durable steps, each page an effect of its own that goes on from the one before.
+        expect(pages).toHaveLength(450);
+        expect(stepNames().filter((name) => name.startsWith("delete-user-threads-"))).toHaveLength(3);
+        expect(new Set(pages.map((entry) => entry.dedupId)).size).toBe(450);
+        expect(pages[449]?.args).toMatchObject({ threadInProgress: "thread-449", userId: USER });
+        expect(trace.findLastIndex((entry) => entry.kind === "run" && entry.ref === walk)).toBeLessThan(indexOfStep("delete-user-thread-summaries"));
+
+        trace = [];
+        failOn = (entry) => entry.kind === "run" && entry.ref === walk;
+
+        await expect(execute()).rejects.toThrow(`${walk} failed`);
+        expect(indexOfStep("delete-auth-records")).toBeGreaterThan(-1);
+        expect(completionIndex()).toBe(-1);
+        expect(runs().find((entry) => entry.args["status"] === "failed")?.args).toMatchObject({ errorMessage: "Some chats could not be deleted" });
+
+        // With the analytics erasure failing as well, the request still says that chats are left.
+        trace = [];
+        failOn = (entry) => entry.kind === "run" && (entry.ref === walk || entry.ref === "gdpr_steps_posthog_steps:deletePostHogPerson");
+
+        await expect(execute()).rejects.toThrow("failed");
+        expect(new Set(runs().flatMap((entry) => (entry.args["status"] === "failed" ? [entry.args["errorMessage"]] : [])))).toStrictEqual(
+            new Set(["Some chats could not be deleted"]),
+        );
     });
 
     it("deletes the PostHog person after the auth records and before reporting the request completed", async () => {
@@ -238,9 +278,9 @@ describe("account deletion workflow: order", () => {
         before("cancel-user-billing", "delete-user-thread-metadata");
         // Thread-dependent rows go before the threads themselves.
         before("delete-user-thread-metadata", "delete-user-thread-cascade");
-        before("delete-user-thread-cascade", "delete-all-for-user-id-async");
+        before("delete-user-thread-cascade", "delete-user-threads-0");
         // A compaction that finished after the per-thread erase leaves a summary behind: the owner sweep runs after the threads go.
-        before("delete-all-for-user-id-async", "delete-user-thread-summaries");
+        before("delete-user-threads-0", "delete-user-thread-summaries");
         // Projects are found through workflow rows, and the document history is the last data purge.
         before("delete-user-workflow-data", "delete-user-projects");
         before("delete-auth-records", "delete-user-identity");
@@ -634,8 +674,8 @@ const replayingContext = (
                 }
 
                 if (!isProgress) {
-                    // The owner sweeps report the owner shards they fenced; this fake fenced none.
-                    return { cursor: null, hasMore: false, owners: [] };
+                    // The owner sweeps report the owner shards they fenced; this fake fenced none, and has no chat to walk.
+                    return { cursor: null, hasMore: false, isDone: true, owners: [] };
                 }
 
                 const from = args["fromStatus"] as string[] | undefined;

@@ -200,6 +200,17 @@ describe("a retry attempt", () => {
         expect(jobs()).toHaveLength(0);
     });
 
+    it("does not complete a request while a chat of the person is left, and tells nobody that it is done", async () => {
+        vi.mocked(erasePostHogPerson).mockResolvedValue("deleted");
+        await run(async (ctx) => await ctx.db.insert("threads", { status: "active", title: "T", userId: USER }));
+
+        await attempt(1);
+
+        await expect(request()).resolves.toMatchObject({ errorMessage: "Some chats could not be deleted", status: "failed" });
+        await expect(actions()).resolves.toStrictEqual(["deletion_retry_started", "deletion_retry_succeeded"]);
+        expect(jobs()).toHaveLength(0);
+    });
+
     it("moves the request to processing while the erasure runs", async () => {
         let seen = "";
 

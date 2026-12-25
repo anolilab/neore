@@ -40,6 +40,7 @@ import { gdprLogger } from "../lib/logger";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { MAX_LENGTH } from "../lib/validators";
 import {
+    CHATS_LEFT_MESSAGE,
     DELETION_CONFIRMATION_CLAIM_TTL_MS,
     DELETION_CONFIRMATION_EMAIL_SCOPE,
     EXPORT_EXPIRY_MS,
@@ -536,6 +537,16 @@ export const recordPostHogRetrySuccess = internalMutation
         }
 
         if (!(await claimOnce(context, OUTCOME_SCOPE, attemptKey(target), ATTEMPT_CLAIM_TTL_MS))) {
+            return false;
+        }
+
+        // The walk over the chats failed too, in this run or a later one: a completed request is never opened again, so it stays failed for the
+        // re-run that deletes them, and nobody is told that the account is erased.
+        if ((await context.db.threads.findFirst({ where: { userId } })) !== null) {
+            await record(context, "deletion_retry_succeeded", userId, { attempt, chain, posthog, requestId });
+            await minimiseUserRecords(context, userId, requestId);
+            await context.db.patch("gdprRequests", requestId, { errorMessage: CHATS_LEFT_MESSAGE, status: "failed" });
+
             return false;
         }
 
