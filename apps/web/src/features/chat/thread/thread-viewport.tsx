@@ -443,7 +443,7 @@ const ThreadViewport = ({ children, className, listThreadId, ref }: ThreadViewpo
 
     const followSend = useEffectEvent(() => {
         if (!openedAboveEndRef.current) {
-        	return;
+            return;
         }
 
         openedAboveEndRef.current = false;
