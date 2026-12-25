@@ -15,7 +15,7 @@ import type { SetName } from "./tasks";
 /** The variable the agent reads the arms from (`device-core/src/agent/arms.rs#Arms`). */
 export const ARMS_VARIABLE = "NEORE_AGENT_ARMS";
 
-export const ARM_NAMES = ["s2", "s3a", "s4a", "s4b", "s6", "s7"] as const;
+export const ARM_NAMES = ["s2", "s3a", "s4a", "s4b", "s6", "s7", "s10"] as const;
 
 export type ArmName = (typeof ARM_NAMES)[number];
 
@@ -50,6 +50,14 @@ export const ARMS: Record<ArmName, ArmDeclaration> = {
     s7: {
         judgedAs:
             "not by a reduction bar (a paragraph in the prompt is not meant to save turns): success on the exercises where agents differ, measured on its own with repeats and an interval, and whole-set success no lower; turns and tokens are only reported. Never kept without the owner's decision",
+        metrics: METRICS,
+        set: "all",
+    },
+    // S10 reads the project's instruction files again when one changes mid-session. It changes nothing for a run whose files never change, so it
+    // can only matter on tasks that edit them; it is judged on success and kept only by the owner's decision.
+    s10: {
+        judgedAs:
+            "not by a reduction bar (it changes nothing while the instruction files stay as they were): success on tasks that edit an instruction file during the run, measured on its own, and whole-set success no lower; turns and tokens are only reported. Never kept without the owner's decision",
         metrics: METRICS,
         set: "all",
     },

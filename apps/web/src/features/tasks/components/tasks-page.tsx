@@ -2,20 +2,25 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@neore/ui/components/empty";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Columns3, List, ListChecks, Plus, Target } from "lucide-react";
-import { useCallback, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import useInviteOnly from "@/features/auth/hooks/use-invite-only";
+import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
+import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import useTaskNotifications from "../hooks/use-task-notifications";
-import type { BoardGoal, BoardTask } from "../lib/task-board";
-import { groupByStatus, isInFlight, STATUS_ORDER } from "../lib/task-board";
+import type { BoardGoal, BoardTask, TaskFormValues } from "../lib/task-board";
+import { groupByStatus, isInFlight, STATUS_ORDER, titleFromText } from "../lib/task-board";
+import { readTaskHandOff, signUpForTaskHref, takeTaskHandOff } from "../lib/task-hand-off";
 import type { GoalFormValues } from "./goal-form-dialog";
 import GoalFormDialog from "./goal-form-dialog";
 import GoalList from "./goal-list";
@@ -63,11 +68,44 @@ const TasksPage = () => {
 
     const [view, setView] = useState<"board" | "list">("board");
     const [selectedGoalId, setSelectedGoalId] = useState<Id<"goals"> | null>(null);
-    const [taskDialog, setTaskDialog] = useState<{ open: boolean; task: BoardTask | null }>({ open: false, task: null });
+    const [taskDialog, setTaskDialog] = useState<{ open: boolean; prefill?: Partial<TaskFormValues>; task: BoardTask | null }>({ open: false, task: null });
     const [goalDialog, setGoalDialog] = useState<{ goal: BoardGoal | null; open: boolean }>({ goal: null, open: false });
     const [openTaskId, setOpenTaskId] = useState<Id<"tasks"> | null>(null);
     const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
     const [busyTaskId, setBusyTaskId] = useState<Id<"tasks"> | null>(null);
+
+    const { isAnonymous, user } = useIsAnonymous();
+    const { signUpHref } = useInviteOnly();
+    const [waitsForAccount, setWaitsForAccount] = useState(false);
+    const hasSession = user !== undefined;
+
+    // A task described on the main page. A guest cannot save one, so theirs stays until they have an account.
+    useEffect(() => {
+        if (!hasSession) {
+            return;
+        }
+
+        if (isAnonymous) {
+            setWaitsForAccount(readTaskHandOff() !== undefined);
+
+            return;
+        }
+
+        const handOff = takeTaskHandOff();
+
+        setWaitsForAccount(false);
+
+        if (handOff) {
+            const { composerText, setComposerText } = useChatUIStore.getState();
+
+            // It is a task now, not the draft of their next chat.
+            if (composerText === handOff.instructions) {
+                setComposerText("");
+            }
+
+            setTaskDialog({ open: true, prefill: { ...handOff, title: titleFromText(handOff.instructions) }, task: null });
+        }
+    }, [hasSession, isAnonymous]);
 
     const createTask = useMutation(crpc.tasks.functions.createTask.mutationOptions(refreshBoard));
     const updateTask = useMutation(crpc.tasks.functions.updateTask.mutationOptions(refreshBoard));
@@ -214,6 +252,20 @@ const TasksPage = () => {
                 </div>
             </header>
 
+            {waitsForAccount && (
+                <Alert>
+                    <AlertTitle>{t`Your task is waiting`}</AlertTitle>
+                    <AlertDescription>
+                        <p>
+                            {t`A task needs an account.`}{" "}
+                            <a className="text-foreground underline underline-offset-4" href={signUpForTaskHref(signUpHref)}>
+                                {t`Continue, and it opens here ready to save`}
+                            </a>
+                        </p>
+                    </AlertDescription>
+                </Alert>
+            )}
+
             <TaskSuggestions fallbackFocus={titleRef} />
 
             {isLoading && (
@@ -323,6 +375,7 @@ const TasksPage = () => {
                     }
                 }}
                 open={taskDialog.open}
+                prefill={taskDialog.prefill}
                 tasks={allTasks}
             />
 

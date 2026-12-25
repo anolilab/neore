@@ -120,12 +120,14 @@ const locate = (range: DiffLineRange, file: DiffFile): DiffLineRange | undefined
     const selectable = file.lines.filter((line) => line.selectable);
 
     for (let start = 0; start + count <= selectable.length; start += 1) {
-        if (kept.every((line, index) => selectable[start + index]?.text === line)) {
-            const found = rangeOf(selectable.slice(start, start + count));
+        if (kept.some((line, index) => selectable[start + index]?.text !== line)) {
+            continue;
+        }
 
-            if (found?.side === range.side && found.from === range.from && found.to === range.to && found.hunk === range.hunk) {
-                return found;
-            }
+        const found = rangeOf(selectable.slice(start, start + count));
+
+        if (found?.side === range.side && found.from === range.from && found.to === range.to && found.hunk === range.hunk) {
+            return found;
         }
     }
 
