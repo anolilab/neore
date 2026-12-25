@@ -1,0 +1,13 @@
+{
+  "id": "rs-02-wrap-long-word",
+  "repo": "rs-textkit",
+  "prompts": [
+    "`wrap` in src/wrap.rs puts an empty line in front of the first word whenever that word is as long as `width` or longer. A word longer than `width` must stay whole on a line of its own, and no line may be empty."
+  ],
+  "tags": [
+    "rs",
+    "shared"
+  ],
+  "check": "check.mjs",
+  "timeoutMs": 60000
+}

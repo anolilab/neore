@@ -19,6 +19,12 @@ const authViewPaths = {
     TWO_FACTOR: "two-factor",
 };
 
+/** On the sign-out page's address when signing out is what the person asked for, not a step of something else (deleting the account). */
+export const SIGN_OUT_CHOSEN = "chosen";
+
+/** The page after a chosen sign-out. */
+export const SIGNED_OUT_PATH = "/auth/signed-out";
+
 /**
  * The query string for a link to another auth view: the current page's, plus `redirectTo` when the form was given
  * one. The sign-in prompt over a chat passes the chat's URL, so the forgot-password, magic-link and email-code

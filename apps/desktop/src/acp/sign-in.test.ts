@@ -105,13 +105,13 @@ describe("signing out", () => {
 
     it("refuses a start that would replace a thread's session without ending that session", async () => {
         const { manager } = setUp({ FAKE_AGENT_AUTH_FILE: authFile });
-        const running = await manager.startSession("fake", "Fake", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+        const running = await manager.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" });
         const gate = new EventTarget();
         const holding = manager.holdingAgent("fake", async () => {
             await once(gate, "release");
         });
 
-        await expect(manager.startSession("fake", "Fake", scratch.work, { sessionId: "session-2", threadId: "thread-1" })).rejects.toThrow("being signed out");
+        await expect(manager.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-2", threadId: "thread-1" })).rejects.toThrow("being signed out");
         expect(manager.statusOf(running)).not.toBe("ended");
         gate.dispatchEvent(new Event("release"));
         await holding;

@@ -187,6 +187,36 @@ describe("a session's observer", () => {
         ]);
     });
 
+    it("is told a turn the agent says it could not answer failed, in the app's words, and the session takes the next prompt", async () => {
+        const { calls, observer } = recorder();
+        const { player, session, steps } = await start(refuse, observer, undefined, undefined, "turn-failed-meta");
+
+        session.send("say hi");
+        await player.play(steps.slice(4, 7));
+        await expect.poll(() => session.snapshot().status).toBe("idle");
+
+        expect(calls.at(-1)).toEqual(["turnEnded", expect.any(String), "failed", "the agent's model did not answer (rejected)"]);
+        expect(session.snapshot().turns[0]?.stopReason).toBe("failed");
+        expect(session.snapshot().turns[0]).not.toHaveProperty("stoppedBy");
+
+        session.send("try again");
+        await player.play(steps.slice(7));
+        await expect.poll(() => session.snapshot().turns[1]?.stopReason).toBe("end_turn");
+
+        expect(session.snapshot().status).toBe("idle");
+    });
+
+    it("keeps the typed reason of a turn the agent's loop guard ended on the turn, apart from the words that tell it", async () => {
+        const { observer } = recorder();
+        const { player, session, steps } = await start(refuse, observer, undefined, undefined, "turn-failed-loop");
+
+        session.send("say hi");
+        await player.play(steps.slice(4, 7));
+        await expect.poll(() => session.snapshot().status).toBe("idle");
+
+        expect(session.snapshot().turns[0]).toMatchObject({ stoppedBy: "loop", stopReason: "failed" });
+    });
+
     it("sees a tool call, a permission request without a path or an always option, and the cancel", async () => {
         const { calls, observer } = recorder();
         let release: (() => void) | undefined;

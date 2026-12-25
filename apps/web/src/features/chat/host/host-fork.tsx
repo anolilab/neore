@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { getLocalizedError } from "@/features/auth/lib/utilities";
+import { isMovingError } from "@/features/chat/move/move-plan";
 import { useLunoraActionOptions } from "@/lib/lunora/crpc";
 
 /** The codes of a refusal that made nothing and holds no claim: the same click is a new fork when it is tried again. */
@@ -29,6 +30,10 @@ const DEFINITE_REFUSALS = new Set(["BAD_REQUEST", "FORBIDDEN", "NOT_FOUND"]);
 
 /** Whether the server refused the call outright (`LunoraError`, as `code` or as a domain `data.code`). A dropped connection or a timeout is not one. */
 const isDefiniteRefusal = (error: unknown): boolean => {
+    if (isMovingError(error)) {
+        return true;
+    }
+
     const { code, data } = (typeof error === "object" && error !== null ? error : {}) as { code?: unknown; data?: { code?: unknown } };
 
     return [code, data?.code].some((candidate) => typeof candidate === "string" && DEFINITE_REFUSALS.has(candidate));
@@ -75,7 +80,7 @@ const HostFork: FC<HostForkProps> = ({ capabilities, disabled, inWorktree = fals
                 clientId.current = undefined;
             }
 
-            toast.error(getLocalizedError({ error, t }));
+            toast.error(isMovingError(error) ? t`This chat is moving to its worktree. Try again in a moment.` : getLocalizedError({ error, t }));
         },
         onSuccess: (result) => {
             // A fork still being made is a retryable conflict (`onError`), never an answer without a chat: one without is a plain failure.

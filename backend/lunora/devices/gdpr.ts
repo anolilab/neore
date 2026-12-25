@@ -48,7 +48,7 @@ export const collectDevicesForExport = internalQuery
                     exitCode,
                     input: exportedInput(call),
                     // A restore's output is the list of the person's relative paths, held only until it is acknowledged: never exported.
-                    output: toolName === "acp_restore" ? undefined : output,
+                    output: toolName === "acp_restore" || toolName === "acp_move" ? undefined : output,
                     status,
                     taintedBy,
                     threadId,

@@ -114,7 +114,7 @@ const ProviderButton = ({
     return (
         <Button
             // The horizontal layout renders the icon alone, so the name must come from here.
-            aria-label={t`Sign in with ${provider.name}`}
+            aria-label={t`Continue with ${provider.name}`}
             className={cn(
                 socialLayout === "vertical" ? "w-full" : "grow",
                 className,
@@ -129,7 +129,7 @@ const ProviderButton = ({
             {provider.icon && <provider.icon className={classNames?.form?.icon} />}
 
             {socialLayout === "grid" && provider.name}
-            {socialLayout === "vertical" && t`Sign in with ${provider.name}`}
+            {socialLayout === "vertical" && t`Continue with ${provider.name}`}
         </Button>
     );
 };

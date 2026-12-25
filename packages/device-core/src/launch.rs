@@ -37,6 +37,29 @@ pub fn is_launch_id(text: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
+/// `bytes` bytes as lowercase hex, made from the time, the process and a counter: unique, not secret.
+pub(crate) fn unique_hex(bytes: usize) -> String {
+    use sha2::{Digest, Sha256};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos());
+    let mut digest = Sha256::new();
+
+    digest.update(now.to_le_bytes());
+    digest.update(std::process::id().to_le_bytes());
+    digest.update(COUNTER.fetch_add(1, Ordering::Relaxed).to_le_bytes());
+
+    digest.finalize()[..bytes]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 /// `~/.neore/host/run`, or the folder a test named.
 pub fn run_dir() -> Option<PathBuf> {
     match std::env::var_os(RUN_DIR_VARIABLE).map(PathBuf::from) {
@@ -107,7 +130,8 @@ impl Drop for Launch {
     }
 }
 
-fn private_dir(dir: &Path) -> io::Result<()> {
+/// Makes `dir` (and what is above it) and sets it to 0700, also when it existed already with wider rights.
+pub(crate) fn private_dir(dir: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
@@ -206,17 +230,34 @@ fn link_agent_socket(dir: &Path, desktop: &str, session: &Path) -> io::Result<Pa
 }
 
 /// Makes SIGTERM end the host the way a stop should: every command in flight is killed with its process group, the
-/// launch file is removed and the process exits. The handler only writes a byte to a pipe; a thread does the rest.
+/// launch file is removed and the process exits.
 #[cfg(unix)]
 pub fn exit_on_term(pid_file: Option<PathBuf>) -> io::Result<()> {
+    exit_on_signals(&[libc::SIGTERM], move || {
+        crate::shell::kill_running();
+
+        if let Some(path) = pid_file {
+            let _ = fs::remove_file(path);
+        }
+    })
+}
+
+/// Runs `then` on the first of `signals` this process gets, then exits with `128 + signal`. The handler only writes
+/// the signal's number to a pipe; a thread does the rest, because little is allowed in a handler. Neither end of the
+/// pipe is inherited by a program the process starts, and a handler (unlike a blocked signal) is reset when it does.
+#[cfg(unix)]
+pub fn exit_on_signals(
+    signals: &[libc::c_int],
+    then: impl FnOnce() + Send + 'static,
+) -> io::Result<()> {
     static WAKE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
 
-    extern "C" fn on_term(_: libc::c_int) {
+    extern "C" fn on_signal(signal: libc::c_int) {
         let fd = WAKE.load(std::sync::atomic::Ordering::Relaxed);
 
-        // SAFETY: write(2) is async-signal-safe; the byte is a constant.
+        // SAFETY: write(2) is async-signal-safe; the byte is a copy of the argument.
         unsafe {
-            libc::write(fd, [1u8].as_ptr().cast(), 1);
+            libc::write(fd, [signal as u8].as_ptr().cast(), 1);
         }
     }
 
@@ -229,7 +270,7 @@ pub fn exit_on_term(pid_file: Option<PathBuf>) -> io::Result<()> {
 
     let (read, write) = (fds[0], fds[1]);
 
-    // Neither end may reach the commands the host starts: a command that wrote to this pipe would stop the host.
+    // Neither end may reach the commands this process starts: a command that wrote to this pipe would stop it.
     for fd in [read, write] {
         // SAFETY: setting a flag on a descriptor opened above.
         if unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) } != 0 {
@@ -239,18 +280,20 @@ pub fn exit_on_term(pid_file: Option<PathBuf>) -> io::Result<()> {
 
     WAKE.store(write, std::sync::atomic::Ordering::Relaxed);
 
-    // SAFETY: a zeroed sigaction with a handler and an empty mask is a valid argument.
-    let installed = unsafe {
-        let mut action: libc::sigaction = std::mem::zeroed();
+    for signal in signals {
+        // SAFETY: a zeroed sigaction with a handler and an empty mask is a valid argument.
+        let installed = unsafe {
+            let mut action: libc::sigaction = std::mem::zeroed();
 
-        action.sa_sigaction = on_term as extern "C" fn(libc::c_int) as usize;
-        action.sa_flags = libc::SA_RESTART;
-        libc::sigemptyset(&mut action.sa_mask);
-        libc::sigaction(libc::SIGTERM, &action, std::ptr::null_mut())
-    };
+            action.sa_sigaction = on_signal as extern "C" fn(libc::c_int) as usize;
+            action.sa_flags = libc::SA_RESTART;
+            libc::sigemptyset(&mut action.sa_mask);
+            libc::sigaction(*signal, &action, std::ptr::null_mut())
+        };
 
-    if installed != 0 {
-        return Err(io::Error::last_os_error());
+        if installed != 0 {
+            return Err(io::Error::last_os_error());
+        }
     }
 
     std::thread::spawn(move || {
@@ -271,15 +314,54 @@ pub fn exit_on_term(pid_file: Option<PathBuf>) -> io::Result<()> {
             return;
         }
 
-        crate::shell::kill_running();
+        then();
 
-        if let Some(path) = pid_file {
-            let _ = fs::remove_file(path);
-        }
-
-        std::process::exit(128 + libc::SIGTERM);
+        std::process::exit(128 + i32::from(byte[0]));
     });
 
+    Ok(())
+}
+
+/// Windows has no signals: a stop there is a console control event (Ctrl+C, Ctrl+Break, the console closing, a logoff or a
+/// shutdown), and `signals` is ignored. The handler runs on a thread the system makes: it runs `then`, which ends the
+/// commands in flight, and exits with the code a Unix process would have (130 for Ctrl+C, 143 for the rest). A process
+/// that the desktop starts without a console gets none of these events: what ends it there is the end of its standard
+/// input, and the job object it is in (`agent/winproc.rs`), whose close ends every process it started.
+#[cfg(windows)]
+pub fn exit_on_signals(_signals: &[i32], then: impl FnOnce() + Send + 'static) -> io::Result<()> {
+    use std::sync::Mutex;
+
+    use windows_sys::Win32::System::Console::{SetConsoleCtrlHandler, CTRL_C_EVENT};
+
+    type Action = Box<dyn FnOnce() + Send>;
+
+    static THEN: Mutex<Option<Action>> = Mutex::new(None);
+
+    unsafe extern "system" fn on_event(event: u32) -> i32 {
+        // Only the first event does the work; the handler is told it handled the event either way.
+        let action = THEN.lock().ok().and_then(|mut slot| slot.take());
+
+        if let Some(action) = action {
+            action();
+            std::process::exit(if event == CTRL_C_EVENT { 130 } else { 143 });
+        }
+
+        1
+    }
+
+    *THEN.lock().unwrap() = Some(Box::new(then));
+
+    // SAFETY: a handler with the signature the system calls, added once.
+    if unsafe { SetConsoleCtrlHandler(Some(on_event), 1) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+
+    Ok(())
+}
+
+/// No signal, no console event: nothing is installed.
+#[cfg(not(any(unix, windows)))]
+pub fn exit_on_signals(_signals: &[i32], _then: impl FnOnce() + Send + 'static) -> io::Result<()> {
     Ok(())
 }
 

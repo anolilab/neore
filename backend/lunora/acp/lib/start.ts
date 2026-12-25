@@ -8,6 +8,14 @@ type Offer = NonNullable<Doc<"devices">["acpOffers"]>[number];
 export const offerOf = (device: Pick<Doc<"devices">, "acpOffers"> | null, agentKey: string, folderId: string): Offer | undefined =>
     device?.acpOffers?.find((candidate) => candidate.agentKey === agentKey && candidate.folderId === folderId);
 
+const WEB_SESSION_ID = /^web-(?:fork-|reopen-|switch-)?[0-9a-f]{64}$/u;
+
+/**
+ * Whether the backend made this session id (`webSessionId`): a session the computer's own window opened has another one. Only the first is a session the
+ * computer finds again by the id the backend signs, which a move of the chat needs.
+ */
+export const isWebSessionId = (hostSessionId: string): boolean => WEB_SESSION_ID.test(hostSessionId);
+
 /**
  * The session id a start made from the web gets: a retry of the same click is the same session, whatever it became since.
  * A switch is keyed by the thread it was clicked on as well: the client id is client-chosen and only unique per thread

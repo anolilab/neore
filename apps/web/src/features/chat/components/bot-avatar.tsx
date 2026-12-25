@@ -22,11 +22,11 @@ export interface BotAvatarProps {
 const BODY = getExample("mug");
 
 /**
- * Body colours, all hex: the static image is an `<img>`, which cannot read page variables. The first is the brand
- * lime (`--primary`), which is also the colour of a speaker with no name.
+ * Body colours, all hex: the static image is an `<img>`, which cannot read page variables. The first is the
+ * brand's green (`--spectrum-green`), which is also the colour of a speaker with no name.
  */
-const BODY_COLORS = ["#caff00", "#ff6a1a", "#1fbf68", "#1f7cf2", "#b15cff", "#ff4d8d", "#00c2d1", "#ffb020"];
-const DEFAULT_COLOR = "#caff00";
+const BODY_COLORS = ["#6df09a", "#ff6a1a", "#1fbf68", "#1f7cf2", "#b15cff", "#ff4d8d", "#00c2d1", "#ffb020"];
+const DEFAULT_COLOR = "#6df09a";
 
 /** A stable body colour for a speaker: a polynomial hash of the name, so one name always maps to one colour. */
 export function botColorFor(name: string | undefined): string {

@@ -118,7 +118,7 @@ describe("hooks in a session", () => {
     });
 
     it("saves the prompt on the backend as the turn's user message, with the hook's mark, on a session the backend started too", async () => {
-        const id = await manager.startSession("fake", "Fake", scratch.work, { sessionId: "backend-session", threadId: "thread-1" });
+        const id = await manager.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "backend-session", threadId: "thread-1" });
 
         await expect.poll(() => fs.watching, { timeout: 4000 }).toBe(true);
 

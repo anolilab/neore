@@ -179,6 +179,21 @@ describe("HostFork", () => {
         expect(harness.navigated).toEqual([]);
     });
 
+    it("words a fork refused because the chat is moving to a worktree, not the backend's English", async () => {
+        const user = userEvent.setup();
+
+        harness.error = Object.assign(new Error("This chat is moving to its own worktree. Try again when it has finished."), {
+            data: { code: "MOVING", reason: "moving" },
+        });
+        mount(FORKS);
+        await user.click(screen.getByRole("button", { name: "Fork here" }));
+        await screen.findByText(WARNING);
+        await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
+
+        await settle();
+        expect(harness.toasts).toEqual(["This chat is moving to its worktree. Try again in a moment."]);
+    });
+
     it("offers the new chat in a toast, and does not move the person, when the fork finishes after they left the chat", async () => {
         const user = userEvent.setup();
         const view = mount(FORKS);

@@ -9,6 +9,7 @@
 import { describeLink, multiplexingNote } from "../link-status";
 import { NETWORK_LABELS } from "../network-labels";
 import { promptHeading, promptOrigin } from "../prompt-origin";
+import { deletedNote, removalNote } from "../saved-sessions";
 import type { FileEntry, HostView, McpServer, McpServerStatus, NetworkTier, Prompt, SettingsView } from "../types";
 import { initAcp } from "./acp-page";
 import type { ConfirmedUnder } from "./guidance-switch";
@@ -16,6 +17,7 @@ import { confirmationEpochs, failureText, GuidanceFailures } from "./guidance-sw
 import { initLoadCard } from "./load-card";
 import { initMcpCommands } from "./mcp-commands-panel";
 import { initMcpImport } from "./mcp-import-panel";
+import { noteForRoot } from "./root-note";
 import { serverAgentsSection } from "./server-agents";
 import { defaultServerTier, networkUnrestricted, serverNeedsAttention, serverSandboxText, tierAvailable } from "./server-network";
 
@@ -601,11 +603,36 @@ const hostCard = (host: HostView): HTMLElement => {
             host.name,
         ),
         button("Copy diagnostics", () => hostAction(() => globalThis.neoreDevice.copyDiagnostics(host.deviceId), "Diagnostics copied."), host.name),
+        // Over the connection that is up: a server that is not connected cannot be asked, and the person is told so.
+        ...host.connected
+            ? [
+                button(
+                    "Delete saved sessions",
+                    async () => {
+                        if (
+                            await globalThis.neoreDevice.confirm(
+                                `Delete EVERY saved session of Neore's own agent on ${host.name}, also those opened by another computer or another copy of Neore that uses the same account there? Conversations can no longer be picked up again from them.`,
+                            )
+                        ) {
+                            await hostAction(
+                                () => globalThis.neoreDevice.hostSavedSessionsForget(host.deviceId),
+                                (removed) => deletedNote(removed, true),
+                            );
+                        }
+                    },
+                    host.name,
+                ),
+            ]
+            : [],
         button(
             "Remove",
             async () => {
-                if (await globalThis.neoreDevice.confirm(`Remove ${host.name} from this computer? Also remove it under Settings → Devices in the Neore app.`)) {
-                    await hostAction(() => globalThis.neoreDevice.hostRemove(host.deviceId), "Removed.");
+                if (
+                    await globalThis.neoreDevice.confirm(
+                        `Remove ${host.name} from this computer? The saved agent sessions this app opened there are deleted first when it is connected; a server that cannot be reached keeps them, and so do sessions another computer opened. Also remove it under Settings → Devices in the Neore app.`,
+                    )
+                ) {
+                    await hostAction(() => globalThis.neoreDevice.hostRemove(host.deviceId), removalNote);
                 }
             },
             host.name,
@@ -753,8 +780,16 @@ const openTerminal = async (folder: string | null): Promise<void> => {
     }
 };
 
-const rootItem = (root: string): HTMLLIElement => {
+const rootItem = (root: string, note?: string): HTMLLIElement => {
     const item = listItem(root, "Remove", () => removeRoot(root));
+
+    if (note !== undefined) {
+        const warning = document.createElement("small");
+
+        warning.className = "muted";
+        warning.textContent = note;
+        item.append(warning);
+    }
 
     if (state.terminalAvailable) {
         item.append(button("Terminal", () => openTerminal(root), root));
@@ -885,7 +920,7 @@ const renderSettings = (): void => {
     none.textContent = "None.";
     $("hosts").replaceChildren(...view.hosts.length === 0 ? [none] : view.hosts.map((host) => hostCard(host)));
     announceLinkChanges(view.hosts);
-    $("roots").replaceChildren(...view.roots.map((root) => rootItem(root)));
+    $("roots").replaceChildren(...view.roots.map((root) => rootItem(root, noteForRoot(view.rootNotes, root))));
     $("servers").replaceChildren(
         ...view.mcpServers.map((server, index) => serverItem(server, view.mcpStatus[index], view)),
     );
@@ -1259,7 +1294,9 @@ $("copy-diagnostics").addEventListener("click", () => {
 });
 
 $("unpair").addEventListener("click", async () => {
-    if (await globalThis.neoreDevice.confirm("Unpair this computer? The agent will no longer be able to ask for anything here.")) {
+    if (await globalThis.neoreDevice.confirm(
+            "Unpair this computer? The agent will no longer be able to ask for anything here. The saved agent sessions this app opened, on this computer and on the servers it can reach, are deleted. Unpairing from the Neore app on the web deletes none.",
+        )) {
         await update(() => {
             return { unpair: true };
         });

@@ -1,6 +1,7 @@
 import { Link } from "expo-router";
 import { Pressable, Text } from "react-native";
 
+import { COLORS } from "../lib/colors";
 import type { UnsavedChat } from "./returned-prompts";
 
 interface UnsavedChatRowProps {
@@ -16,7 +17,7 @@ export const UnsavedChatRow = ({ chat }: UnsavedChatRowProps) => {
         <Link asChild href={`/chat/new?unsaved=${encodeURIComponent(chat.key)}`}>
             <Pressable accessibilityHint={chat.mayHaveBeenSent ? "Opens this new chat with its messages, which may have been sent." : "Opens this new chat with the messages that were not sent."} accessibilityRole="link" style={{ padding: 16 }}>
                 <Text numberOfLines={1}>{chat.preview}</Text>
-                <Text style={{ color: "#555", fontSize: 12 }}>{status}</Text>
+                <Text style={{ color: COLORS.quiet, fontSize: 12 }}>{status}</Text>
             </Pressable>
         </Link>
     );

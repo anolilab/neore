@@ -68,6 +68,7 @@ Upstream Providers
 | `0012_add_realtime.sql`                 | Realtime session tracking columns                                                                            |
 | `0013_video_jobs_openrouter_compat.sql` | Rewrite `video_jobs` to OpenRouter contract (r2_key, size, generate_audio, callback_url, in_progress status) |
 | `0014_add_music_jobs.sql`               | `music_jobs` table                                                                                           |
+| `0018_scoped_budgeted_tokens.sql`       | `scope`, `session_id`, `budget`, `spent` on `api_key_cache`; `key_reservations` table                        |
 
 ## Smart Routing
 

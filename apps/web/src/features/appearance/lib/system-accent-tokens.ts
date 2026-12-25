@@ -7,12 +7,12 @@ import type { SystemAccentTokens } from "./native-appearance";
  */
 
 const WHITE = "#ffffff";
-/** `--brand-obsidian`, the dark text the presets put on light accents. */
-const OBSIDIAN = "#191919";
+/** The dark text on a light OS accent. A step softer than `--brand-ink`, which would pass on macOS blue and take its white label away. */
+const SOFT_INK = "#191919";
 const BLACK = "#000000";
 
 /** The surfaces each shade is checked against (as text, too): `--background` and `--card` of global.css, and of high contrast. */
-const LIGHT_SURFACES = ["#f0efeb", "#fffefc"] as const;
+const LIGHT_SURFACES = ["#f4f4f2", "#ffffff"] as const;
 const DARK_SURFACES = ["#0e0f11", "#16181b"] as const;
 const CONTRAST_LIGHT_SURFACES = ["#ffffff"] as const;
 const CONTRAST_DARK_SURFACES = ["#000000"] as const;
@@ -41,8 +41,8 @@ const mix = (hex: string, target: string, amount: number): string => {
     return toHex([0, 1, 2].map((index) => channel(hex, index) + (channel(target, index) - channel(hex, index)) * amount));
 };
 
-/** White or obsidian, whichever reads better on `accent`. */
-const readableText = (accent: string): string => (contrastRatio(accent, WHITE) >= contrastRatio(accent, OBSIDIAN) ? WHITE : OBSIDIAN);
+/** White or soft ink, whichever reads better on `accent`. */
+const readableText = (accent: string): string => (contrastRatio(accent, WHITE) >= contrastRatio(accent, SOFT_INK) ? WHITE : SOFT_INK);
 
 /** The first shade of `hex` on the way to `towards` (black or white) that `passes`; black and white pass every bar used here. */
 const firstShade = (hex: string, towards: string, passes: (shade: string) => boolean): string => {
@@ -96,7 +96,7 @@ const modeShades = (hex: string, towards: string, surfaces: ReadonlyArray<string
 
 /**
  * The OS accent per mode, each shade the closest to the OS colour that meets the presets' bars: its label (white or
- * obsidian, whichever reads better) at 4.5:1 (7:1 under high contrast) on the fill and on its hover, the fill 3:1
+ * soft ink, whichever reads better) at 4.5:1 (7:1 under high contrast) on the fill and on its hover, the fill 3:1
  * against that mode's background and card, and the text shade at 4.5:1 (7:1) on them and on the fill's tints over them. Light mode darkens, dark mode
  * lightens.
  */

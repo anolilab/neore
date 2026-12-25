@@ -8,6 +8,7 @@ import { effortFlag, parseCommand, UsageError } from "./args";
 import { run } from "./cli";
 import type { StreamEvent } from "./client";
 import { ApiError, errorFromResponse, EXIT, exitCodeFor, NeoreClient, parseNdjson, retryDelayMs } from "./client";
+import { unusedCodeHost } from "./code/test-host";
 import type { Context } from "./commands";
 import { configDirectory, insecurePermissions, readConfig, resolveCredentials, writeConfig } from "./config";
 import { formatTable, renderStream, shouldUseColor } from "./render";
@@ -79,6 +80,12 @@ describe("argument parsing", () => {
         expect(() => parseCommand(["chat", "hi", "--effort", "50"])).toThrow("`chat` has no --effort");
         expect(() => parseCommand(["threads", "ls", "--effort", "50"])).toThrow(UsageError);
         expect(parseCommand(["chat", "--help", "--effort", "50"]).flags.help).toBe(true);
+    });
+
+    it("takes --agent-path on `code` only", () => {
+        expect(parseCommand(["code", "fix", "it", "--agent-path", "/bin/a"])).toMatchObject({ args: ["fix", "it"], command: "code" });
+        expect(() => parseCommand(["models", "--agent-path", "/bin/a"])).toThrow("no --agent-path");
+        expect(parseCommand(["models", "--help", "--agent-path", "/bin/a"]).flags.help).toBe(true);
     });
 
     it("reads --effort as an integer from 0 to 100, and nothing when it is absent", () => {
@@ -299,6 +306,7 @@ describe("chat end to end against a fake API", () => {
 
     const contextWith = (fetchImpl: typeof fetch): Context & { io: ReturnType<typeof ioFor> } => {
         return {
+            code: unusedCodeHost,
             configFile: join(directory, "config.json"),
             fetch: fetchImpl,
             hostname: "devbox",
