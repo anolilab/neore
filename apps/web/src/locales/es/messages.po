@@ -1591,6 +1591,10 @@ msgstr "{more, plural, one {# más} other {# más}}"
 msgid "{moreCount, plural, one {# more item} other {# more items}}"
 msgstr "{moreCount, plural, one {# elemento más} other {# elementos más}}"
 
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "{moreRequests, plural, one {# more request is open} other {# more requests are open}}"
+msgstr "{moreRequests, plural, one {# solicitud más está abierta} other {# solicitudes más están abiertas}}"
+
 #: src/features/canvas/canvas-panel.tsx
 msgid "{n, plural, one {# unsaved edit} other {# unsaved edits}}"
 msgstr "{n, plural, one {# cambio sin guardar} other {# cambios sin guardar}}"

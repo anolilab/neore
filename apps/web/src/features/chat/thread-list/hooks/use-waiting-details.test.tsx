@@ -1,0 +1,77 @@
+import { renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { useWaitingDetails } from "./use-waiting-details";
+
+const SKIP = vi.hoisted(() => Symbol("skip"));
+
+/** What `getWaitingDetails` answers (undefined: not answered yet), and the argument the hook asked it with. */
+const read = vi.hoisted(() => {
+    return {
+        answer: undefined as { chats: { count: number; preview?: string; since: number; threadId: string }[]; complete: boolean } | undefined,
+        asked: undefined as unknown,
+    };
+});
+
+vi.mock("@tanstack/react-query", () => {
+    return {
+        skipToken: SKIP,
+        // A query asked with `skipToken` has no answer of its own, as the real one reads nothing.
+        useQuery: (options: { asked: unknown }) => {
+            return { data: options.asked === SKIP ? undefined : read.answer };
+        },
+    };
+});
+vi.mock("@/lib/lunora/crpc", () => {
+    return {
+        useCRPC: () => {
+            return {
+                chat: {
+                    composite: {
+                        getWaitingDetails: {
+                            queryOptions: (asked: unknown) => {
+                                read.asked = asked;
+
+                                return { asked };
+                            },
+                        },
+                    },
+                },
+            };
+        },
+    };
+});
+
+const waiting = [
+    { count: 3, preview: "Which plan should I use?", since: 100, threadId: "a" },
+    { count: 1, since: 200, threadId: "b" },
+];
+
+beforeEach(() => {
+    read.answer = { chats: waiting, complete: true };
+    read.asked = undefined;
+});
+
+describe("useWaitingDetails", () => {
+    it("asks nothing while no listed chat waits, and knows nothing then", () => {
+        const { result } = renderHook(() => useWaitingDetails(false));
+
+        expect(read.asked).toBe(SKIP);
+        expect(result.current).toBeUndefined();
+    });
+
+    it("gives each waiting chat its own answer by thread", () => {
+        const { result } = renderHook(() => useWaitingDetails(true));
+
+        expect(read.asked).toStrictEqual({});
+        expect(result.current?.get("a")).toStrictEqual(waiting[0]);
+        expect(result.current?.get("b")).toStrictEqual(waiting[1]);
+        expect(result.current?.get("c")).toBeUndefined();
+    });
+
+    it("gives no details from a read that was cut short, as a chat it missed would show details of the others only", () => {
+        read.answer = { chats: waiting, complete: false };
+
+        expect(renderHook(() => useWaitingDetails(true)).result.current).toBeUndefined();
+    });
+});
