@@ -7,8 +7,9 @@ import { CLOSED_TAB_QUEUE_KEY_PREFIX as KEY_PREFIX, PROMPT_QUEUE_STORAGE_KEY_PRE
  * lets go of it when the tab closes, crashes or is discarded, and the next tab on that chat to get the lock takes the queue over.
  *
  * A reload lets go of the lock too, and so does a tab that is brought back later (discarded, or reopened): its `sessionStorage` still
- * holds the queue. So the copy is the record of whose queue it is. The tab notes which copy is its own (`noteCopy`); if that is gone when
- * the tab comes back, another tab has the messages, and this one drops its own (`wasTakenOver`). A waiting tab gives a reload a moment first.
+ * holds the queue. So a tab that takes a queue over leaves a mark in the copy's place, and the tab that notes that copy as its own
+ * (`noteCopy`) finds the mark when it comes back and drops its queue (`wasTakenOver`). A copy that is merely gone (the chat was locked, or
+ * 30 days passed) says nothing: the tab keeps what it holds. A waiting tab gives a reload a moment first.
  *
  * One entry per account, chat and tab: `neore-queue:<userId>:<threadId>:<tabId>`, `{ q: the serialized queue, t: saved at }`. It goes
  * with the account's drafts on sign-out and account switch, when the chat is locked, and after 30 days. A browser without Web Locks keeps no copy: nothing could tell a
@@ -23,8 +24,10 @@ const OWN_COPY_PREFIX = `${PROMPT_QUEUE_STORAGE_KEY_PREFIX}copy:`;
 export const RELOAD_GRACE_MS = 5000;
 
 /** Another tab holds a lock it waited for only for an instant: a tab that finds its own id's lock held asks again before it takes a new id. */
-const OWN_LOCK_TRIES = 4;
 const OWN_LOCK_RETRY_MS = 50;
+const OWN_LOCK_TRIES = 4;
+/** After a reload the former id is surely this tab's own (a duplicated tab is a new navigation), so it waits out a busy tab, about 3 seconds. */
+const OWN_LOCK_TRIES_AFTER_RELOAD = 60;
 
 /** As long as an unsent draft is kept. */
 export const CLOSED_QUEUE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -61,15 +64,26 @@ const remove = (key: string): void => {
     }
 };
 
+/** Left in the place of a copy that was taken over, for as long as the copy would have been kept. */
+const takenMark = (): string => JSON.stringify({ t: Date.now(), taken: true });
+
+const isTakenMark = (raw: string | null): boolean => {
+    try {
+        return (JSON.parse(raw ?? "null") as { taken?: unknown } | null)?.taken === true;
+    } catch {
+        return false;
+    }
+};
+
 const threadPrefix = (userId: string, threadId: string): string => `${KEY_PREFIX}${userId}:${threadId}:`;
 
-/** The serialized queue under `key`; an expired or unreadable entry is removed. */
+/** The serialized queue under `key`, none for one taken over; an expired or unreadable entry is removed. */
 const read = (key: string, now = Date.now()): string | undefined => {
     try {
-        const entry = JSON.parse(globalThis.localStorage.getItem(key) ?? "null") as { q?: unknown; t?: unknown } | null;
+        const entry = JSON.parse(globalThis.localStorage.getItem(key) ?? "null") as { q?: unknown; t?: unknown; taken?: unknown } | null;
 
-        if (typeof entry?.q === "string" && typeof entry.t === "number" && entry.t > now - CLOSED_QUEUE_TTL_MS) {
-            return entry.q;
+        if (typeof entry?.t === "number" && entry.t > now - CLOSED_QUEUE_TTL_MS && (typeof entry.q === "string" || entry.taken === true)) {
+            return typeof entry.q === "string" ? entry.q : undefined;
         }
     } catch {
         // Not an entry of ours, or not whole.
@@ -117,7 +131,10 @@ const tryHold = async (tabId: string, session: Session): Promise<boolean> =>
 
 /** Holds the lock of the id this tab had before, or answers false: a duplicated tab starts with a copy of the other's id, whose lock that tab holds. */
 const holdFormerId = async (tabId: string, session: Session): Promise<boolean> => {
-    for (let attempt = 0; attempt < OWN_LOCK_TRIES; attempt += 1) {
+    const [navigation] = globalThis.performance?.getEntriesByType?.("navigation") ?? [];
+    const tries = (navigation as PerformanceNavigationTiming | undefined)?.type === "reload" ? OWN_LOCK_TRIES_AFTER_RELOAD : OWN_LOCK_TRIES;
+
+    for (let attempt = 0; attempt < tries; attempt += 1) {
         if (attempt > 0) {
             await pause(OWN_LOCK_RETRY_MS);
         }
@@ -148,6 +165,15 @@ const holdTabLock = async (session: Session): Promise<string | undefined> => {
     return tabId;
 };
 
+const markTaken = (key: string): void => {
+    try {
+        globalThis.localStorage.setItem(key, takenMark());
+    } catch {
+        // Full: smaller than what it replaces, so this is blocked storage, which held nothing.
+        remove(key);
+    }
+};
+
 /** Hands the queue under `key` to the chat's taker. Called with the lock of its tab held: one waiter gets it, the next finds nothing. */
 const takeCopy = (key: string, threadId: string, session: Session): void => {
     const taker = takers.get(threadId);
@@ -160,9 +186,9 @@ const takeCopy = (key: string, threadId: string, session: Session): void => {
     const queue = read(key);
 
     if (queue !== undefined) {
-        // Taken first, removed after: a crash in between shows the messages twice, never not at all.
+        // Taken first, marked after: a crash in between shows the messages twice, never not at all.
         taker(queue);
-        remove(key);
+        markTaken(key);
     }
 };
 
@@ -219,7 +245,9 @@ const waitForAll = (threadId: string, session: Session): void => {
 const onStorage = (event: StorageEvent): void => {
     const { session } = state;
 
-    if (session === undefined || event.key === null || event.oldValue !== null || event.newValue === null) {
+    const isNew = event.newValue !== null && !isTakenMark(event.newValue) && (event.oldValue === null || isTakenMark(event.oldValue));
+
+    if (session === undefined || event.key === null || !isNew) {
         return;
     }
 
@@ -282,12 +310,12 @@ export const noteCopy = (threadId: string, key: string | undefined): void => {
     }
 };
 
-/** Whether another tab took this tab's queue for a chat while it was gone: it had a copy, and the copy is no longer there. */
+/** Whether another tab took this tab's queue for a chat while it was gone: the copy it noted as its own holds that tab's mark. */
 export const wasTakenOver = (threadId: string): boolean => {
     try {
         const copy = globalThis.sessionStorage.getItem(OWN_COPY_PREFIX + threadId);
 
-        return copy !== null && globalThis.localStorage.getItem(copy) === null;
+        return copy !== null && isTakenMark(globalThis.localStorage.getItem(copy));
     } catch {
         return false;
     }
@@ -320,13 +348,22 @@ export const keepForNextTab = (threadId: string, serialized: string | undefined)
     }
 };
 
-/** Takes over the queues that closed tabs left for this chat, now and whenever a tab with one closes, for as long as this page lives. */
-export const takeClosedTabQueues = (threadId: string, taker: (serialized: string) => void): void => {
+/**
+ * Takes over the queues that closed tabs left for this chat, now and whenever a tab with one closes, for as long as the chat is shown
+ * here: messages taken for a chat nobody looks at would be lost to the tab that opens it next. Returns what ends it.
+ */
+export const takeClosedTabQueues = (threadId: string, taker: (serialized: string) => void): (() => void) => {
     takers.set(threadId, taker);
 
     if (state.session?.tabId !== undefined) {
         waitForAll(threadId, state.session);
     }
+
+    return () => {
+        if (takers.get(threadId) === taker) {
+            takers.delete(threadId);
+        }
+    };
 };
 
 /** Removes the copies of one chat, for every account and tab: it was locked, and its queued messages are its content. */
@@ -343,6 +380,5 @@ export const endClosedTabQueues = (): void => {
     const { session } = state;
 
     state.session = undefined;
-    takers.clear();
     session?.end.abort();
 };

@@ -374,11 +374,13 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     useEffect(() => {
         if (!isAuthenticated) {
-            return;
+            return undefined;
         }
 
         allowPromptQueueRestore(queueOwnerId);
         usePromptQueueStore.getState().hydrate(threadId);
+
+        return usePromptQueueStore.getState().takeOverClosedTabs(threadId);
     }, [isAuthenticated, queueOwnerId, threadId]);
 
     // The queue's state machine (`host-queue.ts`). The ref is the truth, written synchronously on every event, so a decision

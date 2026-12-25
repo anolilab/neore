@@ -982,11 +982,13 @@ const ComposerPromptQueue: FC = () => {
     // Restores a queue left in sessionStorage by a reload, or by a tab that was closed; it arrives paused.
     useEffect(() => {
         if (!threadId || !isAuthenticated) {
-            return;
+            return undefined;
         }
 
         allowPromptQueueRestore(queueOwnerId);
         usePromptQueueStore.getState().hydrate(threadId);
+
+        return usePromptQueueStore.getState().takeOverClosedTabs(threadId);
     }, [isAuthenticated, queueOwnerId, threadId]);
 
     // A steered prompt the running reply has taken is in the thread now: retire its chip.

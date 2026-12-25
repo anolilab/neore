@@ -68,8 +68,10 @@ interface PromptQueueStore {
      */
     holdOffline: (threadId: string, explicit: boolean) => void;
 
-    /** Loads a thread's queue from sessionStorage once per page load, if memory has none, and takes over what closed tabs left for it. */
+    /** Loads a thread's queue from sessionStorage once per page load, if memory has none. */
     hydrate: (threadId: string) => void;
+    /** While the thread is shown: takes over what closed tabs left queued for it. Returns what ends that. */
+    takeOverClosedTabs: (threadId: string) => () => void;
     /** Moves a queued message to `toIndex`, or one place up (`-1`) or down (`1`). */
     move: (threadId: string, id: string, to: number | { step: -1 | 1 }) => void;
     /** Sends asked for offline, by thread. */
@@ -239,8 +241,6 @@ export const usePromptQueueStore = create<PromptQueueStore>()((set, get) => {
                 return;
             }
 
-            takeClosedTabQueues(threadId, (serialized) => takeOver(threadId, serialized));
-
             const current = get().queues[threadId];
             const isTaken = wasTakenOver(threadId);
             const restored = isTaken ? undefined : restorePromptQueue(readStoredQueue(threadId), fromStoredAttachment);
@@ -310,6 +310,7 @@ export const usePromptQueueStore = create<PromptQueueStore>()((set, get) => {
 
             return next;
         },
+        takeOverClosedTabs: (threadId) => takeClosedTabQueues(threadId, (serialized) => takeOver(threadId, serialized)),
         takeOfflineHold: (threadId) => {
             const held = get().offlineHolds[threadId];
 

@@ -103,9 +103,15 @@ const openTab = async (tab: number, userId = "user-1") => {
     return {
         clearPromptQueues,
         clearTabQueues,
+        /** Shows the chat; the answer leaves it again. */
         open: async (threadId: string) => {
             store.getState().hydrate(threadId);
+
+            const leaveChat = store.getState().takeOverClosedTabs(threadId);
+
             await settle();
+
+            return leaveChat;
         },
         queue: (threadId: string) => store.getState().queues[threadId],
         store,
@@ -113,7 +119,8 @@ const openTab = async (tab: number, userId = "user-1") => {
     };
 };
 
-const kept = (): string[] => Object.keys(localStorage).filter((key) => key.startsWith("neore-queue:"));
+/** The copies that hold a queue: not the marks of those taken over. */
+const kept = (): string[] => Object.keys(localStorage).filter((key) => key.startsWith("neore-queue:") && localStorage.getItem(key)?.includes('"q":') === true);
 
 const say = (text: string) => {
     return { attachments: [], text };
@@ -243,6 +250,40 @@ describe("queued messages of a closed tab", () => {
         expect(again.texts("t1")).toEqual(["new"]);
     });
 
+    it("are not taken by a tab that shows another chat by then", async () => {
+        const second = await openTab(2);
+        const leaveChat = await second.open("t1");
+        const first = await openTab(1);
+
+        first.store.getState().enqueue("t1", say("for whoever opens the chat"));
+        await settle();
+        leaveChat();
+        leave(1);
+        await graceOver();
+        expect(second.texts("t1")).toEqual([]);
+
+        const third = await openTab(3);
+
+        await third.open("t1");
+        expect(third.texts("t1")).toEqual(["for whoever opens the chat"]);
+    });
+
+    it("stay with their tab over a reload when the chat was locked meanwhile, which drops the copies", async () => {
+        const first = await openTab(1);
+
+        first.store.getState().enqueue("t1", say("after the unlock"));
+        leave(1);
+
+        const reloaded = await openTab(1);
+        const { dropClosedTabQueuesOf } = await import("./closed-tab-queues");
+
+        dropClosedTabQueuesOf("t1");
+        await reloaded.open("t1");
+
+        expect(reloaded.texts("t1")).toEqual(["after the unlock"]);
+        expect(kept()).toHaveLength(1);
+    });
+
     it("wait for their account when the tab starts signed out", async () => {
         const first = await openTab(1);
 
@@ -279,7 +320,10 @@ describe("queued messages of a closed tab", () => {
 
         const again = await openTab(3);
 
-        again.clearPromptQueues();
+        // Signed out from a page that kept no queues: only the account that leaves loses its own.
+        again.clearPromptQueues("user-2");
+        expect(kept()).toHaveLength(1);
+        again.clearPromptQueues("user-1");
         expect(kept()).toEqual([]);
     });
 

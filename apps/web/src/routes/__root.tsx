@@ -272,7 +272,7 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
             // Parked drafts and model choices (split view) are the ended session's too; every account's when it is not known whose.
             clearComposerDrafts(signedInUser.id);
             // Queued prompts in this tab's sessionStorage too: the optimistic layout must not restore them for the next visitor.
-            clearPromptQueues();
+            clearPromptQueues(signedInUser.id);
             clearClones();
             useDraftTaskStore.getState().reset();
             // An expired session skips both sign-out handlers, so the dock badge is cleared here.
@@ -467,7 +467,7 @@ const RootComponent = () => {
         clearDraftsForSessionSwitch(phase, departingUserId);
 
         if (phase === "after") {
-            clearPromptQueues();
+            clearPromptQueues(departingUserId);
             clearClones();
             // A task being started from the departing account's draft.
             useDraftTaskStore.getState().reset();

@@ -94,14 +94,14 @@ export const clearTabQueues = (): void => {
 /**
  * Drops every queue, in this tab and in the copies kept for the next tab: the session that queued them has ended. Restoring stays
  * allowed: nothing of the ended session is left to restore, and an account switch keeps the composer mounted, so nothing
- * would allow it again.
+ * would allow it again. `departingUserId` is whose session it was, when the caller knows; else the account the queues were kept for.
  */
-export const clearPromptQueues = (): void => {
+export const clearPromptQueues = (departingUserId = restore.userId): void => {
     clearTabQueues();
 
     try {
         // The ended account's, as its drafts; every account's when it is not known whose session it was.
-        removeFrom(globalThis.localStorage, `${CLOSED_TAB_QUEUE_KEY_PREFIX}${restore.userId === undefined ? "" : `${restore.userId}:`}`);
+        removeFrom(globalThis.localStorage, `${CLOSED_TAB_QUEUE_KEY_PREFIX}${departingUserId === undefined ? "" : `${departingUserId}:`}`);
     } catch {
         // Blocked storage, as above.
     }
