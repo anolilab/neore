@@ -41,8 +41,9 @@ import type { ProcessRow } from "./processes";
 import { PromptNotSentError } from "./prompt-not-sent";
 import type { Handshake } from "./protocol";
 import { initialize } from "./protocol";
-import { NO_SAVED_RECORD } from "./saved-record";
 import type { QuestionGate } from "./question";
+import type { QuotaPool, QuotaSource } from "./quota";
+import { NO_SAVED_RECORD } from "./saved-record";
 import type { SendResult, SessionCheckpoints } from "./session";
 import { AgentSession } from "./session";
 import { coveredFolders, coveringFor } from "./session-root";
@@ -210,6 +211,8 @@ export interface ManagerOptions {
     observer?: SessionObserver;
     /** Told that the window should read the sessions again. */
     onChange: () => void;
+    /** Told what an agent says is used of its account's plan (`quota.ts`). */
+    onQuota?: (source: QuotaSource, pools: QuotaPool[]) => void;
     /** A session of Neore's own agent is open, with the agent's own id of it: the id of the record the agent saves (`device/saved-sessions.ts` lists it). */
     onSavedSession?: (nativeSessionId: string) => void;
     /** Opens the isolated window a port preview shows in (`preview/window.ts`). Without it no preview opens. */
@@ -228,10 +231,10 @@ export interface ManagerOptions {
     plan: (agentKey: string, folder: string | null, gateway?: GatewayGrant) => Promise<SpawnPlan> | SpawnPlan;
     /** The platform the agents' commands are judged for (default this one); a test injects its own. */
     platform?: NodeJS.Platform;
-    /** Whether `agentKey` is Neore's own agent, from the core's view as it is now (its `firstParty` flag): judged before anything is planned or closed. */
-    registered?: (agentKey: string) => Pick<SpawnPlan, "firstParty"> | undefined;
     /** Where the agents' form questions are asked (`question.ts`). Without it no session offers the capability. */
     questions?: QuestionGate;
+    /** Whether `agentKey` is Neore's own agent, from the core's view as it is now (its `firstParty` flag): judged before anything is planned or closed. */
+    registered?: (agentKey: string) => Pick<SpawnPlan, "firstParty"> | undefined;
     /** Held while any of this manager's turns runs, so the computer does not sleep mid-turn (`keep-awake.ts`). */
     sleepLock?: SleepLock;
     spawn: Spawner;
@@ -566,6 +569,7 @@ export class AcpManager {
                         // A start that asked for a token and went on without one says so, once, in the session itself.
                         ...ask?.withoutRoute === true && { notice: GATEWAY_NOTICE },
                         onChange: () => this.sessionChanged(),
+                        onQuota: (pools) => this.options.onQuota?.({ agentKey, agentLabel }, pools),
                         process: child,
                         startupTimeoutMs: this.options.startupTimeoutMs,
                         terminals: this.options.terminals,

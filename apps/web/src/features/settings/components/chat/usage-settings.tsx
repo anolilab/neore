@@ -26,6 +26,7 @@ import { useActivityDaysQuery } from "../../hooks/use-activity-days";
 import { useUsageBackfill } from "../../hooks/use-usage-backfill";
 import { periodStart, thinkingSince } from "../../lib/usage-activity";
 import UsageActivityHeatmap from "./usage-activity-heatmap";
+import UsageLimits from "./usage-limits";
 import UsageProjectBreakdown from "./usage-project-breakdown";
 import UsageSkillBreakdown from "./usage-skill-breakdown";
 
@@ -320,6 +321,8 @@ const UsageSettings: FC = () => {
                         {t`Thinking tokens are part of the completion tokens. They count only replies whose model reports them.`}
                     </p>
                 </SettingsCard>
+
+                <UsageLimits />
 
                 {/* Activity heatmap (last 53 weeks, independent of the period selector) */}
                 <UsageActivityHeatmap backfilling={backfilling} />

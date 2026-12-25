@@ -815,6 +815,12 @@ msgstr "{1} 件中 {0} 件の会話をインポートしました"
 msgid "{0} of {1} tasks done"
 msgstr "{1} 件中 {0} 件のタスクが完了"
 
+#. placeholder {0}: formatNumber(balance.usedCredits, locale)
+#. placeholder {1}: formatNumber(balance.effectiveCredits, locale)
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{0} of {1} used"
+msgstr "{1} 中 {0} を使用"
+
 #. placeholder {0}: parallelSelectedIds.size
 #: src/components/model-picker/model-picker.tsx
 msgid "{0} of {MAX_PARALLEL} selected"
@@ -844,6 +850,12 @@ msgstr "{total, plural, other {# 件の Issue}}中 {0} 件"
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
 msgid "{0} of {total} selected"
 msgstr "{total} 件中 {0} 件を選択中"
+
+#. placeholder {0}: quota.agentLabel
+#. placeholder {1}: quota.place
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{0} on {1}"
+msgstr "{1} の {0}"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.deviceName
@@ -1712,6 +1724,10 @@ msgstr "{overflowCount, plural, other {ほか # 人のユーザー}}"
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, other {# ページ}}"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{percent} used"
+msgstr "{percent} 使用済み"
+
 #: ../../packages/ui/src/components/calendar.tsx
 msgid "{prefixed}, selected"
 msgstr "{prefixed}、選択中"
@@ -1958,6 +1974,10 @@ msgstr "{unpinned, plural, other {# 件のスレッドのピン留めを解除�
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{unreadableCount, plural, one {# file could not be read: it is gone from the repository or too large.} other {# files could not be read: they are gone from the repository or too large.}} Not read: {unreadableNames}."
 msgstr "{unreadableCount, plural, other {# 個のファイルを読み込めませんでした。リポジトリから削除されたか、大きすぎます。}}読み込めなかったファイル：{unreadableNames}。"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{used} of {total} used"
+msgstr "{total} 中 {used} を使用"
 
 #: src/features/workflow/components/collab/node-lock-indicator.tsx
 msgid "{userName} is editing"
@@ -2405,6 +2425,10 @@ msgstr "チャット、サイド質問、またはスレッド一覧が表示さ
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent needs a repository to work on"
 msgstr "コーディングエージェントには作業対象のリポジトリが必要です"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply."
+msgstr "Claude Code や Codex など、プランを報告するコーディングエージェントは、次の返信のあとにここに表示されます。"
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A coding-agent chat runs on your computer and cannot be shared."
@@ -4472,6 +4496,10 @@ msgstr "許可リスト"
 msgid "Alloy (Neutral)"
 msgstr "Alloy（ニュートラル）"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Almost reached"
+msgstr "まもなく上限"
+
 #: src/features/skills/components/skill-list.tsx
 msgid "Alphabetical"
 msgstr "アルファベット順"
@@ -5447,6 +5475,10 @@ msgstr "精緻な構図のための芸術的なクオリティ"
 msgid "Artists who want Krea's aesthetic quality in an open-source, accessible model"
 msgstr "Krea の美的クオリティを、オープンソースで手軽に使えるモデルで求めるアーティスト"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "As the agent said on {at}"
+msgstr "{at} のエージェントの報告"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
 msgid "Asc"
 msgstr "昇順"
@@ -5701,6 +5733,7 @@ msgstr "オークランド"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
+#: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
 #: src/features/workflow/components/gallery/gallery-card.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
@@ -10653,6 +10686,10 @@ msgstr "アクティビティを読み込めませんでした。"
 msgid "Could not load your computers."
 msgstr "コンピューターを読み込めませんでした。"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Could not load your limits."
+msgstr "上限を読み込めませんでした。"
+
 #: src/features/settings/components/chat/deliver-to-select.tsx
 msgid "Could not load your messenger connections. Try again."
 msgstr "メッセンジャーの接続を読み込めませんでした。もう一度お試しください。"
@@ -10749,6 +10786,10 @@ msgstr "ファイルを読み込めませんでした。"
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "Could not read the import's progress."
 msgstr "インポートの進行状況を読み込めませんでした。"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Could not read the limits of your coding agents."
+msgstr "コーディングエージェントの上限を読み取れませんでした。"
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Could not read the pasted list"
@@ -11394,8 +11435,14 @@ msgid "Creators who want to both generate and edit images with a single frontier
 msgstr "画像の生成と編集の両方を、単一のフロンティア品質モデルで行いたいクリエイター"
 
 #: src/features/chat/thread/message-cost-badge.tsx
+#: src/features/settings/components/chat/usage-limits.tsx
 msgid "Credits"
 msgstr "クレジット"
+
+#. placeholder {0}: organization.name
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Credits from {0}"
+msgstr "{0} のクレジット"
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Credits per user:"
@@ -11678,6 +11725,14 @@ msgstr "日別コストの推移"
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Daily inbox summary"
 msgstr "毎日の受信トレイの要約"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Daily limits"
+msgstr "1日の上限"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Daily limits reset once a day, at midnight UTC."
+msgstr "1日の上限は毎日 UTC の午前0時にリセットされます。"
 
 #: src/routes/admin/gateway/index.tsx
 msgid "Daily LLM spend and request volume"
@@ -19591,6 +19646,7 @@ msgstr "画像"
 #: src/features/marketing/components/models-page.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-links.ts
+#: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Images"
 msgstr "画像"
@@ -21705,6 +21761,14 @@ msgstr "一般と同様ですが、出力形式、検証ルール、例も指定
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Limit height of long code blocks"
 msgstr "長いコードブロックの高さを制限"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Limit reached"
+msgstr "上限に達しました"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Limits"
+msgstr "上限"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Line"
@@ -29241,6 +29305,10 @@ msgstr "今週の予定を立てる"
 msgid "Plan two days in Lisbon"
 msgstr "リスボンでの 2 日間を計画して"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Plan usage"
+msgstr "プランの使用量"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "planner"
 msgstr "プランナー"
@@ -32233,6 +32301,10 @@ msgstr "ズームをリセット"
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
 msgid "Reset zoom (100%)"
 msgstr "ズームをリセット (100%)"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Resets {at}"
+msgstr "リセット: {at}"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 msgid "Resize {label} column"
@@ -38329,6 +38401,10 @@ msgstr "テキスト生成モデル"
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Text generation with streaming support"
 msgstr "ストリーミング対応のテキスト生成"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Text messages"
+msgstr "テキストメッセージ"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Text only: no web search, tools, or file and image input."
@@ -44448,6 +44524,7 @@ msgid "video understanding"
 msgstr "動画認識"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
+#: src/features/settings/components/chat/usage-limits.tsx
 msgid "Videos"
 msgstr "動画"
 
@@ -45178,6 +45255,10 @@ msgstr "無料プランには何が含まれますか？"
 msgid "What is it about?"
 msgstr "どのような内容ですか？"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "What is left of your limits, and when each one resets"
+msgstr "上限の残りと、それぞれのリセット時刻"
+
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "What is Neore Gateway?"
 msgstr "Neore Gateway とは？"
@@ -45625,6 +45706,10 @@ msgstr "この提案を取り下げますか？"
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Withdrawn"
 msgstr "取り下げ済み"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Within the limit"
+msgstr "上限内"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Without one, your SSH agent and default keys are used. Passwords are not supported yet."
@@ -46332,6 +46417,10 @@ msgstr "アカウントにはすでに API キーの上限数があるため、�
 #: src/features/auth/components/settings/account/delete-account-card.tsx
 msgid "Your account and all associated data are being deleted. This cannot be cancelled."
 msgstr "アカウントと関連するすべてのデータを削除しています。この操作は取り消せません。"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Your account has no daily limits."
+msgstr "このアカウントに1日の上限はありません。"
 
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Your answer"
