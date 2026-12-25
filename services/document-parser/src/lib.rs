@@ -60,10 +60,20 @@ fn error(status: u16, error: &str, details: Option<String>) -> Result<Response> 
     json(status, &ErrorBody::new(error, details))
 }
 
+/// The most pages (PDF pages, PPTX or ODP slides) of one document. xberg checks it for those
+/// three only: this build has no `iwork` or `ocr` feature, so Keynote never registers and a TIFF
+/// answers 415. It is a heuristic against dense text, not a memory bound (a wasm isolate holds
+/// about 33 bytes per extracted character, so 128 MB fills at roughly 950 dense pages, and 400
+/// very dense ones can still run out). A longer document is refused from its page count alone,
+/// before any text is read, even if it is sparse and would have read. Keep it equal to
+/// `MAX_EXTRACTION_DOCUMENT_PAGES` in `backend/lunora/lib/document-limits.ts`.
+const MAX_PAGES: usize = 600;
+
 /// xberg's defaults (500 MB archives, 100 MB content) are sized for a server,
 /// not a 128 MB isolate.
 fn security_limits() -> SecurityLimits {
     SecurityLimits {
+        max_pages: Some(MAX_PAGES),
         max_archive_size: 48 * 1024 * 1024,
         max_content_size: 32 * 1024 * 1024,
         ..SecurityLimits::default()
@@ -120,12 +130,17 @@ pub enum ExtractFailure {
 enum FailureKind {
     Unsupported,
     Unreadable,
+    TooManyPages,
     NoText,
     Unexpected,
 }
 
 impl ExtractFailure {
     fn kind(&self) -> FailureKind {
+        if self.is_too_many_pages() {
+            return FailureKind::TooManyPages;
+        }
+
         // xberg's labels, as `XbergError::extraction_error_type` gives them.
         let readable = |label: &str| match label {
             "unsupported_format" => FailureKind::Unsupported,
@@ -152,10 +167,26 @@ impl ExtractFailure {
         }
     }
 
+    /// xberg's page-count refusal, found by its error type and not by its wording.
+    fn is_too_many_pages(&self) -> bool {
+        let Self::Xberg(xberg::XbergError::Security {
+            source: Some(source),
+            ..
+        }) = self
+        else {
+            return false;
+        };
+
+        matches!(
+            source.downcast_ref::<xberg::extractors::security::SecurityError>(),
+            Some(xberg::extractors::security::SecurityError::TooManyPages { .. })
+        )
+    }
+
     fn status(&self) -> u16 {
         match self.kind() {
             FailureKind::Unsupported => 415,
-            FailureKind::Unreadable | FailureKind::NoText => 422,
+            FailureKind::Unreadable | FailureKind::TooManyPages | FailureKind::NoText => 422,
             FailureKind::Unexpected => 500,
         }
     }
@@ -165,6 +196,7 @@ impl ExtractFailure {
         match self.kind() {
             FailureKind::Unsupported => "Unsupported format",
             FailureKind::Unreadable => "Could not parse this document",
+            FailureKind::TooManyPages => "Too many pages",
             FailureKind::NoText => "No text in this document",
             FailureKind::Unexpected => "Extraction failed",
         }
@@ -187,6 +219,14 @@ impl ExtractFailure {
                     body
                 }
             }
+            _ if self.kind() == FailureKind::TooManyPages => ErrorBody::new(
+                self.message(),
+                Some(format!(
+                    "This document has more than {MAX_PAGES} pages. Split it into smaller files."
+                )),
+            )
+            .with_reason("too_many_pages")
+            .with_max_pages(MAX_PAGES),
             _ => ErrorBody::new(self.message(), None),
         }
     }
@@ -839,6 +879,46 @@ mod tests {
         assert_eq!(failure.message(), "Could not parse this document");
         // xberg's wording stays in the log, not in the body.
         assert!(failure.body().details.is_none());
+    }
+
+    #[test]
+    fn answers_422_too_many_pages_before_parsing_a_long_pdf() {
+        let failure = failure_of(test_fixtures::pdf_with_pages(601), "application/pdf");
+        let body = serde_json::to_value(failure.body()).unwrap();
+
+        assert_eq!(failure.status(), 422, "{failure:?}");
+        assert_eq!(body["reason"], "too_many_pages");
+        assert_eq!(body["maxPages"], 600);
+        assert_eq!(
+            body["details"],
+            "This document has more than 600 pages. Split it into smaller files."
+        );
+    }
+
+    #[test]
+    fn answers_422_too_many_pages_for_a_long_deck() {
+        // `slides::check_presentation` runs before xberg, so a long deck could be refused for
+        // another reason first; this deck is plain, so the page count is what refuses it.
+        let slides = vec![String::new(); 601];
+        let listed: Vec<usize> = (1..=601).collect();
+        let package = test_fixtures::deck(&listed, &slides, &[])
+            .finish()
+            .unwrap()
+            .into_inner();
+        let failure = failure_of(package, PPTX);
+        let body = serde_json::to_value(failure.body()).unwrap();
+
+        assert_eq!(body["reason"], "too_many_pages", "{failure:?}");
+        assert_eq!(body["maxPages"], 600);
+    }
+
+    #[test]
+    fn reads_a_pdf_at_the_page_cap() {
+        // No text: the refusal is for having none, not for its length.
+        let failure = failure_of(test_fixtures::pdf_with_pages(600), "application/pdf");
+        let body = serde_json::to_value(failure.body()).unwrap();
+
+        assert_eq!(body["reason"], "no_text");
     }
 
     #[test]

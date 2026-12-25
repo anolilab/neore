@@ -1,6 +1,6 @@
 ---
 title: Document parser service
-description: The Rust document-parser Worker — how the backend reaches it, what it extracts, its 25 MB limit, and how to build and run it.
+description: The Rust document-parser Worker — how the backend reaches it, what it extracts, its limits, and how to build and run it.
 ---
 
 # Document parser service
@@ -57,20 +57,24 @@ backend calls it through a Cloudflare service binding, `SERVICE_DOCUMENT_PARSER`
 binding is the only way in, so the Worker carries no authentication of its own
 and needs no secrets.
 
-## Size limit
+## Limits
 
-Documents can be at most **25 MB**. The same limit is enforced at every step:
+| Limit | Value | Where it is enforced |
+| --- | --- | --- |
+| File size, chat attachment | **25 MB** | The composer refuses it before upload; the upload is finalised (`file.finalizeChatUpload`, after a TUS `POST /uploads`) only up to the cap; extraction reads at most 25 MB; the Worker answers `413`, checked from `Content-Length` and by counting the body |
+| File size, knowledge document | **5 MB** | Knowledge upload |
+| Markdown output | up to **5 MiB** | A larger file is read as plain text (no headings or pages) |
+| Pages | **600** | The Worker answers `422` with `reason: "too_many_pages"` from the page count, before it reads any text. The cap covers PDF, PowerPoint and OpenDocument presentations; other formats have no page count to check. Documents over 600 pages that read before (sparse PDFs, long catalogues or slide exports, knowledge ingest's Markdown-then-plain fallback) are now refused. The cap is a heuristic against dense text, not a memory bound: 400 pages of very dense text can still run out of memory. Large documents are supported once the container service lands |
+| Parser time | **60 s** of CPU, and a **60 s** deadline on the caller | `alchemy.run.ts` (`limits.cpuMs`) and `FETCH_TIMEOUT_LONG_MS` |
 
-| Where | What happens over the limit |
-| --- | --- |
-| Chat composer | The file is refused before upload, with a message |
-| `file.uploadFile` | The upload is rejected (`PAYLOAD_TOO_LARGE`) |
-| Extraction and knowledge ingestion | The file is marked as failed without reading it |
-| The Worker | `413`, checked from `Content-Length` and by counting the body |
+The 25 MB number is written in `shape.rs`, `document-limits.ts`, `knowledge/ingest.ts`,
+`agent/extraction.ts`, `lib/chat-upload.ts` and the end-to-end test `test/extract.test.ts`.
 
-The limit comes from the Workers memory limit: an isolate has 128 MB, and
-parsing a PDF needs roughly three times the file's size. Larger documents need a
-different runtime — see `document-parser.md`.
+Memory, not file size, is what fills the Worker. An isolate has 128 MB and parsing costs about 33
+bytes per extracted character (measured 2026-12-25), so it fills at about 3.3 million characters,
+roughly 950 dense pages. A 9 MB, 967-page PDF needed 122 MiB before the request and the response.
+A file of sparse pages reads far past that. The 600-page cap is the early, honest refusal for the
+long ones. Larger documents need a different runtime.
 
 ## API reference
 
@@ -120,7 +124,7 @@ A response carries `warnings: [{ "source": string, "message": string }]` when ex
 degraded without failing (for example a structured file read as plain text). It is absent
 when there are none. `message` is fixed wording per `source`, not the parser's own text.
 
-**Error responses** carry `{ "error": string, "details"?: string, "reason"?: string, "scanned"?: boolean }`:
+**Error responses** carry `{ "error": string, "details"?: string, "reason"?: string, "scanned"?: boolean, "maxBytes"?: number, "maxPages"?: number }`:
 
 | Status | Meaning |
 | --- | --- |
@@ -129,6 +133,7 @@ when there are none. `message` is fixed wording per `source`, not the parser's o
 | `415` | Unsupported format |
 | `422` | Could not parse this document (corrupt, or a presentation over the limits on charts, diagrams and notes) |
 | `422` with `reason: "no_text"` | The document reads but holds no text. `scanned: true` when it is a PDF with pages, which is probably a scan |
+| `422` with `reason: "too_many_pages"` | The document has more than 600 pages (`maxPages` carries the cap). Not retryable |
 | `500` | Extraction failed unexpectedly |
 
 ### `GET /health` and `GET /health/live`

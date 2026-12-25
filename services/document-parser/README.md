@@ -3,8 +3,7 @@
 A Cloudflare Worker written in **Rust** (workers-rs 0.9.0 and the xberg crate,
 pinned exactly) that extracts text, tables and metadata from PDF, Office,
 spreadsheet, HTML, XML and archive files. Design, measured limits and the layout
-rules xberg applies are in `document-parser.md` (document-parser.md);
-user-facing notes in [`docs/services/document-parser.mdx`](../../docs/services/document-parser.mdx).
+rules xberg applies are summarised below; user-facing notes in [`docs/services/document-parser.mdx`](../../docs/services/document-parser.mdx).
 
 ## Who calls it
 
@@ -63,10 +62,12 @@ ingestion.
   file, no PDF attachment, and of an archive only its file list and text
   entries. The response never held what xberg found in them.
 - A failure carries a status a caller can branch on, never xberg's own wording
-  (that stays in the Worker log): `415` for a format it cannot read, `422` for a
+  (that stays in the Worker log): `400` for an empty body or an unknown `format`,
+  `413` over the size cap (`maxBytes`), `415` for a format it cannot read, `422` for a
   document that is corrupt or refused, `422` with `reason: "no_text"` when the
-  document reads but holds no text (a PDF with pages adds `scanned: true`), and
-  `500` only for what was not expected. xberg's `processing_warnings` come back
+  document reads but holds no text (a PDF with pages adds `scanned: true`),
+  `422` with `reason: "too_many_pages"` (and `maxPages: 600`) for a document of more than 600
+  pages, and `500` only for what was not expected. xberg's `processing_warnings` come back
   as `warnings: [{ source, message }]`, absent when empty. `message` is fixed wording
   per source, never xberg's text (that goes to the log).
 - Plain text is decoded before xberg sees it (`shape::decode_text`), for `text/plain`
@@ -76,10 +77,28 @@ ingestion.
   mostly-UTF-8 body with a stray byte is left to xberg's lossy decode, which keeps
   the text and adds a warning. HTML, XML and CSV keep their bytes: xberg reads their
   own charset (`<meta charset>`, `encoding=`, Shift_JIS/GB18030/Big5 probes).
-- The 25 MB cap is one number in three places: `MAX_DOCUMENT_BYTES` in
-  `src/shape.rs`, and `backend/lunora/lib/document-limits.ts` (also used by the
-  composer through `@neore/backend/document-limits`).
-  `backend/lunora/lib/document-limits.test.ts` pins that they agree.
+- Limits, as they stand:
+    - File size: 25 MB for a chat attachment; 5 MB for a knowledge document. Markdown output only up to
+      5 MiB (`MARKDOWN_EXTRACTION_MAX_BYTES`); a larger file is read as plain text.
+    - Pages: 600 (`MAX_PAGES` in `src/lib.rs`, `MAX_EXTRACTION_DOCUMENT_PAGES` in the backend). xberg
+      checks `max_pages` for PDF, PPTX and ODP only (this build has no `iwork` or `ocr` feature, so
+      Keynote never registers and TIFF answers 415); DOCX, ODT, XLSX and the rest have no page count to check.
+      **This is a regression for long documents:** a document of more than 600 pages that read before
+      (sparse PDFs, long catalogues or slide exports, knowledge ingest's Markdown-then-plain fallback) is now
+      refused. The cap is a heuristic against dense text, not a memory bound: 400 pages of very dense text can
+      still run out of memory. Large documents are supported once the container service lands (plan 041). The refusal comes from the page count alone, before any
+      text is read (a 967-page PDF in 28 ms at 31 MiB).
+    - Time: 60 s of parser CPU (`limits.cpuMs` in `alchemy.run.ts`) and a 60 s deadline on the caller
+      (`FETCH_TIMEOUT_LONG_MS`).
+    - Memory: about 33 bytes of wasm memory per extracted character (measured 2026-12-25), so the
+      128 MB isolate fills at about 3.3 M characters, roughly 950 dense pages. A 9 MB, 967-page PDF
+      needed 122 MiB before the request buffer and the JSON response.
+- The 25 MB number lives in: `MAX_DOCUMENT_BYTES` in `src/shape.rs`,
+  `backend/lunora/lib/document-limits.ts` (also used by the composer through
+  `@neore/backend/document-limits`), `backend/lunora/knowledge/ingest.ts`,
+  `backend/lunora/agent/extraction.ts`, `backend/lunora/lib/chat-upload.ts`, and the e2e test
+  `test/extract.test.ts`. `backend/lunora/lib/document-limits.test.ts` pins that the backend and the
+  parser agree.
 - The OpenAPI description the SDK is generated from is maintained by hand in
   `packages/service-sdk/openapi/document-parser.json`.
 - Output shaping (`src/shape.rs`) is unit-tested on the host: DOCX heading

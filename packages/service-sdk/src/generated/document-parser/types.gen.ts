@@ -64,9 +64,13 @@ export type ErrorResponse = {
      */
     maxBytes?: number;
     /**
-     * A snake_case code to branch on, e.g. `no_text` on a 422
+     * A snake_case code to branch on, e.g. `no_text` or `too_many_pages` on a 422
      */
     reason?: string;
+    /**
+     * On a `too_many_pages` 422: the page cap
+     */
+    maxPages?: number;
     /**
      * On a `no_text` 422: the document is a PDF with pages, so it is probably a scan
      */
@@ -109,7 +113,7 @@ export type ExtractDocumentErrors = {
      */
     415: ErrorResponse;
     /**
-     * The document could not be parsed (corrupt, or over a limit the parser guards), or it holds no text (`reason: no_text`)
+     * The document could not be parsed (corrupt, or over a limit the parser guards), it holds no text (`reason: no_text`), or it has more pages than the cap (`reason: too_many_pages`)
      */
     422: ErrorResponse;
     /**

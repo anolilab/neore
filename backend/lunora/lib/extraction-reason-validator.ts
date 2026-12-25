@@ -6,6 +6,7 @@ import { v } from "lunorash/server";
  */
 export const vExtractionReason = v.union(
     v.literal("too_large"),
+    v.literal("too_many_pages"),
     v.literal("unsupported"),
     v.literal("unreadable"),
     v.literal("no_text"),

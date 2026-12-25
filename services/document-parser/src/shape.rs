@@ -7,14 +7,15 @@ use serde::Serialize;
 /// The largest document the parser accepts, in bytes (25 MiB).
 ///
 /// TODO: To support documents above 25 MB, move extraction to a Cloudflare
-/// Container (xberg native server / Docker image) — a Worker isolate has 128 MB
-/// and PDF parsing needs ~3× the file size.
+/// Container (xberg native server / Docker image) — a Worker isolate has 128 MB.
 ///
-/// Measured on the xberg 1.3.2 spike: a PDF peaks at ~3.1× its size in linear
-/// memory plus ~6 MB, so a 40 MB PDF hit the 128 MB isolate limit and 25 MB
-/// (~84 MB) leaves headroom for the request buffer. The backend
-/// (`backend/lunora/lib/document-limits.ts`) and the web upload UI enforce the
-/// same number before a byte is sent; this is the backstop.
+/// The file's size is not what fills the isolate. Measured on 2026-12-25 (xberg 1.5.5): wasm
+/// memory is about 33 bytes per extracted character, so a text-dense PDF fills 128 MB at
+/// about 3.3 M characters, roughly 950 pages (a 9 MB, 967-page PDF needed 122 MiB before the
+/// request buffer and the JSON response). A sparse file reads at ~3.1× its size and goes much
+/// further. `MAX_PAGES` in `lib.rs` refuses a long document early, at 600 pages. The backend
+/// (`backend/lunora/lib/document-limits.ts`) and the web upload UI enforce the byte
+/// number before a byte is sent; this is the backstop.
 pub const MAX_DOCUMENT_BYTES: usize = 25 * 1024 * 1024;
 
 /// What `POST /extract` returns as `content`.
@@ -130,6 +131,7 @@ pub fn too_large(max: usize) -> ErrorBody {
         max_bytes: Some(max),
         reason: None,
         scanned: None,
+        max_pages: None,
     }
 }
 
@@ -147,6 +149,9 @@ pub struct ErrorBody {
     /// On a `no_text` PDF that has pages: it is probably a scan.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scanned: Option<bool>,
+    /// On a `too_many_pages` 422: the page cap.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_pages: Option<usize>,
 }
 
 impl ErrorBody {
@@ -157,7 +162,13 @@ impl ErrorBody {
             max_bytes: None,
             reason: None,
             scanned: None,
+            max_pages: None,
         }
+    }
+
+    pub fn with_max_pages(mut self, max_pages: usize) -> Self {
+        self.max_pages = Some(max_pages);
+        self
     }
 
     pub fn with_reason(mut self, reason: &str) -> Self {
