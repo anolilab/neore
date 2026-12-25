@@ -859,16 +859,26 @@ describe("MCP Apps proxy with an OAuth grant", () => {
             expect(await statusOf()).toBe(200);
         });
 
-        it("refuses a saved server by its name, and leaves an app of the same name on", async () => {
+        it("refuses a saved server by its name, and a connected app by its slug, never the one by the other's entry", async () => {
             state.savedList = [{ name: "Docs", url: "https://docs.example/mcp" }];
             state.thread = { allowed: true, disabledServers: ["server:Docs"], mode: null, organizationId: null };
 
             expect(await statusOf({ serverName: "Docs" })).toBe(403);
             expect(state.lookups).toBe(0);
 
+            // An entry for an app does not switch off a saved server of that name.
             state.thread = { allowed: true, disabledServers: ["connector:docs"], mode: null, organizationId: null };
             state.config = { ...(state.config as object), name: "Docs" } as typeof state.config;
             expect(await statusOf({ serverName: "Docs" })).toBe(200);
+
+            // An entry for a saved server does not switch off a connected app of that name.
+            state.savedList = [];
+            state.grants = [{ name: "Docs", slug: "docs" }];
+            state.thread = { allowed: true, disabledServers: ["server:Docs"], mode: null, organizationId: null };
+            expect(await statusOf({ serverName: "Docs" })).toBe(200);
+
+            state.thread = { allowed: true, disabledServers: ["connector:docs"], mode: null, organizationId: null };
+            expect(await statusOf({ serverName: "Docs" })).toBe(403);
         });
 
         it("is held with the project's choice: either one leaves a server out", async () => {
@@ -894,7 +904,7 @@ describe("MCP Apps proxy with an OAuth grant", () => {
             expect(state.connects).toBe(0);
         });
 
-        it("denies the chat when its list cannot be read with it", async () => {
+        it("denies the chat when the thread read, which carries the list, fails", async () => {
             state.threadFails = true;
 
             expect(await statusOf()).toBe(403);

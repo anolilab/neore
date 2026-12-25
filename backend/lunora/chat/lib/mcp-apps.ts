@@ -201,6 +201,29 @@ interface KeepVerdict {
 }
 
 /**
+ * What the app's server name stands for: the caller's own saved server (which wins a name clash, as it does where the server is
+ * resolved), else a connected app's slug, else nothing (left to the 404 the call answers next). `saved` is the list already read, and
+ * the grants are read only when no saved server has the name. Throws when a read fails.
+ */
+const namedAppServer = async (
+    context: HttpActionCtx,
+    userId: string,
+    serverName: string,
+    saved: ReadonlyArray<{ name: string; url: string }>,
+): Promise<{ saved: { name: string; url: string } } | { slug: string } | null> => {
+    const own = saved.find((server) => server.name === serverName);
+
+    if (own) {
+        return { saved: own };
+    }
+
+    const grants = (await context.runQuery(internal.connectors.store.listConnectorGrants, { userId })) as { name: string; slug: string }[];
+    const grant = grants.find((candidate) => candidate.name === serverName);
+
+    return grant === undefined ? null : { slug: grant.slug };
+};
+
+/**
  * Whether the caller's own choice of servers for the project of the chat the app is shown in keeps the server (`projects/tool-choice.ts`).
  * Decided from the stored lists alone, before the server's token is read or refreshed, and handing back what to set up: a server left out
  * gets no token. A call that names no chat cannot tell its project, so it is refused when the caller keeps a choice for a project they
@@ -228,18 +251,15 @@ const projectKeepsAppServer = async (context: HttpActionCtx, userId: string, thr
         const filter = projectToolFilter([keys]);
         // The lookup judges each server with the shared addresses of the list it resolves itself, not the set of this first read.
         const keep: ServerKeep = { connector: filter.keepsConnector, server: filter.keepsServer };
-        // The user's own server wins a name clash, as it does where the server is resolved.
-        const own = saved.find((server) => server.name === serverName);
+        const target = await namedAppServer(context, userId, serverName, saved);
 
-        if (own) {
-            return { keep, verdict: filter.keepsServer({ url: own.url }, shared) ? "kept" : "refused" };
+        if (target === null) {
+            return { keep, verdict: "kept" };
         }
 
-        const grants = (await context.runQuery(internal.connectors.store.listConnectorGrants, { userId })) as { name: string; slug: string }[];
-        const grant = grants.find((candidate) => candidate.name === serverName);
+        const kept = "saved" in target ? filter.keepsServer({ url: target.saved.url }, shared) : filter.keepsConnector(target.slug);
 
-        // A name that is none of theirs is left to the 404 the call answers next.
-        return { keep, verdict: grant === undefined || filter.keepsConnector(grant.slug) ? "kept" : "refused" };
+        return { keep, verdict: kept ? "kept" : "refused" };
     } catch (error: unknown) {
         toolsLogger.warn("[MCP] Project tool choice lookup failed for an app call; denied:", error, { userId });
 
@@ -267,18 +287,15 @@ const threadOffKeepsAppServer = async (
         const filter = threadOffFilter(thread.disabledServers);
         const keep: ServerKeep = { connector: filter.keepsConnector, server: filter.keepsServer };
         const saved = await context.runQuery(internal.projects.tool_choice.getSavedServerList, { userId });
-        // The user's own server wins a name clash, as it does where the server is resolved.
-        const own = saved.find((server) => server.name === serverName);
+        const target = await namedAppServer(context, userId, serverName, saved);
 
-        if (own) {
-            return { keep, verdict: filter.keepsServer({ name: own.name }) ? "kept" : "refused" };
+        if (target === null) {
+            return { keep, verdict: "kept" };
         }
 
-        const grants = (await context.runQuery(internal.connectors.store.listConnectorGrants, { userId })) as { name: string; slug: string }[];
-        const grant = grants.find((candidate) => candidate.name === serverName);
+        const kept = "saved" in target ? filter.keepsServer({ name: target.saved.name }) : filter.keepsConnector(target.slug);
 
-        // A name that is none of theirs is left to the 404 the call answers next.
-        return { keep, verdict: grant === undefined || filter.keepsConnector(grant.slug) ? "kept" : "refused" };
+        return { keep, verdict: kept ? "kept" : "refused" };
     } catch (error: unknown) {
         toolsLogger.warn("[MCP] Servers turned off for the chat could not be read for an app call; denied:", error, { userId });
 
