@@ -320,7 +320,7 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
                                 // Only once the session ended (a failed sign-out keeps them and their saving), and before the reload,
                                 // which comes before the handler that drops them would run.
                                 clearLastAccountHint();
-                                clearPromptQueues();
+                                clearPromptQueues(departing);
                                 clearClones();
                                 dropStoredDrafts(departing);
                                 resetAnalyticsIdentity();

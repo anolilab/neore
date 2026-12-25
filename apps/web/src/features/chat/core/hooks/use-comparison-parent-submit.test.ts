@@ -63,7 +63,15 @@ vi.mock("@/lib/lunora/crpc", () => {
                 return {};
             };
 
-            return { chat: { functions: { createThread: { mutationOptions }, createThreadRelationshipPublic: { mutationOptions } } } };
+            return {
+                chat: {
+                    functions: {
+                        createThread: { mutationOptions },
+                        createThreadRelationshipPublic: { mutationOptions },
+                        softDeleteThread: { mutationOptions },
+                    },
+                },
+            };
         },
         useLunora: () => {
             return { getAuthToken: () => "token" };

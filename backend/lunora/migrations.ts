@@ -583,6 +583,41 @@ export const backfillMemoryRetiredAt = defineMigration({
 });
 
 /**
+ * `memories.organizationId` names the organization a memory was learned in; a memory that carries one is used only inside it
+ * (`memory/organization-scope.ts`). A row saved before the column has none, so it reads as the person's own and is used everywhere.
+ * This places such a row by the chat it was learned in (`threadId`, else the chat of its quote): the chat's organization, or the one
+ * a cap placed it in. A row with no chat, a chat that is gone, or a chat in no organization is left as the person's own, as is a
+ * chat that was started in an organization and never filed in it, since nothing stored that.
+ *
+ * Idempotent: a row that names its organization, or whose chat names none, is skipped; an unplaced row's chat is read again on a later
+ * run. A batch is one read of the rows and one chat read per row that names a chat. There is no `down`: a rollback cannot tell a
+ * filled row from one the new code stamped after this ran. Until it has run, an older organization memory reads as the person's own.
+ * `deploy.yml` runs it after each deploy, with every other migration in this file (`scripts/run-data-migrations.ts`).
+ */
+export const backfillMemoryOrganization = defineMigration({
+    batchSize: 32,
+    id: "backfill-memory-organization",
+    table: "memories",
+    // `undefined` leaves the row untouched: skipped, not rewritten (`MigrationTransform`).
+    up: async (document, context) => {
+        if (typeof document.organizationId === "string" && document.organizationId !== "") {
+            return undefined;
+        }
+
+        const threadId = (document.threadId as string | undefined) ?? (document.evidence as { threadId?: string } | undefined)?.threadId;
+
+        if (typeof threadId !== "string") {
+            return undefined;
+        }
+
+        const thread = await context.db.get("threads", threadId);
+        const organizationId = thread?.organizationId ?? thread?.capOrganizationId;
+
+        return typeof organizationId === "string" && organizationId !== "" ? { ...document, organizationId } : undefined;
+    },
+});
+
+/**
  * An event trigger's saved state gained `acceptedFiring`, and its pending run `sensitive` (`triggers/validators.ts`). A row written
  * before them has neither, which is what a run the queue has not taken, or one that holds no mail, has. Nothing is filled. A no-op, so
  * `lunora prepare` records the added optional keys in the baseline.

@@ -6,11 +6,13 @@
  *
  * The slash command is detected at the cursor position:
  * - Must start at the beginning of a line or after whitespace
- * - Matches: /command or /command query
+ * - Matches: /command or /command query, and $skill
  */
 import { Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
+
+import { skillTriggerAtCursor } from "../../skill-trigger";
 
 export interface SlashCommandMatch {
     command: "clear" | "compact" | "fork" | "model" | "prompt" | "skill" | undefined;
@@ -22,6 +24,8 @@ export interface SlashCommandMatch {
     /** The slash text as typed (`/c`, `/clear`): two drafts with the same command, query and range can still differ in it. */
     text: string;
     to: number;
+    /** Set when the skill list was opened with `$` instead of `/skill `. */
+    trigger?: "$";
 
     /**
      * Whether the whole draft is this slash text (a partial `/c` included): `/compact`, `/clear` and `/fork` only count as commands,
@@ -96,14 +100,19 @@ const KNOWN_COMMANDS = ["clear", "compact", "fork", "model", "prompt", "skill"] 
 // Hoisted RegExp to avoid re-creation on every keystroke (js-hoist-regexp)
 const WHITESPACE_RE = /\s/;
 
+interface ParsedCommand {
+    command: SlashCommandMatch["command"];
+    query: string;
+    slashEndOffset: number;
+    slashStartOffset: number;
+    trigger?: "$";
+}
+
 /**
  * Parse a slash command from text before the cursor.
  * Returns the match info or null if no slash command is active.
  */
-const parseSlashAtCursor = (
-    text: string,
-    cursorTextOffset: number,
-): { command: SlashCommandMatch["command"]; query: string; slashEndOffset: number; slashStartOffset: number } | null => {
+const parseSlashAtCursor = (text: string, cursorTextOffset: number): ParsedCommand | null => {
     // Look backwards from cursor to find a `/` preceded by start-of-text or whitespace
     let slashIndex = -1;
 
@@ -162,6 +171,13 @@ const parseSlashAtCursor = (
     }
 
     return null;
+};
+
+/** `$rev` is `/skill rev`, typed shorter (`skill-trigger.ts`). */
+const parseSkillTrigger = (text: string, cursorTextOffset: number): ParsedCommand | null => {
+    const found = skillTriggerAtCursor(text, cursorTextOffset);
+
+    return found && { command: "skill", query: found.query, slashEndOffset: cursorTextOffset, slashStartOffset: found.start, trigger: "$" };
 };
 
 const SlashCommand = Extension.create<SlashCommandOptions>({
@@ -233,7 +249,7 @@ const SlashCommand = Extension.create<SlashCommandOptions>({
                                 textOffset = fullText.length;
                             }
 
-                            const parsed = parseSlashAtCursor(fullText, textOffset);
+                            const parsed = parseSlashAtCursor(fullText, textOffset) ?? parseSkillTrigger(fullText, textOffset);
 
                             if (parsed) {
                                 // Map text offsets back to doc positions
@@ -281,6 +297,7 @@ const SlashCommand = Extension.create<SlashCommandOptions>({
                                     startOffset: parsed.slashStartOffset,
                                     text: fullText.slice(parsed.slashStartOffset, parsed.slashEndOffset),
                                     to,
+                                    ...(parsed.trigger && { trigger: parsed.trigger }),
                                 };
 
                                 // Only notify if match changed

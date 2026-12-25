@@ -37,6 +37,11 @@ export const parseSignInLink = (raw: string): SignInLink | undefined => {
         return undefined;
     }
 
+    // The address is judged as it will be sent: normalizing can make it longer than what was read, and the core refuses a link over the limit.
+    if (new TextEncoder().encode(url.href).length > MAX_URL_LENGTH) {
+        return undefined;
+    }
+
     return { host, url: url.href };
 };
 
