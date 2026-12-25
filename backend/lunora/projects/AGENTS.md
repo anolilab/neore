@@ -58,6 +58,7 @@
   name, and a save refuses a name opening it (`isRuleTitleReserved`) unless the file has it saved already: one saved
   before the check keeps it, the rest of the list still saves, and it is read by its id only (listed as
   `id:<its id>`, `listedName`).
+- **An agent's change** (`agent-update.ts`, tool `updateProject`) is the only agent path to a project's name, description or rule files: the owner's private chat in that project, `mayEditProject` on the primary, the gates of `createAgent` for instructions, and a saved card. Every refusal is a reason the model can act on; gone and not yours read the same (`NOT_THEIRS`), and only `WORDED_CODES` pass a thrown message on.
 - Never a `defineMigration` on `projectRuleFiles` (no `.global()` store in a shard migration). Keep a new field optional.
 - Glob matching is `matchesGlob`, never a `RegExp` from a pattern: it spends a per-run budget (`GLOB_MATCH_STEPS_PER_RUN`).
 - Size: `normalizeRuleFiles` caps the list at `MAX_RULE_FILES_BYTES` of stored JSON, which keeps the rule-file row

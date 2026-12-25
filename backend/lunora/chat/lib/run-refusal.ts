@@ -1,5 +1,5 @@
 /**
- * Why a run may not store text that later runs will follow (`scheduleFollowUp`, `createAgent`), from what the run knows.
+ * Why a run may not store text that later runs will follow (`scheduleFollowUp`, `createAgent`, `updateProject`), from what the run knows.
  */
 import type { ToolCtx as ToolContext } from "../../agent/client";
 import { servesUser } from "../../lib/shard-context";
@@ -32,7 +32,7 @@ const UNTRUSTED_PROMPT_KINDS: ReadonlySet<string> = new Set([
 const SKILL_PROMPT_KINDS: ReadonlySet<string> = new Set(["skill-instructions", "skills"]);
 
 /** Why the system prompt holds text the person may not have written, in words for the person; `undefined` when it holds none. */
-const promptRefusal = (systemContext: ReadonlyArray<string>): string | undefined => {
+export const promptRefusal = (systemContext: ReadonlyArray<string>): string | undefined => {
     if (systemContext.some((kind) => UNTRUSTED_PROMPT_KINDS.has(kind) || kind.endsWith("-impersonated"))) {
         return "This chat's instructions or knowledge-base excerpts could have written the request. Ask the person to set it up in a chat without them.";
     }
@@ -44,8 +44,8 @@ const promptRefusal = (systemContext: ReadonlyArray<string>): string | undefined
     return undefined;
 };
 
-/** Why a call is refused before anything is created, from what the run knows and the model has read; `undefined` when it may go on. */
-export const runRefusal = (context: ToolContext): string | undefined => {
+/** Why this turn may not set up or change what is the owner's; `undefined` when it is the owner's own, in their own chat. */
+export const turnRefusal = (context: ToolContext): string | undefined => {
     if (context.headless === true || !context.userId || !context.threadId) {
         return "This can be set up only in a chat the person is in.";
     }
@@ -55,10 +55,10 @@ export const runRefusal = (context: ToolContext): string | undefined => {
         return "This can be set up only by the chat owner, in their own session.";
     }
 
-    if (!servesUser(context.userId)) {
-        return "This can be set up only in the owner's own chat.";
-    }
-
-    // The system prompt is read too: the excerpts and instructions in it reach the model without being a message.
-    return promptRefusal(context.runTurn.systemContext);
+    return servesUser(context.userId) ? undefined : "This can be set up only in the owner's own chat.";
 };
+
+/** Why a call is refused before anything is created, from what the run knows and the model has read; `undefined` when it may go on. */
+export const runRefusal = (context: ToolContext): string | undefined =>
+    // The system prompt is read too: the excerpts and instructions in it reach the model without being a message.
+    turnRefusal(context) ?? promptRefusal(context.runTurn?.systemContext ?? []);
