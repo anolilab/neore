@@ -103,6 +103,7 @@ vi.mock("./read-host", async (importOriginal) => {
 });
 
 const reviewInternal = await import("./review-internal");
+const { filedRepoOf, hostOriginOf } = await import("./host-drivers");
 
 registerModule(registry, "source_control_review_internal", reviewInternal);
 
@@ -116,8 +117,9 @@ const insertDraft = async (draft: Record<string, unknown>) => {
             comments: [],
             commitId: "a".repeat(40),
             createdAt: Date.now(),
+            hostOrigin: hostOriginOf("octo/hello"),
             number: 7,
-            repository: "octo/hello",
+            repository: filedRepoOf("octo/hello"),
             revision: 1,
             updatedAt: Date.now(),
             userId: "user-a",
