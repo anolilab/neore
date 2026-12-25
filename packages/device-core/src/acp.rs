@@ -859,6 +859,12 @@ impl DeviceState {
             env.0.remove(MODEL_ROUTE_NAME);
         }
 
+        // An app started from the Dock has a short `PATH`: without this an agent finds neither its own runtime nor the person's
+        // tools. Neore's own agent gets it in its policy. The value changes, not the list of what an agent is given.
+        if !own && !settings.acp_env.0.contains_key("PATH") && !agent.env.0.contains_key("PATH") {
+            crate::login_path::extend_path(&mut env.0, &cwd, crate::login_path::login_path());
+        }
+
         // Not for Neore's own agent, whose commands run in a sandbox that no `sudo` works in, nor for a version probe.
         if !own && folder.is_some() {
             self.sudo_environment(&mut env.0, &agent.label);

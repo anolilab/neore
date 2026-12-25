@@ -111,6 +111,43 @@ fn policy_of(plan: &SpawnPlan) -> AgentPolicy {
     AgentPolicy::parse(&plan.args[2]).unwrap()
 }
 
+/// Any other agent gets the login shell's `PATH` in its environment, unless the person set one for it.
+#[cfg(unix)]
+#[test]
+fn another_agent_gets_the_login_shells_path_and_the_persons_own_wins() {
+    let (state, _dir, _data, work) = with_agent("other-path", "neore");
+
+    state
+        .acp_update(update(
+            r#"{"op":"saveAgent","key":"other","label":"Other","command":"other-agent","args":[]}"#,
+        ))
+        .unwrap();
+
+    let grant = || AcpUpdate::Grant {
+        agent_key: "other".into(),
+        folder: work.to_string_lossy().into_owned(),
+    };
+    let path = || {
+        let plan = state.acp_spawn_plan("other", work.to_str()).unwrap();
+
+        plan.env.0["PATH"].clone()
+    };
+
+    state.acp_update(grant()).unwrap();
+    assert!(path()
+        .split(':')
+        .any(|entry| entry == test_shell::TOOLS_DIR));
+
+    state
+        .acp_update(update(
+            r#"{"op":"setEnv","agentKey":"other","name":"PATH","value":"/opt/mine"}"#,
+        ))
+        .unwrap();
+    // Another `PATH` is another program: the approval went with the change.
+    state.acp_update(grant()).unwrap();
+    assert_eq!(path(), "/opt/mine");
+}
+
 #[test]
 fn the_sentinel_starts_the_checked_binary_with_a_policy_built_from_the_settings() {
     // Under a key other than `neore`: the command is the identity, the key does not matter.

@@ -1,4 +1,4 @@
-//! The `PATH` of the person's login shell, for the first-party agent (S1c, question 4 of the plan).
+//! The `PATH` of the person's login shell, for the coding agents.
 //!
 //! An app started from the Dock, or a host started by `sshd`, does not have the `PATH` the person's terminal has, so the
 //! tools the agent's commands look for (node, cargo, brew's) would not be found. **The side that starts the agent reads
@@ -10,7 +10,9 @@
 //! to standard output too, so only the text after the last marker is taken. On a timeout or any failure there is no
 //! answer and the caller keeps the `PATH` it has. Nothing is read on Windows.
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 #[cfg(unix)]
 use std::time::Duration;
 
@@ -47,6 +49,37 @@ pub fn login_path() -> Option<String> {
     let home = std::env::var_os("HOME").map_or_else(|| std::path::PathBuf::from("/"), Into::into);
 
     test_shell::get().and_then(|shell| read_from(&shell, &home))
+}
+
+/// Gives an agent that is not Neore's own (which gets the answer in its policy) the `PATH` the person's terminal has: the login shell's
+/// entries, then those `env` had and it does not name, all absolute and none inside `folder`, where the agent works
+/// ([`clean_path`](crate::agent_policy::clean_path)): the agent's command and its tools are looked up there, and the folder must not
+/// answer for them. Without an answer from the shell `env` stays as it is.
+///
+/// Not for an agent whose `PATH` the person set: theirs is the last word.
+pub fn extend_path(env: &mut BTreeMap<String, String>, folder: &Path, login: Option<String>) {
+    let Some(login) = login else {
+        return;
+    };
+    let mut entries: Vec<PathBuf> = std::env::split_paths(&OsString::from(login)).collect();
+
+    for entry in std::env::split_paths(&OsString::from(
+        env.get("PATH").cloned().unwrap_or_default(),
+    )) {
+        if !entries.contains(&entry) {
+            entries.push(entry);
+        }
+    }
+
+    let Ok(joined) = std::env::join_paths(entries) else {
+        return;
+    };
+
+    if let Ok(path) =
+        crate::agent_policy::clean_path(&joined, &[folder.to_path_buf()]).into_string()
+    {
+        env.insert("PATH".to_owned(), path);
+    }
 }
 
 /// The account's shell and home folder, from the account database.
@@ -376,6 +409,38 @@ mod tests {
 
         assert_eq!(path, Some(format!("/usr/bin:/bin:{TOOLS_DIR}")));
         assert!(job.is_some(), "the shell did not start its background job");
+    }
+
+    #[test]
+    fn an_agent_gets_the_login_shells_path_first_and_nothing_relative_or_from_its_folder() {
+        let folder = TestDir::new("login-path-folder");
+        let bin = folder.join("node_modules/.bin");
+
+        std::fs::create_dir_all(&bin).unwrap();
+
+        let mut env = BTreeMap::from([(
+            "PATH".to_owned(),
+            "/usr/bin:/bin:/opt/started/bin".to_owned(),
+        )]);
+
+        extend_path(
+            &mut env,
+            &folder,
+            Some(format!(
+                "{TOOLS_DIR}:./node_modules/.bin::{}:/usr/bin",
+                bin.display()
+            )),
+        );
+        assert_eq!(
+            env["PATH"],
+            format!("{TOOLS_DIR}:/usr/bin:/bin:/opt/started/bin")
+        );
+
+        extend_path(&mut env, &folder, None);
+        assert_eq!(
+            env["PATH"],
+            format!("{TOOLS_DIR}:/usr/bin:/bin:/opt/started/bin")
+        );
     }
 
     #[test]
