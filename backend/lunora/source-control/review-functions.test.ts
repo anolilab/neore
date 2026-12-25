@@ -460,8 +460,14 @@ describe("an approval sent on its own", () => {
     it("posts an approval of the version the reviewer saw, with no text and no comment", async () => {
         const post = vi.spyOn(DEVELOP_DRIVER, "submitReview").mockResolvedValue({ id: "1", url: "https://example.com/r/1" });
 
+        await insertDraft({ verdict: "approve" });
         expect(await approve()).toEqual({ reviewUrl: "https://example.com/r/1", status: "ok" });
         expect(post.mock.calls[0]?.[2]).toMatchObject({ body: "", comments: [], commitId: seen.headSha, verdict: "approve" });
+
+        // Chosen in the panel and now said: it does not stay there to be posted again.
+        const left = await harness.run(async (ctx: any) => await ctx.db.reviewDrafts.findFirst({ where: { userId: "user-a" } }));
+
+        expect(left).toBeNull();
     });
 
     it("is refused, with nothing posted, while a review is under way, for another account, and once the change has moved on", async () => {
