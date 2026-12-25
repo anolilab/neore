@@ -1,15 +1,16 @@
 //! Replacing the text of an existing file so that no crash, full disk or failed write leaves it empty or half written, and so
 //! that a change someone else saved since it was read is not overwritten.
 //!
-//! The new text is written to a file beside the old one, flushed, and put in its place in one step of the file system: after
-//! a crash the name holds the old text or the new one, whole. The new file takes over what belongs to the old one (its
-//! permission bits, owner, access list and extended attributes).
+//! The new text is written to a file beside the old one (the staged file), flushed, and the two change names: after a crash the
+//! name holds the old text or the new one, whole. Only then is the file that came out looked at. One that is not the file that
+//! was judged is someone's save, and goes back ([`settle`]). The new file takes over what belongs to the old one: its owner,
+//! permission bits, access list and extended attributes.
 //!
 //! A few files cannot be replaced that way without losing something: one with another name (a hard link, which must go on
-//! naming the same file), one whose folder this user may not write, one whose owner or attributes cannot be carried over,
-//! and on Windows one another program holds open. Those are written in place, over the old text and cut only once the new
-//! text is there, so that a write that fails leaves the old text; a crash in the middle of such a write can still mix the
-//! two.
+//! naming the same file), one that may not be renamed (its folder is closed to this user, its access list denies it, it is a
+//! mount of its own), one whose owner or attributes cannot be carried over, and on Windows one another program holds open.
+//! Those are written in place, over the old text and cut only once the new text is there, so that a write that fails leaves the
+//! old text; a crash in the middle of such a write can still mix the two.
 //!
 //! Every open goes through the confined walk of this module's parent, and a link is never followed.
 
@@ -84,22 +85,36 @@ pub enum Expected {
 pub const CHANGED: &str =
     "the file has changed since it was read, so nothing was written; read it again and repeat the change on what it holds now";
 
+/// The file is not what the caller expected. `kept` names a file beside it that holds a save which could not go back.
 #[derive(Debug)]
-struct Changed;
+struct Changed {
+    kept: Option<String>,
+}
 
 impl std::fmt::Display for Changed {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(CHANGED)
+        match &self.kept {
+            None => formatter.write_str(CHANGED),
+            Some(name) => write!(
+                formatter,
+                "the file was saved by someone else during the write, and a version of it is now in {name} beside it; ask the \
+                 person to compare the two before anything else is written"
+            ),
+        }
     }
 }
 
 impl std::error::Error for Changed {}
 
 fn changed() -> io::Error {
-    io::Error::other(Changed)
+    io::Error::other(Changed { kept: None })
 }
 
-/// Whether an error of [`replace`] says that the file was not what the caller expected: it was not touched.
+fn kept_in(name: String) -> io::Error {
+    io::Error::other(Changed { kept: Some(name) })
+}
+
+/// Whether an error of [`replace`] says that the file was not what the caller expected: someone else's text was not written over.
 pub(super) fn is_changed(error: &io::Error) -> bool {
     error.get_ref().is_some_and(|inner| inner.is::<Changed>())
 }
@@ -115,6 +130,52 @@ pub fn expectation(roots: &[PathBuf], path: &Path) -> Expected {
         },
         Err(error) if error.kind() == io::ErrorKind::NotFound => Expected::Missing,
         Err(_) => Expected::Any,
+    }
+}
+
+/// A file as it was at one moment: which one it is, and the text when it can be read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Look {
+    identity: swap::Identity,
+    text: Option<Fingerprint>,
+}
+
+impl Look {
+    /// The identity is taken first: a save while the text is read then counts as one after the look.
+    fn at(file: &mut File) -> io::Result<Self> {
+        let identity = swap::identity(file)?;
+
+        Ok(Look {
+            identity,
+            text: Fingerprint::of_file(file).ok(),
+        })
+    }
+}
+
+/// Refuses a file that may not be replaced or is not the expected one. Otherwise says how it looks and whether it has other names.
+fn judge(file: &mut File, rules: &WriteRules, expected: &Expected) -> io::Result<(Look, bool)> {
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "is not a plain file",
+        ));
+    }
+
+    let linked = file_has_other_names(file)?;
+
+    if linked && rules.refuse_hard_links {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the file has more than one hard link",
+        ));
+    }
+
+    let look = Look::at(file)?;
+
+    match expected {
+        Expected::Missing => Err(changed()),
+        Expected::Holds(wanted) if look.text.as_ref() != Some(wanted) => Err(changed()),
+        Expected::Any | Expected::Holds(_) => Ok((look, linked)),
     }
 }
 
@@ -142,44 +203,20 @@ pub(super) fn replace(
         }
         Err(error) => return Err(error),
     };
+    let (judged, linked) = judge(&mut target, rules, expected)?;
 
-    // Before the text is read: a save during the reading then counts as one after it.
-    let judged = target.metadata()?;
-
-    if !judged.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "is not a plain file",
-        ));
+    if !linked && swap::swap(roots, path, target, content, judged)? {
+        return Ok(());
     }
 
-    let linked = file_has_other_names(&target)?;
+    // Opened and judged again: staging took a while, and the name may be another file's by now.
+    let mut target =
+        confined::open_file(roots, path, Open::Change).map_err(|error| match error.kind() {
+            io::ErrorKind::NotFound => changed(),
+            _ => error,
+        })?;
 
-    // Before anything is written: a refusal leaves the file as it was.
-    if linked && rules.refuse_hard_links {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "the file has more than one hard link",
-        ));
-    }
-
-    match expected {
-        Expected::Any => {}
-        Expected::Missing => return Err(changed()),
-        Expected::Holds(wanted) => {
-            if Fingerprint::of_file(&mut target).ok().as_ref() != Some(wanted) {
-                return Err(changed());
-            }
-        }
-    }
-
-    if !linked {
-        match swap::swap(roots, path, (target, &judged), content, expected)? {
-            None => return Ok(()),
-            Some(kept) => target = kept,
-        }
-    }
-
+    judge(&mut target, rules, expected)?;
     write_in_place(&mut target, content)
 }
 
@@ -190,6 +227,52 @@ pub(super) fn create(roots: &[PathBuf], path: &Path, content: &[u8]) -> io::Resu
     put(&mut file, content).inspect_err(|_| {
         let _ = confined::remove_file(roots, path);
     })
+}
+
+/// The file's own name and the staged one beside it.
+trait Names {
+    /// The two names change files. An error means that both still name what they did, unless it is one of [`kept_in`].
+    fn exchange(&self) -> io::Result<()>;
+    /// How the file under the staged name looks.
+    fn staged(&self) -> Option<Look>;
+    /// Removes the file under the staged name.
+    fn discard(&self);
+    /// The staged name, to tell the person.
+    fn staged_name(&self) -> String;
+}
+
+/// How often two names change files again for saves that keep coming in.
+const MAX_TURNS: usize = 16;
+
+/// Looks at what came out when `ours` took the place of `judged`. Another file is a save made in between: it goes back under its
+/// name, and what comes out then is looked at in the same way, since a save can also come in before that. A file is removed only
+/// when it is the very one this last left under the name, so the newest save always stays there.
+fn settle(names: &impl Names, judged: Look, ours: Look) -> io::Result<()> {
+    let mut placed = Some(ours);
+    let mut expected = Some(judged);
+
+    for turn in 1..=MAX_TURNS {
+        let out = names.staged();
+
+        if out.is_some() && out == expected {
+            names.discard();
+
+            return if turn == 1 { Ok(()) } else { Err(changed()) };
+        }
+
+        before_exchange(turn);
+        names.exchange().map_err(|error| {
+            if is_changed(&error) {
+                error
+            } else {
+                kept_in(names.staged_name())
+            }
+        })?;
+        expected = placed;
+        placed = out;
+    }
+
+    Err(kept_in(names.staged_name()))
 }
 
 /// Writes over the old text and cuts what is left of it last. A write that fails puts back the bytes it went over: they are at
@@ -207,17 +290,83 @@ fn write_in_place(file: &mut File, content: &[u8]) -> io::Result<()> {
 
     file.seek(SeekFrom::Start(0))?;
 
-    let written = put(file, content);
+    // Flushed before the cut: a network file system may say only then that its disk is full.
+    let written = put(file, content)
+        .and_then(|()| flush(file))
+        .and_then(|()| file.set_len(content.len() as u64));
 
-    if written.is_err() && readable {
-        file.seek(SeekFrom::Start(0))?;
-        file.write_all(&covered)?;
-        file.set_len(size)?;
+    if let Err(error) = written {
+        let back = file
+            .seek(SeekFrom::Start(0))
+            .and_then(|_| file.write_all(&covered));
+        // Also when that failed: what the write added at the end goes in any case.
+        let cut = file.set_len(size);
+
+        let _ = flush(file);
+
+        return Err(if readable && back.is_ok() && cut.is_ok() {
+            error
+        } else {
+            io::Error::new(
+                error.kind(),
+                format!("{error}; the old text could not be put back whole, so the file may hold a mix of both"),
+            )
+        });
     }
 
-    written?;
-    file.set_len(content.len() as u64)?;
-    file.sync_all()
+    // The new text is safe already; only the cut is still on its way.
+    let _ = flush(file);
+
+    Ok(())
+}
+
+/// Sends the file to the disk as far as its file system can: some network and FUSE ones have no call for it, which loses nothing
+/// that they could have kept.
+fn flush(file: &File) -> io::Result<()> {
+    #[cfg(test)]
+    if FAIL_FLUSH.with(std::cell::Cell::get) {
+        return Err(io::Error::other("the disk refused the flush (injected)"));
+    }
+
+    match file.sync_all() {
+        Err(error) if cannot_flush(&error) => {
+            // macOS: `sync_all` asks for a full flush of the drive, which fewer file systems know than a plain one.
+            #[cfg(unix)]
+            {
+                use std::os::fd::AsRawFd;
+
+                // SAFETY: a plain syscall on an open descriptor.
+                if unsafe { libc::fsync(file.as_raw_fd()) } != 0 {
+                    let error = io::Error::last_os_error();
+
+                    if !cannot_flush(&error) {
+                        return Err(error);
+                    }
+                }
+            }
+
+            Ok(())
+        }
+        other => other,
+    }
+}
+
+fn cannot_flush(error: &io::Error) -> bool {
+    #[cfg(unix)]
+    let codes = [
+        libc::ENOTSUP,
+        libc::EOPNOTSUPP,
+        libc::EINVAL,
+        libc::ENOTTY,
+        libc::ENOSYS,
+    ];
+    // ERROR_INVALID_FUNCTION and ERROR_NOT_SUPPORTED.
+    #[cfg(windows)]
+    let codes = [1, 50];
+
+    error
+        .raw_os_error()
+        .is_some_and(|code| codes.contains(&code))
 }
 
 fn put(file: &mut File, content: &[u8]) -> io::Result<()> {
@@ -233,23 +382,39 @@ fn put(file: &mut File, content: &[u8]) -> io::Result<()> {
 
 #[cfg(test)]
 thread_local! {
-    /// Test seams for what no test can time: a disk that is full after so many bytes, and a save by someone else between the
-    /// last look at a file and its replacement.
+    /// Test seams for what no test can time or ask of a disk: one that is full after so many bytes, one that fails at the flush,
+    /// one whose exchange answers this error, and a save by someone else right before the exchange with this number (0 is the
+    /// one that puts the new text in place).
     static FAIL_AT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
-    static BEFORE_SWAP: std::cell::RefCell<Option<Box<dyn Fn()>>> = const { std::cell::RefCell::new(None) };
+    static FAIL_FLUSH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static FAIL_EXCHANGE: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
+    static BEFORE_EXCHANGE: std::cell::RefCell<Option<Box<dyn Fn(usize)>>> = const { std::cell::RefCell::new(None) };
 }
 
 #[cfg(test)]
-fn before_swap() {
-    BEFORE_SWAP.with(|hook| {
+fn before_exchange(turn: usize) {
+    BEFORE_EXCHANGE.with(|hook| {
         if let Some(run) = hook.borrow().as_ref() {
-            run();
+            run(turn);
         }
     });
 }
 
 #[cfg(not(test))]
-fn before_swap() {}
+fn before_exchange(_turn: usize) {}
+
+/// The error a test wants the exchange to answer.
+#[cfg(test)]
+fn injected_exchange_error() -> io::Result<()> {
+    FAIL_EXCHANGE
+        .with(std::cell::Cell::get)
+        .map_or(Ok(()), |code| Err(io::Error::from_raw_os_error(code)))
+}
+
+#[cfg(not(test))]
+fn injected_exchange_error() -> io::Result<()> {
+    Ok(())
+}
 
 /// A name for the new text beside the file. No two writes share one, of this process or another.
 fn staged_name() -> String {
@@ -268,428 +433,9 @@ fn staged_name() -> String {
     )
 }
 
-/// Whether making the new file failed because of who may write the folder: the file itself may still be written.
-fn folder_is_closed(error: &io::Error) -> bool {
-    matches!(
-        error.kind(),
-        io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem
-    )
-}
-
-#[cfg(unix)]
-mod swap {
-    use super::super::confined::{open_dir, openat};
-    use super::{before_swap, changed, folder_is_closed, put, staged_name, Expected};
-    use std::ffi::{CString, OsStr};
-    use std::fs::File;
-    use std::io;
-    use std::os::fd::{AsRawFd, OwnedFd};
-    use std::os::unix::ffi::OsStrExt;
-    use std::os::unix::fs::MetadataExt;
-    use std::path::{Path, PathBuf};
-
-    /// Puts `content` in the place of `target`, the open file at `path`. `Some(target)` when it has to be written in place.
-    ///
-    /// The two files change places in one step, and only then is the one that came out looked at: it must be the very file
-    /// that was judged, unchanged since. One saved in between goes back under its name.
-    pub(super) fn swap(
-        roots: &[PathBuf],
-        path: &Path,
-        (target, judged): (File, &std::fs::Metadata),
-        content: &[u8],
-        _expected: &Expected,
-    ) -> io::Result<Option<File>> {
-        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
-            return Ok(Some(target));
-        };
-        let dir = open_dir(roots, parent, false)?;
-        let name = c_name(name.as_bytes())?;
-        let staged = c_name(staged_name().as_bytes())?;
-        let mut new = match openat(
-            dir.as_raw_fd(),
-            OsStr::from_bytes(staged.as_bytes()),
-            libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL,
-        ) {
-            Ok(fd) => File::from(fd),
-            Err(error) if folder_is_closed(&error) => return Ok(Some(target)),
-            Err(error) => return Err(error),
-        };
-
-        // Before the first byte: the new text is never readable by more people than the old one was.
-        if keep_attributes(&target, &new).is_err() {
-            unlink(&dir, &staged);
-
-            return Ok(Some(target));
-        }
-
-        if let Err(error) = put(&mut new, content).and_then(|()| new.sync_all()) {
-            unlink(&dir, &staged);
-
-            return Err(error);
-        }
-
-        before_swap();
-
-        let swapped = match exchange(&dir, &staged, &name) {
-            Ok(()) => true,
-            // A file system that cannot swap two names: looked at once more, then renamed over, with the short window that leaves.
-            Err(error) if cannot_exchange(&error) => {
-                if !is_still(&dir, &name, judged) {
-                    unlink(&dir, &staged);
-
-                    return Err(changed());
-                }
-
-                if let Err(error) = rename(&dir, &staged, &name) {
-                    unlink(&dir, &staged);
-
-                    return Err(error);
-                }
-
-                false
-            }
-            Err(error) => {
-                unlink(&dir, &staged);
-
-                // The name is gone: someone removed or moved the file.
-                return Err(if error.raw_os_error() == Some(libc::ENOENT) {
-                    changed()
-                } else {
-                    error
-                });
-            }
-        };
-
-        if swapped {
-            // The old file has the staged name now.
-            let same = is_still(&dir, &staged, judged);
-
-            if !same {
-                exchange(&dir, &staged, &name)?;
-            }
-
-            unlink(&dir, &staged);
-
-            if !same {
-                return Err(changed());
-            }
-        }
-
-        Ok(None)
-    }
-
-    fn c_name(name: &[u8]) -> io::Result<CString> {
-        CString::new(name).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))
-    }
-
-    /// Whether `name` is the file that was judged, with nothing written to it since. Its change time is not compared: a
-    /// rename moves it.
-    fn is_still(dir: &OwnedFd, name: &CString, judged: &std::fs::Metadata) -> bool {
-        // `O_PATH`-like opens differ per system; a plain read never follows the last component and never blocks.
-        openat(
-            dir.as_raw_fd(),
-            OsStr::from_bytes(name.as_bytes()),
-            libc::O_RDONLY | libc::O_NONBLOCK,
-        )
-        .or_else(|error| {
-            // A file that may be written and not read.
-            if error.kind() == io::ErrorKind::PermissionDenied {
-                openat(
-                    dir.as_raw_fd(),
-                    OsStr::from_bytes(name.as_bytes()),
-                    libc::O_WRONLY | libc::O_NONBLOCK,
-                )
-            } else {
-                Err(error)
-            }
-        })
-        .and_then(|fd| File::from(fd).metadata())
-        .is_ok_and(|now| {
-            (
-                now.dev(),
-                now.ino(),
-                now.size(),
-                now.mtime(),
-                now.mtime_nsec(),
-            ) == (
-                judged.dev(),
-                judged.ino(),
-                judged.size(),
-                judged.mtime(),
-                judged.mtime_nsec(),
-            )
-        })
-    }
-
-    fn unlink(dir: &OwnedFd, name: &CString) {
-        // SAFETY: `dir` is open and `name` is NUL-terminated.
-        let _ = unsafe { libc::unlinkat(dir.as_raw_fd(), name.as_ptr(), 0) };
-    }
-
-    fn done(result: libc::c_int) -> io::Result<()> {
-        if result == 0 {
-            Ok(())
-        } else {
-            Err(io::Error::last_os_error())
-        }
-    }
-
-    fn rename(dir: &OwnedFd, from: &CString, to: &CString) -> io::Result<()> {
-        // SAFETY: both names are NUL-terminated and `dir` is open.
-        done(unsafe {
-            libc::renameat(dir.as_raw_fd(), from.as_ptr(), dir.as_raw_fd(), to.as_ptr())
-        })
-    }
-
-    /// The two names change files, in one step.
-    fn exchange(dir: &OwnedFd, one: &CString, other: &CString) -> io::Result<()> {
-        #[cfg(target_vendor = "apple")]
-        {
-            // SAFETY: both names are NUL-terminated and `dir` is open.
-            done(unsafe {
-                libc::renameatx_np(
-                    dir.as_raw_fd(),
-                    one.as_ptr(),
-                    dir.as_raw_fd(),
-                    other.as_ptr(),
-                    libc::RENAME_SWAP,
-                )
-            })
-        }
-        #[cfg(any(target_os = "linux", target_os = "android"))]
-        {
-            // By number: not every C library this is built against has the function.
-            // SAFETY: both names are NUL-terminated and `dir` is open.
-            let result = unsafe {
-                libc::syscall(
-                    libc::SYS_renameat2,
-                    dir.as_raw_fd(),
-                    one.as_ptr(),
-                    dir.as_raw_fd(),
-                    other.as_ptr(),
-                    libc::RENAME_EXCHANGE,
-                )
-            };
-
-            done(if result == 0 { 0 } else { -1 })
-        }
-        #[cfg(not(any(target_vendor = "apple", target_os = "linux", target_os = "android")))]
-        {
-            let _ = (dir, one, other);
-
-            Err(io::Error::from_raw_os_error(libc::ENOTSUP))
-        }
-    }
-
-    fn cannot_exchange(error: &io::Error) -> bool {
-        // `ENOTSUP` and `EOPNOTSUPP` are one number on Linux and two on macOS.
-        error.raw_os_error().is_some_and(|code| {
-            [
-                libc::EINVAL,
-                libc::ENOSYS,
-                libc::ENOTSUP,
-                libc::EOPNOTSUPP,
-                libc::EPERM,
-            ]
-            .contains(&code)
-        })
-    }
-
-    /// Gives `new` the owner, permission bits, access list and extended attributes of `old`. An error means that something
-    /// would be lost: the file is then written in place.
-    fn keep_attributes(old: &File, new: &File) -> io::Result<()> {
-        let (from, to) = (old.metadata()?, new.metadata()?);
-
-        if (from.uid(), from.gid()) != (to.uid(), to.gid()) {
-            // SAFETY: `new` is open.
-            done(unsafe { libc::fchown(new.as_raw_fd(), from.uid(), from.gid()) })?;
-        }
-
-        copy_extended(old, new)?;
-        // Last: a change of owner clears some of the bits.
-        // SAFETY: `new` is open.
-        done(unsafe { libc::fchmod(new.as_raw_fd(), (from.mode() & 0o7777) as libc::mode_t) })
-    }
-
-    #[cfg(target_vendor = "apple")]
-    fn copy_extended(old: &File, new: &File) -> io::Result<()> {
-        // SAFETY: both files are open, and no state is passed.
-        done(unsafe {
-            libc::fcopyfile(
-                old.as_raw_fd(),
-                new.as_raw_fd(),
-                std::ptr::null_mut(),
-                libc::COPYFILE_ACL | libc::COPYFILE_XATTR,
-            )
-        })
-    }
-
-    /// The attributes a person or a program sets (`user.*`) and the access list. A security module's own (`security.*`) are
-    /// its to give a new file.
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    fn copy_extended(old: &File, new: &File) -> io::Result<()> {
-        let mut names = vec![0u8; 64 * 1024];
-        // SAFETY: the file is open and the buffer's length is passed with it.
-        let length =
-            unsafe { libc::flistxattr(old.as_raw_fd(), names.as_mut_ptr().cast(), names.len()) };
-
-        if length < 0 {
-            let error = io::Error::last_os_error();
-
-            // A file system without attributes has none to lose.
-            return if error.raw_os_error() == Some(libc::ENOTSUP) {
-                Ok(())
-            } else {
-                Err(error)
-            };
-        }
-
-        for name in names[..length as usize]
-            .split_inclusive(|byte| *byte == 0)
-            .filter(|name| !name.starts_with(b"security."))
-        {
-            let mut value = vec![0u8; 64 * 1024];
-            // SAFETY: `name` ends with its NUL, the file is open and the buffer's length is passed with it.
-            let size = unsafe {
-                libc::fgetxattr(
-                    old.as_raw_fd(),
-                    name.as_ptr().cast(),
-                    value.as_mut_ptr().cast(),
-                    value.len(),
-                )
-            };
-
-            if size < 0 {
-                return Err(io::Error::last_os_error());
-            }
-
-            // SAFETY: as above; `size` bytes of `value` were filled.
-            done(unsafe {
-                libc::fsetxattr(
-                    new.as_raw_fd(),
-                    name.as_ptr().cast(),
-                    value.as_ptr().cast(),
-                    size as usize,
-                    0,
-                )
-            })?;
-        }
-
-        Ok(())
-    }
-
-    #[cfg(not(any(target_vendor = "apple", target_os = "linux", target_os = "android")))]
-    fn copy_extended(_old: &File, _new: &File) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-#[cfg(windows)]
-mod swap {
-    use super::super::confined::{self, final_path, is_placeholder};
-    use super::super::Open;
-    use super::{before_swap, changed, folder_is_closed, put, staged_name, Expected};
-    use std::fs::File;
-    use std::io;
-    use std::os::windows::ffi::OsStrExt;
-    use std::path::{Path, PathBuf};
-    use windows_sys::Win32::Storage::FileSystem::{ReplaceFileW, REPLACEFILE_IGNORE_MERGE_ERRORS};
-
-    /// Puts `content` in the place of `target`, the open file at `path`. `Some(target)` when it has to be written in place.
-    ///
-    /// `ReplaceFileW` keeps the old file's access list, attributes, streams and creation time. It takes names, so both are the
-    /// real path of a handle that was checked to be inside a root; were the folder swapped since, the staged name, which no
-    /// other folder has, would not be found and nothing would change.
-    pub(super) fn swap(
-        roots: &[PathBuf],
-        path: &Path,
-        (target, _judged): (File, &std::fs::Metadata),
-        content: &[u8],
-        expected: &Expected,
-    ) -> io::Result<Option<File>> {
-        // A cloud placeholder or a deduplicated file is its driver's to write.
-        if is_placeholder(&target)? {
-            return Ok(Some(target));
-        }
-
-        let real = final_path(&target)?;
-        let Some(folder) = real.parent() else {
-            return Ok(Some(target));
-        };
-        let staged = folder.join(staged_name());
-        let mut new = match confined::open_file(roots, &staged, Open::Create) {
-            Ok(file) => file,
-            Err(error) if folder_is_closed(&error) => return Ok(Some(target)),
-            Err(error) => return Err(error),
-        };
-        let written = put(&mut new, content).and_then(|()| new.sync_all());
-
-        // Neither may be open while the names change hands.
-        drop(new);
-
-        if let Err(error) = written {
-            let _ = confined::remove_file(roots, &staged);
-
-            return Err(error);
-        }
-
-        drop(target);
-        before_swap();
-
-        let still = match (expected, super::expectation(roots, path)) {
-            (Expected::Holds(wanted), Expected::Holds(now)) => *wanted == now,
-            (Expected::Holds(_), _) => false,
-            _ => true,
-        };
-
-        if !still {
-            let _ = confined::remove_file(roots, &staged);
-
-            return Err(changed());
-        }
-
-        let result = replace_file(&real, &staged);
-
-        if result.is_ok() {
-            return Ok(None);
-        }
-
-        // One way this fails leaves the old file gone and the new one under its staged name: finish the move.
-        if !real.exists() && std::fs::rename(&staged, &real).is_ok() {
-            return Ok(None);
-        }
-
-        let _ = confined::remove_file(roots, &staged);
-
-        // Another program holds the file open, or its folder does not let names change: written in place, if it may be.
-        confined::open_file(roots, path, Open::Change).map(Some)
-    }
-
-    fn wide(path: &Path) -> Vec<u16> {
-        path.as_os_str().encode_wide().chain([0]).collect()
-    }
-
-    fn replace_file(target: &Path, staged: &Path) -> io::Result<()> {
-        let (target, staged) = (wide(target), wide(staged));
-        // SAFETY: both paths are NUL-terminated and outlive the call; the other arguments may be null.
-        let replaced = unsafe {
-            ReplaceFileW(
-                target.as_ptr(),
-                staged.as_ptr(),
-                std::ptr::null(),
-                REPLACEFILE_IGNORE_MERGE_ERRORS,
-                std::ptr::null(),
-                std::ptr::null(),
-            )
-        };
-
-        if replaced == 0 {
-            Err(io::Error::last_os_error())
-        } else {
-            Ok(())
-        }
-    }
-}
+#[cfg_attr(unix, path = "replace/unix.rs")]
+#[cfg_attr(windows, path = "replace/windows.rs")]
+mod swap;
 
 #[cfg(test)]
 mod tests;

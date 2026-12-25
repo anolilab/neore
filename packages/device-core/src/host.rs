@@ -199,9 +199,10 @@ fn run_request_from(params: RunParams, received: Instant) -> Outcome {
                 return Outcome::failed(refusal);
             }
 
+            let began = READS.begin();
             let mut outcome = actions::run(action, &roots, remaining, None);
 
-            READS.note(chat, outcome.seen.take());
+            READS.note(chat, began, outcome.seen.take());
 
             capped(outcome)
         }

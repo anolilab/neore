@@ -1716,9 +1716,10 @@ fn run_action(
         return Outcome::failed(decision, EXPIRED_BEFORE_START);
     }
 
+    let began = state.reads.begin();
     let mut done = actions::run(action, &roots, remaining, Some(&state.mcp));
 
-    state.reads.note(chat, done.seen.take());
+    state.reads.note(chat, began, done.seen.take());
 
     Outcome::of(decision, done)
 }

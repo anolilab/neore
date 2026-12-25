@@ -32,7 +32,7 @@ pub struct Change {
 /// or a file that changed since it was read. The undo leaves both alone.
 #[derive(Debug)]
 enum Failure {
-    Changed,
+    Changed(String),
     NameTaken,
     Other(String),
 }
@@ -40,9 +40,8 @@ enum Failure {
 impl Failure {
     fn text(&self) -> String {
         match self {
-            Failure::Changed => super::CHANGED.to_owned(),
             Failure::NameTaken => "the name was taken since the check".to_owned(),
-            Failure::Other(text) => text.clone(),
+            Failure::Changed(text) | Failure::Other(text) => text.clone(),
         }
     }
 }
@@ -110,7 +109,7 @@ fn write_one(roots: &[PathBuf], change: &Change, rules: &WriteRules) -> Result<(
 
     written.map_err(|error| match error.kind() {
         io::ErrorKind::AlreadyExists => Failure::NameTaken,
-        _ if replace::is_changed(&error) => Failure::Changed,
+        _ if replace::is_changed(&error) => Failure::Changed(error.to_string()),
         _ => Failure::Other(error.to_string()),
     })
 }
@@ -146,40 +145,62 @@ fn write_each(
     Ok(())
 }
 
-/// Puts back the files of `done` (the last one failed, partway or not at all), newest first. What it could not put
-/// back is returned.
+/// Puts back the files of `done`, newest first, over what this batch wrote and nothing else. The last one failed, and its write
+/// put it back itself. What it could not put back is returned.
 fn undo(roots: &[PathBuf], done: &[Change], rules: &WriteRules, failure: &Failure) -> Vec<String> {
+    let Some((failed, written)) = done.split_last() else {
+        return Vec::new();
+    };
     let mut problems = Vec::new();
-
-    for (position, change) in done.iter().enumerate().rev() {
-        let last = position + 1 == done.len();
-        let outcome = match &change.before {
-            // What is there is someone else's: a name that was taken, or a file that changed.
-            _ if last && matches!(failure, Failure::Changed | Failure::NameTaken) => Ok(()),
-            // The write that failed may not have touched the file: nothing to put back.
-            Some(before) if last && holds(roots, change, before) => Ok(()),
-            Some(before) => {
-                let expected = if last {
-                    Expected::Any
-                } else {
-                    // Only over what this batch wrote: a save by someone else since then stays.
-                    Expected::Holds(Fingerprint::of(change.after.as_bytes()))
-                };
-
-                write_with(roots, &change.path, before, true, rules, &expected).map(|_| ())
-            }
-            None => match remove_created(roots, &change.path) {
-                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-                other => other.map_err(|error| error.to_string()),
-            },
-        };
-
+    let mut note = |change: &Change, outcome: Result<(), String>| {
         if let Err(error) = outcome {
             problems.push(format!("{}: {error}", change.path.display()));
         }
+    };
+
+    // What is there after the first two is someone else's: a name that was taken, or a file that changed.
+    if matches!(failure, Failure::Other(_)) {
+        let as_before = match &failed.before {
+            Some(before) => holds(roots, failed, before),
+            None => replace::expectation(roots, &failed.path) == Expected::Missing,
+        };
+
+        note(
+            failed,
+            as_before
+                .then_some(())
+                .ok_or_else(|| "it is not as it was before the write".to_owned()),
+        );
+    }
+
+    for change in written.iter().rev() {
+        let outcome = match &change.before {
+            Some(before) => {
+                let ours = Expected::Holds(Fingerprint::of(change.after.as_bytes()));
+
+                write_with(roots, &change.path, before, true, rules, &ours).map(|_| ())
+            }
+            None => remove_ours(roots, change),
+        };
+
+        note(change, outcome);
     }
 
     problems
+}
+
+/// Removes a file this batch made, unless someone wrote to it since.
+fn remove_ours(roots: &[PathBuf], change: &Change) -> Result<(), String> {
+    match replace::expectation(roots, &change.path) {
+        Expected::Missing => return Ok(()),
+        Expected::Holds(now) if now == Fingerprint::of(change.after.as_bytes()) => {}
+        _ => return Err("it is not what the patch made any more, so it was left there".into()),
+    }
+
+    match remove_created(roots, &change.path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        other => other.map_err(|error| error.to_string()),
+    }
 }
 
 /// Whether the file still holds exactly `before`.

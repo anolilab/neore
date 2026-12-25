@@ -372,20 +372,29 @@ else since the check fails the batch, and neither the write nor the undo goes ov
 put back). What it does not cover: a process killed in the middle leaves the files written so far (no journal), each of them whole;
 planning a patch (up to 50 files) runs on the thread that serves the protocol, so a cancel waits for it.
 
-**Replacing a file** (`fs/replace.rs`, used by `fs_write`, `write_file`, `edit_file` and `apply_patch`). The new text goes to
-`.neore-write-…` beside the file, is flushed, takes over the owner, mode, access list and extended attributes, and changes places
-with the old file in one step (`RENAME_SWAP` on macOS, `RENAME_EXCHANGE` on Linux, `ReplaceFileW` on Windows). The file that came
-out is looked at only then: when it is not the one that was judged, it goes back and the write is refused (`fs::CHANGED`), so a
-save in the last moment is not lost. A process killed in the middle can leave the `.neore-write-…` file, never a cut original.
-Written in place instead, over the old text and cut last: a file with another hard link, one in a folder this user may not write,
-one whose owner or attributes cannot be carried over, and on Windows a cloud placeholder or a file another program holds open. A
-write that fails there puts the old bytes back; only a crash or a power cut in the middle of it can mix the two texts. A Linux file
-system without the exchange gets a last look and a plain rename, which leaves a moment between the two.
+**Replacing a file** (`fs/replace.rs`, `replace/unix.rs`, `replace/windows.rs`; used by `fs_write`, `write_file`, `edit_file` and
+`apply_patch`). The new text goes to `.neore-write-…` beside the file, private until it has the old file's owner, mode, access list
+and extended attributes, no more and no less (a folder can hand new files an access list that lets others in); then it is flushed
+and the two change names in one step (`RENAME_SWAP` on macOS, `RENAME_EXCHANGE` on Linux, `ReplaceFileW` with a backup name on
+Windows). What came out is looked at only then: a file that is not the one that was judged is someone's save and goes back, as
+often as saves come in (`settle`), and the write is refused (`fs::CHANGED`). One that cannot go back stays beside the file and the
+refusal names it. A Linux file system without the exchange (and ExFAT on macOS) gets a last look and a plain rename, which leaves a
+moment between the two.
+
+A process killed in the middle can leave a `.neore-write-…` file, never a cut original. Nothing sweeps those: between the exchange
+and the look, that file may be the only copy of what the person just saved.
+
+Written in place instead, over the old text and cut last: a file with another hard link, one that may not be renamed (a closed
+folder, an access list, a file mounted into a container on its own), one whose owner or attributes cannot be carried over, and on
+Windows a cloud placeholder or a file another program holds open. It is judged again first. A write that fails there puts the old
+bytes back; only a crash or a power cut in the middle of it can mix the two texts.
 
 **Held to what was read** (`reads.rs`). A write carries what the file must still be (`Action::Write::expected`): as it was when the
-call was planned, so a save while the person is asked is kept. The engine, and the host for a server (`RunParams.chat`), also
-remember a fingerprint of every file each chat read or wrote (in memory, 4,096 of them) and refuse an `fs_write` from an older
-reading before anyone is asked. A chat that never read the file may still replace it: the person is shown the whole write.
+call was planned. On this computer that is before the person is asked, so a save during the question is kept. A server plans only
+after the answer, so there a save during the question is kept only when the chat had read the file. The engine, and the host for a
+server (`RunParams.chat`), also remember a fingerprint of every file each chat read or wrote (in memory, 4,096 of them; calls that
+ran at once keep all theirs) and refuse an `fs_write` from an older reading. A chat that never read the file may still replace it:
+the person is shown the whole write.
 
 ## The `search` and `find_files` tools
 

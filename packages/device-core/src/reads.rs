@@ -20,9 +20,23 @@ pub struct Reads {
 
 #[derive(Default)]
 struct Readings {
-    /// Counts up with every reading, so the oldest one is known.
+    /// Counts up with every call that starts or ends, so that two that ran at once are known.
     clock: u64,
-    files: HashMap<(String, PathBuf), (u64, Fingerprint)>,
+    files: HashMap<(String, PathBuf), Reading>,
+}
+
+struct Reading {
+    /// When the last call that looked at the file ended.
+    ended: u64,
+    /// What the file held. More than one text when calls ran at once: nobody can say which of them saw it last.
+    held: Vec<Fingerprint>,
+}
+
+impl Readings {
+    fn tick(&mut self) -> u64 {
+        self.clock += 1;
+        self.clock
+    }
 }
 
 impl Reads {
@@ -46,30 +60,46 @@ impl Reads {
             .unwrap()
             .files
             .get(&(chat.to_owned(), path.clone()))
-            .is_some_and(|(_, read)| read != now)
+            .is_some_and(|reading| !reading.held.contains(now))
             .then_some(CHANGED)
     }
 
-    /// `chat` knows this file as it is now: it read it, or wrote it.
-    pub fn note(&self, chat: Option<&str>, seen: Option<(PathBuf, Fingerprint)>) {
+    /// A call is about to run; [`Reads::note`] takes the answer once it has.
+    pub fn begin(&self) -> u64 {
+        self.inner.lock().unwrap().tick()
+    }
+
+    /// `chat` knows this file as it was during the call that began at `began`: it read it, or wrote it.
+    pub fn note(&self, chat: Option<&str>, began: u64, seen: Option<(PathBuf, Fingerprint)>) {
         let (Some(chat), Some((path, fingerprint))) = (chat, seen) else {
             return;
         };
         let mut readings = self.inner.lock().unwrap();
-
-        readings.clock += 1;
-
-        let at = readings.clock;
-
-        readings
+        let ended = readings.tick();
+        let reading = readings
             .files
-            .insert((chat.to_owned(), path), (at, fingerprint));
+            .entry((chat.to_owned(), path))
+            .or_insert(Reading {
+                ended: 0,
+                held: Vec::new(),
+            });
+
+        // The one before had ended when this one began: only this one still counts.
+        if reading.ended < began {
+            reading.held.clear();
+        }
+
+        reading.ended = ended;
+
+        if !reading.held.contains(&fingerprint) {
+            reading.held.push(fingerprint);
+        }
 
         if readings.files.len() > MAX_READINGS {
             let oldest = readings
                 .files
                 .iter()
-                .min_by_key(|(_, (at, _))| *at)
+                .min_by_key(|(_, reading)| reading.ended)
                 .map(|(key, _)| key.clone());
 
             if let Some(key) = oldest {
@@ -102,9 +132,10 @@ mod tests {
             return Err(refusal.to_owned());
         }
 
+        let began = reads.begin();
         let mut outcome = run(action, &roots, Duration::from_secs(5), None);
 
-        reads.note(Some(chat), outcome.seen.take());
+        reads.note(Some(chat), began, outcome.seen.take());
         outcome
             .error
             .map_or(Ok(outcome.output.unwrap_or_default()), Err)
@@ -161,8 +192,11 @@ mod tests {
         let reads = Reads::default();
 
         for index in 0..=MAX_READINGS {
+            let began = reads.begin();
+
             reads.note(
                 Some("c1"),
+                began,
                 Some((PathBuf::from(index.to_string()), Fingerprint::of(b"x"))),
             );
         }
@@ -171,5 +205,34 @@ mod tests {
 
         assert_eq!(files.len(), MAX_READINGS);
         assert!(!files.contains_key(&("c1".to_owned(), PathBuf::from("0"))));
+    }
+
+    /// A read that ran beside a write of the same chat may end after it with the text from before.
+    #[test]
+    fn calls_that_ran_at_once_refuse_neither_text() {
+        let dir = TestDir::new("reads-at-once").canonical();
+        let reads = Reads::default();
+        let path = dir.join("a.txt");
+        let (read, write_) = (reads.begin(), reads.begin());
+
+        std::fs::write(&path, "written").unwrap();
+        reads.note(
+            Some("c1"),
+            write_,
+            Some((path.clone(), Fingerprint::of(b"written"))),
+        );
+        reads.note(
+            Some("c1"),
+            read,
+            Some((path.clone(), Fingerprint::of(b"before"))),
+        );
+        call(&reads, "c1", &dir, "fs_write", write("again")).unwrap();
+
+        // The next call that ran alone counts alone.
+        std::fs::write(&path, "written").unwrap();
+        assert_eq!(
+            call(&reads, "c1", &dir, "fs_write", write("more")),
+            Err(CHANGED.into())
+        );
     }
 }

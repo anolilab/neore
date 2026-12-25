@@ -47,14 +47,31 @@ fn on_a_full_disk<T>(bytes: usize, act: impl FnOnce() -> T) -> T {
     result
 }
 
-/// Runs `act` with `save` made by someone else after the last look at the file.
-fn with_a_save_in_between<T>(save: impl Fn() + 'static, act: impl FnOnce() -> T) -> T {
-    BEFORE_SWAP.with(|hook| *hook.borrow_mut() = Some(Box::new(save)));
+/// Runs `act` with `save` made by someone else right before the exchange with the number it is given (0: the one that puts the new
+/// text in place).
+fn with_saves<T>(save: impl Fn(usize) + 'static, act: impl FnOnce() -> T) -> T {
+    BEFORE_EXCHANGE.with(|hook| *hook.borrow_mut() = Some(Box::new(save)));
 
     let result = act();
 
-    BEFORE_SWAP.with(|hook| *hook.borrow_mut() = None);
+    BEFORE_EXCHANGE.with(|hook| *hook.borrow_mut() = None);
     result
+}
+
+/// Runs `act` on a file system whose exchange answers `code`.
+fn with_exchange_error<T>(code: i32, act: impl FnOnce() -> T) -> T {
+    FAIL_EXCHANGE.with(|error| error.set(Some(code)));
+
+    let result = act();
+
+    FAIL_EXCHANGE.with(|error| error.set(None));
+    result
+}
+
+/// Saves as editors do: another file, put under the name.
+fn save_by_rename(dir: &Path, text: &str) {
+    fs::write(dir.join("beside"), text).unwrap();
+    fs::rename(dir.join("beside"), dir.join("a.txt")).unwrap();
 }
 
 #[test]
@@ -183,31 +200,140 @@ fn a_hard_linked_file_keeps_both_names_and_survives_a_full_disk() {
     assert_eq!(names(&dir), ["a.txt", "b.txt"]);
 }
 
-/// In place and by another file put under the name, as editors save.
+/// In place and by another file put under the name.
 #[test]
 fn a_save_at_the_last_moment_is_kept() {
     for renamed in [false, true] {
         let (dir, roots) = setup(&format!("last-moment-{renamed}"));
         let read = expectation(&roots, &roots[0].join("a.txt"));
-        let path = dir.join("a.txt");
-        let beside = dir.join("beside");
+        let folder = roots[0].clone();
 
-        let error = with_a_save_in_between(
-            move || {
-                if renamed {
-                    fs::write(&beside, "saved by the person").unwrap();
-                    fs::rename(&beside, &path).unwrap();
-                } else {
-                    fs::write(&path, "saved by the person").unwrap();
-                }
+        let error = with_saves(
+            move |turn| match (turn, renamed) {
+                (0, true) => save_by_rename(&folder, "saved by the person"),
+                (0, false) => fs::write(folder.join("a.txt"), "saved by the person").unwrap(),
+                _ => {}
             },
             || over(&roots, "new", &read),
         )
         .unwrap_err();
 
         assert!(is_changed(&error), "{error}");
+        assert_eq!(error.to_string(), CHANGED);
         assert_eq!(text_of(&dir), "saved by the person");
         assert_eq!(names(&dir), ["a.txt"]);
+    }
+}
+
+#[test]
+fn the_newest_of_several_saves_stays() {
+    for renamed in [false, true] {
+        let (dir, roots) = setup(&format!("several-{renamed}"));
+        let folder = roots[0].clone();
+
+        let error = with_saves(
+            move |turn| {
+                if turn < 4 {
+                    let text = format!("save {turn}");
+
+                    if renamed {
+                        save_by_rename(&folder, &text);
+                    } else {
+                        fs::write(folder.join("a.txt"), text).unwrap();
+                    }
+                }
+            },
+            || over(&roots, "new", &Expected::Any),
+        )
+        .unwrap_err();
+
+        assert!(is_changed(&error), "{error}");
+        assert_eq!(text_of(&dir), "save 3");
+        assert_eq!(names(&dir), ["a.txt"]);
+    }
+}
+
+#[test]
+fn a_save_that_cannot_go_back_is_named_and_not_removed() {
+    let (dir, roots) = setup("not-back");
+    let folder = roots[0].clone();
+    let error = with_saves(
+        move |turn| {
+            if turn == 0 {
+                fs::write(folder.join("a.txt"), "saved by the person").unwrap();
+            } else {
+                FAIL_EXCHANGE.with(|error| error.set(Some(5)));
+            }
+        },
+        || over(&roots, "new", &Expected::Any),
+    )
+    .unwrap_err();
+
+    FAIL_EXCHANGE.with(|error| error.set(None));
+
+    let all = names(&dir);
+
+    assert_eq!(all.len(), 2, "{all:?}");
+    assert!(is_changed(&error));
+    assert!(error.to_string().contains(&all[0]), "{error}: {all:?}");
+    assert_eq!(
+        fs::read_to_string(dir.join(&all[0])).unwrap(),
+        "saved by the person"
+    );
+}
+
+#[test]
+fn a_name_that_may_not_change_has_its_file_written_in_place() {
+    // Access denied and a mount of its own; on Windows a sharing violation.
+    let codes: &[i32] = if cfg!(windows) { &[32] } else { &[1, 13, 16] };
+
+    for code in codes {
+        let (dir, roots) = setup(&format!("stays-{code}"));
+        let read = expectation(&roots, &roots[0].join("a.txt"));
+
+        with_exchange_error(*code, || over(&roots, "new", &read)).unwrap();
+        assert_eq!(text_of(&dir), "new");
+        assert_eq!(names(&dir), ["a.txt"]);
+
+        // Judged again before that: a save made while the new text was staged stays.
+        let read = expectation(&roots, &roots[0].join("a.txt"));
+        let folder = roots[0].clone();
+        let error = with_exchange_error(*code, || {
+            with_saves(
+                move |_| save_by_rename(&folder, "saved by the person"),
+                || over(&roots, "newer", &read),
+            )
+        })
+        .unwrap_err();
+
+        assert!(is_changed(&error), "{error}");
+        assert_eq!(text_of(&dir), "saved by the person");
+        assert_eq!(names(&dir), ["a.txt"]);
+    }
+}
+
+#[test]
+fn a_flush_that_fails_leaves_the_old_text() {
+    for linked in [false, true] {
+        let (dir, roots) = setup(&format!("flush-{linked}"));
+
+        if linked {
+            fs::hard_link(dir.join("a.txt"), dir.join("b.txt")).unwrap();
+        }
+
+        FAIL_FLUSH.with(|fail| fail.set(true));
+
+        let results = ["new", "a new text, and longer than the old"]
+            .map(|text| (over(&roots, text, &Expected::Any).is_err(), text_of(&dir)));
+
+        FAIL_FLUSH.with(|fail| fail.set(false));
+
+        for (failed, text) in results {
+            assert!(failed);
+            assert_eq!(text, "the old text");
+        }
+
+        assert_eq!(names(&dir).len(), if linked { 2 } else { 1 });
     }
 }
 
@@ -224,8 +350,12 @@ mod unix {
     fn a_file_removed_at_the_last_moment_is_not_made_again() {
         let (dir, roots) = setup("removed-late");
         let path = dir.join("a.txt");
-        let error = with_a_save_in_between(
-            move || fs::remove_file(&path).unwrap(),
+        let error = with_saves(
+            move |turn| {
+                if turn == 0 {
+                    fs::remove_file(&path).unwrap();
+                }
+            },
             || over(&roots, "new", &Expected::Any),
         )
         .unwrap_err();
@@ -244,10 +374,12 @@ mod unix {
         let (path, theirs) = (dir.join("a.txt"), outside.join("theirs"));
         let theirs_too = theirs.clone();
 
-        with_a_save_in_between(
-            move || {
-                fs::remove_file(&path).unwrap();
-                symlink(&theirs_too, &path).unwrap();
+        with_saves(
+            move |turn| {
+                if turn == 0 {
+                    fs::remove_file(&path).unwrap();
+                    symlink(&theirs_too, &path).unwrap();
+                }
             },
             || over(&roots, "new", &Expected::Any),
         )
@@ -362,5 +494,166 @@ mod unix {
         };
 
         assert_eq!(&value[..length.max(0) as usize], b"kept");
+    }
+
+    /// `EINVAL`: a file system that cannot exchange two names.
+    #[test]
+    fn a_file_system_without_the_exchange_gets_a_rename() {
+        let (dir, roots) = setup("no-exchange");
+        let read = expectation(&roots, &roots[0].join("a.txt"));
+
+        with_exchange_error(libc::EINVAL, || over(&roots, "new", &read)).unwrap();
+        assert_eq!(text_of(&dir), "new");
+        assert_eq!(names(&dir), ["a.txt"]);
+
+        let folder = roots[0].clone();
+        let error = with_exchange_error(libc::EINVAL, || {
+            with_saves(
+                move |_| save_by_rename(&folder, "saved by the person"),
+                || over(&roots, "newer", &Expected::Any),
+            )
+        })
+        .unwrap_err();
+
+        assert!(is_changed(&error), "{error}");
+        assert_eq!(text_of(&dir), "saved by the person");
+        assert_eq!(names(&dir), ["a.txt"]);
+    }
+
+    /// Runs a system tool; `false` when it is missing or refuses (a file system without access lists).
+    fn tool(program: &str, arguments: &[&str], path: &Path) -> bool {
+        std::process::Command::new(program)
+            .args(arguments)
+            .arg(path)
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+
+    fn list_of(path: &Path) -> String {
+        let (program, arguments): (_, &[&str]) = if cfg!(target_os = "macos") {
+            ("/bin/ls", &["-le"])
+        } else {
+            ("getfacl", &["-cp"])
+        };
+        let output = std::process::Command::new(program)
+            .args(arguments)
+            .arg(path)
+            .output()
+            .unwrap();
+        let text = String::from_utf8(output.stdout).unwrap();
+
+        // `ls` prints the size and the time first.
+        if cfg!(target_os = "macos") {
+            text.lines().skip(1).collect::<Vec<_>>().join("\n")
+        } else {
+            text
+        }
+    }
+
+    /// A folder can hand every new file an access list. The staged one must not let anyone in who could not read the old one.
+    #[test]
+    fn the_new_file_takes_no_access_list_from_its_folder() {
+        let (dir, roots) = setup("folder-list");
+        let path = dir.join("a.txt");
+
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+
+        let listed = if cfg!(target_os = "macos") {
+            tool(
+                "/bin/chmod",
+                &["+a", "everyone allow read,file_inherit"],
+                &dir.join("."),
+            )
+        } else {
+            tool("setfacl", &["-d", "-m", "u:65534:rwx"], &dir.join("."))
+        };
+
+        if !listed {
+            return;
+        }
+
+        let before = list_of(&path);
+
+        over(&roots, "new", &Expected::Any).unwrap();
+        assert_eq!(list_of(&path), before);
+        assert_eq!(mode(&path), 0o640);
+    }
+
+    #[test]
+    fn the_files_own_access_list_stays() {
+        let (dir, roots) = setup("own-list");
+        let path = dir.join("a.txt");
+        let listed = if cfg!(target_os = "macos") {
+            tool("/bin/chmod", &["+a", "everyone allow execute"], &path)
+        } else {
+            tool("setfacl", &["-m", "u:65534:r--"], &path)
+        };
+
+        if !listed {
+            return;
+        }
+
+        let before = list_of(&path);
+
+        over(&roots, "new", &Expected::Any).unwrap();
+        assert!(!before.is_empty());
+        assert_eq!(list_of(&path), before);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_file_whose_list_denies_a_rename_is_written_in_place_and_nothing_is_left_beside_it() {
+        for denied in ["file", "folder"] {
+            let (dir, roots) = setup(&format!("deny-{denied}"));
+            let (entry, on) = if denied == "file" {
+                ("everyone deny delete", dir.join("a.txt"))
+            } else {
+                ("everyone deny delete_child", dir.join("."))
+            };
+
+            assert!(tool("/bin/chmod", &["+a", entry], &on));
+
+            let result = over(&roots, "new", &Expected::Any);
+            let all = names(&dir);
+            let left: Vec<u64> = all
+                .iter()
+                .filter(|name| *name != "a.txt")
+                .map(|name| fs::metadata(dir.join(name)).unwrap().len())
+                .collect();
+
+            assert!(tool("/bin/chmod", &["-N"], &on));
+            result.unwrap();
+            assert_eq!(text_of(&dir), "new");
+            // A folder that lets nothing be removed keeps the staged file; it holds no text then.
+            assert!(left.iter().all(|size| *size == 0), "{all:?} {left:?}");
+            assert!(denied == "folder" || left.is_empty(), "{all:?}");
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_hidden_file_stays_hidden_and_keeps_the_day_it_was_made() {
+        use std::os::darwin::fs::MetadataExt as _;
+
+        let (dir, roots) = setup("looks");
+        let path = dir.join("a.txt");
+        let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_577_836_800);
+
+        // A time of writing before the day it was made moves that day back.
+        File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(long_ago)
+            .unwrap();
+        assert!(tool("/usr/bin/chflags", &["hidden"], &path));
+        over(&roots, "new", &Expected::Any).unwrap();
+
+        let meta = fs::metadata(&path).unwrap();
+
+        assert_eq!(meta.st_birthtime(), 1_577_836_800);
+        assert_eq!(meta.st_flags() & 0x8000, 0x8000);
+        assert!(meta.modified().unwrap() > long_ago + std::time::Duration::from_secs(1));
     }
 }
