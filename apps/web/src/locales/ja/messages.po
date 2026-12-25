@@ -18,9 +18,8 @@ msgstr ""
 msgid " · model: {modelFilter}"
 msgstr " · モデル: {modelFilter}"
 
-#. placeholder {0}: processedData.length
-#. placeholder {1}: visibleHeaders.length
-#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+#. placeholder {0}: shown.length
+#. placeholder {1}: visible.length
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "- {0, plural, one {# row} other {# rows}}, {1, plural, one {# column} other {# columns}}"
 msgstr "- {0, plural, other {# 行}}、{1, plural, other {# 列}}"
@@ -40,6 +39,10 @@ msgstr "、未読"
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
 msgstr "…（{omitted, plural, other {残り # 文字は表示されていません}}。承認すると呼び出し全体が実行されます）"
+
+#: ../../packages/ui/src/components/spreadsheet/csv-source.tsx
+msgid "… {cut} more characters are not shown"
+msgstr "… 残り {cut} 文字は表示されていません"
 
 #. placeholder {0}: state.conversations.length - 10
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
@@ -177,8 +180,12 @@ msgid "(expected)"
 msgstr "（期待値）"
 
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
-msgid "(filtered from {unfilteredRows})"
-msgstr "（{unfilteredRows} 件から絞り込み）"
+msgid "(filtered from {allRows})"
+msgstr "（{allRows} 件から絞り込み）"
+
+#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+#~ msgid "(filtered from {unfilteredRows})"
+#~ msgstr "（{unfilteredRows} 件から絞り込み）"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "(link not followed: this repository holds more links than one search follows)"
@@ -1080,6 +1087,10 @@ msgstr "{characterCount}/{maxLength} 文字"
 msgid "{chats, plural, one {# chat. Open to see it or keep it.} other {# chats. Open to see them or keep one.}}"
 msgstr "{chats, plural, other {# 件のチャット。開いて確認するか、残すチャットを選べます。}}"
 
+#: src/features/develop/lib/fix-prompts.ts
+msgid "{checks, plural, one {# failing check} other {# failing checks}}"
+msgstr "{checks, plural, other {失敗したチェック # 件}}"
+
 #: src/features/workflow/components/nodes/group-node.tsx
 msgid "{childCount, plural, one {# node} other {# nodes}}"
 msgstr "{childCount, plural, other {# 個のノード}}"
@@ -1088,9 +1099,17 @@ msgstr "{childCount, plural, other {# 個のノード}}"
 msgid "{chosenName}, {position} of {total}"
 msgstr "{chosenName}、{total} 件中 {position} 件目"
 
+#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+msgid "{columnCount, plural, one {# column} other {# columns}}"
+msgstr "{columnCount, plural, other {# 列}}"
+
 #: src/features/develop/components/review-panel.tsx
 msgid "{commentCount, plural, one {# comment is waiting to be submitted} other {# comments are waiting to be submitted}}"
 msgstr "{commentCount, plural, other {# 件のコメントが送信待ちです}}"
+
+#: src/features/develop/lib/fix-prompts.ts
+msgid "{comments, plural, one {# unresolved comment} other {# unresolved comments}}"
+msgstr "{comments, plural, other {未解決のコメント # 件}}"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker-button.tsx
 msgid "{comparisonCount, plural, one {# model} other {# models}}"
@@ -1207,6 +1226,10 @@ msgstr "{count} 件待機中 — 編集が終わると送信されます"
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "{count} queued — waiting for the permission mode to save"
 msgstr "{count} 件がキューに入っています — 権限モードの保存待ち"
+
+#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+msgid "{cutColumns, plural, one {+# more column is not shown.} other {+# more columns are not shown.}}"
+msgstr "{cutColumns, plural, other {ほか # 列は表示されていません。}}"
 
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "{date}: {replies}, {cost}"
@@ -1350,8 +1373,8 @@ msgid "{hidden} more"
 msgstr "ほか{hidden}人"
 
 #: ../../packages/ui/src/components/file-renderers/delimited-text-preview.tsx
-msgid "{hiddenColumns, plural, one {+# more column is not shown.} other {+# more columns are not shown.}}"
-msgstr "{hiddenColumns, plural, other {他 # 列は表示されていません。}}"
+#~ msgid "{hiddenColumns, plural, one {+# more column is not shown.} other {+# more columns are not shown.}}"
+#~ msgstr "{hiddenColumns, plural, other {他 # 列は表示されていません。}}"
 
 #: src/features/develop/components/files-tab.tsx
 msgid "{hiddenCount, plural, one {# viewed file is hidden} other {# viewed files are hidden}}"
@@ -2004,9 +2027,17 @@ msgstr "{resultCount} 件の結果"
 msgid "{reviewCount} tasks need your review"
 msgstr "{reviewCount} 件のタスクがレビュー待ちです"
 
+#: src/features/develop/lib/fix-prompts.ts
+msgid "{reviews, plural, one {# review asking for changes} other {# reviews asking for changes}}"
+msgstr "{reviews, plural, other {変更をリクエストしたレビュー # 件}}"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-context-menu.tsx
 msgid "{rowCount, plural, one {# row deleted} other {# rows deleted}}"
 msgstr "{rowCount, plural, other {# 行を削除しました}}"
+
+#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+msgid "{rowCount, plural, one {# row} other {# rows}}"
+msgstr "{rowCount, plural, other {# 行}}"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx
 msgid "{rowsNeeded, plural, one {Add # new row to the table and paste all data} other {Add # new rows to the table and paste all data}}"
@@ -2175,6 +2206,10 @@ msgstr "過去 1 年間、{activeDays}で{totalReplies}、支出 {totalCost}。"
 #: src/features/develop/components/readiness-card.tsx
 msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
 msgstr "{undatedApprovals, plural, other {承認 # 件（どのコミットに対するものかは不明）。}}"
+
+#: src/features/develop/lib/fix-prompts.ts
+msgid "{unlisted, plural, one {# not listed} other {# not listed}}"
+msgstr "{unlisted, plural, other {一覧にないチェック # 件}}"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}}"
@@ -4010,6 +4045,10 @@ msgstr "お気に入りに追加しました"
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Added to the thread"
 msgstr "スレッドに追加しました"
+
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "Added to your message"
+msgstr "メッセージに追加した内容"
 
 #: src/features/develop/components/guide-view.tsx
 msgid "Added to your review"
@@ -9348,7 +9387,7 @@ msgstr "カラー化"
 msgid "Colour days by"
 msgstr "日の色分け基準"
 
-#: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
+#: ../../packages/ui/src/components/spreadsheet/use-sheet-view.ts
 msgid "Column {index}"
 msgstr "列 {index}"
 
@@ -14656,6 +14695,16 @@ msgstr "編集して実行"
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Edit as JSON"
 msgstr "JSON として編集"
+
+#: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "Edit as text"
+msgstr "テキストとして編集"
+
+#: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "Edit as text: {label}"
+msgstr "テキストとして編集: {label}"
 
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
@@ -21804,6 +21853,10 @@ msgstr "サイズは {0} で、ファイルビューで開ける上限を超え�
 msgid "It is a link, a device or a file the computer could not read."
 msgstr "リンク、デバイス、またはコンピューターが読み取れなかったファイルです。"
 
+#: src/features/chat/thread/flagged-prompt-note.tsx
+msgid "It is in the added prompt “{label}”."
+msgstr "追加されたプロンプト「{label}」に含まれています。"
+
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "It is larger than 48 KB."
 msgstr "48 KB を超えています。"
@@ -23554,6 +23607,10 @@ msgstr "スプレッドシートを読み込んでいます…"
 msgid "Loading statistics…"
 msgstr "統計を読み込み中…"
 
+#: src/features/canvas/canvas-panel.tsx
+msgid "Loading table…"
+msgstr "テーブルを読み込み中…"
+
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Loading tasks…"
 msgstr "タスクを読み込んでいます…"
@@ -24853,6 +24910,10 @@ msgstr "セルを結合"
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merge commit"
 msgstr "マージコミット"
+
+#: src/features/develop/lib/fix-prompts.ts
+msgid "Merge conflicts"
+msgstr "マージの競合"
 
 #: src/features/develop/components/stack-merge.tsx
 msgid "Merge it"
@@ -26679,7 +26740,6 @@ msgstr "ニュースレターのヒーロー画像"
 
 #: ../../packages/ui/src/components/ai-elements/inline-citation.tsx
 #: ../../packages/ui/src/components/pagination.tsx
-#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Next"
@@ -27032,8 +27092,8 @@ msgstr "この期間の日別データはありません。"
 
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 #: src/features/canvas/canvas-sheet-viewer.tsx
-msgid "No data"
-msgstr "データなし"
+#~ msgid "No data"
+#~ msgstr "データなし"
 
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
@@ -28758,6 +28818,10 @@ msgstr "上位の一致だけを検索するため、より古い、または新
 msgid "Only the first {0} projects are listed here."
 msgstr "ここには最初の {0} 件のプロジェクトのみが表示されます。"
 
+#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+msgid "Only the first {allRows} rows are shown."
+msgstr "最初の {allRows} 行のみ表示しています。"
+
 #: src/features/knowledge/hooks/use-knowledge-import.ts
 msgid "Only the first {MAX_DOCUMENTS_PER_IMPORT} documents were imported."
 msgstr "最初の {MAX_DOCUMENTS_PER_IMPORT} 件のドキュメントのみインポートされました。"
@@ -30071,7 +30135,6 @@ msgstr "太平洋標準時（米国およびカナダ）"
 msgid "page"
 msgstr "ページ"
 
-#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "Page {currentPage} of {totalPages}"
 msgstr "{currentPage} / {totalPages} ページ"
@@ -31459,7 +31522,6 @@ msgstr "プレビュー：{label}"
 
 #: ../../packages/ui/src/components/ai-elements/inline-citation.tsx
 #: ../../packages/ui/src/components/pagination.tsx
-#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "Previous"
 msgstr "前へ"
@@ -33367,6 +33429,8 @@ msgid "Remove {fileName}"
 msgstr "{fileName} を削除"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-multi-select.tsx
+#: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 msgid "Remove {label}"
 msgstr "{label} を削除"
 
@@ -36829,6 +36893,10 @@ msgstr "シャープなディテール"
 msgid "Sharpen"
 msgstr "シャープ"
 
+#: src/features/canvas/canvas-sheet-viewer.tsx
+msgid "Sheet"
+msgstr "シート"
+
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "Sheet 1"
 msgstr "シート 1"
@@ -36921,6 +36989,10 @@ msgstr "「{title}」の指示をすべて表示"
 #: src/features/tasks/components/goal-list.tsx
 msgid "Show all tasks"
 msgstr "すべてのタスクを表示"
+
+#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+msgid "Show as"
+msgstr "表示形式"
 
 #: ../../packages/chat-ui/src/chat/page-context-chip.tsx
 msgid "Show attached content"
@@ -37050,6 +37122,10 @@ msgstr "ソースを表示"
 msgid "Show the new version"
 msgstr "新しいバージョンを表示"
 
+#: src/features/chat/thread/flagged-prompt-note.tsx
+msgid "Show the prompt"
+msgstr "プロンプトを表示"
+
 #: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Show the secret"
@@ -37097,7 +37173,6 @@ msgstr "{0} 人のユーザーを表示中。さらにユーザーがいます�
 msgid "Showing {0}-{1} of {2} prompts"
 msgstr "{2} 件中 {0}〜{1} 件のプロンプトを表示中"
 
-#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "Showing {firstShown} to {lastShown} of {totalRows} rows"
 msgstr "{totalRows} 行中 {firstShown}〜{lastShown} 行を表示"
@@ -37932,6 +38007,10 @@ msgstr "堅実な汎用能力"
 msgid "Solid performance across most task types"
 msgstr "ほとんどのタスクで堅実な性能"
 
+#: src/features/develop/lib/fix-prompts.ts
+msgid "some comments not read"
+msgstr "一部のコメントは未読み込み"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Some images from this run could not be saved."
 msgstr "この実行の一部の画像を保存できませんでした。"
@@ -38059,6 +38138,11 @@ msgstr "効果音を有効にしました"
 msgid "Source"
 msgstr "ソース"
 
+#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+msgctxt "the text of a file, beside its table"
+msgid "Source"
+msgstr "元のテキスト"
+
 #. placeholder {0}: index + 1
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Source {0}"
@@ -38078,6 +38162,10 @@ msgstr "ソース {position}：{0}、パッセージ {1}"
 #: src/features/workflow/templates/index.ts
 msgid "Source Image"
 msgstr "ソース画像"
+
+#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+msgid "Source of {title}"
+msgstr "{title} の元のテキスト"
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Sourdough with less salt"
@@ -39859,6 +39947,8 @@ msgstr "Tab キーでズームボタンに移動し、プラスとマイナス�
 
 #: ../../packages/ui/src/components/chat-markdown.tsx
 #: ../../packages/ui/src/components/file-renderers/delimited-text-preview.tsx
+#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+#: ../../packages/ui/src/components/spreadsheet/csv-table.tsx
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 #: ../../packages/ui/src/lib/tiptap-table-bubble.tsx
 msgid "Table"

@@ -2,14 +2,15 @@ import { stripHiddenText } from "@neore/ai/utils";
 import { describe, expect, it, vi } from "vitest";
 
 import type { PullRequestProblems } from "./fix-prompts";
-import { buildFixPrompt, fixesFor } from "./fix-prompts";
+import { buildFixPrompt, fixesFor, fixPromptLabel } from "./fix-prompts";
 
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted): the message keeps its values.
 vi.mock("@lingui/core/macro", () => {
     return {
-        msg: (strings: TemplateStringsArray, ...values: unknown[]) => {
-            return { id: String.raw({ raw: strings }, ...values) };
+        msg: (strings: TemplateStringsArray | { message: string }, ...values: unknown[]) => {
+            return { id: "message" in strings ? strings.message : String.raw({ raw: strings }, ...values) };
         },
+        plural: (count: number, forms: { one: string; other: string }) => (count === 1 ? forms.one : forms.other).replace("#", () => String(count)),
     };
 });
 
@@ -52,6 +53,26 @@ describe(fixesFor, () => {
 
 it("does not take comments that were not read for settled ones", () => {
     expect(fixesFor(problems({ unresolvedDiscussionsUnread: true }))).toStrictEqual(["review"]);
+});
+
+describe(fixPromptLabel, () => {
+    it("counts every problem of its kind, the ones past the list too, and names the pull request", () => {
+        const all = problems({ changeRequests: [{ authorLogin: "a", body: "", bodyTruncated: false }], failingChecks: ["ci", "lint"], failingChecksMore: 3 });
+
+        expect(fixPromptLabel("checks", all, i18n)).toBe("5 failing checks · octo/hello#7");
+        expect(fixPromptLabel("checks", { ...all, unlistedChecks: 12 }, i18n)).toBe("5 failing checks, 12 not listed · octo/hello#7");
+        expect(evidenceOf(buildFixPrompt("checks", { ...all, unlistedChecks: 12 }, i18n, "pull request"))).toMatchObject({
+            checksNotListed: 12,
+            failingChecks: ["ci", "lint"],
+            moreFailingChecks: 3,
+        });
+        expect(fixPromptLabel("conflicts", all, i18n)).toBe("Merge conflicts · octo/hello#7");
+        expect(fixPromptLabel("review", all, i18n)).toBe("1 review asking for changes · octo/hello#7");
+        expect(fixPromptLabel("review", { ...all, unresolvedDiscussionsMore: 2, unresolvedDiscussionsUnread: true }, i18n)).toBe(
+            "1 review asking for changes, 2 unresolved comments, some comments not read · octo/hello#7",
+        );
+        expect(fixPromptLabel("review", { ...all, changeRequests: [], unresolvedDiscussionsMore: 1 }, i18n)).toBe("1 unresolved comment · octo/hello#7");
+    });
 });
 
 describe(buildFixPrompt, () => {

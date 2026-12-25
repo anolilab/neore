@@ -1,13 +1,18 @@
 import type { ReturnOf } from "@lunora/client";
 import { api } from "@neore/backend/api";
+import type { DevelopHost } from "@neore/backend/source-control/develop-hosts";
+import { hostsOf } from "@neore/backend/source-control/develop-hosts";
 import type { InboxSection, PullComparison, PullRequestCommit, PullRequestRef, PullRequestSummary } from "@neore/backend/source-control/types";
 
 import type { HostClient, HostResult } from "./ask-host";
 import { askHost } from "./ask-host";
 import type { HostPage, ReadContext } from "./use-host-read";
 
-/** What the server can say of the Git host without asking it: its name, and what it can do. */
+/** What the server can say of a Git host without asking it: its name, and what it can do. */
 export type HostInfo = ReturnOf<typeof api.source_control.functions.getDevelopHost>["host"];
+
+/** A host the account can read, and what the names of the repositories on it start with. */
+export type GitHost = DevelopHost<HostInfo>;
 
 type PullRequestAnswer = Extract<ReturnOf<typeof api.source_control.functions.getPullRequest>, { status: "ok" }>;
 
@@ -27,23 +32,20 @@ export interface PullRequestSnapshot {
     merge: HostResult<MergeStatusAnswer> | undefined;
 }
 
-export const readHostInfo = async (client: HostClient, context: ReadContext): Promise<HostResult<HostInfo>> => {
-    const answer = await askHost(async (signal) => {
-        const { host } = await client.action(api.source_control.functions.getDevelopHost, {}, { signal });
+export const readHosts = async (client: HostClient, context: ReadContext): Promise<HostResult<GitHost[]>> =>
+    await askHost(async (signal) => {
+        const answer = await client.action(api.source_control.functions.getDevelopHost, {}, { signal });
 
-        return { status: "ok" as const, value: host };
+        return { status: "ok" as const, value: hostsOf(answer) };
     }, context);
-
-    return answer;
-};
 
 export const readInboxPage = async (
     client: HostClient,
-    section: InboxSection,
+    { host, section }: { host: string | undefined; section: InboxSection },
     page: number,
     context: ReadContext,
 ): Promise<HostResult<HostPage<PullRequestSummary, number>>> => {
-    const answer = await askHost(async (signal) => await client.action(api.source_control.functions.getInbox, { page, section }, { signal }), context);
+    const answer = await askHost(async (signal) => await client.action(api.source_control.functions.getInbox, { ...host !== undefined && { host }, page, section }, { signal }), context);
 
     return answer.status === "ok" ? { status: "ok", value: { items: answer.items, next: answer.hasMore ? answer.page + 1 : undefined } } : answer;
 };

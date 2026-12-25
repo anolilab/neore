@@ -1,5 +1,6 @@
 import type { HostCapabilityKey } from "@neore/backend/source-control/capabilities";
 import { hostCapabilityOf } from "@neore/backend/source-control/capabilities";
+import { developHostName, hostFor } from "@neore/backend/source-control/develop-hosts";
 import type { InboxSection } from "@neore/backend/source-control/types";
 import { INBOX_SECTIONS } from "@neore/backend/source-control/types";
 import { Link } from "expo-router";
@@ -11,7 +12,7 @@ import { pullRequestHref } from "@/pull-requests/address";
 import { LoadMore, ReadAge, ReadNotice, Tabs } from "@/pull-requests/parts";
 import { SMALL } from "@/pull-requests/styles";
 import { pullRequestText } from "@/pull-requests/text";
-import { useHostInfo, useInbox } from "@/pull-requests/use-pull-requests";
+import { useHosts, useInbox } from "@/pull-requests/use-pull-requests";
 
 const CAPABILITIES: Record<InboxSection, HostCapabilityKey> = {
     drafts: "inbox.drafts",
@@ -24,15 +25,25 @@ const CAPABILITIES: Record<InboxSection, HostCapabilityKey> = {
 const Inbox = () => {
     const text = pullRequestText();
     const [pressed, setPressed] = useState(0);
-    const { host, label } = useHostInfo(pressed);
-    const [section, setSection] = useState<InboxSection>("needsMyReview");
-    const inbox = useInbox(section);
+    const { hosts, settled } = useHosts(pressed);
+    const [picked, setPicked] = useState<string | undefined>(undefined);
+    // A server that was picked and is gone since gives way to the first there is.
+    const current = hostFor(hosts, undefined, picked) ?? hostFor(hosts, undefined, undefined);
+    const host = current?.host;
+    const label = host?.label ?? text.hostFallback;
+    const connected = hosts.filter((candidate) => candidate.connected);
+    const [chosen, setChosen] = useState<InboxSection>("needsMyReview");
+    // Until the host's abilities are known every section is offered: one it lacks answers with its own refusal.
+    const sections = INBOX_SECTIONS.filter((candidate) => host === undefined || hostCapabilityOf(host.capabilities, CAPABILITIES[candidate]).supported);
+    // Another host may lack the section that was open.
+    const section = sections.includes(chosen) ? chosen : sections[0] ?? chosen;
+    const inbox = useInbox(section, current?.address ?? undefined);
+    // The list read first is the connector's: that it is not connected says nothing while another host may be.
+    const isEarly = !settled && inbox.failure === "not_connected";
     const refresh = (): void => {
         setPressed((count) => count + 1);
         inbox.refresh();
     };
-    // Until the host's abilities are known every section is offered: one it lacks answers with its own refusal.
-    const sections = INBOX_SECTIONS.filter((candidate) => host === undefined || hostCapabilityOf(host.capabilities, CAPABILITIES[candidate]).supported);
     const ability = hostCapabilityOf(host?.capabilities, CAPABILITIES[section]);
     const isApproximate = section === "readyToMerge" && ability.supported && ability.degradation !== "none";
 
@@ -46,8 +57,19 @@ const Inbox = () => {
             }
             ListHeaderComponent={(
                 <>
+                    {connected.length > 1
+                        ? (
+                            <Tabs
+                                onSelect={(address) => setPicked(address === "" ? undefined : address)}
+                                selected={current?.address ?? ""}
+                                tabs={connected.map((candidate) => {
+                                    return { key: candidate.address ?? "", label: developHostName(candidate) };
+                                })}
+                            />
+                        )
+                        : null}
                     <Tabs
-                        onSelect={setSection}
+                        onSelect={setChosen}
                         selected={section}
                         tabs={sections.map((key) => {
                             return { key, label: text.sections[key] };
@@ -55,7 +77,7 @@ const Inbox = () => {
                     />
                     <ReadAge isReading={inbox.isReading} onRefresh={refresh} readAt={inbox.readAt} />
                     {isApproximate ? <Text style={{ ...SMALL, paddingHorizontal: 16 }}>{text.readyNote}</Text> : null}
-                    <ReadNotice failure={inbox.failure} hasData={inbox.data !== undefined} host={label} />
+                    <ReadNotice failure={isEarly ? undefined : inbox.failure} hasData={inbox.data !== undefined} host={label} />
                 </>
             )}
             renderItem={({ item }) => (
