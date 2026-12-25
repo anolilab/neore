@@ -138,6 +138,8 @@ type RunDoc = Doc<"subAgentRuns">;
 export interface CreateSubAgentRunArgs {
     /** The task, trigger or eval run whose chain this is (`chainSourceKey`); unset for the owner's chat. */
     chainSource?: string;
+    /** The task round that chain is in (`taskRuns` id). */
+    chainTaskRunId?: string;
     /** Who sent the dispatch; a lead's own call when unset. */
     dispatchedBy?: DispatchSource;
     /** The organization that capped the dispatching run; used when the parent thread has no stored organization. */
@@ -320,6 +322,7 @@ export const admitSubAgentRun = async (
     return {
         row: {
             ...(args.chainSource !== undefined && { chainSource: args.chainSource }),
+            ...(args.chainTaskRunId !== undefined && { chainTaskRunId: args.chainTaskRunId }),
             createdAt: now,
             depth,
             dispatchedBy: args.dispatchedBy ?? "lead",
@@ -927,6 +930,7 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
 
     const row: Omit<RunDoc, "_creationTime" | "_id"> = {
         ...(args.chainSource !== undefined && { chainSource: args.chainSource }),
+        ...(args.chainTaskRunId !== undefined && { chainTaskRunId: args.chainTaskRunId }),
         childThreadId,
         clientId: args.toolCallId === undefined ? args.clientId : undefined,
         createdAt: Math.max(now, newestRunAt + 1),
@@ -1018,6 +1022,7 @@ export const resolveRunRole = async (
 export const createRun = internalMutation
     .input({
         chainSource: v.optional(v.string().max(200)),
+        chainTaskRunId: v.optional(v.string().max(MAX_LENGTH.id)),
         dispatchedBy: vDispatchSource,
         // Set by a headless run's tool call: nobody there can approve a message to a computer.
         headless: v.optional(v.boolean()),
@@ -1089,6 +1094,7 @@ export const messageWorker = internalMutation
     .input({
         // The lead run's chain (`chainSourceKey`), carried on to what the worker delegates during this message.
         chainSource: v.optional(v.string().max(200)),
+        chainTaskRunId: v.optional(v.string().max(MAX_LENGTH.id)),
         dispatchedBy: vDispatchSource,
         headless: v.optional(v.boolean()),
         message: v.string().max(SUB_AGENT_TASK_MAX),
@@ -1102,6 +1108,7 @@ export const messageWorker = internalMutation
     .mutation(async ({ args, ctx }) => {
         const dispatched = await dispatchWorkerRun(ctx, {
             ...(args.chainSource !== undefined && { chainSource: args.chainSource }),
+            ...(args.chainTaskRunId !== undefined && { chainTaskRunId: args.chainTaskRunId }),
             childThreadId: args.workerId,
             dispatchedBy: args.dispatchedBy,
             ...(args.headless !== undefined && { headless: args.headless }),
@@ -1294,6 +1301,7 @@ export const claimRun = internalMutation
         v.union(
             v.object({
                 chainSource: v.optional(v.string().max(200)),
+                chainTaskRunId: v.optional(v.string().max(MAX_LENGTH.id)),
                 childThreadId: v.optional(v.string()),
                 clientId: v.optional(v.string()),
                 depth: v.number(),
@@ -1333,6 +1341,7 @@ export const claimRun = internalMutation
 
         return {
             ...(run.chainSource !== undefined && { chainSource: run.chainSource }),
+            ...(run.chainTaskRunId !== undefined && { chainTaskRunId: run.chainTaskRunId }),
             ...(run.childThreadId !== undefined && { childThreadId: run.childThreadId }),
             ...(run.clientId !== undefined && { clientId: run.clientId }),
             depth: run.depth,

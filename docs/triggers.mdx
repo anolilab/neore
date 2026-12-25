@@ -23,7 +23,7 @@ Run the AI on a recurring cron schedule — for example, daily at 8 AM or every 
 
 **Configuration:**
 - **Cron expression** — standard 5-field cron format (minute, hour, day-of-month, month, day-of-week)
-- **Timezone** — the timezone the schedule runs in (e.g. `America/New_York`)
+- **Timezone** — the timezone the schedule runs in (e.g. `America/New_York`), or your own: the schedule then moves when your time zone changes in Settings, and keeps its time of day. A run whose time has already passed in the new zone happens once, right away.
 
 **Examples:**
 

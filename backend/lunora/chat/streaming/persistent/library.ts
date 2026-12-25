@@ -481,7 +481,7 @@ export const stopActiveForThread = internalMutation
             const waiting = stream.pause !== undefined && stream.pausedRun !== undefined;
 
             if (waiting) {
-                await recordPausedRunUsage(ctx, stream);
+                await recordPausedRunUsage(ctx, stream, "stopped");
             }
 
             // Only a claimed run is still to settle the stop (`finishStoppedReply`); a queued one that has not started
@@ -1155,8 +1155,12 @@ const liftPauseSnooze = async (ctx: MutationCtx, stream: Doc<"persistentStreams"
 };
 
 /** Ends a paused run that will not resume: records what it did, closes its stream, and frees the thread unless another reply is live on it. */
-export const endPausedRun = async (ctx: MutationCtx, stream: Doc<"persistentStreams">, options: { holdThread?: boolean } = {}): Promise<void> => {
-    await recordPausedRunUsage(ctx, stream);
+export const endPausedRun = async (
+    ctx: MutationCtx,
+    stream: Doc<"persistentStreams">,
+    options: { holdThread?: boolean; outcome?: "completed" | "stopped" } = {},
+): Promise<void> => {
+    await recordPausedRunUsage(ctx, stream, options.outcome ?? "stopped");
     // No run will take a follow-up typed during the pause: its text goes, as on every other end of a stream.
     const steers = withoutQueuedText(stream.steers as SteerEntry[] | undefined);
 

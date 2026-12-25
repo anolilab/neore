@@ -19,6 +19,8 @@ const vArchivedThreadRow = v.object({
     archivedAt: v.optional(v.number()),
     computerName: v.optional(v.string()),
     folder: v.optional(v.string()),
+    /** The person kept it from the deletion of old archived chats (`archive-retention.ts`). */
+    isKept: v.optional(v.boolean()),
     isLocked: v.boolean(),
     projectTitle: v.optional(v.string()),
     threadId: v.string(),
@@ -54,8 +56,8 @@ const readSessions = async (ctx: Pick<QueryCtx, "db">, userId: string, ids: Read
  *
  * Bounded by design: one call reads at most `ARCHIVED_PAGE_MAX` archived rows from the `by_user_and_status` walk (one statement,
  * in the index's own order, so no sort of the whole archive), then the projects (one D1 statement per 90, and the caller's
- * memberships for projects of other people) and the host sessions (one per 90) of exactly those rows, and the caller's few
- * devices. A match is decided in memory, so a search over a long archive is a walk of such pages: `continueCursor` and `isDone`
+ * memberships for projects of other people), the host sessions and the kept marks (one read per 90 each) of exactly those rows,
+ * and the caller's few devices. A match is decided in memory, so a search over a long archive is a walk of such pages: `continueCursor` and `isDone`
  * say whether older archived chats were left unread, and `scanned` how many this call looked at.
  */
 export const listArchivedThreads = authQuery
@@ -88,11 +90,17 @@ export const listArchivedThreads = authQuery
         const open = live.filter((thread) => !isThreadLocked(thread));
         const projectIds = [...new Set(open.flatMap((thread) => (thread.projectId === undefined ? [] : [thread.projectId])))];
         const hostIds = open.filter((thread) => thread.runner === "host").map((thread) => thread._id);
-        const [projects, sessions, devices] = await Promise.all([
+        const [projects, sessions, devices, retention] = await Promise.all([
             readProjects(ctx, userId, projectIds),
             readSessions(ctx, userId, hostIds),
             ctx.db.devices.findMany({ limit: MAX_DEVICES_PER_USER, where: { userId } }),
+            Promise.all(
+                inBatches(live.map((thread) => thread._id)).map(
+                    async (batch) => await ctx.db.archivedChatRetention.findMany({ limit: batch.length, where: { state: "kept", threadId: { in: batch } } }),
+                ),
+            ),
         ]);
+        const keptIds = new Set(retention.flatMap(({ page }) => page.map((row) => row.threadId as string)));
         const deviceNames = new Map(devices.page.map((device) => [device._id as string, device.name] as const));
 
         const rows = live.flatMap((thread) => {
@@ -100,7 +108,14 @@ export const listArchivedThreads = authQuery
             if (isThreadLocked(thread)) {
                 return terms.length > 0
                     ? []
-                    : [{ ...(thread.archivedAt !== undefined && { archivedAt: thread.archivedAt }), isLocked: true, threadId: thread._id as string }];
+                    : [
+                          {
+                              ...(thread.archivedAt !== undefined && { archivedAt: thread.archivedAt }),
+                              ...(keptIds.has(thread._id) && { isKept: true }),
+                              isLocked: true,
+                              threadId: thread._id as string,
+                          },
+                      ];
             }
 
             const project = thread.projectId === undefined ? undefined : projects.get(thread.projectId);
@@ -119,6 +134,7 @@ export const listArchivedThreads = authQuery
                     ...(thread.archivedAt !== undefined && { archivedAt: thread.archivedAt }),
                     ...(computers[0] !== undefined && { computerName: computers[0] }),
                     ...(folders[0] !== undefined && { folder: folders[0] }),
+                    ...(keptIds.has(thread._id) && { isKept: true }),
                     isLocked: false,
                     ...(project !== undefined && { projectTitle: project.title }),
                     threadId: thread._id as string,

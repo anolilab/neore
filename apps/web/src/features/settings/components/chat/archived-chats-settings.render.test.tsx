@@ -19,6 +19,7 @@ interface Page {
 const state = vi.hoisted(() => {
     return {
         close: vi.fn(),
+        keep: vi.fn(),
         query: vi.fn(),
         showError: vi.fn(),
         toastSuccess: vi.fn(),
@@ -91,6 +92,19 @@ vi.mock("@/features/auth/hooks/use-auth-session", () => {
 
 vi.mock("@/lib/lunora/crpc", () => {
     return {
+        useCRPC: () => {
+            return {
+                chat: {
+                    archive_retention: {
+                        keepArchivedChat: {
+                            mutationOptions: (options: object) => {
+                                return { ...options, mutationFn: state.keep };
+                            },
+                        },
+                    },
+                },
+            };
+        },
         useLunora: () => {
             return { query: state.query };
         },
@@ -293,6 +307,23 @@ describe("ArchivedChatsSettings", () => {
 
         expect(within(item).queryByRole("button")).toBeNull();
         expect(within(item).getByText("Unlock this chat to restore it.")).toBeTruthy();
+    });
+
+    it("marks a chat the person kept from deletion, a locked one too, and lets them take that back", async () => {
+        const user = userEvent.setup();
+
+        state.keep.mockResolvedValue(null);
+        state.query.mockResolvedValue(page([row("a", { isKept: true }), row("b"), row("c", { isKept: true, isLocked: true, title: undefined })]));
+        renderSettings();
+
+        expect(await screen.findAllByText("Kept from deletion")).toHaveLength(2);
+        expect(screen.getByRole("button", { name: "Allow deletion of Locked chat" })).toBeTruthy();
+
+        await user.click(screen.getByRole("button", { name: "Allow deletion of Chat a" }));
+
+        await waitFor(() => expect(state.keep.mock.calls[0]?.[0]).toStrictEqual({ keep: false, threadId: "a" }));
+        // The list is read again, so the mark goes.
+        await waitFor(() => expect(state.query).toHaveBeenCalledTimes(2));
     });
 
     it("closes Settings when a chat is opened", async () => {
