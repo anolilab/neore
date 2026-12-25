@@ -91,5 +91,9 @@
   a restore moves the chat's stamp, so what was done here is kept over a read that began before it (`list-changes.ts`) and saved, never re-read: a first page
   need not hold the chat. Actions run one after another (`inTurn`). Snoozed chats in no
   collection sit in one fold, closed at first. A snooze with no end holds `SNOOZE_NO_END`: word it with `snoozedWords`, never print it as a date.
+- **Secrets in the message box** (`src/chat/secrets/`) — a secret that arrives by paste, share or dictation is taken out of the draft: its value stays in memory for
+  that box alone (gone with the text, the chat or the account), a token stands in its place, and a send with one undecided opens the review first. Every send goes
+  through `useComposerSecrets().send`; what arrives behind the review waits. A decision counts until the box is empty: dropped earlier, the review loops. Detector:
+  `@neore/ai/utils`; places: `@neore/backend/secret-destination`, both the web's too. A value goes only to `saveComposerSecret`, never into a log or the offline copy.
 - **Hardware Enter** (`src/chat/hardware-enter.ts`, same reference) — a send needs the wrapper's submit AND the field's newline within
   `ENTER_PAIR_WINDOW_MS`; either alone sends nothing. The keyboard dependency is patched and needs a native build.

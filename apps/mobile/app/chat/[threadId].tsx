@@ -1512,9 +1512,11 @@ const Chat = () => {
                 />
                 <AttachmentChips attachments={attachments} />
                 <ChatComposer
+                    client={getClient}
                     control={composerControl}
                     draft={draft}
                     isSendBlocked={isSendBlocked}
+                    isShown={isFocused}
                     onSend={sendComposed}
                     safeBottom={safeBottom}
                     sendReason={sendReason}

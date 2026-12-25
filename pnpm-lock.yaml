@@ -1742,6 +1742,9 @@ importers:
       '@lunora/client':
         specifier: catalog:lunora
         version: 1.0.0-alpha.348(@lunora/runtime@1.0.0-alpha.337(35bf0a3c058927098fe68474c968122c))(@tanstack/react-query@5.108.9(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+      '@neore/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
       '@neore/backend':
         specifier: workspace:*
         version: link:../../backend
