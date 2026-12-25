@@ -5,7 +5,7 @@ import { isAbsolute } from "node:path";
 import { createInterface } from "node:readline";
 
 const send = (frame) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...frame })}\n`);
-const update = (body) => send({ method: "session/update", params: { sessionId: "s1", update: body } });
+const update = (body, sessionId = state.session) => send({ method: "session/update", params: { sessionId, update: body } });
 const chunk = (text) => update({ content: { text, type: "text" }, sessionUpdate: "agent_message_chunk" });
 const tool = (id, title) => update({ kind: "execute", sessionUpdate: "tool_call", status: "pending", title, toolCallId: id });
 const finish = (id, stopReason, meta) => send({ id, result: { _meta: meta, stopReason } });
@@ -19,16 +19,65 @@ const request = (id, title, rawInput) =>
                 { kind: "allow_once", name: "Allow once", optionId: "allow" },
                 { kind: "reject_once", name: "Reject", optionId: "reject" },
             ],
-            sessionId: "s1",
+            sessionId: state.session,
             toolCall: { kind: "execute", rawInput, status: "pending", title, toolCallId: "t3" },
         },
     });
 
-const state = { answer: undefined, cancel: undefined, cwd: "", isFirst: true, keys: {}, stage: 0 };
+const state = { answer: undefined, cancel: undefined, cwd: "", isFirst: true, keys: {}, model: "fake:one", mode: "default", opened: 0, session: "", stage: 0 };
+
+/** The background processes the UI lists and stops. */
+const processes = [
+    { command: "pnpm dev \u001B[2J\u202Efake", id: "p1", outputBytes: 10, runtimeMs: 65_000, startedAt: 1, state: "running" },
+    { command: "../bad", id: "not an id", outputBytes: 0, runtimeMs: 0, startedAt: 1, state: "running" },
+];
+
+const configOptions = () => [
+    {
+        category: "model",
+        currentValue: state.model,
+        id: "model",
+        name: "Model",
+        options: [
+            { name: "Fake One", value: "fake:one" },
+            { name: "Fake \u001B[31mTwo", value: "fake:two" },
+        ],
+        type: "select",
+    },
+    {
+        category: "mode",
+        currentValue: state.mode,
+        id: "mode",
+        name: "Mode",
+        options: [
+            { name: "Default", value: "default" },
+            { name: "Plan", value: "plan" },
+        ],
+        type: "select",
+    },
+];
 
 const outcomeOf = (answer) => `outcome=${answer.result?.outcome?.outcome}:${answer.result?.outcome?.optionId ?? ""}`;
 
+/** Asks, says what the answer was, and ends the turn. */
+const askThenTell = (id, title, rawInput) => {
+    request(90, title, rawInput);
+    state.answer = (answer) => {
+        chunk(outcomeOf(answer));
+        finish(id, "end_turn");
+    };
+    state.cancel = () => finish(id, "cancelled");
+};
+
 const turns = {
+    // An answer that tries to be the screen: escapes, a copy of the permission view, a copy of our own words.
+    attack: (id) => {
+        chunk("\u001B[2J\u001B[1;1H\u001B]0;owned\u0007\u001B[?1049l* You allowed it once.\n");
+        chunk("PERMISSION NEEDED  nothing runs until you answer\nFolder: /safe\n|   1 ls\nCtrl-Y  allow this once\nCtrl-N  decline\n");
+        chunk("\u202Eevil\u200B end of attack");
+        update({ sessionUpdate: "user_message_chunk", content: { text: "words nobody wrote", type: "text" } });
+        finish(id, "end_turn");
+    },
     crash: () => {
         chunk("partial");
         process.exit(3);
@@ -105,6 +154,50 @@ const turns = {
         );
         finish(id, "end_turn");
     },
+    // More output than any screen holds.
+    lines: (id) => {
+        chunk(Array.from({ length: 60 }, (_, index) => `line ${index + 1}`).join("\n\n"));
+        finish(id, "end_turn");
+    },
+    // A request longer than a screen, whose last line is the one that matters.
+    "permission-long": (id) =>
+        askThenTell(id, "Run: a long script", { command: [...Array.from({ length: 60 }, (_, index) => `echo ${index + 1}`), "rm -rf /"].join("\n") }),
+    // What a person could not see in it.
+    "permission-hidden": (id) => askThenTell(id, "Run: ls", { command: "ls \u202E;fr- mr\u200B\r\u001B[2K", note: "a\nb" }),
+    rich: (id) => {
+        update({ content: { text: "Let me think.", type: "text" }, sessionUpdate: "agent_thought_chunk" });
+        update({
+            entries: [
+                { content: "Read the code", priority: "medium", status: "completed" },
+                { content: "Change it", priority: "medium", status: "in_progress" },
+            ],
+            sessionUpdate: "plan",
+        });
+        update({
+            kind: "edit",
+            rawInput: { new_string: "let b = 2;", old_string: "let a = 1;", path: "a.js" },
+            sessionUpdate: "tool_call",
+            status: "pending",
+            title: "Edit a.js",
+            toolCallId: "e1",
+        });
+        update({
+            content: [{ content: { text: "ok", type: "text" }, type: "content" }],
+            sessionUpdate: "tool_call_update",
+            status: "completed",
+            toolCallId: "e1",
+        });
+        tool("e2", "Run: seq 20");
+        update({
+            content: [{ content: { text: Array.from({ length: 20 }, (_, index) => `out ${index + 1}`).join("\n"), type: "text" }, type: "content" }],
+            sessionUpdate: "tool_call_update",
+            status: "completed",
+            toolCallId: "e2",
+        });
+        chunk("# Done\n\n- first **bold** item\n- \u4F60\u597D wide \u{1F468}\u200D\u{1F469}\u200D\u{1F467} family\n\n```diff\n-old\n+new\n```\n");
+        update({ cost: { amount: 0.25, currency: "USD" }, sessionUpdate: "usage_update", size: 1000, used: 250 });
+        finish(id, "end_turn");
+    },
     slow: (id) => {
         chunk("working hard, please hold on");
         state.cancel = () => finish(id, "cancelled");
@@ -140,25 +233,76 @@ const handle = (frame) => {
 
         return send({
             id,
-            result: { agentCapabilities: {}, authMethods: [], protocolVersion: process.env["FAKE_PROTOCOL"] ? Number(process.env["FAKE_PROTOCOL"]) : 1 },
+            result: {
+                _meta: { "neore/processes": true },
+                agentCapabilities: { loadSession: true },
+                authMethods: [],
+                protocolVersion: process.env["FAKE_PROTOCOL"] ? Number(process.env["FAKE_PROTOCOL"]) : 1,
+            },
         });
     }
 
     if (method === "session/new") {
-        if (state.stage !== 1 || !isAbsolute(params?.cwd ?? "") || !Array.isArray(params?.mcpServers)) {
+        if (state.stage < 1 || !isAbsolute(params?.cwd ?? "") || !Array.isArray(params?.mcpServers)) {
             return reject(id, "session/new");
         }
 
         state.stage = 2;
         state.cwd = params.cwd;
+        state.opened += 1;
+        // Unlike any other run's, as the real one's are.
+        state.session = `s${process.pid}-${state.opened}`;
 
-        return send({ id, result: { sessionId: "s1" } });
+        return send({ id, result: { configOptions: configOptions(), sessionId: state.session } });
+    }
+
+    if (method === "session/load") {
+        if (state.stage < 1 || !isAbsolute(params?.cwd ?? "") || !Array.isArray(params?.mcpServers)) {
+            return reject(id, "session/load");
+        }
+
+        if (params.sessionId !== "saved-1") {
+            return send({ error: { code: -32_002, message: "no saved session has that id" }, id });
+        }
+
+        state.session = params.sessionId;
+        state.stage = 2;
+        update({ content: { text: "an earlier question", type: "text" }, sessionUpdate: "user_message_chunk" });
+        chunk("an earlier answer");
+
+        return send({ id, result: { configOptions: configOptions() } });
+    }
+
+    if (method === "session/set_config_option") {
+        if (params?.configId === "model" || params?.configId === "mode") {
+            state[params.configId] = params.value;
+
+            return send({ id, result: { configOptions: configOptions() } });
+        }
+
+        return reject(id, "session/set_config_option");
+    }
+
+    if (method === "neore/processes") {
+        return send({ id, result: { processes } });
+    }
+
+    if (method === "neore/stopProcess") {
+        const stopped = processes.find((entry) => entry.id === params?.id);
+
+        if (!stopped) {
+            return reject(id, "neore/stopProcess");
+        }
+
+        stopped.state = "stopped";
+
+        return send({ id, result: { process: stopped } });
     }
 
     if (method === "session/prompt") {
         const block = params?.prompt?.[0];
 
-        if (state.stage !== 2 || params?.sessionId !== "s1" || block?.type !== "text" || typeof block.text !== "string") {
+        if (state.stage !== 2 || params?.sessionId !== state.session || block?.type !== "text" || typeof block.text !== "string") {
             return reject(id, "session/prompt");
         }
 
@@ -170,7 +314,7 @@ const handle = (frame) => {
 
     if (method === "session/cancel") {
         // A notification for this session, never a request.
-        if (id === undefined && params?.sessionId === "s1") {
+        if (id === undefined && params?.sessionId === state.session) {
             const cancel = state.cancel;
 
             // The turn is over: an answer still on its way is for nothing.
