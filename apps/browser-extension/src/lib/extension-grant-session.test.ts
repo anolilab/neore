@@ -202,6 +202,27 @@ describe("requestGrantAccessToken", () => {
         expect(store.get(GRANT_KEY)).toBeUndefined();
     });
 
+    it("ends the sign-in an organization's rule refuses, and keeps the server's words for the sign-in page", async () => {
+        const grant = { token: "grant", user: USER };
+
+        store.set(GRANT_KEY, grant);
+        fetchMock.mockResolvedValueOnce(Response.json({ error: "access_denied", message: "Acme requires it.", reason: "organization_rule" }, { status: 403 }));
+
+        await expect(requestGrantAccessToken(grant)).resolves.toBeNull();
+        expect(store.get(GRANT_KEY)).toBeUndefined();
+        await expect(readSignInRefusal()).resolves.toBe("Acme requires it.");
+    });
+
+    it("keeps a grant refused for any other reason", async () => {
+        const grant = { token: "grant", user: USER };
+
+        store.set(GRANT_KEY, grant);
+        fetchMock.mockResolvedValueOnce(Response.json({ error: "access_denied" }, { status: 403 }));
+
+        await expect(requestGrantAccessToken(grant)).resolves.toBeNull();
+        expect(store.get(GRANT_KEY)).toEqual(grant);
+    });
+
     it.each([
         ["a 401", () => new Response(null, { status: 401 })],
         ["a renamed profile", () => Response.json({ token: "jwt", user: { ...USER, name: "Old" } })],

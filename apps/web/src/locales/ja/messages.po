@@ -837,6 +837,12 @@ msgstr "{1} 件中 {0} 件のケースが完了"
 msgid "{0} of {1} conversations imported"
 msgstr "{1} 件中 {0} 件の会話をインポートしました"
 
+#. placeholder {0}: missing.length
+#. placeholder {1}: readiness?.total ?? 0
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "{0} of {1} members have no second factor. They are asked to set one up right away, and their API keys and paired computers stop until they do."
+msgstr ""
+
 #. placeholder {0}: progress.done
 #. placeholder {1}: progress.total
 #: src/features/tasks/components/goal-list.tsx
@@ -1981,6 +1987,16 @@ msgstr "{open, plural, other {未解決のスレッド # 件以上。}}"
 msgid "{openCount} open comments"
 msgstr "未解決のコメント {openCount} 件"
 
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} requires two-factor sign-in of every member. Add an authenticator app to {0} to continue."
+msgstr ""
+
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} requires two-factor sign-in. Enter a code to continue as {0}."
+msgstr ""
+
 #: src/features/workflow/components/collab/collaborator-facepile.tsx
 msgid "{overflowCount, plural, one {# more user} other {# more users}}"
 msgstr "{overflowCount, plural, other {ほか # 人のユーザー}}"
@@ -3111,6 +3127,10 @@ msgstr "1 つのログインに指定できるボットは最大 {MAX_TEAMMATES}
 msgid "A maintainer hid this comment."
 msgstr "このコメントはメンテナーによって非表示にされました。"
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "A member signs in with an authenticator app, a passkey that checks their face, finger or PIN, or single sign-on. Until they do, Neore asks them to set it up and shows nothing else."
+msgstr ""
+
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "A menu or a list of choices is open"
 msgstr "メニューまたは選択肢のリストが開いているとき"
@@ -3894,6 +3914,10 @@ msgstr "アラートを追加"
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Add an alert above to be notified when your usage crosses a threshold."
 msgstr "使用量がしきい値を超えたときに通知を受け取るには、上でアラートを追加してください。"
+
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
+msgid "Add an authenticator app to your account. You need to have signed in within the last 15 minutes."
+msgstr ""
 
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Add an extra layer of security to your account by enabling two-factor authentication."
@@ -5736,6 +5760,10 @@ msgstr "適用先"
 msgid "Applies to chats that belong to this organization, never to a member's personal chats. A member who chose a shorter time keeps it. Each member gets a notice a week before a chat is deleted."
 msgstr "この組織に属するチャットにのみ適用され、メンバーの個人チャットには適用されません。メンバーがより短い期間を選んでいる場合はそれが維持されます。チャットが削除される 1 週間前に、各メンバーに通知が届きます。"
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Applies to every member's whole account, on the web, in the apps and with API keys."
+msgstr ""
+
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Applies to push, phone and desktop alerts on every device of this account. The bell still lists everything."
 msgstr "このアカウントのすべてのデバイスで、プッシュ、スマートフォン、デスクトップの通知に適用されます。ベルにはこれまでどおりすべて表示されます。"
@@ -6859,6 +6887,10 @@ msgstr "背景除去"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "backup"
 msgstr "バックアップ"
+
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Backup code"
+msgstr ""
 
 #: src/features/auth/components/auth/forms/recover-account-form.tsx
 msgid "Backup Code"
@@ -9585,6 +9617,11 @@ msgstr "コード実行とサンドボックスのファイル"
 msgid "Code execution failed"
 msgstr "コードの実行に失敗しました"
 
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Code from your authenticator app"
+msgstr ""
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Code Highlighting Theme"
 msgstr "コードハイライトのテーマ"
@@ -10450,6 +10487,15 @@ msgstr "チャットのピン留めを解除する前に確認"
 msgid "Confirm cleanup"
 msgstr "クリーンアップを確認"
 
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Confirm code"
+msgstr ""
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+#: src/features/organization-security/components/confirm-second-factor-dialog.tsx
+msgid "Confirm it's you"
+msgstr ""
+
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
 #: src/features/auth/components/settings/security/change-password-card.tsx
 msgid "Confirm new password"
@@ -10918,6 +10964,7 @@ msgstr "元の画像を保つ、コンテキストを考慮した編集"
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/message-item.tsx
 #: src/features/chat/thread/review-secrets-dialog.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "Continue"
 msgstr "続行"
@@ -15897,6 +15944,14 @@ msgstr "enter"
 msgid "Enter {requestNouns} as owner/name#123, or paste their links."
 msgstr "{requestNouns}は owner/name#123 の形式で入力するか、リンクを貼り付けてください。"
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Enter a code first, so this rule does not lock you out yourself."
+msgstr ""
+
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
+msgid "Enter a code from your authenticator app to disable two-factor authentication"
+msgstr ""
+
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a date and time."
 msgstr "日付と時刻を入力してください。"
@@ -16452,6 +16507,14 @@ msgstr "どのメンバーも、このスキルがアシスタントに伝える
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Every member can read this chat. They cannot change it."
 msgstr "メンバー全員がこのチャットを読めますが、変更はできません。"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Every member has a second factor."
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Every member now needs two-factor sign-in"
+msgstr ""
 
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Every member of an organization"
@@ -23480,6 +23543,10 @@ msgctxt "step with a coding agent"
 msgid "Leave"
 msgstr "離れる"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Leave {organizationName}?"
+msgstr ""
+
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/routes/(public)/guest.tsx
 msgid "Leave a message"
@@ -23512,6 +23579,10 @@ msgstr "保存済みのパスワードを維持するには空のままにして
 #: src/features/workflow/components/nodes/audio-node.tsx
 msgid "Leave empty to use input from connected node"
 msgstr "接続されたノードの入力を使う場合は空欄のままにしてください"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Leave organization"
+msgstr ""
 
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-cell.tsx
@@ -25520,6 +25591,10 @@ msgstr "組織のメンバー"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members of your active organization can use it."
 msgstr "アクティブな組織のメンバーが使用できます。"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Members who are signed in without a second factor are asked for one right away."
+msgstr ""
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "memories"
@@ -28406,6 +28481,14 @@ msgstr "実行はまだありません。実行を開始してすべてのケー
 msgid "No search"
 msgstr "検索しない"
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "No second factor yet: {named}"
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "No second factor yet: {named} and {more} more"
+msgstr ""
+
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "No secret was sent."
 msgstr "シークレットは送信されませんでした。"
@@ -29563,6 +29646,7 @@ msgid "One-time password is invalid"
 msgstr "ワンタイムパスワードが無効です"
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
 msgid "One-time password is required"
 msgstr "ワンタイムパスワードは必須です"
 
@@ -30028,6 +30112,10 @@ msgstr "実行のチャットを開く"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Open search"
 msgstr "検索を開く"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Open security settings"
+msgstr ""
 
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/features/home/components/daily-brief-offer.tsx
@@ -34917,6 +35005,18 @@ msgstr "リクエスト"
 msgid "Requests waiting for you"
 msgstr "あなたの対応を待っているリクエスト"
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Require it"
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Require two-factor sign-in"
+msgstr ""
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Require two-factor sign-in?"
+msgstr ""
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "required"
 msgstr "必須"
@@ -36234,6 +36334,10 @@ msgstr "スキルを保存"
 msgid "Save these backup codes in a safe place. You can use them to access your account if you lose your two-factor authentication device."
 msgstr "これらのバックアップコードを安全な場所に保存してください。二要素認証のデバイスを紛失した場合に、アカウントへのアクセスに使えます。"
 
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Save these backup codes now: they are shown once, and each signs you in once if you lose your device."
+msgstr ""
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Save this policy anyway?"
 msgstr "このポリシーをそのまま保存しますか？"
@@ -36410,6 +36514,10 @@ msgstr "拡大率: {scaleLabel}x"
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "Scan not working? Copy this code key and enter it manually in your authentication app."
 msgstr "スキャンできない場合は、このコードキーをコピーして認証アプリに手動で入力してください。"
+
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Scan this code with your authenticator app, or enter the key by hand."
+msgstr ""
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "scan this QR code. it will generate a 6 digit code for you to enter below."
@@ -37720,6 +37828,14 @@ msgstr ""
 msgid "Set up triggers to automate tasks on a schedule, via webhooks, or in response to events."
 msgstr "トリガーを設定して、スケジュール、Webhook、またはイベントに応じてタスクを自動化しましょう。"
 
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Set up two-factor"
+msgstr ""
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Set up two-factor sign-in"
+msgstr ""
+
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/components/settings/settings-modal.tsx
 #: src/features/layout/components/mobile-section-nav.tsx
@@ -38458,6 +38574,7 @@ msgid "Sign in with password"
 msgstr "パスワードでサインイン"
 
 #: src/features/devices/components/agent-sign-in.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
 msgid "Sign out"
 msgstr "サインアウト"
 
@@ -38525,6 +38642,10 @@ msgstr "サインインの進行チェック: {count}"
 #: src/features/auth/components/device-code-parts.tsx
 msgid "Sign-in request"
 msgstr "サインインのリクエスト"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Sign-in security"
+msgstr ""
 
 #: src/features/layout/components/nav-user.tsx
 msgid "Sign-out failed. Please try again."
@@ -46773,6 +46894,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/home/components/home-page.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/projects/components/project-repositories.tsx
@@ -46991,6 +47113,10 @@ msgstr "二要素認証が有効です。サインインには認証アプリま
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Two-factor authentication is currently enabled for your account. This adds an extra layer of security."
 msgstr "お使いのアカウントでは現在、二要素認証が有効になっています。これによりセキュリティが強化されます。"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Two-factor sign-in is no longer required"
+msgstr ""
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
@@ -47952,6 +48078,10 @@ msgstr "スキルの実行時に渡される値には {VARIABLE_PLACEHOLDER} を
 msgid "Use {VARIABLE_PLACEHOLDER} syntax to add dynamic content. Example: \"Hello {EXAMPLE_PLACEHOLDER}!\""
 msgstr "動的な内容を追加するには {VARIABLE_PLACEHOLDER} 構文を使用します。例：「こんにちは、{EXAMPLE_PLACEHOLDER}！」"
 
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Use a backup code"
+msgstr ""
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/time-zone/components/schedule-zone-field.tsx
 msgid "Use a time zone name such as Europe/Berlin or UTC."
@@ -48059,6 +48189,10 @@ msgstr "エージェントのテキストを使う"
 #: src/features/marketing/data/tutorials.ts
 msgid "Use the AI memory system to remember preferences, facts, and context across conversations."
 msgstr "AI メモリシステムを使って、会話をまたいで好み、事実、コンテキストを記憶します。"
+
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Use the authenticator app"
+msgstr ""
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Use the latest text"
@@ -49164,6 +49298,10 @@ msgstr "監視中のリポジトリ"
 #: src/features/auth/components/device-approval.tsx
 msgid "We could not check that you are signed in. Try again in a moment."
 msgstr "サインインしているかを確認できませんでした。しばらくしてからもう一度お試しください。"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "We could not check your sign-in"
+msgstr ""
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab."
@@ -50552,6 +50690,10 @@ msgstr "このページにはコメントできますが、編集はできませ
 msgid "You can contact our Data Protection Officer for any questions regarding your personal data, GDPR rights, or privacy concerns."
 msgstr "個人データ、GDPR に基づく権利、プライバシーに関するご質問は、データ保護責任者にお問い合わせください。"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You can continue"
+msgstr ""
+
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 msgid "You can edit the optimized prompt before applying it."
 msgstr "最適化されたプロンプトは、適用する前に編集できます。"
@@ -50591,6 +50733,10 @@ msgstr "これらはエージェントビルダーで選択した連携です。
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "You declined this check. The agent will not use this site again in this reply."
 msgstr "この確認を拒否しました。この返信の間、エージェントはこのサイトを再び使いません。"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You do not want this? Leave {organizationName} and keep using Neore on your own."
+msgstr ""
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "You get a notification when a run finishes, needs your review or fails. A finished run links to its chat, and a run that needs review links to the tasks board."
@@ -50696,6 +50842,10 @@ msgstr "今日のメッセージ数の上限に達しました。後でもう一
 #: src/features/chat/translation/message-translation.tsx
 msgid "You have used today's translations. Try again later."
 msgstr "本日の翻訳の上限に達しました。後でもう一度お試しください。"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You lose access to what {organizationName} shares with you. An owner has to invite you again to come back."
+msgstr ""
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "You marked this check done. The agent looks at the page again before it goes on."
@@ -51228,6 +51378,10 @@ msgstr "メッセージを読み込めませんでした。メッセージは残
 msgid "Your old conversations open in Neore, and you go on with any model, not one maker’s."
 msgstr "以前の会話が Neore で開き、1 社だけでなく、どのモデルでも続けられます。"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Your organization asks for more before you can continue, but we could not read what."
+msgstr ""
+
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
 msgstr "組織に属するアーカイブ済みチャットは {organizationDays} 日後に削除されます。これらのチャットには短いほうの期間が適用されます。個人のチャットには影響しません。"
@@ -51266,6 +51420,10 @@ msgstr "概要を読み込めませんでした。"
 msgid "Your own"
 msgstr "自分用"
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Your own account has no second factor, so this would lock you out. Set it up first."
+msgstr ""
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Your own Anthropic key. Required to delegate work to Claude Code."
 msgstr "ご自身の Anthropic キー。Claude Code に作業を任せるために必要です。"
@@ -51293,6 +51451,10 @@ msgstr "ご自身の OpenAI キー。OpenAI のモデルに使用され、Codex 
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Your pages"
 msgstr "自分のページ"
+
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Your password"
+msgstr ""
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
 msgid "Your personalization"
@@ -51417,6 +51579,10 @@ msgstr "あなたのサイドクエスチョン"
 #: src/features/develop/components/approve-action.tsx
 msgid "Your sign-in changed before the approval was sent. Nothing was posted."
 msgstr "承認を送信する前にサインインが変わりました。何も投稿されていません。"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Your sign-in is accepted."
+msgstr ""
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your sign-in to {host} has expired. Connect it again in Settings."

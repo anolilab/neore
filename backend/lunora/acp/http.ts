@@ -30,6 +30,8 @@ import { isUploadId } from "../lib/chat-upload-staging";
 import { inSystemShard, systemRunners } from "../lib/http-shard";
 import { threadShardFor } from "../lib/thread-shard";
 import { MAX_LENGTH } from "../lib/validators";
+import { credentialAccess } from "../organization-security/access-worker";
+import { refusalOf } from "../organization-security/refused-caller";
 import { readHandoffFlag } from "./lib/handoff-flag";
 import { INGEST_FLOOD_LIMIT_PER_MINUTE, MAX_EVENTS_PER_POST, MAX_INGEST_BYTES, MAX_MEDIA_PER_TURN, WORKTREE_STATE_MAX_IDS } from "./lib/constants";
 import { vHostEvent } from "./validators";
@@ -457,6 +459,16 @@ export const readDevicePost = async (context: HttpActionCtx, request: Request, m
     return ownerId === null ? unauthorized() : { body, claimed, deviceId, ownerId, payload, signature };
 };
 
+/**
+ * The 403 for a computer whose owner may not use the account now (an organization's rule, a suspension), asked once the signature is known
+ * good. A 403, never the 401 above: the computer reads that one as "unpaired" and forgets its secret, and this may be over in a minute.
+ */
+export const deviceAccessRefusal = async (ownerId: string): Promise<Response | null> => {
+    const refusal = refusalOf(await credentialAccess(ownerId));
+
+    return refusal && json({ error: "access_refused", message: refusal.message }, 403);
+};
+
 /** A signed post of a paired computer, as far as every route that takes one checks it. */
 export type VerifiedDevicePost = Pick<DevicePost, "claimed" | "deviceId" | "ownerId" | "payload">;
 
@@ -482,7 +494,11 @@ export const verifyDevicePost = async (
     // before the signature is known good: a fixed query that returns the owner or null, never data.
     const verified = await verify(ownerId, { deviceId, now: Date.now(), payload, signature });
 
-    return verified?.userId === ownerId ? { claimed, deviceId, ownerId, payload } : unauthorized();
+    if (verified?.userId !== ownerId) {
+        return unauthorized();
+    }
+
+    return (await deviceAccessRefusal(ownerId)) ?? { claimed, deviceId, ownerId, payload };
 };
 
 export const hostIngestHttpAction = async (context: HttpActionCtx, request: Request): Promise<Response> => {
@@ -691,6 +707,12 @@ export const hostWorktreeStateHttpAction = async (context: HttpActionCtx, reques
 
     if (verified?.userId !== ownerId) {
         return unauthorized();
+    }
+
+    const refused = await deviceAccessRefusal(ownerId);
+
+    if (refused) {
+        return refused;
     }
 
     // A signed question is a sign-in too: the desktop asks at launch, before any heartbeat, so the first one a device without a heartbeat makes sets `lastSeenAt`.

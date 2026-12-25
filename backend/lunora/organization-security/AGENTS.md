@@ -1,0 +1,40 @@
+# ORGANIZATION SECURITY — AGENT NOTES
+
+What an organization's owner asks of its members' sign-ins, and where it is enforced. Reasoning:
+[docs/agents/organization-security.md](../../../docs/agents/organization-security.md).
+
+## WHERE IT HOLDS
+
+- **One judge**: `rules.ts#judgeSignIn` (pure). One reader: `access-reader.ts` (raw D1, 10 s memory per isolate for a sign-in that passed, a refusal
+  always on a fresh read). Never decide a rule anywhere else.
+- **Three doors, and every way in passes one**: `src/server.ts#judged` (RPC, batch, socket upgrade and re-authentication, ticket mint, API keys, and every
+  HTTP route through `resolveIdentity`); `auth/organization-access-guard.ts` (better-auth's own `/api/auth/*`); `acp/http.ts#deviceAccessRefusal` (a paired
+  computer's signed posts, asked after the signature). A new entry point that resolves a person itself asks one of them.
+- It also ends what a bearer outlives: a JWT whose session row is gone, or an account that is suspended, stops within the reader's memory.
+- **The rules hold for the whole account**, not only in the organization's space: a member's own chats of the organization sit among the others.
+- An unreadable table answers 503 (`AccessUnavailableError`), never a pass and never a refusal. A stored rule this build does not know is judged as `strong`.
+
+## ANSWERS
+
+- A refusal is a 403 `ORGANIZATION_ACCESS_REFUSED`, never `UNAUTHORIZED` (clients read that as signed out). The public API answers its own `forbidden`; a paired
+  computer gets a 403 `access_refused`, never the 401 that makes it forget its secret; an app's token route adds `reason: "organization_rule"`.
+- A refused caller may run only `REFUSED_CALLER_FUNCTIONS` (`refused-caller.ts`) and `OPEN_PATHS` (the guard). Both are allow-lists: keep them so.
+- The Worker puts the refusals on the identity as `accessRefusals`; `getMySignInStanding` answers them back.
+
+## WHAT A SESSION PROVES
+
+- `session.signInMethod`, `authenticatedAt`, `secondFactorAt`, `secondFactorKind` are written by the guard's session hook, from the route that made the session.
+  A new sign-in route goes in `METHOD_BY_PATH`, or its sessions prove nothing. An app's grant inherits them through its code (`extension-grant.ts`); a session
+  better-auth replaces keeps them.
+- better-auth asks for the second factor on password sign-in only, and does not lock a code checked inside an open session: the guard counts those.
+- A remembered device is not a second factor. A code counts only while the account still has two-factor on.
+- An administrator of the installation acting as a person is exempt: the access is theirs, and recorded as such.
+
+## SETTINGS
+
+- A rule is set by an action (the flag is an outbound question) and written by `settings.ts#saveRules`, which re-reads the owner role and the owner's own web
+  session on the primary, refuses a rule that session would not pass (`WOULD_LOCK_OUT`), and any revision but the one the screen saw.
+- **A flag (`features.ts`) decides who may set a rule, never whether a set rule holds**, and clearing one never needs it. Off by default; an operator opens
+  features for a whole installation with `ORGANIZATION_SECURITY_FEATURES`.
+- Way back in for a sole owner without a second factor: `resetOrganizationSecurity` (platform admin, audited).
+- A new table here: `erase.ts` (queued erase and daily sweep), `lib/rls/policies.ts`, `docs/security/authz-matrix.md`, and the GDPR export and erasure if it names a person.

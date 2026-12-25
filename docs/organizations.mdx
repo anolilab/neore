@@ -239,6 +239,22 @@ An organization's owner can have archived chats of the organization deleted afte
 - Each member gets a notice a week before their chats are deleted, and can keep single chats. The rules in [Settings](/settings) for what is never deleted apply here too.
 - Turning it off stops deletions already announced.
 
+### Require Two-Factor Sign-In
+
+An organization's owner can ask every member to sign in with a second factor: Settings → Organization → **Require two-factor sign-in**.
+If you do not see it, the feature is not available for your organization yet.
+
+- **What counts**: a code from an authenticator app, a passkey that checks your face, finger or PIN, or single sign-on. A magic link, an
+  emailed code, or a Google, GitHub or Microsoft account alone does not, so you are asked for a code after it.
+- **Who it covers**: every member, for their whole account, on the web, in the apps and with API keys and paired computers. It starts at once,
+  also for members who are already signed in.
+- **What a member sees**: one page that asks for a code, or helps them set up an authenticator app. They can also leave the organization
+  there. Nothing else opens until the sign-in is accepted.
+- **API keys and paired computers** work while their owner has a second factor on their account, and stop when they do not.
+- **Before you turn it on**, you see which members have no second factor yet. Your own sign-in must meet the rule first, so you cannot lock
+  yourself out. Keep your backup codes: if an organization's only owner loses the authenticator app and the backup codes, support has to reset the rule.
+- A member cannot turn two-factor off while an organization requires it.
+
 ### Organization Settings
 
 **Settings Available:**
