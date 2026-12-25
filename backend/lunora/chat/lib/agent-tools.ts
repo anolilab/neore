@@ -597,7 +597,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
             }),
     };
 
-    //  only beside a computer that can leave a command running: without one there is nothing that could wait for the person.
+    // `waitForPerson` only beside a computer that can leave a command running: without one there is nothing that could wait for the person.
     const deviceToolNames = new Set(Array.from(deviceResult.descriptors.values(), (descriptor) => descriptor.toolName));
 
     if (!deviceToolNames.has(SHELL_JOB_OUTPUT_TOOL)) {
