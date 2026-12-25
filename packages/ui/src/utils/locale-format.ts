@@ -22,6 +22,9 @@ export const formatTime = (value: DateInput, locale: string, options?: Intl.Date
 /** A number with the locale's grouping and decimal separators — `toLocaleString`. */
 export const formatNumber = (value: number, locale: string, options?: Intl.NumberFormatOptions): string => value.toLocaleString(locale, options);
 
-/** A number with exactly `digits` decimals and the locale's decimal separator: `toFixed`, in the reader's language. */
+/**
+ * A number with exactly `digits` decimals and the locale's decimal separator: `toFixed`, in the reader's language. It rounds as
+ * `toFixed` does, so 2.55 stays 2.5 and no figure on a page changes with the separator.
+ */
 export const formatFixed = (value: number, locale: string, digits: number): string =>
-    formatNumber(value, locale, { maximumFractionDigits: digits, minimumFractionDigits: digits });
+    formatNumber(Number(value.toFixed(digits)), locale, { maximumFractionDigits: digits, minimumFractionDigits: digits });

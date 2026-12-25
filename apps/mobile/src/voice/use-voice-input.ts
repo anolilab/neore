@@ -1,19 +1,24 @@
 import type { RecorderState, RecordingOptions } from "expo-audio";
-import { AudioModule, AudioQuality, getRecordingPermissionsAsync, IOSOutputFormat, requestRecordingPermissionsAsync, setAudioModeAsync } from "expo-audio";
+import { AudioModule, AudioQuality, getRecordingPermissionsAsync, IOSOutputFormat, requestRecordingPermissionsAsync, setAudioModeAsync, setIsAudioActiveAsync } from "expo-audio";
 // The platform mapping `useAudioRecorder` applies to the options; the recorder here is made outside that hook.
 import { createRecordingOptions } from "expo-audio/build/utils/options";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { appLock } from "../app-lock/phone-lock";
+import { subscribeToAppState } from "../chat/use-app-active";
 import { getClient } from "../lib/lunora";
 import { settleQuietly } from "../offline/quietly";
-import { didClaimSession, lastTeardown, leaveRecordingMode, untilStopped } from "./audio-session";
+import { isInBackground, untilInFront, watchLeaving } from "./app-front";
+import { didClaimSession, lastTeardown, leaveRecordingMode, RECORDS_ON, untilStopped } from "./audio-session";
 import { deleteClip, deleteLeftoverClips } from "./clip-files";
+import { keepRecording, letGo, takeKeptRecording } from "./kept-recordings";
 import { createLazyResource } from "./lazy-resource";
 import { sendRecording } from "./send-recording";
 import type { VoicePhase, VoiceProgress } from "./voice-input";
 import {
     canSendAgain,
+    didNotArrive,
+    KEPT_MESSAGE,
     MAX_CLIP_MS,
     MIC_BUSY_MESSAGE,
     MIC_DENIED_MESSAGE,
@@ -47,23 +52,52 @@ interface Press {
     /** The person discarded it: whatever is still running for it ends with nothing. */
     isDiscarded: boolean;
     limitMs: number;
+    /** When the recorder was last seen recording: it can end by itself while this app is in the background, where no timer runs on Android. */
+    seenAt: number | undefined;
     /** The press's claim on the shared audio session. */
     token: symbol;
     /** Where the recording is written, known once the recorder is prepared, so it can be deleted whatever happens after. */
     uri: string | undefined;
 }
 
+const newPress = (): Press => {
+    return {
+        controller: new AbortController(),
+        durationMs: 0,
+        isDiscarded: false,
+        limitMs: MAX_CLIP_MS,
+        seenAt: undefined,
+        token: Symbol("voice press"),
+        uri: undefined,
+    };
+};
+
 /**
  * Records for the cloud and turns the recording into text. `onText` gets the words to put into the draft; nothing is ever sent
  * as a message from here. A recording that could not be turned into text stays on the phone (`failed`) until it is sent again or
  * discarded. `error` is voice input's own message for the composer, apart from the screen's send errors, so a press never clears
  * a send failure.
+ *
+ * Leaving the app ends nothing: the recording goes on (`RECORDS_ON`), its limit is the recorder's own, and one that ends out there is
+ * sent once the app is back in front. It waits on the disk under `chatKey`, so it is offered again even if the system ended the app.
  */
-export const useVoiceInput = ({ onText }: { onText: (text: string) => void }) => {
+export const useVoiceInput = ({ chatKey, onText }: { chatKey: string | undefined; onText: (text: string) => void }) => {
+    // Set below, once `finish` exists: the recorder says by itself when it ended (its limit, or Stop on Android's notification).
+    const onEnded = useRef(() => {});
     // Made on the first press, not each time a chat opens: most visits never record. Released when the screen goes.
     const [recorders] = useState(() =>
         createLazyResource(
-            () => new AudioModule.AudioRecorder(createRecordingOptions(RECORDING_OPTIONS)),
+            () => {
+                const recorder = new AudioModule.AudioRecorder(createRecordingOptions(RECORDING_OPTIONS));
+
+                recorder.addListener("recordingStatusUpdate", ({ isFinished }) => {
+                    if (isFinished) {
+                        onEnded.current();
+                    }
+                });
+
+                return recorder;
+            },
             (made) => {
                 made.release();
             },
@@ -89,8 +123,10 @@ export const useVoiceInput = ({ onText }: { onText: (text: string) => void }) =>
     const isMounted = useRef(true);
     const watch = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
     const callbacks = useRef({ onText });
+    const key = useRef(chatKey);
 
     callbacks.current = { onText };
+    key.current = chatKey;
 
     const report = useCallback((message: string) => {
         if (isMounted.current) {
@@ -108,6 +144,7 @@ export const useVoiceInput = ({ onText }: { onText: (text: string) => void }) =>
     const drop = useCallback(
         (current: Press) => {
             deleteClip(current.uri);
+            letGo(current.uri);
 
             if (press.current === current) {
                 press.current = undefined;
@@ -151,7 +188,9 @@ export const useVoiceInput = ({ onText }: { onText: (text: string) => void }) =>
     /** Turns a stopped recording into text. One that fails is kept, to be sent again. */
     const send = useCallback(
         async (current: Press): Promise<void> => {
-            const { controller, durationMs, uri } = current;
+            const { controller, durationMs } = current;
+            const { signal } = controller;
+            const { uri } = current;
 
             if (uri === undefined) {
                 report(RECORDING_FAILED_MESSAGE);
@@ -163,11 +202,35 @@ export const useVoiceInput = ({ onText }: { onText: (text: string) => void }) =>
             setError(undefined);
             show("transcribing");
 
+            const recording = { durationMs: Math.min(durationMs, MAX_CLIP_MS), signal, uri };
+
             try {
-                const text = await sendRecording({ durationMs: Math.min(durationMs, MAX_CLIP_MS), signal: controller.signal, uri });
+                // In the background the system soon stops the app, and the answer with it.
+                await untilInFront(signal);
+
+                if (signal.aborted) {
+                    return;
+                }
+
+                const leaving = watchLeaving();
+                let text: string;
+
+                try {
+                    text = await sendRecording(recording);
+                } catch (sendError) {
+                    // The app was left meanwhile, which cuts it off: once more, now that somebody waits for the words.
+                    if (!leaving.end() || signal.aborted || !didNotArrive(sendError)) {
+                        throw sendError;
+                    }
+
+                    await untilInFront(signal);
+                    text = await sendRecording(recording);
+                } finally {
+                    leaving.end();
+                }
 
                 // Discarded, or the screen was left, as the answer came: whoever did that has cleaned up.
-                if (controller.signal.aborted) {
+                if (signal.aborted) {
                     return;
                 }
 
@@ -179,7 +242,7 @@ export const useVoiceInput = ({ onText }: { onText: (text: string) => void }) =>
                     callbacks.current.onText(text);
                 }
             } catch (sendError) {
-                if (controller.signal.aborted) {
+                if (signal.aborted) {
                     return;
                 }
 
@@ -204,7 +267,14 @@ export const useVoiceInput = ({ onText }: { onText: (text: string) => void }) =>
 
         show("transcribing");
         // Read before the stop, which resets it. One that cannot be read leaves the length the watch last saw.
-        current.durationMs = Math.max(current.durationMs, readStatus()?.durationMillis ?? 0);
+        const status = readStatus();
+
+        current.durationMs = Math.max(current.durationMs, status?.durationMillis ?? 0);
+
+        // It ended by itself, and an ended recorder has no length any more: it ran from when it was last seen until now.
+        if (status?.canRecord === false && current.seenAt !== undefined) {
+            current.durationMs = Math.min(current.durationMs + Date.now() - current.seenAt, Math.max(current.limitMs, current.durationMs));
+        }
 
         try {
             await stopRecorder(current);
@@ -234,8 +304,30 @@ export const useVoiceInput = ({ onText }: { onText: (text: string) => void }) =>
             return;
         }
 
+        if (current.uri !== undefined) {
+            const { uri } = current;
+
+            current.uri = await keepRecording(key.current, { durationMs: current.durationMs, uri });
+
+            // Discarded, or left, while it was moved: that deleted the file at its old place.
+            if (current.controller.signal.aborted) {
+                drop(current);
+
+                return;
+            }
+        }
+
         await send(current);
     }, [drop, readStatus, report, send, show, stopRecorder]);
+
+    onEnded.current = () => {
+        const status = readStatus();
+
+        // The end this app asked for is told too, maybe once the next press records already: only a recorder that stopped counts.
+        if (status === undefined || !status.canRecord || status.mediaServicesDidReset) {
+            settleQuietly(finish());
+        }
+    };
 
     /** Drops the recording, whatever it is at: still running, on its way to the server, or waiting to be sent again. */
     const discard = useCallback(async () => {
@@ -281,6 +373,7 @@ export const useVoiceInput = ({ onText }: { onText: (text: string) => void }) =>
                 }
 
                 current.durationMs = Math.max(current.durationMs, status.durationMillis);
+                current.seenAt = status.isRecording ? Date.now() : undefined;
 
                 if (current.durationMs >= current.limitMs || !status.canRecord || status.mediaServicesDidReset) {
                     settleQuietly(finish());
@@ -304,19 +397,67 @@ export const useVoiceInput = ({ onText }: { onText: (text: string) => void }) =>
             if ("refusal" in allowance) {
                 await discard();
                 report(allowance.refusal);
-            } else {
+            } else if (allowance.limitMs < current.limitMs) {
                 current.limitMs = allowance.limitMs;
+
+                // A running recorder takes a new limit only from a pause. Without one the watch still ends it while the app is in front.
+                try {
+                    const recorder = recorders.peek();
+
+                    recorder?.pause();
+                    recorder?.record({ forDuration: allowance.limitMs / 1000 });
+                } catch (limitError) {
+                    console.warn("Could not limit the voice recording.", limitError);
+                }
             }
         },
-        [discard, report],
+        [discard, recorders, report],
     );
+
+    /** Goes on with a recording the system paused (a call): it resumes one by itself only when it says so, and else nobody would. */
+    const resume = useCallback(async () => {
+        const status = readStatus();
+
+        if (status === undefined || !isRecording.current || !status.canRecord || status.isRecording) {
+            return;
+        }
+
+        try {
+            await setIsAudioActiveAsync(true);
+            recorders.peek()?.record();
+        } catch (resumeError) {
+            // Still taken. The bar says that it is paused, and the next return tries again.
+            console.warn("The voice recording could not go on yet.", resumeError);
+        }
+    }, [readStatus, recorders]);
+
+    useEffect(
+        () =>
+            subscribeToAppState(() => {
+                if (!isInBackground()) {
+                    settleQuietly(resume());
+                }
+            }),
+        [resume],
+    );
+
+    // What an earlier run of the app left for this chat.
+    useEffect(() => {
+        const kept = chatKey === undefined || press.current !== undefined ? undefined : takeKeptRecording(chatKey);
+
+        if (kept !== undefined) {
+            press.current = { ...newPress(), ...kept };
+            setPhase("failed");
+            setError(KEPT_MESSAGE);
+        }
+    }, [chatKey]);
 
     const start = useCallback(async () => {
         if (press.current !== undefined) {
             return;
         }
 
-        const current: Press = { controller: new AbortController(), durationMs: 0, isDiscarded: false, limitMs: MAX_CLIP_MS, token: Symbol("voice press"), uri: undefined };
+        const current = newPress();
 
         press.current = current;
         setError(undefined);
@@ -349,7 +490,7 @@ export const useVoiceInput = ({ onText }: { onText: (text: string) => void }) =>
                 return;
             }
 
-            await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+            await setAudioModeAsync({ ...RECORDS_ON, allowsRecording: true, playsInSilentMode: true });
 
             // The screen went while the session switched to recording: it already released its recorder, so none is made
             // now (nobody would release it), and the session goes back.
@@ -389,7 +530,9 @@ export const useVoiceInput = ({ onText }: { onText: (text: string) => void }) =>
                 deleteLeftoverClips(current.uri);
             }
 
-            recorder.record();
+            // The recorder's own limit: on Android no timer of this app runs while another app is in front.
+            recorder.record({ forDuration: current.limitMs / 1000 });
+            current.seenAt = Date.now();
             isRecording.current = true;
             show("recording");
             watchRecording();
@@ -414,6 +557,7 @@ export const useVoiceInput = ({ onText }: { onText: (text: string) => void }) =>
             const { current } = press;
 
             current?.controller.abort();
+            letGo(current?.uri);
 
             if (current !== undefined && isRecording.current) {
                 settleQuietly(async () => {
