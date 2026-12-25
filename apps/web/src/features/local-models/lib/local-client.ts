@@ -15,7 +15,7 @@ import { parseLlamaCppProps, parseLmStudioModel, parseOllamaShow, toLocalServerR
 import { LocalHttpError } from "./local-errors";
 import type { PullProgress } from "./ollama-pull";
 import { createLineSplitter, parsePullProgress } from "./ollama-pull";
-import type { LocalTokenCounts } from "./openai-sse";
+import type { LocalTokenCounts, LocalWait } from "./openai-sse";
 import { createSseParser, parseChatCompletionChunk } from "./openai-sse";
 
 /** Listing and probing should be instant on loopback; anything slower is not a running server. */
@@ -32,6 +32,8 @@ export interface LocalChatResult {
     content: string;
     finishReason?: string;
     reasoning: string;
+    /** The model asked for a tool, which nothing here can run. */
+    toolCall?: true;
     /** Absent when the server reports none. */
     usage?: LocalTokenCounts;
 }
@@ -272,6 +274,8 @@ export interface StreamLocalChatOptions {
     onDelta: (delta: { content: string; reasoning: string }) => void;
     /** Called once the server has answered the request, before any token is read. */
     onOpen?: () => void;
+    /** Called while the request waits for a server on the network, about every ten seconds, and with `undefined` as the wait ends. */
+    onWait?: (wait: LocalWait | undefined) => void;
     signal?: AbortSignal;
 }
 
@@ -294,6 +298,7 @@ export const streamLocalChat = async ({
     model,
     onDelta,
     onOpen,
+    onWait,
     signal,
 }: StreamLocalChatOptions): Promise<LocalChatResult> => {
     const request = async (body: Record<string, unknown>): Promise<Response> =>
@@ -340,6 +345,10 @@ export const streamLocalChat = async ({
 
             const delta = parseChatCompletionChunk(event.data);
 
+            if (delta.wait !== undefined) {
+                onWait?.(delta.wait ?? undefined);
+            }
+
             if (delta.content || delta.reasoning) {
                 result.content += delta.content;
                 result.reasoning += delta.reasoning;
@@ -348,6 +357,10 @@ export const streamLocalChat = async ({
 
             if (delta.finishReason) {
                 result.finishReason = delta.finishReason;
+            }
+
+            if (delta.toolCall) {
+                result.toolCall = true;
             }
 
             // Sent once, after the last token (some servers repeat it as it grows): the latest is the total.

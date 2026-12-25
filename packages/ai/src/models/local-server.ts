@@ -79,3 +79,43 @@ export const parseLlamaCppProps = (body: unknown): LocalModelFacts | undefined =
 
     return factsOf(tokenCount(settings.n_ctx), typeof vision === "boolean" ? vision : undefined);
 };
+
+/** Why a local server refused or lost a request, where its own words say so. */
+export type LocalRefusal = "context-overflow" | "model-missing" | "no-vision" | "tool-format" | "unauthorized" | "unsupported-field";
+
+/** Matched in this order, on what Ollama, LM Studio, llama.cpp and vLLM answer. */
+const REFUSAL_PATTERNS: ReadonlyArray<readonly [LocalRefusal, RegExp]> = [
+    ["context-overflow", /context (?:length|size|window)|maximum context|exceeds? .*context|too many tokens|prompt is too long/iu],
+    ["no-vision", /image input is not supported|not support (?:images?|multimodal|vision)|mmproj/iu],
+    ["tool-format", /not support (?:function|tool)|(?:parse|parsing|invalid) .*(?:function|tool)[ _-]?call/iu],
+    [
+        "unsupported-field",
+        /unknown (?:field|name|parameter)|unrecognized (?:field|parameter|request argument)|extra (?:fields|inputs) (?:are )?not permitted/iu,
+    ],
+];
+
+/** The cause of a failed answer from its HTTP status and the server's message, or `undefined` when neither names one. */
+export const localRefusalOf = (status: number, message: string | undefined): LocalRefusal | undefined => {
+    if (status === 401 || status === 403) {
+        return "unauthorized";
+    }
+
+    const named = REFUSAL_PATTERNS.find(([, pattern]) => pattern.test(message ?? ""))?.[0];
+
+    if (named) {
+        return named;
+    }
+
+    if (status === 413) {
+        return "context-overflow";
+    }
+
+    return status === 404 ? "model-missing" : undefined;
+};
+
+/** Whether `served` holds `modelId`. Ollama lists `llama3.2` as `llama3.2:latest` and takes either name. */
+export const servesModel = (served: ReadonlyArray<string>, modelId: string): boolean => {
+    const names = new Set([modelId, modelId.endsWith(":latest") ? modelId.slice(0, -":latest".length) : `${modelId}:latest`]);
+
+    return served.some((name) => names.has(name));
+};

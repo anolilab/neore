@@ -1,6 +1,7 @@
 import type { ReturnOf } from "@lunora/react";
 import type { api } from "@neore/backend/api";
 
+import type { LocalWait } from "@/features/local-models/lib/openai-sse";
 import type { UIMessage } from "@/lib/agent";
 import type { AppError } from "@/lib/errors";
 import type { useLunora } from "@/lib/lunora/crpc";
@@ -122,6 +123,9 @@ export interface ChatStreamingContextValue {
      * holds the composer; this one is for what belongs to the displayed thread alone.
      */
     isThreadStreaming: boolean;
+
+    /** What the browser's own local turn in this chat waits for before its model answers. */
+    localWait: LocalWait | undefined;
     /** The model of the media run this client has just sent in THIS thread, until its row settles: so the skeleton names it before any server row. */
     mediaRunModel?: string;
     /** The run is waiting out a provider's rate limit and resumes by itself (`getActiveStreamForThread`). */

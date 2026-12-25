@@ -6,6 +6,7 @@
  */
 import { contextBridge, ipcRenderer } from "electron";
 
+import { INFERENCE_CHANGED, INFERENCE_CHANNEL } from "../../inference/channels";
 import { LOCAL_CHANNEL, LOCAL_EVENT } from "../channels";
 import type { DeviceWindowApi } from "./api";
 
@@ -74,6 +75,9 @@ const api: DeviceWindowApi = {
     hostRemove: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.hostRemove, deviceId),
     hostSavedSessionsForget: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.hostSavedSessionsForget, deviceId),
     hostUpgrade: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.hostUpgrade, deviceId),
+    inferenceFind: (id) => ipcRenderer.invoke(INFERENCE_CHANNEL.find, id),
+    inferenceRequest: (message) => ipcRenderer.invoke(INFERENCE_CHANNEL.request, message),
+    inferenceView: () => ipcRenderer.invoke(INFERENCE_CHANNEL.view),
     loadWarnings: () => ipcRenderer.invoke(LOCAL_CHANNEL.loadWarnings),
     mcpCommandsAdd: (reviewId, ids) => ipcRenderer.invoke(LOCAL_CHANNEL.mcpCommandsAdd, reviewId, ids),
     mcpCommandsCancel: (reviewId) => ipcRenderer.invoke(LOCAL_CHANNEL.mcpCommandsCancel, reviewId),
@@ -95,6 +99,13 @@ const api: DeviceWindowApi = {
         ipcRenderer.on(LOCAL_EVENT.changed, listener);
 
         return () => ipcRenderer.removeListener(LOCAL_EVENT.changed, listener);
+    },
+    onInferenceChanged: (handler) => {
+        const listener = () => handler();
+
+        ipcRenderer.on(INFERENCE_CHANGED, listener);
+
+        return () => ipcRenderer.removeListener(INFERENCE_CHANGED, listener);
     },
     onMcpImport: (handler) => {
         const listener = () => handler();

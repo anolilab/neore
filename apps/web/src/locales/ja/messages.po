@@ -1754,6 +1754,14 @@ msgstr "{providerName} · ご自身の Bedrock アカウント（{region}）"
 msgid "{providerName} API key"
 msgstr "{providerName} の API キー"
 
+#: src/features/local-models/components/local-model-gone-notice.tsx
+msgid "{providerName} no longer serves {modelId}, and lists no other chat model."
+msgstr "{providerName} は {modelId} を提供しなくなり、他のチャットモデルもありません。"
+
+#: src/features/local-models/components/local-model-gone-notice.tsx
+msgid "{providerName} no longer serves {modelId}. Pick a model it serves now:"
+msgstr "{providerName} は {modelId} を提供しなくなりました。現在使えるモデルを選んでください:"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{refusedCount, plural, one {# link could not be followed to a file the repository listed.} other {# links could not be followed to a file the repository listed.}} Not read: {refusedNames}."
 msgstr "{refusedCount, plural, other {# 個のリンクを、リポジトリが一覧に示したファイルまでたどれませんでした。}}読み込まなかったファイル：{refusedNames}。"
@@ -10332,6 +10340,7 @@ msgid "Could not change the bot's permission mode."
 msgstr "ボットの権限モードを変更できませんでした。"
 
 #: src/features/chat/model-settings/use-model-combobox.ts
+#: src/features/local-models/components/local-model-gone-notice.tsx
 msgid "Could not change the model. Please try again."
 msgstr "モデルを変更できませんでした。もう一度お試しください。"
 
@@ -26877,6 +26886,10 @@ msgstr "パソコン（macOS または Linux）では、エージェントに直
 msgid "On your desktop"
 msgstr "デスクトップで"
 
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "On your network, through this app"
+msgstr "ネットワーク上 (このアプリ経由)"
+
 #: src/features/marketing/landing-chat/places-answer.tsx
 msgid "On your phone"
 msgstr "スマートフォンで"
@@ -39620,6 +39633,10 @@ msgstr "ライブビューを開けませんでした。"
 msgid "The live view is not available right now."
 msgstr "現在ライブビューは利用できません。"
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local model ended without an answer. The chat may be longer than it can take: start a new chat, or try again."
+msgstr "ローカルモデルは回答せずに終了しました。チャットが長すぎる可能性があります。新しいチャットを始めるか、もう一度お試しください。"
+
 #. placeholder {0}: info.detail
 #: src/features/local-models/lib/local-errors.ts
 msgid "The local model reported an error: {0}"
@@ -39641,6 +39658,10 @@ msgstr "ローカルモデルが停止しました：{IDLE_SECONDS}秒間、何�
 msgid "The local model stopped: its reasoning ran too long. Continue to ask again."
 msgstr "ローカルモデルが停止しました：推論が長すぎました。「続行」で再度質問します。"
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local model tried to use a tool instead of answering. Local chats have no tools: rephrase the prompt, or pick another model."
+msgstr "ローカルモデルは回答する代わりにツールを使おうとしました。ローカルチャットではツールを使えません。プロンプトを言い換えるか、別のモデルを選んでください。"
+
 #. placeholder {0}: info.status ?? 0
 #. placeholder {1}: info.detail
 #: src/features/local-models/lib/local-errors.ts
@@ -39653,12 +39674,20 @@ msgid "The local server answered HTTP {0}."
 msgstr "ローカルサーバーが HTTP {0} を返しました。"
 
 #: src/features/local-models/lib/local-errors.ts
+msgid "The local server asks for a key. Local chats send none: turn the key off for this computer in your server's settings."
+msgstr "ローカルサーバーがキーを要求しています。ローカルチャットはキーを送信しません。サーバーの設定で、このコンピューターのキーを無効にしてください。"
+
+#: src/features/local-models/lib/local-errors.ts
 msgid "The local server did not answer in time. Is it still loading the model?"
 msgstr "ローカルサーバーが時間内に応答しませんでした。まだモデルを読み込み中ですか？"
 
 #: src/features/local-models/lib/local-errors.ts
 msgid "The local server does not have this model. Pull it first (Ollama: ollama pull <model>) or pick another one."
 msgstr "ローカルサーバーにこのモデルがありません。先に取得するか（Ollama：ollama pull <model>）、別のモデルを選択してください。"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local server refused part of the request. Update the server, then try again."
+msgstr "ローカルサーバーがリクエストの一部を拒否しました。サーバーを更新してからもう一度お試しください。"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The machine below will become a device of {email}. Until you revoke it in Settings, the assistant can run tools on it in the chats of the projects you choose for it there, and you can start coding agents on it yourself. The assistant won't use it in any chat until you choose projects. Its device secret goes only to that machine, never to this page."
@@ -40761,6 +40790,10 @@ msgstr "このチャットはロックされています。送信するにはロ
 msgid "This chat is locked. Unlock it, then try again."
 msgstr "このチャットはロックされています。ロックを解除してから、もう一度お試しください。"
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "This chat is longer than the local model can take. Start a new chat, or give the model a larger context window in your server (Ollama: OLLAMA_CONTEXT_LENGTH, llama.cpp: --ctx-size)."
+msgstr "このチャットはローカルモデルが扱える長さを超えています。新しいチャットを始めるか、サーバーでモデルのコンテキストウィンドウを広げてください (Ollama: OLLAMA_CONTEXT_LENGTH、llama.cpp: --ctx-size)。"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/fork/use-fork-chat.ts
@@ -41357,6 +41390,10 @@ msgstr "このモデルは利用できないため、このロールはアシス
 #: src/features/chat/thread/composer-effort-shortcuts.tsx
 msgid "This model has no reasoning effort"
 msgstr "このモデルには推論の強度がありません"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "This model server is reached through the Neore app on your computer. Open the chat there, and check in its window that your servers are offered to your chats."
+msgstr "このモデルサーバーには、コンピューター上の Neore アプリを通じて接続します。アプリでチャットを開き、ウィンドウでサーバーがチャットに提供されていることを確認してください。"
 
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "This needs memory, which is off."
@@ -44711,6 +44748,11 @@ msgstr "返信が終わるまで待ってから、もう一度お試しくださ
 msgid "Waiting"
 msgstr "保留中"
 
+#. placeholder {0}: localWait.serverDown
+#: src/features/chat/thread/composer-status-line.tsx
+msgid "Waiting for {0} to come back"
+msgstr "{0} の復帰を待っています"
+
 #. placeholder {0}: rollup.waiting.join(", ")
 #: src/features/develop/components/checks-tab.tsx
 msgid "Waiting for {0}."
@@ -44814,6 +44856,11 @@ msgstr "{0} であなたの回答を待っています"
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Waiting for your approval"
 msgstr "あなたの承認を待っています"
+
+#. placeholder {0}: localWait.position
+#: src/features/chat/thread/composer-status-line.tsx
+msgid "Waiting for your model server, place {0} in line"
+msgstr "モデルサーバーの順番待ち: {0} 番目"
 
 #. placeholder {0}: dependencyTitles.join(", ")
 #: src/features/tasks/components/task-card.tsx
@@ -46555,6 +46602,14 @@ msgstr "あなたのメッセージ:"
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your messages"
 msgstr "あなたのメッセージ"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "Your model server cannot be reached. Check that it is on and on this network, or pick another model."
+msgstr "モデルサーバーに接続できません。電源が入っていて同じネットワークにあることを確認するか、別のモデルを選んでください。"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "Your model server had no free place in time. Try again, or let it take more requests at once in the Neore window of this computer."
+msgstr "モデルサーバーに時間内の空きがありませんでした。もう一度試すか、このコンピューターの Neore ウィンドウで同時リクエスト数を増やしてください。"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Your next chat is temporary. Turn this off in Settings to keep it."

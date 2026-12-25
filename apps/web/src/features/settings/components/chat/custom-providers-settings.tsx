@@ -25,6 +25,7 @@ import OllamaModelManager from "@/features/local-models/components/ollama-model-
 import type { FoundServer } from "@/features/local-models/lib/find-local-servers";
 import { listLocalModels } from "@/features/local-models/lib/local-client";
 import { describeLocalError, diagnoseLocalError } from "@/features/local-models/lib/local-errors";
+import { endpointKey } from "@/features/local-models/lib/network-servers";
 import type { CustomProviderView } from "@/features/settings/lib/custom-models";
 import { isNativeProviderView, parseModelListInput } from "@/features/settings/lib/custom-models";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
@@ -268,14 +269,9 @@ const CustomProvidersSettings: FC = () => {
         [saveProvider, t],
     );
 
-    /** Local endpoints by address, `localhost` and `127.0.0.1` being the same computer. */
+    /** Local endpoints by what tells their addresses apart (`endpointKey`). */
     const localEndpoints = useMemo(
-        () =>
-            new Map(
-                providers
-                    .filter((provider) => provider.type === "local-browser")
-                    .map((provider) => [provider.baseUrl.replace("//127.0.0.1", "//localhost"), provider]),
-            ),
+        () => new Map(providers.filter((provider) => provider.type === "local-browser").map((provider) => [endpointKey(provider.baseUrl), provider])),
         [providers],
     );
 
@@ -314,7 +310,7 @@ const CustomProvidersSettings: FC = () => {
 
     const handleMakeDefault = useCallback(
         async (server: FoundServer, modelId: string) => {
-            const existing = localEndpoints.get(server.baseUrl);
+            const existing = localEndpoints.get(endpointKey(server.baseUrl));
             // An endpoint added before may be off, or not list a model pulled since: the default must be one the picker offers.
             const isOffered = existing?.enabled === true && existing.models.some((model) => model.id === modelId);
             const providerId = existing ? existing.id : await addFoundServer(server);

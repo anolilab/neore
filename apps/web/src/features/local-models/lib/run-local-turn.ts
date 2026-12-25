@@ -12,9 +12,9 @@ import type { LocalModelFacts } from "@neore/ai/models";
 import type { LocalChatMessage, LocalChatPart } from "./local-client";
 import { readLocalModelFacts, streamLocalChat } from "./local-client";
 import type { LocalErrorInfo } from "./local-errors";
-import { diagnoseLocalError } from "./local-errors";
+import { diagnoseLocalError, hasOwnAdvice } from "./local-errors";
 import { imageToDataUrl } from "./local-images";
-import type { LocalTokenCounts } from "./openai-sse";
+import type { LocalTokenCounts, LocalWait } from "./openai-sse";
 import type { ReplyStopKind } from "./reply-guard";
 import { createReplyGuard, dropTrailingHighSurrogate, LOCAL_IDLE_TIMEOUT_MS } from "./reply-guard";
 
@@ -71,6 +71,8 @@ export interface RunLocalTurnOptions {
     /** A monotonic clock in milliseconds; injectable for tests. */
     now?: () => number;
     onUpdate: (text: string, reasoning: string) => void;
+    /** The request waits for a server on the network; `undefined` once the model has it. */
+    onWait?: (wait: LocalWait | undefined) => void;
     prompt: string;
     /** What the server says about the model, asked only when the turn has images. Defaults to asking it. */
     readFacts?: () => Promise<LocalModelFacts>;
@@ -232,6 +234,7 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
         modelId,
         now = () => performance.now(),
         onUpdate,
+        onWait,
         prompt,
         save,
         readFacts = async () => await readLocalModelFacts(baseUrl, modelId, fetchImpl),
@@ -260,6 +263,8 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
         idleTimer?: ReturnType<typeof setTimeout>;
         startedAt: number;
         stop?: ReplyStopKind;
+        /** The model asked for a tool: with no text, that is why the reply is empty. */
+        toolCall?: true;
     } = { startedAt: 0 };
 
     const stopWith = (kind: ReplyStopKind) => {
@@ -326,10 +331,17 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
                 }
             },
             onOpen: armIdle,
+            // Waiting for a turn is not a silent model: the clock starts again, and the reply's own time with the model's turn.
+            onWait: (wait) => {
+                state.startedAt = now();
+                armIdle();
+                onWait?.(wait);
+            },
             signal: stream.signal,
         });
 
         state.counts = result.usage;
+        state.toolCall = result.toolCall;
     } catch (error) {
         state.failure = { error };
     } finally {
@@ -376,8 +388,28 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
             return { error: info, saved: false };
         }
 
-        // The server's own words when it sent any; otherwise the same sentence the thread shows for this kind, never a bare code.
-        const { threadId } = await save({ error: info.detail ?? describeError(info), outcome: "failed", prompt, reasoning, reply: text, usage });
+        // The sentence for a cause we know what to do about; else the server's own words when it sent any; never a bare code.
+        const { threadId } = await save({
+            error: hasOwnAdvice(info.kind) ? describeError(info) : (info.detail ?? describeError(info)),
+            outcome: "failed",
+            prompt,
+            reasoning,
+            reply: text,
+            usage,
+        });
+
+        return { error: info, outcome: "failed", saved: true, threadId };
+    }
+
+    // An answer with no text is no answer: Ollama ends a prompt that fills the window this way, with a normal 200.
+    if (!text.trim()) {
+        const info: LocalErrorInfo = { kind: state.toolCall ? "tool-format" : "empty" };
+
+        if (!reasoning) {
+            return { error: info, saved: false };
+        }
+
+        const { threadId } = await save({ error: describeError(info), outcome: "failed", prompt, reasoning, reply: text, usage });
 
         return { error: info, outcome: "failed", saved: true, threadId };
     }
