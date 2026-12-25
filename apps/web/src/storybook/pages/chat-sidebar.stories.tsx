@@ -111,8 +111,9 @@ export const AllSections: Story = {
         const active = await root.findByRole("button", { name: /^Active, \d+$/ }, PAGE_WAIT);
 
         await expect(active).toHaveAttribute("aria-pressed", "true");
-        // The pressed cell says its name, as a phone has no hover to ask for it; the others show theirs only where they fit.
-        await expect(within(active).getByText("Active")).toBeVisible();
+        // The pressed cell says its name, as a phone has no hover to ask for it; the others show theirs only where they fit. Polled: a
+        // phone's sheet is still opening when the bar is found.
+        await waitFor(async () => await expect(within(active).getByText("Active")).toBeVisible(), PAGE_WAIT);
         // Only the live list knows what was read, so this section can come after the rows.
         await expect(await root.findByRole("button", { name: /^To review\s*,\s*3$/ }, PAGE_WAIT)).toBeInTheDocument();
         await expect(await root.findByRole("link", { name: "Draft the launch email sequence" }, PAGE_WAIT)).toBeInTheDocument();
@@ -576,6 +577,54 @@ export const LongListWithProject: Story = {
     },
 };
 
+/** `count` read chats, spread over Today, Last 7 days, Last month and Older (read, so none is listed under To review). */
+const datedThreads = (count: number) =>
+    Array.from({ length: count }, (_, index) => {
+        const reply = ago(([2 * HOUR, 3 * DAY, 15 * DAY, 45 * DAY][index % 4] ?? HOUR) + index * MINUTE);
+
+        return thread({
+            _id: `0193c1b2-7d1e-7a3c-9f00-0000000004${String(index).padStart(2, "0")}`,
+            createdAt: reply,
+            lastReplyAt: reply,
+            lastViewedAt: ago(MINUTE),
+            title: `Dated chat ${String(index + 1)}`,
+            updatedAt: reply,
+        });
+    });
+
+const datedParameters = (count: number) => {
+    const threads = datedThreads(count);
+
+    return {
+        msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures({ thread: threads[0], threads })) } },
+    };
+};
+
+/** A few chats in several date sections share one "Recent" heading, newest first: each row already says how old it is. */
+export const ShortListInRecent: Story = {
+    parameters: datedParameters(6),
+    play: async ({ canvasElement }) => {
+        const root = within(canvasElement);
+
+        await root.findByRole("link", { name: "Dated chat 1" }, PAGE_WAIT);
+        await expect(await root.findByRole("button", { name: /^Recent/ }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(root.queryByRole("button", { name: /^(Today|Last 7 days|Last month|Older)/ })).not.toBeInTheDocument();
+    },
+};
+
+/** Past ten chats the date sections come back, each with its own heading. */
+export const LongListByDate: Story = {
+    parameters: datedParameters(12),
+    play: async ({ canvasElement }) => {
+        const root = within(canvasElement);
+
+        await root.findByRole("link", { name: "Dated chat 1" }, PAGE_WAIT);
+        await expect(await root.findByRole("button", { name: /^Today/ }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(root.getByRole("button", { name: /^Older/ })).toBeInTheDocument();
+        await expect(root.queryByRole("button", { name: /^Recent/ })).not.toBeInTheDocument();
+    },
+};
+
 /** Selection mode (from the filter menu's Select multiple threads, covered by the dock's tests): every card gets a checkbox. */
 export const SelectionMode: Story = {
     beforeEach: () => {
@@ -899,7 +948,7 @@ export const SharedChats: Story = {
         const carriers = await within(document.body).findAllByText("Shared with Sam Rivera and Grace Hopper", undefined, PAGE_WAIT);
 
         await expect(carriers.length).toBeGreaterThan(1);
-        // The chat created long ago sits in Today for its reply an hour ago.
+        // The chat created long ago is dated by its reply an hour ago, so no section holds it as Older.
         await expect(root.queryByText("Older")).not.toBeInTheDocument();
     },
 };

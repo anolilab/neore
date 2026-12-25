@@ -31552,6 +31552,11 @@ msgstr "Rebase and merge"
 msgid "Recent"
 msgstr "Recent"
 
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts
+msgctxt "section of the chat list"
+msgid "Recent"
+msgstr "Recent"
+
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/home/components/home-page.tsx
 msgid "Recent chats"
