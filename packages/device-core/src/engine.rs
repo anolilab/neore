@@ -1433,9 +1433,19 @@ impl DeviceState {
         self.manifest_for(None)
     }
 
-    /// The signed tool list of this computer (`None`) or of one of its servers. A server's is signed with that
-    /// server's own secret, so the backend sees it as a device of its own.
+    /// [`Self::manifest_taken_by`] a backend that knows every kind of tool.
     pub fn manifest_for(&self, device_id: Option<&str>) -> Result<Signed, String> {
+        self.manifest_taken_by(device_id, true)
+    }
+
+    /// The signed tool list of this computer (`None`) or of one of its servers. A server's is signed with that
+    /// server's own secret, so the backend sees it as a device of its own. A backend refuses a list with a kind it does not
+    /// know, and the computer then has no tools at all: `takes_simulators` says whether this one knows the simulators'.
+    pub fn manifest_taken_by(
+        &self,
+        device_id: Option<&str>,
+        takes_simulators: bool,
+    ) -> Result<Signed, String> {
         let settings = self.settings();
 
         if let Some(device_id) = device_id.filter(|id| {
@@ -1463,7 +1473,7 @@ impl DeviceState {
             tools.extend(browser_call::tools());
         }
 
-        if settings.simulator_tools {
+        if settings.simulator_tools && takes_simulators {
             tools.extend(simulator_call::tools(&shareable_roots(&settings.roots)));
         }
 

@@ -19,9 +19,10 @@ export declare class DeviceCore {
   pair(deviceId: string, secret: string, accountLabel: string): Promise<boolean>
   /**
    * The signed tool manifest (`{ payload, signature }`, JSON): this computer's, or the named server's, which
-   * is signed with that server's own secret.
+   * is signed with that server's own secret. `takes_simulators`: whether the backend knows that kind of tool; without it they
+   * are left out.
    */
-  manifest(deviceId?: string | undefined | null): Promise<string>
+  manifest(deviceId?: string | undefined | null, takesSimulators?: boolean | undefined | null): Promise<string>
   /**
    * Signs one turn post for the backend's ingest route (hex HMAC under the `turn` domain). Refuses a payload
    * that is not a turn post for this paired computer, so it cannot sign anything else.

@@ -405,17 +405,19 @@ impl DeviceCore {
     }
 
     /// The signed tool manifest (`{ payload, signature }`, JSON): this computer's, or the named server's, which
-    /// is signed with that server's own secret.
+    /// is signed with that server's own secret. `takes_simulators`: whether the backend knows that kind of tool; without it they
+    /// are left out.
     #[napi]
     pub fn manifest<'env>(
         &self,
         env: &'env Env,
         device_id: Option<String>,
+        takes_simulators: Option<bool>,
     ) -> Result<PromiseRaw<'env, String>> {
         let state = Arc::clone(&self.state);
 
         blocking(env, move || {
-            let signed = state.manifest_for(device_id.as_deref())?;
+            let signed = state.manifest_taken_by(device_id.as_deref(), takes_simulators == Some(true))?;
 
             serde_json::to_string(&signed).map_err(|error| error.to_string())
         })

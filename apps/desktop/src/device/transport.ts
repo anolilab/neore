@@ -57,8 +57,8 @@ export interface HostTransport {
     readonly kind: "local";
     /** This computer's load warnings, signed for the backend. */
     loadReport: (warnings: LoadWarnings) => Signed;
-    /** This computer's signed tool list, or a server's (signed with that server's own secret). */
-    manifest: (deviceId?: string) => Promise<Signed>;
+    /** This computer's signed tool list, or a server's (signed with that server's own secret), without the simulators' unless the backend takes them. */
+    manifest: (deviceId: string | undefined, takesSimulators: boolean) => Promise<Signed>;
     pair: (deviceId: string, secret: string, accountLabel: string) => Promise<boolean>;
     promptAnswer: (id: number, answer: string) => void;
     promptCurrent: () => Prompt | null;
@@ -107,7 +107,7 @@ export const createLocalTransport = (dataDirectory: string, onEvent: (event: Cor
         hostUpgrade: async (deviceId) => JSON.parse(await core.hostUpgrade(deviceId)) as HostUpgrade,
         kind: "local",
         loadReport: ({ highCpu, lowDisk, lowMemory }) => JSON.parse(core.signLoadReport(lowMemory, lowDisk, highCpu)) as Signed,
-        manifest: async (deviceId) => JSON.parse(await core.manifest(deviceId)) as Signed,
+        manifest: async (deviceId, takesSimulators) => JSON.parse(await core.manifest(deviceId, takesSimulators)) as Signed,
         pair: (deviceId, secret, accountLabel) => core.pair(deviceId, secret, accountLabel),
         promptAnswer: (id, answer) => core.promptAnswer(id, answer),
         promptCurrent: () => {

@@ -378,7 +378,7 @@ export interface DeviceCore {
     hostUpgrade: (deviceId: string) => Promise<string>;
     /** These servers' chats are still there: they may go on without a read. */
     keepShellServers: (ids: string[]) => void;
-    manifest: (deviceId?: string) => Promise<string>;
+    manifest: (deviceId?: string, takesSimulators?: boolean) => Promise<string>;
     /** Adds the ticked command servers (`<file>:<entry>`) of the last review to the local server settings (JSON `{ added, skipped }`); refused when a file changed since the review. */
     mcpCommandsAdd: (id: number, ids: string[]) => Promise<string>;
     /** Drops a command-server review without reading or writing anything. */

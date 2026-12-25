@@ -1601,7 +1601,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return requireTransport().loadReport(warnings);
     });
 
-    relay(DEVICE_CHANNEL.manifest, async (_event, deviceId) => {
+    relay(DEVICE_CHANNEL.manifest, async (_event, deviceId, newerKinds) => {
         const target = readOptionalDeviceId(deviceId);
 
         // A folder's remote can change at any time, and the offers name its repository by a keyed hash: read again beside every manifest, never before it.
@@ -1609,7 +1609,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             requireRepoKeyOffers().refresh();
         }
 
-        const signed = await requireTransport().manifest(target);
+        // The page comes with the backend, so it knows what that one takes. One from before the simulators says nothing.
+        const signed = await requireTransport().manifest(target, Array.isArray(newerKinds) && newerKinds.includes("simulator"));
 
         // This computer's app version rides beside its own manifest, unsigned and display-only, so it does not drive the update notice.
         // A server's manifest is signed here for software running there, so it carries none.

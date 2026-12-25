@@ -339,7 +339,7 @@ const makeCore = () => {
         hostTerminalAttach: vi.fn(async (_deviceId: string) => JSON.stringify(["-t", "--", "build.example.com"])),
         hostUpgrade: vi.fn(async (_deviceId: string) => JSON.stringify({ alreadyCurrent: false, version: "0.1.0" })),
         keepShellServers: vi.fn(),
-        manifest: vi.fn(async (_deviceId?: string) => JSON.stringify({ payload: "{}", signature: "m" })),
+        manifest: vi.fn(async (_deviceId?: string, _takesSimulators?: boolean) => JSON.stringify({ payload: "{}", signature: "m" })),
         mcpCommandsAdd: vi.fn(async (_id: number, ids: string[]) => JSON.stringify({ added: ids.map(() => "tool"), skipped: [] })),
         mcpCommandsDiscard: vi.fn(),
         mcpCommandsPlan: vi.fn(async (_tools: string[]) => JSON.stringify({ detail: "  /home/me/.cursor/mcp.json", id: 3 })),
@@ -1020,7 +1020,16 @@ describe("servers over SSH", () => {
         await invoke(DEVICE_CHANNEL.manifest, siteEvent(), "host-1");
         await invoke(DEVICE_CHANNEL.manifest, siteEvent());
 
-        expect(core.manifest.mock.calls).toEqual([["host-1"], [undefined]]);
+        // The simulators are a kind an older backend refuses: only a page that names it gets them.
+        await invoke(DEVICE_CHANNEL.manifest, siteEvent(), undefined, ["simulator"]);
+        await invoke(DEVICE_CHANNEL.manifest, siteEvent(), undefined, "simulator");
+
+        expect(core.manifest.mock.calls).toEqual([
+            ["host-1", false],
+            [undefined, false],
+            [undefined, true],
+            [undefined, false],
+        ]);
         await expect(invoke(DEVICE_CHANNEL.manifest, siteEvent(), 7)).rejects.toThrow("device: deviceId is invalid");
     });
 

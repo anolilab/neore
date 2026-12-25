@@ -60,9 +60,15 @@ export const getNativeDeviceLoad = async (): Promise<NativeSigned | undefined> =
     }
 };
 
+/**
+ * The kinds of tools the backend of this deployment takes (`backend/lunora/devices/lib/manifest.ts`) that one from before them refuses a whole
+ * manifest for. The shell offers such a kind only when it is named here.
+ */
+const NEWER_TOOL_KINDS = ["simulator"];
+
 /** `undefined` until the shell advertises `device`. With a device id: that server's manifest, signed with its own secret. */
 export const getNativeDeviceManifest = async (deviceId?: string): Promise<(NativeSigned & { appVersion?: string }) | undefined> =>
-    getDeviceBridge()?.manifest(deviceId);
+    getDeviceBridge()?.manifest(deviceId, NEWER_TOOL_KINDS);
 
 /**
  * Connects a server that is not paired yet. The shell asks the user to trust its key on first use and for a key

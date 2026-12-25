@@ -503,6 +503,12 @@ mod tests {
             .payload
             .contains("simulator_look"));
 
+        // A backend from before them would refuse the whole list over a kind it does not know.
+        let older = fixture.state.manifest_taken_by(None, false).unwrap();
+
+        assert!(older.payload.contains("browser_open"));
+        assert!(!older.payload.contains("simulator_"));
+
         let worker = fixture.call("simulator_look", device, &[]);
         let asked = loop {
             match fixture
