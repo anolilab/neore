@@ -78,6 +78,8 @@ const view: SettingsView = {
     dependenciesUnavailable: null,
     hosts: [host],
     mcpImport: false,
+    sudoPrompts: false,
+    sudoUnavailable: null,
     mcpServers: [{ args: [], command: "x", env: { API_TOKEN: "sk-live-abcdefghijklmnopqrstuvwxyz" }, name: "m", network: "off" }],
     mcpStatus: [{ name: "m", networkGap: null, note: "", problem: "cannot start in /Users/ada/secret-project", sandboxed: true }],
     paired: true,

@@ -3637,6 +3637,7 @@ mod tests {
             alternates: Vec::new(),
             allow_shell_network: false,
             allow_unsandboxed_shell: false,
+            alternates: Vec::new(),
             device_id: id.into(),
             forward_agent: false,
             identity_file: None,

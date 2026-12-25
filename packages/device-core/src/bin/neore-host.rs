@@ -53,6 +53,34 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
 
+    // `sudo` for a coding agent on this computer (`device_core::sudo_client`): `sudo` itself runs this program, by its path
+    // alone, for the answer to a question; the other two are started by the agent's own `sudo` and by the app.
+    #[cfg(unix)]
+    {
+        use device_core::sudo_client;
+
+        if let Ok(question) = std::env::var(sudo_client::ANSWER_ENV) {
+            if std::env::args_os()
+                .nth(1)
+                .is_none_or(|first| first != "sudo-exec")
+            {
+                return sudo_client::answer(&question);
+            }
+        }
+
+        match std::env::args_os()
+            .nth(1)
+            .as_ref()
+            .and_then(|first| first.to_str())
+        {
+            Some("sudo-exec") => return sudo_client::execute(),
+            Some("sudo-run") => {
+                return sudo_client::run(&std::env::args_os().skip(2).collect::<Vec<_>>());
+            }
+            _ => {}
+        }
+    }
+
     // Neore's own coding agent (`device_core::agent`): ACP on stdout and stdin, diagnostics on stderr. Its options
     // (`--policy <json>`, or `--root`, `--allow-unsandboxed`, `--secrets-stdin` and `--help` for a person's own launch)
     // are checked by `agent::main`, which answers anything else with the usage line. A build without the feature has no

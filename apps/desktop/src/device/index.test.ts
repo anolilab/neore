@@ -369,6 +369,8 @@ const makeCore = () => {
         status: vi.fn(() => JSON.stringify({ accountLabel: null, deviceId: null, platform: "macos" })),
         stop: vi.fn(),
         stopShellJobs: vi.fn(async () => true),
+        sudoSessionEnded: vi.fn(),
+        sudoSessionStarted: vi.fn(),
     };
 };
 
@@ -2335,7 +2337,16 @@ describe("passphrases", () => {
 
         invoke(LOCAL_CHANNEL.promptSecret, localEvent(), 4, "hunter2");
 
-        expect(core.promptSecret).toHaveBeenCalledWith(4, "hunter2");
+        expect(core.promptSecret).toHaveBeenCalledWith(4, "hunter2", false);
+
+        // Only a plain `true` lets a password be used again.
+        invoke(LOCAL_CHANNEL.promptSecret, localEvent(), 4, "hunter2", "yes");
+
+        expect(core.promptSecret).toHaveBeenLastCalledWith(4, "hunter2", false);
+
+        invoke(LOCAL_CHANNEL.promptSecret, localEvent(), 4, "hunter2", true);
+
+        expect(core.promptSecret).toHaveBeenLastCalledWith(4, "hunter2", true);
         // It is not a plain answer: the ordinary channel refuses it.
         expect(() => invoke(LOCAL_CHANNEL.promptAnswer, localEvent(), 4, "hunter2")).toThrow("device: answer is invalid");
     });
@@ -2350,7 +2361,7 @@ describe("passphrases", () => {
                 message = String(error);
             }
 
-            expect(message).toContain("device: passphrase is invalid");
+            expect(message).toContain("device: what was typed is invalid");
             expect(message).not.toContain("x".repeat(20));
         }
 
@@ -2369,6 +2380,18 @@ describe("passphrases", () => {
 
         expect(JSON.stringify(fake.notifications)).not.toContain("correct horse");
         expect(fake.notifications.at(-1)?.body).toBe("A key passphrase for deploy@build");
+    });
+
+    it("names the agent in the notice for a sudo question, not its command", () => {
+        fake.coreEmit?.(
+            JSON.stringify({
+                prompt: { body: { agent: "Codex", command: "sudo deploy --token abc", folder: "/work", kind: "sudo", program: null, refused: false }, expiresAt: 1, id: 5 },
+                type: "prompt",
+            }),
+        );
+
+        expect(fake.notifications.at(-1)?.body).toBe("Codex asks for your password");
+        expect(JSON.stringify(fake.notifications)).not.toContain("deploy --token");
     });
 });
 

@@ -1,0 +1,337 @@
+//! What passes between the app and the two programs of `sudo` for coding agents (`sudo.rs`, `sudo_client.rs`): one length and
+//! JSON a message over a private Unix socket, and once the caller's standard input, output and error as descriptors.
+
+use std::collections::BTreeMap;
+use std::io::{self, Read, Write};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::net::UnixStream;
+
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+
+/// The longest message: a command line at the systems' own limits fits.
+const MAX_MESSAGE: usize = 1024 * 1024;
+
+/// Standard input, output and error of the command that runs `sudo`.
+pub type Stdio = [OwnedFd; 3];
+
+/// The first message on a connection.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum Request {
+    /// `sudo`, asked for the password by the app's own run of it, wants the answer to the question with this id.
+    Answer { id: String },
+    /// A command of an agent wants `sudo args`. Comes with [`Stdio`].
+    Run {
+        args: Vec<String>,
+        cwd: String,
+        env: BTreeMap<String, String>,
+        session: String,
+    },
+}
+
+/// The app's answer to [`Request::Answer`]. Overwritten when it is dropped.
+#[derive(Default, Serialize, Deserialize)]
+pub struct Password {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub password: Option<String>,
+}
+
+impl Drop for Password {
+    fn drop(&mut self) {
+        if let Some(password) = self.password.take() {
+            wipe(&mut password.into_bytes());
+        }
+    }
+}
+
+/// The app's answer to [`Request::Run`].
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Outcome {
+    Exit(i32),
+    /// The command did not run, with why.
+    Refused(String),
+}
+
+/// What the app starts its own process for: this command, once the password was accepted.
+#[derive(Serialize, Deserialize)]
+pub struct Execute {
+    pub args: Vec<String>,
+    pub cwd: String,
+    pub env: BTreeMap<String, String>,
+    pub sudo: String,
+}
+
+/// What that process says back.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Progress {
+    /// `sudo` took the password. The command starts only once the app has taken its answer back ([`GO`]).
+    Verified,
+    Refused(String),
+    Exit(i32),
+}
+
+pub const GO: u8 = b'g';
+
+pub fn write_message(to: &mut impl Write, message: &impl Serialize) -> io::Result<()> {
+    // Room for a password from the start: a buffer that grows leaves its old bytes behind.
+    let mut body = Wiped(Vec::with_capacity(8 * 1024));
+
+    serde_json::to_writer(&mut body.0, message)?;
+
+    let length = u32::try_from(body.len()).map_err(|_| io::Error::other("too long"))?;
+
+    if body.len() > MAX_MESSAGE {
+        return Err(io::Error::other("the command line is too long"));
+    }
+
+    to.write_all(&length.to_be_bytes())?;
+    to.write_all(&body)?;
+    to.flush()
+}
+
+pub fn read_message<T: DeserializeOwned>(from: &mut impl Read) -> io::Result<T> {
+    let mut length = [0u8; 4];
+
+    from.read_exact(&mut length)?;
+    read_body(from, length)
+}
+
+fn read_body<T: DeserializeOwned>(from: &mut impl Read, length: [u8; 4]) -> io::Result<T> {
+    let length = u32::from_be_bytes(length) as usize;
+
+    if length > MAX_MESSAGE {
+        return Err(io::Error::other("the message is too long"));
+    }
+
+    let mut body = Wiped(vec![0u8; length]);
+
+    from.read_exact(&mut body)?;
+
+    Ok(serde_json::from_slice(&body)?)
+}
+
+/// Bytes that are overwritten when they are dropped: a message can hold the password.
+struct Wiped(Vec<u8>);
+
+impl std::ops::Deref for Wiped {
+    type Target = Vec<u8>;
+
+    fn deref(&self) -> &Vec<u8> {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Wiped {
+    fn deref_mut(&mut self) -> &mut Vec<u8> {
+        &mut self.0
+    }
+}
+
+impl Drop for Wiped {
+    fn drop(&mut self) {
+        wipe(&mut self.0);
+    }
+}
+
+/// Overwrites `bytes` in a way the compiler keeps. (`zeroize` is not linked by the host, which uses this too.)
+pub fn wipe(bytes: &mut [u8]) {
+    for byte in bytes {
+        // SAFETY: a valid, exclusive reference to one byte.
+        unsafe { std::ptr::write_volatile(byte, 0) };
+    }
+}
+
+/// [`write_message`] with the descriptors of `files` beside its first bytes.
+pub fn write_with_files(
+    to: &mut UnixStream,
+    message: &impl Serialize,
+    files: &[impl AsRawFd; 3],
+) -> io::Result<()> {
+    let body = serde_json::to_vec(message)?;
+    let length = u32::try_from(body.len()).map_err(|_| io::Error::other("too long"))?;
+
+    if body.len() > MAX_MESSAGE {
+        return Err(io::Error::other("the command line is too long"));
+    }
+
+    let descriptors = [
+        files[0].as_raw_fd(),
+        files[1].as_raw_fd(),
+        files[2].as_raw_fd(),
+    ];
+    let mut head = length.to_be_bytes();
+    let mut part = libc::iovec {
+        iov_base: head.as_mut_ptr().cast(),
+        iov_len: head.len(),
+    };
+    let mut control = Control::new();
+    // SAFETY: an all-zero `msghdr` is a valid empty one.
+    let mut header: libc::msghdr = unsafe { std::mem::zeroed() };
+
+    header.msg_iov = &raw mut part;
+    header.msg_iovlen = 1;
+    header.msg_control = control.0.as_mut_ptr().cast();
+    header.msg_controllen = control.0.len() as _;
+
+    // SAFETY: the control buffer is aligned and large enough for one header with three descriptors (`Control`), so the
+    // first header is inside it, and every pointer in `header` is to memory that outlives the call.
+    let sent = unsafe {
+        let first = libc::CMSG_FIRSTHDR(&raw const header);
+
+        (*first).cmsg_level = libc::SOL_SOCKET;
+        (*first).cmsg_type = libc::SCM_RIGHTS;
+        (*first).cmsg_len = libc::CMSG_LEN(std::mem::size_of_val(&descriptors) as u32) as _;
+        std::ptr::copy_nonoverlapping(
+            descriptors.as_ptr().cast::<u8>(),
+            libc::CMSG_DATA(first),
+            std::mem::size_of_val(&descriptors),
+        );
+        header.msg_controllen = libc::CMSG_SPACE(std::mem::size_of_val(&descriptors) as u32) as _;
+
+        libc::sendmsg(to.as_raw_fd(), &raw const header, 0)
+    };
+
+    if sent != head.len() as isize {
+        return Err(if sent < 0 {
+            io::Error::last_os_error()
+        } else {
+            io::Error::other("the first bytes were cut")
+        });
+    }
+
+    to.write_all(&body)?;
+    to.flush()
+}
+
+/// The first message of a connection, with the three descriptors that came beside it, if any did. Every descriptor received
+/// is closed when it is dropped, whatever is wrong with the message, and none is passed on to a child.
+pub fn read_with_files<T: DeserializeOwned>(
+    from: &mut UnixStream,
+) -> io::Result<(T, Option<Stdio>)> {
+    let mut head = [0u8; 4];
+    let mut part = libc::iovec {
+        iov_base: head.as_mut_ptr().cast(),
+        iov_len: head.len(),
+    };
+    let mut control = Control::new();
+    // SAFETY: an all-zero `msghdr` is a valid empty one.
+    let mut header: libc::msghdr = unsafe { std::mem::zeroed() };
+
+    header.msg_iov = &raw mut part;
+    header.msg_iovlen = 1;
+    header.msg_control = control.0.as_mut_ptr().cast();
+    header.msg_controllen = control.0.len() as _;
+
+    // SAFETY: every pointer in `header` is to memory that outlives the call.
+    let read = unsafe { libc::recvmsg(from.as_raw_fd(), &raw mut header, CLOSED_IN_CHILDREN) };
+
+    if read < 0 {
+        return Err(io::Error::last_os_error());
+    }
+
+    let mut received = Vec::new();
+
+    // SAFETY: the headers are walked with the system's own macros over what `recvmsg` wrote; each descriptor in an
+    // `SCM_RIGHTS` message is new to this process and owned by nobody else.
+    unsafe {
+        let mut next = libc::CMSG_FIRSTHDR(&raw const header);
+
+        while !next.is_null() {
+            if (*next).cmsg_level == libc::SOL_SOCKET && (*next).cmsg_type == libc::SCM_RIGHTS {
+                let bytes = ((*next).cmsg_len as usize).saturating_sub(libc::CMSG_LEN(0) as usize);
+                let first = libc::CMSG_DATA(next).cast::<libc::c_int>();
+
+                for index in 0..bytes / std::mem::size_of::<libc::c_int>() {
+                    let descriptor = OwnedFd::from_raw_fd(first.add(index).read_unaligned());
+
+                    libc::fcntl(descriptor.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC);
+                    received.push(descriptor);
+                }
+            }
+
+            next = libc::CMSG_NXTHDR(&raw const header, next);
+        }
+    }
+
+    if header.msg_flags & libc::MSG_CTRUNC != 0 {
+        return Err(io::Error::other("too many descriptors"));
+    }
+
+    let read = read as usize;
+
+    if read < head.len() {
+        from.read_exact(&mut head[read..])?;
+    }
+
+    Ok((read_body(from, head)?, received.try_into().ok()))
+}
+
+#[cfg(target_os = "linux")]
+const CLOSED_IN_CHILDREN: libc::c_int = libc::MSG_CMSG_CLOEXEC;
+/// macOS has no such flag: [`read_with_files`] sets it on each descriptor right after.
+#[cfg(not(target_os = "linux"))]
+const CLOSED_IN_CHILDREN: libc::c_int = 0;
+
+/// Room for one control message with three descriptors, aligned as its header must be.
+#[repr(align(8))]
+struct Control([u8; 64]);
+
+impl Control {
+    fn new() -> Self {
+        Self([0; 64])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs::File;
+
+    #[test]
+    fn hands_over_a_message_with_the_three_descriptors() {
+        let (mut one, mut two) = UnixStream::pair().unwrap();
+        let (mut reader, writer) = std::io::pipe().unwrap();
+        let null = || File::open("/dev/null").unwrap();
+        let files = [null(), File::from(OwnedFd::from(writer)), null()];
+        let request = Request::Run {
+            args: vec!["id".into(), "ä\n".into()],
+            cwd: "/".into(),
+            env: BTreeMap::new(),
+            session: "s".into(),
+        };
+
+        write_with_files(&mut one, &request, &files).unwrap();
+        drop(files);
+
+        let (got, received) = read_with_files::<Request>(&mut two).unwrap();
+        let Request::Run { args, .. } = got else {
+            panic!("another request")
+        };
+
+        assert_eq!(args, ["id", "ä\n"]);
+
+        let [_, output, _] = received.unwrap();
+        let mut output = File::from(output);
+
+        output.write_all(b"through").unwrap();
+        drop(output);
+
+        let mut text = String::new();
+
+        reader.read_to_string(&mut text).unwrap();
+        assert_eq!(text, "through");
+    }
+
+    #[test]
+    fn a_message_without_descriptors_says_so_and_a_long_one_is_refused() {
+        let (mut one, mut two) = UnixStream::pair().unwrap();
+
+        write_message(&mut one, &Request::Answer { id: "x".into() }).unwrap();
+        assert!(read_with_files::<Request>(&mut two).unwrap().1.is_none());
+
+        one.write_all(&u32::MAX.to_be_bytes()).unwrap();
+        assert!(read_with_files::<Request>(&mut two).is_err());
+    }
+}
