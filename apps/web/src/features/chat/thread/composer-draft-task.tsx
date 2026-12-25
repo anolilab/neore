@@ -8,16 +8,13 @@ import type { FC } from "react";
 import { lazy, Suspense, useEffect, useMemo } from "react";
 
 import type { TaskFormValues } from "@/features/tasks/lib/task-board";
-import { TITLE_MAX } from "@/features/tasks/lib/task-board";
+import { titleFromText } from "@/features/tasks/lib/task-board";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { currentAccount, sameAccount } from "./account-identity";
 import { draftTaskReturnFocusFor, useDraftTaskStore } from "./draft-task-store";
 
 const DraftTaskDialog = lazy(() => import("@/features/tasks/components/draft-task-dialog"));
-
-/** The first line of the draft, as the task's title. */
-const titleOf = (draft: string): string => (draft.trim().split("\n", 1)[0] ?? "").slice(0, TITLE_MAX);
 
 type QueryClient = ReturnType<typeof useQueryClient>;
 type Crpc = ReturnType<typeof useCRPC>;
@@ -139,7 +136,7 @@ const DraftTaskHost: FC<{ owner: string }> = ({ owner }) => {
                 }
             }
 
-            useDraftTaskStore.getState().open(request.token, owner, { instructions: request.draft, title: titleOf(request.draft), ...project }, note);
+            useDraftTaskStore.getState().open(request.token, owner, { instructions: request.draft, title: titleFromText(request.draft), ...project }, note);
         };
 
         void run();
