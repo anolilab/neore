@@ -25,10 +25,10 @@ import { useSetIsAtBottom } from "./at-bottom-context";
 import { jumpTargetId } from "./jump-to-last-message";
 
 interface ThreadViewportProps {
-    /** The chat whose message list this shows; none for a media gallery, which has no messages to open at. */
-    listThreadId?: string;
     children: ReactNode;
     className?: string;
+    /** The chat whose message list this shows; none for a media gallery, which has no messages to open at. */
+    listThreadId?: string;
 }
 
 export interface ThreadViewportRef {
@@ -442,11 +442,13 @@ const ThreadViewport = ({ children, className, listThreadId, ref }: ThreadViewpo
     const newestPromptId = messages.findLast((message) => message.role === "user")?.id;
 
     const followSend = useEffectEvent(() => {
-        if (openedAboveEndRef.current) {
-            openedAboveEndRef.current = false;
-            userScrolledRef.current = false;
-            scrollToBottom("instant");
+        if (!openedAboveEndRef.current) {
+        	return;
         }
+
+        openedAboveEndRef.current = false;
+        userScrolledRef.current = false;
+        scrollToBottom("instant");
     });
 
     useEffect(() => {
