@@ -8,7 +8,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { formatNumber } from "@neore/ui/utils/locale-format";
-import { CheckCircle2, Circle, Loader2 } from "lucide-react";
+import { CheckCircle2, Circle, Loader2, Server } from "lucide-react";
 import type { FC } from "react";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 
@@ -34,6 +34,7 @@ export interface HostToolRow {
 export interface HostActivityBody {
     plan?: HostPlanEntry[];
     tools?: HostToolRow[];
+    waitsForServer?: boolean;
 }
 
 const StatusIcon: FC<{ status: HostPlanStatus }> = ({ status }) => {
@@ -285,11 +286,29 @@ export const HostToolCalls: FC<{ tools: HostToolRow[] }> = ({ tools }) => {
     );
 };
 
+/** The agent runs on the person's own model server, and that one is busy or down: the turn waits for it. The composer's Stop ends the wait. */
+const LinkedServerWait: FC<{ isWaiting: boolean }> = ({ isWaiting }) => {
+    const { t } = useLingui();
+
+    // The region stays, so a wait that begins later is announced.
+    return (
+        <p className="text-muted-foreground mb-2 flex items-center gap-2 text-sm empty:hidden" role="status">
+            {isWaiting && (
+                <>
+                    <Server aria-hidden="true" className="size-4 shrink-0" />
+                    {t`Waiting for the linked server on your computer. It is busy or not running. Stop ends the wait.`}
+                </>
+            )}
+        </p>
+    );
+};
+
 /** Everything the running turn reports, in the order a reader takes it in: the plan, then what it ran. */
 // Mounted for the whole streaming turn, so a call that finishes after the turn starts is announced; the list waits for its tools.
 export const HostActivity: FC<{ activity: HostActivityBody | undefined }> = ({ activity }) => (
     <>
         {activity?.plan !== undefined && <HostPlan entries={activity.plan} />}
         <HostToolCalls tools={activity?.tools ?? []} />
+        <LinkedServerWait isWaiting={activity?.waitsForServer === true} />
     </>
 );

@@ -22676,6 +22676,10 @@ msgstr "Lokalne żądanie nie powiodło się: {0}"
 msgid "Local request failed."
 msgstr "Lokalne żądanie nie powiodło się."
 
+#: src/features/chat/thread/message-item.tsx
+msgid "Local, linked server"
+msgstr "Lokalnie, połączony serwer"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "locale"
 msgstr "ustawienia regionalne"
@@ -45525,6 +45529,10 @@ msgstr "Oczekiwanie na agenta…"
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "Waiting for the agent's sign-in link…"
 msgstr "Czekam na link logowania agenta…"
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "Waiting for the linked server on your computer. It is busy or not running. Stop ends the wait."
+msgstr "Oczekiwanie na połączony serwer na twoim komputerze. Jest zajęty lub nie działa. Zatrzymanie kończy oczekiwanie."
 
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx

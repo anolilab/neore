@@ -274,7 +274,17 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         vault: systemVault(safeStorage),
     });
     const inferenceLog = new RequestLog(path.join(app.getPath("userData"), "inference-requests.json"));
-    const inferenceHost = new InferenceHost({ log: inferenceLog, servers: inference, siteOrigin: siteOrigin().origin });
+    const inferenceHost = new InferenceHost({
+        links: {
+            // This computer's own agents: one on a server over SSH cannot reach a loopback address here.
+            agents: () => (JSON.parse(requireCore().acpView()) as AcpView).agents,
+            file: path.join(app.getPath("userData"), "agent-links.json"),
+            piFolder: path.join(app.getPath("userData"), "pi-link"),
+        },
+        log: inferenceLog,
+        servers: inference,
+        siteOrigin: siteOrigin().origin,
+    });
 
     inferenceParts.host = inferenceHost;
 
@@ -659,6 +669,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             ...gatewayTokens !== undefined && { gateway: gatewayTokens },
             hooks: { approvals: requireHookApprovals() },
             hostInfo: (agentKey, folder) => approvedFolder(core, agentKey, folder),
+            links: inferenceHost.links,
             log: (message) => console.error(message),
             observer: host,
             onChange: () => {
