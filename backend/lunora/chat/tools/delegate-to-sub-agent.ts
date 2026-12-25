@@ -53,7 +53,7 @@ const parentModelOf = (context: ToolContext): string | undefined => {
 
 const delegateToSubAgentTool = createTool<DelegateToSubAgentInput, DelegateToSubAgentOutput, ToolContext>({
     description: `Delegate a self-contained piece of work to a sub-agent that runs on its own, in its own thread, while you continue.
-Use it for work that splits cleanly off the conversation — researching one side question, drafting a section, comparing options — especially several independent pieces at once (up to ${String(SUB_AGENT_MAX_CONCURRENT)} at a time). Do not use it for a quick answer you can give yourself.
+Use it for work that splits cleanly off the conversation — researching one side question, drafting a section, comparing options — especially several independent pieces at once (up to ${String(SUB_AGENT_MAX_CONCURRENT)} at a time). Do not use it for a quick answer you can give yourself. If you have checkLimits, call it before you start several: it says how many may still start.
 - task: everything the sub-agent needs to know; it cannot see this conversation and cannot ask questions.
 - role: optional; one of the roles under SUB-AGENT ROLES in your instructions, when the work is that kind. The sub-agent then runs on the model the user chose for it. Leave it out when no such list is there.
 - skill: optional slug of one of the user's enabled skills for the sub-agent to run as.

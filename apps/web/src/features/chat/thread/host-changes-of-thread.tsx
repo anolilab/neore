@@ -19,7 +19,11 @@ const HostChangesOfThread: FC<{ changes: NonNullable<UIMessage["hostChanges"]>; 
     // A public viewer's thread copy has no `userId`, so it never matches.
     const isOwner = !!thread?.userId && thread.userId === sessionData?.user?.id;
 
-    return isOwner ? <HostChanges changes={changes} messageId={messageId} threadId={threadId} /> : <HostChanges changes={changes} />;
+    return isOwner ? (
+        <HostChanges changes={changes} messageId={messageId} replyId={messageId} threadId={threadId} />
+    ) : (
+        <HostChanges changes={changes} replyId={messageId} />
+    );
 };
 
 export default HostChangesOfThread;

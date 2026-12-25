@@ -20,7 +20,7 @@ import type { FileRendererType } from "@neore/ui/components/file-renderers/file-
 import { getFileRendererType } from "@neore/ui/components/file-renderers/file-type-utilities";
 import { useFocusableCodeBlocks } from "@neore/ui/hooks/use-focusable-code-blocks";
 import useStreamdownAppearance from "@neore/ui/hooks/use-streamdown-appearance";
-import useStreamdownPlugins, { streamdownRehypePlugins } from "@neore/ui/hooks/use-streamdown-plugins";
+import useStreamdownPlugins, { hostRehypePlugins, streamdownRehypePlugins } from "@neore/ui/hooks/use-streamdown-plugins";
 import { MarkdownBlockCacheContext } from "@neore/ui/utils/markdown-block-cache";
 import { safeImageDownloadUrl, saveOnClick } from "@neore/ui/utils/save-from-url";
 import { AlertCircle, ChevronDown, ChevronRight, Download, FileIcon, Globe, Loader2, Play, Presentation, Terminal } from "lucide-react";
@@ -186,7 +186,7 @@ const DefaultText: FC<{ isAnimating: boolean; literalImages?: boolean; text: str
                     lineNumbers={codeLineNumbers}
                     mermaid={mermaid}
                     plugins={plugins}
-                    rehypePlugins={streamdownRehypePlugins(text)}
+                    rehypePlugins={literalImages ? hostRehypePlugins(text) : streamdownRehypePlugins(text)}
                     shikiTheme={shikiTheme}
                 >
                     {text}
@@ -249,7 +249,7 @@ const makeDefaultToolCall = (
 
                 {/* MCP App interactive view — shown directly below the header when available */}
                 {hasMcpApp && McpApp && (
-                    <div className="border-border/50 border-t p-3">
+                    <div className="border-border/50 border-t p-3 has-[[data-mcp-app-empty]]:border-0 has-[[data-mcp-app-empty]]:p-0">
                         <McpApp part={part} resourceUri={meta.resourceUri} serverName={meta.serverName} toolName={mcpInfo!.toolName} />
                     </div>
                 )}

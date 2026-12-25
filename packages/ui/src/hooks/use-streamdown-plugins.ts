@@ -64,6 +64,40 @@ const REHYPE_WITH_RAW_HTML: PluggableList = [defaultRehypePlugins.raw, defaultRe
 /** The same without the raw-HTML step. Streamdown then shows any HTML node as text; sanitize and harden still run. */
 const REHYPE_WITHOUT_RAW_HTML: PluggableList = [defaultRehypePlugins.sanitize, defaultRehypePlugins.harden] as PluggableList;
 
+interface TreeNode {
+    children?: TreeNode[];
+    properties?: Record<string, unknown>;
+    tagName?: string;
+}
+
+/** A link such as `a.ts:42`, whose name before the colon reads as an address scheme. */
+const NAME_WITH_LINE = /^[\w-][\w.-]*\.[a-z][a-z\d]*:\d/iu;
+
+const markFileLinks = (node: TreeNode): void => {
+    const href = node.properties?.["href"];
+
+    if (node.tagName === "a" && typeof href === "string" && NAME_WITH_LINE.test(href)) {
+        node.properties = { ...node.properties, href: `./${href}` };
+    }
+
+    const { children = [] } = node;
+
+    for (const child of children) {
+        markFileLinks(child);
+    }
+};
+
+/** Runs before the sanitizer, which would drop such a link's address as one with an unknown scheme. */
+const rehypeFileLinks = () => markFileLinks;
+
+const HOST_WITH_RAW_HTML: PluggableList = [
+    defaultRehypePlugins.raw,
+    rehypeFileLinks,
+    defaultRehypePlugins.sanitize,
+    defaultRehypePlugins.harden,
+] as PluggableList;
+const HOST_WITHOUT_RAW_HTML: PluggableList = [rehypeFileLinks, defaultRehypePlugins.sanitize, defaultRehypePlugins.harden] as PluggableList;
+
 /**
  * Anything markdown could read as an HTML tag, comment, declaration or processing instruction. Without it the text
  * has no HTML node to parse; an autolink (`<https://…>`) or a `<` in code also matches, which only costs the skip.
@@ -76,6 +110,9 @@ const HTML_TAG_RE = /<[a-z!/?]/iu;
  * when the list's identity changes.
  */
 export const streamdownRehypePlugins = (text: string): PluggableList => (HTML_TAG_RE.test(text) ? REHYPE_WITH_RAW_HTML : REHYPE_WITHOUT_RAW_HTML);
+
+/** The rehype plugins for a coding agent's reply, which links files by name and line; else as {@link streamdownRehypePlugins}. */
+export const hostRehypePlugins = (text: string): PluggableList => (HTML_TAG_RE.test(text) ? HOST_WITH_RAW_HTML : HOST_WITHOUT_RAW_HTML);
 
 /**
  * The plugins to render `text` with: the basic set until the text needs math

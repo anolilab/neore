@@ -22,9 +22,11 @@ import { constants } from "node:fs";
 import { access, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, rmdir, statfs, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import type { StartBranch } from "./commands";
 import type { Git, GitResult } from "./commit";
 import { CANCELLED, GIT_MISSING, isApprovedFolder, isolatedGitEnvironment, realpathOrEmpty, requireRepo, runGitCommand, SAFE_FLAGS, SETTINGS_REFUSED, TIMED_OUT } from "./commit";
 import { settingsArePlain } from "./git-env";
+import { normalisedRemote } from "./handoff/remote";
 
 /**
  * Hooks off for the steps of the worktree engine: `core.hooksPath=` for the hook files, and the switch of each event a step of ours can fire for
@@ -443,6 +445,12 @@ export interface CreateRequest {
     /** The project's branch prefix; `neore/` when absent. */
     prefix?: string;
     signal?: AbortSignal;
+
+    /**
+     * The branch new work starts from in each repository of the project. The one for this folder's own remote is taken when the folder has that
+     * branch; without one the new branch starts from the folder's own commit, as it does with no list. Ignored beside `baseBranch`.
+     */
+    startBranches?: ReadonlyArray<StartBranch>;
 }
 
 export type CreateResult =
@@ -507,6 +515,64 @@ const startOf = async (step: Step, baseBranch: string | undefined, head: string)
     }
 
     return await tipOf(step, baseBranch);
+};
+
+/** The commit `ref` points at, or `undefined` when there is none. */
+const commitAt = async (step: Step, ref: string): Promise<string | undefined> => {
+    const found = await step(["rev-parse", "--verify", "-q", `${ref}^0`]);
+    const commit = trimmed(found.stdout);
+
+    return found.code === 0 && COMMIT_ID.test(commit) ? commit : undefined;
+};
+
+/**
+ * The commit the project's branch for this folder's repository is at, or `undefined` when the project names none for it or the folder does not
+ * have the branch. Nothing is fetched. Where the folder has both the branch and what it last fetched of it, the fetched one is taken when it is
+ * the branch's own later state, and the branch itself when it holds commits of its own.
+ */
+const findProjectStart = async (step: Step, startBranches: ReadonlyArray<StartBranch>): Promise<string | undefined> => {
+    const origin = await step(["config", "--get", "remote.origin.url"]);
+    const remote = origin.code === 0 ? normalisedRemote(trimmed(origin.stdout)) : undefined;
+    // A host that tells two paths apart by their case has the exact one listed; every other clone may spell it another way.
+    const listed = remote === undefined ? undefined : startBranches.find((entry) => normalisedRemote(entry.repository)?.toLowerCase() === remote.toLowerCase());
+
+    if (listed === undefined) {
+        return undefined;
+    }
+
+    const format = await step(["check-ref-format", "--branch", listed.branch]);
+
+    if (format.code !== 0) {
+        return undefined;
+    }
+
+    const local = await commitAt(step, `refs/heads/${listed.branch}`);
+    const fetched = await commitAt(step, `refs/remotes/origin/${listed.branch}`);
+
+    if (local === undefined || fetched === undefined) {
+        return local ?? fetched;
+    }
+
+    const isBehind = await step(["merge-base", "--is-ancestor", local, fetched]);
+
+    return isBehind.code === 0 ? fetched : local;
+};
+
+/** The project's start as {@link findProjectStart} finds it. It only ever adds a choice: a step that fails leaves the folder's own commit, and only a stop stops the start. */
+const projectStartOf = async (step: Step, startBranches: ReadonlyArray<StartBranch>): Promise<string | undefined> => {
+    if (startBranches.length === 0) {
+        return undefined;
+    }
+
+    try {
+        return await findProjectStart(step, startBranches);
+    } catch (error) {
+        if (error instanceof WorktreeRefused && error.reason === "cancelled") {
+            throw error;
+        }
+
+        return undefined;
+    }
 };
 
 /**
@@ -665,7 +731,13 @@ export const createWorktree = async (request: CreateRequest, dependencies: Workt
 
     await requireRoom(context, step, { folder, live: request.live, target });
 
-    const chosen = await chooseBranch(step, request, prefix, async () => await startOf(step, request.baseBranch, trimmed(head.stdout)));
+    const ownCommit = trimmed(head.stdout);
+    let projectStart: string | undefined;
+    let chosen = await chooseBranch(step, request, prefix, async () => {
+        projectStart = request.baseBranch === undefined ? await projectStartOf(step, request.startBranches ?? []) : undefined;
+
+        return projectStart ?? (await startOf(step, request.baseBranch, ownCommit));
+    });
 
     if (!chosen.isNew && (await isCheckedOut(step, chosen.branch))) {
         throw new WorktreeRefused("branch_in_use");
@@ -682,14 +754,26 @@ export const createWorktree = async (request: CreateRequest, dependencies: Workt
     // Flags: no hook (every step), no file-system monitor (`SAFE_FLAGS`), long paths on Windows, no submodule update. Large-file filters stay
     // pointers through `GIT_LFS_SKIP_SMUDGE` in the environment.
     let add: GitResult;
-
-    try {
+    const addOnce = async (on: Target): Promise<GitResult> => {
         // A registration of this folder from an earlier worktree that was deleted by hand would make git refuse the add.
         await forgetMissing(step, target);
-        add = await step(
-            ["-c", "core.longpaths=true", "-c", "submodule.recurse=false", "worktree", "add", "--quiet", ...(chosen.isNew ? ["-b", chosen.branch] : []), "--", target, chosen.isNew ? chosen.base : chosen.branch],
+
+        return await step(
+            ["-c", "core.longpaths=true", "-c", "submodule.recurse=false", "worktree", "add", "--quiet", ...(on.isNew ? ["-b", on.branch] : []), "--", target, on.isNew ? on.base : on.branch],
             { timeoutMs: limits.addTimeoutMs },
         );
+    };
+
+    try {
+        add = await addOnce(chosen);
+
+        // The project's branch can be known here and its files not (a clone that fetches files as they are needed, and no step may fetch):
+        // the start goes on from the folder's own commit, as it would without that branch.
+        if (projectStart !== undefined && projectStart !== ownCommit && chosen.isNew && add.code !== 0) {
+            await undoAdd(stepIn(folder, context, undefined), chosen, target, false, container);
+            chosen = { ...chosen, base: ownCommit };
+            add = await addOnce(chosen);
+        }
     } catch (error) {
         await undoAdd(stepIn(folder, context, undefined), chosen, target, made.created, container);
 

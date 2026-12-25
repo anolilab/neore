@@ -62,6 +62,7 @@ describe("thread permission mode", () => {
         expect(resolveToolPermission(mcp({ readOnlyHint: true }), undefined, options)).toBe("ask");
         expect(resolveToolPermission(mcp(), undefined, options)).toBe("ask");
         expect(resolveToolPermission(builtin("dateTime"), undefined, options)).toBe("auto");
+        expect(resolveToolPermission(builtin("checkLimits"), undefined, options)).toBe("auto");
     });
 
     it("full turns every ask into auto except the tools that need a person", () => {

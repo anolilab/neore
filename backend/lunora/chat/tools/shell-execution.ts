@@ -14,6 +14,7 @@ import { createTool } from "../../agent/client";
 import { toolsLogger } from "../../lib/logger";
 import type { SandboxOutputFile, SkippedOutputFile } from "./sandbox-outputs";
 import { SANDBOX_OUTPUT_INSTRUCTIONS } from "./sandbox-outputs";
+import { toolLimitKey } from "./tool-limits";
 
 export interface ShellResult {
     error?: string;
@@ -63,10 +64,9 @@ ${SANDBOX_OUTPUT_INSTRUCTIONS}`,
         // Per-user/per-tier rate limit. The sandbox itself is the security
         // boundary, but each call costs real money and a prompt-injected
         // agent can otherwise dispatch unbounded commands.
-        const tier = (context as { userTier?: string }).userTier ?? "free";
         const rl = await context.runMutation(internal.lib.rate_limiter_mutations.applyRateLimit, {
             identifier: context.userId,
-            key: `sandbox/execute:${tier}`,
+            key: toolLimitKey("sandbox/execute", context.userTier),
         });
 
         if (!rl.ok) {

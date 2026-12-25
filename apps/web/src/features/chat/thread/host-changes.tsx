@@ -5,7 +5,7 @@ import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/dialog";
 import { FileDiffIcon, MessageSquarePlusIcon } from "lucide-react";
 import type { FC } from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import DiffCommentForm from "@/features/chat/host/diff-comment-form";
 import DiffCommentsDraft from "@/features/chat/host/diff-comments-draft";
@@ -13,6 +13,7 @@ import { useDiffCommentStore, useDiffDraftFull } from "@/features/chat/host/diff
 import type { UIMessage } from "@/lib/agent";
 
 import HostDiffViewer from "./host-diff-viewer";
+import { turnDiffChannel } from "./turn-diff-request";
 
 type HostChangesData = NonNullable<UIMessage["hostChanges"]>;
 
@@ -20,6 +21,8 @@ interface HostChangesProps {
     changes: HostChangesData;
     /** The reply these changes belong to; with `threadId`, it makes the diff and the files commentable. */
     messageId?: string;
+    /** The reply's id for whoever reads it, commenting or not: a file name in it can ask for its diff. */
+    replyId?: string;
     threadId?: string;
 }
 
@@ -29,11 +32,28 @@ interface HostChangesProps {
  * on lines of the diff, or on a whole file (the only choice when the diff was too large to keep), and send the
  * comments to the agent (`features/chat/host/diff-comments-draft.tsx`).
  */
-const HostChanges: FC<HostChangesProps> = ({ changes, messageId, threadId }) => {
+const HostChanges: FC<HostChangesProps> = ({ changes, messageId, replyId, threadId }) => {
     const { t } = useLingui();
     const [open, setOpen] = useState(false);
     const [commenting, setCommenting] = useState<string | undefined>();
+    const [focusPath, setFocusPath] = useState<string | undefined>();
     const { files, patch } = changes;
+    const hasPatch = typeof patch === "string";
+
+    // A file name in the reply asks for that file's part of the diff (`reply-file-link.tsx`).
+    useEffect(
+        () =>
+            hasPatch && replyId !== undefined
+                ? turnDiffChannel.consume(
+                      ({ path }) => {
+                          setFocusPath(path);
+                          setOpen(true);
+                      },
+                      (request) => request.messageId === replyId,
+                  )
+                : undefined,
+        [hasPatch, replyId],
+    );
     const added = files.reduce((sum, file) => sum + file.added, 0);
     const removed = files.reduce((sum, file) => sum + file.removed, 0);
     const commentable = threadId !== undefined && messageId !== undefined;
@@ -54,7 +74,15 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, threadId }) => 
                     <span className="text-green-700 dark:text-green-400">+{added}</span> <span className="text-red-700 dark:text-red-400">−{removed}</span>
                 </p>
                 {typeof patch === "string" && (
-                    <Button onClick={() => setOpen(true)} size="sm" type="button" variant="outline">
+                    <Button
+                        onClick={() => {
+                            setFocusPath(undefined);
+                            setOpen(true);
+                        }}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                    >
                         <FileDiffIcon aria-hidden="true" className="size-4" />
                         <Trans>Open diff</Trans>
                     </Button>
@@ -127,7 +155,7 @@ const HostChanges: FC<HostChangesProps> = ({ changes, messageId, threadId }) => 
                             </DialogDescription>
                         </DialogHeader>
                         <DialogPanel>
-                            <HostDiffViewer comment={commentable ? { messageId, threadId } : undefined} patch={patch} />
+                            <HostDiffViewer comment={commentable ? { messageId, threadId } : undefined} focusPath={focusPath} patch={patch} />
                             {commentable && <DiffCommentsDraft threadId={threadId} />}
                         </DialogPanel>
                     </DialogContent>

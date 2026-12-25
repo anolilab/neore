@@ -70,6 +70,7 @@ export const developFixtures = (options: { connected?: boolean; items?: InboxIte
         earlierApprovals: 0,
         status: "ok",
         undatedApprovals: 0,
+        viewer: { login: "you", verdict: "none" },
     }),
     lunora(api.source_control.functions.getBranchComparison, (args) => {
         return { aheadBy: 3, baseBranch: args.baseBranch, behindBy: 0, headSha: args.headSha, status: "ok" as const };

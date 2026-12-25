@@ -11,6 +11,7 @@ import type { FC } from "react";
 
 import { getServerFaviconUrl, getServerInitials } from "@/features/chat/core/utils/mcp";
 
+import { CodingAgentSwitch } from "../coding-agent-switch";
 import { TrustServerSwitch } from "../trust-server-switch";
 import { StatusIndicator, ToolChips } from "./status-indicator";
 import type { MCPServerConfig, MCPServerOwnClient, MCPServerSignIn, ServerStatusInfo } from "./types";
@@ -229,6 +230,7 @@ export const MCPServerList: FC<MCPServerListProps> = ({
                         {/* Tool chips — show when we have test results */}
                         {statusInfo?.status === "connected" && statusInfo.tools.length > 0 && <ToolChips tools={statusInfo.tools} />}
 
+                        <CodingAgentSwitch server={{ url: server.url }} sharesAddress={servers.some((other) => other !== server && other.url === server.url)} />
                         <TrustServerSwitch server={{ kind: "mcp", name: server.name, url: server.url }} />
                     </div>
                 );

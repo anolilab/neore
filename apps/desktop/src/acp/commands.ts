@@ -53,6 +53,14 @@ export interface StartWorktree {
     /** The work of another computer the new worktree starts from; never with a branch. */
     handoff?: StartHandoff;
     id: string;
+    /** The branch new work starts from in each repository of the project; never with a branch or a handoff. */
+    startBranches?: ReadonlyArray<StartBranch>;
+}
+
+/** The branch new work in one repository of the project starts from (`StartBranch` in `acp_worktree.rs`). */
+export interface StartBranch {
+    branch: string;
+    repository: string;
 }
 
 /** A handoff branch by its id, with the keyed hashes of the repository it is on and of the commit it holds (`handoff/repo-key.ts`). */

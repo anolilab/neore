@@ -33,6 +33,7 @@ import { mcpToolCallBody } from "./mcp-tool-call";
 type OnReadResource = NonNullable<AppRendererProps["onReadResource"]>;
 type OnCallTool = NonNullable<AppRendererProps["onCallTool"]>;
 type OnOpenLink = NonNullable<AppRendererProps["onOpenLink"]>;
+type OnSizeChanged = NonNullable<AppRendererProps["onSizeChanged"]>;
 
 type OpenLinkResult = Awaited<ReturnType<OnOpenLink>>;
 
@@ -59,6 +60,15 @@ const REFUSED: OpenLinkResult = { isError: true };
 const McpAppView = memo<McpAppViewProps>(({ framePath, frameSource, lunoraSiteUrl, part, resourceUri, serverName, threadId, toolName }) => {
     const { t } = useLingui();
     const isError = part.state === "output-error";
+    // What the app last said about its height. Until it says anything the card keeps room for it to load in.
+    const [reportedHeight, setReportedHeight] = useState<number | undefined>(undefined);
+    const isEmpty = reportedHeight !== undefined && reportedHeight <= 0;
+
+    const onSizeChanged = useCallback<OnSizeChanged>(({ height }) => {
+        if (typeof height === "number" && Number.isFinite(height)) {
+            setReportedHeight(height);
+        }
+    }, []);
     const containerRef = useRef<HTMLDivElement>(null);
     const [app, setApp] = useState<McpAppDocument>();
     const [hasFailed, setHasFailed] = useState(false);
@@ -125,6 +135,7 @@ const McpAppView = memo<McpAppViewProps>(({ framePath, frameSource, lunoraSiteUr
                 setApp(read);
                 setHasFailed(read === undefined);
                 setIsClosed(false);
+                setReportedHeight(undefined);
             }
         };
 
@@ -208,7 +219,14 @@ const McpAppView = memo<McpAppViewProps>(({ framePath, frameSource, lunoraSiteUr
     };
 
     return (
-        <div className={cn("surface-hairline mt-2 overflow-hidden rounded-xl", "min-h-[200px]")} ref={containerRef}>
+        // An app with nothing to show collapses. The frame stays laid out, not `display: none`, so it can still report a height once it has
+        // something; `inert` keeps the focus out of it meanwhile. `data-mcp-app-empty` lets the card around it drop its padding.
+        <div
+            className={cn("overflow-hidden", isEmpty ? "h-0" : "surface-hairline mt-2 rounded-xl", reportedHeight === undefined && "min-h-[200px]")}
+            data-mcp-app-empty={isEmpty || undefined}
+            inert={isEmpty}
+            ref={containerRef}
+        >
             {app && sandbox && (
                 <AppRenderer
                     hostCapabilities={HOST_CAPABILITIES}
@@ -216,6 +234,7 @@ const McpAppView = memo<McpAppViewProps>(({ framePath, frameSource, lunoraSiteUr
                     onCallTool={onCallTool}
                     onOpenLink={onOpenLink}
                     onReadResource={onReadResource}
+                    onSizeChanged={onSizeChanged}
                     sandbox={sandbox}
                     toolInput={part.input as AppRendererProps["toolInput"]}
                     toolName={toolName}

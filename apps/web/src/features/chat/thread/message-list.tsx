@@ -62,6 +62,7 @@ const JUMP_SETTLE_FRAMES = 10;
 const JUMP_PAGE_SIZE = 50;
 
 interface PendingJump {
+    align?: "center" | "start";
     focus?: boolean;
     messageId: string;
     pagesLoaded: number;
@@ -154,7 +155,7 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
         [],
     );
 
-    const jumpTo = useCallback((requestedId: string, position?: MessagePosition, focus = true): boolean => {
+    const jumpTo = useCallback((requestedId: string, position?: MessagePosition, focus = true, align: "center" | "start" = "center"): boolean => {
         const messageId = resolveJumpMessageId(jumpStateRef.current.messages, requestedId, position);
         const element = messageId ? findJumpTarget(listRef.current, jumpStateRef.current.messages, messageId) : null;
 
@@ -166,7 +167,7 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
 
         const generation = jumpGenerationRef.current;
 
-        element.scrollIntoView({ block: "center" });
+        element.scrollIntoView({ block: align });
 
         // Move focus too, so keyboard and screen-reader users land where sighted users do.
         if (focus) {
@@ -206,7 +207,7 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
             const centre = top + height / 2;
 
             if (Number.isNaN(previousCentre) || Math.abs(centre - previousCentre) >= 1) {
-                element.scrollIntoView({ block: "center" });
+                element.scrollIntoView({ block: align });
             }
 
             previousCentre = centre;
@@ -236,10 +237,10 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
         jumpContextRef.current = { loadMore, notFound: () => showInfo(t`That message could not be found in this conversation.`) };
     });
 
-    const requestJump = useCallback(({ focus, messageId, position, threadId: targetThreadId }: ScrollToMessageDetail) => {
+    const requestJump = useCallback(({ align, focus, messageId, position, threadId: targetThreadId }: ScrollToMessageDetail) => {
         // A request stops the re-centring an earlier jump still has pending, even before its own target loads.
         jumpGenerationRef.current += 1;
-        pendingJumpRef.current = { focus, messageId, pagesLoaded: 0, position, threadId: targetThreadId };
+        pendingJumpRef.current = { align, focus, messageId, pagesLoaded: 0, position, threadId: targetThreadId };
         setJumpRequest((value) => value + 1);
     }, []);
 
@@ -292,7 +293,7 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
                 return;
             }
 
-            if (jumpTo(pending.messageId, pending.position, pending.focus)) {
+            if (jumpTo(pending.messageId, pending.position, pending.focus, pending.align)) {
                 // A request made while this one landed is left for the next run.
                 if (pendingJumpRef.current === pending) {
                     pendingJumpRef.current = undefined;

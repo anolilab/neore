@@ -15,6 +15,7 @@ export const TOOL_OUTPUT_INLINE_BYTES = 4096;
 export const FIRST_PAINT_TOOL_NAMES: ReadonlySet<string> = new Set([
     "askUser",
     "browser",
+    "checkLimits",
     "codeExecution",
     "coinData",
     "coinDataByContract",

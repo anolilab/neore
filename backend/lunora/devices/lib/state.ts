@@ -19,6 +19,7 @@ import {
     MIN_FILES_PROTOCOL,
     MIN_HANDOFF_PROTOCOL,
     MIN_MOVE_PROTOCOL,
+    MIN_START_BRANCH_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
     SHELL_JOB_STOP_TOOL,
@@ -77,6 +78,10 @@ export const isMoveCapable = (device: DeviceKind): boolean =>
 /** Whether the computer sends and takes the work of a chat (`acp_handoff`, a start's `worktree.handoff`): the desktop app itself, with a protocol that knows both. Unreported is NOT capable. */
 export const isHandoffCapable = (device: DeviceKind): boolean =>
     isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_HANDOFF_PROTOCOL;
+
+/** Whether the computer can be told which branch a new worktree starts from: the desktop app itself, with a protocol that knows the key. Unreported is NOT capable. */
+export const isStartBranchCapable = (device: DeviceKind): boolean =>
+    isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_START_BRANCH_PROTOCOL;
 
 /** What the computer's signed manifest said of an approved folder: what stands for its repository, and whether work may be checked out beside it. */
 export const folderFactsOf = (

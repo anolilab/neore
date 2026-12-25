@@ -11,6 +11,7 @@ import { useId, useState } from "react";
 
 import SettingsRow from "@/components/settings/settings-row";
 
+import { CodingAgentSwitch } from "../components/chat/coding-agent-switch";
 import { TrustServerSwitch } from "../components/chat/trust-server-switch";
 import connectorCategoryLabel from "./connector-category";
 import type { ConnectorDisplayStatus } from "./connector-status";
@@ -209,6 +210,7 @@ const ConnectorCard: FC<{ entry: ConnectorCatalogEntry }> = ({ entry }) => {
                                     </div>
                                 )}
 
+                                {status === "connected" && <CodingAgentSwitch server={{ connectorSlug: entry.slug }} />}
                                 {status === "connected" && <TrustServerSwitch server={{ kind: "connector", name: entry.name, slug: entry.slug }} />}
 
                                 {entry.docsUrl && (

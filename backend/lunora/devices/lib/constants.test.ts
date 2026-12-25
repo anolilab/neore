@@ -15,6 +15,7 @@ import {
     MIN_DEVICE_PROTOCOL,
     MIN_FILES_PROTOCOL,
     MIN_HANDOFF_PROTOCOL,
+    MIN_START_BRANCH_PROTOCOL,
     MIN_MOVE_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
@@ -27,6 +28,7 @@ import {
     isCheckpointCapable,
     isComputerSkillsCapable,
     isHandoffCapable,
+    isStartBranchCapable,
     isMoveCapable,
     isWorktreeCapable,
     isWorktreeCommitCapable,
@@ -230,5 +232,17 @@ describe("a handoff of a chat's work", () => {
         expect(isHandoffCapable({})).toBe(false);
         expect(isHandoffCapable({ hostProtocol: MIN_HANDOFF_PROTOCOL, viaDeviceId: "d" as never })).toBe(false);
         expect(isHandoffCapable({ hostProtocol: MIN_HANDOFF_PROTOCOL, transport: "headless" })).toBe(false);
+    });
+});
+
+describe("the branch a new worktree starts from", () => {
+    it("is named only to the desktop app itself that reported the protocol which knows the key", () => {
+        const reported = Number(REPORTED.exec(readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src/envelope.rs"), "utf8"))?.[1]);
+
+        expect(MIN_START_BRANCH_PROTOCOL).toBeLessThanOrEqual(reported);
+        expect(isStartBranchCapable({ hostProtocol: MIN_START_BRANCH_PROTOCOL })).toBe(true);
+        expect(isStartBranchCapable({ hostProtocol: MIN_START_BRANCH_PROTOCOL - 1 })).toBe(false);
+        expect(isStartBranchCapable({})).toBe(false);
+        expect(isStartBranchCapable({ hostProtocol: MIN_START_BRANCH_PROTOCOL, transport: "ssh" })).toBe(false);
     });
 });
