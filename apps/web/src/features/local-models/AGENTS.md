@@ -32,4 +32,8 @@
 - **Servers on the network** — the desktop app offers them as `local-browser` endpoints at `http://127.0.0.1:<port>/s/<id>/v1`
   (`network-servers.ts`), so no list of hosts grows. Compare saved endpoints with `endpointKey`, never by URL: the port can
   change. A wait comes inside the stream (`neoreWait`) and restarts the idle clock and the reply's own time.
+- **Small jobs** (titles, commit text) — `userSettings.backgroundModel`; `askSmallJob` retries once for an empty answer and once without
+  the one optional field a server refuses by name, nothing else. The backend decides whether a chat needs a title
+  (`getLocalTitleNeed`) and never lets a cloud model write it while the setting is on, reachable or not; do not add a fallback. On a
+  network server they use `/b/` instead of `/s/`, which puts them behind the chats.
 - User docs: `docs/local-models.mdx`.
