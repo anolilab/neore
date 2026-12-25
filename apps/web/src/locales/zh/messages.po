@@ -31988,6 +31988,10 @@ msgstr "请按键..."
 msgid "Press Shift+Enter to send"
 msgstr "按 Shift+Enter 发送"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Press that in the page once more in a few seconds. Right after you type, answers from a page are held back."
+msgstr "请过几秒在页面中再按一次。在你刚输入之后,页面的回答会被暂时拦下。"
+
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "Prev Close"
 msgstr "昨收"

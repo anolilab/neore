@@ -36,6 +36,12 @@ vi.mock("@/features/chat/thread/composer-prefill", () => {
     return { prefillComposer };
 });
 
+const showInfo = vi.fn();
+
+vi.mock("@/lib/toast", () => {
+    return { showInfo };
+});
+
 const { default: CanvasCodePreview } = await import("./canvas-code-preview");
 
 const reply = (text: unknown, overrides: Record<string, unknown> = {}) => {
@@ -120,6 +126,7 @@ describe("a reply from the preview page", () => {
         globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
         deliver(frameWindow, reply("Option B"));
         expect(prefillComposer).not.toHaveBeenCalled();
+        expect(showInfo).toHaveBeenCalledTimes(1);
 
         // Tab is how the keyboard gets into the page.
         globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));

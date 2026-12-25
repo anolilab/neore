@@ -14,15 +14,17 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 
 import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
+import { showInfo } from "@/lib/toast";
 
-import { createFloodGate, RENDERS_PER_FRAME } from "../lib/preview-flood";
+import { createFloodGate, createRenderGate } from "../lib/preview-flood";
 import {
     acceptPreviewReply,
     createReplyGate,
+    FRAME_POLICY,
     guardHeldEnter,
     hasRecentUserAction,
     isFrameFocused,
-    NO_FOCUS_STEALING,
+    parsePreviewReply,
     watchAppTyping,
 } from "../lib/preview-reply";
 import type { PreviewSelection } from "../lib/preview-selection";
@@ -109,8 +111,8 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
     const slotsRef = useRef({ active, pending });
     const stoppedRef = useRef(stopped);
     const floodGateRef = useRef(createFloodGate());
-    /** How often each frame asked for its document. */
-    const rendersRef = useRef(new Map<number, number>());
+    /** When each frame may have its document. */
+    const rendersRef = useRef(new Map<number, (now: number) => boolean>());
     // Replies one frame queued: a few at most, so a page cannot flood the composer.
     const replyGateRef = useRef(createReplyGate());
     const threadIdRef = useRef(threadId);
@@ -202,6 +204,9 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
         return () => clearTimeout(timer);
     }, [active.key, isLoaded, stopStuck, stopped]);
 
+    // A string, not `t`, whose identity changes with each render: the listener is not set up again for it.
+    const waitText = t`Press that in the page once more in a few seconds. Right after you type, answers from a page are held back.`;
+
     // A half-streamed component does not compile, so a React preview holds its
     // last render until the stream ends instead of flashing transpile errors.
     const holdWhileStreaming = Boolean(isStreaming) && language === "react";
@@ -282,14 +287,15 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
             }
 
             if (isPreviewShellReadyMessage(event.data)) {
-                const renders = (rendersRef.current.get(sourceKey) ?? 0) + 1;
+                const mayRender = rendersRef.current.get(sourceKey) ?? createRenderGate();
+
+                rendersRef.current.set(sourceKey, mayRender);
 
                 // Each answer posts the whole document, so a page cannot ask for it without end.
-                if (renders > RENDERS_PER_FRAME) {
+                if (!mayRender(performance.now())) {
                     return;
                 }
 
-                rendersRef.current.set(sourceKey, renders);
                 setLoadedKey((previous) => Math.max(previous ?? 0, slot.key));
 
                 const render: PreviewShellRenderMessage = {
@@ -335,6 +341,7 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
 
             // The thread the visible frame was made for; one made before the thread was known takes the current one.
             const replyThreadId = currentActive.threadId ?? threadIdRef.current;
+            const wasTyping = typing.isTyping();
             const reply =
                 replyThreadId === undefined
                     ? undefined
@@ -343,9 +350,16 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
                           frameKey: sourceKey,
                           gate: replyGateRef.current,
                           // A click or key press in the app somewhere, the focus in THIS frame, and no typing in the app: the person used this page.
-                          hasRecentUserAction: hasRecentUserAction() && isFrameFocused(framesRef.current.get(sourceKey)) && !typing.isTyping(),
+                          hasRecentUserAction: hasRecentUserAction() && isFrameFocused(framesRef.current.get(sourceKey)) && !wasTyping,
                           visibleKey: currentActive.key,
                       });
+
+            // Perhaps the person did press it, right after typing in the app: an answer that goes nowhere looks broken.
+            if (wasTyping && sourceKey === currentActive.key && parsePreviewReply(event.data) !== undefined) {
+                showInfo(waitText, { id: "preview-reply-wait" });
+
+                return;
+            }
 
             if (reply !== undefined && replyThreadId !== undefined) {
                 // Into the composer after what is typed, never sent: the person reads it first.
@@ -380,7 +394,7 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
             globalThis.removeEventListener("message", handleMessage);
             typing.stop();
         };
-    }, [onAnswer, promotePending, stop]);
+    }, [onAnswer, promotePending, stop, waitText]);
 
     // A theme change recolours the open page in place: nothing the person did in it is lost.
     useEffect(() => {
@@ -510,7 +524,7 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
 
                         return (
                             <iframe
-                                allow={NO_FOCUS_STEALING}
+                                allow={FRAME_POLICY}
                                 aria-hidden={isVisible ? undefined : true}
                                 className={cn(
                                     "absolute inset-0 size-full border-0",

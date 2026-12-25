@@ -31988,6 +31988,10 @@ msgstr "Pressione as teclas..."
 msgid "Press Shift+Enter to send"
 msgstr "Pressione Shift+Enter para enviar"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Press that in the page once more in a few seconds. Right after you type, answers from a page are held back."
+msgstr "Prima isso na página novamente dentro de alguns segundos. Logo após escrever, as respostas de uma página são retidas."
+
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "Prev Close"
 msgstr "Fech. anterior"

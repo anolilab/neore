@@ -31988,6 +31988,10 @@ msgstr "キーを押してください..."
 msgid "Press Shift+Enter to send"
 msgstr "Shift+Enter キーで送信"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Press that in the page once more in a few seconds. Right after you type, answers from a page are held back."
+msgstr "数秒後にページ内でもう一度押してください。入力した直後は、ページからの回答が保留されます。"
+
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "Prev Close"
 msgstr "前日終値"

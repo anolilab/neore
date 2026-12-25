@@ -120,10 +120,13 @@ export const isFrameFocused = (frame: Element | undefined): boolean => frame !==
 /** How long the browser counts a key press as the person's action (Chromium: 5 seconds). */
 const ACTIVATION_MS = 5000;
 
-/** What `<iframe allow>` takes the frame's script the power to move the focus with, where the browser knows it (Chromium). */
-export const NO_FOCUS_STEALING = "focus-without-user-activation 'none'";
+/**
+ * What `<iframe allow>` takes from the page, where the browser knows it (Chromium): moving the focus with script, and the finer timers and
+ * shared memory a document with an isolation policy of its own could have.
+ */
+export const FRAME_POLICY = "focus-without-user-activation 'none'; cross-origin-isolated 'none'";
 
-/** Whether the browser enforces `NO_FOCUS_STEALING`. */
+/** Whether the browser keeps the page from moving the focus. */
 const blocksFocusStealing = (): boolean => {
     const policy = (globalThis.document as { featurePolicy?: { features?: () => ReadonlyArray<string> } }).featurePolicy;
 
@@ -154,7 +157,7 @@ export const watchAppTyping = (): { isTyping: () => boolean; stop: () => void } 
 };
 
 /** How long after a reply a repeated Enter key is held back from the composer that just took the focus. */
-export const HELD_ENTER_GUARD_MS = 1000;
+export const HELD_ENTER_GUARD_MS = 10_000;
 
 /**
  * A reply moves the focus to the composer. If the person is holding Enter on a control of the page, the key's repeats would land

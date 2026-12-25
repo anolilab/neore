@@ -81,6 +81,9 @@ export const PREVIEW_CSP = [
 /** Longest message text forwarded to the parent; the rest is cut. */
 export const PREVIEW_MESSAGE_MAX_LENGTH = 2000;
 
+/** Console lines the bridge passes on per second: a page that logs every row of a table is no flood (`preview-flood.ts`). */
+export const PREVIEW_LOGS_PER_SECOND = 50;
+
 /** Longest selection the app quotes from a page. The frame sends one character more of a longer one, so the app can say it is too long. */
 export const PREVIEW_SELECTION_MAX_LENGTH = 4000;
 
@@ -105,8 +108,15 @@ const BRIDGE_SCRIPT = `(function () {
       return String(value);
     }
   }
+  var LOGS = ${PREVIEW_LOGS_PER_SECOND};
+  var logged = 0;
+  var loggedSince = 0;
   function send(level, parts) {
     try {
+      var now = performance.now();
+      if (now - loggedSince >= 1000) { loggedSince = now; logged = 0; }
+      logged += 1;
+      if (logged > LOGS) return;
       var text = Array.prototype.map.call(parts, str).join(" ");
       parent.postMessage({ source: SOURCE, level: level, message: text.slice(0, MAX) }, "*");
     } catch (e) {}
