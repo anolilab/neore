@@ -12,6 +12,8 @@ import { CheckCircle2, Circle, Loader2 } from "lucide-react";
 import type { FC } from "react";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 
+import QuotePlanButton from "@/features/chat/host/quote-plan-button";
+
 export type HostPlanStatus = "completed" | "in_progress" | "pending";
 
 export interface HostPlanEntry {
@@ -47,6 +49,10 @@ const StatusIcon: FC<{ status: HostPlanStatus }> = ({ status }) => {
 
     return <Circle aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />;
 };
+
+/** The plan as a Markdown task list, which is what a quote of it says: a task in progress is not done yet. */
+const planMarkdown = (entries: HostPlanEntry[]): string =>
+    entries.map(({ content, status }) => `- [${status === "completed" ? "x" : " "}] ${content.replaceAll(/\s+/gu, " ").trim()}`).join("\n");
 
 /** The agent's plan as a task list; each entry says its status in words, the icon only repeats it. */
 export const HostPlan: FC<{ entries: HostPlanEntry[] }> = memo(({ entries }) => {
@@ -87,14 +93,17 @@ export const HostPlan: FC<{ entries: HostPlanEntry[] }> = memo(({ entries }) => 
 
     return (
         <section aria-label={t`The agent's plan`} className="surface-flat mb-4 rounded-xl p-3">
-            <h3 className="mb-2 text-xs font-medium text-gray-700 dark:text-gray-300">{t`Plan`}</h3>
+            <div className="mb-2 flex items-center gap-2 select-none">
+                <h3 className="text-xs font-medium text-gray-700 dark:text-gray-300">{t`Plan`}</h3>
+                <QuotePlanButton plan={planMarkdown(entries)} />
+            </div>
             {/* Only the progress is spoken, so a change is announced without reading the whole list again. */}
             <span className="sr-only" role="status">
                 {announcement(done, total, current?.content)}
             </span>
             {/* A styled list loses its list semantics in some browsers, so the role is said out loud. */}
             {/* eslint-disable-next-line jsx-a11y/no-redundant-roles */}
-            <ul className="flex flex-col gap-1.5" role="list">
+            <ul className="flex flex-col gap-1.5" data-quotable="" role="list">
                 {entries.map((entry, index) => (
                     // Entries carry no id and the plan is replaced whole: position and text together name an entry.
                     <li className="flex items-start gap-2 text-sm" data-status={entry.status} key={`${String(index)}:${entry.content}`}>
@@ -104,7 +113,7 @@ export const HostPlan: FC<{ entries: HostPlanEntry[] }> = memo(({ entries }) => 
                         >
                             {entry.content}
                         </span>
-                        <span className="text-muted-foreground ms-auto shrink-0 text-xs">{statusText(entry.status)}</span>
+                        <span className="text-muted-foreground ms-auto shrink-0 text-xs select-none">{statusText(entry.status)}</span>
                     </li>
                 ))}
             </ul>

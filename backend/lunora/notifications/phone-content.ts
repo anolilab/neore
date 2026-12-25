@@ -130,7 +130,7 @@ const teammateOf = async (ctx: Pick<QueryCtx, "db">, thread: { botId?: Id<"bots"
  * and the pause's stream (named by the inbox row's key) must still be the thread's live one. The request is the first one still
  * pending on it, read the way `answerHostPermission` reads it (`acp/lib/waiting-requests.ts`), so Approve is offered only when
  * that answer would accept an allow-once option from the phone; a request the computer allows only in its own window, one that was cut,
- * and one that runs a command (the alert cannot show it) can be declined alone. Nothing the agent wrote about the request (its tool title, command, target, folder, option names)
+ * and one that runs a command or proposes a plan (the alert cannot show it) can be declined alone. Nothing the agent wrote about the request (its tool title, command, target, folder, option names)
  * is returned. `{ locked: true }` for the caller's own locked chat (the generic alert then, like a cloud approval's); `{ generic: true }`
  * (the same alert) while the pause's stream is live and still has pending ids but the request cannot be read, so a waiting run is never silent;
  * `null` when nothing is pending any more, the session or the turn ended, or the chat is foreign, gone or archived: no push.

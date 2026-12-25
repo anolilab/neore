@@ -1396,7 +1396,7 @@ export const answerHostPermission = authMutation
             );
         }
 
-        // A request that runs a command is not allowed from the phone's alert, which cannot show it; the card and the computer's window can.
+        // A request that runs a command or proposes a plan is not allowed from the phone's alert, which cannot show it; the card and the computer's window can.
         const allowing = request.options.some((option) => option.optionId === args.optionId && option.kind === "allow_once");
         const channelProblem = hostChannelRefusal(args.channel, allowing, request);
 

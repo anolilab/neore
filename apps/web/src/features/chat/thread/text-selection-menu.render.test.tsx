@@ -1,0 +1,119 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ComposerRestorePayload } from "@/features/chat/core/utils/composer-restore";
+import { onComposerRestore } from "@/features/chat/core/utils/composer-restore";
+
+import TextSelectionMenu from "./text-selection-menu";
+
+vi.mock("@lingui/react/macro", () => {
+    return {
+        Trans: ({ children }: { children: unknown }) => children,
+        useLingui: () => {
+            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+        },
+    };
+});
+
+vi.mock("@/lib/lunora/crpc", () => {
+    return {
+        useCRPC: () => {
+            return { chat: { pins: { functions: { createPin: { mutationOptions: () => undefined } } } } };
+        },
+    };
+});
+
+vi.mock("@tanstack/react-query", () => {
+    return {
+        useMutation: () => {
+            return { mutate: vi.fn() };
+        },
+    };
+});
+
+/** Selects the text of the element `testId` marks, as a drag with the mouse does. */
+const select = (testId: string) => {
+    const range = document.createRange();
+
+    range.selectNodeContents(screen.getByTestId(testId));
+    globalThis.getSelection()?.removeAllRanges();
+    globalThis.getSelection()?.addRange(range);
+    fireEvent.mouseUp(document);
+};
+
+const mount = (children: ReactNode) =>
+    render(
+        <>
+            {children}
+            <TextSelectionMenu threadId="thread-1" />
+        </>,
+    );
+
+/** What the composer was asked to take. */
+const taken: ComposerRestorePayload[] = [];
+
+onComposerRestore((payload) => {
+    taken.push(payload);
+});
+
+beforeEach(() => {
+    taken.length = 0;
+    // jsdom lays nothing out, so a range has no box to place the menu by.
+    Range.prototype.getBoundingClientRect = () => new DOMRect();
+});
+
+afterEach(() => {
+    globalThis.getSelection()?.removeAllRanges();
+});
+
+describe("the selection menu", () => {
+    it("quotes a selection in a message with a link to it, and offers to pin it", () => {
+        mount(
+            <div data-message-id="m1">
+                <p data-testid="text">A reply</p>
+            </div>,
+        );
+        select("text");
+
+        expect(screen.getByRole("button", { name: "Pin" })).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "Quote in reply" }));
+
+        expect(taken).toMatchObject([{ quote: { messageId: "m1", text: "A reply" } }]);
+    });
+
+    it("quotes a selection in a plan, which is in no message: no link, and nothing to pin it to", () => {
+        mount(
+            <div data-quotable="">
+                <p data-testid="text">Read the code</p>
+            </div>,
+        );
+        select("text");
+
+        expect(screen.queryByRole("button", { name: "Pin" })).toBeNull();
+
+        fireEvent.click(screen.getByRole("button", { name: "Quote in reply" }));
+
+        expect(taken).toMatchObject([{ append: true, quote: { messageId: "", text: "Read the code" } }]);
+    });
+
+    it("moves into the menu with Tab from a selection in a plan", () => {
+        mount(
+            <div data-quotable="">
+                <p data-testid="text">Read the code</p>
+            </div>,
+        );
+        select("text");
+        fireEvent.keyDown(document.body, { key: "Tab" });
+
+        expect(screen.getByRole("button", { name: "Quote in reply" }).matches(":focus")).toBe(true);
+    });
+
+    it("stays away from text that is neither", () => {
+        mount(<p data-testid="text">A label</p>);
+        select("text");
+
+        expect(screen.queryByRole("toolbar")).toBeNull();
+    });
+});

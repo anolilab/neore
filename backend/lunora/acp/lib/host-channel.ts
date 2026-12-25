@@ -5,15 +5,19 @@ import type { vPendingPermission } from "../validators";
 /** Where a host permission answer came from, when not the chat's own card or the computer's window: a tap on an action of the phone's push alert. */
 export type HostAnswerChannel = "push-action";
 
+/** Whether the request asks to leave the agent's plan mode. An older computer sends the kind (`switch_mode`) without the plan. */
+const proposesPlan = (request: Pick<Infer<typeof vPendingPermission>, "plan" | "toolKind">): boolean =>
+    request.plan !== undefined || request.toolKind === "switch_mode";
+
 /**
  * Whether a request may be allowed from the phone's alert. The alert shows no tool, command or target, so a request that runs a command
  * is answered where the command is shown: the web card or the computer's window. That is one with a `command`, and one the agent
  * called an `execute` tool, whose command the computer did not find under the keys it reads (`commandOf`). A request from a computer that
- * sent no kind is judged by its `command` alone. A request with only a target (a file path) may still be allowed from the alert: the
+ * sent no kind is judged by its `command` alone. A request that proposes a plan is answered where the plan can be read, too. A request with only a target (a file path) may still be allowed from the alert: the
  * alert's stated limit.
  */
-export const allowedFromPhoneAlert = (request: Pick<Infer<typeof vPendingPermission>, "command" | "toolKind">): boolean =>
-    request.command === undefined && request.toolKind !== "execute";
+export const allowedFromPhoneAlert = (request: Pick<Infer<typeof vPendingPermission>, "command" | "plan" | "toolKind">): boolean =>
+    request.command === undefined && request.toolKind !== "execute" && !proposesPlan(request);
 
 /**
  * Why an answer is refused for coming from `channel`, in words for the person; `undefined` when it may go on. Only an allow can be refused: a decline, by flag or by the request's reject option, always goes on.
@@ -23,10 +27,14 @@ export const allowedFromPhoneAlert = (request: Pick<Infer<typeof vPendingPermiss
 export const hostChannelRefusal = (
     channel: HostAnswerChannel | undefined,
     allowing: boolean,
-    request: Pick<Infer<typeof vPendingPermission>, "command" | "toolKind">,
+    request: Pick<Infer<typeof vPendingPermission>, "command" | "plan" | "toolKind">,
 ): string | undefined => {
     if (channel !== "push-action" || !allowing || allowedFromPhoneAlert(request)) {
         return undefined;
+    }
+
+    if (proposesPlan(request)) {
+        return "This request proposes a plan that only the chat or your computer shows. Open it there to read the plan and allow it.";
     }
 
     return "This request runs a command that only the chat or your computer shows. Open it there to read the command and allow it.";

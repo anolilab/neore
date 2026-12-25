@@ -4460,7 +4460,7 @@ msgstr "1 時間許可"
 msgid "Allow for today"
 msgstr "今日は許可"
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "Allow once"
 msgstr "一度だけ許可"
 
@@ -11912,7 +11912,7 @@ msgid "Decision"
 msgstr "決定事項"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 #: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Decline"
@@ -20027,7 +20027,7 @@ msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, other {# 個のファイル}}内"
 
 #. placeholder {0}: request.folder
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "In {0}"
 msgstr "{0} 内"
 
@@ -30409,6 +30409,10 @@ msgstr "変更を提案"
 msgid "Proposed changes ready for review"
 msgstr "提案された変更を確認できます"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Proposed plan"
+msgstr "提案された計画"
+
 #: src/features/chat/group/group-mode.ts
 msgid "Pros & cons debate"
 msgstr "賛否ディベート"
@@ -30758,6 +30762,10 @@ msgstr "メッセージに引用"
 msgid "Quote in reply"
 msgstr "引用して返信"
 
+#: src/features/chat/host/quote-plan-button.tsx
+msgid "Quote plan"
+msgstr "計画を引用"
+
 #: src/features/chat/files/use-file-quote-messages.ts
 msgid "Quote up to {maxLines} lines or {maxKiB} KiB at a time. Select less and try again."
 msgstr "一度に引用できるのは最大 {maxLines} 行または {maxKiB} KiB です。選択範囲を減らして、もう一度お試しください。"
@@ -30767,6 +30775,7 @@ msgid "Quoted diff lines will be shortened to fit; your comments are sent in ful
 msgstr "引用された差分の行は収まるように短縮されますが、コメントは全文が送信されます。"
 
 #: src/features/chat/files/file-quote-bar.tsx
+#: src/features/chat/host/quote-plan-button.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
 msgid "Quoted in composer"
 msgstr "コンポーザーに引用済み"
@@ -41700,7 +41709,7 @@ msgstr "このリポジトリ独自の git 設定は、このアプリが git �
 msgid "This request was closed when the conversation moved on"
 msgstr "このリクエストは会話が先に進んだため終了しました"
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
 msgstr "このリクエストは長すぎて全体を表示できません。ここで拒否できます。許可するには、お使いのコンピュータで回答してください。"
 
@@ -41766,11 +41775,11 @@ msgstr "このセッションは終了しました。デスクトップアプリ
 msgid "this session is not open"
 msgstr "このセッションは開いていません"
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "This session was given content from outside your own words. You can decline this request here; to allow it, answer on your computer."
 msgstr "このセッションには、あなた自身の言葉以外の内容が渡されています。このリクエストはここで拒否できます。許可するには、お使いのコンピュータで回答してください。"
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
 msgstr "このセッションは以前のセッションから再開されたため、すでに何を知っているかここでは分かりません。このリクエストはここで拒否できます。許可するには、お使いのコンピュータで回答してください。"
 

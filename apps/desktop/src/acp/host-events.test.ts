@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PermissionRequestEvent } from "./host-events";
-import { capPermissionRequest, capSessionInfo } from "./host-events";
+import { capPermissionRequest, capSessionInfo, wireBytes } from "./host-events";
 
 describe("capSessionInfo", () => {
     const info = (nativeSessionId: string) => capSessionInfo({ agentKey: "claude", agentLabel: "Claude", folderId: "f", folderLabel: "d", nativeSessionId });
@@ -53,5 +53,25 @@ describe("capPermissionRequest", () => {
 
     it("keeps a request incomplete that the session already found incomplete", () => {
         expect(capPermissionRequest(request({ command: "ls", complete: false })).complete).toBe(false);
+    });
+
+    it("carries a plan that fits whole, and none when the request has none", () => {
+        expect(capPermissionRequest(request({ plan: "1. Read" }))).toMatchObject({ complete: true, plan: "1. Read" });
+        expect(capPermissionRequest(request())).not.toHaveProperty("plan");
+    });
+
+    it("cuts a plan to the backend's limit and says the request is not whole", () => {
+        const capped = capPermissionRequest(request({ plan: "p".repeat(40_001) }));
+
+        expect(capped.complete).toBe(false);
+        expect(capped.plan).toHaveLength(40_000);
+    });
+
+    it("cuts a plan within the limit that would not fit in one post, beside a full command", () => {
+        const capped = capPermissionRequest(request({ command: "漢".repeat(10_000), plan: "漢".repeat(40_000) }));
+
+        expect(wireBytes(capped)).toBeLessThanOrEqual(150_000);
+        expect(capped.complete).toBe(false);
+        expect(capped.plan?.length).toBeGreaterThan(30_000);
     });
 });

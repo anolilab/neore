@@ -4460,7 +4460,7 @@ msgstr "Für 1 Stunde erlauben"
 msgid "Allow for today"
 msgstr "Für heute erlauben"
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "Allow once"
 msgstr "Einmal erlauben"
 
@@ -11912,7 +11912,7 @@ msgid "Decision"
 msgstr "Entscheidung"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 #: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Decline"
@@ -20027,7 +20027,7 @@ msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "in {0, plural, one {# Datei} other {# Dateien}}"
 
 #. placeholder {0}: request.folder
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "In {0}"
 msgstr "In {0}"
 
@@ -30409,6 +30409,10 @@ msgstr "Änderungen vorschlagen"
 msgid "Proposed changes ready for review"
 msgstr "Vorgeschlagene Änderungen bereit zur Prüfung"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Proposed plan"
+msgstr "Vorgeschlagener Plan"
+
 #: src/features/chat/group/group-mode.ts
 msgid "Pros & cons debate"
 msgstr "Pro-und-Contra-Debatte"
@@ -30758,6 +30762,10 @@ msgstr "In Nachricht zitieren"
 msgid "Quote in reply"
 msgstr "In Antwort zitieren"
 
+#: src/features/chat/host/quote-plan-button.tsx
+msgid "Quote plan"
+msgstr "Plan zitieren"
+
 #: src/features/chat/files/use-file-quote-messages.ts
 msgid "Quote up to {maxLines} lines or {maxKiB} KiB at a time. Select less and try again."
 msgstr "Du kannst höchstens {maxLines} Zeilen oder {maxKiB} KiB auf einmal zitieren. Wähle weniger aus und versuche es erneut."
@@ -30767,6 +30775,7 @@ msgid "Quoted diff lines will be shortened to fit; your comments are sent in ful
 msgstr "Zitierte Diff-Zeilen werden zum Anpassen gekürzt; deine Kommentare werden vollständig gesendet."
 
 #: src/features/chat/files/file-quote-bar.tsx
+#: src/features/chat/host/quote-plan-button.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
 msgid "Quoted in composer"
 msgstr "Im Eingabefeld zitiert"
@@ -41700,7 +41709,7 @@ msgstr "Die eigenen Git-Einstellungen dieses Repositorys sind keine, unter denen
 msgid "This request was closed when the conversation moved on"
 msgstr "Diese Anfrage wurde geschlossen, als die Unterhaltung weiterging"
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
 msgstr "Diese Anfrage war zu lang, um sie vollständig anzuzeigen. Du kannst sie hier ablehnen; um sie zu erlauben, antworte auf deinem Computer."
 
@@ -41766,11 +41775,11 @@ msgstr "Diese Sitzung ist beendet. Starte in der Desktop-App eine neue."
 msgid "this session is not open"
 msgstr "diese Sitzung ist nicht geöffnet"
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "This session was given content from outside your own words. You can decline this request here; to allow it, answer on your computer."
 msgstr "Dieser Sitzung wurden Inhalte von außerhalb deiner eigenen Worte übergeben. Du kannst diese Anfrage hier ablehnen; um sie zu erlauben, antworte auf deinem Computer."
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
 msgstr "Diese Sitzung wurde aus einer früheren fortgesetzt, daher ist hier nicht bekannt, was sie schon weiß. Du kannst diese Anfrage hier ablehnen; um sie zu erlauben, antworte auf deinem Computer."
 

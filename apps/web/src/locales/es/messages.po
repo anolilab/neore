@@ -4460,7 +4460,7 @@ msgstr "Permitir durante 1 hora"
 msgid "Allow for today"
 msgstr "Permitir durante hoy"
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "Allow once"
 msgstr "Permitir una vez"
 
@@ -11912,7 +11912,7 @@ msgid "Decision"
 msgstr "Decisión"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 #: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Decline"
@@ -20027,7 +20027,7 @@ msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "en {0, plural, one {# archivo} other {# archivos}}"
 
 #. placeholder {0}: request.folder
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "In {0}"
 msgstr "En {0}"
 
@@ -30409,6 +30409,10 @@ msgstr "Proponer cambios"
 msgid "Proposed changes ready for review"
 msgstr "Cambios propuestos listos para revisar"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Proposed plan"
+msgstr "Plan propuesto"
+
 #: src/features/chat/group/group-mode.ts
 msgid "Pros & cons debate"
 msgstr "Debate de pros y contras"
@@ -30758,6 +30762,10 @@ msgstr "Citar en el mensaje"
 msgid "Quote in reply"
 msgstr "Citar en la respuesta"
 
+#: src/features/chat/host/quote-plan-button.tsx
+msgid "Quote plan"
+msgstr "Citar plan"
+
 #: src/features/chat/files/use-file-quote-messages.ts
 msgid "Quote up to {maxLines} lines or {maxKiB} KiB at a time. Select less and try again."
 msgstr "Puedes citar hasta {maxLines} líneas o {maxKiB} KiB a la vez. Selecciona menos e inténtalo de nuevo."
@@ -30767,6 +30775,7 @@ msgid "Quoted diff lines will be shortened to fit; your comments are sent in ful
 msgstr "Las líneas de diff citadas se acortarán para que quepan; tus comentarios se envían completos."
 
 #: src/features/chat/files/file-quote-bar.tsx
+#: src/features/chat/host/quote-plan-button.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
 msgid "Quoted in composer"
 msgstr "Citado en el compositor"
@@ -41700,7 +41709,7 @@ msgstr "La configuración de git propia de este repositorio no es una bajo la qu
 msgid "This request was closed when the conversation moved on"
 msgstr "Esta solicitud se cerró cuando la conversación siguió adelante"
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
 msgstr "Esta solicitud era demasiado larga para mostrarla entera. Puedes rechazarla aquí; para permitirla, responde en tu ordenador."
 
@@ -41766,11 +41775,11 @@ msgstr "Esta sesión ha terminado. Inicia una nueva desde la aplicación de escr
 msgid "this session is not open"
 msgstr "esta sesión no está abierta"
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "This session was given content from outside your own words. You can decline this request here; to allow it, answer on your computer."
 msgstr "A esta sesión se le dieron contenidos ajenos a tus propias palabras. Puedes rechazar esta solicitud aquí; para permitirla, responde en tu ordenador."
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
 msgstr "Esta sesión se retomó de una anterior, así que aquí no se sabe lo que ya conoce. Puedes rechazar esta solicitud aquí; para permitirla, responde en tu ordenador."
 
