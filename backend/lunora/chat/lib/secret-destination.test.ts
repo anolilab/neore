@@ -11,11 +11,14 @@ describe("where a secret can go", () => {
     it("takes a provider key, and a header on a server the person has", () => {
         expect(fitsDestination(" gsk_abc ", emptyDestination("groq"), [])).toBe(true);
         expect(fitsDestination("Bearer abc", header(), SERVERS)).toBe(true);
+        // Judged as it is stored: its outer spaces count, a line break a paste brought does not.
+        expect(fitsDestination(`${"a".repeat(499)} \n`, emptyDestination("groq"), [])).toBe(true);
+        expect(fitsDestination(`${"a".repeat(500)} `, emptyDestination("groq"), [])).toBe(false);
     });
 
     it.each([
         ["nothing chosen", "abc", emptyDestination(), SERVERS],
-        ["an empty value", "  ", emptyDestination("groq"), SERVERS],
+        ["an empty value", "\n", emptyDestination("groq"), SERVERS],
         ["a value with a line break", "a\nb", emptyDestination("groq"), SERVERS],
         ["a key longer than a provider key", "a".repeat(501), emptyDestination("groq"), SERVERS],
         ["a server the person does not have", "abc", header({ server: "Other" }), SERVERS],

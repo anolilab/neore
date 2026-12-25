@@ -19,7 +19,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { withServerUrl } from "./lib/request-secret-claim";
 import { logProviderKeySave, mcpHeaderPatch, preferencesOf, providerKeyPatch } from "./lib/secret-consumers";
 import { invalidSecretUse, secretValueMax } from "./lib/secret-requests";
-import { SECRET_HEADER_VALUE_FORBIDDEN_RE, SECRET_HEADER_VALUE_MAX } from "./tools/request-secret-constants";
+import { asTypedSecret, SECRET_HEADER_VALUE_FORBIDDEN_RE, SECRET_HEADER_VALUE_MAX } from "./tools/request-secret-constants";
 
 export const saveComposerSecret = authMutation
     .use(rateLimit("chat/stream"))
@@ -52,7 +52,7 @@ export const saveComposerSecret = authMutation
             throw new LunoraError("BAD_REQUEST", problem);
         }
 
-        const value = raw.trim();
+        const value = asTypedSecret(raw);
 
         if (value.length === 0 || value.length > secretValueMax(requested)) {
             throw new LunoraError("BAD_REQUEST", "Provide a value that fits where it is going");
