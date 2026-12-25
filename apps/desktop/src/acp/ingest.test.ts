@@ -21,6 +21,7 @@ interface Post {
     events: HostEvent[];
     firstSeq?: number;
     issuedAt: number;
+    ownTurn?: boolean;
     sessionId: string;
     threadId?: string;
     turnId?: string;
@@ -587,6 +588,25 @@ describe("a session and turns the backend started", () => {
         expect(plain).not.toHaveProperty("carriesHandoff");
         expect(carried?.events[0]).toEqual({ kind: "turn_start", text: "typed here" });
         expect(carried).toMatchObject({ carriesHandoff: true });
+    });
+
+    it("posts a turn the agent began itself with `ownTurn` on its first post alone, and no words for the person", async () => {
+        const host = poster();
+
+        await open(host);
+        host.ownTurnStarted("s1", "t1");
+        host.text("s1", "t1", "The build is green.");
+        await settle(POST_INTERVAL_MS);
+        host.text("s1", "t1", " All of it.");
+        await settle(POST_INTERVAL_MS);
+
+        const posts = backend.posts.flatMap(({ post }) => (post.turnId === "t1" ? [post] : []));
+
+        // On the post, not on the event: the event is what the backend stores.
+        expect(posts[0]).toMatchObject({ firstSeq: 0, ownTurn: true, threadId: "thread-1" });
+        expect(posts[0]?.events).toEqual([{ kind: "turn_start", text: "" }, { kind: "text", text: "The build is green." }]);
+        expect(posts.slice(1).length).toBeGreaterThan(0);
+        expect(posts.slice(1).some((post) => "ownTurn" in post)).toBe(false);
     });
 
     it("posts the prompt once when the turn then starts: received and started are one turn, not two", async () => {

@@ -418,14 +418,16 @@ describe("a question in a turn", () => {
         expect(gate.waitingCount).toBe(0);
     });
 
-    it("is answered cancelled when no turn is running", async () => {
+    it("is asked too when no turn is running, in one of the agent's own", async () => {
         const id = await run("questionlate");
 
-        await idle(id);
-        await eventually(() => scratch.log().some((entry) => "lateAnswer" in entry)).toBe(true);
+        await eventually(() => gate.asked.length).toBe(1);
+        expect(manager.snapshot(id)).toMatchObject({ status: "busy", turns: [{ stopReason: "end_turn" }, { own: true }] });
 
+        manager.cancel(id);
+        await eventually(() => scratch.log().some((entry) => "lateAnswer" in entry)).toBe(true);
         expect(scratch.log().find((entry) => "lateAnswer" in entry)).toMatchObject({ lateAnswer: { action: "cancel" } });
-        expect(gate.asked).toEqual([]);
+        await idle(id);
     });
 });
 

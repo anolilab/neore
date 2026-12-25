@@ -22,6 +22,9 @@ export class Turn implements TurnState {
 
     public truncated = false;
 
+    /** Another turn took this one of the agent's own over, a prompt's or a next one: what it still asks and runs goes on there. */
+    public isHandedOver = false;
+
     /** `scrub` runs over the agent's text when the window reads it, so a value split across two chunks is still caught. */
     public constructor(
         public readonly user: string,
@@ -30,6 +33,8 @@ export class Turn implements TurnState {
         id: string = randomUUID(),
         /** What goes to the agent in front of `user` (the chat's pending handoff): never shown in the window nor posted as the user's words. */
         public readonly handoff?: string,
+        /** The agent began this turn itself, between two prompts (`own-turn.ts`): `user` is empty. */
+        public readonly own = false,
     ) {
         this.id = id;
     }
@@ -57,6 +62,7 @@ export class Turn implements TurnState {
     public toState(): TurnState {
         return {
             id: this.id,
+            ...(this.own && { own: true }),
             stopReason: this.stopReason,
             ...(this.resetAt !== undefined && { resetAt: this.resetAt }),
             ...(this.stoppedBy !== undefined && { stoppedBy: this.stoppedBy }),
@@ -71,6 +77,10 @@ export class Turn implements TurnState {
     /** Records when the agent said its account can run again; {@link end} is what ends the turn. */
     public reachLimit(resetAt: number | undefined): void {
         this.resetAt = resetAt;
+    }
+
+    public handOver(): void {
+        this.isHandedOver = true;
     }
 
     /** Records who ended the turn when it was not the agent's own answer. */

@@ -1028,6 +1028,10 @@ msgstr "{address}/group/name"
 msgid "{agent} has a question"
 msgstr "{agent}有一个问题"
 
+#: src/features/chat/thread/own-turn-divider.tsx
+msgid "{agentLabel} continued on its own"
+msgstr "{agentLabel} 自行继续了工作"
+
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "{agentLabel} in {folderLabel} on {computer}"

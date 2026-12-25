@@ -385,6 +385,15 @@ export class SessionTerminals {
         return terminal?.ended ?? terminal?.printed;
     }
 
+    /** The command goes on in another turn (`session.ts#adoptOpenCalls`), so a cancel of that one ends it. */
+    public moveToTurn(terminalId: string, turnId: string): void {
+        const terminal = this.open.get(terminalId);
+
+        if (terminal !== undefined) {
+            terminal.turnId = turnId;
+        }
+    }
+
     /** The turn was cancelled: the commands that turn started and are still running are killed, and no other turn's. */
     public killTurn(turnId: string): void {
         for (const terminal of this.open.values()) {

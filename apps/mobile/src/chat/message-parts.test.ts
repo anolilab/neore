@@ -12,6 +12,14 @@ describe("message parts", () => {
         expect(shareableMessageText({ text: shareTextOf(parts) })).toBeUndefined();
     });
 
+    it("says where a coding agent went on by itself, and shares nothing for it", () => {
+        const parts = [{ data: { agentLabel: "Claude Code" }, id: "s1", type: "data-ownTurn" }];
+
+        expect(displayTextOf(parts)).toBe("Claude Code continued on its own");
+        expect(displayTextOf([{ type: "data-ownTurn" }])).toBe("The agent continued on its own");
+        expect(shareTextOf(parts)).toBe("");
+    });
+
     it("shares the text of a mixed message without the attachment label", () => {
         const parts = [{ text: "Look at this", type: "text" }, { type: "file" }];
 
