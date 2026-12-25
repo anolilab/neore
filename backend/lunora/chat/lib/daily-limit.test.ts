@@ -34,7 +34,7 @@ const runnerReturning = (result: { ok: boolean; retryAfter?: number }) => {
     return { context: { runMutation } as never, runMutation };
 };
 
-describe("tiered per-minute limits on HTTP routes (e.g. /workflow/stream)", () => {
+describe("tiered per-minute limits on HTTP routes", () => {
     it("gives the paid plan and admins premium, everyone else free", () => {
         expect(rateLimitTierOf({ plan: "premium" })).toBe("premium");
         expect(rateLimitTierOf({ role: "admin" })).toBe("premium");

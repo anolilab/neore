@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { internal } from "../_generated/internal";
-import { buildExecutionContext, resolveRunAccount } from "./run-setup";
+import { resolveRunAccount } from "./run-setup";
 
-/** The account of a session-bound run, read the way the HTTP and action entry points both read it. */
+/** The account of a session-bound run, read from the person's session. */
 const contextFor = (identity: Record<string, unknown> | null, answers: { activeOrg?: string | null; plan?: "premium" | null; role?: string | null }) => {
     const runQuery = vi.fn(async (reference: unknown, _args?: unknown) => {
         if (reference === internal.auth.session_organization.getActiveOrganizationIdForSession) {
@@ -38,17 +38,5 @@ describe("resolveRunAccount", () => {
 
         await expect(resolveRunAccount(ctx as never, "u1")).resolves.toStrictEqual({ isAdmin: true, isAnonymous: false, orgId: undefined, plan: null });
         expect(ctx.runQuery).not.toHaveBeenCalledWith(internal.auth.session_organization.getActiveOrganizationIdForSession, expect.anything());
-    });
-});
-
-describe("buildExecutionContext", () => {
-    it("carries the account's organization, so a clip is charged to the run's own organization", () => {
-        const context = buildExecutionContext({
-            account: { isAdmin: false, isAnonymous: false, orgId: "org-paid", plan: "premium" },
-            content: { edges: [], nodes: [] },
-            runId: "exec-1",
-        });
-
-        expect(context).toMatchObject({ orgId: "org-paid", runId: "exec-1", variables: {} });
     });
 });

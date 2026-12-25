@@ -145,3 +145,12 @@ export const videoUrlOfOutput = (output: unknown): string | undefined => {
 
     return typeof url === "string" && isSafeMediaUrl(url) ? url : undefined;
 };
+
+/** The URL of the picture a step answered: a plain URL, an object that names one, or the first picture of a generation. */
+export const imageUrlOfOutput = (output: unknown): string | undefined => {
+    const object = output as { assets?: unknown; imageUrl?: unknown; url?: unknown } | undefined;
+    const first = Array.isArray(object?.assets) ? (object.assets[0] as { imageUrl?: unknown } | undefined) : undefined;
+    const url = typeof output === "string" ? output : (first?.imageUrl ?? object?.imageUrl ?? object?.url);
+
+    return typeof url === "string" && isSafeMediaUrl(url) ? url : undefined;
+};

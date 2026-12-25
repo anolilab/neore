@@ -1,8 +1,7 @@
 /**
  * Workflow Core Module
  *
- * Shared types, utilities, and node executors used by both
- * the action executor and SSE streaming endpoint.
+ * Shared types, utilities, and the executors of the nodes that need no worker.
  */
 import { type BranchRules, branchRuleOf, evaluatePredicate, INPUT_REFERENCE, UNSUPPORTED_CONDITION_MESSAGE } from "./predicates";
 
@@ -246,24 +245,6 @@ export const getExecutionOrder = (nodes: WorkflowNode[], edges: WorkflowEdge[]):
  * Get the source nodes for a target node (nodes that feed into it).
  */
 export const getSourceNodes = (nodeId: string, edges: WorkflowEdge[]): string[] => edges.filter((edge) => edge.target === nodeId).map((edge) => edge.source);
-
-/**
- * Get input for a node from its source nodes.
- */
-export const getNodeInput = (nodeId: string, context: ExecutionContext): unknown => {
-    const sourceIds = getSourceNodes(nodeId, context.graph.edges);
-
-    if (sourceIds.length === 0) {
-        return undefined;
-    }
-
-    if (sourceIds.length === 1) {
-        return context.nodeOutputs[sourceIds[0]!];
-    }
-
-    // Multiple inputs - combine into array
-    return sourceIds.map((id) => context.nodeOutputs[id]);
-};
 
 /**
  * The upstream node of each edge that feeds `node`, in edge order. The edge is kept because
