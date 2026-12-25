@@ -229,6 +229,47 @@ export const zTriggerSchema = z.object({
     type: z.string().meta({ description: "schedule | webhook | event. Create and update here handle schedule and webhook triggers." }),
     updatedAt: z.number(),
     webhookSignatureScheme: z.string().nullable().meta({ description: "timestamped | native | gitlab-token, for a webhook trigger." }),
+    workflow: z
+        .object({ inputs: z.record(z.string(), z.string()), workflowId: z.string() })
+        .nullable()
+        .meta({ description: "The workflow the trigger starts instead of an agent. Setting it also needs the `workflows:write` scope." }),
+});
+
+export const zWorkflowSchema = z.object({
+    description: z.string().nullable(),
+    id: z.string(),
+    inputs: z.record(z.string(), z.unknown()).nullable().meta({ description: "JSON Schema of the inputs a run takes; `null` when it takes none." }),
+    results: z
+        .array(z.object({ name: z.string(), schema: z.record(z.string(), z.unknown()).nullable() }))
+        .meta({ description: "The entries of a finished run's `result`, with their JSON Schema when the workflow declares one." }),
+    title: z.string(),
+    updatedAt: z.number().nullable(),
+});
+
+export const zWorkflowRunSchema = z.object({
+    completedAt: z.number().nullable(),
+    error: z.string().nullable(),
+    id: z.string(),
+    origin: z.string().nullable().meta({ description: "manual | api | schedule | webhook | event" }),
+    startedAt: z.number().nullable(),
+    status: z.string().meta({ description: "pending (waits for a free place) | running | cancelling | completed | failed | cancelled" }),
+    workflowId: z.string(),
+});
+
+export const zWorkflowRunDetailSchema = zWorkflowRunSchema.extend({
+    inputs: z.record(z.string(), z.unknown()).nullable(),
+    result: z.record(z.string(), z.unknown()).nullable().meta({ description: "The results by name, once the run has completed." }),
+    steps: z.array(
+        z.object({
+            completedAt: z.number().nullable(),
+            error: z.string().nullable(),
+            id: z.string(),
+            startedAt: z.number().nullable(),
+            status: z.string().meta({ description: "pending | ready | running | waiting | completed | failed | skipped | cancelled" }),
+            type: z.string(),
+        }),
+    ),
+    waitingForAnswer: z.boolean().meta({ description: "A question waits for the owner, who answers it in the app." }),
 });
 
 export const zTriggerExecutionSchema = z.object({
@@ -238,6 +279,7 @@ export const zTriggerExecutionSchema = z.object({
     startedAt: z.number(),
     status: z.string(),
     threadId: z.string().nullable(),
+    workflowRunId: z.string().nullable(),
 });
 
 // ─── Requests ───────────────────────────────────────────────────────────────
@@ -374,6 +416,14 @@ const zTriggerFields = {
     ...zTimeZoneFields,
 };
 
+const zTriggerWorkflowRequestSchema = z.object({
+    inputs: z
+        .record(z.string().max(64), z.string().max(4000))
+        .optional()
+        .meta({ description: "The workflow's inputs as texts, read as their types. A webhook's may hold {{payload.path}}, a field of the JSON body." }),
+    workflowId: zIdSchema,
+});
+
 const zWebhookPresetSchema = z.discriminatedUnion("provider", [
     z.object({
         event: z.enum(["pull_request_opened", "pull_request_merged", "pull_request_review_requested", "issue_assigned"]),
@@ -396,6 +446,7 @@ export const zTriggerCreateRequestSchema = z.object({
         .enum(["timestamped", "native", "gitlab-token"])
         .optional()
         .meta({ description: "Webhook triggers only; fixed at creation. Defaults to `timestamped`; a `webhookPreset` fixes it to the provider's." }),
+    workflow: zTriggerWorkflowRequestSchema.optional().meta({ description: "Starts this workflow instead of an agent. Not with a bot." }),
 });
 
 export const zTriggerUpdateRequestSchema = z.object({
@@ -404,6 +455,14 @@ export const zTriggerUpdateRequestSchema = z.object({
     description: z.string().max(10_000).nullable().optional().meta({ description: "`null` clears the description." }),
     model: z.string().min(1).max(200).optional(),
     name: z.string().min(1).max(200).optional(),
+    workflow: zTriggerWorkflowRequestSchema.nullable().optional().meta({ description: "`null` turns the trigger back to its agent." }),
+});
+
+export const zWorkflowRunRequestSchema = z.object({
+    inputs: z
+        .record(z.string().max(64), z.unknown())
+        .optional()
+        .meta({ description: "The inputs the workflow declares (`GET /workflows/{workflowId}`). A text is read as its field's type." }),
 });
 
 export const zKnowledgeFileCreateRequestSchema = z.object({

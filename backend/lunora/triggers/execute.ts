@@ -23,6 +23,7 @@ import { filterTextOf } from "./filters";
 import { eventInputMessage } from "./event-sources";
 import { chainSourceKey } from "../sub-agents/logic";
 import type { PrecheckCursor } from "./validators";
+import { startTriggeredWorkflow, workflowRefusal } from "./workflow-target";
 import { eventCheckContextFor } from "./events";
 import type { PrecheckDecision, PrecheckPart } from "./precheck";
 import { isPrechecked, precheckPortsFor, precheckRun, reviewPrecheckInput, settleWithRetry } from "./precheck";
@@ -458,6 +459,40 @@ export const executeTrigger = internalAction
                     // A permanent refusal also names its cause on the trigger, in the settlement's own write (`updateExecution`).
 
                     await releaseWindow();
+
+                    return;
+                }
+
+                if (trigger.workflow) {
+                    try {
+                        const workflowExecutionId = await startTriggeredWorkflow(ctx, { ...trigger, workflow: trigger.workflow }, payload);
+
+                        started = true;
+                        await ctx.runMutation(internal.triggers.functions.updateExecution, { executionId, status: "completed", workflowExecutionId });
+                        await ctx.runMutation(internal.triggers.functions.updateTriggerStats, { lastTriggeredAt: windowStart, triggerId });
+                    } catch (error) {
+                        const refused = started ? undefined : workflowRefusal(error);
+
+                        if (refused === undefined) {
+                            throw error;
+                        }
+
+                        // Anything but a full queue is the owner's to fix, in the workflow or in the trigger's inputs: a redelivery would be refused the same way.
+                        const note = refused.isPassing ? await giveBack() : undefined;
+                        const reason = [refused.reason, note].filter(Boolean).join(" ");
+
+                        await ctx.runMutation(internal.triggers.functions.updateExecution, {
+                            error: reason,
+                            executionId,
+                            status: "failed",
+                            userFixable: !refused.isPassing,
+                        });
+                        await ctx.runMutation(internal.triggers.functions.updateTriggerStats, {
+                            error: reason.slice(0, 500),
+                            lastTriggeredAt: windowStart,
+                            triggerId,
+                        });
+                    }
 
                     return;
                 }

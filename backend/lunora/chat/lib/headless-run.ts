@@ -250,6 +250,11 @@ export interface HeadlessRunOptions {
     prompt?: string;
     /** The prompt is what a person typed into the thread (a message to a worker): saved as typed, not as the app's text. */
     promptTyped?: true;
+    /**
+     * Offers only the tools that read and change nothing (`repeatable-tools.ts`), whatever their permission: a step of a workflow
+     * runs on text a stranger may have written, with nobody there. The {@link HeadlessRunOptions.toolAllowlist} narrows what is left.
+     */
+    readOnlyTools?: boolean;
     /** Reasoning effort on the chat's 0-100 scale; wins over the skill's. Unset leaves it to the skill, then the model. */
     reasoningEffort?: number;
     /**
@@ -441,6 +446,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
               mcpToolFingerprints: NO_PERMISSION_KEYS,
               mcpToolOrigins: {},
               permissionKeys: NO_PERMISSION_KEYS,
+              repeatable: [],
               requiresApproval: [],
               tools: {},
               unattendedSendOrPay: [],
@@ -497,7 +503,8 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         const personal = options.personalization === "full";
         const backupModelIds = await resolveBackupModelIds(ctx, userId, prefs.backupModels, model, modelFilterRules);
         // The tools the call carries: after the allowlist, so a run it strips bare is sized for a backup that cannot call tools.
-        const runTools = applyToolAllowlist(toolResult.tools, toolAllowlist);
+        const readable = options.readOnlyTools ? applyToolAllowlist(toolResult.tools, toolResult.repeatable) : toolResult.tools;
+        const runTools = applyToolAllowlist(readable, toolAllowlist);
         // Listed only while the run still offers `instruction_read`: the cap, the bot's selection, a skill, the permissions or the
         // allowlist may have removed it like any other tool.
         const instructions = Object.hasOwn(runTools, INSTRUCTION_READ_TOOL) ? (options.projectInstructions?.instructions ?? []) : [];

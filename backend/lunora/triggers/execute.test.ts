@@ -3,6 +3,7 @@
  * thread and is not charged; a posted run goes through the normal path. The
  * agent run, the bot lookup and the workspace read are faked; the decision is `isQuietRunSkipped`.
  */
+import { LunoraError } from "lunorash/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mappedReferences } from "../../test/registered-api";
@@ -108,6 +109,24 @@ vi.mock("../chat/lib/model-filter-rules", async (importOriginal) => {
 
 vi.mock("../lib/services", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("../lib/services")>()), gatewayFetch: () => undefined };
+});
+
+// Whether the workflow a trigger names could be started; undefined starts it.
+const workflowStart = vi.hoisted(() => {
+    return { error: undefined as Error | undefined };
+});
+
+vi.mock("./workflow-target", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("./workflow-target")>()),
+        startTriggeredWorkflow: async () => {
+            if (workflowStart.error) {
+                throw workflowStart.error;
+            }
+
+            return "workflow-run-1";
+        },
+    };
 });
 
 vi.mock("../chat/lib/headless-run", () => {
@@ -702,6 +721,38 @@ describe("a delivery that is skipped", () => {
         await run({ payload: "x" });
 
         expect(released()).toEqual([]);
+    });
+});
+
+describe("a trigger that starts a workflow", () => {
+    const deliver = async (error?: Error) => {
+        workflowStart.error = error;
+        state.trigger = { ...state.trigger, botId: undefined, type: "webhook", workflow: { projectId: "project-1" } };
+        await run({ claim: { claimedAt: 1, key: "delivery-1", scope: "trigger" }, payload: "{}", releaseUnlessRun: true });
+
+        return {
+            settled: state.mutations.find((entry) => entry.name === "updateExecution")?.args,
+            wasGivenBack: names().includes("releaseKey"),
+        };
+    };
+
+    it("links the run it started, runs no agent and keeps the delivery's claim", async () => {
+        await expect(deliver()).resolves.toMatchObject({ settled: { status: "completed", workflowExecutionId: "workflow-run-1" }, wasGivenBack: false });
+        expect(state.runs).toHaveLength(0);
+    });
+
+    it("gives the delivery back when too many runs wait already, and does not blame the trigger", async () => {
+        await expect(deliver(new LunoraError("TOO_MANY_REQUESTS", "Too many runs wait"))).resolves.toMatchObject({
+            settled: { error: "Too many runs wait", status: "failed", userFixable: false },
+            wasGivenBack: true,
+        });
+    });
+
+    it("keeps the claim of a start that was refused for good", async () => {
+        await expect(deliver(new LunoraError("BAD_REQUEST", "topic: is required"))).resolves.toMatchObject({
+            settled: { error: "topic: is required", status: "failed", userFixable: true },
+            wasGivenBack: false,
+        });
     });
 });
 

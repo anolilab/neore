@@ -845,6 +845,193 @@ export const tasksStatus = async (context: Context, { args, flags }: ParsedComma
     }
 };
 
+// ─── Workflows ──────────────────────────────────────────────────────────────
+
+interface Workflow {
+    description: string | null;
+    id: string;
+    inputs: { properties?: Record<string, { description?: string; enum?: string[]; type: string }>; required?: string[] } | null;
+    results: { name: string }[];
+    title: string;
+}
+
+interface WorkflowRun {
+    error: string | null;
+    id: string;
+    result: Record<string, unknown> | null;
+    startedAt: number | null;
+    status: string;
+    steps: { error: string | null; id: string; status: string; type: string }[];
+    waitingForAnswer: boolean;
+}
+
+export const workflowsList = async (context: Context, { flags }: ParsedCommand): Promise<void> => {
+    const page = await list<Workflow>(await clientFor(context, flags), "/workflows", flags);
+
+    if (flags.json) {
+        printJson(context.io, page);
+
+        return;
+    }
+
+    context.io.stdout.write(
+        formatTable([
+            ["ID", "INPUTS", "TITLE"],
+            ...page.data.map(({ id, inputs, title }) => [id, Object.keys(inputs?.properties ?? {}).join(", ") || "-", title]),
+        ]),
+    );
+    printNextCursor(context, page);
+};
+
+export const workflowsShow = async (context: Context, { args, flags }: ParsedCommand): Promise<void> => {
+    const id = requireArgument(args, "workflow-id");
+    const client = await clientFor(context, flags);
+    const workflow = await client.request<Workflow>("GET", `/workflows/${encodeURIComponent(id)}`);
+
+    if (flags.json) {
+        printJson(context.io, workflow);
+
+        return;
+    }
+
+    const fields = Object.entries(workflow.inputs?.properties ?? {});
+
+    context.io.stdout.write(`${[workflow.title, workflow.description].filter(Boolean).join("\n")}\n`);
+
+    if (fields.length > 0) {
+        context.io.stdout.write(
+            `\n${formatTable([
+                ["INPUT", "TYPE", "REQUIRED", "DESCRIPTION"],
+                ...fields.map(([name, field]) => [
+                    name,
+                    field.enum ? field.enum.join(" | ") : field.type,
+                    workflow.inputs?.required?.includes(name) ? "yes" : "no",
+                    field.description ?? "",
+                ]),
+            ])}`,
+        );
+    }
+
+    if (workflow.results.length > 0) {
+        context.io.stdout.write(`\nresult: ${workflow.results.map(({ name }) => name).join(", ")}\n`);
+    }
+};
+
+/** `name=value` words, or the whole object with `-i`. The server reads a text as its field's type. */
+const workflowInputs = (words: ReadonlyArray<string>, json: string | undefined): Record<string, unknown> => {
+    let inputs: Record<string, unknown> = {};
+
+    if (json !== undefined) {
+        try {
+            inputs = JSON.parse(json) as Record<string, unknown>;
+        } catch {
+            throw new UsageError("--input must be a JSON object.");
+        }
+
+        if (typeof inputs !== "object" || inputs === null || Array.isArray(inputs)) {
+            throw new UsageError("--input must be a JSON object.");
+        }
+    }
+
+    for (const word of words) {
+        const at = word.indexOf("=");
+
+        if (at < 1) {
+            throw new UsageError(`"${word}" is not an input. Write it as name=value.`);
+        }
+
+        inputs[word.slice(0, at)] = word.slice(at + 1);
+    }
+
+    return inputs;
+};
+
+const WORKFLOW_ENDED: ReadonlySet<string> = new Set(["cancelled", "completed", "failed"]);
+const WORKFLOW_POLL_MS = 3000;
+const WORKFLOW_WAIT_MS = 10 * 60 * 1000;
+
+const printWorkflowRun = (context: Context, run: WorkflowRun): void => {
+    context.io.stdout.write(`${[`run ${run.id}  (${run.status})`, run.error ? `error  ${run.error}` : undefined].filter(Boolean).join("\n")}\n`);
+
+    if (run.waitingForAnswer) {
+        context.io.stdout.write("A question is waiting for you in the app.\n");
+    }
+
+    if (run.steps.length > 0) {
+        context.io.stdout.write(
+            `\n${formatTable([["STEP", "TYPE", "STATUS", "ERROR"], ...run.steps.map((step) => [step.id, step.type, step.status, step.error ?? ""])])}`,
+        );
+    }
+
+    if (run.result && Object.keys(run.result).length > 0) {
+        context.io.stdout.write(`\n${JSON.stringify(run.result, null, 2)}\n`);
+    }
+};
+
+export const workflowsRun = async (context: Context, { args, flags }: ParsedCommand): Promise<number | void> => {
+    const id = requireArgument(args, "workflow-id");
+    const inputs = workflowInputs(args.slice(1), flags.input);
+    const client = await clientFor(context, flags);
+    const started = await client.request<{ id: string }>("POST", `/workflows/${encodeURIComponent(id)}/runs`, { body: { inputs } });
+
+    if (!flags.wait) {
+        if (flags.json) {
+            printJson(context.io, started);
+        } else {
+            context.io.stdout.write(`Started run ${started.id}. Follow it with: neore workflows status ${started.id}\n`);
+        }
+
+        return undefined;
+    }
+
+    // At once and apart from the result, so an interrupted wait still leaves the id to follow.
+    context.io.stderr.write(`run ${started.id}\n`);
+
+    const until = context.now() + WORKFLOW_WAIT_MS;
+    let run = await client.request<WorkflowRun>("GET", `/workflow-runs/${encodeURIComponent(started.id)}`);
+
+    // A question can wait for days, so there is nothing to wait for here.
+    while (!WORKFLOW_ENDED.has(run.status) && !run.waitingForAnswer && context.now() < until) {
+        await context.sleep(WORKFLOW_POLL_MS);
+        run = await client.request<WorkflowRun>("GET", `/workflow-runs/${encodeURIComponent(started.id)}`);
+    }
+
+    if (flags.json) {
+        printJson(context.io, run);
+    } else {
+        printWorkflowRun(context, run);
+    }
+
+    if (run.status === "completed") {
+        return THREAD_EXIT.ok;
+    }
+
+    return WORKFLOW_ENDED.has(run.status) ? THREAD_EXIT.failed : THREAD_EXIT.other;
+};
+
+export const workflowsStatus = async (context: Context, { args, flags }: ParsedCommand): Promise<void> => {
+    const client = await clientFor(context, flags);
+    const run = await client.request<WorkflowRun>("GET", `/workflow-runs/${encodeURIComponent(requireArgument(args, "run-id"))}`);
+
+    if (flags.json) {
+        printJson(context.io, run);
+    } else {
+        printWorkflowRun(context, run);
+    }
+};
+
+export const workflowsCancel = async (context: Context, { args, flags }: ParsedCommand): Promise<void> => {
+    const id = requireArgument(args, "run-id");
+    const client = await clientFor(context, flags);
+    const result = await client.request<{ cancelled: boolean }>("POST", `/workflow-runs/${encodeURIComponent(id)}/cancel`);
+
+    if (flags.json) {
+        printJson(context.io, { id, ...result });
+    } else {
+        context.io.stdout.write(result.cancelled ? `Run ${id} is stopping.\n` : `Run ${id} had already ended.\n`);
+    }
+};
+
 const MIME_BY_EXTENSION: Record<string, string> = {
     ".csv": "text/csv",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

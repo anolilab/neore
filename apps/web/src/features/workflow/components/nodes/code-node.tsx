@@ -10,6 +10,7 @@ import type { CodeNodeData } from "../../types";
 import NODE_CONFIGS from "../../types";
 import CodemirrorCompact from "../codemirror-compact";
 import BaseNode from "./base-node";
+import ResultTypeSection from "./result-type-section";
 
 const LANGUAGES = [
     { label: "JavaScript", value: "javascript" },
@@ -80,6 +81,13 @@ const CodeNodeComponent = (props: NodeProps<Node<CodeNodeData>>) => {
                         />
                     </div>
                 </div>
+                <ResultTypeSection
+                    hint={<Trans>The code must return these fields.</Trans>}
+                    onChange={(outputSchema) => {
+                        updateNode(id, { outputSchema });
+                    }}
+                    schema={data.outputSchema}
+                />
             </div>
         </BaseNode>
     );
