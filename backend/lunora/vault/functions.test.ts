@@ -83,7 +83,7 @@ describe("deleteAttachments", () => {
         const attachmentIds = Array.from({ length: 101 }, (_, index) => `id-${String(index)}`);
 
         await expect(harness.withIdentity({ userId: OWNER } as never).mutation(deleteAttachments as never, { attachmentIds } as never)).rejects.toThrow(
-            /array length <= 100/u,
+            TOO_MANY_IDS,
         );
     });
 
