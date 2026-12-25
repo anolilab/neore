@@ -70,8 +70,6 @@ interface PromptQueueStore {
 
     /** Loads a thread's queue from sessionStorage once per page load, if memory has none. */
     hydrate: (threadId: string) => void;
-    /** While the thread is shown: takes over what closed tabs left queued for it. Returns what ends that. */
-    takeOverClosedTabs: (threadId: string) => () => void;
     /** Moves a queued message to `toIndex`, or one place up (`-1`) or down (`1`). */
     move: (threadId: string, id: string, to: number | { step: -1 | 1 }) => void;
     /** Sends asked for offline, by thread. */
@@ -88,6 +86,8 @@ interface PromptQueueStore {
     shift: (threadId: string) => QueuedChatPrompt | undefined;
     /** Removes and returns the thread's offline-held send, if any. */
     takeOfflineHold: (threadId: string) => { explicit: boolean } | undefined;
+    /** While the thread is shown: takes over what closed tabs left queued for it. Returns what ends that. */
+    takeOverClosedTabs: (threadId: string) => () => void;
 }
 
 const generatePromptId = () => `queued-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
