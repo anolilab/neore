@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { DownloadIo } from "./downloads";
 import { isProfileId, partitionOf } from "./profile";
-import { browserUserAgent, profileSession } from "./session";
+import { browserUserAgent, profileSession, registerPage } from "./session";
 import { parseSettings } from "./settings";
+import { SiteAccess, siteAccess } from "./site-access";
 
 type Filter = (details: Record<string, unknown>, callback: (answer: { cancel: boolean }) => void) => void;
 
 const fake = vi.hoisted(() => {
-    return { sessions: new Map<string, Record<string, unknown>>() };
+    return { askSystem: vi.fn(async () => true), sessions: new Map<string, Record<string, unknown>>() };
 });
 
 vi.mock("electron", () => {
@@ -50,14 +52,24 @@ vi.mock("electron", () => {
         return ses;
     };
 
-    return { session: { fromPartition } };
+    return { session: { fromPartition }, systemPreferences: { askForMediaAccess: fake.askSystem } };
 });
+
+const downloads: DownloadIo = { folder: "/nowhere", mark: vi.fn(), pickPath: vi.fn() };
+
+const contentsAt = (url: string) => {
+    return { getURL: () => url, isDestroyed: () => false, isFocused: () => true };
+};
 
 type Handler = (...args: unknown[]) => unknown;
 
-const contentsAt = (url: string) => {
-    return { getURL: () => url, isDestroyed: () => false };
-};
+const handlersOf = (partition: string) =>
+    fake.sessions.get(`persist:neore-browser-${partition}`) as unknown as { check: Handler; request: Handler; "will-download": Handler };
+
+const requestPermission = async (partition: string, contents: unknown, permission: string, details: unknown): Promise<unknown> =>
+    await new Promise((resolve) => {
+        handlersOf(partition).request(contents, permission, resolve, details);
+    });
 
 const cancelled = (details: Record<string, unknown>): boolean => {
     let result: boolean | undefined;
@@ -81,19 +93,10 @@ describe("a profile's session", () => {
         expect(() => partitionOf("agent-../person")).toThrow("not a profile");
     });
 
-    it("grants nothing, downloads nothing, and holds a page's requests to the address rules", () => {
-        profileSession("person");
+    it("grants no device and no permission by itself, and holds a page's requests to the address rules", () => {
+        profileSession("person", downloads);
 
-        const ses = fake.sessions.get("persist:neore-browser-person") as Record<string, (...args: unknown[]) => unknown>;
-        const answer = vi.fn();
-        const download = { preventDefault: vi.fn() };
-
-        ses.request?.({}, "media", answer);
-        expect(answer).toHaveBeenCalledWith(false);
-        expect(ses.check?.()).toBe(false);
-        expect(ses.device?.()).toBe(false);
-        ses["will-download"]?.(download);
-        expect(download.preventDefault).toHaveBeenCalledOnce();
+        expect((fake.sessions.get("persist:neore-browser-person")?.device as Handler)()).toBe(false);
 
         const web = contentsAt("https://example.com/");
 
@@ -112,13 +115,21 @@ describe("a profile's session", () => {
         // The PDF viewer speaks for the page it is in, no more and no less.
         const viewer = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai";
 
-        expect(cancelled({ initiatorOrigin: viewer, resourceType: "xhr", url: "http://localhost:3000/a.pdf", webContents: contentsAt("http://localhost:3000/a.pdf") })).toBe(false);
+        expect(
+            cancelled({
+                initiatorOrigin: viewer,
+                resourceType: "xhr",
+                url: "http://localhost:3000/a.pdf",
+                webContents: contentsAt("http://localhost:3000/a.pdf"),
+            }),
+        ).toBe(false);
         expect(cancelled({ initiatorOrigin: viewer, resourceType: "xhr", url: "http://localhost:3000/a.pdf", webContents: web })).toBe(true);
         // No service worker is ever registered: its sockets would pass this hook unseen.
         const headers = vi.fn();
+        const ses = fake.sessions.get("persist:neore-browser-person") as unknown as { headers: Handler };
 
-        (ses.headers as Handler)({ requestHeaders: { "Service-Worker": "script" } }, headers);
-        (ses.headers as Handler)({ requestHeaders: { Accept: "*/*" } }, headers);
+        ses.headers({ requestHeaders: { "Service-Worker": "script" } }, headers);
+        ses.headers({ requestHeaders: { Accept: "*/*" } }, headers);
         expect(headers.mock.calls).toEqual([[{ cancel: true }], [{ cancel: false }]]);
         // A worker's request has no tab: it is judged by the origin that made it, and by nothing when there is none.
         expect(cancelled({ initiatorOrigin: "https://example.com", resourceType: "xhr", url: "http://localhost:3000/" })).toBe(true);
@@ -126,8 +137,69 @@ describe("a profile's session", () => {
         expect(cancelled({ resourceType: "xhr", url: "http://localhost:3000/" })).toBe(true);
     });
 
+    it("asks once per site for the camera, for the page itself and only for what it wants", async () => {
+        profileSession("person", downloads);
+
+        const contents = contentsAt("https://meet.example/room");
+        const ask = vi.fn(async () => await { allow: true });
+        const wants = (requestingUrl: string, ...mediaTypes: string[]) => requestPermission("person", contents, "media", { mediaTypes, requestingUrl });
+
+        // A page that is not one of the panel's has nobody to ask.
+        await expect(wants("https://meet.example/room", "video")).resolves.toBe(false);
+        registerPage(contents as never, { ask, notify: vi.fn() });
+        await expect(wants("https://ads.example/frame", "video")).resolves.toBe(false);
+        await expect(wants("https://meet.example/room")).resolves.toBe(false);
+        await expect(requestPermission("person", contents, "geolocation", { requestingUrl: "https://meet.example/room" })).resolves.toBe(false);
+        expect(ask).not.toHaveBeenCalled();
+
+        await expect(wants("https://meet.example/room", "video")).resolves.toBe(true);
+        await expect(wants("https://meet.example/room", "video")).resolves.toBe(true);
+        expect(ask.mock.calls).toEqual([[{ camera: true, kind: "media", microphone: false, site: "https://meet.example" }]]);
+
+        const { check } = handlersOf("person");
+
+        expect(check(contents, "media", "https://meet.example/", { mediaType: "video" })).toBe(true);
+        expect(check(contents, "media", "https://meet.example/", { mediaType: "audio" })).toBe(false);
+        expect(check(contents, "media", "https://ads.example/", { mediaType: "video" })).toBe(false);
+        expect(check(null, "media", "https://meet.example/", { mediaType: "video" })).toBe(false);
+        // Another profile was asked nothing, so it was given nothing.
+        expect(siteAccess.mediaOf("agent-a1", "https://meet.example")).toEqual({ camera: false, microphone: false });
+        siteAccess.revokeMedia("person", "https://meet.example");
+        expect(check(contents, "media", "https://meet.example/", { mediaType: "video" })).toBe(false);
+    });
+
+    it("saves nothing for an agent's page", () => {
+        profileSession("agent-a1", downloads);
+
+        const contents = contentsAt("https://example.com/");
+        const event = { preventDefault: vi.fn() };
+        const ask = vi.fn();
+
+        registerPage(contents as never, { ask, notify: vi.fn() });
+        handlersOf("agent-a1")["will-download"](event, {}, contents);
+        expect(event.preventDefault).toHaveBeenCalledOnce();
+        expect(ask).not.toHaveBeenCalled();
+    });
+
     it("does not name the app to the sites", () => {
         expect(browserUserAgent("Mozilla/5.0 (X) Neore/1.2.3 Chrome/150.0 Electron/45.8.2 Safari/537.36")).toBe("Mozilla/5.0 (X) Chrome/150.0 Safari/537.36");
+    });
+});
+
+describe("what sites may do", () => {
+    it("is kept per profile and forgotten with it", () => {
+        const access = new SiteAccess();
+
+        access.allowMedia("agent-a", "https://x.example", { camera: true, microphone: false });
+        access.allowMedia("agent-a", "https://x.example", { camera: false, microphone: true });
+        access.keepLogin("agent-a", "https://x.example", "R", { password: "p", username: "u" });
+        access.keepLogin("agent-ab", "https://x.example", "R", { password: "p", username: "u" });
+        expect(access.mediaOf("agent-a", "https://x.example")).toEqual({ camera: true, microphone: true });
+
+        access.forgetProfile("agent-a");
+        expect(access.mediaOf("agent-a", "https://x.example")).toEqual({ camera: false, microphone: false });
+        expect(access.login("agent-a", "https://x.example", "R")).toBeUndefined();
+        expect(access.login("agent-ab", "https://x.example", "R")).toBeDefined();
     });
 });
 
