@@ -9,20 +9,13 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import { emptyDestination, fitsDestination, MCP_DESTINATION } from "@neore/backend/secret-destination";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import type { FormEvent } from "react";
 import { useId, useState } from "react";
 
-import {
-    emptyDestination,
-    fitsDestination,
-    MCP_DESTINATION,
-    SecretDestinationFields,
-    SecretValueField,
-    useSaveSecret,
-    useSecretServers,
-} from "./secret-destination";
+import { SecretDestinationFields, SecretValueField, useSaveSecret, useSecretServers } from "./secret-destination";
 
 interface AttachSecretDialogProps {
     onOpenChange: (open: boolean) => void;

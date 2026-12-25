@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { QUESTION_LIMITS } from "./question";
+import { QUESTION_LIMITS, QUESTION_WAIT_MS } from "./question";
 
 const source = readFileSync(new URL("../../../../packages/device-core/src/acp_question.rs", import.meta.url), "utf8");
 
@@ -30,6 +30,10 @@ describe("the limits of a question", () => {
         ["textAnswer", "MAX_TEXT_ANSWER_CHARS"],
     ] as const)("%s is the core's %s", (key, name) => {
         expect(QUESTION_LIMITS[key]).toBe(rustConstant(name));
+    });
+
+    it("has the core's wait", () => {
+        expect(source).toContain(`const WAIT: Duration = Duration::from_secs(${String(QUESTION_WAIT_MS / 60_000)} * 60);`);
     });
 
     it("are the numbers both sides were built with", () => {

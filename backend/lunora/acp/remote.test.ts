@@ -7656,7 +7656,8 @@ describe("answerHostPermission", () => {
 
         await expect(answer(threadId, "r1", "r1-allow_once")).resolves.toEqual({ sent: true });
         await expect(answer(threadId, "r1", "r1-allow_once")).resolves.toEqual({ sent: true });
-        await expect(answer(threadId, "r1", "r1-reject_once")).resolves.toEqual({ sent: true });
+        // The allow is the one on its way: a decline now is not told as sent.
+        await expect(answer(threadId, "r1", "r1-reject_once")).resolves.toEqual({ reason: "not_waiting", sent: false });
 
         const queued = await rows("deviceCalls", { toolName: "acp_permission_answer" });
 

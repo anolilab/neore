@@ -3,7 +3,8 @@ import { LegendList } from "@legendapp/list/react-native";
 import type { SavedHostQuestion } from "@neore/backend/agent/ui-messages";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
-import { installBearer, useRestoredOwnText } from "@neore/client-runtime";
+import type { DraftFrom } from "@neore/backend/not-typed-text";
+import { hasClearDivider, installBearer, useRestoredOwnText } from "@neore/client-runtime";
 import { randomUUID } from "expo-crypto";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import type { ComponentRef } from "react";
@@ -15,6 +16,11 @@ import { useAuth } from "@/auth/auth-state";
 import { fetchAccessToken } from "@/auth/grant";
 import { secureGrantStore } from "@/auth/secure-store";
 import { BrowserLink } from "@/browser/browser-link";
+import { AttachmentChips } from "@/chat/attachments/attachment-chips";
+import type { SentFile } from "@/chat/attachments/attachment-list";
+import type { ComposedMessage } from "@/chat/attachments/send-with-attachments";
+import { clearSent, controlWhile, sendWithAttachments } from "@/chat/attachments/send-with-attachments";
+import { useAttachmentList } from "@/chat/attachments/use-attachment-list";
 import type { StartedChat } from "@/chat/chat-api";
 import { ChatError, isThreadRefusal, startChat } from "@/chat/chat-api";
 import { ChatComposer } from "@/chat/chat-composer";
@@ -35,15 +41,24 @@ import {
 } from "@/chat/chat-history";
 import type { ShownRow } from "@/chat/chunk-batcher";
 import { appendTexts, createChunkBatcher } from "@/chat/chunk-batcher";
-import { createDraftStore } from "@/chat/draft-store";
+import type { ChatFile } from "@/chat/files/chat-files";
+import { filesOf, isFilePart } from "@/chat/files/chat-files";
+import { forgetChatFiles, openThreadFile } from "@/chat/files/file-tools";
+import { HostPermissionList } from "@/chat/host-permissions/host-permissions-list";
+import { hostPermissionText } from "@/chat/host-permissions/text";
 import { HostQuestionList } from "@/chat/host-questions/host-questions-list";
 import { hostQuestionText } from "@/chat/host-questions/text";
+import { HostBar } from "@/chat/host-run/host-bar";
+import { startHostTurn } from "@/chat/host-run/host-start";
+import { HostTurnView } from "@/chat/host-run/host-turn-view";
+import { hostRunText } from "@/chat/host-run/text";
+import { useHostSession } from "@/chat/host-run/use-host-session";
 import { forgetLastThread, rememberLastThread } from "@/chat/last-thread-store";
 import { HISTORY_PAGE_SIZE, readNewestRows } from "@/chat/message-pages";
 import { displayTextOf, shareTextOf } from "@/chat/message-parts";
 import { MessageRowView } from "@/chat/message-row";
 import type { ReturnedPrompt } from "@/chat/returned-prompts";
-import { returnedPrompts, UNSAVED_CHAT_PREFIX, useResendingPrompts, useReturnedPrompts } from "@/chat/returned-prompts";
+import { messageTextOf, returnedPrompts, UNSAVED_CHAT_PREFIX, useIsChatRefused, useResendingPrompts, useReturnedPrompts } from "@/chat/returned-prompts";
 import { ReturnedPromptList } from "@/chat/returned-prompts-list";
 import { findSavedStart } from "@/chat/saved-start";
 import { isScrolledToEnd, scrollToLatestLabel, scrollToLatestText, shouldShowScrollToLatest } from "@/chat/scroll-to-latest";
@@ -53,6 +68,8 @@ import { abortableSleep, afterStart, clientMessageIdFor, replyStreamOf, startWit
 import type { StreamDelta } from "@/chat/stream";
 import { relayReply } from "@/chat/stream";
 import { SubAgentQuestions } from "@/chat/sub-agent-questions/sub-agent-questions";
+import { suggestibleReplyId, useSuggestedPrompt } from "@/chat/suggested-prompt/use-suggested-prompt";
+import { ChatHeader } from "@/chat/thread-menu/chat-header";
 import type { SendStage } from "@/chat/unsent-send";
 import {
     failedSendAnnouncement,
@@ -81,6 +98,7 @@ import { OfflineBanner } from "@/offline/offline-banner";
 import { useOffline, useWriteControl } from "@/offline/offline-context";
 import { settleQuietly } from "@/offline/quietly";
 import { requireOnline } from "@/offline/write-gate";
+import { useSharedContent } from "@/share-in/use-shared-content";
 
 import { COLORS } from "../../src/lib/colors";
 
@@ -141,21 +159,37 @@ const withoutRefusal = (current: string | null): string | null => {
     return current;
 };
 
+/** A code for the app (`unreachable`), not a sentence. */
+const ERROR_CODE = /^\w+$/u;
+
+/** A failed reply with no words of its own says why: a turn that never reached its computer, for one. A code is for the app, not to read. */
+const withFailure = (text: string, { error, status }: { error?: string; status: string }): string => {
+    if (text !== "" || status !== "failed" || !error || ERROR_CODE.test(error)) {
+        return text;
+    }
+
+    return error;
+};
+
 /* eslint-disable no-underscore-dangle -- `_creationTime` is the Lunora document field, not a private one */
 const toRow = (
-    message: { _creationTime: number; hostQuestions?: SavedHostQuestion[]; id: string; parts: unknown[]; role: string; status: string },
+    message: { _creationTime: number; error?: string; hostQuestions?: SavedHostQuestion[]; id: string; parts: unknown[]; role: string; status: string },
     threadId: string,
     syncedAt: number,
 ): Row => {
+    const files = filesOf(message.parts, loadConfig().lunoraUrl);
+
     return {
         createdAt: message._creationTime,
+        ...files.length > 0 && { files },
         ...message.hostQuestions !== undefined && message.hostQuestions.length > 0 && { hostQuestions: message.hostQuestions },
         id: message.id,
+        ...hasClearDivider(message.parts) && { isClear: true as const },
         role: message.role,
         shareText: shareTextOf(message.parts),
         status: message.status,
         syncedAt,
-        text: displayTextOf(message.parts),
+        text: withFailure(displayTextOf(message.parts, isFilePart), message),
         threadId,
         updatedAt: message._creationTime,
     };
@@ -201,6 +235,15 @@ const newestSyncedAt = (rows: Row[]): number | undefined => {
     return newest;
 };
 
+/** Back to where the chat was opened from; a chat opened by an alert or a link has the list to go to. */
+const backToList = (router: Pick<ReturnType<typeof useRouter>, "back" | "canGoBack" | "replace">): void => {
+    if (router.canGoBack()) {
+        router.back();
+    } else {
+        router.replace("/");
+    }
+};
+
 /** A steer starts a new row. The row before it stays unless it has no text yet: then it is not part of the reply. */
 const withSteeredRow = (rows: Row[], previousId: string, steered: Row): Row[] => [
     ...rows.filter((row) => row.id !== previousId || row.text !== ""),
@@ -213,8 +256,60 @@ const fetchMessagePage = (threadId: string, cursor: string | null, pageSize: num
         threadId: threadId as Id<"threads">,
     });
 
+/** A fresh token for a send, also given to the client for the reads around it. */
+const mintBearer = async (): Promise<string> => {
+    const jwt = await fetchAccessToken({ fetch, lunoraUrl: loadConfig().lunoraUrl, store: secureGrantStore });
+
+    if (jwt === null) {
+        throw new ChatError("Your sign-in expired. Sign in again.");
+    }
+
+    installBearer(getClient(), jwt);
+
+    return jwt;
+};
+
+/** One try of a send: to the chat's computer, or to the cloud. */
+const startSend = async ({
+    clientMessageId,
+    draftFrom,
+    fileIds,
+    isHostSend,
+    jwt,
+    prompt,
+    target,
+}: {
+    clientMessageId: string;
+    draftFrom: DraftFrom | undefined;
+    /** Only ever a new chat's, which runs in the cloud: a chat on a computer takes text only. */
+    fileIds: string[] | undefined;
+    isHostSend: boolean;
+    jwt: string;
+    prompt: string;
+    target: string | undefined;
+}): Promise<StartedChat> => {
+    const { gatewayUrl, lunoraUrl } = loadConfig();
+
+    if (isHostSend && target !== undefined) {
+        return await startHostTurn({ backendUrl: lunoraUrl, clientMessageId, draftFrom, fetch, jwt, prompt, text: hostRunText(), threadId: target });
+    }
+
+    return await startChat({ body: { clientMessageId, draftFrom, fileIds, model: DEFAULT_CHAT_MODEL, prompt, threadId: target }, fetch, gatewayUrl, jwt });
+};
+
+/** What a send takes from its message. `composed` is set for the message box's own, which the send empties. */
+const partsOf = (message: ComposedMessage | ReturnedPrompt) => {
+    if ("prompt" in message) {
+        return { composed: undefined, files: message.files ?? [], from: message, isFixed: false, prompt: message.prompt };
+    }
+
+    const isFixed = message.isFixed === true;
+
+    return { composed: isFixed ? undefined : message, files: message.files, from: undefined, isFixed, prompt: message.text.trim() };
+};
+
 const Chat = () => {
-    const { threadId: routeThreadId, unsaved: unsavedParameter } = useLocalSearchParams<{ threadId: string; unsaved?: string }>();
+    const { share, threadId: routeThreadId, unsaved: unsavedParameter } = useLocalSearchParams<{ share?: string; threadId: string; unsaved?: string }>();
     const router = useRouter();
     const { hasToken, status, user } = useAuth();
     const accountId = user?.id;
@@ -222,12 +317,16 @@ const Chat = () => {
     const composer = useWriteControl("composer");
     const sendControl = useWriteControl("send");
     const cancelControl = useWriteControl("cancel");
+    const answerControl = useWriteControl("approve");
+    const manageControl = useWriteControl("manage");
     // Once live rows are in, a late read of the cache must not touch the thread.
     const hasLiveRows = useRef(false);
     // Set when the server refused this chat (locked, gone): a late read of the cache must not paint it again.
     const isRefused = useRef(false);
     // Whether this chat has had a read land since it opened: the first one also fills older pages after it is painted.
     const hasOpened = useRef(false);
+    // The chat a read of the server last showed: `undefined` once it is refused.
+    const [readChatId, setReadChatId] = useState<string>();
     const readGate = useRef(createMessageReadGate());
     // Which chat a fill reads for: it moves when the screen leaves the chat or the chat is refused, and a fill of the
     // chat before stops. A newest-page read does not move it: the fill goes on from what that read left.
@@ -268,7 +367,8 @@ const Chat = () => {
     // Each fill and "Load older messages" press takes "Loading older messages" over; only the latest may end it.
     const [loadingOwner] = useState(() => createLoadingOwner(setIsLoadingOlder));
     // The composer's text. Only `ChatComposer` subscribes, so typing never re-renders this screen or its message list.
-    const [draft] = useState(createDraftStore);
+    const { attachments, draft } = useSharedContent(share, routeThreadId === NEW_THREAD);
+    const { isUploading } = useAttachmentList(attachments);
     const [sending, setSending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     // The chat's prompts that did not go through, kept on the device until resent or discarded (`returned-prompts.ts`).
@@ -329,6 +429,7 @@ const Chat = () => {
         hasLiveRows.current = false;
         historyRef.current = { olderCursor: undefined };
         writeRows([]);
+        setReadChatId(undefined);
         setCanLoadOlder(false);
         setError(REFUSED_MESSAGE);
     }, [stopWrites, writeRows]);
@@ -370,6 +471,7 @@ const Chat = () => {
             }
 
             clearRefusedScreen();
+            forgetChatFiles([refusedThreadId]);
 
             // Its returned prompts may be saved messages of it: none stays to read or resend. Once per refusal: a read's refusal was
             // published (and its prompts forgotten) when it arrived, before the saved copy was dropped, and a repeat of it now would
@@ -528,6 +630,7 @@ const Chat = () => {
 
                     isRefused.current = false;
                     hasLiveRows.current = true;
+                    setReadChatId(id);
 
                     // Older rows on screen stay (loaded ones, and the saved ones the cache painted); a hole below the
                     // newest page is marked and filled after the paint.
@@ -677,21 +780,31 @@ const Chat = () => {
             AccessibilityInfo.announceForAccessibility(message);
         }
     };
+    const isChatRefused = useIsChatRefused(returnedPrompts, chatKey);
     const readableThreadId = status === "signed-in" && hasToken ? threadId : undefined;
     const stopping = useStopReply({ announce: announceWhenShown, getClient, threadId: readableThreadId });
 
     // Seen on screen with the app in front: the chat's unread reply is marked read, as on the web.
     useMarkViewed({ getClient, isAppActive, isFocused, isReplying: stopping.isRunning, isSending: sending, threadId: readableThreadId });
 
-    // A coding agent's form questions, while its turn is live. The phone has no unlock flow, so a locked chat answers none.
-    const answerControl = useWriteControl("approve");
+    const hostText = hostRunText();
+    // The coding agent behind a chat that runs on a computer.
+    const host = useHostSession({
+        client: getClient,
+        isShown: !isChatRefused && readChatId === chatKey,
+        isTurnRunning: stopping.isHost,
+        text: hostText,
+        threadId: readableThreadId,
+    });
+    // An agent's turn that ended saved its reply, even one too short to be seen running.
+    const endedHostStreamId = host.session?.lastEndStreamId;
 
     useEffect(() => {
         // Without a token (a launch with no network) the saved messages are all there is; the read waits for one.
-        if (status === "signed-in" && hasToken && threadId && !sending) {
-            loadMessages(threadId);
+        if (readableThreadId && !sending) {
+            loadMessages(readableThreadId);
         }
-    }, [confirmTick, hasToken, loadMessages, refreshTick, sending, status, stopping.endedCount, threadId]);
+    }, [confirmTick, endedHostStreamId, loadMessages, readableThreadId, refreshTick, sending, stopping.endedCount]);
 
     // A send the server did not accept, or whose answer was lost, keeps its prompt as a returned prompt and drops its local
     // rows: no read will confirm them. The prompt keeps its `clientMessageId`, so resending it cannot save it twice; the
@@ -699,7 +812,9 @@ const Chat = () => {
     const settleFailedSend = ({
         chat,
         clientMessageId,
+        draftFrom,
         error: failure,
+        files,
         held,
         ids,
         isAborted,
@@ -710,7 +825,10 @@ const Chat = () => {
     }: {
         chat: string;
         clientMessageId: string;
+        draftFrom: DraftFrom | undefined;
         error: unknown;
+        /** The files the send carried, uploaded already. */
+        files: ReadonlyArray<SentFile>;
         /** The returned prompt this send resent, which it now updates in place. */
         held: ReturnedPrompt | undefined;
         ids: { assistant: string; user: string };
@@ -751,7 +869,7 @@ const Chat = () => {
         if (held) {
             returnedPrompts.update(held.id, kept);
         } else {
-            returnedPrompts.add(chat, { ...kept, prompt, ...target !== undefined && { threadId: target } });
+            returnedPrompts.add(chat, { ...kept, ...draftFrom !== undefined && { draftFrom }, ...files.length > 0 && { files }, prompt, ...target !== undefined && { threadId: target } });
         }
     };
 
@@ -864,30 +982,32 @@ const Chat = () => {
         return new ChatError("This chat is locked or no longer available.", { code: "thread_locked", isRefusal: true, status: 403 });
     };
 
-    // Sends the composer's prompt, or resends a returned prompt (`from`), which leaves the composer as it is.
-    const send = async (from: ReturnedPrompt | undefined) => {
-        // The composer as the last write left it (`draft`), not as this render saw it: an edit made just before the press
-        // is what is sent.
-        const prompt = from ? from.prompt : draft.get().trim();
+    // Sends the composer's message, its files uploaded, or words of the app's own (Continue), or resends a returned prompt. The last
+    // two leave the composer as it is.
+    const send = async (message: ComposedMessage | ReturnedPrompt) => {
+        const { composed, files, from, isFixed, prompt } = partsOf(message);
 
         // An item discarded since its button was rendered is not sent: the press acted on a row that was already gone.
         if (from && !returnedPrompts.has(from.id)) {
             return;
         }
 
-        if (!prompt || sending || sendControl.disabled) {
+        if (sending || sendControl.disabled || (!prompt && files.length === 0)) {
             return;
         }
 
-        if (isAwaitingReply) {
-            setError(AWAIT_REPLY_MESSAGE);
+        const wait = host.block ?? (isAwaitingReply ? AWAIT_REPLY_MESSAGE : undefined);
+
+        if (wait !== undefined) {
+            setError(wait);
 
             return;
         }
 
         // Sending the text of a returned prompt is a resend of it, under its id, so the server saves it once.
         // Typed text is a resend of an item of this very chat (a new chat has its own key) that named the same target: two new chats never share a send.
-        const typed = returnedPrompts.withPrompt(chatKey, prompt);
+        // The app's own words are never one: the same words later ask for another turn.
+        const typed = isFixed || files.length > 0 ? undefined : returnedPrompts.withPrompt(chatKey, prompt);
         // A unique match in this chat's own queue is a resend whatever chat the item first named: it keeps that target (below), so the
         // server binds the id to the request it first saw.
         const resent = from ?? typed;
@@ -905,6 +1025,8 @@ const Chat = () => {
         // The account that sends: the offer below is its, even if another account is signed in by the time it lands.
         const sender = accountId;
         const clientMessageId = clientMessageIdFor(resent, randomUUID);
+        const draftFrom = resent === undefined ? message.draftFrom : resent.draftFrom;
+        const fileIds = files.length === 0 ? undefined : files.map(({ id }) => id);
 
         sendAbort.current = controller;
 
@@ -918,11 +1040,16 @@ const Chat = () => {
 
         setSending(true);
         setError(null);
-        // Announced when a reply starts and when it finishes. The deltas stay silent: an announcement on each would flood the reader.
-        AccessibilityInfo.announceForAccessibility("Assistant is replying");
 
-        if (from === undefined) {
-            draft.set("");
+        // Announced when a reply starts and when it finishes. The deltas stay silent: an announcement on each would flood the reader.
+        // A computer has to take the message first: its own stages are announced instead (`HostTurnView`).
+        if (!host.session) {
+            AccessibilityInfo.announceForAccessibility("Assistant is replying");
+        }
+
+        if (composed) {
+            clearSent(draft, composed.text);
+            attachments.clear();
         }
 
         const stamp = Date.now();
@@ -932,7 +1059,7 @@ const Chat = () => {
         readGate.current.invalidate();
         writeRows((current) => [
             ...current,
-            localRow(userId, "user", threadId ?? NEW_THREAD, prompt),
+            localRow(userId, "user", threadId ?? NEW_THREAD, messageTextOf(prompt, files)),
             localRow(assistantId, "assistant", threadId ?? NEW_THREAD, ""),
         ]);
 
@@ -942,14 +1069,7 @@ const Chat = () => {
         // The send as a closure run by `withCatch` and `withFinally` below, not a `try` around it: the React Compiler skips
         // a component that holds a `finally`, or a `throw` inside a `try`.
         const deliver = async () => {
-            const config = loadConfig();
-            const jwt = await fetchAccessToken({ fetch, lunoraUrl: config.lunoraUrl, store: secureGrantStore });
-
-            if (jwt === null) {
-                throw new ChatError("Your sign-in expired. Sign in again.");
-            }
-
-            installBearer(getClient(), jwt);
+            const jwt = await mintBearer();
 
             // A prompt of a new chat whose answer was lost: its chat may have been locked or deleted since (`savedChatStop`).
             const stop = resent ? await savedChatStop(resent, target, () => sendSession.isSignedOut()) : undefined;
@@ -957,6 +1077,8 @@ const Chat = () => {
             if (stop) {
                 throw stop;
             }
+
+            const isHostSend = await host.isHostSend(target);
 
             // Nothing is held back for later: a send that finds the app offline is refused, not queued. Online, the same send
             // is tried again while its first try is still being saved, or when a try gets no answer (`startWithRetries`). A
@@ -967,12 +1089,7 @@ const Chat = () => {
                     progress.stage = "requested";
 
                     try {
-                        return await startChat({
-                            body: { clientMessageId, model: DEFAULT_CHAT_MODEL, prompt, threadId: target },
-                            fetch,
-                            gatewayUrl: config.gatewayUrl,
-                            jwt,
-                        });
+                        return await startSend({ clientMessageId, draftFrom, fileIds, isHostSend, jwt, prompt, target });
                     } catch (attemptError) {
                         // A try with no answer may have been saved; a later try's refusal says nothing of it.
                         if (hasPromptPossiblySaved(attemptError)) {
@@ -1021,8 +1138,12 @@ const Chat = () => {
             // chat instead (the confirmation's read once `sending` ends). Its empty placeholder row goes.
             if (replyStream === undefined) {
                 writeRows((current) => withoutUnsentRows(current, [assistantId]));
+
                 // Its reply is read from the chat afterwards and may not exist: what is said waits for those checks (`onReplyChecked`).
-                addConfirmation({ announces: true, holdsSend: false, messageId: started.messageId, steers: 0, threadId: started.threadId });
+                // Not an agent's turn, which can run for an hour: it is shown as it runs (`HostTurnView`), and its end reads the saved reply.
+                if (!isHostSend) {
+                    addConfirmation({ announces: true, holdsSend: false, messageId: started.messageId, steers: 0, threadId: started.threadId });
+                }
 
                 return;
             }
@@ -1071,7 +1192,7 @@ const Chat = () => {
                 async () =>
                     await relayReply({
                         fetch: streamingFetch,
-                        gatewayUrl: config.gatewayUrl,
+                        gatewayUrl: loadConfig().gatewayUrl,
                         onDelta,
                         signal: controller.signal,
                         streamToken: replyStream.streamToken,
@@ -1157,7 +1278,9 @@ const Chat = () => {
             settleFailedSend({
                 chat: chatKey,
                 clientMessageId,
+                draftFrom,
                 error: error_,
+                files,
                 held: resent,
                 ids: { assistant: assistantId, user: userId },
                 isAborted: controller.signal.aborted,
@@ -1237,7 +1360,9 @@ const Chat = () => {
         }
     }, []);
     const shownRows = useRestoredOwnText(rows, restoreOwnTexts);
-    const renderRow = useCallback((info: { item: Row }) => <MessageRowView onShare={shareRow} row={info.item} />, [shareRow]);
+    // Stable, so a memoised row is not re-rendered for a new handler.
+    const openFile = useCallback(async (file: ChatFile) => await openThreadFile(threadId ?? routeThreadId, file, () => isFocusedRef.current && !isRefused.current), [routeThreadId, threadId]);
+    const renderRow = useCallback((info: { item: Row }) => <MessageRowView onOpenFile={openFile} onShare={shareRow} row={info.item} />, [openFile, shareRow]);
 
     // The home indicator's inset, which the open keyboard already covers.
     const safeBottom = keyboardShown ? 0 : insets.bottom;
@@ -1245,13 +1370,39 @@ const Chat = () => {
     const syncedAt = useMemo(() => newestSyncedAt(rows), [rows]);
 
     // The control and its hint say why sending waits, so it is not announced as available while a reply is held.
-    const sendReason = sendControl.reason ?? (isAwaitingReply ? AWAIT_REPLY_MESSAGE : undefined);
-    const isSendBlocked = sending || sendControl.disabled || isAwaitingReply;
+    const composerControl = controlWhile(isUploading, composer);
+    const sendReason = sendControl.reason ?? host.block ?? (isAwaitingReply ? AWAIT_REPLY_MESSAGE : composerControl.reason);
+    const isSendBlocked = sending || sendControl.disabled || isAwaitingReply || host.block !== undefined || isUploading;
+    const suggestion = useSuggestedPrompt({
+        client: getClient,
+        isRunning: sending || stopping.isRunning,
+        replyId: suggestibleReplyId(rows, { isChatRead: readChatId === chatKey, session: host.session }),
+        threadId: readableThreadId,
+    });
     // The composer's press passes an event, so it gets its own wrapper: only a returned prompt's Resend sends one.
-    const sendComposed = () => send(undefined);
+    const sendComposed = () => sendWithAttachments({ announce: announceWhenShown, attachments, draft, isBlocked: isSendBlocked, send });
+
+    // A chat put away from its title is done with: back to the list, and the next launch does not reopen it.
+    const leavePutAway = () => {
+        settleQuietly(accountId && threadId ? forgetLastThread({ threadId, userId: accountId }) : undefined);
+
+        // The answer can come after the person left: then the screen in front is another one, and nothing closes it.
+        if (!isFocusedRef.current) {
+            return;
+        }
+
+        backToList(router);
+    };
 
     return (
         <View onLayout={measureTopOffset} ref={rootRef} style={{ flex: 1 }}>
+            <ChatHeader
+                accountId={accountId}
+                canWrite={!manageControl.disabled}
+                client={getClient}
+                onPutAway={leavePutAway}
+                threadId={readableThreadId}
+            />
             <OfflineBanner syncedAt={syncedAt} />
             {/* Keyed by the account too: another account's sign-in starts the link afresh, with none of the last one's answers. */}
             {threadId === undefined ? null : <BrowserLink key={`${accountId ?? "none"}:${threadId}`} threadId={threadId} />}
@@ -1267,6 +1418,18 @@ const Chat = () => {
                         data={shownRows}
                         estimatedItemSize={72}
                         keyExtractor={rowKey}
+                        ListFooterComponent={(
+                            <HostTurnView
+                                announce={announceWhenShown}
+                                client={getClient}
+                                isPaused={!isFocused || !isAppActive}
+                                lastRowId={rows.findLast((row) => row.status !== "local")?.id}
+                                session={host.shown}
+                                stage={stopping.hostStage}
+                                streamId={stopping.hostStreamId}
+                                text={hostText}
+                            />
+                          )}
                         ListHeaderComponent={olderHeader}
                         onContentSizeChange={(_width, height) => {
                             metrics.current = { ...metrics.current, contentHeight: height };
@@ -1276,7 +1439,7 @@ const Chat = () => {
                         ref={listRef}
                         renderItem={renderRow}
                     />
-                    {shouldShowScrollToLatest({ isScrolledToEnd: isAtEnd, isStreaming: sending })
+                    {shouldShowScrollToLatest({ isScrolledToEnd: isAtEnd, isStreaming: sending || stopping.isHost })
                         ? (
                         <Pressable
                             accessibilityLabel={scrollToLatestLabel(sending)}
@@ -1330,16 +1493,35 @@ const Chat = () => {
                     client={getClient}
                     enabled={stopping.isHost}
                     text={hostQuestionText()}
-                    threadId={status === "signed-in" && hasToken ? threadId : undefined}
+                    threadId={readableThreadId}
                 />
+                <HostPermissionList
+                    announce={announceWhenShown}
+                    canWrite={!answerControl.disabled}
+                    client={getClient}
+                    enabled={stopping.isHost}
+                    text={hostPermissionText()}
+                    threadId={readableThreadId}
+                />
+                <HostBar
+                    isContinueDisabled={isSendBlocked}
+                    isStale={sendControl.disabled}
+                    onContinue={() => settleQuietly(send({ files: [], isFixed: true, text: hostText.continuePrompt }))}
+                    session={host.shown}
+                    text={hostText}
+                />
+                <AttachmentChips attachments={attachments} />
                 <ChatComposer
-                    control={composer}
+                    client={getClient}
+                    control={composerControl}
                     draft={draft}
                     isSendBlocked={isSendBlocked}
+                    isShown={isFocused}
                     onSend={sendComposed}
                     safeBottom={safeBottom}
                     sendReason={sendReason}
                     stop={stopping.isRunning ? { control: cancelControl, isStopping: stopping.isStopping, onStop: () => settleQuietly(stopping.stop()) } : undefined}
+                    suggestion={suggestion}
                 />
             </KeyboardAvoidingView>
         </View>

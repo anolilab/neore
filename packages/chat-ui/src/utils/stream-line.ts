@@ -11,12 +11,14 @@ export interface StreamSpeaker {
 }
 
 /**
- * A running MCP tool call's latest progress report, or its end (`ended`). `total` is absent when the
+ * A tool call's live state: a running MCP call's latest progress report, or its end (`ended`). `total` is absent when the
  * server does not know it (an indeterminate task). Untrusted values are clamped by {@link readToolProgress}.
  */
 export interface ToolProgressEvent {
     ended?: true;
     message?: string;
+    /** A call that reports nothing itself: its arguments are being written (`progress` is their length), or it runs. */
+    phase?: "running" | "writing";
     progress?: number;
     serverName: string;
     toolCallId: string;
@@ -75,9 +77,10 @@ export const readToolProgress = (value: unknown): ToolProgressEvent | undefined 
         return undefined;
     }
 
-    const { ended, message, progress, serverName, toolCallId, toolName, total } = value as {
+    const { ended, message, phase, progress, serverName, toolCallId, toolName, total } = value as {
         ended?: unknown;
         message?: unknown;
+        phase?: unknown;
         progress?: unknown;
         serverName?: unknown;
         toolCallId?: unknown;
@@ -105,6 +108,7 @@ export const readToolProgress = (value: unknown): ToolProgressEvent | undefined 
     return {
         ...event,
         ...(text && { message: text }),
+        ...((phase === "running" || phase === "writing") && { phase }),
         progress,
         ...(typeof total === "number" && Number.isFinite(total) && total > 0 && { total }),
     };

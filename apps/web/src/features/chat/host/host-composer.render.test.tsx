@@ -18,6 +18,11 @@ import { focusNextArea } from "@/features/keyboard/lib/focus-areas";
 import { holdSendAndNextKey, releaseSendAndNextKey } from "@/features/keyboard/lib/send-and-next-binding";
 
 const SIGNED_OUT_ON = /is signed out on/u;
+const OPENS_LOGIN_HOST = /It opens login\.example\.com/u;
+const SIGN_IN_WITH_ANY = /Sign in with/u;
+const SIGN_IN_OR_CHECK = /Sign in with|Check/u;
+const SIGN_IN_CHECK_CANCEL = /Sign in with|Check|Cancel/u;
+const SWITCH_NOTE = /turn on "Let my other devices sign in coding agents on this computer"/u;
 const NAME_0 = /^(Send|Queue)$/;
 
 const harness = vi.hoisted(() => {
@@ -40,6 +45,8 @@ const harness = vi.hoisted(() => {
         sendGate: undefined as Promise<void> | undefined,
         /** Holds the stop's answer until a test releases it, so a test can change the queue while the stop is in flight. */
         cancelGate: undefined as Promise<void> | undefined,
+        /** What the `agent-sign-in-relay` flag answers: on, off or not yet known. */
+        signInFlag: undefined as boolean | undefined,
     };
 });
 
@@ -73,13 +80,16 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
+vi.mock("@/lib/analytics/posthog-client", () => {
+    return { useFeatureFlagEnabled: () => harness.signInFlag };
+});
+
 vi.mock("sonner", () => {
     return { toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() } };
 });
 
 vi.mock("./host-send", () => {
     return {
-        MAX_HOST_PROMPT_CHARS: 30_000,
         sendHostMessage: vi.fn(async (input: unknown) => {
             harness.calls.push(["send", input]);
             // The answer belongs to this call, taken when it is made: a send still in flight when its test ends must not take
@@ -306,6 +316,7 @@ beforeEach(() => {
     harness.sendGate = undefined;
     harness.cancelGate = undefined;
     harness.onSend = undefined;
+    harness.signInFlag = undefined;
     usePromptQueueStore.setState({ queues: {} });
     globalThis.sessionStorage?.clear();
 });
@@ -4346,5 +4357,203 @@ describe("quotes of a file's lines in the coding-agent composer", () => {
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         expect(Object.keys(harness.calls[0]?.[1] as object).toSorted((a, b) => a.localeCompare(b))).toEqual(["requestId", "text", "threadId"]);
+    });
+});
+
+describe("the composer's inline sign-in of a signed-out agent", () => {
+    const REMOTE = { id: "device", kind: "agent", name: "Device code", remote: true };
+    const BROWSER = { id: "browser", kind: "agent", name: "Browser", remote: false };
+    const SIGNED_OUT_PLAIN = "Claude Code is signed out on Studio Mac.";
+    const DEVICES_LINE = "Claude Code is signed out on Studio Mac. Open Neore on that computer and sign in under Devices.";
+    const LINK = "https://login.example.com/device?state=abc";
+    const WORDS = "Enter this code: ABCD-1234";
+
+    const signedOutSession = (fields: Record<string, unknown> = {}) =>
+        session({
+            agentKey: "claude",
+            agentLabel: "Claude Code",
+            canReopen: true,
+            createdAt: 1000,
+            deviceId: "device-1",
+            lastEventAt: 2000,
+            signedOut: "sign_in",
+            status: "ended",
+            ...fields,
+        });
+
+    const agentAuth = (fields: Record<string, unknown> = {}, agent: Record<string, unknown> = {}) => {
+        return {
+            "devices.auth.getAgentAuth": {
+                agents: [
+                    {
+                        agentKey: "claude",
+                        agentLabel: "Claude Code",
+                        canSignOut: true,
+                        checkedAt: 1500,
+                        methods: [REMOTE, BROWSER],
+                        state: "signed_out",
+                        ...agent,
+                    },
+                ],
+                attempts: [],
+                remoteAllowed: true,
+                updateRequired: false,
+                ...fields,
+            },
+            "devices.functions.listDevices": [{ _id: "device-1", lastSeenAt: Date.now(), name: "Studio Mac", updateRequired: false }],
+        };
+    };
+
+    const waiting = {
+        agentKey: "claude",
+        attemptId: "a1",
+        deadline: Date.now() + 600_000,
+        link: LINK,
+        message: WORDS,
+        methodName: "Device code",
+        revision: 2,
+        state: "waiting",
+    };
+
+    beforeEach(() => {
+        harness.signInFlag = true;
+    });
+
+    it("offers the owner a sign-in with the method the computer allows, in place of the sentence that sends them to the computer", async () => {
+        mount({ ...signedOutSession(), ...agentAuth() });
+
+        expect(await screen.findByText(SIGNED_OUT_PLAIN)).toBeTruthy();
+        expect(screen.queryByText(DEVICES_LINE)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Sign in with Browser" })).toBeNull();
+
+        await userEvent.click(await screen.findByRole("button", { name: "Sign in with Device code" }));
+
+        await waitFor(() =>
+            expect(harness.calls).toContainEqual(["devices.auth.startAgentSignIn", { agentKey: "claude", deviceId: "device-1", methodId: "device" }]),
+        );
+    });
+
+    it("shows the waiting link host first, opens it in a new tab, shows the agent's words, and keeps both out of every store", async () => {
+        mount({ ...signedOutSession(), ...agentAuth({ attempts: [waiting] }) });
+
+        expect(await screen.findByText(OPENS_LOGIN_HOST)).toBeTruthy();
+
+        const anchor = screen.getByRole("link", { name: "Open the sign-in page" });
+
+        expect(anchor.getAttribute("href")).toBe(LINK);
+        expect(anchor.getAttribute("target")).toBe("_blank");
+        expect(anchor.getAttribute("rel")).toBe("noopener noreferrer");
+        expect(screen.getByText(WORDS)).toBeTruthy();
+
+        await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await waitFor(() => expect(harness.calls).toContainEqual(["devices.auth.cancelAgentSignIn", { agentKey: "claude", deviceId: "device-1" }]));
+
+        const stored = JSON.stringify([
+            { ...globalThis.localStorage },
+            { ...globalThis.sessionStorage },
+            usePromptQueueStore.getState().queues,
+            peekWorkerDraft("thread-1"),
+        ]);
+
+        expect(stored).not.toContain("login.example.com");
+        expect(stored).not.toContain("ABCD-1234");
+    });
+
+    it("turns the card into the plain composer once a check after the failed start says the agent is signed in", async () => {
+        mount({ ...signedOutSession(), ...agentAuth({}, { checkedAt: 3000, state: "signed_in" }) });
+
+        expect(await screen.findByText("Claude Code is signed in on Studio Mac. Your next message starts it.")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Check" })).toBeNull();
+        expect(screen.queryByText(SIGNED_OUT_PLAIN)).toBeNull();
+    });
+
+    it("keeps the card when the signed-in answer is older than the failed start, and offers a sign-in whatever the stale state says", async () => {
+        mount({ ...signedOutSession(), ...agentAuth({}, { checkedAt: 1500, state: "signed_in" }) });
+
+        expect(await screen.findByText(SIGNED_OUT_PLAIN)).toBeTruthy();
+        expect(await screen.findByRole("button", { name: "Sign in with Device code" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    });
+
+    it("asks for a Check first when the agent was never checked", async () => {
+        mount({ ...signedOutSession(), ...agentAuth({}, { checkedAt: undefined, methods: [], state: undefined }) });
+
+        expect(await screen.findByText(SIGNED_OUT_PLAIN)).toBeTruthy();
+        expect(await screen.findByText("Check the agent first, then start the sign-in.")).toBeTruthy();
+
+        await userEvent.click(await screen.findByRole("button", { name: "Check" }));
+        await waitFor(() => expect(harness.calls).toContainEqual(["devices.auth.checkAgentAuth", { agentKey: "claude", deviceId: "device-1" }]));
+        expect(screen.queryByRole("button", { name: SIGN_IN_WITH_ANY })).toBeNull();
+    });
+
+    it("offers Check again when the first check failed and left no methods", async () => {
+        mount({ ...signedOutSession(), ...agentAuth({}, { methods: [], problem: "unreachable", state: "unknown" }) });
+
+        expect(await screen.findByText(SIGNED_OUT_PLAIN)).toBeTruthy();
+        expect(await screen.findByRole("button", { name: "Check" })).toBeTruthy();
+        expect(await screen.findByText("The computer did not answer.")).toBeTruthy();
+    });
+
+    it("gives a chat that cannot take a message again the old sentence, with no flow", async () => {
+        mount({ ...signedOutSession({ canReopen: false }), ...agentAuth() });
+
+        expect(await screen.findByText(DEVICES_LINE)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: SIGN_IN_OR_CHECK })).toBeNull();
+    });
+
+    it("keeps the sentence that sends the owner to the computer while the flag is off", async () => {
+        harness.signInFlag = false;
+        mount({ ...signedOutSession(), ...agentAuth() });
+
+        expect(await screen.findByText(DEVICES_LINE)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: SIGN_IN_OR_CHECK })).toBeNull();
+    });
+
+    it("keeps the sentence and says why when the computer's own switch is off", async () => {
+        mount({ ...signedOutSession(), ...agentAuth({ remoteAllowed: false }) });
+
+        expect(await screen.findByText(DEVICES_LINE)).toBeTruthy();
+        expect(await screen.findByText(SWITCH_NOTE)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: SIGN_IN_OR_CHECK })).toBeNull();
+    });
+
+    it("keeps the sentence and says why when the app on the computer is too old", async () => {
+        mount({ ...signedOutSession(), ...agentAuth({ updateRequired: true }) });
+
+        expect(await screen.findByText(DEVICES_LINE)).toBeTruthy();
+        expect(await screen.findByText("Update the Neore app on Studio Mac to sign in to its coding agents from here.")).toBeTruthy();
+    });
+
+    it("keeps the sentence and says so when no method may be started from another device", async () => {
+        mount({ ...signedOutSession(), ...agentAuth({}, { methods: [BROWSER] }) });
+
+        expect(await screen.findByText(DEVICES_LINE)).toBeTruthy();
+        expect(await screen.findByText("Other ways to sign in are finished in the Neore app on Studio Mac.")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: SIGN_IN_WITH_ANY })).toBeNull();
+    });
+
+    it("keeps the sentence for an agent the computer does not list", async () => {
+        mount({ ...signedOutSession({ agentKey: "other" }), ...agentAuth() });
+
+        expect(await screen.findByText(DEVICES_LINE)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: SIGN_IN_OR_CHECK })).toBeNull();
+    });
+
+    it("gives a locked chat only the pointer to the device settings: no flow and no link", async () => {
+        mount({ ...signedOutSession({ signedOut: "locked" }), ...agentAuth({ attempts: [waiting] }) });
+
+        expect(await screen.findByText("The agent is signed out. Open the device settings to sign it in.")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: SIGN_IN_CHECK_CANCEL })).toBeNull();
+        expect(screen.queryByRole("link")).toBeNull();
+        expect(screen.queryByText(WORDS)).toBeNull();
+    });
+
+    it("gives a person who is not the owner only that the agent is not available", async () => {
+        mount({ "acp.functions.getHostSession": null, ...agentAuth({ attempts: [waiting] }) });
+
+        expect(await screen.findByText("The agent is not available.")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: SIGN_IN_CHECK_CANCEL })).toBeNull();
+        expect(screen.queryByRole("link")).toBeNull();
+        expect(screen.queryByText(WORDS)).toBeNull();
     });
 });

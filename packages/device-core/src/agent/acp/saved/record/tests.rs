@@ -100,6 +100,7 @@ fn every_kind_of_line_goes_through_json_and_back() {
         reply(vec![Block::Text("t".into()), call("c")]),
         start("c"),
         Record::Result {
+            handle: None,
             id: "c".into(),
             content: "r".into(),
             is_error: true,
@@ -137,6 +138,7 @@ fn a_finished_conversation_comes_back_as_it_was() {
         reply(vec![call("c1")]),
         start("c1"),
         Record::Result {
+            handle: None,
             id: "c1".into(),
             content: "a.txt".into(),
             is_error: false,
@@ -573,4 +575,82 @@ fn the_start_of_the_open_turn_moves_with_the_messages_a_summary_replaces() {
     // Inside what the summary replaced: at the summary.
     assert_eq!(fold::turn_start_after(3, 4), 0);
     assert_eq!(fold::turn_start_after(0, 1), 0);
+}
+
+fn result_with(id: &str, content: &str, handle: Option<u32>) -> Record {
+    Record::Result {
+        id: id.into(),
+        content: content.into(),
+        is_error: false,
+        handle,
+    }
+}
+
+#[test]
+fn a_handle_is_one_more_key_of_the_result_line_and_no_line_without_one_has_it() {
+    let with = result_with("c", "x", Some(7)).to_json();
+
+    assert_eq!(with["h"], 7);
+    assert_eq!(
+        Record::from_json(&with),
+        Some(result_with("c", "x", Some(7)))
+    );
+    assert!(result_with("c", "x", None).to_json().get("h").is_none());
+}
+
+#[test]
+fn the_handles_of_a_derived_history_follow_their_results_through_a_splice_and_a_refused_turn() {
+    let records = [
+        header(),
+        prompt("one"),
+        reply(vec![call("a"), call("b")]),
+        result_with("b", &"y".repeat(400), Some(2)),
+        result_with("a", &"x".repeat(400), Some(1)),
+        said("done"),
+        end(),
+        prompt("two"),
+        reply(vec![call("a")]),
+        result_with("a", &"z".repeat(400), Some(3)),
+        said("done"),
+        end(),
+    ];
+    let restored = restore(&lines(&records)).unwrap();
+
+    // Messages: 0 prompt, 1 reply, 2 results (a, b in the order of the calls), 3 text, 4 prompt, 5 reply, 6 result, 7 text.
+    assert_eq!(restored.handles[&(2, 0)], 1);
+    assert_eq!(restored.handles[&(2, 1)], 2);
+    assert_eq!(restored.handles[&(6, 0)], 3);
+    assert_eq!(restored.next_handle, 4);
+
+    // A splice of the first 4 messages leaves the later results where they now sit, and drops the ones it took.
+    let mut spliced = records.to_vec();
+
+    spliced.insert(
+        12,
+        Record::Splice {
+            cut: 4,
+            lead: Lead {
+                summary: "s".into(),
+                prompts: vec!["one".into()],
+            },
+        },
+    );
+
+    let restored = restore(&lines(&spliced)).unwrap();
+
+    assert_eq!(restored.handles.len(), 1);
+    assert_eq!(restored.handles[&(3, 0)], 3);
+    assert_eq!(restored.next_handle, 4, "a handle is never given twice");
+
+    // A turn the provider refused leaves the conversation, and its results' handles go with it.
+    let mut refused = records.to_vec();
+
+    *refused.last_mut().unwrap() = Record::End {
+        why: "blocked".into(),
+    };
+
+    let restored = restore(&lines(&refused)).unwrap();
+
+    assert!(!restored.handles.contains_key(&(6, 0)));
+    assert_eq!(restored.handles[&(2, 0)], 1);
 }

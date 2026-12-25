@@ -7,7 +7,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { enabledModelOf } from "@neore/ai/models";
-import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
+import { getTypedUserText } from "@neore/chat-ui/utils/voice-transcript";
 import { MessageAction } from "@neore/ui/components/ai-elements/message";
 import { LinkIcon } from "lucide-react";
 import type { FC } from "react";
@@ -44,7 +44,7 @@ const CopyPromptLinkAction: FC<{ message: UIMessage }> = ({ message }) => {
     const isGroupChat = useGroupChat(chatThread.threadId) !== null;
 
     const copy = async (): Promise<void> => {
-        const prompt = getVisibleUserText({ parts: [...message.parts], text: message.text });
+        const prompt = getTypedUserText({ parts: [...message.parts], text: message.text });
 
         // The text the link carries has its hidden characters out, so a message of only those has nothing to copy.
         if (promptFromLink(prompt) === "") {

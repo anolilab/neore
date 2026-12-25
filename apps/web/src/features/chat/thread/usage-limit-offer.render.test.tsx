@@ -32,8 +32,8 @@ vi.mock("@tanstack/react-router", () => {
         useNavigate: () => async () => {},
     };
 });
-vi.mock("@neore/client-runtime", () => {
-    return { useUnlockProof: () => undefined };
+vi.mock("@neore/client-runtime", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("@neore/client-runtime")>()), useUnlockProof: () => undefined };
 });
 vi.mock("@neore/backend/api", () => {
     return { api: { chat: { agent_switch: { switchThreadAgent: "switch" } } } };

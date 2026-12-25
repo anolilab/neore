@@ -173,6 +173,7 @@ mod tests {
             error: error.map(str::to_owned),
             exit_code,
             output: output.map(str::to_owned),
+            seen: None,
             status: "",
             truncated: false,
         }

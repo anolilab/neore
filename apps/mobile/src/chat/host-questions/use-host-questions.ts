@@ -32,8 +32,14 @@ export interface HostQuestionsState {
     cardOf: (question: LiveHostQuestion) => CardState;
     decline: (question: LiveHostQuestion) => void;
     edit: (question: LiveHostQuestion, fieldId: string, patch: Partial<FieldDraft>) => void;
+    /** The questions could not be read, and none was read before. */
+    hasFailed: boolean;
     /** The questions the live turn waits on, oldest first. */
     questions: LiveHostQuestion[];
+    /** Reads the questions again after a failure. */
+    retry: () => void;
+    /** How far the server's clock was ahead of this phone's when the questions came: a time of theirs less this is on the phone's clock. */
+    skew: number;
     submit: (question: LiveHostQuestion) => void;
 }
 
@@ -59,7 +65,9 @@ export const useHostQuestions = ({
     locale?: string;
     threadId: string | undefined;
 }): HostQuestionsState => {
-    const [live, setLive] = useState<{ questions: LiveHostQuestion[]; threadId: string }>();
+    const [live, setLive] = useState<{ questions: LiveHostQuestion[]; skew: number; threadId: string }>();
+    const [hasFailed, setHasFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
     const [cards, setCards] = useState<Record<string, CardState>>({});
     // The requests with an answer out: a second press before the next render sends nothing.
     const [pending] = useState(() => new Set<string>());
@@ -75,14 +83,22 @@ export const useHostQuestions = ({
             return undefined;
         }
 
-        const stop = watchHostQuestions(client(), threadId, (questions) => setLive({ questions, threadId }));
+        const stop = watchHostQuestions(client(), threadId, {
+            onFailed: () => setHasFailed(true),
+            onQuestions: (questions) => {
+                setHasFailed(false);
+                // One read gives every question the same `now`.
+                setLive({ questions, skew: questions[0] === undefined ? 0 : questions[0].now - Date.now(), threadId });
+            },
+        });
 
         return () => {
             stop();
+            setHasFailed(false);
             setLive(undefined);
         };
         // `client` answers the one client of the app.
-    }, [enabled, threadId]);
+    }, [attempt, enabled, threadId]);
 
     useEffect(() => {
         isMounted.current = true;
@@ -222,5 +238,14 @@ export const useHostQuestions = ({
 
     const cardFor = useCallback((question: LiveHostQuestion) => cardOf(cards, question, locale), [cards, locale]);
 
-    return { cardOf: cardFor, decline, edit, questions, submit };
+    return {
+        cardOf: cardFor,
+        decline,
+        edit,
+        hasFailed: hasFailed && live === undefined,
+        questions,
+        retry: () => setAttempt((current) => current + 1),
+        skew: live?.skew ?? 0,
+        submit,
+    };
 };

@@ -21,7 +21,17 @@ import WaveSurfer from "wavesurfer.js";
 
 export interface AudioWaveformPlayerProps {
     className?: string;
+    /** The length in seconds; goes with `peaks`. */
+    duration?: number;
     filename?: string;
+
+    /**
+     * The waveform, 0 to 1. With it the file is only played, never fetched, which a `blob:` address needs where the page's content
+     * policy allows one for media alone.
+     */
+    peaks?: number[];
+    /** Offers to save the file. Off for one the person has not sent yet. */
+    showSave?: boolean;
     url: string;
 }
 
@@ -32,7 +42,7 @@ const formatTime = (seconds: number): string => {
     return `${mins}:${secs.toString().padStart(2, "0")}`;
 };
 
-const AudioWaveformPlayer: FC<AudioWaveformPlayerProps> = memo(({ className, filename, url }) => {
+const AudioWaveformPlayer: FC<AudioWaveformPlayerProps> = memo(({ className, duration: knownDuration, filename, peaks, showSave = true, url }) => {
     const { t } = useLingui();
     const containerRef = useRef<HTMLDivElement>(null);
     const wsRef = useRef<WaveSurfer | null>(null);
@@ -47,14 +57,17 @@ const AudioWaveformPlayer: FC<AudioWaveformPlayerProps> = memo(({ className, fil
             return undefined;
         }
 
+        // The waveform is drawn on a canvas, which reads no `var(...)` and draws it black: the tokens are looked up here.
+        const tokens = getComputedStyle(containerRef.current);
         const ws = WaveSurfer.create({
             container: containerRef.current,
             cursorColor: "var(--color-primary)",
             cursorWidth: 2,
+            ...(peaks && { duration: knownDuration, peaks: [peaks] }),
             height: 48,
-            progressColor: "var(--color-primary)",
+            progressColor: tokens.getPropertyValue("--color-primary"),
             url,
-            waveColor: "var(--color-secondary)",
+            waveColor: tokens.getPropertyValue("--color-muted-foreground"),
         });
 
         wsRef.current = ws;
@@ -73,7 +86,7 @@ const AudioWaveformPlayer: FC<AudioWaveformPlayerProps> = memo(({ className, fil
             ws.destroy();
             wsRef.current = null;
         };
-    }, [url]);
+    }, [knownDuration, peaks, url]);
 
     const togglePlay = useCallback(() => {
         wsRef.current?.playPause();
@@ -85,7 +98,7 @@ const AudioWaveformPlayer: FC<AudioWaveformPlayerProps> = memo(({ className, fil
                 <p className="text-muted-foreground text-sm">{t`Failed to load audio`}</p>
                 {filename && <p className="text-muted-foreground mt-1 text-xs">{filename}</p>}
                 {/* A file that will not play can still be saved. */}
-                <SaveFileButton className="mt-2" fallbackName="audio" filename={filename} url={url} />
+                {showSave && <SaveFileButton className="mt-2" fallbackName="audio" filename={filename} url={url} />}
             </div>
         );
     }
@@ -110,7 +123,7 @@ const AudioWaveformPlayer: FC<AudioWaveformPlayerProps> = memo(({ className, fil
                     <span>{duration > 0 ? formatTime(duration) : "--:--"}</span>
                 </div>
             </div>
-            <SaveFileButton className="shrink-0" fallbackName="audio" filename={filename} url={url} />
+            {showSave && <SaveFileButton className="shrink-0" fallbackName="audio" filename={filename} url={url} />}
         </div>
     );
 });

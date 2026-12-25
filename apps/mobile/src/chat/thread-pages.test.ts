@@ -4,6 +4,7 @@ import type { ThreadPage } from "@/offline/thread-list";
 import type { ThreadRow } from "@/offline/types";
 
 import { readPagesUntilListed } from "./thread-pages";
+import { isListed } from "./thread-removals";
 
 const row = (id: string, status: ThreadRow["status"] = "idle"): ThreadRow => {
     return { id, status, syncedAt: 1, title: id, updatedAt: 1 };
@@ -26,7 +27,7 @@ describe(readPagesUntilListed, () => {
         });
         const show = vi.fn();
 
-        await readPagesUntilListed({ cursor: null, fetchPage, isCurrent: () => true, maxPages: 5, show });
+        await readPagesUntilListed({ cursor: null, fetchPage, isCurrent: () => true, isShown: isListed, maxPages: 5, show });
 
         expect(fetchPage.mock.calls.map(([cursor]) => cursor)).toStrictEqual([null, "c1", "c2"]);
         expect(show).toHaveBeenCalledTimes(3);
@@ -39,7 +40,7 @@ describe(readPagesUntilListed, () => {
             first: page([row("a", "archived")], "c1"),
         });
 
-        await readPagesUntilListed({ cursor: null, fetchPage, isCurrent: () => true, maxPages: 2, show: vi.fn() });
+        await readPagesUntilListed({ cursor: null, fetchPage, isCurrent: () => true, isShown: isListed, maxPages: 2, show: vi.fn() });
 
         expect(fetchPage).toHaveBeenCalledTimes(2);
     });
@@ -47,7 +48,7 @@ describe(readPagesUntilListed, () => {
     it("stops at the end of the list", async () => {
         const fetchPage = server({ first: page([row("a", "archived")], "c1", true) });
 
-        await readPagesUntilListed({ cursor: null, fetchPage, isCurrent: () => true, maxPages: 5, show: vi.fn() });
+        await readPagesUntilListed({ cursor: null, fetchPage, isCurrent: () => true, isShown: isListed, maxPages: 5, show: vi.fn() });
 
         expect(fetchPage).toHaveBeenCalledTimes(1);
     });
@@ -55,7 +56,7 @@ describe(readPagesUntilListed, () => {
     it("stops once the list was read again meanwhile", async () => {
         const fetchPage = server({ c1: page([row("b")], "c2"), first: page([row("a", "archived")], "c1") });
 
-        await readPagesUntilListed({ cursor: null, fetchPage, isCurrent: () => false, maxPages: 5, show: vi.fn() });
+        await readPagesUntilListed({ cursor: null, fetchPage, isCurrent: () => false, isShown: isListed, maxPages: 5, show: vi.fn() });
 
         expect(fetchPage).toHaveBeenCalledTimes(1);
     });

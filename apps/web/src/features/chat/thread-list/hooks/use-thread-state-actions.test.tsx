@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { SNOOZE_NO_END } from "@neore/client-runtime";
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -125,6 +126,23 @@ describe("useThreadStateActions", () => {
         expect(chosen?.args.until).toBe(custom);
         expect(undone).toMatchObject({ args: { threadId: "t1", until: previous }, fn: "snooze" });
         expect(undone!.args.chosenAt).toBeGreaterThan(chosen!.args.chosenAt);
+    });
+
+    it("snoozes with no end, says so without a date, and undoes back to it", async () => {
+        const { result } = renderHook(() => useThreadStateActions());
+
+        result.current.snooze("t1", "untilWoken", undefined);
+        await flush();
+
+        expect(calls[0]).toMatchObject({ args: { threadId: "t1", until: SNOOZE_NO_END }, fn: "snooze" });
+        expect(toasts[0]?.message).toBe("Snoozed until you wake it");
+
+        result.current.unsnooze("t1", SNOOZE_NO_END);
+        await flush();
+        toasts[1]?.options?.action?.onClick();
+        await flush();
+
+        expect(calls[2]).toMatchObject({ args: { threadId: "t1", until: SNOOZE_NO_END }, fn: "snooze" });
     });
 
     it("says a snooze the server did not apply was not applied, with no success toast or undo", async () => {

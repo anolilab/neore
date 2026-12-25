@@ -179,6 +179,8 @@ pub enum Action {
     Read(PathBuf),
     Write {
         content: String,
+        /// What the file must still be when it is replaced: as it was when the write was planned, or as the caller read it.
+        expected: fs::Expected,
         overwrite: bool,
         path: PathBuf,
         /// The caller's extra rules, checked again when it runs; the default adds none.
@@ -204,6 +206,8 @@ pub enum Action {
         timeout: Duration,
     },
     Job(JobCall),
+    /// The browser panel, desktop only: [`crate::browser_call`].
+    Browser(crate::browser_call::BrowserRequest),
     Mcp {
         arguments: Value,
         read_only: bool,
@@ -250,6 +254,7 @@ impl Action {
             Action::GlobalInstructions(_) | Action::List(_) | Action::Read(_) => true,
             Action::Write { .. } | Action::Shell { .. } => false,
             Action::Job(call) => matches!(call, JobCall::Read { .. }),
+            Action::Browser(request) => request.tool == crate::browser_call::READ,
             Action::Mcp { read_only, .. } => *read_only,
         }
     }
@@ -261,6 +266,7 @@ impl Action {
             | Action::Read(_)
             | Action::Write { .. } => "fs",
             Action::Shell { .. } | Action::Job(_) => "shell",
+            Action::Browser(_) => "browser",
             Action::Mcp { .. } => "mcp",
         }
     }
@@ -327,6 +333,8 @@ impl Action {
             }
             Action::Job(JobCall::Stop { id }) => format!("Stop the background command {id}"),
             Action::Job(JobCall::StopChat) => "Stop this chat's background commands".to_owned(),
+            // The panel words it from the page (`engine/browser.rs`).
+            Action::Browser(request) => format!("Use the browser panel ({})", request.tool),
             Action::Mcp {
                 arguments,
                 sandbox_note,
@@ -405,8 +413,16 @@ fn plan_write(
 
     fs::refuse_protected(&path, &rules)?;
 
+    // As it is now, before the person is asked: what they approve is the change to this file, not to what it may become.
+    let expected = if overwrite {
+        fs::expectation(roots, &path)
+    } else {
+        fs::Expected::Any
+    };
+
     Ok(Action::Write {
         content,
+        expected,
         overwrite,
         path,
         rules,
@@ -535,6 +551,9 @@ pub struct Outcome {
     pub exit_code: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub output: Option<String>,
+    /// The file a read or a write leaves the caller knowing, for [`crate::reads::Reads`]. Never sent anywhere.
+    #[serde(skip)]
+    pub seen: Option<(PathBuf, fs::Fingerprint)>,
     pub status: &'static str,
     /// The tool itself cut its output (the shell's pipe cap).
     pub truncated: bool,
@@ -546,6 +565,7 @@ impl Outcome {
             error: Some(error.into()),
             exit_code: None,
             output: None,
+            seen: None,
             status: "failed",
             truncated: false,
         }
@@ -556,6 +576,7 @@ impl Outcome {
             error: None,
             exit_code: None,
             output: Some(output),
+            seen: None,
             status: "completed",
             truncated: false,
         }
@@ -591,6 +612,7 @@ pub fn run_as(
     run_as: RunAs,
 ) -> Outcome {
     match action {
+        Action::Browser(_) => Outcome::failed("only the desktop app has a browser panel"),
         Action::GlobalInstructions(request) => Outcome::completed(request.run(roots)),
         Action::List(path) => match fs::list(roots, &path) {
             Ok(listing) => {
@@ -598,16 +620,26 @@ pub fn run_as(
             }
             Err(error) => Outcome::failed(error),
         },
-        Action::Read(path) => {
-            fs::read(roots, &path).map_or_else(Outcome::failed, Outcome::completed)
-        }
+        Action::Read(path) => match fs::read_seen(roots, &path) {
+            Ok((contents, seen)) => Outcome {
+                seen: Some((path, seen)),
+                ..Outcome::completed(fs::describe(contents))
+            },
+            Err(error) => Outcome::failed(error),
+        },
         Action::Write {
             content,
+            expected,
             overwrite,
             path,
             rules,
-        } => fs::write_with(roots, &path, &content, overwrite, &rules)
-            .map_or_else(Outcome::failed, Outcome::completed),
+        } => match fs::write_with(roots, &path, &content, overwrite, &rules, &expected) {
+            Ok(output) => Outcome {
+                seen: Some((path, fs::Fingerprint::of(content.as_bytes()))),
+                ..Outcome::completed(output)
+            },
+            Err(error) => Outcome::failed(error),
+        },
         Action::Shell { timeout, .. } => {
             let (command, cwd, spawn) = action.shell_start().expect("a shell action");
             let timeout = timeout.min(remaining);
@@ -722,6 +754,7 @@ mod tests {
                 json!({ "path": ".git/config", "content": "x", "overwrite": true })
             ) == Ok(Action::Write {
                 content: "x".into(),
+                expected: fs::Expected::Holds(fs::Fingerprint::of(b"[core]")),
                 overwrite: true,
                 path: root.join(".git/config"),
                 rules: fs::WriteRules::default(),
@@ -733,6 +766,7 @@ mod tests {
                 json!({ "path": ".git/hooks/pre-commit", "content": "x" })
             ) == Ok(Action::Write {
                 content: "x".into(),
+                expected: fs::Expected::Any,
                 overwrite: false,
                 path: root.join(".git/hooks/pre-commit"),
                 rules: fs::WriteRules::default(),
@@ -915,6 +949,7 @@ mod tests {
         let outcome = run(
             Action::Write {
                 content: "x".into(),
+                expected: fs::Expected::Any,
                 overwrite: true,
                 path: roots[0].join(".git/config"),
                 rules,

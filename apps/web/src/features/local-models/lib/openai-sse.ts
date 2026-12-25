@@ -13,7 +13,23 @@ export interface ChatCompletionDelta {
     finishReason?: string;
     /** Thinking text: Ollama sends `delta.reasoning`, LM Studio `delta.reasoning_content`. */
     reasoning: string;
-    usage?: { completionTokens?: number; promptTokens?: number };
+    /** The model asked for a tool. This path offers none, so nothing answers it. */
+    toolCall?: true;
+    usage?: LocalTokenCounts;
+    /** The request has not reached the model yet, and why; `null` once it has. */
+    wait?: LocalWait | null;
+}
+
+/** What a request to a server on the network waits for: its place in the line, from 1, or a server that is down, by its name. */
+export type LocalWait = { position: number } | { serverDown: string };
+
+/** The token counts a server reported for one reply. Every count is optional: servers differ in what they send. */
+export interface LocalTokenCounts {
+    /** Prompt tokens the server answered from its cache. */
+    cachedInputTokens?: number;
+    completionTokens?: number;
+    promptTokens?: number;
+    reasoningTokens?: number;
 }
 
 export type SseEvent = { data: string; type: "data" } | { type: "done" };
@@ -90,11 +106,53 @@ export const createSseParser = () => {
 
 /** An error object some servers send mid-stream instead of a chunk. */
 export class LocalStreamError extends Error {
-    public constructor(message: string) {
+    /** The cause as the Neore app on this computer names it, for a server on the network. */
+    public readonly refusal: string | undefined;
+
+    public constructor(message: string, cause?: string) {
         super(message);
+        this.refusal = cause;
         this.name = "LocalStreamError";
     }
 }
+
+const tokenCount = (value: unknown): number | undefined => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined);
+
+/** Read an OpenAI-style `usage` object. `undefined` when it holds no count we know. */
+export const parseTokenCounts = (usage: unknown): LocalTokenCounts | undefined => {
+    if (!usage || typeof usage !== "object") {
+        return undefined;
+    }
+
+    const record = usage as {
+        completion_tokens?: unknown;
+        completion_tokens_details?: { reasoning_tokens?: unknown } | null;
+        prompt_tokens?: unknown;
+        prompt_tokens_details?: { cached_tokens?: unknown } | null;
+        reasoning_tokens?: unknown;
+    };
+    const counts: LocalTokenCounts = {
+        cachedInputTokens: tokenCount(record.prompt_tokens_details?.cached_tokens),
+        completionTokens: tokenCount(record.completion_tokens),
+        promptTokens: tokenCount(record.prompt_tokens),
+        reasoningTokens: tokenCount(record.completion_tokens_details?.reasoning_tokens) ?? tokenCount(record.reasoning_tokens),
+    };
+    const known = Object.entries(counts).filter(([, value]) => value !== undefined);
+
+    return known.length > 0 ? (Object.fromEntries(known) as LocalTokenCounts) : undefined;
+};
+
+const readWait = ({ over, position, serverDown }: { over?: unknown; position?: unknown; serverDown?: unknown }): LocalWait | null | undefined => {
+    if (over === true) {
+        return null;
+    }
+
+    if (typeof serverDown === "string") {
+        return { serverDown };
+    }
+
+    return typeof position === "number" ? { position } : undefined;
+};
 
 /**
  * Read one `chat.completion.chunk`. Unknown shapes yield an empty delta
@@ -117,13 +175,22 @@ export const parseChatCompletionChunk = (data: string): ChatCompletionDelta => {
     const record = json as {
         choices?: { delta?: Record<string, unknown>; finish_reason?: unknown }[];
         error?: unknown;
-        usage?: { completion_tokens?: unknown; prompt_tokens?: unknown };
+        neoreWait?: { over?: unknown; position?: unknown; serverDown?: unknown };
+        usage?: unknown;
     };
 
     if (record.error) {
-        const message = typeof record.error === "string" ? record.error : (record.error as { message?: unknown }).message;
+        const { cause, message } =
+            typeof record.error === "string" ? { cause: undefined, message: record.error } : (record.error as { cause?: unknown; message?: unknown });
 
-        throw new LocalStreamError(typeof message === "string" && message ? message : "The local model reported an error");
+        throw new LocalStreamError(
+            typeof message === "string" && message ? message : "The local model reported an error",
+            typeof cause === "string" ? cause : undefined,
+        );
+    }
+
+    if (record.neoreWait) {
+        return { content: "", reasoning: "", wait: readWait(record.neoreWait) };
     }
 
     const choice = record.choices?.[0];
@@ -138,11 +205,14 @@ export const parseChatCompletionChunk = (data: string): ChatCompletionDelta => {
         result.finishReason = choice.finish_reason;
     }
 
-    if (record.usage) {
-        result.usage = {
-            ...(typeof record.usage.completion_tokens === "number" && { completionTokens: record.usage.completion_tokens }),
-            ...(typeof record.usage.prompt_tokens === "number" && { promptTokens: record.usage.prompt_tokens }),
-        };
+    if (Array.isArray(delta.tool_calls) && delta.tool_calls.length > 0) {
+        result.toolCall = true;
+    }
+
+    const usage = parseTokenCounts(record.usage);
+
+    if (usage) {
+        result.usage = usage;
     }
 
     return result;
