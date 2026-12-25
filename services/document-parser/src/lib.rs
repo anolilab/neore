@@ -11,6 +11,7 @@
 
 mod attributes;
 mod diagrams;
+mod package;
 mod shape;
 mod slides;
 #[cfg(test)]
@@ -26,7 +27,7 @@ use xberg::{
 
 use crate::shape::{
     ContentFormat, ErrorBody, ExtractResponse, ExtractedPage, ExtractedTable, MAX_DOCUMENT_BYTES,
-    append_diagram_text, body_capacity, declared_length, declared_length_exceeds, is_docx,
+    append_diagram_text, body_capacity, declared_length, declared_length_exceeds, is_docx, is_html,
     is_paged, is_slides, may_be_slides, may_be_xml, normalize_mime, parse_format, prune_nulls,
     retry_as_plain_text, strip_heading_attributes, too_large,
 };
@@ -174,12 +175,21 @@ pub async fn extract_document(
         None
     };
 
-    if may_be_xml(&mime_type) {
-        attributes::check_document(&body, &security_limits()).map_err(ExtractFailure::Refused)?;
-    }
-
+    // Before the attribute check, which reads every part of a package: this one
+    // refuses a package whose entries share bytes first, as it would.
     if may_be_slides(&mime_type) {
         slides::check_presentation(&body, &security_limits()).map_err(ExtractFailure::Refused)?;
+    }
+
+    if may_be_xml(&mime_type) {
+        let scope = if is_html(&mime_type) {
+            attributes::Scope::Math
+        } else {
+            attributes::Scope::All
+        };
+
+        attributes::check_document(&body, scope, &security_limits())
+            .map_err(ExtractFailure::Refused)?;
     }
 
     let result = run_xberg(body, mime_type.clone(), format)
@@ -888,7 +898,7 @@ mod tests {
 
     /// One document of each family, with one element of `attributes` attributes in
     /// a part xberg may read: Word, Excel and PowerPoint (`namespaces` of the
-    /// attributes declaring namespaces), OpenDocument, OPML, XML and SVG.
+    /// attributes declaring namespaces), OpenDocument, EPUB, OPML, XML and SVG.
     fn documents_with_a_wide_element(
         attributes: usize,
         namespaces: usize,
@@ -907,20 +917,21 @@ mod tests {
             ("mimetype", "application/vnd.oasis.opendocument.text"),
             ("content.xml", &wrapped("office:document-content")),
         ]);
+        let epub = test_fixtures::zip(&[
+            ("mimetype", "application/epub+zip"),
+            ("OEBPS/chapter.xhtml", &wrapped("html")),
+        ]);
         let slide = test_fixtures::deck(&[1], std::slice::from_ref(&wide), &[])
             .finish()
             .unwrap()
             .into_inner();
+        let styles = test_fixtures::docx(&[("word/styles.xml", &wrapped("w:styles"))]);
 
         vec![
-            (
-                "docx",
-                test_fixtures::docx(&[("word/styles.xml", &wrapped("w:styles"))]),
-                DOCX,
-            ),
+            ("docx", styles.clone(), DOCX),
             (
                 "docx macro",
-                test_fixtures::docx(&[("word/styles.xml", &wrapped("w:styles"))]),
+                styles,
                 "application/vnd.ms-word.document.macroEnabled.12",
             ),
             (
@@ -940,6 +951,8 @@ mod tests {
                 "application/vnd.ms-powerpoint.template.macroEnabled.12",
             ),
             ("odt", odt, "application/vnd.oasis.opendocument.text"),
+            ("epub", epub, "application/epub+zip"),
+            ("opml", wrapped("opml").into_bytes(), "text/x-opml"),
             ("xml", wrapped("root").into_bytes(), "application/xml"),
             ("svg", wrapped("svg").into_bytes(), "image/svg+xml"),
             (
@@ -950,39 +963,68 @@ mod tests {
         ]
     }
 
+    const TOO_MANY_ATTRIBUTES: &str = "document holds an XML element with too many attributes";
+    const TOO_MANY_NAMESPACES: &str = "document declares too many XML namespaces";
+
+    fn checked(body: &[u8], mime: &str) -> Result<(), &'static str> {
+        let scope = if is_html(mime) {
+            attributes::Scope::Math
+        } else {
+            attributes::Scope::All
+        };
+
+        attributes::check_document(body, scope, &security_limits())
+    }
+
     #[test]
     fn refuses_an_element_with_too_many_attributes() {
         let over = attributes::MAX_ELEMENT_ATTRIBUTES + 1;
 
-        for namespaces in [0, over] {
-            for (family, body, mime) in documents_with_a_wide_element(over, namespaces) {
-                assert_eq!(
-                    refusal(body, mime).as_deref(),
-                    Some("document holds an XML element with too many attributes"),
-                    "{family}, {namespaces} namespaces"
-                );
-            }
+        for (family, body, mime) in documents_with_a_wide_element(over, 0) {
+            assert_eq!(
+                refusal(body, mime).as_deref(),
+                Some(TOO_MANY_ATTRIBUTES),
+                "{family}"
+            );
         }
     }
 
     #[test]
-    fn reads_an_element_at_the_attribute_cap() {
+    fn refuses_an_element_of_which_namespaces_are_too_many() {
+        // Over the cap of the attributes too, so it is the namespaces that decide
+        // below it.
+        let over = attributes::MAX_ELEMENT_NAMESPACES + 1;
+
+        for (family, body, mime) in documents_with_a_wide_element(over, over) {
+            assert_eq!(
+                refusal(body, mime).as_deref(),
+                Some(TOO_MANY_NAMESPACES),
+                "{family}"
+            );
+        }
+    }
+
+    #[test]
+    fn reads_an_element_at_the_caps() {
         let cap = attributes::MAX_ELEMENT_ATTRIBUTES;
+        let namespaces = attributes::MAX_ELEMENT_NAMESPACES;
 
-        for namespaces in [0, cap, cap / 2] {
-            for (family, body, mime) in documents_with_a_wide_element(cap, namespaces) {
-                assert_eq!(
-                    attributes::check_document(&body, &security_limits()),
-                    Ok(()),
-                    "{family}, {namespaces} namespaces"
-                );
-
-                // A slide with this many namespaces is refused by the deck check.
-                if namespaces == 0 && matches!(family, "docx" | "pptx" | "xml") {
-                    let _ = extract_bytes(body, mime, ContentFormat::Plain);
-                }
+        for declared in [0, namespaces] {
+            for (family, body, mime) in documents_with_a_wide_element(cap, declared) {
+                assert_eq!(checked(&body, mime), Ok(()), "{family}, {declared}");
             }
         }
+
+        // A slide with this many namespaces is refused by the deck check.
+        let (_, docx, _) = &documents_with_a_wide_element(cap, 0)[0];
+        let response = extract_bytes(docx.clone(), DOCX, ContentFormat::Plain);
+
+        assert!(response.content.contains("Release plan"));
+
+        let (_, deck, _) = &documents_with_a_wide_element(cap, 0)[4];
+        let response = extract_bytes(deck.clone(), PPTX, ContentFormat::Plain);
+
+        assert_eq!(response.mime_type, PPTX);
     }
 
     #[test]
@@ -990,10 +1032,192 @@ mod tests {
         let narrow = test_fixtures::wide_element("n", 300, 0).repeat(3);
         let body = format!("<root>{narrow}</root>").into_bytes();
 
+        assert_eq!(checked(&body, "application/xml"), Ok(()));
+    }
+
+    /// `depth` nested elements declaring `each` namespaces apiece.
+    fn nested_namespaces(depth: usize, each: usize) -> Vec<u8> {
+        let open: String = (0..depth)
+            .map(|level| {
+                let declarations: String = (0..each)
+                    .map(|index| format!(r#" xmlns:n{level}x{index}="urn:{level}""#))
+                    .collect();
+
+                format!("<e{level}{declarations}>")
+            })
+            .collect();
+        let close: String = (0..depth)
+            .rev()
+            .map(|level| format!("</e{level}>"))
+            .collect();
+
+        format!("{open}<leaf/>{close}").into_bytes()
+    }
+
+    #[test]
+    fn caps_the_namespaces_in_scope_across_nesting() {
+        let each = attributes::MAX_ELEMENT_NAMESPACES;
+        let at = attributes::MAX_NAMESPACES_IN_SCOPE / each;
+
         assert_eq!(
-            attributes::check_document(&body, &security_limits()),
+            checked(&nested_namespaces(at, each), "application/xml"),
             Ok(())
         );
+        assert_eq!(
+            checked(&nested_namespaces(at + 1, each), "application/xml"),
+            Err(TOO_MANY_NAMESPACES)
+        );
+        // Siblings do not add up: each closes before the next opens.
+        let siblings = format!("<r>{}</r>", "<s xmlns:a=\"u\"/>".repeat(1000));
+
+        assert_eq!(checked(siblings.as_bytes(), "application/xml"), Ok(()));
+        // Nor does one that is closed.
+        let closed = [nested_namespaces(at, each), nested_namespaces(at, each)].concat();
+
+        assert_eq!(checked(&closed, "application/xml"), Ok(()));
+    }
+
+    #[test]
+    fn counts_a_malformed_attribute() {
+        let keys: String = (0..=attributes::MAX_ELEMENT_ATTRIBUTES)
+            .map(|index| format!(" k{index}"))
+            .collect();
+
+        assert_eq!(
+            checked(format!("<root{keys}/>").as_bytes(), "application/xml"),
+            Err(TOO_MANY_ATTRIBUTES)
+        );
+    }
+
+    #[test]
+    fn reads_a_part_whatever_its_name() {
+        let wide = test_fixtures::wide_element("w", attributes::MAX_ELEMENT_ATTRIBUTES + 1, 0);
+        let body = test_fixtures::docx(&[("word/embeddings/oleObject1.bin", &wide)]);
+
+        assert_eq!(refusal(body, DOCX).as_deref(), Some(TOO_MANY_ATTRIBUTES));
+    }
+
+    #[test]
+    fn reads_a_part_in_the_encoding_xberg_reads_it_in() {
+        let wide = format!(
+            "<chapter>{}</chapter>",
+            test_fixtures::wide_element("p", attributes::MAX_ELEMENT_ATTRIBUTES + 1, 0)
+        );
+        let utf16 = |text: &str, byte_order_mark: &[u8], little: bool| {
+            let mut bytes = byte_order_mark.to_vec();
+
+            for unit in text.encode_utf16() {
+                bytes.extend_from_slice(&if little {
+                    unit.to_le_bytes()
+                } else {
+                    unit.to_be_bytes()
+                });
+            }
+
+            bytes
+        };
+        let latin1 = format!(
+            "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>{}",
+            wide.replace("<chapter>", "<chapter>caf\u{e9}")
+        );
+        let latin1: Vec<u8> = latin1
+            .chars()
+            .map(|c| u8::try_from(u32::from(c)).unwrap())
+            .collect();
+        let mut utf8 = b"\xEF\xBB\xBF".to_vec();
+
+        utf8.extend_from_slice(wide.as_bytes());
+
+        for (name, chapter) in [
+            ("utf-16le", utf16(&wide, b"\xFF\xFE", true)),
+            ("utf-16be", utf16(&wide, b"\xFE\xFF", false)),
+            ("utf-16le, no mark", utf16(&wide, b"", true)),
+            ("latin-1", latin1),
+            ("utf-8 with a mark", utf8),
+        ] {
+            let epub = test_fixtures::zip_of(&[
+                ("mimetype", b"application/epub+zip"),
+                ("OEBPS/chapter.xhtml", &chapter),
+            ]);
+
+            assert_eq!(
+                refusal(epub, "application/epub+zip").as_deref(),
+                Some(TOO_MANY_ATTRIBUTES),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn reads_xml_glued_to_a_zip_footer() {
+        let wide =
+            test_fixtures::wide_element("outline", attributes::MAX_ELEMENT_ATTRIBUTES + 1, 0);
+        let mut body = format!("<opml><body>{wide}</body></opml>").into_bytes();
+
+        // An end of central directory record with no entries.
+        body.extend_from_slice(b"PK\x05\x06");
+        body.extend_from_slice(&[0; 18]);
+
+        assert_eq!(
+            refusal(body, "text/x-opml").as_deref(),
+            Some(TOO_MANY_ATTRIBUTES)
+        );
+    }
+
+    #[test]
+    fn refuses_a_package_whose_entries_share_data() {
+        let mut package = test_fixtures::writer(&[("word/a.xml", "<a/>")]);
+
+        package
+            .shallow_copy_file("word/a.xml", "word/b.xml")
+            .unwrap();
+
+        assert_eq!(
+            refusal(package.finish().unwrap().into_inner(), DOCX).as_deref(),
+            Some("document entries share data")
+        );
+    }
+
+    #[test]
+    fn refuses_xml_parts_that_inflate_past_the_archive_limit() {
+        let limit = security_limits().max_archive_size;
+        let body = test_fixtures::with_deflated_entry(
+            test_fixtures::writer(&[]),
+            "word/a.xml",
+            b"<a/>",
+            0,
+            limit + 1,
+        );
+
+        assert_eq!(
+            refusal(body, DOCX).as_deref(),
+            Some("document XML parts inflate too far")
+        );
+    }
+
+    #[test]
+    fn reads_the_math_of_a_web_page() {
+        let wide = test_fixtures::wide_element("mi", attributes::MAX_ELEMENT_ATTRIBUTES + 1, 0);
+        let math = format!("<html><body><p>text</p><math><mrow>{wide}</mrow></math></body></html>");
+        let elsewhere =
+            format!("<html><body><div>{wide}</div><p>x<br><math><mi>x</mi></math></body></html>");
+        let crowded = format!(
+            "<html><body><math {}></math></body></html>",
+            (0..=attributes::MAX_ELEMENT_NAMESPACES)
+                .map(|index| format!(r#"xmlns:n{index}="u""#))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+
+        assert_eq!(
+            refusal(math.into_bytes(), "text/html").as_deref(),
+            Some(TOO_MANY_ATTRIBUTES)
+        );
+        assert_eq!(
+            refusal(crowded.into_bytes(), "text/html").as_deref(),
+            Some(TOO_MANY_NAMESPACES)
+        );
+        assert_eq!(checked(elsewhere.as_bytes(), "text/html"), Ok(()));
     }
 
     #[test]
@@ -1009,23 +1233,20 @@ mod tests {
         assert!(archive.is_ok());
 
         for body in [b"plain text".to_vec(), vec![0xD0, 0xCF, 0x11, 0xE0]] {
-            assert_eq!(
-                attributes::check_document(&body, &security_limits()),
-                Ok(())
-            );
+            assert_eq!(checked(&body, "application/xml"), Ok(()));
         }
 
-        // Only a type xberg may read as XML is checked.
+        // Only a type xberg may read with an XML parser is checked.
         assert!(!shape::may_be_xml("application/zip"));
-        assert!(!shape::may_be_xml("text/html"));
         assert!(!shape::may_be_xml("application/pdf"));
+        assert!(shape::may_be_xml("text/html"));
     }
 
     #[test]
     fn reads_the_fixtures_as_before() {
         for name in ["sample.docx", "sample.xlsx", "sample.pptx"] {
             assert_eq!(
-                attributes::check_document(&fixture(name), &security_limits()),
+                checked(&fixture(name), "application/octet-stream"),
                 Ok(()),
                 "{name}"
             );

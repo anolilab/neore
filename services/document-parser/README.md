@@ -41,18 +41,26 @@ ingestion.
   (48 MB of parts, compressed plus inflated, counted once per reference), with a
   slide listed twice, with zip entries that share bytes, or with XML namespace
   declarations the check cannot follow (PowerPoint writes none such).
-- Every document xberg may read with an XML parser is checked before xberg sees it
-  (`src/attributes.rs`): Word, Excel and PowerPoint (macro, template and slide
-  show types too), OpenDocument, EPUB, and XML, SVG, JATS, DocBook, OPML and
-  FictionBook. xberg checks each attribute of an element against the ones before
-  it, so an element with tens of thousands of attributes costs seconds of CPU
-  (measured in a release build, four elements with 65,000 attributes each took
-  10 s in an ODT, 3 to 6 s in a PPTX, 27 s in an OPML and 80 s in an EPUB). It is refused
-  like any other unreadable document (a 500) when any element of an XML part has
-  more than 512 attributes (`MAX_ELEMENT_ATTRIBUTES`; namespace declarations count),
-  or when the XML parts of a package together inflate to more than xberg's
-  archive limit. The widest element of the Word, Excel, PowerPoint and
-  OpenDocument files measured has 36. The check is linear: attributes are
+- The XML of a document is checked before xberg sees it (`src/attributes.rs`),
+  because roxmltree, which xberg reads Word styles, OpenDocument, EPUB, OPML,
+  PowerPoint, Office metadata and MathML with, checks each attribute of an
+  element against the ones before it and copies the namespaces in scope into
+  every element it opens. Four elements with 65,000 attributes each took 10 s in
+  an ODT, 3 to 6 s in a PPTX, 27 s in an OPML and 80 s in an EPUB (release
+  build), and nested namespace declarations took 181 MB from 590 KB. A document
+  is refused like any other unreadable document (a 500) when an element has more
+  than 512 attributes or 64 namespace declarations
+  (`MAX_ELEMENT_ATTRIBUTES`, `MAX_ELEMENT_NAMESPACES`), when more than 128
+  namespace declarations are in scope at once (`MAX_NAMESPACES_IN_SCOPE`), when
+  the entries of its package share bytes, or when its XML parts together inflate
+  to more than xberg's archive limit. The widest element of the Word, Excel,
+  PowerPoint and OpenDocument files measured has 36 attributes. Read are Word,
+  Excel and PowerPoint (macro, template and slide show types too), OpenDocument,
+  EPUB and OPML, every entry of a package that starts as XML, whatever its name or
+  encoding (UTF-16 and a declared Latin-1 are decoded as xberg decodes them);
+  of an HTML page only its `<math>` elements. XML, SVG, DocBook, JATS and
+  FictionBook are read by xberg with quick-xml only, which is linear, so for them
+  the check is a second line of defence. The check is linear: attributes are
   counted without the duplicate check, and it stops one past the cap.
 - Nothing inside a document is extracted (`max_archive_depth: 0`): no embedded
   file, no PDF attachment, and of an archive only its file list and text

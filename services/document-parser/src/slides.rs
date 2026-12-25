@@ -20,6 +20,8 @@ use quick_xml::{
     name::{Namespace, NamespaceResolver, ResolveResult},
 };
 use xberg::SecurityLimits;
+
+use crate::package;
 use zip::ZipArchive;
 
 /// The most chart and SmartArt frames one presentation may hold, all slides
@@ -105,7 +107,7 @@ pub fn check_presentation(bytes: &[u8], limits: &SecurityLimits) -> Result<(), &
 
     // Entries that share bytes make a small file decode them once for each, and
     // PowerPoint writes none.
-    if entries_share_data(&mut archive) {
+    if package::entries_share_data(&mut archive) {
         return Err("presentation entries share data");
     }
 
@@ -161,28 +163,6 @@ pub fn check_presentation(bytes: &[u8], limits: &SecurityLimits) -> Result<(), &
     }
 
     Ok(())
-}
-
-/// Whether two of the entries that can be opened share bytes. Not
-/// `has_overlapping_entries`: it fails as a whole on one unreadable header, where
-/// xberg loses only that entry. The Word pass can skip on that; here it would
-/// refuse the document.
-fn entries_share_data(archive: &mut ZipArchive<Cursor<&[u8]>>) -> bool {
-    let mut ranges = Vec::with_capacity(archive.len());
-
-    for index in 0..archive.len() {
-        if let Ok(entry) = archive.by_index_raw(index)
-            && let Some(data) = entry.data_start()
-        {
-            ranges.push((
-                entry.header_start(),
-                data.saturating_add(entry.compressed_size()),
-            ));
-        }
-    }
-
-    ranges.sort_unstable();
-    ranges.windows(2).any(|pair| pair[1].0 < pair[0].1)
 }
 
 /// The slides the presentation lists, as xberg reads the list.

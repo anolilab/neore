@@ -87,6 +87,7 @@ pub fn may_be_slides(mime: &str) -> bool {
 /// named XML (SVG among them), or one it sniffs from the bytes.
 pub fn may_be_xml(mime: &str) -> bool {
     mime == "application/octet-stream"
+        || is_html(mime)
         || ["xml", "epub", "opml", "jats", "docbook", "fictionbook"]
             .iter()
             .any(|name| mime.contains(name))
@@ -97,6 +98,12 @@ pub fn may_be_xml(mime: &str) -> bool {
             mime,
             "application/docx" | "application/xlsx" | "application/pptx"
         )
+}
+
+/// Whether xberg reads a document of this type as a web page, of which the check
+/// reads the `<math>` elements: it turns each into LaTeX with an XML parser.
+pub fn is_html(mime: &str) -> bool {
+    matches!(mime, "text/html" | "application/xhtml+xml")
 }
 
 /// The MIME type xberg should parse a document as: the `Content-Type` without
