@@ -7,6 +7,7 @@
  */
 export * from "./auth-errors";
 export * from "./browser-control";
+export * from "./host-send";
 export * from "./hydrate-auth-token";
 export * from "./ids";
 export * from "./live-queries";

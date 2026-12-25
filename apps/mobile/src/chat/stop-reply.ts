@@ -16,13 +16,26 @@ import type { StopText } from "./stop-text";
 
 export type StopClient = Pick<LunoraClient, "mutation" | "subscribe">;
 
+/** How far a computer's turn got: `accepted` until the computer has the message, `received` until the agent starts, then `running`. */
+export type HostStage = "accepted" | "received" | "running";
+
 export interface ActiveReply {
+    /** Set for a computer's turn. */
+    hostStage?: HostStage;
     /** A coding agent's turn on a computer. */
     isHost: boolean;
     streamId: string;
 }
 
 type ActiveStream = ReturnOf<typeof api.chat.streaming.getActiveStreamForThread>;
+
+const hostPart = ({ hostState }: NonNullable<ActiveStream>): Pick<ActiveReply, "hostStage" | "isHost"> => {
+    if (hostState === undefined) {
+        return { isHost: false };
+    }
+
+    return { hostStage: hostState === "ended" ? "running" : hostState, isHost: true };
+};
 
 /** Live: the reply running in the chat, `undefined` when none is (or the server no longer shows this chat). */
 export const watchActiveReply = (client: StopClient, threadId: string, onReply: (reply: ActiveReply | undefined) => void): Unsubscribe =>
@@ -32,7 +45,7 @@ export const watchActiveReply = (client: StopClient, threadId: string, onReply: 
         // The client passes no value while it reloads its queries for a new sign-in: the last answer stands until the next.
         (stream: ActiveStream | undefined) => {
             if (stream !== undefined) {
-                onReply(stream === null ? undefined : { isHost: stream.hostState !== undefined, streamId: stream.streamId });
+                onReply(stream === null ? undefined : { ...hostPart(stream), streamId: stream.streamId });
             }
         },
         {
