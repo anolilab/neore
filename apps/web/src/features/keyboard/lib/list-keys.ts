@@ -24,7 +24,7 @@ export const isListTarget = (target: EventTarget | null): boolean => {
         return true;
     }
 
-    const field = target.closest(FIELD);
+    const field = target.closest<HTMLElement>(FIELD);
 
     return (
         field !== null &&
