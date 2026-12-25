@@ -4,7 +4,7 @@
  * over `ctx.db`, so they run in the caller's transaction, and both walk the thread's links the same way, page by page.
  */
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 
 /** Link rows read per page; every page is read, so no link of the thread is left out. */
 const LINK_PAGE_SIZE = 100;
@@ -70,7 +70,7 @@ export const deletePullRequestLinksOfThread = async (ctx: Pick<MutationCtx, "db"
  * Every link row of one pull request on the user's shard, paged to the end. Links to deleted threads stay as rows, so a
  * bounded read could fill with them and hide a link made later; a merge must reach every link of the pull request.
  */
-export const pullRequestLinksOf = async (ctx: Pick<MutationCtx, "db">, userId: string, repo: string, number: number): Promise<Doc<"pullRequestThreads">[]> => {
+export const pullRequestLinksOf = async (ctx: Pick<QueryCtx, "db">, userId: string, repo: string, number: number): Promise<Doc<"pullRequestThreads">[]> => {
     const rows: Doc<"pullRequestThreads">[] = [];
     let cursor: string | null = null;
 

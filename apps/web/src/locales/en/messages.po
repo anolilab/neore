@@ -1689,6 +1689,10 @@ msgstr "{label}, {count}"
 msgid "{LAST_SECONDS} seconds left"
 msgstr "{LAST_SECONDS} seconds left"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "{left, plural, one {# chat has no open {requestNoun} and was left as it is.} other {# chats have no open {requestNoun} and were left as they are.}}"
+msgstr "{left, plural, one {# chat has no open {requestNoun} and was left as it is.} other {# chats have no open {requestNoun} and were left as they are.}}"
+
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "{left} more"
@@ -2194,6 +2198,46 @@ msgstr "{stateLabel} Stop hands-free voice mode"
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
 msgstr "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: can no longer be read"
+msgstr "{subject}: can no longer be read"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: changed"
+msgstr "{subject}: changed"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: checks failed"
+msgstr "{subject}: checks failed"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: checks passed"
+msgstr "{subject}: checks passed"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: closed"
+msgstr "{subject}: closed"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: conflict with its base branch"
+msgstr "{subject}: conflict with its base branch"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: merged"
+msgstr "{subject}: merged"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new comment"
+msgstr "{subject}: new comment"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new commit"
+msgstr "{subject}: new commit"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new review"
+msgstr "{subject}: new review"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{success, plural, one {# {requestNoun} linked.} other {# {requestNouns} linked.}}"
@@ -6762,6 +6806,10 @@ msgstr "Back"
 msgctxt "history navigation"
 msgid "Back"
 msgstr "Back"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "Back from its snooze."
+msgstr "Back from its snooze."
 
 #: src/features/connection/components/offline-banner.tsx
 msgid "Back online"
@@ -38991,6 +39039,14 @@ msgid "Snooze until {when}"
 msgstr "Snooze until {when}"
 
 #: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until any of its {requestNouns} changes"
+msgstr "Snooze until any of its {requestNouns} changes"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Snooze until any of their open {requestNouns} changes"
+msgstr "Snooze until any of their open {requestNouns} changes"
+
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until I wake it"
 msgstr "Snooze until I wake it"
 
@@ -38998,10 +39054,18 @@ msgstr "Snooze until I wake it"
 msgid "Snooze until I wake them"
 msgstr "Snooze until I wake them"
 
+#: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until its {requestNoun} changes"
+msgstr "Snooze until its {requestNoun} changes"
+
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until next week"
 msgstr "Snooze until next week"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Snooze until their {requestNouns} change"
+msgstr "Snooze until their {requestNouns} change"
 
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/snooze-menu-items.tsx
@@ -39024,12 +39088,20 @@ msgstr "Snoozed"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-marks.tsx
 msgid "Snoozed until {when}"
 msgstr "Snoozed until {when}"
 
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
-#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snoozed until its {requestNoun} changes"
+msgstr "Snoozed until its {requestNoun} changes"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snoozed until their {requestNouns} change."
+msgstr "Snoozed until their {requestNouns} change."
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+#: src/features/chat/thread-list/snooze-marks.tsx
 msgid "Snoozed until you wake it"
 msgstr "Snoozed until you wake it"
 
@@ -44605,6 +44677,10 @@ msgstr "This chat has been idle, so the model's cache has expired. Condense the 
 msgid "This chat has no messages to copy."
 msgstr "This chat has no messages to copy."
 
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "This chat has no open {requestNoun} to wait for."
+msgstr "This chat has no open {requestNoun} to wait for."
+
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is archived. Restore it, then try again."
@@ -47427,6 +47503,10 @@ msgstr "Until done, at most"
 #: src/features/chat/goal/composer-goal.tsx
 msgid "Until done, at most {maxRounds} rounds"
 msgstr "Until done, at most {maxRounds} rounds"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "Until its {requestNoun} changes"
+msgstr "Until its {requestNoun} changes"
 
 #: src/features/pages/components/page-tree-item.tsx
 #: src/features/pages/components/page-view.tsx

@@ -66,8 +66,12 @@ export interface PullRequestObservation {
     baseKey?: string;
     /** Whether every required check has finished (`pending` while any is still running). */
     checks: "failing" | "passing" | "pending";
+    /** When the newest of the finished checks finished, on a host that says so. */
+    checksFinishedAt?: number;
     /** Whether any check ran and none is still running or unlisted. */
     checksSettled?: boolean;
+    /** On a pull request that is no longer open: when it was merged, or last changed when the host names no merge time. */
+    endedAt?: number;
     /** Names of the failing checks, for the wake's summary. Only text the host sent: untrusted. */
     failingCheckNames: ReadonlyArray<string>;
     /** The head commit now. */
@@ -93,6 +97,8 @@ export interface PullRequestObservation {
     seenReviewSubmittedAt?: number;
     /** The host's state of the pull request now. */
     state: "closed" | "merged" | "open";
+    /** When the host last changed anything on the pull request, a label or a comment included. */
+    updatedAt?: number;
     /** The person's own login. Their reviews never wake them. */
     watcherLogin: string;
 }

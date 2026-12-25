@@ -3,7 +3,7 @@ import type { ThreadRow } from "@/offline/types";
 /** What was done to a chat on this phone, and when the server had taken it. */
 export interface ListChange {
     at: number;
-    patch: Partial<Pick<ThreadRow, "snoozedUntil" | "status">>;
+    patch: Partial<Pick<ThreadRow, "snoozedUntil" | "snoozePullRequestSince" | "snoozeWake" | "status">>;
 }
 
 export type ListChanges = Map<string, ListChange>;

@@ -115,6 +115,8 @@ const OWNER_STATE_KEYS = [
     "pullRequestEventAt",
     "snoozeChosenAt",
     "snoozedUntil",
+    "snoozePullRequestSince",
+    "snoozeWake",
 ] as const;
 
 export const threadForViewer = (thread: Doc<"threads">, viewerId: string | undefined): ThreadDoc => {

@@ -23,6 +23,8 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { encodeVector } from "../embed";
 import { patchRow, withoutUndefined } from "../lib/patch";
+import type { SnoozeWakeReason } from "../chat/lib/snooze-wake";
+import { wokenThreadFields } from "../chat/lib/snooze-wake";
 import { agentSwitchRowContent } from "./agent-switch-logic";
 import { contextResetRowContent } from "./context-reset-shape";
 import type { AgentSwitchPart } from "./agent-switch-validators";
@@ -185,9 +187,9 @@ export const takeThreadRunSeq = async (db: Database, threadId: Id<"threads">): P
 /**
  * The one writer of a thread's run state; `agent/threads.ts#updateThread` delegates here. A write that ends a pause or records a
  * reply removes `awaitingInput` (`patchesWithoutAwaitingInput`); a write that pauses for the owner or fails (`failed`: the run
- * failed in place, whatever status the thread goes back to) removes `snoozedUntil`. Each removal is in the same write as its cause.
- * A wake also stamps `snoozeChosenAt`, snoozed or not, so a snooze chosen before it and delivered after it changes nothing. The stamp
- * is the server's now, or just past the stored one when a client clock put that ahead, so a redelivered choice cannot re-hide the thread.
+ * failed in place, whatever status the thread goes back to) ends the snooze (`wokenThreadFields`), one that waits for a pull request
+ * included. Each removal is in the same write as its cause.
+ * A wake also stamps `snoozeChosenAt`, snoozed or not, so a snooze chosen before it and delivered after it changes nothing.
  * The same write records whether the last run failed (`lastRunFailedAt`), since the status itself goes back to `active`.
  * `keepArchived` is for a run's status writes, its end and its pause alike: a chat archived meanwhile keeps its status, and the rest
  * of the write applies.
@@ -207,7 +209,6 @@ export const patchThread = async (
     if (endsPause || wakes || runFailed !== undefined) {
         const row = await db.get("threads", threadId);
         const clearsAwaiting = endsPause && patchesWithoutAwaitingInput(row, fields);
-        const clearsSnooze = wakes && row?.snoozedUntil !== undefined;
         const clearsFailure = runFailed === false && row?.lastRunFailedAt !== undefined;
 
         if (row && (clearsAwaiting || clearsFailure || wakes)) {
@@ -216,8 +217,7 @@ export const patchThread = async (
                 ...(clearsAwaiting && { awaitingInput: undefined }),
                 ...(clearsFailure && { lastRunFailedAt: undefined }),
                 ...(runFailed === true && { lastRunFailedAt: Date.now() }),
-                ...(clearsSnooze && { snoozedUntil: undefined }),
-                ...(wakes && { snoozeChosenAt: Math.max(Date.now(), (row.snoozeChosenAt ?? 0) + 1) }),
+                ...(wakes && wokenThreadFields(row, undefined, Date.now())),
             });
 
             return;
@@ -270,20 +270,22 @@ export const setInputNeeded = async (db: Database, threadId: Id<"threads">, unti
 
     await patchRow(db, "threads", row, {
         inputNeededUntil: until,
-        ...(until !== undefined && { snoozeChosenAt: Math.max(Date.now(), (row.snoozeChosenAt ?? 0) + 1), snoozedUntil: undefined }),
+        ...(until !== undefined && wokenThreadFields(row, undefined, Date.now())),
     });
 };
 
 /**
- * Records that the OWNER has seen the thread's latest reply. Leaves `updatedAt` alone (the lists sort by it) and
- * writes nothing when there is no reply newer than the last view. Returns whether it wrote.
+ * Records that the OWNER has seen the thread's latest reply, and why its snooze ended (`snoozeWake`). Leaves `updatedAt` alone (the lists
+ * sort by it) and writes nothing when there is neither. Returns whether it wrote.
  */
 export const markThreadViewedAt = async (db: Database, thread: Doc<"threads">, now: number): Promise<boolean> => {
-    if (thread.lastReplyAt === undefined || (thread.lastViewedAt !== undefined && thread.lastViewedAt >= thread.lastReplyAt)) {
+    const hasUnseenReply = thread.lastReplyAt !== undefined && (thread.lastViewedAt === undefined || thread.lastViewedAt < thread.lastReplyAt);
+
+    if (!hasUnseenReply && thread.snoozeWake === undefined) {
         return false;
     }
 
-    await db.patch("threads", thread._id, { lastViewedAt: now });
+    await patchRow(db, "threads", thread, { lastViewedAt: now, snoozeWake: undefined });
 
     return true;
 };
@@ -306,15 +308,42 @@ export const markThreadUnreadAt = async (db: Database, thread: Doc<"threads">): 
  * Snoozes the thread until `until`, or `undefined` to bring it back, as the owner chose it at `chosenAt`. Leaves `updatedAt` alone.
  * A choice older than the thread's `snoozeChosenAt` (a newer choice, or a wake) is stale: it writes nothing and returns false.
  * An equal stamp applies, so the later of two same-stamp writes wins; one device never sends two (`nextSnoozeChoiceAt` on the web).
+ * `pullRequestSince` is set by a snooze that also ends when a linked pull request changes (`source-control/pr-snooze.ts`, its one caller);
+ * any other choice takes that condition away.
  */
-export const setThreadSnooze = async (db: Database, thread: Doc<"threads">, until: number | undefined, chosenAt: number): Promise<boolean> => {
+export const setThreadSnooze = async (
+    db: Database,
+    thread: Doc<"threads">,
+    until: number | undefined,
+    chosenAt: number,
+    pullRequestSince?: number,
+): Promise<boolean> => {
     if (thread.snoozeChosenAt !== undefined && chosenAt < thread.snoozeChosenAt) {
         return false;
     }
 
-    await patchRow(db, "threads", thread, { snoozeChosenAt: chosenAt, snoozedUntil: until });
+    await patchRow(db, "threads", thread, {
+        snoozeChosenAt: chosenAt,
+        snoozedUntil: until,
+        snoozePullRequestSince: pullRequestSince,
+        snoozeWake: undefined,
+    });
 
     return true;
+};
+
+/**
+ * Ends a snooze that waited for a pull request. `wake` says what ended it, which the list shows until the owner looks; a chat that
+ * settled meanwhile comes back to the active list too (`pullRequestEventAt`). Without it the snooze only ends: the chat was put away.
+ */
+export const wakeSnoozedThread = async (
+    db: Database,
+    thread: Doc<"threads">,
+    wake?: { number: number; reason: SnoozeWakeReason; repository: string },
+): Promise<void> => {
+    const now = Date.now();
+
+    await patchRow(db, "threads", thread, { ...wokenThreadFields(thread, wake, now), ...(wake !== undefined && { pullRequestEventAt: now }) });
 };
 
 /**

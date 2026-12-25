@@ -1,5 +1,5 @@
 import type { SnoozeChoice } from "@neore/client-runtime";
-import { nextSnoozeChoiceAt, snoozeUntil } from "@neore/client-runtime";
+import { nextSnoozeChoiceAt, snoozeUntil, UNTIL_PULL_REQUEST_CHANGE } from "@neore/client-runtime";
 import { useState } from "react";
 import { Alert } from "react-native";
 
@@ -146,10 +146,14 @@ export const useCollectionControls = ({
     const snoozeNow = (collection: CollectionRow, choice: SnoozeChoice) =>
         run(async () => {
             const until = snoozeUntil(choice, new Date());
-            const snoozed = await snoozeAll(getClient(), collection.id, until, nextSnoozeChoiceAt(Date.now()));
+            const { snoozed, withoutPullRequest } = await snoozeAll(getClient(), collection.id, until, nextSnoozeChoiceAt(Date.now()));
+            const words = threadText();
+            const done = until === UNTIL_PULL_REQUEST_CHANGE ? words.pullRequestsOfAll : snoozedWords(until, words);
+            const outcome = snoozed.length === 0 ? text.snoozedNone : done;
 
             onChange({ kind: "reread" });
-            notify(snoozed.length === 0 ? text.snoozedNone : snoozedWords(until, threadText()));
+            // The members with no open pull request stayed as they were, and the person is told how many.
+            notify(withoutPullRequest > 0 ? `${outcome}\n${fill(words.withoutPullRequest, { count: withoutPullRequest })}` : outcome);
         }, text.snoozeFailed);
 
     const wakeNow = (collection: CollectionRow) =>
@@ -260,12 +264,14 @@ export const useCollectionControls = ({
         if (current.kind === "snooze") {
             const { collection } = current;
             const labels = threadText();
+            // Decided member by member on the server, so the choice that waits for a pull request is always offered here.
+            const choices: SnoozeChoice[] = [...SNOOZE_CHOICES, UNTIL_PULL_REQUEST_CHANGE];
 
             return {
-                options: SNOOZE_CHOICES.map((choice) => {
+                options: choices.map((choice) => {
                     return {
                         key: choice,
-                        label: labels[choice],
+                        label: choice === UNTIL_PULL_REQUEST_CHANGE ? labels.pullRequestsOfAll : labels[choice],
                         onPress: () => {
                             closeSheet();
                             snoozeNow(collection, choice);

@@ -76,6 +76,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "dispatchLinkedPullRequestChecks", ref: internal.source_control.pr_state.dispatchLinkedPullRequestChecks },
     // Running pull request watches whose read is due (`source-control/pr-watch-poll.ts`); a no-op for a person with none.
     { name: "dispatchDueWatches", ref: internal.source_control.pr_watch_poll.dispatchDueWatches },
+    // The same reads for the chats snoozed until a pull request changes (`source-control/pr-snooze-poll.ts`).
+    { name: "dispatchDueSnoozes", ref: internal.source_control.pr_snooze_poll.dispatchDueSnoozes },
     // Viewed marks nobody added to for 90 days, or two weeks after the pull request closed (`source-control/viewed-marks-internal.ts`).
     { name: "sweepViewedMarks", ref: internal.source_control.viewed_marks_internal.sweepViewedMarks },
     // Checkpoint rows past their 30 days, and any list of paths a dry run left on its call (`acp/checkpoints.ts`).

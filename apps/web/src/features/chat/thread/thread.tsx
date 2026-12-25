@@ -33,7 +33,7 @@ import ForwardSelectionBar from "@/features/chat/forward/forward-selection-bar";
 import ChatImageGallery from "@/features/chat/image-gallery/chat-image-gallery";
 import { useImageGalleryStore } from "@/features/chat/image-gallery/image-gallery-store";
 import useStoredDrafts, { keepsStoredDraft, storedDraftKnown } from "@/features/chat/split/use-stored-drafts";
-import { hasUnseenReply } from "@/features/chat/thread-list/lib/thread-state-rules";
+import { hasUnseenReply, hasUnseenState } from "@/features/chat/thread-list/lib/thread-state-rules";
 import { isThreadLocked } from "@/features/chat/thread-list/thread-lock";
 import { showsSelectionToolbar, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import LocalTitleWriter from "@/features/local-models/components/local-title-writer";
@@ -165,10 +165,12 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
     const crpc = useCRPC();
     const afterFirstPaint = useAfterFirstPaint();
 
-    // Owner-only fields, absent on a thread shared with the caller. Opening a thread, or a reply finishing in it, marks it seen once.
+    // Owner-only fields, absent on a thread shared with the caller. Opening a thread, or a reply finishing in it, marks it seen once. So
+    // does what brought it back from a snooze.
     const { mutate: markThreadViewed } = useMutation(crpc.chat.thread_state.markThreadViewed.mutationOptions());
-    const hasUnseen = !isNewThread && !isStreaming && hasUnseenReply(thread ?? {});
+    const hasUnseen = !isNewThread && !isStreaming && hasUnseenState(thread ?? {});
     const lastReplyAt = thread?.lastReplyAt;
+    const wokenAt = thread?.snoozeWake?.at;
 
     // Opening the chat ends an earlier "Mark as unread", and leaving it ends one made while it was open. Runs before the effect below.
     useEffect(() => {
@@ -203,7 +205,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
         markSeen();
 
         return () => document.removeEventListener("visibilitychange", markSeen);
-    }, [hasUnseen, lastReplyAt, markThreadViewed, threadId]);
+    }, [hasUnseen, lastReplyAt, markThreadViewed, threadId, wokenAt]);
     // A comparison parent needs its children at once; any other thread reads them after first paint,
     // to learn whether it has workers to list.
     const { data: paneState, isError: paneReadFailed } = useThreadPaneState(threadId, { enabled: isMultiChatThread || (!isNewThread && afterFirstPaint) });
