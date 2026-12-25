@@ -120,6 +120,11 @@ export declare class DeviceCore {
   hostForgetKey(deviceId: string): void
   /** The prompt the approval window should show (JSON), or `null`. */
   promptCurrent(): string | null
+  /**
+   * The browser panel's answer to a `browser` event, by its `id`: JSON `{ "ok": … }` or `{ "error": "…" }`. One that comes too late
+   * is dropped.
+   */
+  browserAnswer(id: number, answer: string): void
   /** Answers one prompt: `deny`, `once` or `always`. */
   promptAnswer(id: number, answer: string): void
   /**

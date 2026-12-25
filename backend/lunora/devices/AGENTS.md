@@ -49,3 +49,5 @@
   and no log line, error or reason holds a field of the document: a reason is one of the fixed words. A late answer (another attempt, an older `revision`, a finished row, or a Check asked before the one `devices.agentAuth[].checkedAt` holds) changes
   nothing; one sign-in runs per computer, and a start deletes that agent's earlier rows, so an answer finds one row. The waits are the backend's (`chainAgentSignInWait`, scheduled by a start or wait that ends non-terminal); a cancel never schedules one. Never relay a pasted code:
   there is no such field. Reasoning: `docs/agents/desktop-agent-sign-in.md`.
+- **Browser tools** (`kind: "browser"`): the one kind whose envelope carries `agentId` and `agentName` (`createDeviceCall`), taken from the
+  thread's agent and only when that agent is the device owner's own: they choose the browser profile, so never take either from a request.
