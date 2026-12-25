@@ -10,7 +10,17 @@ import { patchMessage } from "../agent/table-writes";
 
 export const recordConnectorState = internalMutation
     .input({
-        connectors: v.array(v.object({ kind: v.union(v.literal("error"), v.literal("signed_out")), name: v.string(), slug: v.string() })),
+        // The name of an own server is the person's: kept out of the request log.
+        connectors: v.sensitive(
+            v.array(
+                v.object({
+                    kind: v.union(v.literal("error"), v.literal("signed_out")),
+                    name: v.string(),
+                    slug: v.string(),
+                    source: v.optional(v.literal("server")),
+                }),
+            ),
+        ),
         messageId: v.id("messages"),
         userId: v.string(),
     })

@@ -13,6 +13,7 @@ import {
     MIN_CHECKPOINT_PROTOCOL,
     MIN_AUTH_PROTOCOL,
     MIN_COMMIT_PROTOCOL,
+    MIN_COMPUTER_SKILLS_PROTOCOL,
     MIN_CONTEXT_PROTOCOL,
     MIN_DEVICE_PROTOCOL,
     MIN_FILES_PROTOCOL,
@@ -77,6 +78,10 @@ export const isAuthCapable = (device: DeviceKind): boolean =>
 
 /** Why no files ticket is signed for a folder of this device: not the desktop app itself, a build without the ticket check, or the folder's switch off. */
 type FilesRefusal = "outdated" | "switched_off" | "unpaired";
+
+/** Whether the computer is the desktop app itself, in a release that lists and reads the skills in the person's home folder. */
+export const isComputerSkillsCapable = (device: DeviceKind): boolean =>
+    isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_COMPUTER_SKILLS_PROTOCOL;
 
 /**
  * Why a files ticket may not be signed for this folder of this device, or `undefined` when it may: the desktop app itself (not a server over SSH,

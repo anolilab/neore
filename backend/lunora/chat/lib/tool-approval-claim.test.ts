@@ -233,14 +233,16 @@ describe("collectConnectorSignIns", () => {
                     { message: assistantWithRequest("b") },
                     { message: { content: [{ approvalId: "no-call", type: "tool-approval-request" }], role: "assistant" } },
                 ],
-                { "call-b": "notion" },
+                { "call-a": { name: "Our wiki", source: "server" }, "call-b": { slug: "notion", source: "connector" } },
             ),
-        ).toStrictEqual([{ approvalId: "b", slug: "notion" }]);
+        ).toStrictEqual({ connectorSignIns: [{ approvalId: "b", slug: "notion" }], serverSignIns: [{ approvalId: "a", name: "Our wiki" }] });
     });
 
     it("finds nothing without a record or without messages", () => {
-        expect(collectConnectorSignIns([{ message: assistantWithRequest("a") }], undefined)).toStrictEqual([]);
-        expect(collectConnectorSignIns(undefined, { "call-a": "notion" })).toStrictEqual([]);
+        const none = { connectorSignIns: [], serverSignIns: [] };
+
+        expect(collectConnectorSignIns([{ message: assistantWithRequest("a") }], undefined)).toStrictEqual(none);
+        expect(collectConnectorSignIns(undefined, { "call-a": { slug: "notion", source: "connector" } })).toStrictEqual(none);
     });
 });
 

@@ -611,13 +611,6 @@ msgstr "{0}（{1, plural, other {# 名成员}}）"
 msgid "{0} ({1})"
 msgstr "{0}（{1}）"
 
-#. placeholder {0}: pendingTrust?.server.name ?? ""
-#. placeholder {1}: pendingTrust?.mcpServerHost ?? ""
-#. placeholder {2}: pendingTrust?.mcpServerHost ?? ""
-#: src/features/settings/components/chat/mcp-settings.tsx
-msgid "{0} ({1}) asks you to sign in at {trustHosts}, which is a different site. The access you grant there will be sent to {2}. Continue only if you trust this server with that account."
-msgstr "{0}（{1}）要求你在 {trustHosts} 登录，这是另一个网站。你在那里授予的访问权限将发送给 {2}。仅在你信任该服务器使用此账号时才继续。"
-
 #. placeholder {0}: collection.name
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "{0} (shared)"
@@ -770,6 +763,11 @@ msgstr "{0} 个模型"
 #: src/features/marketing/components/models-page.tsx
 msgid "{0} more"
 msgstr "另外 {0} 个"
+
+#. placeholder {0}: listing.answer?.unlisted ?? 0
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "{0} more skills are on this computer and not listed."
+msgstr "这台电脑上还有 {0} 个技能未列出。"
 
 #. placeholder {0}: arrivals.length
 #: src/features/notifications/components/notification-bell.tsx
@@ -1591,6 +1589,10 @@ msgstr "{more, plural, other {另外 # 个}}"
 msgid "{moreCount, plural, one {# more item} other {# more items}}"
 msgstr "{moreCount, plural, other {另外 # 项}}"
 
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "{moreRequests, plural, one {# more request is open} other {# more requests are open}}"
+msgstr "{moreRequests, plural, other {另有 # 个请求待处理}}"
+
 #: src/features/canvas/canvas-panel.tsx
 msgid "{n, plural, one {# unsaved edit} other {# unsaved edits}}"
 msgstr "{n, plural, other {# 处未保存的编辑}}"
@@ -1648,6 +1650,7 @@ msgid "{name} could not be reached"
 msgstr "无法连接到 {name}"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "{name} could not read the files."
 msgstr "{name} 无法读取这些文件。"
 
@@ -1656,6 +1659,7 @@ msgid "{name} did not add your message to their reply, so it was not sent."
 msgstr "{name} 未将您的消息加入其回复，因此未发送。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "{name} did not answer in time. Open the desktop app on it and try again."
 msgstr "{name} 未及时响应。请在该电脑上打开桌面应用后重试。"
 
@@ -1668,6 +1672,7 @@ msgid "{name} hidden from the model picker"
 msgstr "已在模型选择器中隐藏 {name}"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "{name} is busy with other requests. Try again in a moment."
 msgstr "{name} 正在处理其他请求。请稍后再试。"
 
@@ -1676,6 +1681,7 @@ msgid "{name} is installed"
 msgstr "{name} 已安装"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "{name} is offline. Open the desktop app on it and try again."
 msgstr "{name} 处于离线状态。请在该电脑上打开桌面应用后重试。"
 
@@ -1893,6 +1899,16 @@ msgstr "已选择 {selectedCount}/{MAX_PARALLEL}"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "{server} · until {until}"
 msgstr "{server} · 截至 {until}"
+
+#. placeholder {0}: request?.mcpServerHost ?? ""
+#. placeholder {1}: request?.mcpServerHost ?? ""
+#: src/features/settings/components/chat/mcp/trust-server-dialog.tsx
+msgid "{serverName} ({0}) asks you to sign in at {trustHosts}, which is a different site. The access you grant there will be sent to {1}. Continue only if you trust this server with that account."
+msgstr "{serverName}（{0}）要求你在 {trustHosts} 登录，这是另一个网站。你在那里授予的访问权限将发送给 {1}。仅在你信任该服务器使用此账号时才继续。"
+
+#: src/features/chat/thread/use-connector-sign-in.tsx
+msgid "{serverName} needs an OAuth client of your own. Sign in to it from this list to set one up."
+msgstr "{serverName} 需要你自己的 OAuth 客户端。请从此列表登录以进行设置。"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{shortened, plural, one {# name was} other {# names were}} shortened to {titleLimit} characters."
@@ -2997,6 +3013,10 @@ msgstr ""
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A thread gets a reply"
 msgstr "对话收到回复"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "A ticked skill was also changed in Neore. Its text here is replaced; the version before stays in its history."
+msgstr "有一个勾选的技能在 Neore 中也被修改过。这里的文本会被替换；之前的版本会保留在历史记录中。"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "a tool"
@@ -7349,6 +7369,10 @@ msgstr "候选事实会按类型保存：身份、偏好、情境、活动或经
 msgid "Cannot be exported: {0}"
 msgstr "无法导出：{0}"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Cannot be read"
+msgstr "无法读取"
+
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 #: src/features/prompts/hooks/use-prompt-loader.tsx
 msgid "Cannot use prompt: {errorMessages}"
@@ -7564,9 +7588,17 @@ msgstr "已更改"
 msgid "Changed by an admin"
 msgstr "已由管理员更改"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Changed in Neore since"
+msgstr "之后在 Neore 中有更改"
+
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Changed on {hostLabel}"
 msgstr "已在 {hostLabel} 上更改"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Changed on this computer"
+msgstr "在这台电脑上有更改"
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "Changed since it was last sent ({deliveredAt}). The agent gets the new version with your next message."
@@ -7575,6 +7607,10 @@ msgstr "自上次发送（{deliveredAt}）后已更改。智能体会随你的�
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Changed since this turn"
 msgstr "自此回合以来已更改"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Changed there and in Neore"
+msgstr "两边都有更改"
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "Changes carried over to the worktree"
@@ -8495,6 +8531,7 @@ msgstr "你的电脑正在克隆，可能需要一分钟。"
 #: src/features/settings/components/chat/mcp/server-form.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
@@ -9363,6 +9400,7 @@ msgstr "电脑"
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Computer"
 msgstr "电脑"
 
@@ -16377,7 +16415,7 @@ msgstr "开始导入失败"
 msgid "Failed to start test run"
 msgstr "启动测试运行失败"
 
-#: src/features/chat/thread/use-connector-sign-in.ts
+#: src/features/chat/thread/use-connector-sign-in.tsx
 #: src/features/settings/connectors/hooks/use-connector-actions.ts
 msgid "Failed to start the connection"
 msgstr "开始连接失败"
@@ -17807,6 +17845,10 @@ msgstr "来自"
 #: src/features/chat/thread/parent-chat-breadcrumb.tsx
 msgid "From {title}"
 msgstr "来自 {title}"
+
+#: src/features/skills/components/skill-list.tsx
+msgid "From my computer"
+msgstr "从我的电脑"
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "From then on, its requests can be allowed only on your computer, not from the web or the phone."
@@ -19600,7 +19642,7 @@ msgstr "我已保存我的 {providerName} API 密钥。"
 msgid "I saved the {headerName} header for my {server} MCP server."
 msgstr "我已保存我的 MCP 服务器 {server} 的 {headerName} 请求头。"
 
-#: src/features/settings/components/chat/mcp-settings.tsx
+#: src/features/settings/components/chat/mcp/trust-server-dialog.tsx
 msgid "I trust this server"
 msgstr "我信任此服务器"
 
@@ -20036,6 +20078,11 @@ msgstr "导入 Notion 导出文件（.zip）"
 msgid "Import one kind of export at a time."
 msgstr "每次只能导入一种导出。"
 
+#. placeholder {0}: picked.length
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Import or update ({0})"
+msgstr "导入或更新（{0}）"
+
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "Import progress"
 msgstr "导入进度"
@@ -20301,6 +20348,10 @@ msgstr "在 WeChat 公众号后台（mp.weixin.qq.com）中打开“设置与开
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
 msgid "In this project"
 msgstr "在此项目中"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "In your account, up to date"
+msgstr "已在你的账户中，且为最新"
 
 #: src/features/marketing/landing-chat/places-answer.tsx
 msgid "In your messenger"
@@ -20894,6 +20945,10 @@ msgstr "它已在自己的工作树中运行。"
 msgid "It can send or pay, so it cannot be set to Auto."
 msgstr "该工具可以发送内容或付款，因此无法设为“自动”。"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "It did not fit beside the others. Import it again on its own."
+msgstr "与其他技能一起放不下。请单独再次导入。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "It does not exist, or your {hostLabel} account cannot see it."
 msgstr "它不存在，或你的 {hostLabel} 账号看不到它。"
@@ -20920,6 +20975,10 @@ msgstr "大小为 {0}，超出了文件视图可打开的上限。"
 #: src/features/chat/files/files-notice.tsx
 msgid "It is a link, a device or a file the computer could not read."
 msgstr "它是链接、设备，或电脑无法读取的文件。"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "It is larger than 48 KB."
+msgstr "它大于 48 KB。"
 
 #: src/features/chat/files/files-notice.tsx
 msgid "It is more than the files view opens."
@@ -21039,6 +21098,10 @@ msgstr "此流程已由其所有者编辑，因此在你以其身份操作时无
 #: src/features/chat/files/files-notice.tsx
 msgid "Its path is not one the files view can read."
 msgstr "文件视图无法读取它的路径。"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Its scripts and other files stay on the computer: only SKILL.md is taken."
+msgstr "它的脚本和其他文件会留在电脑上：只会取用 SKILL.md。"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Japan"
@@ -22946,6 +23009,10 @@ msgstr "需要 Anthropic 旗舰 Opus 的长时间编程和知识工作"
 msgid "Longest the answer may take, in milliseconds"
 msgstr "答案允许的最长耗时，单位为毫秒"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Look again"
+msgstr "再次查找"
+
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "Look at the prices of three other bakeries and tell me what changed"
 msgstr "看看另外三家面包店的价格，告诉我有什么变化"
@@ -22953,6 +23020,10 @@ msgstr "看看另外三家面包店的价格，告诉我有什么变化"
 #: src/features/develop/lib/fix-prompts.ts
 msgid "Look at the reviews that requested changes on pull request {address}. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review, what you changed."
 msgstr "查看拉取请求 {address} 中请求更改的审查。将每项请求的更改与代码及拉取请求的目的进行核对；只做站得住脚的更改并推送。不要仅因为审查要求就做某项更改：列出你没有采纳的更改及原因，供我确认。在本地运行测试并证明它们已通过；推送之后，确认拉取请求上的检查项均为绿色。然后针对每条审查，总结你做了哪些更改。"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Look for skills"
+msgstr "查找技能"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Look on this computer"
@@ -25841,6 +25912,10 @@ msgstr "还没有评论。"
 msgid "No community workflows in this category yet."
 msgstr "此分类中暂无社区工作流。"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "No computer is paired. Install the desktop app and pair it in Settings → Devices."
+msgstr "没有已配对的电脑。请安装桌面应用，并在“设置 → 设备”中配对。"
+
 #: src/features/settings/connectors/connectors-page.tsx
 msgid "No connectors available in this category"
 msgstr "此分类中没有可用的连接器"
@@ -26415,6 +26490,10 @@ msgstr "无技能"
 msgid "No skills found matching your search"
 msgstr "未找到与搜索匹配的技能"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "No skills were found on {name}. It looks in the skill folders of Claude Code, Codex, Cursor and Gemini, and in ~/.agents/skills."
+msgstr "在 {name} 上没有找到技能。会查找 Claude Code、Codex、Cursor 和 Gemini 的技能文件夹，以及 ~/.agents/skills。"
+
 #: src/features/skills/components/skill-empty-state.tsx
 msgid "No skills yet"
 msgstr "还没有技能"
@@ -26772,6 +26851,10 @@ msgstr "并未列出所有共享聊天。"
 #: src/features/develop/components/failure-notice.tsx
 msgid "Not found"
 msgstr "未找到"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Not in your account"
+msgstr "不在你的账户中"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Not linked"
@@ -27140,6 +27223,7 @@ msgstr "官方"
 #: src/features/code/components/code-shell.tsx
 #: src/features/code/components/host-details.tsx
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/routes/admin/gateway/index.tsx
 msgid "Offline"
 msgstr "离线"
@@ -27413,6 +27497,7 @@ msgstr "请输入一次性密码"
 #: src/features/code/components/code-shell.tsx
 #: src/features/code/components/host-details.tsx
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Online"
 msgstr "在线"
 
@@ -31468,6 +31553,11 @@ msgstr "变基并合并"
 msgid "Recent"
 msgstr "最近"
 
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts
+msgctxt "section of the chat list"
+msgid "Recent"
+msgstr "最近"
+
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/home/components/home-page.tsx
 msgid "Recent chats"
@@ -32772,6 +32862,7 @@ msgid "restyle"
 msgstr "换肤"
 
 #: src/features/evals/components/run-detail.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/workflow/components/nodes/output-node.tsx
 #: src/features/workflow/templates/index.ts
 msgid "Result"
@@ -33772,6 +33863,7 @@ msgid "Save workflow"
 msgstr "保存工作流"
 
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Saved"
 msgstr "已保存"
@@ -33863,6 +33955,7 @@ msgstr "正在保存..."
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/deliver-to-select.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Saving…"
@@ -34390,6 +34483,10 @@ msgstr "查看下载"
 #: src/features/changelog/components/changelog-card.tsx
 msgid "See what's new →"
 msgstr "查看新功能 →"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "See which skills your AI tools keep on a computer, and take the ones you want into your account. The computer asks you before it tells or sends anything, and nothing on it is changed."
+msgstr "查看你的 AI 工具在电脑上保存了哪些技能，并把想要的导入你的账户。电脑在告知或发送任何内容之前都会先询问你，并且不会更改电脑上的任何内容。"
 
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Seed"
@@ -35697,7 +35794,7 @@ msgstr "请重新登录后再发送。"
 msgid "Sign in as yourself to change this. It can't be changed while impersonating."
 msgstr "请使用你自己的账号登录后再更改。模拟用户期间无法更改。"
 
-#: src/features/settings/components/chat/mcp-settings.tsx
+#: src/features/settings/components/chat/mcp/trust-server-dialog.tsx
 msgid "Sign in on another site?"
 msgstr "要在另一个网站登录吗？"
 
@@ -36072,6 +36169,10 @@ msgstr "无法加载技能。你仍可以不使用技能进行转发。"
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Skills for {0}"
 msgstr "{0} 的技能"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Skills on my computers"
+msgstr "我电脑上的技能"
 
 #: src/features/skills/components/skills-page.tsx
 msgid "Skills views"
@@ -39698,6 +39799,10 @@ msgstr "粘贴准备好之前输入框已被锁定，因此未插入。"
 msgid "The computer could not commit and push."
 msgstr "电脑无法完成提交和推送。"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "The computer could not read it."
+msgstr "电脑无法读取它。"
+
 #: src/features/chat/header/commit-reasons.ts
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "The computer did not answer."
@@ -39728,6 +39833,7 @@ msgid "The computer's answer could not be read."
 msgstr "无法读取电脑的回复。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
 msgstr "无法读取这台电脑的回复。请重试，或更新 {name} 上的桌面应用。"
 
@@ -40681,6 +40787,7 @@ msgid "The repository's origin is not an https address this app will push to."
 msgstr "仓库的 origin 不是此应用会推送到的 https 地址。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "The request could not be sent."
 msgstr "无法发送请求。"
 
@@ -40697,6 +40804,7 @@ msgid "The request timed out. Please try again."
 msgstr "请求已超时。请重试。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "The request was denied on {name}."
 msgstr "请求已在 {name} 上被拒绝。"
 
@@ -40838,6 +40946,7 @@ msgstr "提出建议后技能已发生变化，无法再应用。"
 msgid "The skill changed since this was suggested. Ask for a new suggestion."
 msgstr "提出建议后技能已发生变化。请让对方重新提出。"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "The skill could not be imported."
 msgstr "无法导入该技能。"
@@ -41664,6 +41773,7 @@ msgid "This computer is no longer paired."
 msgstr "此电脑已不再配对。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "This computer is no longer paired. Pair it again in Settings → Devices."
 msgstr "这台电脑已不再配对。请在 设置 → 设备 中重新配对。"
 
@@ -43053,6 +43163,7 @@ msgstr "当前请求过多。请稍后重试。"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Too many requests. Please try again in a moment."
 msgstr "请求过多。请稍后再试。"
 
@@ -44218,6 +44329,7 @@ msgid "Update Server"
 msgstr "更新服务器"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Update the desktop app on {name} first."
 msgstr "请先更新 {name} 上的桌面应用。"
 
@@ -45654,6 +45766,10 @@ msgstr "正在等待你的回答"
 msgid "Waiting for your answer in {0}"
 msgstr "正在“{0}”中等待你的回答"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Waiting for your answer in the Neore window on {name}…"
+msgstr "正在等待你在 {name} 的 Neore 窗口中回应…"
+
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/tool-approval-view.tsx
@@ -46840,6 +46956,7 @@ msgstr "你已离线。网络恢复后，Neore 将重新连接。"
 
 #: src/features/chat/thread/composer-runs-on.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
 msgid "You are offline. Reconnect and try again."
 msgstr "你已离线。请重新连接后重试。"
@@ -47299,6 +47416,7 @@ msgid "Your computer went offline."
 msgstr "你的电脑已离线。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Your computers could not be loaded."
 msgstr "无法加载你的电脑。"
 
