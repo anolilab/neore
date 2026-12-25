@@ -235,6 +235,9 @@ const SortableProjectGroup: FC<{ children: (listeners: any) => ReactNode; projec
 // Main Components
 // ============================================================================
 
+/** The sections that lead the list: what waits on the person, what they have not read, and what is running. */
+const STATE_GROUPS: ReadonlySet<GroupType> = new Set<GroupType>(["needsYou", "toReview", "working"]);
+
 /**
  * One row of the virtualized list. A thread row carries the project of its section: it renders apart from the section's wrapper,
  * so the row could not otherwise tell that the section already names its project.
@@ -309,7 +312,7 @@ const VirtualizedThreadList: FC<{
         (index: number) => {
             const item = virtualItems[index];
 
-            return item?.type === "group" ? 36 : 62;
+            return item?.type === "group" ? 36 : 48;
         },
         [virtualItems],
     );
@@ -390,11 +393,14 @@ const VirtualizedThreadList: FC<{
                                                 projectPinnedAt={project?.pinnedAt}
                                                 selectedThreadIds={props.selectedThreadIds}
                                             />
-                                            {!item.group.isCollapsed && item.group.threads.length === 0 && item.group.projectId && (
-                                                <div className="text-muted-foreground px-2 py-4 text-center text-xs">
-                                                    {t`Drop threads here to add them to this project`}
-                                                </div>
-                                            )}
+                                            {!item.group.isCollapsed &&
+                                                item.group.threads.length === 0 &&
+                                                item.group.projectId &&
+                                                !item.group.isEmptiedBySections && (
+                                                    <div className="text-muted-foreground px-2 py-4 text-center text-xs">
+                                                        {t`Drop threads here to add them to this project`}
+                                                    </div>
+                                                )}
                                             {!item.group.isCollapsed && item.group.threads.length === 0 && item.group.collection && (
                                                 <div className="text-muted-foreground px-2 py-4 text-center text-xs">
                                                     {t`Drop threads here to add them to this collection`}
@@ -416,7 +422,7 @@ const VirtualizedThreadList: FC<{
                                 })()
                             ) : (
                                 <GroupProjectContext value={item.groupProjectId}>
-                                    <div className="pb-1.5">
+                                    <div className="pb-0.5">
                                         <SortableThreadItem
                                             expandedThreads={props.expandedThreads}
                                             handleCreateBranch={props.handleCreateBranch}
@@ -452,6 +458,7 @@ VirtualizedThreadList.displayName = "VirtualizedThreadList";
 const HierarchicalThreadList: FC<
     HierarchicalThreadListProperties & { currentThreadId: string | undefined; threadRelationships: MinimalThreadRelationship[] }
 > = ({
+    appliedSectionFilterRef,
     collapsedGroups,
     collapsedProjects,
     currentThreadId,
@@ -539,15 +546,15 @@ const HierarchicalThreadList: FC<
     const setSectionCounts = useThreadListUIStore((state) => state.setSectionCounts);
     const typedSearchQuery = useThreadListUIStore((state) => state.searchQuery);
     const isSearching = searchQuery.trim() !== "" || typedSearchQuery.trim() !== "";
+
     // Groups the filter shows pass through as the same objects, so the rows under them do not re-render. Drag-and-drop works on
     // `allThreadGroups`: an order built from the filtered groups would drop the hidden threads from it.
     // Picking a section opens its group once if it was collapsed; after that its own chevron decides.
-    const previousSectionFilter = useRef(sectionFilter);
-
     useEffect(() => {
-        const previous = previousSectionFilter.current;
+        const previous = appliedSectionFilterRef.current;
 
-        previousSectionFilter.current = sectionFilter;
+        // eslint-disable-next-line no-param-reassign -- the ref is the owner's, so it outlives this list
+        appliedSectionFilterRef.current = sectionFilter;
 
         if (previous === sectionFilter) {
             return;
@@ -558,7 +565,7 @@ const HierarchicalThreadList: FC<
                 toggleGroupCollapsed(group.groupType, groupCollapseKey(group));
             }
         }
-    }, [allThreadGroups, sectionFilter, toggleGroupCollapsed]);
+    }, [allThreadGroups, appliedSectionFilterRef, sectionFilter, toggleGroupCollapsed]);
 
     const filteredGroups = useMemo(
         () => (isSearching ? allThreadGroups : filterGroupsBySection(allThreadGroups, sectionFilter, currentThreadId)),
@@ -1270,7 +1277,7 @@ const HierarchicalThreadList: FC<
             // Non-virtualized rendering for small lists
             // Separate project groups from other groups for sorting
             // Collections sit with them, in the order the groups are in: the keyboard and send-and-next follow that order.
-            const topGroups = threadGroups.filter((g) => g.groupType === "needsYou" || g.groupType === "working" || g.collection !== undefined);
+            const topGroups = threadGroups.filter((g) => STATE_GROUPS.has(getGroupType(g)) || g.collection !== undefined);
             const projectGroups = threadGroups.filter((g) => g.projectId);
             const otherGroups = threadGroups.filter((g) => !g.projectId && !topGroups.includes(g));
             const projectGroupIds = projectGroups.map((g) => `project-group-${g.projectId}`);

@@ -1,16 +1,16 @@
 import type { BranchNode, ThreadGroup } from "../types";
 import { getGroupType } from "../utilities";
 
-/** The sections the section bar offers. "active" is the normal list: everything that is not working, snoozed or archived. */
-export type SectionKey = "active" | "archived" | "needsYou" | "snoozed" | "working";
+/** The sections the section bar offers. "active" is the normal list: everything that is not snoozed or archived. */
+export type SectionKey = "active" | "archived" | "needsYou" | "snoozed";
 
-export const SECTION_KEYS: ReadonlyArray<SectionKey> = ["active", "needsYou", "working", "snoozed", "archived"];
+export const SECTION_KEYS: ReadonlyArray<SectionKey> = ["active", "needsYou", "snoozed", "archived"];
 
 export const DEFAULT_SECTION_FILTER: ReadonlyArray<SectionKey> = ["active"];
 
 export type SectionCounts = Readonly<Record<SectionKey, number>>;
 
-export const EMPTY_SECTION_COUNTS: SectionCounts = { active: 0, archived: 0, needsYou: 0, snoozed: 0, working: 0 };
+export const EMPTY_SECTION_COUNTS: SectionCounts = { active: 0, archived: 0, needsYou: 0, snoozed: 0 };
 
 /** What a saved or incoming value means as a filter: known keys in bar order, and never empty. */
 export const sanitizeSectionFilter = (value: unknown): SectionKey[] => {
@@ -41,7 +41,7 @@ export const nextSectionFilter = (current: ReadonlyArray<SectionKey>, key: Secti
     return remaining.length > 0 ? [...remaining] : [...current];
 };
 
-/** The section a group belongs to. Project groups hold only active threads, so they count as Active. */
+/** The section a group belongs to. Project groups hold only active threads, so they count as Active, and so do To review and Working. */
 export const sectionOfGroup = (group: ThreadGroup): SectionKey => {
     switch (getGroupType(group)) {
         case "archived": {
@@ -52,9 +52,6 @@ export const sectionOfGroup = (group: ThreadGroup): SectionKey => {
         }
         case "snoozed": {
             return "snoozed";
-        }
-        case "working": {
-            return "working";
         }
         default: {
             return "active";
@@ -118,7 +115,7 @@ const showsGroup = (filter: ReadonlyArray<SectionKey>, section: SectionKey): boo
 
 /**
  * The groups a section filter shows. A group the filter hides is kept, cut to the one root that holds the open thread, so the
- * thread being read never leaves the list. A derived section the person picked (Needs you, Working, Snoozed, Archived) is shown
+ * thread being read never leaves the list. A derived section the person picked (Needs you, Snoozed, Archived) is shown
  * open, whatever its collapsed state: Archived and Snoozed start collapsed, and picking one must show its threads. Other shown
  * groups are passed through unchanged, as the same objects.
  */

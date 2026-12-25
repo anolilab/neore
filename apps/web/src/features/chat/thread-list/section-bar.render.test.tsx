@@ -19,10 +19,19 @@ vi.mock("@/lib/native/bridge", () => {
     return { getAddProjectBridge: () => undefined };
 });
 
+const sharedView = vi.hoisted(() => {
+    return { count: 0, isOffered: false, isShared: false, setShared: vi.fn() };
+});
+
+vi.mock("@/features/chat/shared/use-shared-threads", () => {
+    return { useSharedView: () => sharedView };
+});
+
 const { default: SectionBar } = await import("./section-bar");
 const { useThreadListUIStore } = await import("./stores/thread-list-ui-store");
 
-const counts = { active: 9, archived: 48, needsYou: 1, snoozed: 3, working: 1 };
+const SHARED = /^Shared/u;
+const counts = { active: 9, archived: 48, needsYou: 1, snoozed: 3 };
 
 /** A fresh page load: new copies of the bar and its store, which has not read the saved choice yet. */
 const freshLoad = async () => {
@@ -46,6 +55,8 @@ const pressed = () =>
 
 describe("SectionBar", () => {
     beforeEach(() => {
+        Object.assign(sharedView, { count: 0, isOffered: false, isShared: false });
+        sharedView.setShared.mockClear();
         localStorage.clear();
         useThreadListUIStore.getState().reset();
         act(() => {
@@ -58,7 +69,7 @@ describe("SectionBar", () => {
 
         expect(screen.getByRole("group", { name: "Thread sections (shift-click to show several)" })).toBeTruthy();
 
-        for (const name of ["Active, 9", "Needs you, 1", "Working, 1", "Snoozed, 3", "Archived, 48"]) {
+        for (const name of ["Active, 9", "Needs you, 1", "Snoozed, 3", "Archived, 48"]) {
             expect(screen.getByRole("button", { name })).toBeTruthy();
         }
 
@@ -67,13 +78,10 @@ describe("SectionBar", () => {
 
     it("shows no number for an empty section, keeps its name and gives every button a visible name", () => {
         act(() => {
-            useThreadListUIStore.getState().setSectionCounts({ ...counts, archived: 0, working: 0 });
+            useThreadListUIStore.getState().setSectionCounts({ ...counts, archived: 0 });
         });
         render(<SectionBar />);
 
-        const working = screen.getByRole("button", { name: "Working, 0" });
-
-        expect(working.textContent).toBe("Working");
         expect(screen.getByRole("button", { name: "Archived, 0" }).textContent).toBe("Archived");
         expect(screen.getByRole("button", { name: "Active, 9" }).textContent).toBe("Active 9");
     });
@@ -90,14 +98,14 @@ describe("SectionBar", () => {
     it("adds a section on a shift-click, takes it out on another, and never ends up with none", () => {
         render(<SectionBar />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Working, 1" }), { shiftKey: true });
+        fireEvent.click(screen.getByRole("button", { name: "Archived, 48" }), { shiftKey: true });
 
-        expect(pressed()).toEqual(["Active, 9", "Working, 1"]);
+        expect(pressed()).toEqual(["Active, 9", "Archived, 48"]);
 
         fireEvent.click(screen.getByRole("button", { name: "Active, 9" }), { shiftKey: true });
-        fireEvent.click(screen.getByRole("button", { name: "Working, 1" }), { shiftKey: true });
+        fireEvent.click(screen.getByRole("button", { name: "Archived, 48" }), { shiftKey: true });
 
-        expect(pressed()).toEqual(["Working, 1"]);
+        expect(pressed()).toEqual(["Archived, 48"]);
     });
 
     it("leaves out Needs you and Snoozed while nothing is in them, unless the filter still names them", () => {
@@ -108,7 +116,6 @@ describe("SectionBar", () => {
 
         expect(screen.queryByRole("button", { name: "Needs you, 0" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Snoozed, 0" })).toBeNull();
-        expect(screen.getByRole("button", { name: "Working, 1" })).toBeTruthy();
         unmount();
 
         act(() => {
@@ -125,7 +132,7 @@ describe("SectionBar", () => {
         });
         render(<SectionBar />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Working, 1" }));
+        fireEvent.click(screen.getByRole("button", { name: "Archived, 48" }));
 
         const { lastSelectedIndex, selectedThreadIds } = useThreadListUIStore.getState();
 
@@ -147,6 +154,65 @@ describe("SectionBar", () => {
         });
 
         expect(screen.getByRole("group", { name: "Thread sections (shift-click to show several)" })).toBeTruthy();
+    });
+
+    describe("Shared", () => {
+        it("is offered once somebody shared a chat", () => {
+            const { rerender } = render(<SectionBar />);
+
+            expect(screen.queryByRole("button", { name: SHARED })).toBeNull();
+
+            Object.assign(sharedView, { count: 2, isOffered: true });
+            rerender(<SectionBar key="loaded" />);
+
+            expect(screen.getByRole("button", { name: "Shared, 2" }).getAttribute("aria-pressed")).toBe("false");
+        });
+
+        it("opens the shared list and leaves selection mode, so no hidden row stays selected for a bulk action", () => {
+            Object.assign(sharedView, { count: 2, isOffered: true });
+            useThreadListUIStore.getState().enterSelectionMode();
+            render(<SectionBar />);
+
+            fireEvent.click(screen.getByRole("button", { name: "Shared, 2" }));
+
+            expect(sharedView.setShared).toHaveBeenCalledWith(true);
+            expect(useThreadListUIStore.getState().isSelectionMode).toBe(false);
+        });
+
+        it("is the only one pressed while it is open, and a click on a section goes back to that section alone", () => {
+            Object.assign(sharedView, { count: 2, isOffered: true, isShared: true });
+            render(<SectionBar />);
+
+            expect(pressed()).toEqual(["Shared, 2"]);
+
+            fireEvent.click(screen.getByRole("button", { name: "Archived" }), { shiftKey: true });
+
+            expect(sharedView.setShared).toHaveBeenCalledWith(false);
+            expect(useThreadListUIStore.getState().sectionFilter).toEqual(["archived"]);
+        });
+
+        it("shows no count of the own list while it is open, since nothing keeps those current", () => {
+            Object.assign(sharedView, { count: 2, isOffered: true, isShared: true });
+            render(<SectionBar />);
+
+            expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Active", "Shared, 2", "Archived"]);
+        });
+
+        it("stays in reach during a search, beside the own list, and a switch keeps the saved sections", () => {
+            Object.assign(sharedView, { count: 2, isOffered: true, isShared: true });
+            act(() => {
+                useThreadListUIStore.getState().setSectionFilter(["archived"]);
+                useThreadListUIStore.getState().setSearchQuery("budget");
+            });
+            render(<SectionBar />);
+
+            expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Active", "Shared, 2"]);
+
+            fireEvent.click(screen.getByRole("button", { name: "Active" }));
+
+            expect(sharedView.setShared).toHaveBeenCalledWith(false);
+            expect(useThreadListUIStore.getState().sectionFilter).toEqual(["archived"]);
+        });
     });
 
     it("keeps the choice for the next visit, read after mount", async () => {

@@ -2,6 +2,8 @@ import type { MemberState } from "@neore/client-runtime";
 
 import type { ThreadTag, ThreadTagColor } from "@/features/chat/tags/thread-tag-logic";
 
+import type { SectionKey } from "./lib/section-filter";
+
 export interface ThreadParticipants {
     /** Live grantees read; a floor unless `coverage` is "complete". */
     count: number;
@@ -80,11 +82,15 @@ export interface CollectionSummary {
 }
 
 export interface ThreadGroup {
+    /** Of a read-only group: its chats can still be dragged out, into a project or a collection. They are listed apart from their own project. */
+    canDragOut?: boolean;
     /** Set on a collection's section. */
     collection?: CollectionSummary;
     groupType?: GroupType;
     isCollapsed?: boolean;
-    /** A stand-in or derived group (stored project chats before the project list answers; Needs you, Working, Snoozed): read-only, nothing in it may be reordered or moved. */
+    /** The project's active chats are all listed in derived sections (Needs you, To review…): it looks empty and is not. */
+    isEmptiedBySections?: boolean;
+    /** A stand-in or derived group (stored project chats before the project list answers; Needs you, To review, Working, Snoozed): read-only, nothing in it may be reordered or moved (but see `canDragOut`). */
     isPlaceholder?: boolean;
     /** Shown only to keep the open thread in the list, its section being filtered out: the path down to that thread stays open. */
     keepsOpenThread?: boolean;
@@ -97,6 +103,7 @@ export interface ThreadGroup {
 
 export type GroupType =
     | "needsYou"
+    | "toReview"
     | "working"
     | "snoozed"
     | "pinned"
@@ -123,6 +130,8 @@ export interface LoadingStates {
 type SetStateFunction<T> = (value: T | ((previous: T) => T)) => void;
 
 export interface HierarchicalThreadListProperties {
+    /** The sections the list last showed. Its owner keeps it, so a section picked while the Shared list was on screen still counts as picked. */
+    appliedSectionFilterRef: React.RefObject<ReadonlyArray<SectionKey>>;
     collapsedGroups: Set<GroupType>;
     collapsedProjects: Set<string>;
     expandedThreads: Set<string>;

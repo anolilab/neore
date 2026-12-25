@@ -219,6 +219,7 @@ const Harness = () => {
         <>
             <output data-testid="reordering">{loadingStates.reordering ? "reordering" : "idle"}</output>
             <HierarchicalThreadList
+                appliedSectionFilterRef={{ current: ["active"] }}
                 collapsedGroups={new Set()}
                 collapsedProjects={new Set()}
                 currentThreadId={undefined}

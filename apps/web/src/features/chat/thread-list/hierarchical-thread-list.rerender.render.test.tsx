@@ -364,6 +364,7 @@ const loadingStates: LoadingStates = {
 };
 
 const listProps = {
+    appliedSectionFilterRef: { current: ["active"] },
     collapsedGroups: new Set(),
     collapsedProjects: new Set(),
     expandedThreads: new Set<string>(),
@@ -474,12 +475,12 @@ describe("the sidebar thread list", () => {
     });
 
     it("shows no section counts while no list is loaded, not the last list's", () => {
-        useThreadListUIStore.setState({ sectionCounts: { active: 4, archived: 1, needsYou: 2, snoozed: 0, working: 1 } });
+        useThreadListUIStore.setState({ sectionCounts: { active: 4, archived: 1, needsYou: 2, snoozed: 0 } });
         groupsInUse.unloaded = true;
 
         render(<HierarchicalThreadList {...listProps} currentThreadId={first} />);
 
-        expect(useThreadListUIStore.getState().sectionCounts).toStrictEqual({ active: 0, archived: 0, needsYou: 0, snoozed: 0, working: 0 });
+        expect(useThreadListUIStore.getState().sectionCounts).toStrictEqual({ active: 0, archived: 0, needsYou: 0, snoozed: 0 });
     });
 
     it("keeps a selection gathered across searches while searching", () => {
