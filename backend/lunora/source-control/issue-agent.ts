@@ -1,33 +1,20 @@
 /**
  * The issue link an agent may add to its owner's chat (`chat/tools/link-issue.ts`): the same thread rule as its pull request
- * tools (`pr-agent.ts#agentThread`), asked again in the write.
+ * tools (`pr-agent.ts#agentLastingThread`), asked again in the write.
  */
 import { v } from "lunorash/server";
 
-import type { Doc } from "../_generated/dataModel";
-import type { QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
-import { isChildRunThread } from "../chat/lib/typed-chat-kind";
 import { MAX_LENGTH } from "../lib/validators";
 import { addIssueLinks, linkedThreadOf } from "./issue-links";
 import { issueReferenceOf, readAgentIssueLink } from "./issue-reference";
-import { agentThread } from "./pr-agent";
-
-/**
- * The thread of the pull request tools, minus a chat nothing would find the issue by: a temporary one, one being deleted, and
- * a sub-agent's or worker's own.
- */
-const issueThread = async (ctx: Pick<QueryCtx, "db">, threadId: string, userId: string): Promise<Doc<"threads"> | null> => {
-    const thread = await agentThread(ctx, threadId, userId);
-
-    return thread && !thread.isTemporary && thread.deletingAt === undefined && !isChildRunThread(thread) ? thread : null;
-};
+import { agentLastingThread } from "./pr-agent";
 
 /** Whether a run in this thread is offered the tool. */
 export const issueLinkAllowed = internalQuery
     .input({ threadId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
     .output(v.boolean())
-    .query(async ({ args, ctx }) => (await issueThread(ctx, args.threadId, args.userId)) !== null);
+    .query(async ({ args, ctx }) => (await agentLastingThread(ctx, args.threadId, args.userId)) !== null);
 
 /** Links one issue to the run's chat. `threadId` and `userId` come from the run, only `url` from the model. */
 export const linkIssue = internalMutation
@@ -46,7 +33,7 @@ export const linkIssue = internalMutation
         }),
     )
     .mutation(async ({ args: { threadId, url, userId }, ctx }) => {
-        const thread = await issueThread(ctx, threadId, userId);
+        const thread = await agentLastingThread(ctx, threadId, userId);
 
         if (!thread) {
             return { status: "not_allowed" as const };
@@ -63,7 +50,7 @@ export const linkIssue = internalMutation
         // A model comparison's column links the chat that holds it, which has to pass the same rule.
         const target = await linkedThreadOf(ctx, userId, thread._id);
 
-        if (target !== thread._id && !(await issueThread(ctx, target, userId))) {
+        if (target !== thread._id && !(await agentLastingThread(ctx, target, userId))) {
             return { status: "not_allowed" as const };
         }
 

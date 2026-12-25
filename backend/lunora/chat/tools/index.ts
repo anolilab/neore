@@ -40,6 +40,7 @@ import {
 import imageEditingTool from "./image-editing";
 import imageGenerationTool from "./image-generation";
 import imageSearchTool from "./image-search";
+import { keepChatAfterMergeTool } from "./keep-chat-after-merge";
 import knowledgeSearchTool from "./knowledge-search";
 import { linkIssueTool } from "./link-issue";
 import { waitForPersonTool } from "./wait-for-person";
@@ -117,6 +118,7 @@ export { default as githubSearchTool } from "./github-search";
 export { default as imageEditingTool } from "./image-editing";
 export { default as imageGenerationTool } from "./image-generation";
 export { default as imageSearchTool } from "./image-search";
+export { keepChatAfterMergeTool } from "./keep-chat-after-merge";
 export { default as knowledgeSearchTool } from "./knowledge-search";
 export { linkIssueTool } from "./link-issue";
 export type { GeocodingResult, NearbyPlace } from "./map-tools";
@@ -254,6 +256,8 @@ export enum ToolName {
     // Image/Video Search Tools
     ImageSearch = "imageSearch",
 
+    // Keeping the chat open when its pull request merges
+    KeepChatAfterMerge = "keepChatAfterMerge",
     // Knowledge Base Tools
     KnowledgeSearch = "knowledgeSearch",
     // Linking the chat to the issue it works on
@@ -408,6 +412,7 @@ export const getAllTools = () => {
         [ToolName.ImageEditing]: imageEditingTool,
         [ToolName.ImageGeneration]: imageGenerationTool,
         [ToolName.ImageSearch]: imageSearchTool,
+        [ToolName.KeepChatAfterMerge]: keepChatAfterMergeTool,
         [ToolName.KnowledgeSearch]: knowledgeSearchTool,
         [ToolName.LinkIssue]: linkIssueTool,
         [ToolName.ListCurrencies]: listCurrenciesTool,
