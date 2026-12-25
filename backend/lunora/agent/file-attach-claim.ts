@@ -14,6 +14,7 @@ import { LunoraError } from "lunorash/server";
 
 import type { QueryCtx } from "../_generated/server";
 import { hasClaimWithPrefix } from "../lib/claim-once";
+import { MAX_ATTACHED_FILES } from "../lib/document-limits";
 
 /** The claim scope (`lib/claim-once.ts`). Keys are `<userId>:<requestId>`. */
 export const FILE_ATTACH_SCOPE = "file-attach";
@@ -44,8 +45,7 @@ export const FILE_ATTACH_THREAD_SCOPE = "file-attach-thread";
 export const fileAttachInThread = async (context: Pick<QueryCtx, "db">, threadId: string): Promise<boolean> =>
     await hasClaimWithPrefix(context, FILE_ATTACH_THREAD_SCOPE, `${threadId}:`);
 
-/** Most files one message may attach. Each is read and checked on both shards before its save. */
-export const MAX_ATTACHED_FILES = 20;
+export { MAX_ATTACHED_FILES } from "../lib/document-limits";
 
 /** Whether a message's file list is within {@link MAX_ATTACHED_FILES}. */
 export const attachCountWithinCap = (fileIds: ReadonlyArray<string>): boolean => fileIds.length <= MAX_ATTACHED_FILES;
