@@ -1,5 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import type { SignInUnavailableReason } from "@neore/client-runtime";
+import { signInAgentRow, signInAvailability } from "@neore/client-runtime";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
@@ -9,7 +11,7 @@ import { toast } from "sonner";
 import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 import { useCRPC } from "@/lib/lunora/crpc";
 
-import { copySignInText, safeSignInLink, signInEndText, signInRefusalText, uncheckedAgentText } from "../lib/agent-sign-in-text";
+import { copySignInText, signInEndText, signInRefusalText, uncheckedAgentText } from "../lib/agent-sign-in-text";
 
 /** Off by default: the rows below start a sign-in on the person's computer, so they are switched on per account, beside the computer's own switch. */
 export const AGENT_SIGN_IN_FLAG = "agent-sign-in-relay";
@@ -71,21 +73,6 @@ export const useAgentSignInActions = (deviceId: string) => {
     };
 };
 
-/** Whether the computer takes a sign-in from another device, and what is missing when it does not; nothing until the computer has answered. */
-export type SignInUnavailableReason = "no_methods" | "no_switch" | "update";
-
-export const signInAvailability = (data: AgentAuth | null | undefined): "available" | Exclude<SignInUnavailableReason, "no_methods"> | undefined => {
-    if (data === undefined || data === null) {
-        return undefined;
-    }
-
-    if (data.updateRequired) {
-        return "update";
-    }
-
-    return data.remoteAllowed === true ? "available" : "no_switch";
-};
-
 /** The one line of why a sign-in cannot start from here (the Neore app on the computer is old, or its own switch is off). */
 export const SignInUnavailableNote: FC<{ device: { name: string }; reason: SignInUnavailableReason }> = ({ device, reason }) => {
     const { t } = useLingui();
@@ -107,9 +94,13 @@ export const SignInUnavailableNote: FC<{ device: { name: string }; reason: SignI
  * The sign-in link of a waiting attempt, with the address's host first. Only a plain `https` address is a link here: the backend checks it
  * and the computer signed it, and it is checked again before it becomes an anchor. The agent's own words beside it are shown as written.
  */
-const SignInLink: FC<{ attempt: Attempt; busy: boolean; onCancel: () => void }> = ({ attempt, busy, onCancel }) => {
+const SignInLink: FC<{ busy: boolean; link: { host: string; href: string } | undefined; message: string | undefined; onCancel: () => void }> = ({
+    busy,
+    link,
+    message,
+    onCancel,
+}) => {
     const { t } = useLingui();
-    const link = attempt.link === undefined ? undefined : safeSignInLink(attempt.link);
 
     return (
         <div className="space-y-2" role="status">
@@ -123,12 +114,12 @@ const SignInLink: FC<{ attempt: Attempt; busy: boolean; onCancel: () => void }> 
                     </a>
                 </>
             )}
-            {attempt.message !== undefined && (
+            {message !== undefined && (
                 <div className="flex items-center gap-2">
-                    <p className="min-w-0 flex-1 text-sm break-words">{attempt.message}</p>
+                    <p className="min-w-0 flex-1 text-sm break-words">{message}</p>
                     <Button
                         onClick={() => {
-                            void copySignInText(attempt.message ?? "");
+                            void copySignInText(message);
                         }}
                         size="sm"
                         variant="outline"
@@ -163,9 +154,7 @@ export const AgentSignInAgent: FC<{
 }> = ({ actions, agent, attempt, device, inChat = false, online }) => {
     const { i18n, t } = useLingui();
     const { busy } = actions;
-    const running = attempt?.state === "starting" || attempt?.state === "waiting";
-    const remoteMethods = agent.methods.filter((method) => method.remote);
-    const otherMethods = agent.methods.some((method) => !method.remote);
+    const row = signInAgentRow(agent, attempt, { inChat });
 
     return (
         <>
@@ -174,41 +163,34 @@ export const AgentSignInAgent: FC<{
                 {!inChat && <StateBadge state={agent.state} />}
                 {agent.problem !== undefined && <span className="text-muted-foreground text-xs">{signInEndText(agent.problem, i18n)}</span>}
             </div>
-            {attempt?.state === "starting" && <p className="text-sm" role="status">{t`Starting the sign-in…`}</p>}
-            {attempt?.state === "waiting" && <SignInLink attempt={attempt} busy={busy} onCancel={() => actions.cancel(agent.agentKey)} />}
-            {attempt !== undefined && (attempt.state === "failed" || attempt.state === "cancelled") && (
+            {row.pending?.state === "starting" && <p className="text-sm" role="status">{t`Starting the sign-in…`}</p>}
+            {row.pending?.state === "waiting" && (
+                <SignInLink busy={busy} link={row.pending.link} message={row.pending.message} onCancel={() => actions.cancel(agent.agentKey)} />
+            )}
+            {row.ended !== undefined && (
                 <p className="text-sm" role="status">
-                    {signInEndText(attempt.error, i18n)}
+                    {signInEndText(row.ended.reason, i18n)}
                 </p>
             )}
-            {!running && inChat && agent.checkedAt === undefined && <p className="text-muted-foreground text-xs">{uncheckedAgentText(i18n)}</p>}
-            {!running && (
+            {row.showCheck && inChat && agent.checkedAt === undefined && <p className="text-muted-foreground text-xs">{uncheckedAgentText(i18n)}</p>}
+            {row.showCheck && (
                 <div className="flex flex-wrap items-center gap-2">
                     <Button disabled={!online || busy} onClick={() => actions.check(agent.agentKey)} size="sm" variant="outline">
                         {t`Check`}
                     </Button>
-                    {(inChat || agent.state !== "signed_in") &&
-                        remoteMethods.map((method) => (
-                            <Button
-                                disabled={!online || busy}
-                                key={method.id}
-                                onClick={() => actions.start(agent.agentKey, method.id)}
-                                size="sm"
-                                variant="outline"
-                            >
-                                {t`Sign in with ${method.name}`}
-                            </Button>
-                        ))}
-                    {!inChat && agent.state === "signed_in" && agent.canSignOut && (
+                    {row.signInMethods.map((method) => (
+                        <Button disabled={!online || busy} key={method.id} onClick={() => actions.start(agent.agentKey, method.id)} size="sm" variant="outline">
+                            {t`Sign in with ${method.name}`}
+                        </Button>
+                    ))}
+                    {row.showSignOut && (
                         <Button disabled={!online || busy} onClick={() => actions.signOut(agent.agentKey)} size="sm" variant="outline">
                             {t`Sign out`}
                         </Button>
                     )}
                 </div>
             )}
-            {!running && agent.state === "signed_out" && (remoteMethods.length === 0 || otherMethods) && (
-                <SignInUnavailableNote device={device} reason="no_methods" />
-            )}
+            {row.finishOnComputer && <SignInUnavailableNote device={device} reason="no_methods" />}
         </>
     );
 };

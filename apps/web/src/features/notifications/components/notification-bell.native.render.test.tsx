@@ -63,7 +63,11 @@ vi.mock("@/hooks/use-after-first-paint", () => {
     return { default: () => true };
 });
 vi.mock("@/lib/native/bridge", () => {
-    return { notifyNative, setNativeBadge: async () => {} };
+    return { isNativeShell: () => false, notifyNative, setNativeBadge: async () => {} };
+});
+// The dock badge is `notification-bell.badge.render.test.tsx`'s; here no chat count is asked for.
+vi.mock("@/features/chat/thread-list/hooks/use-waiting-details", () => {
+    return { useWaitingChatCount: (): undefined => undefined };
 });
 vi.mock("../hooks/use-notification-inbox", () => {
     return {

@@ -6,17 +6,20 @@
 import type { ToolSet } from "ai";
 import { describe, expect, it, vi } from "vitest";
 
-import { CONNECTOR_SIGN_IN_ASKED, withConnectorSignInPause } from "./connector-sign-in-pause";
+import type { SignInTarget } from "./connector-sign-in-pause";
+import { CONNECTOR_SIGN_IN_ASKED, signInTargetOf, withConnectorSignInPause } from "./connector-sign-in-pause";
 import { GrantSignedOutError } from "./mcp-auth-retry";
 
+const NOTION: SignInTarget = { slug: "notion", source: "connector" };
 const HINT = "Reconnect Notion in Settings → Connectors";
 
 interface Options {
-    calls?: Record<string, string>;
+    calls?: Record<string, SignInTarget>;
     enabled?: boolean;
     needsApproval?: unknown;
     requiresApproval?: string[];
     signedOut?: boolean | (() => Promise<boolean>);
+    target?: SignInTarget;
 }
 
 type Wrapped = {
@@ -35,7 +38,7 @@ const build = (options: Options = {}, execute: () => Promise<unknown> = async ()
     } as unknown as ToolSet;
     const wrapped = withConnectorSignInPause(tools, {
         calls,
-        connectorOf: (name) => (name === "mcp_Notion__search" ? { needsSignIn, reconnectHint: HINT, slug: "notion" } : undefined),
+        connectorOf: (name) => (name === "mcp_Notion__search" ? { needsSignIn, target: options.target ?? NOTION } : undefined),
         enabled,
         requiresApproval: new Set(options.requiresApproval),
     });
@@ -55,7 +58,15 @@ describe("withConnectorSignInPause", () => {
         const { calls, tool } = build({ signedOut: true });
 
         await expect(tool.needsApproval({}, { toolCallId: "c1" })).resolves.toBe(true);
-        expect(calls).toStrictEqual({ c1: "notion" });
+        expect(calls).toStrictEqual({ c1: NOTION });
+    });
+
+    it("asks the same way for a server the person added, recorded by the name it is saved under", async () => {
+        const target: SignInTarget = { name: "Our wiki", source: "server" };
+        const { calls, tool } = build({ signedOut: true, target });
+
+        await expect(tool.needsApproval({}, { toolCallId: "c1" })).resolves.toBe(true);
+        expect(calls).toStrictEqual({ c1: target });
     });
 
     it("does nothing with the rollout flag off, and reads no grant for it", async () => {
@@ -149,5 +160,13 @@ describe("the call that was refused mid-run", () => {
         const { tool } = build({ signedOut: true });
 
         await expect(tool.execute({}, {})).resolves.toBe("ran");
+    });
+});
+
+describe("signInTargetOf", () => {
+    it("reads what a request waits for off its row, and nothing off a plain one", () => {
+        expect(signInTargetOf({ connectorSignIn: { slug: "notion", source: "connector" } })).toStrictEqual(NOTION);
+        expect(signInTargetOf({ serverSignIn: { name: "Our wiki" } })).toStrictEqual({ name: "Our wiki", source: "server" });
+        expect(signInTargetOf({})).toBeUndefined();
     });
 });

@@ -73,7 +73,7 @@ const addRequest = (userId: string, threadId: string, createdAt: number, fields:
         });
     });
 
-type Waiting = { chats: { count: number; preview?: string; since: number; threadId: string }[]; complete: boolean };
+type Waiting = { chats: { count: number; preview?: string; since: number; threadId: string }[]; commandWaits: number; complete: boolean };
 
 // The loader over the unguarded harness: row-level security hides other people's rows in a call made as someone, so only this shows
 // whether the handler's own scoping holds.
@@ -94,7 +94,7 @@ describe("getWaitingDetails", () => {
 
         const answer = await harness.withIdentity({ userId: OWNER } as never).query(getWaitingDetails as never, {} as never);
 
-        expect(answer).toEqual({ chats: [{ count: 1, preview: "Which region?", since: NOW - 1000, threadId: thread }], complete: true });
+        expect(answer).toEqual({ chats: [{ count: 1, preview: "Which region?", since: NOW - 1000, threadId: thread }], commandWaits: 0, complete: true });
         vi.restoreAllMocks();
     });
 
@@ -104,7 +104,23 @@ describe("getWaitingDetails", () => {
         await addRequest(OWNER, thread, NOW - 3000, { preview: "Which region?" });
         await addRequest(OWNER, thread, NOW - 5000, { preview: "Which size?" });
 
-        expect(await waitingFor(OWNER)).toEqual({ chats: [{ count: 2, preview: "Which size?", since: NOW - 5000, threadId: thread }], complete: true });
+        expect(await waitingFor(OWNER)).toEqual({ chats: [{ count: 2, preview: "Which size?", since: NOW - 5000, threadId: thread }], commandWaits: 0, complete: true });
+    });
+
+    it("counts the chats that wait only for a command on the caller's computer, locked ones too, and leaves out the ones that no longer do", async () => {
+        const asks = await addThread(OWNER, { inputNeededUntil: NOW + 1 });
+
+        await addRequest(OWNER, asks, NOW - 1000, { preview: "Which region?" });
+        await addThread(OWNER, { inputNeededUntil: NOW + 1, status: "running" });
+        await addThread(OWNER, { inputNeededUntil: NOW + 1, lockedAt: 1 });
+        await addThread(OWNER, { inputNeededUntil: NOW });
+        await addThread(OWNER, { deleted: true, inputNeededUntil: NOW + 1 });
+        await addThread(OTHER, { inputNeededUntil: NOW + 1 });
+
+        const { chats, commandWaits } = await waitingFor(OWNER);
+
+        expect(chats.map(({ threadId }) => threadId)).toEqual([asks]);
+        expect(commandWaits).toBe(2);
     });
 
     it("never returns another person's requests", async () => {
@@ -120,7 +136,7 @@ describe("getWaitingDetails", () => {
         const { chats } = await waitingFor(OWNER);
 
         expect(chats).toEqual([{ count: 1, preview: "Mine?", since: NOW - 1000, threadId: mine }]);
-        expect(await waitingFor("user-nobody")).toEqual({ chats: [], complete: true });
+        expect(await waitingFor("user-nobody")).toEqual({ chats: [], commandWaits: 0, complete: true });
     });
 
     it("gives a chat that waits for an approval no text, even beside a question", async () => {

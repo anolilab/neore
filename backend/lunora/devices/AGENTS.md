@@ -31,7 +31,10 @@
   the first use: in its mutation through `recordFirstSignedUse`, or, when it verifies in a query, through
   `recordDeviceSignedUse` (the upload route). The result and progress reports do not need to: a call is only created for an
   online device (`lastSeenAt` set), so they never see an unseen one.
-- **The one call no chat starts** (`global-instructions.ts`): the rule-file editor's "Import from this computer"
+- **The calls no chat starts** (`lib/settings-call.ts`): a click in the settings starts them, and `isSettingsTool` keeps them out of manifests, chats and
+  an impersonating admin's view. A new one goes through that file. `computer-skills.ts` lists and reads the skills in the person's home folder; what is
+  imported is saved by `skills/computer-copies.ts`, which remembers place, fingerprint and revision on the owner's `userSkills` row.
+- **Instruction files** (`global-instructions.ts`): the rule-file editor's "Import from this computer"
   signs `instructions_list` / `instructions_read` for the caller's own desktop (never a server or a machine paired
   by code), with no thread (`deviceCalls.threadId` is optional for it alone). The request names ids from a fixed
   list; the paths live only in Rust (`device-core/src/global_instructions.rs`), keep the two id lists in step.

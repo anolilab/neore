@@ -32,7 +32,10 @@ const composite = {
 };
 
 const lingui = vi.hoisted(() => {
-    return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+    return {
+        t: (strings: TemplateStringsArray | { message: string }, ...values: unknown[]) =>
+            "message" in strings ? strings.message : String.raw({ raw: strings }, ...values),
+    };
 });
 
 // The "Runs on" filter's own read is not part of these tests: off unless a test sets its answer.
@@ -218,6 +221,10 @@ describe("project chats while the project list is unavailable", () => {
     });
 });
 
+/** The titles in each block of "Recent", one block per date section it stands for. */
+const blocksOf = (groups: ReturnType<typeof groupsFor>) =>
+    groups.find((group) => group.title === "Recent")?.orderBlocks?.map((block) => block.map((thread) => thread.title));
+
 describe("date sections", () => {
     const original = composite.threads.page;
     const DAY = 86_400_000;
@@ -252,10 +259,8 @@ describe("date sections", () => {
         ] as never;
         const view = groupsFor();
 
-        expect(titles(view, "Today")).toEqual(["Old but replied", "New row, stale update"]);
-        expect(titles(view, "Last 7 days")).toEqual(["Touched this week"]);
-        expect(titles(view, "Last month")).toEqual(["Mid month"]);
-        expect(titles(view, "Older")).toEqual(["Untouched"]);
+        // Five chats in four date sections are one "Recent" list; its blocks are the sections, newest first.
+        expect(blocksOf(view)).toEqual([["Old but replied", "New row, stale update"], ["Touched this week"], ["Mid month"], ["Untouched"]]);
     });
 
     it("keeps a chat in its old group when it is only organised: reordered, unpinned or its settings changed", () => {
@@ -282,8 +287,7 @@ describe("date sections", () => {
         ] as never;
         const view = groupsFor();
 
-        expect(titles(view, "Older")).toEqual(["Reordered"]);
-        expect(titles(view, "Last month")).toEqual(["Unpinned"]);
+        expect(blocksOf(view)).toEqual([["Unpinned"], ["Reordered"]]);
         expect(titles(view, "Today")).toBeUndefined();
     });
 
@@ -302,6 +306,116 @@ describe("date sections", () => {
         } finally {
             delete (composite as Record<string, unknown>).participants;
         }
+    });
+});
+
+describe("Recent", () => {
+    const original = composite.threads.page;
+    const DAY = 86_400_000;
+    /** An active chat last touched `days` ago, so it lands in Today (0), Last 7 days (3), Last month (15) or Older (45). */
+    const chat = (id: string, days: number, extra: Record<string, unknown> = {}) => {
+        return { _id: id, _creationTime: 1, createdAt: NOW - days * DAY - 60_000, status: "active", title: id, ...extra };
+    };
+    /** `count` chats cycling through the four date sections, the first of each section the newest. */
+    const spread = (count: number) =>
+        Array.from({ length: count }, (_, index) => {
+            const days = [0, 3, 15, 45][index % 4] ?? 0;
+
+            return chat(`c${index}`, days, { createdAt: NOW - days * DAY - 60_000 - index * 1000 });
+        });
+    const headings = (groups: ReturnType<typeof groupsFor>) => groups.map((group) => group.title);
+
+    beforeEach(() => {
+        state.isPlaceholderData = false;
+        state.projects = [];
+        state.projectsAnswered = true;
+        Object.assign(boundaries, { sevenDaysAgo: NOW - 7 * DAY, thirtyDaysAgo: NOW - 30 * DAY, today: NOW - 6 * 3_600_000 });
+    });
+
+    afterEach(() => {
+        composite.threads.page = original;
+        Object.assign(boundaries, { sevenDaysAgo: 0, thirtyDaysAgo: 0, today: 0 });
+    });
+
+    it("lists a short list under one heading, the date sections' own order, newest first", () => {
+        composite.threads.page = spread(6).toReversed() as never;
+
+        const view = groupsFor();
+
+        expect(headings(view)).toEqual(["Recent"]);
+        expect(view[0]?.threads.map((thread) => thread.title)).toEqual(["c0", "c4", "c1", "c5", "c2", "c3"]);
+        expect(view[0]?.groupType).toBe("recent");
+    });
+
+    it("keeps the date headings of a long list", () => {
+        composite.threads.page = spread(11) as never;
+
+        expect(headings(groupsFor())).toEqual(["Today", "Last 7 days", "Last month", "Older"]);
+    });
+
+    it("leaves a single date section under its own heading", () => {
+        composite.threads.page = [chat("a", 0), chat("b", 0), chat("c", 0)] as never;
+
+        expect(headings(groupsFor())).toEqual(["Today"]);
+    });
+
+    it("splits above ten chats, merges again only at eight, and holds the shape in between", () => {
+        composite.threads.page = spread(10) as never;
+        const { rerender, result } = renderHook(() =>
+            useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined),
+        );
+        const shape = () => (headings(result.current.threadGroups).includes("Recent") ? "merged" : "split");
+        const resize = (count: number) => {
+            composite.threads.page = spread(count) as never;
+            rerender();
+        };
+
+        expect(shape()).toBe("merged");
+        resize(11);
+        expect(shape()).toBe("split");
+        resize(10);
+        expect(shape()).toBe("split");
+        resize(9);
+        expect(shape()).toBe("split");
+        resize(8);
+        expect(shape()).toBe("merged");
+        resize(10);
+        expect(shape()).toBe("merged");
+        resize(11);
+        expect(shape()).toBe("split");
+    });
+
+    it("does not carry the stored copy's shape into the live list: both decide by their own count", () => {
+        // The stored copy lists chats the live list files under Needs you or Working, so its count can be the larger one.
+        composite.threads.page = spread(11) as never;
+        state.isPlaceholderData = true;
+        const { rerender, result } = renderHook(() =>
+            useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined),
+        );
+
+        expect(headings(result.current.threadGroups)).toEqual(["Today", "Last 7 days", "Last month", "Older"]);
+
+        composite.threads.page = spread(9) as never;
+        state.isPlaceholderData = false;
+        rerender();
+
+        expect(headings(result.current.threadGroups)).toEqual(["Recent"]);
+    });
+
+    it("has its own collapsed state: a folded date section does not hide it, and is still folded when the list splits", () => {
+        composite.threads.page = spread(6) as never;
+
+        expect(groupsFor(["today", "older"])[0]?.isCollapsed).toBe(false);
+        expect(groupsFor(["recent"])[0]?.isCollapsed).toBe(true);
+
+        composite.threads.page = spread(12) as never;
+
+        expect(groupsFor(["today", "recent"]).map((group) => [group.title, group.isCollapsed])).toEqual([
+            ["Today", true],
+            ["Last 7 days", false],
+            ["Last month", false],
+            ["Older", false],
+        ]);
     });
 });
 

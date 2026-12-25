@@ -173,6 +173,11 @@ vi.mock("@/lib/lunora/crpc", () => {
                                 return { queryFn: skipToken, queryKey: ["resumable"] };
                             },
                         },
+                        getWaitingDetails: {
+                            queryOptions: () => {
+                                return { queryFn: skipToken, queryKey: ["waiting"] };
+                            },
+                        },
                         getThreadListData: {
                             queryOptions: (args: unknown) =>
                                 args === skipToken

@@ -38,6 +38,7 @@ const en = {
     turn_running: "The agent is still working on the last message.",
     unreachable: "Could not reach the server.",
     waiting: "Waiting for the agent",
+    waitingForServer: "Waiting for the linked server on your computer",
     worker_thread: "This chat belongs to a worker. Its lead sends it messages.",
     working: "Working",
 } satisfies Record<HostSendError, string> & Record<string, string>;
@@ -76,6 +77,7 @@ const de: HostRunText = {
     turn_running: "Der Agent arbeitet noch an der letzten Nachricht.",
     unreachable: "Der Server ist nicht erreichbar.",
     waiting: "Warte auf den Agenten",
+    waitingForServer: "Warten auf den verknüpften Server auf deinem Computer",
     worker_thread: "Dieser Chat gehört zu einem Worker. Nachrichten schickt ihm sein leitender Agent.",
     working: "Arbeitet",
 };
@@ -112,6 +114,7 @@ const es: HostRunText = {
     turn_running: "El agente sigue trabajando en el último mensaje.",
     unreachable: "No se pudo contactar con el servidor.",
     waiting: "Esperando al agente",
+    waitingForServer: "Esperando al servidor vinculado en tu ordenador",
     worker_thread: "Este chat pertenece a un trabajador. Los mensajes se los envía su agente principal.",
     working: "Trabajando",
 };
@@ -148,6 +151,7 @@ const fr: HostRunText = {
     turn_running: "L’agent travaille encore sur le dernier message.",
     unreachable: "Impossible de joindre le serveur.",
     waiting: "En attente de l’agent",
+    waitingForServer: "En attente du serveur associé sur votre ordinateur",
     worker_thread: "Cette discussion appartient à un agent d’exécution. C’est son agent principal qui lui envoie des messages.",
     working: "En cours",
 };
@@ -184,6 +188,7 @@ const it: HostRunText = {
     turn_running: "L’agente sta ancora lavorando all’ultimo messaggio.",
     unreachable: "Impossibile raggiungere il server.",
     waiting: "In attesa dell’agente",
+    waitingForServer: "In attesa del server collegato sul tuo computer",
     worker_thread: "Questa chat appartiene a un agente esecutore. I messaggi glieli invia il suo agente principale.",
     working: "Al lavoro",
 };
@@ -220,6 +225,7 @@ const ja: HostRunText = {
     turn_running: "エージェントは前のメッセージを処理中です。",
     unreachable: "サーバーに接続できませんでした。",
     waiting: "エージェントを待っています",
+    waitingForServer: "コンピューター上のリンク先サーバーを待っています",
     worker_thread: "このチャットはワーカーのものです。メッセージはリーダーのエージェントから送られます。",
     working: "作業中",
 };
@@ -256,6 +262,7 @@ const pl: HostRunText = {
     turn_running: "Agent nadal pracuje nad ostatnią wiadomością.",
     unreachable: "Nie udało się połączyć z serwerem.",
     waiting: "Czekam na agenta",
+    waitingForServer: "Oczekiwanie na połączony serwer na Twoim komputerze",
     worker_thread: "Ten czat należy do agenta wykonawczego. Wiadomości wysyła mu agent prowadzący.",
     working: "Pracuje",
 };
@@ -292,6 +299,7 @@ const pt: HostRunText = {
     turn_running: "O agente ainda está a trabalhar na última mensagem.",
     unreachable: "Não foi possível contactar o servidor.",
     waiting: "À espera do agente",
+    waitingForServer: "A aguardar o servidor associado no seu computador",
     worker_thread: "Esta conversa pertence a um agente executor. As mensagens são enviadas pelo agente principal.",
     working: "A trabalhar",
 };
@@ -328,6 +336,7 @@ const zh: HostRunText = {
     turn_running: "代理仍在处理上一条消息。",
     unreachable: "无法连接服务器。",
     waiting: "正在等待代理",
+    waitingForServer: "正在等待你电脑上关联的服务器",
     worker_thread: "此聊天属于工作代理，消息由其主导代理发送。",
     working: "工作中",
 };

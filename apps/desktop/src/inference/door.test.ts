@@ -5,8 +5,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Door, pageTargetOf } from "./door";
-import type { RequestEntry } from "./log";
-import type { Servers, Wait } from "./router";
+import type { FailureCause, RequestEntry } from "./log";
+import type { Servers } from "./router";
 import { Router } from "./router";
 import type { TestHandler, TestServer } from "./testing";
 import { routes, startServer } from "./testing";
@@ -35,7 +35,7 @@ const answer =
         response.end();
     };
 
-const setup = async (handler: TestHandler, { isPage = true, limit = 1 } = {}) => {
+const setup = async (handler: TestHandler, { isPage = true, limit = 1, waitBoundMs = 20_000 } = {}) => {
     const upstream: TestServer = await startServer(handler);
     const servers: Servers = {
         endpointOf: (id) => (id === ID ? { baseUrl: upstream.baseUrl, key: "server-key" } : undefined),
@@ -45,20 +45,34 @@ const setup = async (handler: TestHandler, { isPage = true, limit = 1 } = {}) =>
         probeOf: async () => undefined,
     };
     const log: RequestEntry[] = [];
-    const waits: (Wait | undefined)[] = [];
+    const waits: boolean[] = [];
+    const ends: FailureCause[] = [];
+    const agent = { refusal: undefined as string | undefined };
     const door = new Door({
         endpointOf: servers.endpointOf,
         log: (entry) => {
             log.push(entry);
         },
-        onWait: (wait) => {
-            waits.push(wait);
-        },
         ...(isPage && { origin: SITE }),
-        router: new Router({ servers, sleep: async () => await delay(5), waitBoundMs: 20_000 }),
+        router: new Router({ servers, sleep: async () => await delay(5), waitBoundMs }),
+        silentMs: 20,
         targetOf: (pathname) => {
             if (!isPage) {
-                return { path: pathname, priority: "agent", serverId: ID };
+                return {
+                    agent: {
+                        model: "m",
+                        onEnd: (cause) => {
+                            ends.push(cause);
+                        },
+                        onWait: (isWaiting) => {
+                            waits.push(isWaiting);
+                        },
+                        refusal: () => agent.refusal,
+                    },
+                    path: pathname,
+                    priority: "agent",
+                    serverId: ID,
+                };
             }
 
             return pageTargetOf(pathname);
@@ -68,7 +82,7 @@ const setup = async (handler: TestHandler, { isPage = true, limit = 1 } = {}) =>
 
     open.push({ close: () => door.close() }, upstream);
 
-    return { base: `http://127.0.0.1:${String(port)}${isPage ? `/s/${ID}` : ""}`, door, log, port, upstream, waits };
+    return { agent, base: `http://127.0.0.1:${String(port)}${isPage ? `/s/${ID}` : ""}`, door, ends, log, port, upstream, waits };
 };
 
 /** Node's own client: unlike `fetch` it sends the Origin and Host it is told to, as a browser or an attacker's program would. */
@@ -148,7 +162,7 @@ describe("Door for Neore's page", () => {
 
     it("answers a question about the models while a reply runs, and tells the next prompt its place", async () => {
         const held: { end?: () => void } = {};
-        const { base, waits } = await setup((request, response) => {
+        const { base } = await setup((request, response) => {
             if (request.url === "/v1/models") {
                 routes({ "/v1/models": { data: [{ id: "m" }] } })(request, response);
             } else if (held.end) {
@@ -164,7 +178,6 @@ describe("Door for Neore's page", () => {
 
         const second = ask(`${base}/v1/chat/completions`, { body: STREAM, headers: page });
 
-        await vi.waitFor(() => expect(waits).toStrictEqual([{ position: 1 }]));
         expect((await ask(`${base}/v1/models`, { headers: page })).text).toContain('"m"');
         held.end?.();
         await first;
@@ -172,7 +185,6 @@ describe("Door for Neore's page", () => {
         const { text } = await second;
 
         expect(text.indexOf('{"neoreWait":{"position":1}}')).toBeLessThan(text.indexOf("second"));
-        expect(waits).toStrictEqual([{ position: 1 }, undefined]);
     });
 
     it("puts a small job behind the chats, and logs it as one", async () => {
@@ -273,6 +285,73 @@ describe("Door for a coding agent", () => {
             status: 400,
             text: '{"error":{"message":"bad tool call","type":"x"}}',
         });
+    });
+
+    it("asks the server for the agent's one model, whatever the request names", async () => {
+        const { base, upstream } = await setup(answer(["{}"]), { isPage: false });
+
+        await ask(`${base}/v1/chat/completions`, { body: JSON.stringify({ messages: [], model: "gpt-cloud" }) });
+        await ask(`${base}/v1/chat/completions`, { body: ASK });
+
+        expect(upstream.requests.map(({ body }) => (JSON.parse(body) as { model: string }).model)).toStrictEqual(["m", "m"]);
+        expect(JSON.parse(upstream.requests[0]?.body ?? "")).toStrictEqual({ messages: [], model: "m" });
+    });
+
+    it("keeps an agent's stream alive while the server is down, and says when the wait begins and ends", async () => {
+        let asked = 0;
+        const { base, ends, waits } = await setup(
+            async (request, response) => {
+                asked += 1;
+
+                if (asked === 1) {
+                    response.writeHead(503).end();
+                } else {
+                    await delay(100);
+                    await answer(['{"choices":[{"delta":{"content":"hi"}}]}'])(request, response);
+                }
+            },
+            { isPage: false },
+        );
+        const { status, text } = await ask(`${base}/v1/chat/completions`, { body: JSON.stringify({ model: "m", stream: true }) });
+
+        expect(status).toBe(200);
+        expect(text.startsWith(": waiting")).toBe(true);
+        expect(text).toContain('"content":"hi"');
+        expect(text).not.toContain("neoreWait");
+        expect(waits).toStrictEqual([true, false]);
+        expect(ends).toStrictEqual([]);
+    });
+
+    it("tells an agent that already hears the wait why it ended, never with the server's name", async () => {
+        const { base, upstream } = await setup(
+            async (_request, response) => {
+                await delay(60);
+                response.writeHead(503).end();
+            },
+            { isPage: false, waitBoundMs: 5100 },
+        );
+        const { status, text } = await ask(`${base}/v1/chat/completions`, { body: JSON.stringify({ model: "m", stream: true }) });
+
+        expect(upstream.requests.length).toBeGreaterThan(0);
+        expect(status).toBe(200);
+        expect(text).toContain('"error"');
+        expect(text).not.toContain("5100");
+    });
+
+    it("answers a server that stays away in a way the agent does not send again, and sends nothing more once it is told to stop", async () => {
+        const { agent, base, ends, upstream } = await setup(answer([]), { isPage: false, waitBoundMs: 1 });
+
+        await upstream.close();
+        expect((await ask(`${base}/v1/chat/completions`, { body: ASK })).status).toBe(424);
+        await vi.waitFor(() => expect(ends).toStrictEqual(["unreachable"]));
+
+        agent.refusal = "The linked server is away.";
+
+        const refused = await ask(`${base}/v1/chat/completions`, { body: ASK });
+
+        expect(refused.status).toBe(424);
+        expect(refused.text).toContain("The linked server is away.");
+        expect(ends).toHaveLength(1);
     });
 
     it("lets an answer that breaks off look broken, and frees the place", async () => {

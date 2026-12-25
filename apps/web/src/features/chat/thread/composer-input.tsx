@@ -53,6 +53,7 @@ import { clearsDraftAfterReset, isClearCommand } from "@/features/chat/context-r
 import useClearContext from "@/features/chat/context-reset/use-clear-context";
 import {
     ATTACHMENT_ACCEPT,
+    attachmentAcceptHere,
     attachmentSizeLimit,
     attachmentTextChars,
     AttachmentTooLargeError,
@@ -102,6 +103,7 @@ import LocalModelGoneNotice from "@/features/local-models/components/local-model
 import { trackEvent } from "@/lib/analytics";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
+import { hasNativeHeic, isHeicFile } from "@/lib/upload/heic-convert";
 import { originalImageMegabytes } from "@/lib/upload/original-image-limits";
 
 import { AttachmentExtractionNotice, useExtractionNoticeId } from "./attachment-extraction-notice";
@@ -340,8 +342,10 @@ const AttachmentPreviewInner: FC<{
     // Named, so the translators see `{attachmentName}` rather than `{0}`.
     const attachmentName = attachment.name;
 
+    // A HEIC photo waiting to be converted cannot be drawn by a browser without HEIC: the file placeholder stands in until its JPEG does.
+    const canShow = isImage && hasBytes && (!isHeicFile(attachment.file) || hasNativeHeic());
     // Only create a blob URL when file reference changes, not on every render.
-    const imageUrl = useMemo(() => (isImage && hasBytes ? URL.createObjectURL(attachment.file) : undefined), [isImage, hasBytes, attachment.file]);
+    const imageUrl = useMemo(() => (canShow ? URL.createObjectURL(attachment.file) : undefined), [canShow, attachment.file]);
     const canDrawOn = Boolean(onEdit) && isImage && !isUploading && attachment.file.size > 0;
 
     useEffect(
@@ -2493,7 +2497,12 @@ const ComposerInput = ({
 
     // Handle add attachment button
     const handleAddAttachment = useCallback(() => {
-        fileInputRef.current?.click();
+        if (!fileInputRef.current) {
+            return;
+        }
+
+        fileInputRef.current.accept = attachmentAcceptHere();
+        fileInputRef.current.click();
     }, []);
 
     // Screen capture: offered only where `getDisplayMedia` exists. The server
