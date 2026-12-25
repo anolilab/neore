@@ -123,6 +123,7 @@ describe("what followed a review", () => {
 
         const later = within(screen.getByRole("region", { name: "Reply 2 after the review" }));
 
+        await user.click(later.getByRole("button", { name: "Reply 2 after the review" }));
         await user.click(later.getByRole("option", { name: "Line 1, added: +r2" }));
         await user.click(later.getByRole("button", { name: "Comment on lines 1" }));
         await user.type(later.getByRole("textbox"), "Still wrong{Control>}{Enter}{/Control}");
@@ -132,6 +133,43 @@ describe("what followed a review", () => {
         await user.click(screen.getByRole("button", { name: "Close" }));
 
         await vi.waitFor(() => expect(opener.matches(":focus")).toBe(true));
+    });
+
+    it("draws a reply's diff only once it is opened, and keeps a comment being written when it is closed again", async () => {
+        const user = userEvent.setup();
+
+        harness.messages = [
+            review,
+            { ...replyOf("r0"), hostChanges: { files: [{ added: 9, path: "big.ts", removed: 0 }], patch: { tooLarge: true } } },
+            replyOf("r1"),
+            replyOf("r2"),
+        ];
+        render(<ReviewFollowUp message={review as never} />);
+        await user.click(screen.getByRole("button", { name: "Open later changes" }));
+
+        const first = screen.getByRole("button", { name: "Reply 2 after the review" });
+        const second = screen.getByRole("button", { name: "Reply 3 after the review" });
+
+        // The first reply that kept its diff is open; one that kept none has nothing to open.
+        expect(screen.queryByRole("button", { name: "Reply 1 after the review" })).toBeNull();
+        expect(first.getAttribute("aria-expanded")).toBe("true");
+        expect(second.getAttribute("aria-expanded")).toBe("false");
+        expect(screen.getAllByTestId("host-changes-patch")).toHaveLength(1);
+        expect(within(screen.getByRole("region", { name: "Reply 3 after the review" })).getByText("a.ts")).toBeTruthy();
+
+        second.focus();
+        await user.keyboard("{Enter}");
+        expect(second.getAttribute("aria-expanded")).toBe("true");
+
+        const later = within(screen.getByRole("region", { name: "Reply 3 after the review" }));
+
+        await user.click(later.getByRole("button", { name: "Comment on the whole file a.ts" }));
+        await user.type(later.getByRole("textbox"), "Half a thought");
+        await user.click(second);
+        expect(later.queryByRole("textbox")).toBeNull();
+
+        await user.click(second);
+        expect(later.getByRole<HTMLTextAreaElement>("textbox").value).toBe("Half a thought");
     });
 
     it("says no change was recorded only once the turn is known to have ended without a reply", () => {
@@ -194,6 +232,8 @@ describe("what followed a review", () => {
 
         render(<ReviewFollowUp message={review as never} />);
         await user.click(screen.getByRole("button", { name: "Open later changes" }));
+
+        await user.click(screen.getByRole("button", { name: "Reply 2 after the review" }));
 
         expect(screen.getAllByTestId("host-changes-patch")).toHaveLength(2);
         expect(screen.queryByRole("option")).toBeNull();
