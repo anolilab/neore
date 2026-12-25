@@ -577,7 +577,7 @@ that `looks_secret` is never opened for a note and never named (a command that c
 tool's own output is unchanged by the arm, so its names are still bare.
 ## The `s3a` arm
 
-Context that lasts a day, off unless `NEORE_AGENT_ARMS` names `s3a`; it adds no tool. `equip` (`agent/mod.rs`) turns it into `Config::context_policy`
+Context that lasts a day, off unless `NEORE_AGENT_ARMS` names `s3a`; it adds one read-only tool, `recall` (below), only when the agent also has a folder for saved sessions. `equip` (`agent/mod.rs`) turns it into `Config::context_policy`
 (`acp::ContextPolicy`, whose numbers are this implementation's own, for the eval to tune) and `Config::cache`. Every threshold is a
 share of the **room**, the model's window less the `max_tokens` a request asks for, because a server that holds prompt and reply to
 the window together refuses a prompt over it.
@@ -601,6 +601,24 @@ the work is on. The swap is made only if every call still pairs with its result 
 room; a reply that did not end the normal way (`Completion::clean_end`: the output limit, a refusal, a filter), an empty one, a failed
 call or a cancel leaves the history as it was, and no new attempt is made before 8 more messages. The summary call counts against the
 50 calls of a prompt and in the usage and cost.
+
+**Reading a result back** (`acp/recall.rs`, `agent_sessions::Folder::result_of`). A note that says "run the tool again" is wrong for a
+command that cannot safely be repeated: its output is gone from the conversation and a second run may differ or repeat what it did.
+With the arm, the record and the tool, each result of more than `fold_floor` bytes gets a **handle** (`T7`) when it is made: one
+more key (`"h"`) on the `result` line the record already writes (scrubbed and cut at `MAX_FIELD` like every line), so nothing is
+stored twice and a result whose line could not be written has no handle (`Agent::save` says whether it wrote). The session keeps
+the handle by where the result sits (`FoldState::handles`, moved by a compaction and dropped with the messages a refused turn
+takes out; a load derives it from the lines, `saved/record.rs`, and carries on from the highest handle written). A fold note
+names the handle ("Call recall with T7 to read it again."); one with no handle says the output is gone and that running the tool
+again may differ or repeat its effect, and no note tells a model to run a tool again. A compaction's summary is followed by a list
+that the agent writes, not the model (`fold::with_index`: `T7 Read big.txt (7200 bytes)`, at most 60 entries, the newest kept,
+earlier lists carried into the next summary), and the text the summary is made from tags each result with its handle. `recall`
+takes a `handle` and an `offset` (bytes) and nothing else: it reads the one record of the session the call is made in
+(`Ctx::session`, an id of the exact shape, a regular file, never a link), reads it without repairing a line the writer may be in
+the middle of, scrubs what it returns again and cuts it to the result cap (`Ctx::result_cap`, else 30 KiB) with the offset of
+the rest. It asks nothing (`needs_permission` false: it can read nothing the person's folders hold) and holds no file
+(`Footprint::Free`). It is registered only with the arm and a folder for saved sessions; without them there is no handle and no
+tool, and the history is sent as it was.
 
 **Caching.** With the arm on, an Anthropic request marks the system prompt, the last tool and the last block of the last two messages
 (never a reasoning block). Tokens the provider's cache read or wrote are carried apart (`Usage::cache_read`, `cache_creation`) and
@@ -819,3 +837,47 @@ fixed path, `status --json`, only on that click, shown in that window only).
 - **Limits on a hostile answer.** The scanner is stopped after 4 s in all; its own `-T` is an idle limit a dribbling server resets.
 - **What it costs.** The addresses are probed at once, so dead ones cost one 1.5 s wait together; one that accepts gets 3 s for its keys.
 - ssh rewrites an unusual spelling of an IP address (`127.1`) before it looks up the key, which `HostKeyAlias` also avoids.
+
+## `sudo` for coding agents
+
+A coding agent has no terminal, so `sudo` in one of its commands used to fail, and the way round it was to paste the password in
+the chat. With the switch on, an agent on this computer starts with a folder in front of its `PATH` whose `sudo` is
+`neore-host sudo-run`. That hands its arguments, folder and three standard streams to the app over a private Unix socket. The app
+asks the person in the device window and runs `sudo` itself. The agent's command gets the output and the exit code.
+
+- **Why the app runs it.** The first version let the agent's own `sudo` call an askpass program of ours. The agent owns that
+  `sudo`'s environment: it could name an askpass script of its own that ran ours and kept what it printed. Now nothing an agent
+  chooses is between `sudo` and the password. Do not go back to an askpass program in an agent's environment; the one there
+  (`neore-sudo-hint`) only says what to use instead.
+- **The two steps.** For each command the app starts `neore-host sudo-exec`: an environment of its own, a session of its own, no
+  terminal. It runs `sudo -A -v`, which checks the password and runs nothing. The askpass program is `neore-host` by its path, known
+  by `NEORE_SUDO_ANSWER`. The app then takes its answer back and says go, and the process runs `sudo -n <args>` with the caller's
+  folder and streams and a short list of its variables. This works because `sudo` without a terminal remembers a password for the
+  children of one process, and that process is ours. It forgets it at the end (`sudo -k`).
+- **Who gets what.** A command is taken only from a process that descends from the agent of that session, by the kernel's word
+  (`SO_PEERCRED`, `LOCAL_PEERPID`, and the parents of that process). The desktop names the agent's process after the start
+  (`sudoSessionStarted`). So the session's id, which any program of the same user can read, is worth nothing to another agent. The
+  password goes once, to a child of a root process whose parent is the process the app started for that question.
+- **What the person sees.** The whole command line as a shell would take it, with every character that does not show written out;
+  over 8 KiB it is refused, never cut. The folder is the command's own, and a bare program name is shown with the file the caller's
+  `PATH` finds, since macOS's `sudo` uses that `PATH`; if that is another file when the command is about to run, nothing runs. Where
+  sudoers sets `secure_path` (most of Linux), `sudo` looks there instead, so the line says "found as" and not "runs". `sudo -e` says
+  that the agent decides what is written.
+- **Keeping it.** The app keeps the password when the person ticks that, for one agent process: until it ends, the switch goes off,
+  the pairing changes, `sudo` refuses it, or 8 hours pass on either clock. A question goes from the window when its command or agent
+  ends. A stopped command gets a TERM through `sudo`, since only root may signal it.
+- **What it does not protect from.** A program of the same user that reads the app's memory or replaces the app's own files, which
+  could as well read a password typed in a terminal. (The two programs that touch the password refuse a debugger and leave no core
+  file.) And the command itself: it runs as root, and a script it names can change between the question and the run.
+- **On record.** Every command is a line in the audit log, also when the kept password was used without a question: the agent, the folder,
+  the program and how many arguments it had. Never the arguments, since one can be a password and the log stays.
+- **Where it does not work.** Neore's own agent and the commands an agent hands back to the app run in the shell sandbox, where no
+  `sudo` can work (`PR_SET_NO_NEW_PRIVS`). An agent on a server would need its question carried over SSH; it is not offered there.
+  A command that left its agent (`nohup … &` after its shell ended) is refused. A login shell that sets `PATH` again (macOS's
+  `path_helper`) puts the system's `sudo` first: `neore-sudo` is the same program under a name nothing else has. A sudoers file with
+  `timestamp_timeout=0` lets no password carry over to the second step: the command is refused with sudo's own words.
+  `timestamp_type=global` lets sudo itself remember the password for every program of the user while a command runs; that is the
+  administrator's choice and the same in a terminal. A rule that spares one command the password is only seen with `sudo -n`.
+- **Tests.** `tests/sudo.rs` goes the whole way with the built host and a stand-in for `sudo`; CI also runs the installed one with a
+  throwaway user (`.github/scripts/sudo-prompt-test.sh`). Never point a test at the `sudo` of the computer you work on: a wrong
+  password there is logged and can alert its administrator.

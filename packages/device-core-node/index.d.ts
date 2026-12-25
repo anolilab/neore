@@ -123,10 +123,18 @@ export declare class DeviceCore {
   /** Answers one prompt: `deny`, `once` or `always`. */
   promptAnswer(id: number, answer: string): void
   /**
-   * Answers a passphrase prompt with what the user typed. Not a plain answer: the text goes to ssh and nowhere
+   * Answers a passphrase or `sudo` prompt with what the user typed (`keep`: the chat may use a `sudo` password again).
+   * Not a plain answer: the text goes to ssh or sudo and nowhere
    * else, and is never part of a prompt, an event or a log.
    */
-  promptSecret(id: number, secret: string): void
+  promptSecret(id: number, secret: string, keep?: boolean | undefined | null): void
+  /**
+   * The agent whose environment named this session (`NEORE_SUDO_SESSION`) is process `pid`: only what it starts may ask
+   * for the `sudo` password.
+   */
+  sudoSessionStarted(session: string, pid: number): void
+  /** The agent process whose environment named this session (`NEORE_SUDO_SESSION`) ended: its `sudo` password is wiped. */
+  sudoSessionEnded(session: string): void
   /** Denies every prompt still waiting. Call when the approval window closes. */
   denyPrompts(): void
   /** The shared folders, rules, servers and sandbox setting (JSON). */

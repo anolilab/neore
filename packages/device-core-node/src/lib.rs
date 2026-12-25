@@ -754,17 +754,31 @@ impl DeviceCore {
             .map_err(Error::from_reason)
     }
 
-    /// Answers a passphrase prompt with what the user typed. Not a plain answer: the text goes to ssh and nowhere
+    /// Answers a passphrase or `sudo` prompt with what the user typed (`keep`: the chat may use a `sudo` password again).
+    /// Not a plain answer: the text goes to ssh or sudo and nowhere
     /// else, and is never part of a prompt, an event or a log.
     #[napi]
-    pub fn prompt_secret(&self, id: f64, secret: String) -> Result<()> {
+    pub fn prompt_secret(&self, id: f64, secret: String, keep: Option<bool>) -> Result<()> {
         if !(id.fract() == 0.0 && (1.0..=MAX_SAFE_INTEGER).contains(&id)) {
             return Err(Error::from_reason("invalid prompt id"));
         }
 
         self.state
-            .prompt_secret(id as u64, secret)
+            .prompt_secret(id as u64, secret, keep.unwrap_or(false))
             .map_err(Error::from_reason)
+    }
+
+    /// The agent whose environment named this session (`NEORE_SUDO_SESSION`) is process `pid`: only what it starts may ask
+    /// for the `sudo` password.
+    #[napi]
+    pub fn sudo_session_started(&self, session: String, pid: u32) {
+        self.state.sudo_session_started(&session, pid);
+    }
+
+    /// The agent process whose environment named this session (`NEORE_SUDO_SESSION`) ended: its `sudo` password is wiped.
+    #[napi]
+    pub fn sudo_session_ended(&self, session: String) {
+        self.state.sudo_session_ended(&session);
     }
 
     /// Denies every prompt still waiting. Call when the approval window closes.
