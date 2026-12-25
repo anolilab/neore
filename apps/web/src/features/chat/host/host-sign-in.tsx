@@ -6,6 +6,7 @@
  * The link and the agent's words come from the live `agentSignIns` row through `getAgentAuth` and live in component state (the query cache) only,
  * dropped with the attempt: nothing here writes them to a message, a draft, a title, a notification or storage.
  */
+import { isDeviceOnline } from "@neore/client-runtime";
 import { skipToken } from "@tanstack/react-query";
 import type { FC } from "react";
 
@@ -19,7 +20,6 @@ import {
     useAgentAuth,
     useAgentSignInActions,
 } from "@/features/devices/components/agent-sign-in";
-import { isDeviceOnline } from "@/features/devices/lib/device-relay";
 import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 
 export interface HostSignInTarget {
