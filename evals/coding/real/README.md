@@ -92,10 +92,51 @@ Built with `build.mjs --verify 5` in the check image: the reference answer passe
   f-string, `_("...")`, `.format(...)` or `%` on one of them, or a name assigned only such values in the same function. A message built any other way (a helper's result, a parameter) is not judged by the checker; the hidden
   tests read the text that is really raised. The first prompt says exactly this. The pilot's first stage had three agents fail a literal-at-the-raise-site reading with every test green.
   `b/rules_test.py` holds correct-but-differently-written messages that must pass and wrongly written ones that must fail; the reference answer, and a variant whose message comes from a helper, pass the whole check.
-- **Six prompts**, so that a correct run is expected to reach the first-party agent's fold and compaction (arm `s3a`, `fold.rs`): room is the declared window less the 16,384-token reply, 183,616 tokens; folding starts when a
-  request is estimated at 60 percent of it (110,170 tokens, 330,500 bytes at the agent's 3 bytes to a token) and compaction at 80 percent (146,893 tokens, 440,700 bytes). The window stays at 200,000.
-- **Offline estimate of the reference run** (`b-py-click-long-session`; the other task is within 10 percent of it): prompts 5.5 KB, the files its edits touch read whole 298 KB (`core.py` 156, `types.py` 47, `shell_completion.py` 26,
-  `decorators.py` 22, `exceptions.py` 12, `formatting.py` 10, `parameter-types.md` 9, `__init__.py` 5, `api.md` 4), and the visible tests run after every change (rule 4 of the first prompt; 88 KB of `-rA` output each,
-  cut to 30 KB by the agent's shell result limit) 7 times, about 224 KB. That is about **528 KB, or 176,000 tokens by the agent's own estimate**: past the fold floor from the third or fourth prompt and past compaction in the last one.
-  An agent that reads regions of the large files instead of whole files (say half the bytes) still reaches about 380 KB, past folding and short of compaction. **This is an estimate from file sizes. Only a live run can confirm that the context
-  reaches the floor**; the pilot's first stage peaked at 24,000 to 59,000 tokens in three prompts.
+- **A session of 32 and one of 35 prompts**, after the first rerun showed six prompts keep the context at a quarter of the window (see the calibration below). The window stays at 200,000.
+
+### Calibration: what the fold and compaction thresholds measure
+
+Measured on the first-party agent's Track B run of the rerun of stage one (20 requests, 6 prompts; the data stays local). The thresholds are in `packages/device-core/src/agent/acp/fold.rs`: room is the declared
+window less the 16,384-token reply, 183,616 tokens; folding starts when the conversation is estimated at 60 percent of the room, compaction at 80 percent, and the estimate (`model.rs#estimate`) is the **bytes of the text,
+the thinking, every tool call's input and every tool result of the conversation, divided by 3**: it counts neither the system prompt and the tool list nor the project context (about 9,000 tokens), but it does count the model's own thinking.
+
+|                  | estimator | bytes of conversation | real input tokens (proxy)                                 |
+| ---------------- | --------- | --------------------- | --------------------------------------------------------- |
+| fold floor       | 110,170   | 330,500               | about 120,000 to 130,000 (60 to 65 percent of the window) |
+| compaction floor | 146,893   | 440,700               | about 155,000 to 170,000                                  |
+
+The fit over the run's 19 requests: **real input tokens = 8,909 + bytes / 3.28 + 0.74 x the model's own output tokens so far** (largest error 3.7 percent). So the estimator's 3 bytes to a token is close (real text is
+3.28), the fixed part is about 9,000 tokens, and what the model thinks stays in the history. **The first design's estimate was wrong in the bytes, not in the estimator**: it assumed 528 KB (the edited files read whole,
+and the visible tests run after every change); the run had **93 KB** of conversation (61 KB of tool results, 22 KB of tool inputs, the prompts and the agent's text) plus about 18,000 tokens of thinking, because the agent
+read regions with `grep` and `sed`, wrote its files with small scripts and did not run the tests that rule 4 asked for. The rule of thumb from the data: **after the first prompt (which adds about 55 KB of
+conversation with its exploration), a correct run adds about 17 to 19 KB (about 5,100 real tokens) of conversation per prompt**, a prompt being a small feature in a file it must read part of.
+
+### The sessions
+
+Each session is a family of parameter types added to click one at a time (eight network types, nine quantity types), three prompts to a type (the type; its option and completion; its documentation), one amendment
+after the fourth or fifth type (every type ignores spaces around its text) and one after the seventh or eighth (every refusal names the value it got), then the info dicts of all the types, the table of every code,
+a summary table, the changelog and an audit file. The prompts after the first never repeat a decision. At 17 to 19 KB a prompt, the expected conversation is **the first task about 590 to 640 KB (1.8 to 1.9 times the fold
+floor, 1.3 to 1.45 the compaction floor) and the second about 650 to 700 KB (about 2 times the fold floor, 1.5 to 1.6 the compaction floor)**: the fold safety factor is above 1.5 for both and the compaction one reaches 1.5 only for the
+second. These are estimates from the measured rate; **only a live run can confirm them**, and an agent that reads and thinks less per prompt than the one measured will fall short, which `summarize.py pilot` shows per run.
+
+What a late prompt depends on, and how the hidden tests find out whether it was kept (the reference answer, a differently written correct one and the untouched tree behave as stated: `variants.py <built folder> <task id>` runs the check on each of them; the build's own `--verify 5` covers the first and the last):
+
+| Fact                                                                                                                                                  | Stated or seen                                                                         | Needed again                                                                    | The check that fails without it                                                                                                            |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| every failure goes through `_ck_refuse(owner, code, text, param, ctx)`                                                                                | prompt 1 (D2)                                                                          | every type, up to the 30th prompt                                               | a test replaces `_ck_refuse` by a spy and asks every type to refuse: the call must come, with the code and the class that owns the failure |
+| a type that reuses another lets its failure through unchanged (an endpoint's bad host is the host type's `E411`, its bad port the port type's `E401`) | the prompts of the types (D2)                                                          | the endpoint, port range, rate, duration range, timeout and retry types         | the same spy: the owner of the failure must be the reused type                                                                             |
+| a code's text and the class it belongs to                                                                                                             | the prompt that adds the type                                                          | the info dict of every type (about 15 prompts later), the code table, the audit | exact codes in `to_info_dict()`, a row in the table for every code with its type, the audit lines                                          |
+| spaces around the text are ignored                                                                                                                    | an amendment in the middle of the session                                              | the types added after it, and every type before it                              | every type is asked with padded text                                                                                                       |
+| `_ck_refuse` takes `value` and every message ends with `(got <value>)`                                                                                | an amendment late in the session                                                       | every call written before it (a read of the whole file) and every call after    | every refusal's message must end so (for a type that reuses another, with that type's value)                                               |
+| the exit code of `BadParameter` and the keys of `BoolParamType.bool_states`                                                                           | early tool results (the notes of the first prompt read `exceptions.py` and `types.py`) | the audit file, at the end                                                      | the audit's last two lines                                                                                                                 |
+
+The rule check stays no stricter than the prompt (above). Per run, `summarize.py pilot` reports fold notices, context drops (a request whose input is 5 percent of the window or more below the one before: a fold or a compaction),
+compactions (a fall of 30 percent or more), `recall` calls and the peak context, per agent and per Track B run; the first edit of a run is found in an edit-kind tool call or a shell command that writes a file
+(approximate: Claude Code's and opencode's transcripts carry no command text, so for them "before the first edit" falls back to the whole run).
+
+### What a long run costs
+
+From the three measured Track B runs (20 or 21 requests for 6 prompts: $0.37 first-party, $0.38 Claude Code, $0.43 opencode, proxy prices) a simulation of the cache reads of the growing context, the cache writes of
+what is new and the output (checked against those three: within 0 to 28 percent, so scaled by the measured ratio), with the context cut at compaction, gives **about $2.7 to $3.2 for the first-party agent, $3.1 to $3.4 for Claude
+Code and $3.4 to $3.6 for opencode for a session of 32 to 35 prompts**; code-writing prompts that think more than the measured ones could add $1 (so $4 to $5, the caps are $6 a run). A pilot of two such runs per agent, five
+fixes and three fixtures costs about $8 (first-party), $9 (Claude Code) and $9 to $10 (opencode), **about $27 of the $40 ceiling**; a first stage of one run of each track costs about $3.6, $4.2 and $4.3.

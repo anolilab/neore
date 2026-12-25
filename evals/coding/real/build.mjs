@@ -148,7 +148,10 @@ const place = (from, names, to) => {
 const applyEdits = (edits, tree) => {
     for (const edit of edits) {
         const file = path.join(tree, ...plainRelative(edit.file).split("/"));
-        let text = readFileSync(file, "utf8");
+        // An appended file that is not in the tree is made (a page or a note the answer adds).
+        let text = existsSync(file) ? readFileSync(file, "utf8") : "";
+
+        mkdirSync(path.dirname(file), { recursive: true });
 
         if (edit.append !== undefined) {
             text = `${text.replace(/\n*$/u, "")}${edit.append}`;
@@ -230,9 +233,9 @@ const sessionFiles = (manifest, fetched, out) => {
                 prompts: manifest.prompts,
                 promptTimeoutMs: 1_500_000,
                 repo: manifest.id,
-                runMaxCostUsd: 4,
+                runMaxCostUsd: manifest.limits?.runMaxCostUsd ?? 4,
                 tags: ["tb", "real", LANGUAGE_TAGS[manifest.language]],
-                timeoutMs: 1_800_000,
+                timeoutMs: manifest.limits?.timeoutMs ?? 1_800_000,
             },
             null,
             2,
