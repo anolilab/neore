@@ -2229,11 +2229,13 @@ describe("the simulators", () => {
 
         expect(jobs.map((job: any) => job.args)).toEqual([{ callId }]);
 
-        // A run that lives has done it before, and what it left stays.
-        for (const _ of ["the run", "the job"]) {
-            await harness.run(async (ctx: any) => await ctx.runMutation(internals.dropDeviceCallPicture, jobs[0]!.args));
-            expect(await readCall(callId)).toMatchObject({ output: "The screen now." });
-        }
+        const drop = async () => await harness.run(async (ctx: any) => await ctx.runMutation(internals.dropDeviceCallPicture, jobs[0]!.args));
+
+        await drop();
+        expect(await readCall(callId)).toMatchObject({ output: "The screen now." });
+        // A run that lives has done it before the job does, and what it left stays.
+        await drop();
+        expect(await readCall(callId)).toMatchObject({ output: "The screen now." });
     });
 });
 
