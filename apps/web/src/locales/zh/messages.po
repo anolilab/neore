@@ -9417,6 +9417,7 @@ msgstr "请关闭在其他聊天中打开的文档，以查看此文档。"
 
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/reply-file-link.tsx
 msgid "Close the open document to view this file in the panel."
 msgstr "请先关闭已打开的文档，再在面板中查看此文件。"
 
@@ -25030,6 +25031,11 @@ msgstr "托管 Postgres，支持架构迁移和备份"
 msgid "Manual Edit"
 msgstr "手动编辑"
 
+#. placeholder {0}: baseName(path)
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Many files are named {0}. Search for it in the Files tab."
+msgstr "有许多名为 {0} 的文件。请在“文件”标签页中搜索。"
+
 #: src/routes/(public)/index.tsx
 msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
 msgstr "多种模型，一个聊天。提问、制作图片和视频，或修改代码，由你选择用哪个模型来完成。免费开始使用。"
@@ -29720,6 +29726,10 @@ msgstr "打开 {filename}"
 #: src/features/chat/thread/comparison-view.tsx
 msgid "Open {modelName} in full chat"
 msgstr "在完整聊天中打开 {modelName}"
+
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Open {place}"
+msgstr "打开 {place}"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Open a {requestNoun} with the change (needs the repository's host connected)"
@@ -49606,6 +49616,10 @@ msgstr "无法确认浏览器是否仍处于打开状态。"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Whether this check is still open could not be checked."
 msgstr "无法确认此验证是否仍然开放。"
+
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Which file?"
+msgstr "哪个文件?"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Which model for what"

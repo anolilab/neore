@@ -83,6 +83,8 @@ export interface PdfPreviewFile {
  * bytes are read by the panel itself, held in its own state and dropped when it closes. Never persisted (this store has no storage).
  */
 export interface HostPreviewFile {
+    /** Lines to show first, for a file a reply named with them. A new object each time, so the same line can be asked for again. */
+    lines?: { from: number; to: number };
     /** The row that opened it: focus returns there when the panel closes. */
     opener?: HTMLElement;
     /** The path relative to the thread's folder, as the folder listing gave it. */

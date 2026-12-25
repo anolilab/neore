@@ -9417,6 +9417,7 @@ msgstr "Feche o documento aberto em outro chat para ver este."
 
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/reply-file-link.tsx
 msgid "Close the open document to view this file in the panel."
 msgstr "Feche o documento aberto para ver este arquivo no painel."
 
@@ -25030,6 +25031,11 @@ msgstr "Postgres gerenciado com migrações de esquema e backups"
 msgid "Manual Edit"
 msgstr "Edição manual"
 
+#. placeholder {0}: baseName(path)
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Many files are named {0}. Search for it in the Files tab."
+msgstr "Muitos ficheiros chamam-se {0}. Procure-o no separador Ficheiros."
+
 #: src/routes/(public)/index.tsx
 msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
 msgstr "Muitos modelos em um só chat. Faça uma pergunta, crie imagens e vídeos ou altere código, e escolha o modelo que faz isso. Começar é grátis."
@@ -29720,6 +29726,10 @@ msgstr "Abrir {filename}"
 #: src/features/chat/thread/comparison-view.tsx
 msgid "Open {modelName} in full chat"
 msgstr "Abrir {modelName} no chat completo"
+
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Open {place}"
+msgstr "Abrir {place}"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Open a {requestNoun} with the change (needs the repository's host connected)"
@@ -49606,6 +49616,10 @@ msgstr "Não foi possível verificar se o navegador ainda está aberto."
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Whether this check is still open could not be checked."
 msgstr "Não foi possível verificar se esta verificação ainda está aberta."
+
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Which file?"
+msgstr "Qual ficheiro?"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Which model for what"
