@@ -42379,6 +42379,12 @@
           "optional": true,
           "unique": false
         },
+        "backgroundModel": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "backupModel": {
           "kind": "string",
           "nullable": false,
