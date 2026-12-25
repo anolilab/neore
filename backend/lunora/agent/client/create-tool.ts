@@ -27,6 +27,8 @@ export type ToolCtx = ActionContext & {
     agent?: Agent;
     /** The task, trigger or eval run whose chain this run belongs to, for a sub-agent it starts to carry; unset for the owner's chat. */
     chainSource?: string;
+    /** The round of the task that chain is, `taskRuns` id: which run of the task called the tool. */
+    chainTaskRunId?: string;
     /** What started this run, for a dispatch to a worker to carry as `dispatchedBy`; unset when the run never said, which refuses one. */
     dispatchOrigin?: DispatchOrigin;
     /** Set when the run is headless (a sub-agent, trigger, task or messenger reply): nobody is there to approve a call. */

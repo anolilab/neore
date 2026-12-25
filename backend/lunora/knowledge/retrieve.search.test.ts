@@ -36,6 +36,9 @@ vi.mock("../lib/cross-shard", () => {
 
 const REQUESTER = "user-member";
 
+/** What the task of a run lets it search (`getTaskKnowledgeLimits`); `null` is no limit. */
+let taskLimits: { collectionIds: string[]; fileIds: string[] } | null = null;
+
 const makeCtx = (scope: { fileIds: string[]; foreign: { collectionIds: string[]; ownerId: string }[]; hasExplicitScope: boolean }, gated: string[] = []) => {
     const runQuery = vi.fn(async (reference: unknown) => {
         if (reference === internal.knowledge.collections.resolveRetrievalScope) {
@@ -44,6 +47,10 @@ const makeCtx = (scope: { fileIds: string[]; foreign: { collectionIds: string[];
 
         if (reference === internal.knowledge.collections.gatedKnowledgeFileIds) {
             return gated;
+        }
+
+        if (reference === internal.tasks.scope.getTaskKnowledgeLimits) {
+            return taskLimits;
         }
 
         if (reference === internal.knowledge.functions.getIndexedFileIds) {
@@ -57,6 +64,7 @@ const makeCtx = (scope: { fileIds: string[]; foreign: { collectionIds: string[];
 };
 
 beforeEach(() => {
+    taskLimits = null;
     vi.clearAllMocks();
 });
 
@@ -174,5 +182,64 @@ describe(searchKnowledgeBase, () => {
             internal.knowledge.functions.keywordSearchChunks,
             expect.objectContaining({ knowledgeFileIds: ["own-1"] }),
         );
+    });
+});
+
+describe("a search by a task limited to some files", () => {
+    const NO_SCOPE = { fileIds: [], foreign: [], hasExplicitScope: false };
+    const searched = (ctx: never): unknown => {
+        const { calls } = (ctx as unknown as { runQuery: { mock: { calls: [unknown, { knowledgeFileIds?: string[] }][] } } }).runQuery.mock;
+
+        return calls.find(([reference]) => reference === internal.knowledge.functions.keywordSearchChunks)?.[1].knowledgeFileIds;
+    };
+    const search = async (ctx: never, extra: Partial<Parameters<typeof searchKnowledgeBase>[1]> = {}) =>
+        await searchKnowledgeBase(ctx, { chainSource: "task:t1", query: "q", threadId: "thread-1", userId: REQUESTER, ...extra });
+
+    it("reads no other file: not through the whole index, not by an id the model names, not through what the chat holds", async () => {
+        taskLimits = { collectionIds: [], fileIds: ["own-2"] };
+
+        const whole = makeCtx(NO_SCOPE);
+        const byId = makeCtx(NO_SCOPE);
+        const attached = makeCtx({ fileIds: ["own-1", "own-2"], foreign: [], hasExplicitScope: true });
+
+        await search(whole);
+        await search(byId, { fileIds: ["own-1", "own-2"] });
+        await search(attached);
+
+        expect([searched(whole), searched(byId), searched(attached)]).toStrictEqual([["own-2"], ["own-2"], ["own-2"]]);
+    });
+
+    it("keeps only the shared collections it names, and searches nothing when none of its files is left", async () => {
+        taskLimits = { collectionIds: ["c-a"], fileIds: [] };
+
+        await search(
+            makeCtx({
+                fileIds: ["own-1"],
+                foreign: [
+                    { collectionIds: ["c-a", "c-x"], ownerId: "owner-a" },
+                    { collectionIds: ["c-b"], ownerId: "owner-b" },
+                ],
+                hasExplicitScope: true,
+            }),
+        );
+
+        const calls = mocks.callOnShard.mock.calls as unknown as [unknown, { collectionIds: string[] }][];
+
+        expect(calls.map(([, args]) => args.collectionIds)).toStrictEqual([["c-a"]]);
+
+        taskLimits = { collectionIds: [], fileIds: ["deleted"] };
+        mocks.embedMany.mockClear();
+
+        expect(await search(makeCtx(NO_SCOPE))).toStrictEqual([]);
+        expect(mocks.embedMany).not.toHaveBeenCalled();
+    });
+
+    it("changes nothing for a run of no task", async () => {
+        taskLimits = { collectionIds: [], fileIds: [] };
+
+        const ctx = makeCtx(NO_SCOPE);
+
+        await search(ctx, { chainSource: "trigger:t1" });
+        expect(searched(ctx)).toStrictEqual(["own-1", "own-2"]);
     });
 });

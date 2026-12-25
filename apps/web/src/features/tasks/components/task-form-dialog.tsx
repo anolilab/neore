@@ -2,6 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import { isValidCronExpression } from "@neore/backend/triggers/cron";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { Input } from "@neore/ui/components/input";
@@ -16,9 +17,12 @@ import { toast } from "sonner";
 
 import { findModelById } from "@/components/model-picker/utilities";
 import { ReasoningEffortSelector } from "@/features/chat/model-settings/reasoning-effort-selector";
+import { nextFiring } from "@/features/chat/thread/follow-up-schedule";
 import ProjectRepoPicker from "@/features/projects/components/project-repo-picker";
 import PromptModelSelector from "@/features/prompts/components/prompt-model-selector";
 import DeliverToSelect from "@/features/settings/components/chat/deliver-to-select";
+import ScheduleZoneField from "@/features/time-zone/components/schedule-zone-field";
+import { usePersonZone } from "@/features/time-zone/hooks/use-person-zone";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -30,6 +34,7 @@ import {
     exceedsInstructionsLimit,
     getTaskFormDefaults,
     INSTRUCTIONS_MAX,
+    limitsAnything,
     MAX_REPAIR_ROUNDS,
     presetForCron,
     RUN_DESTINATIONS,
@@ -40,6 +45,7 @@ import {
     validateTaskForm,
 } from "../lib/task-board";
 import InstructionsLimitNote from "./instructions-limit-note";
+import TaskScopeFields from "./task-scope-fields";
 
 const NONE = "__none__";
 
@@ -60,21 +66,38 @@ interface TaskFormDialogProps {
     tasks: ReadonlyArray<BoardTask>;
 }
 
+/** Sends the task. One that follows the person's zone needs one saved first (`usePersonZone`). A module-level helper: the compiler bails on a condition in `try`. */
+const submitTask = async (
+    payload: ReturnType<typeof toTaskPayload>,
+    { ensureSaved, onSubmit }: Pick<TaskFormDialogProps, "onSubmit"> & { ensureSaved: () => Promise<void> },
+): Promise<void> => {
+    if (payload.timezoneMode === "follow") {
+        await ensureSaved();
+    }
+
+    await onSubmit(payload);
+};
+
 type BodyProps = Omit<TaskFormDialogProps, "open">;
 
 const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, notice, onClose, onSubmit, prefill, tasks }: BodyProps) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const baseId = useId();
-    const [values, setValues] = useState<TaskFormValues>(() => getTaskFormDefaults(editingTask, defaultGoalId, prefill));
+    const personZone = usePersonZone();
+    // The preview is worked out from when the form opened: it says which day and hour, not a countdown.
+    const [openedAt] = useState(() => Date.now());
+    const [values, setValues] = useState<TaskFormValues>(() => getTaskFormDefaults(editingTask, personZone.zone, defaultGoalId, prefill));
     const [preset, setPreset] = useState<SchedulePresetKey>(() => presetForCron(values.cronExpression));
     // A text over the limit (a long chat draft) shows its error on open: it is never cut, and the person sees at once why it cannot be saved.
     const [submitted, setSubmitted] = useState(() => exceedsInstructionsLimit(prefill?.instructions));
     const [isSubmitting, setIsSubmitting] = useState(false);
+    // A tool typed into the limits and not added yet: saving would drop it without a word.
+    const [hasPendingTool, setHasPendingTool] = useState(false);
     // The destination is saved by its own control, not with the form: this keeps what it saved, as the task row opened here is a snapshot.
     const [deliverTo, setDeliverTo] = useState(editingTask?.deliverTo ?? null);
 
-    const { data: skills = [] } = useQuery(crpc.tasks.functions.listTaskSkillOptions.queryOptions({}));
+    const { data: skills = [], isError: skillsFailed, isPending: skillsLoading } = useQuery(crpc.tasks.functions.listTaskSkillOptions.queryOptions({}));
     const {
         failed: projectsFailed,
         hasMore: hasMoreProjects,
@@ -100,7 +123,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                 return t`Success criteria must be ${CRITERIA_MAX} characters or less`;
             }
             case "cronInvalid": {
-                return t`Use five cron fields, e.g. "0 9 * * 1" for Mondays at 09:00 UTC`;
+                return t`Use five cron fields, e.g. "0 9 * * 1" for Mondays at 09:00`;
             }
             case "instructionsRequired": {
                 return t`Instructions are required`;
@@ -113,6 +136,10 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
             }
             case "repoRequired": {
                 return t`A coding agent needs a repository to work on`;
+            }
+            case "timezoneUnknown": {
+                // The zone field says it, beside the input.
+                return undefined;
             }
             case "titleRequired": {
                 return t`Title is required`;
@@ -140,11 +167,11 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
 
     const presetLabels: Record<SchedulePresetKey, string> = {
         custom: t`Custom (cron)`,
-        daily: t`Every day at 09:00 UTC`,
+        daily: t`Every day at 09:00`,
         hourly: t`Every hour`,
         none: t`Does not repeat`,
-        weekdays: t`Weekdays at 09:00 UTC`,
-        weekly: t`Mondays at 09:00 UTC`,
+        weekdays: t`Weekdays at 09:00`,
+        weekly: t`Mondays at 09:00`,
     };
 
     const assigneeLabels: Record<TaskAssignee, string> = {
@@ -205,10 +232,19 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
             return;
         }
 
+        if (hasPendingTool && !isCodingAgent) {
+            toast.error(t`Add the tool you typed, or clear the field, before saving.`);
+
+            return;
+        }
+
         setIsSubmitting(true);
 
         try {
-            await onSubmit(toTaskPayload(values, { effortApplies: effortAppliesTo(values.model, exactModel) }));
+            await submitTask(toTaskPayload(values, { effortApplies: effortAppliesTo(values.model, exactModel), saved: editingTask }), {
+                ensureSaved: personZone.ensureSaved,
+                onSubmit,
+            });
             onClose();
         } catch (error) {
             toast.error(error instanceof Error && error.message ? error.message : t`Failed to save task`);
@@ -516,6 +552,21 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                             </p>
                         </div>
 
+                        {isCodingAgent && limitsAnything(values.scope) && (
+                            <p className="text-muted-foreground text-xs" role="status">
+                                {t`A coding agent cannot be held to this task's limits on tools, files and skills. Saving removes them.`}
+                            </p>
+                        )}
+                        {!isCodingAgent && (
+                            <TaskScopeFields
+                                onChange={(scope) => set("scope", scope)}
+                                onPendingChange={setHasPendingTool}
+                                projectId={values.projectId || undefined}
+                                skills={{ hasFailed: skillsFailed, isLoading: skillsLoading, options: skills }}
+                                value={values.scope}
+                            />
+                        )}
+
                         <div className="space-y-2">
                             <Label id={ids.parent}>{t`Subtask of`}</Label>
                             <Select
@@ -609,7 +660,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                 {preset === "custom" && (
                                     <div className="space-y-1">
                                         <Label className="sr-only" htmlFor={ids.cron}>
-                                            {t`Cron expression (UTC)`}
+                                            {t`Cron expression`}
                                         </Label>
                                         <Input
                                             aria-describedby={cronError ? ids.cronError : undefined}
@@ -626,6 +677,21 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                             </p>
                                         )}
                                     </div>
+                                )}
+                                {preset !== "none" && (
+                                    <ScheduleZoneField
+                                        mode={values.timezoneMode}
+                                        nextRunIn={(zone) =>
+                                            isValidCronExpression(values.cronExpression) ? nextFiring(values.cronExpression, openedAt, zone) : undefined
+                                        }
+                                        onChange={({ mode, timezone }) =>
+                                            setValues((previous) => {
+                                                return { ...previous, timezone, timezoneMode: mode };
+                                            })
+                                        }
+                                        personZone={personZone.zone}
+                                        timezone={values.timezone}
+                                    />
                                 )}
                                 {preset !== "none" && !isCodingAgent && (
                                     <div className="space-y-1">
