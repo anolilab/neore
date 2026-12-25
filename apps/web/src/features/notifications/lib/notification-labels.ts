@@ -1,7 +1,9 @@
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useCallback } from "react";
 
 export type NotificationType =
+    | "archived_chats"
     | "ask_user"
     | "chat_import"
     | "coding_agent"
@@ -39,6 +41,9 @@ const useNotificationHeadline = (): ((notification: NotificationLike) => string)
             const failed = outcome === "failure";
 
             switch (type) {
+                case "archived_chats": {
+                    return t`Archived chats will be deleted in a week`;
+                }
                 case "ask_user": {
                     return t`A question is waiting for you`;
                 }
@@ -94,6 +99,29 @@ const useNotificationHeadline = (): ((notification: NotificationLike) => string)
                     return t`Notification`;
                 }
             }
+        },
+        [t],
+    );
+};
+
+/**
+ * What a notification is about: its stored subject, except for one that stores a bare number, which is worded here. Used wherever the
+ * subject is shown or read out.
+ */
+export const useNotificationSubject = (): ((notification: { title: string; type: NotificationType }) => string) => {
+    const { t } = useLingui();
+
+    return useCallback(
+        ({ title, type }) => {
+            const chats = Number(title);
+
+            if (type !== "archived_chats" || !Number.isSafeInteger(chats)) {
+                return title;
+            }
+
+            // Inside `t`: a bare `plural()` compiles to the global i18n, which this app never activates.
+            // eslint-disable-next-line no-restricted-syntax -- the macro compiles this to a message, not a string conversion
+            return t`${plural(chats, { one: "# chat. Open to see it or keep it.", other: "# chats. Open to see them or keep one." })}`;
         },
         [t],
     );

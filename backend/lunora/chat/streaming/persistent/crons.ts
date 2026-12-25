@@ -51,7 +51,7 @@ export const cleanupExpiredStreams = internalMutation.input({}).mutation(async (
         const waiting = stream.pause !== undefined && stream.pausedRun !== undefined;
 
         if (waiting) {
-            await recordPausedRunUsage(ctx, stream);
+            await recordPausedRunUsage(ctx, stream, "failed");
         }
 
         await patchRow(ctx.db, "persistentStreams", stream, {

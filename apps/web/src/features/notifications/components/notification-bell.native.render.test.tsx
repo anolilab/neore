@@ -86,6 +86,10 @@ vi.mock("../lib/notification-labels", () => {
             () =>
             ({ type }: { type: string }) =>
                 type === "tool_approval" ? "A tool call needs your approval" : "Task finished",
+        useNotificationSubject:
+            () =>
+            ({ title }: { title: string }) =>
+                title,
     };
 });
 vi.mock("./notification-list", () => {

@@ -34,6 +34,7 @@ import type { ThreadPage } from "@/offline/thread-list";
 import { combineFirstPage, listNotice, loadCachedCollections, loadCachedThreads, persistThreadPage, readLiveThreadList } from "@/offline/thread-list";
 import type { CollectionRow, ShownStatus, ThreadRow } from "@/offline/types";
 import { useHostStatuses } from "@/offline/use-host-statuses";
+import { TravelZoneBanner } from "@/time-zone/travel-zone-banner";
 
 /** Threads per request. The list asks for the next page when its end comes into view. */
 const PAGE_SIZE = 100;
@@ -559,6 +560,7 @@ const ThreadList = () => {
             ListHeaderComponent={(
                 <>
                     <OfflineBanner syncedAt={syncedAt} />
+                    <TravelZoneBanner />
                     {notice
                         ? (
                         <Text accessibilityRole="alert" style={{ padding: 16 }}>
