@@ -155,9 +155,9 @@ describe("the input a card may show", () => {
     const accepts = (input: unknown): boolean => (scheduleFollowUpTool as unknown as Tool).inputSchema.safeParse(input).success;
     const secret = `ghp_${"a1B2c3D4e5".repeat(4)}`;
 
-    it("accepts a reminder with an offset time and a recurring task with a UTC cron", () => {
+    it("accepts a reminder with an offset time and a recurring task with a schedule in a named zone", () => {
         expect(accepts(REMINDER)).toBe(true);
-        expect(accepts({ cron: "0 8 * * 1", instructions: "Summarise last week", kind: "task", title: "Weekly" })).toBe(true);
+        expect(accepts({ cron: "0 8 * * 1", instructions: "Summarise last week", kind: "task", timezone: "Europe/Berlin", title: "Weekly" })).toBe(true);
     });
 
     it.each([
@@ -166,7 +166,8 @@ describe("the input a card may show", () => {
         ["a reminder that also has a schedule", { ...REMINDER, cron: "0 8 * * 1" }],
         ["a time in the past", { ...REMINDER, when: "2020-01-01T09:00:00Z" }],
         ["a task with no schedule", { instructions: "x", kind: "task", title: "t" }],
-        ["a task that fires every minute", { cron: "* * * * *", instructions: "x", kind: "task", title: "t" }],
+        ["a task that fires every minute", { cron: "* * * * *", instructions: "x", kind: "task", timezone: "UTC", title: "t" }],
+        ["a task that does not say whose clock its schedule is", { cron: "0 8 * * 1", instructions: "x", kind: "task", title: "t" }],
         ["hidden characters in the prompt (the card could not show them)", { ...REMINDER, instructions: "Chase the​ invoice" }],
         ["a secret in the prompt", { ...REMINDER, instructions: `Use ${secret}` }],
         ["a secret in the title", { ...REMINDER, title: secret }],

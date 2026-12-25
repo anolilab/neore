@@ -73,6 +73,7 @@ import type { ToolRunConfig } from "./tool-run-config";
 import { getMaxSteps } from "./auto-continue";
 import { gatewayFetch } from "../../lib/services";
 import getAgent from "./get-agent";
+import { LastModelRequest, type ModelRequest } from "./last-model-request";
 import { closeMCPClients } from "./mcp-tools";
 import { modelSupportsTools, type SearchMode } from "./tool-builder";
 import { servesUser } from "../../lib/shard-context";
@@ -80,6 +81,9 @@ import { resolveTimeZone } from "../../memory/reflection-logic";
 import { applyToolAllowlist, chainMayAskQuestions, stopWhenRequested } from "../../sub-agents/logic";
 import type { ReplySkill, SavedRowLike } from "../../usage/activity-logic";
 import { replyUsageArgs } from "../../usage/activity-logic";
+import { reportRunEnd } from "../../usage/run-analytics";
+import { addCounts, countsOfRows, type RunCounts, type RunEnding } from "../../usage/run-analytics-logic";
+import type { RunFeature } from "../../usage/run-features";
 import { scheduleReplyUsage } from "../../usage/schedule";
 import { INSTRUCTION_READ_TOOL, renderInstructionList, type RunInstruction } from "../../projects/rule-files";
 
@@ -152,6 +156,10 @@ export interface HeadlessRunOptions {
      * back to the per-thread cap.
      */
     chainSource?: string;
+    /** With a task's chain: the round of it this run belongs to (`taskRuns` id), which its tools and the servers they call are told. */
+    chainTaskRunId?: string;
+    /** What the run is, for product analytics (`usage/run-analytics.ts`). Required, so a new caller names itself. */
+    feature: RunFeature;
     /**
      * Asked before every tool call, and after every step before the next model call: `false` ends the run. A tool call that finds it
      * `false` does not run (it throws {@link FencedRunError}), and a step that finds it `false` is the last. For a run bound to something
@@ -170,6 +178,8 @@ export interface HeadlessRunOptions {
      * `generateText`. The rounds run inside this call, so they also stop at a time budget (`headless.ts`).
      */
     goal?: { maxRounds?: number; text: string };
+    /** Hands back the last request the run's model answered ({@link HeadlessRunResult.lastRequest}), for a caller that continues it. */
+    keepLastRequest?: boolean;
     /** Leave an existing thread's status as it is, instead of marking it active when the run ends. */
     keepThreadStatus?: boolean;
     /**
@@ -294,6 +304,8 @@ export interface HeadlessRunResult {
     costMicrodollars?: number;
     /** With {@link HeadlessRunOptions.goal}: how the goal ended. */
     goal?: Pick<HeadlessGoalOutcome, "ended" | "reason" | "rounds">;
+    /** With {@link HeadlessRunOptions.keepLastRequest}, on a run that ended without a goal or a pause: that request, and the row its answer was saved as. */
+    lastRequest?: { messageId: string; request: ModelRequest };
     /** With {@link HeadlessRunOptions.pauseForApproval}: the run stopped on an approval request; `text` is not an answer. */
     paused?: boolean;
     text: string;
@@ -367,13 +379,11 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
     }
 
     // The run's rules, the organization's model list included: its space is the continued thread's, else the one the run starts in.
-    const modelFilterRules = await loadModelFilterRules(
-        ctx,
-        userId,
+    const runSpace =
         "threadId" in options.thread
             ? await threadPolicySpace(ctx, options.thread.threadId, options.organizationId)
-            : { organizationId: options.organizationId, policyUserId: userId },
-    );
+            : { organizationId: options.organizationId, policyUserId: userId };
+    const modelFilterRules = await loadModelFilterRules(ctx, userId, runSpace);
     // The Workers AI default cannot keep to a region rule: a user with one runs on a default their rules allow.
     const model = isDefaultChatModel(options.model) ? defaultModelUnderRules(options.model, modelFilterRules, readsImagesAndCallsTools) : options.model;
     const { allowTools, customProvider } = await resolveRunModel(ctx, model, userId, modelFilterRules);
@@ -411,7 +421,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
               ...(modelSupportsTools(model) && options.projectInstructions && { instructions: options.projectInstructions.instructions }),
               ...(options.toolProjectId !== undefined && { projectId: options.toolProjectId }),
               // A task's sub-agent has no project of its own: the task's narrows it (`chat/lib/project-tool-choice.ts`).
-              ...(options.chainSource !== undefined && { chainSource: options.chainSource }),
+              ...(options.chainSource !== undefined && { chainSource: options.chainSource, chainTaskRunId: options.chainTaskRunId }),
               ...(options.approvedTools && { headlessApproved: options.approvedTools }),
               ...(options.pauseForApproval && { headlessCanAsk: true }),
               // A question only in a chain the owner's own chat turn started (`chainMayAskQuestions`), at any depth.
@@ -455,11 +465,30 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
     const replyKey = `headless:${crypto.randomUUID()}`;
     // The thread this run ended on, once it exists: a failure after that is recorded in the Events log (`catch` below).
     let endedThread: string | undefined;
+    // The run for product analytics: every round of a goal is the same run, and it is reported once, where it ends.
+    const effort = options.reasoningEffort ?? skill?.config?.reasoningEffort;
+    let counts: RunCounts = { tokens: 0 };
+    let reported = false;
+    const reportEnd = (outcome: RunEnding): void => {
+        if (reported) {
+            return;
+        }
+
+        reported = true;
+        reportRunEnd(ctx.scheduler as never, userId, {
+            ...counts,
+            feature: options.feature,
+            model,
+            organizationId: runSpace.organizationId,
+            outcome,
+            ...(effort !== undefined && { effort }),
+        });
+    };
 
     try {
         setResearchDepth(ctx, "balanced");
         setDispatchOrigin(ctx, options.origin);
-        setChainSource(ctx, options.chainSource);
+        setChainSource(ctx, options.chainSource, options.chainTaskRunId);
         setHeadlessRun(ctx);
         setRunOrganizationId(ctx, options.organizationId);
         setRunReplyKey(ctx, replyKey);
@@ -472,11 +501,13 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         // Listed only while the run still offers `instruction_read`: the cap, the bot's selection, a skill, the permissions or the
         // allowlist may have removed it like any other tool.
         const instructions = Object.hasOwn(runTools, INSTRUCTION_READ_TOOL) ? (options.projectInstructions?.instructions ?? []) : [];
+        const lastRequest = options.keepLastRequest ? new LastModelRequest() : undefined;
         const agent = await getAgent(model, {
             backupModelIds,
             customProvider,
             gateway: gatewayFetch(ctx),
             language: prefs.language,
+            lastRequest,
             location: personal ? prefs.location : undefined,
             maxSteps: options.maxSteps ?? getMaxSteps(true),
             modelFilterRules,
@@ -616,9 +647,12 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         // redelivered record counts once. Every round of a goal is a reply of its own. Scheduled before any write below:
         // the generation is paid for even when a later write (the pause's, the thread's) fails.
         const settle = (round: typeof result): GoalRoundResult & { priced: number | undefined } => {
+            const rows = (round as { savedMessages?: ReadonlyArray<SavedRowLike> }).savedMessages ?? [];
+
+            counts = addCounts(countsOfRows(rows), counts);
             scheduleReplyUsage(
                 ctx.scheduler as never,
-                replyUsageArgs((round as { savedMessages?: ReadonlyArray<SavedRowLike> }).savedMessages ?? [], {
+                replyUsageArgs(rows, {
                     at: Date.now(),
                     userId,
                     ...(options.usageSkill && { skill: options.usageSkill }),
@@ -663,6 +697,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
                 }),
                 // The continuation's own children stay on the chain, so its source's one-waiting-child limit still holds.
                 ...(options.chainSource !== undefined && { chainSource: options.chainSource }),
+                ...(options.chainTaskRunId !== undefined && { chainTaskRunId: options.chainTaskRunId }),
                 ...(options.origin !== "lead" && { dispatchOrigin: options.origin }),
                 instructions: system ?? agent.options.instructions,
                 mcpServerNames: toolResult.mcpServerNames,
@@ -671,6 +706,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
                 // Which server's tool each name stood for (`mcpToolOriginDrift`): a name that passed to another server's tool is refused.
                 mcpToolOrigins: Object.fromEntries(Object.entries(toolResult.mcpToolOrigins).filter(([name]) => Object.hasOwn(runTools, name))),
                 // The pause extracted the prompt; the continuation extracts only what is steered into it, as an interactive run's does.
+                measured: { ...counts, feature: options.feature },
                 ...(extractMemory && prompt && { memory: { ...(options.botId && { botId: options.botId }) } }),
                 model,
                 // The continuation's cap reads it when the thread has no stored organization (`readRunPermissionCap`).
@@ -717,6 +753,8 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
                 threadId,
                 userId,
             });
+            // The run goes on in its continuation, which reports it, whatever fails here from now on.
+            reported = true;
         }
 
         const finishedAt = Date.now();
@@ -758,13 +796,25 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
 
         if (!options.goal) {
             extract(text);
-            // A stop writes no run event, as a chat's stop does not.
+            const stopped = (await shouldStop?.()) === true;
 
-            if (!(await shouldStop?.())) {
+            // A stop writes no run event, as a chat's stop does not.
+            if (!stopped) {
                 await recordEnd("succeeded");
             }
 
-            return { costMicrodollars: first.priced, text, threadId, totalTokens: result.totalUsage?.totalTokens };
+            reportEnd(stopped ? "stopped" : "completed");
+
+            const request = lastRequest?.get();
+            const messageId = savedMessages?.at(-1)?._id;
+
+            return {
+                costMicrodollars: first.priced,
+                ...(request && messageId !== undefined && { lastRequest: { messageId, request } }),
+                text,
+                threadId,
+                totalTokens: result.totalUsage?.totalTokens,
+            };
         }
 
         const goalText = options.goal.text;
@@ -787,8 +837,12 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         // A stop writes no run event. A reviewer that failed leaves the goal unconfirmed, so that run failed; the limits and `met` finished it.
         if (outcome.ended === "review_failed") {
             await recordEnd("failed");
-        } else if (outcome.ended !== "user") {
+            reportEnd("failed");
+        } else if (outcome.ended === "user") {
+            reportEnd("stopped");
+        } else {
             await recordEnd("succeeded");
+            reportEnd("completed");
         }
 
         return {
@@ -803,6 +857,8 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         if (endedThread !== undefined) {
             await recordHeadlessEnd(ctx, replyKey, endedThread, "failed");
         }
+
+        reportEnd("failed");
 
         throw error;
     } finally {

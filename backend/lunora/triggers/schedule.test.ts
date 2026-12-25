@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dueScheduleStep, findNextCronTime, getNextCronTime, isHourlyOrSlowerCronExpression, isValidCronExpression } from "./schedule";
+import { dueScheduleStep, findNextCronTime, getNextCronTime, isHourlyOrSlowerCronExpression, isValidCronExpression, movePendingSlot } from "./schedule";
 
 describe("getNextCronTime", () => {
     // Use a fixed reference: 2026-03-12 10:30:00 UTC (Thursday, dow=4)
@@ -278,5 +278,46 @@ describe("a stored schedule's time zone", () => {
         const now = Date.parse("2026-07-01T00:00:00Z");
 
         expect(dueScheduleStep("0 9 * * *", now, "America/New_York")).toEqual({ kind: "run", nextTime: Date.parse("2026-07-01T13:00:00Z") });
+    });
+});
+
+describe(movePendingSlot, () => {
+    const at = (iso: string): number => Date.parse(iso);
+    const BERLIN = "Europe/Berlin";
+    const NEW_YORK = "America/New_York";
+    const move = (cron: string, pending: string, from: string | undefined, to: string, now: string): string =>
+        new Date(movePendingSlot(cron, at(pending), from, to, at(now))).toISOString();
+
+    it("keeps the slot's wall-clock time after a flight west, so the 09:00 that already ran does not run again", () => {
+        // 09:00 on the 24th ran in Berlin; the next match in New York would be 09:00 on the 24th once more.
+        expect(move("0 9 * * *", "2026-12-25T08:00:00Z", BERLIN, NEW_YORK, "2026-12-24T10:00:00Z")).toBe("2026-12-25T14:00:00.000Z");
+    });
+
+    it("runs a slot at once when its time has already passed in the new zone, instead of losing it", () => {
+        // 09:00 on the 24th has not come in New York (it is 08:00), but it is 14:00 in Berlin.
+        expect(move("0 9 * * *", "2026-12-24T14:00:00Z", NEW_YORK, BERLIN, "2026-12-24T13:00:00Z")).toBe("2026-12-24T13:00:00.000Z");
+    });
+
+    it("ends where it began after a round trip", () => {
+        const now = "2026-12-24T10:00:00Z";
+        const away = move("0 9 * * 1-5", "2026-12-25T08:00:00Z", BERLIN, NEW_YORK, now);
+
+        expect(move("0 9 * * 1-5", away, NEW_YORK, BERLIN, now)).toBe("2026-12-25T08:00:00.000Z");
+    });
+
+    it("leaves a slot that is already due to the sweep, and one in the same zone alone", () => {
+        expect(move("0 9 * * *", "2026-12-24T08:00:00Z", BERLIN, NEW_YORK, "2026-12-24T08:00:30Z")).toBe("2026-12-24T08:00:00.000Z");
+        expect(move("0 9 * * *", "2026-12-25T09:00:00Z", undefined, "UTC", "2026-12-24T10:00:00Z")).toBe("2026-12-25T09:00:00.000Z");
+    });
+
+    it("keeps an interval going: the same instant where it is a slot in the new zone, else the first slot there", () => {
+        expect(move("0 * * * *", "2026-12-24T11:00:00Z", BERLIN, NEW_YORK, "2026-12-24T10:20:00Z")).toBe("2026-12-24T11:00:00.000Z");
+        // India is half an hour off the hour: 16:00 there is 10:30 UTC.
+        expect(move("0 * * * *", "2026-12-24T11:00:00Z", BERLIN, "Asia/Kolkata", "2026-12-24T10:20:00Z")).toBe("2026-12-24T10:30:00.000Z");
+    });
+
+    it("reads the slot's time by the clock of the day it falls on, across a clock change", () => {
+        // New York changes its clocks on 2026-03-08: 09:00 there is 13:00 UTC from that day.
+        expect(move("0 9 * * 1", "2026-03-09T08:00:00Z", BERLIN, NEW_YORK, "2026-03-06T10:00:00Z")).toBe("2026-03-09T13:00:00.000Z");
     });
 });
