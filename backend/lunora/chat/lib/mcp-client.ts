@@ -2,7 +2,7 @@
  * One connection to one MCP server outside a model's run: the MCP App proxy (`mcp-apps.ts`) and the proxy of coding agents on a paired
  * computer (`acp/mcp-proxy.ts`). The server's sign-in is attached by the caller, on this Worker, and never leaves it.
  */
-import type { jsonSchemaValidator } from "@modelcontextprotocol/sdk/validation";
+import type { jsonSchemaValidator, JsonSchemaValidatorResult } from "@modelcontextprotocol/sdk/validation";
 
 import { renewBearer, retryOnUnauthorized } from "./mcp-auth-retry";
 import type { MCPServerConfig } from "./mcp-tools";
@@ -19,7 +19,7 @@ export const OPERATION_TIMEOUT_MS = 25_000;
  */
 const NO_OUTPUT_CHECK: jsonSchemaValidator = {
     getValidator<T>() {
-        return (input: unknown) => {
+        return (input: unknown): JsonSchemaValidatorResult<T> => {
             return { data: input as T, errorMessage: undefined, valid: true };
         };
     },

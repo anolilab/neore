@@ -56,16 +56,16 @@ vi.mock("@/lib/lunora/crpc", () => {
 
 const KEY = "mcp=https%3A%2F%2Fdocs.example%2Fmcp";
 
-let client: QueryClient;
+const queries = { client: new QueryClient() };
 
 const renderSwitch = (sharesAddress = false): void => {
-    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queries.client}>{children}</QueryClientProvider>;
 
     render(<CodingAgentSwitch server={{ url: "https://docs.example/mcp" }} sharesAddress={sharesAddress} />, { wrapper });
 };
 
 beforeEach(() => {
-    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queries.client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     Object.assign(harness, { allowed: [], devices: [{ _id: "d1" }], sent: [] });
 });
 
@@ -85,11 +85,11 @@ describe("the coding agents switch", () => {
 
         renderSwitch();
 
-        await waitFor(() => expect(client.isFetching()).toBe(0));
+        await waitFor(() => expect(queries.client.isFetching()).toBe(0));
         expect(screen.queryByRole("switch")).toBeNull();
 
         harness.allowed = [KEY];
-        await client.invalidateQueries();
+        await queries.client.invalidateQueries();
 
         const control = await screen.findByRole("switch");
 
