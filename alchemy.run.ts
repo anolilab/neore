@@ -139,7 +139,7 @@ const requireEnv = (name: (typeof REQUIRED_DEPLOY_ENV)[number]): string => proce
 // that Worker yet, and unset it refuses every call. The step that binds it to the backend must make it required.
 const documentJobsSecret = process.env.DOCUMENT_JOBS_SECRET?.trim() ?? "";
 
-// OFF by default. Declaring document-jobs makes every deploy build `Dockerfile.ocr` (Rust and Tesseract from source) and create a
+// OFF by default. Declaring document-jobs makes every deploy build `Dockerfile.ocr` (a Rust release build, plus Tesseract from Debian packages) and create a
 // container application, so a build, token or registry failure would fail the whole deploy. The owner turns it on, per environment,
 // with the repository variable `DOCUMENT_JOBS_ENABLED=true`, after the EU placement of its container is settled (see
 // `services/document-jobs/README.md`, "Location"). A stage deployed with it off has none of these resources: turning it off again

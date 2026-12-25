@@ -168,10 +168,14 @@ Start the native server with `DOC_PARSER_SLICE_PAGES=1` to see a short PDF go th
 - Done: the job's Durable Object is made in the EU jurisdiction (`env.ExtractionJob.jurisdiction("eu").getByName(...)` in `src/router.ts`), as the
   backend's own objects are (`.jurisdiction("eu")` in its schema). The jurisdiction is fixed when an object is first made, so it must not change
   once jobs exist. The bucket is pinned by `DATA_JURISDICTION`.
-- **Not possible with what is installed, so open (TODO):** the container instance. Alchemy 2.0.0-beta.81's `ContainerApplication` offers
-  `constraints.tier`, `schedulingPolicy` and `affinities.colocation`, and no region or jurisdiction, and `@cloudflare/containers` 0.3.7 has none either.
-  Where Cloudflare starts the instance of an EU-pinned object is not something this package controls or has verified. Do not set
-  `DOCUMENT_JOBS_ENABLED` until Cloudflare documents or the owner confirms that, or a region constraint exists. Document text goes through that instance.
+- **Open (TODO), the container instance.** Alchemy 2.0.0-beta.81's typed `Constraints` has no region or jurisdiction field, and
+  `@cloudflare/containers` 0.3.7 has none either. But `schedulingPolicy` is typed as a plain string, and Alchemy passes it and `constraints`
+  straight to the API (`ContainerProvider.js` around lines 151-155). Cloudflare's
+  [Placement](https://developers.cloudflare.com/containers/concepts/placement/) docs say that under `schedulingPolicy: "durable_object"`
+  a container is placed in the jurisdiction of its Durable Object, which here is pinned to the EU. That is the likely way to keep the
+  instance in the EU. It is untested on a real account, and the docs note that images and snapshots are stored apart from where
+  the container runs. Do not set `DOCUMENT_JOBS_ENABLED` until that is set up and checked on a staging account. Document text goes
+  through that instance.
 
 ## Deploy
 
