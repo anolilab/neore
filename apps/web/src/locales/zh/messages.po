@@ -26886,6 +26886,10 @@ msgstr "在你的电脑（macOS 或 Linux）上，你直接登录智能体本身
 msgid "On your desktop"
 msgstr "在你的桌面上"
 
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "On your network, through this app"
+msgstr "在你的网络中，通过此应用连接"
+
 #: src/features/marketing/landing-chat/places-answer.tsx
 msgid "On your phone"
 msgstr "在你的手机上"
@@ -41387,6 +41391,10 @@ msgstr "此模型无法为你运行，因此该角色不会提供给助手。请
 msgid "This model has no reasoning effort"
 msgstr "此模型没有推理强度"
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "This model server is reached through the Neore app on your computer. Open the chat there, and check in its window that your servers are offered to your chats."
+msgstr "此模型服务器通过你电脑上的 Neore 应用访问。请在应用中打开聊天，并在其窗口中确认已向聊天提供服务器。"
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "This needs memory, which is off."
 msgstr "这需要记忆功能，但它目前已关闭。"
@@ -44740,6 +44748,11 @@ msgstr "请等待回复完成后再重试。"
 msgid "Waiting"
 msgstr "等待中"
 
+#. placeholder {0}: localWait.serverDown
+#: src/features/chat/thread/composer-status-line.tsx
+msgid "Waiting for {0} to come back"
+msgstr "正在等待 {0} 恢复"
+
 #. placeholder {0}: rollup.waiting.join(", ")
 #: src/features/develop/components/checks-tab.tsx
 msgid "Waiting for {0}."
@@ -44843,6 +44856,11 @@ msgstr "正在“{0}”中等待你的回答"
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Waiting for your approval"
 msgstr "正在等待你的批准"
+
+#. placeholder {0}: localWait.position
+#: src/features/chat/thread/composer-status-line.tsx
+msgid "Waiting for your model server, place {0} in line"
+msgstr "正在等待你的模型服务器，排在第 {0} 位"
 
 #. placeholder {0}: dependencyTitles.join(", ")
 #: src/features/tasks/components/task-card.tsx
@@ -46584,6 +46602,14 @@ msgstr "你的消息："
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your messages"
 msgstr "你的消息"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "Your model server cannot be reached. Check that it is on and on this network, or pick another model."
+msgstr "无法连接到你的模型服务器。请检查它是否已开启并在此网络中，或选择其他模型。"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "Your model server had no free place in time. Try again, or let it take more requests at once in the Neore window of this computer."
+msgstr "你的模型服务器未能及时空出位置。请重试，或在此电脑的 Neore 窗口中允许更多并发请求。"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Your next chat is temporary. Turn this off in Settings to keep it."

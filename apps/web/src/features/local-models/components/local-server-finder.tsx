@@ -11,9 +11,10 @@ import { useState } from "react";
 import type { FoundServer } from "../lib/find-local-servers";
 import { findLocalServers } from "../lib/find-local-servers";
 import { describeLocalError } from "../lib/local-errors";
+import { endpointKey, isNetworkServer } from "../lib/network-servers";
 
 interface LocalServerFinderProps {
-    /** Base URLs that already have an endpoint. */
+    /** Addresses that already have an endpoint, by `endpointKey`. */
     addedUrls: ReadonlySet<string>;
     onAdd: (server: FoundServer) => Promise<void>;
     /** Starts new chats on `modelId` of this server, adding the server first when it has no endpoint yet. */
@@ -35,7 +36,9 @@ const FoundServerRow: FC<Pick<LocalServerFinderProps, "onAdd" | "onMakeDefault">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                     <p className="text-sm font-medium">{server.name}</p>
-                    <p className="text-muted-foreground font-mono text-xs">{server.baseUrl}</p>
+                    <p className="text-muted-foreground font-mono text-xs">
+                        {isNetworkServer(server.baseUrl) ? t`On your network, through this app` : server.baseUrl}
+                    </p>
                 </div>
                 <Button
                     disabled={isAdded || isPending || server.models.length === 0}
@@ -118,7 +121,7 @@ const LocalServerFinder: FC<LocalServerFinderProps> = ({ addedUrls, onAdd, onMak
                 <ul aria-label={t`Servers found on this computer`} className="divide-y rounded-md border">
                     {result.found.map((server) => (
                         <FoundServerRow
-                            isAdded={addedUrls.has(server.baseUrl)}
+                            isAdded={addedUrls.has(endpointKey(server.baseUrl))}
                             key={server.baseUrl}
                             onAdd={onAdd}
                             onMakeDefault={onMakeDefault}

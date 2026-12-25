@@ -14,7 +14,7 @@ import { readLocalModelFacts, streamLocalChat } from "./local-client";
 import type { LocalErrorInfo } from "./local-errors";
 import { diagnoseLocalError, hasOwnAdvice } from "./local-errors";
 import { imageToDataUrl } from "./local-images";
-import type { LocalTokenCounts } from "./openai-sse";
+import type { LocalTokenCounts, LocalWait } from "./openai-sse";
 import type { ReplyStopKind } from "./reply-guard";
 import { createReplyGuard, dropTrailingHighSurrogate, LOCAL_IDLE_TIMEOUT_MS } from "./reply-guard";
 
@@ -71,6 +71,8 @@ export interface RunLocalTurnOptions {
     /** A monotonic clock in milliseconds; injectable for tests. */
     now?: () => number;
     onUpdate: (text: string, reasoning: string) => void;
+    /** The request waits for a server on the network; `undefined` once the model has it. */
+    onWait?: (wait: LocalWait | undefined) => void;
     prompt: string;
     /** What the server says about the model, asked only when the turn has images. Defaults to asking it. */
     readFacts?: () => Promise<LocalModelFacts>;
@@ -232,6 +234,7 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
         modelId,
         now = () => performance.now(),
         onUpdate,
+        onWait,
         prompt,
         save,
         readFacts = async () => await readLocalModelFacts(baseUrl, modelId, fetchImpl),
@@ -328,6 +331,12 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
                 }
             },
             onOpen: armIdle,
+            // Waiting for a turn is not a silent model: the clock starts again, and the reply's own time with the model's turn.
+            onWait: (wait) => {
+                state.startedAt = now();
+                armIdle();
+                onWait?.(wait);
+            },
             signal: stream.signal,
         });
 

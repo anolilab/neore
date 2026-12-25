@@ -5,6 +5,7 @@
 import { listLocalModels } from "./local-client";
 import type { LocalErrorInfo } from "./local-errors";
 import { diagnoseLocalError } from "./local-errors";
+import { offeredNetworkServers } from "./network-servers";
 
 interface Candidate {
     /** The port is this server's own by convention, so whatever refuses this site there is worth naming. Others are common development ports. */
@@ -61,6 +62,7 @@ export const findLocalServers = async (
     /** Injectable because the real one probes the network. */
     diagnose: typeof diagnoseLocalError = diagnoseLocalError,
 ): Promise<FindResult> => {
+    const offered = offeredNetworkServers();
     const answers = await Promise.all(
         LOCAL_SERVER_CANDIDATES.map(async (candidate) => {
             const baseUrl = `http://localhost:${candidate.port}/v1`;
@@ -80,6 +82,9 @@ export const findLocalServers = async (
             result.blocked.push({ baseUrl, info: answer.info, name });
         }
     }
+
+    // The network's come first: the person registered them by name.
+    result.found.unshift(...(await offered));
 
     return result;
 };

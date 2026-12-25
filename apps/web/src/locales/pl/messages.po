@@ -26886,6 +26886,10 @@ msgstr "Na komputerze (macOS lub Linux) logujesz się bezpośrednio do agenta. N
 msgid "On your desktop"
 msgstr "Na komputerze"
 
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "On your network, through this app"
+msgstr "W Twojej sieci, przez tę aplikację"
+
 #: src/features/marketing/landing-chat/places-answer.tsx
 msgid "On your phone"
 msgstr "Na telefonie"
@@ -41387,6 +41391,10 @@ msgstr "Ten model nie może działać dla ciebie, więc rola nie jest proponowan
 msgid "This model has no reasoning effort"
 msgstr "Ten model nie ma wysiłku rozumowania"
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "This model server is reached through the Neore app on your computer. Open the chat there, and check in its window that your servers are offered to your chats."
+msgstr "Z tym serwerem modeli łączysz się przez aplikację Neore na swoim komputerze. Otwórz tam czat i sprawdź w jej oknie, czy serwery są udostępnione Twoim czatom."
+
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "This needs memory, which is off."
 msgstr "Wymaga to pamięci, która jest wyłączona."
@@ -44740,6 +44748,11 @@ msgstr "Poczekaj, aż odpowiedź się zakończy, i spróbuj ponownie."
 msgid "Waiting"
 msgstr "Oczekuje"
 
+#. placeholder {0}: localWait.serverDown
+#: src/features/chat/thread/composer-status-line.tsx
+msgid "Waiting for {0} to come back"
+msgstr "Oczekiwanie na powrót {0}"
+
 #. placeholder {0}: rollup.waiting.join(", ")
 #: src/features/develop/components/checks-tab.tsx
 msgid "Waiting for {0}."
@@ -44843,6 +44856,11 @@ msgstr "Czeka na twoją odpowiedź w: {0}"
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Waiting for your approval"
 msgstr "Oczekuje na twoje zatwierdzenie"
+
+#. placeholder {0}: localWait.position
+#: src/features/chat/thread/composer-status-line.tsx
+msgid "Waiting for your model server, place {0} in line"
+msgstr "Oczekiwanie na serwer modeli, miejsce {0} w kolejce"
 
 #. placeholder {0}: dependencyTitles.join(", ")
 #: src/features/tasks/components/task-card.tsx
@@ -46584,6 +46602,14 @@ msgstr "Twoja wiadomość:"
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your messages"
 msgstr "Twoje wiadomości"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "Your model server cannot be reached. Check that it is on and on this network, or pick another model."
+msgstr "Nie można połączyć się z serwerem modeli. Sprawdź, czy jest włączony i w tej sieci, albo wybierz inny model."
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "Your model server had no free place in time. Try again, or let it take more requests at once in the Neore window of this computer."
+msgstr "Serwer modeli nie miał na czas wolnego miejsca. Spróbuj ponownie lub pozwól na więcej równoczesnych żądań w oknie Neore na tym komputerze."
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Your next chat is temporary. Turn this off in Settings to keep it."
