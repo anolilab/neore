@@ -7,7 +7,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
-import { deleteAttachments, discardUnfiledVaultFile } from "./functions";
+import { deleteAttachments, discardUnfiledVaultFile, getAttachmentsForUser } from "./functions";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -33,6 +33,7 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 });
 
 const OWNER = "user-owner";
+const TOO_MANY_IDS = /array length <= 100/u;
 const ROWS = 60;
 
 let harness: ReturnType<typeof lunoraTest>;
@@ -62,6 +63,38 @@ describe("deleteAttachments", () => {
         const remaining = await harness.run(async (ctx: any) => await Promise.all(ids.map(async (id) => await ctx.db.get("files", id))));
 
         expect(remaining.filter(Boolean)).toHaveLength(0);
+    });
+
+    it("deletes an attachment that sits past a long history of other files", async () => {
+        const { attachment } = await harness.run(async (ctx: any) => {
+            for (let index = 0; index < 2100; index += 1) {
+                await ctx.db.insert("files", { name: `u${String(index)}`, size: 1, type: "text/plain", userId: OWNER });
+            }
+
+            return { attachment: await ctx.db.insert("files", { chatId: "chat-1", name: "late.txt", size: 1, type: "text/plain", userId: OWNER }) };
+        });
+
+        await harness.withIdentity({ userId: OWNER } as never).mutation(deleteAttachments as never, { attachmentIds: [attachment] } as never);
+
+        expect(await harness.run(async (ctx: any) => Boolean(await ctx.db.get("files", attachment)))).toBe(false);
+    });
+
+    it("refuses a list of more than 100 ids, so one call reads a bounded number of rows", async () => {
+        const attachmentIds = Array.from({ length: 101 }, (_, index) => `id-${String(index)}`);
+
+        await expect(harness.withIdentity({ userId: OWNER } as never).mutation(deleteAttachments as never, { attachmentIds } as never)).rejects.toThrow(
+            TOO_MANY_IDS,
+        );
+    });
+
+    it("leaves another user's attachment and a malformed id alone", async () => {
+        const { other } = await harness.run(async (ctx: any) => {
+            return { other: await ctx.db.insert("files", { chatId: "chat-2", name: "o.txt", size: 1, type: "text/plain", userId: "user-other" }) };
+        });
+
+        await harness.withIdentity({ userId: OWNER } as never).mutation(deleteAttachments as never, { attachmentIds: [other, "not-an-id"] } as never);
+
+        expect(await harness.run(async (ctx: any) => Boolean(await ctx.db.get("files", other)))).toBe(true);
     });
 
     it("leaves an unfiled chat-less upload alone, even when its id is requested (only chat attachments are deletable here)", async () => {
@@ -130,7 +163,7 @@ describe("discardUnfiledVaultFile", () => {
         expect([await exists(chat), await exists(filed), await exists(other)]).toEqual([true, true, true]);
     });
 
-    it("does not depend on deleteAttachments' 2000-file window", async () => {
+    it("finds a file under more than 2000 newer attachments", async () => {
         const { target } = await harness.run(async (ctx: any) => {
             const first = await ctx.db.insert("files", { key: "k-first", name: "t.txt", size: 1, type: "text/plain", userId: OWNER });
 
@@ -144,5 +177,54 @@ describe("discardUnfiledVaultFile", () => {
         await discard(target);
 
         expect(await exists(target)).toBe(false);
+    });
+});
+
+describe("listing a person's attachments", () => {
+    const insertMany = async (rows: ReadonlyArray<{ chatId?: string; name: string; userId: string }>) =>
+        await harness.run(async (ctx: any) => {
+            const ids: string[] = [];
+
+            for (const row of rows) {
+                ids.push(await ctx.db.insert("files", { size: 1, type: "text/plain", ...row }));
+            }
+
+            return ids;
+        });
+
+    it("lists the newest attachments of a person with more than 2000, whichever chat holds them", async () => {
+        const chats = ["chat-a", "chat-b", "chat-c", "chat-d", "chat-e", "chat-f", "chat-g", "chat-h", "chat-i", "chat-j"];
+        const older = chats.flatMap((chatId) =>
+            Array.from({ length: 210 }, (_, index) => {
+                return { chatId, name: `${chatId}-${String(index)}`, userId: OWNER };
+            }),
+        );
+
+        await insertMany(older);
+
+        // Rows written in one millisecond have no order of their own: the newest is written later.
+        vi.useFakeTimers({ now: Date.now() + 60_000, toFake: ["Date"] });
+
+        const [newest] = await insertMany([{ chatId: "chat-z", name: "newest.txt", userId: OWNER }]);
+
+        vi.useRealTimers();
+
+        const rows = (await harness.withIdentity({ userId: OWNER } as never).query(getAttachmentsForUser as never, {} as never)) as { _id: string }[];
+
+        expect(rows).toHaveLength(500);
+        expect(rows[0]?._id).toBe(newest);
+    }, 30_000);
+
+    it("finds an attachment under more than 500 newer uploads", async () => {
+        const [attachment] = await insertMany([
+            { chatId: "chat-1", name: "old.txt", userId: OWNER },
+            ...Array.from({ length: 520 }, (_, index) => {
+                return { name: `u${String(index)}`, userId: OWNER };
+            }),
+        ]);
+
+        const rows = (await harness.withIdentity({ userId: OWNER } as never).query(getAttachmentsForUser as never, {} as never)) as { _id: string }[];
+
+        expect(rows.map((row) => row._id)).toEqual([attachment]);
     });
 });

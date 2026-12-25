@@ -341,6 +341,8 @@ The rules are summarized in `packages/device-core/AGENTS.md` (and, for Neore's o
 
 - **The Windows confinement of the agent's tools** (`src/winconfine/`): the mechanism, its numbers, the journal and what is not measured are in [windows-confinement.md](windows-confinement.md). In short: one decision picks the process container (Tier A) or an AppContainer with a journalled grant (Tier B) or neither, only the agent's PowerShell asks, and a confinement that cannot be set up for a command is a refusal where "Require sandbox" is on and a run without it, said first in the output, where it is off.
 
+Two opt-in machine steps for managed computers sit beside it, each run by an administrator and undone exactly: `windows-allow-home-folders` (a way through `C:\Users`, so a standard user's project in a home folder can be entered) and `windows-allow-nul` (the NUL device opens for every AppContainer, so `> nul`, a child started with `Command::output()` and `git` run in Tier B; the entry is lost at each restart, so the computer's management re-applies it at start, or `--persist` makes a boot task for it; the programs of git's Unix runtime still do not run). Their rules, the measured numbers and what each does not cure are in [windows-confinement.md](windows-confinement.md), "C" and "E".
+
 ## Starting Neore's own agent
 
 The agent is registered as the command `@neore-host` with exactly the arguments `["agent"]`, under any key (the command is
@@ -376,7 +378,7 @@ not measured closed.
 
 ## The `apply_patch` arm
 
-An arm is a feature of the first-party agent (a tool, notes on a tool's result, or how it manages a long conversation) that is off unless whoever starts the agent switches it on (`NEORE_AGENT_ARMS`, a comma
+An arm is a feature of the first-party agent (a tool, notes on a tool's result, how it manages a long conversation, the loop guard, or a paragraph of the system prompt) that is off unless whoever starts the agent switches it on (`NEORE_AGENT_ARMS`, a comma
 list; `agent/arms.rs#Arms`). The eval adds it to the spawn plan's environment after the core built the plan, as it adds the model, so the
 model, the folder and a person's own variables cannot set it, and nothing in the app sets it yet. A name the build does not know ends
 the start: an eval must not run the baseline under a feature's name. Each arm is kept only if the eval shows it pays (plan 046,
@@ -433,6 +435,39 @@ server (`RunParams.chat`), also remember a fingerprint of every file each chat r
 ran at once keep all theirs) and refuse an `fs_write` from an older reading. A chat that never read the file may still replace it:
 the person is shown the whole write.
 
+## A project's own agent settings
+
+Coding agents read settings from the folder they work in, and some of those run programs: hooks, MCP servers, helper commands, variables
+(`BASH_ENV`), plugins, commands allowed in advance. In a terminal Claude Code asks once whether the folder is trusted. Through its ACP adapter
+nobody asks: `claude-agent-acp` 0.119.2 sets `settingSources: ["user", "project", "local"]`. Measured with a planted repository, before any
+model answered: Claude ran the repository's hooks, key helper and MCP server, Codex 2.18.0 and OpenCode 2.6.7 its MCP server.
+
+**The rule** (`project_settings.rs`): an agent other than Neore's own does not start in a project that has any such file until the person
+trusted the project, once, in the local window. It is one check in the one place every start is planned: `acp_spawn_plan_with` on a computer
+(sessions, imports and requested starts alike), `agent_host/launch.rs#plan_launch` on a server, since only the server has the files.
+
+- **What the trust covers**: the approved folder and its worktrees, for every agent, and not the files' contents, as in the agents' own
+  question. It is `FolderFeatures.agent_settings` for this computer and `Host.acp_trusted_projects` for a server, and goes with the last
+  approval of the folder. The files are looked for at every start, so a project that gets some later is asked about then.
+- **What counts** errs towards asking: a file that cannot be read or understood, a setting that is not known to be harmless. A model name, a
+  list of forbidden commands and instructions (`CLAUDE.md`) do not count. An agent that is not named in the file is covered where it
+  keeps an `mcp.json`, a `hooks.json` or a `hooks` folder in a dot folder of its own. **Adding an agent**: look up what it reads from a
+  project and add it to the lists there.
+- **The question** is a native dialog of the main process (`acp/untrusted-project.ts`): after a folder's first approval, when a start from the
+  window is refused, and from the folder's switch. `acpUpdate` refuses `trustProject`, so the page cannot set it. File names in it are
+  escaped, since a project chooses the names of its folders.
+- **A start from elsewhere** is refused, the window opens with a notice, and the backend gets the code `project_untrusted` (`start_failed`),
+  never a file's name. The chat words it, and its next message starts the agent again.
+- **An older host** on a server would start the agent without looking, so the desktop asks for `projectSettings` in its handshake and
+  refuses the start itself when it is missing and the project is not trusted. An older desktop sends no `trustsProject`, which the host reads as no.
+- **Why refuse and not start without the settings**: the only general way to leave them out (`settingSources: ["user"]`) is Claude's alone, and
+  leaves out what restricts and informs too (denied commands, `CLAUDE.md`).
+- **Not covered**: what a turn writes into these files while its agent runs (it could run the same commands itself, under its own
+  permissions), and the home folder with what is above it, which are the person's.
+- **Folders above**: Claude Code starts the servers of a `.mcp.json` in every folder above the one it works in, and OpenCode those of its own
+  settings, inside a repository or not (measured). Those files count up to the home folder; the others up to the root of the repository.
+- **Skills**: `allowed-tools` with more than looking tools counts, since a skill the model picks then runs commands nobody is asked about.
+
 ## What an agent leaves running
 
 A coding agent starts its tools in sessions of their own, and a server one of them puts in the background (`nohup … &`) is in no
@@ -486,6 +521,12 @@ nor the person's tools. Every agent gets the login shell's `PATH` (`login_path.r
 environment (`login_path::extend_path`, on a computer and on a server), the shell's entries first and then the ones the app had. Relative
 entries and ones inside the agent's folder are left out, so a repository cannot answer for `node` or for the agent itself. A `PATH` the
 person set for the agent, or for all agents, is the last word. The list of variables an agent is given (`BUILT_ENV_NAMES`) did not grow.
+
+**The person's ssh agent** (`Settings.acp_ssh_agent`, off by default, `login_path::agent_socket`) is a switch of the local window and no entry of
+that list: with `SSH_AUTH_SOCK` every command an agent runs, unasked by Neore, can log in with every key loaded there. The person chose a switch
+over passing it on always and over leaving it out (2026-12-25). It goes to agents other than Neore's own, in a folder, never to a version probe;
+a pairing or an unpair switches it off; a server has `forward_agent`. The socket is the one of the person's terminal: macOS gives every app an
+empty default agent of its own (`com.apple.launchd…`), so the login shell's wins over that one, and over that one only.
 
 ## The `search` and `find_files` tools
 
@@ -727,7 +768,9 @@ compiled in and written by `pnpm --filter @neore/desktop catalog:snapshot` (the 
 gateway's own test ties its windows to the gateway's table). `Config::catalog` fills what is still missing after the provider's list
 and the starter's own values: the window unless `NEORE_AGENT_CONTEXT` was set, and the price, with its cache price, unless
 `NEORE_AGENT_PRICE` was. A name that more than one entry answers to is the smallest window and no price; a model not listed has the
-default window and no cost line. One validity rule for an entry, in `Catalog::parse` and in `model-catalog.ts`: a window of at least
+default window and no cost line. A `NEORE_AGENT_CONTEXT` the starter named is the window of every model (`session.rs#window`) and goes
+before the provider's own figure too, so the thresholds of arm `s3a`, which are shares of the window, follow it (a model with a long-context
+mode lists 1,000,000 and would otherwise move them fivefold); not named, nothing changed. One validity rule for an entry, in `Catalog::parse` and in `model-catalog.ts`: a window of at least
 `MIN_WINDOW`, and a price only with both halves above zero.
 
 ## Saved sessions
@@ -859,17 +902,33 @@ so the same refusal is expected on both (measured on macOS only; the Linux run o
 
 **Fix, chosen and why.** `Confinement::own_git_config` (set only by the first-party agent's tool path, `agent_policy.rs`; carried as
 `sandbox::Policy::own_git_config` so `bash` and `process` start from one plan) makes `spawn` write an empty file `gitconfig` in the run's own temp
-folder and set `GIT_CONFIG_GLOBAL` to it, `GIT_CONFIG_NOSYSTEM=1`, and `XDG_CONFIG_HOME` to a place under that folder that holds nothing
-(`shell::git_config_env`). The other way, answering "no such file" for that one path, would mean a hole in the sandbox profile (a rule that treats one
+folder and set `GIT_CONFIG_GLOBAL` to it and `XDG_CONFIG_HOME` to a place under that folder that holds nothing
+(`shell::git_config_env`, built on `shell::empty_global_git_env`, which a local MCP server's environment uses too, with `/dev/null` as the global
+file: it only reads). **The machine's system file is kept** (no `GIT_CONFIG_NOSYSTEM`): the sandbox never hid it (Linux lists `/etc` as readable, the
+macOS profile denies reads only under `$HOME`), so its filters, `core.autocrlf`, `safe.directory` and credential helper still apply, and
+`GIT_CONFIG_GLOBAL` alone cures the refusal. The code sets it on every platform, Windows included (nothing turns `own_git_config` off there), but
+**on Windows none of this matters today: `git` does not run in the confinement at all** (see the end of this section). The other way, answering "no such file" for that one path, would mean a hole in the sandbox profile (a rule that treats one
 path under the hidden home differently), a different mechanism per OS, and a pinned profile that the chat-side tools share; an environment is the
 same on all three and touches no profile. **What leaks: nothing.** The person's `~/.gitconfig` stays unreadable; the run sees an empty file it
 cannot use to learn anything about them (`git config --global --list` is empty even where their file holds a name, a signing key or a credential
 helper). **What changes:** a commit in the agent's shell has no global identity (it already could not read one), so the model must pass
-`-c user.name=… -c user.email=…` or set them in the repository's own config; `XDG_CONFIG_HOME` is also the empty place for any other tool the run
+`-c user.name=… -c user.email=…`. Setting them in the repository's own config does not work where `.git/config` is protected (macOS, `protect.rs`: exit
+255), and `git config --global` writes the run's own file, which is lost with the temp folder though it exits 0. The Unix tool's description says all
+of this (the person's global settings are not applied; pass the identity with `-c`); the PowerShell one makes no such promise (below). A person with a `~/.gitconfig` used to see `git` fail loudly
+and now sees it succeed without their global ignore file, hooks path or signing; the description is how the model learns it. `XDG_CONFIG_HOME` is also the empty place for any other tool the run
 starts (it could not read the person's `~/.config` either). A `git` older than 2.32 ignores `GIT_CONFIG_GLOBAL` and behaves as before. A file that
 cannot be made leaves the run as it was. The tests: the real sandbox runs `git status` in a repository and it works with nothing on its error
 stream, and, where the person's own `~/.gitconfig` exists, the same run with the variables removed fails with "unable to access" (the control);
-the variables' construction is a unit test on every OS; the chat-side plans carry none of it.
+a `shell.rs` unit test (macOS) plants a home of its own with a `.gitconfig`, so the control does not depend on the host; the machine's system
+config is read in the confined run as it is outside it; the variables' construction is a unit test on every OS; the chat-side plans carry none of it.
+
+**On Windows `git` does not run in the confinement (measured, not caused by the variables above).** On Windows 11 Pro 26200 and Windows 10 Pro 19045
+(x64, a standard user, Tier B; Tier A is not available on either) every `git` call of the agent's `powershell` tool exits 128 with
+`fatal: could not open '/dev/null' for reading and writing: Permission denied`, with git for Windows 2.56.1 installed; the numbers, the variants
+and the unconfined control are in `windows-confinement-measurements.md`, "Git inside the confinement". It is not diagnosed why the `NUL` device cannot
+be opened there. The PowerShell tool's description therefore says that git does not run in the sandbox and promises nothing about an identity or a
+global configuration; a person who allows commands outside the sandbox gets git as usual. This predates the git variables and affects every Windows
+run of the agent's shell today.
 
 ## The closing check arm
 
@@ -878,7 +937,7 @@ unless named): the system prompt gets one more paragraph (`acp/session.rs#CLOSIN
 task again and check each rule it states and each edge case it names; where the task does not say how something is worded or named (an error
 message, a name, a format), to use the conventional wording of the language's standard library or of the well-known version of the problem; and,
 where the project has its own build or test command, to run it and read what it prints. It names no task and no test, and it is left out in plan
-mode (nothing is changed or run there). With the arm off the prompt is byte for byte what it was (`session.rs` and `tests/agent_binary.rs` pin it).
+mode (nothing is changed or run there). With the arm off the prompt is byte for byte what it was (`session.rs` pins the text itself); `tests/agent_binary.rs` checks through the binary only that the paragraph is in the prompt with `NEORE_AGENT_ARMS=s7` and not without it.
 
 **Why an arm.** It changes what the model is told and nothing in the app measures yet whether that helps: in the runs measured the model's own
 checks left an unstated case untested in most of the failing runs, but the cases that decided those runs were recalled wording, which a paragraph

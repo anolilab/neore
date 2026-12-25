@@ -25,7 +25,7 @@ const state = vi.hoisted(() => {
     return {
         answers: [] as { approvalId: string; decision: string; threadId: string }[],
         failWith: undefined as { data: { code: string } } | undefined,
-        flag: true,
+        flag: true as boolean | undefined,
         pending: false,
         request: null as {
             name: string;
@@ -76,8 +76,12 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
         },
     };
 });
-vi.mock("@/lib/analytics/posthog-client", () => {
-    return { useFeatureFlagEnabled: () => state.flag };
+vi.mock("@/hooks/use-relay-flags", () => {
+    return {
+        useRelayFlag: () => {
+            return { isChecking: state.flag === undefined, isOn: state.flag === true };
+        },
+    };
 });
 vi.mock("@/lib/lunora/crpc", () => {
     return {
@@ -243,6 +247,14 @@ describe("a call that is not a sign-in request", () => {
         render(<ToolApproval part={part} />);
 
         expect(screen.getByRole("button", { name: "Approve search once" })).toBeTruthy();
+        expect(state.reads.every((args) => typeof args === "symbol")).toBe(true);
+    });
+
+    it("shows the owner no buttons while the answer about the rollout flag is still out, and reads nothing", () => {
+        state.flag = undefined;
+        render(<ToolApproval part={part} />);
+
+        expect(screen.queryByRole("button")).toBeNull();
         expect(state.reads.every((args) => typeof args === "symbol")).toBe(true);
     });
 

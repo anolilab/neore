@@ -101,10 +101,10 @@ vi.mock("./composer-language-selector", () => {
     };
 });
 
-const OPTIONS_NAME = "Composer options";
+const OPTIONS_NAME = "More options";
 
 const renderControls = (props: Partial<ComponentProps<typeof ComposerTrailingControls>> = {}) => {
-    render(<ComposerTrailingControls disabled={false} isAnonymous={false} isPhone={false} minimal={false} textMode threadId="t1" {...props} />);
+    render(<ComposerTrailingControls disabled={false} isAnonymous={false} minimal={false} textMode threadId="t1" {...props} />);
 };
 
 /**
@@ -118,43 +118,43 @@ describe("ComposerTrailingControls", () => {
         Object.assign(state, { contextWindow: 1000, defaultLanguage: "en-US", isLocal: false, language: "en-US", pinned: false, usedTokens: 0 });
     });
 
-    it("keeps the context meter in the row on a desktop and puts the other controls in the menu", () => {
-        renderControls();
+    it("puts every control in the menu, with the rows it is given", () => {
+        renderControls({
+            extra: [
+                <button key="extra" type="button">
+                    Quality
+                </button>,
+                false,
+            ],
+        });
 
-        expect(screen.getByRole("button", { name: "Context meter" })).toBeTruthy();
-        expect(screen.getByRole("button", { name: OPTIONS_NAME })).toBeTruthy();
-
-        for (const name of ["Pin goal", "Ask a side question", "Response language"]) {
+        for (const name of ["Quality", "Pin goal", "Ask a side question", "Context meter", "Response language"]) {
             expect(screen.queryByRole("button", { name })).toBeNull();
             expect(menu().getByRole("button", { hidden: true, name })).toBeTruthy();
         }
-
-        expect(menu().queryByRole("button", { hidden: true, name: "Context meter" })).toBeNull();
     });
 
-    it("puts the context meter in the menu on a phone, where the button carries its warning", () => {
-        state.usedTokens = 950;
-
-        renderControls({ isPhone: true });
-
-        expect(screen.queryByRole("button", { name: "Context meter" })).toBeNull();
-        expect(menu().getByRole("button", { hidden: true, name: "Context meter" })).toBeTruthy();
-        expect(screen.getByRole("button", { name: "Composer options, the context is nearly full" })).toBeTruthy();
-    });
-
-    it("does not repeat the context warning on the button on a desktop", () => {
+    it("carries the context warning on the button, since the meter is in the menu", () => {
         state.usedTokens = 950;
 
         renderControls();
 
-        expect(screen.getByRole("button", { name: OPTIONS_NAME })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "More options, the context is nearly full" })).toBeTruthy();
+    });
+
+    it("says on the button that settings it holds are changed, and warns of no context a media mode has no meter for", () => {
+        state.usedTokens = 950;
+
+        renderControls({ note: "some settings are changed", textMode: false });
+
+        expect(screen.getByRole("button", { name: "More options, some settings are changed" })).toBeTruthy();
     });
 
     it.each([
-        ["an anonymous visitor", { isAnonymous: true }, ["Ask a side question", "Response language"]],
-        ["a minimal composer", { minimal: true }, ["Pin goal", "Response language"]],
+        ["an anonymous visitor", { isAnonymous: true }, ["Ask a side question", "Context meter", "Response language"]],
+        ["a minimal composer", { minimal: true }, ["Pin goal", "Context meter", "Response language"]],
         ["a media mode", { textMode: false }, ["Response language"]],
-        ["a chat not created yet", { threadId: undefined }, ["Response language"]],
+        ["a chat not created yet", { threadId: undefined }, ["Context meter", "Response language"]],
     ])("leaves out what does not apply to %s", (_label, props, expected) => {
         renderControls(props);
 
@@ -192,6 +192,6 @@ describe("ComposerTrailingControls", () => {
 
         renderControls();
 
-        expect(screen.getByRole("button", { name: "Composer options, a goal is pinned, response language: Deutsch" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "More options, a goal is pinned, response language: Deutsch" })).toBeTruthy();
     });
 });

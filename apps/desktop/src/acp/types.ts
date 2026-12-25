@@ -105,6 +105,8 @@ export interface AcpWorktree {
 
 /** What the person switched on for one approved folder. */
 export interface FolderFeatures {
+    /** The person trusts what the project tells coding agents to run by itself (`untrusted-project.ts`). */
+    agentSettings?: boolean;
     /** Files of a coding thread's turns may be recorded and restored for this folder (`checkpoints/`). */
     checkpoints?: boolean;
     /** This computer's own window may show the files of an open thread of the folder. */
@@ -132,6 +134,13 @@ export type AcpUpdate
         | { agentKey: string; folderId: string; op: "revoke" }
         | { agentKey?: string; name: string; op: "setEnv"; value: string }
         | { agentKey?: string; name: string; op: "removeEnv" };
+
+/** Not one of the window's updates: only the main process sends it, after its own question (`LOCAL_CHANNEL.acpTrustProject`). */
+export interface TrustProjectUpdate {
+    folderId: string;
+    op: "trustProject";
+    trusted: boolean;
+}
 
 export type StopReason = "cancelled" | "end_turn" | "failed" | "max_tokens" | "max_turn_requests" | "refusal" | "usage_limit";
 

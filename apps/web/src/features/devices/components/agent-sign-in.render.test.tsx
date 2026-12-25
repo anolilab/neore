@@ -46,8 +46,12 @@ vi.mock("../lib/use-this-computer", () => {
     return { useIsThisComputer: () => here.current };
 });
 
-vi.mock("@/lib/analytics/posthog-client", () => {
-    return { useFeatureFlagEnabled: () => flag.current };
+vi.mock("@/hooks/use-relay-flags", () => {
+    return {
+        useRelayFlag: () => {
+            return { isChecking: flag.current === undefined, isOn: flag.current === true };
+        },
+    };
 });
 
 const mutation = (name: string) => {

@@ -53,7 +53,12 @@ import {
     TASK_TITLE_MAX,
     validateParent,
 } from "./logic";
+import { hasStandingUnreadable, normalizeCheckSources } from "../lib/check-first";
+import { assertNewThreadsWatchable, assertWatcherCapacity } from "../triggers/events";
 import { isValidCronExpression } from "../triggers/schedule";
+import type { PrecheckConfig } from "../triggers/validators";
+import { vPrecheck, vPrecheckInput } from "../triggers/validators";
+import { committedCheck, editedCheck, RELEASED_CHECK } from "./check-state";
 import type { TaskScope } from "./scope";
 import { normalizeTaskScope } from "./scope";
 import { requireTaskAccount } from "./account";
@@ -129,12 +134,18 @@ const vTaskBoard = v.object({
             lastError: v.union(v.string(), v.null()),
             lastRunNotice: v.union(v.object({ at: v.number(), reason: vTaskRunNoticeReason }), v.null()),
             lastRunThreadId: v.union(v.string(), v.null()),
+            lastSkipNote: v.union(v.string(), v.null()),
             lastSkippedAt: v.union(v.number(), v.null()),
             lastSkipReason: v.union(vTaskSkipReason, v.null()),
             maxRepairRounds: v.number(),
             model: v.union(v.string(), v.null()),
             nextRunAt: v.union(v.number(), v.null()),
             parentTaskId: v.union(v.id("tasks"), v.null()),
+            // "Check first" (`tasks/precheck.ts`): the sources and the model gate. What the looks left behind is never returned, except
+            // when the last one finished and whether a source has been unreadable for several slots.
+            precheck: v.union(vPrecheck, v.null()),
+            precheckLookedAt: v.union(v.number(), v.null()),
+            precheckUnreadable: v.boolean(),
             projectId: v.union(v.id("projects"), v.null()),
             reasoningEffort: v.union(v.number(), v.null()),
             resultSummary: v.union(v.string(), v.null()),
@@ -256,6 +267,8 @@ export interface TaskDefinitionInput {
     maxRepairRounds?: number;
     model?: string;
     parentTaskId?: Id<"tasks">;
+    /** `null` removes the check; absent keeps the one the task has, while it repeats. */
+    precheck?: PrecheckConfig | null;
     projectId?: Id<"projects">;
     reasoningEffort?: number;
     runDestination?: TaskRunDestination;
@@ -297,6 +310,55 @@ const resolveCodingAgent = (input: TaskDefinitionInput): TaskDefinitionInput["co
     }
 
     return { agent: input.codingAgent.agent, ...(branch && { branch }), openPr: input.codingAgent.openPr === true, repoUrl };
+};
+
+/**
+ * What the task checks first after this save, or `undefined`. Only a task that repeats has slots to look at, so a task that stops repeating
+ * loses its check. A coding agent has a shell and nobody there to approve what it runs, so text of a page or of somebody's chat must not
+ * reach it: the two are refused together. `lib/check-first.ts` holds the rules of the sources, `triggers/events.ts` the cap.
+ */
+const resolvePrecheck = async (
+    ctx: MutationCtx,
+    userId: string,
+    input: TaskDefinitionInput,
+    current: Doc<"tasks"> | undefined,
+    isRecurring: boolean,
+): Promise<PrecheckConfig | undefined> => {
+    if (input.precheck && !isRecurring) {
+        throw new LunoraError("BAD_REQUEST", "Only a task that repeats can check first");
+    }
+
+    const precheck = input.precheck ? normalizeCheckSources(input.precheck) : undefined;
+    const kept = input.precheck === undefined && isRecurring ? current?.precheck : undefined;
+    const next = precheck ?? kept;
+
+    if (!next) {
+        return undefined;
+    }
+
+    if (input.codingAgent) {
+        throw new LunoraError(
+            "BAD_REQUEST",
+            "A task assigned to a coding agent cannot check first: text from a page or a chat must never drive a shell. Remove the check, or let the chat agent work it.",
+        );
+    }
+
+    if (precheck) {
+        await assertNewThreadsWatchable(ctx, precheck.sources, current?.precheck?.sources, userId);
+    }
+
+    // Its own replies would be the change at every slot.
+    const keptThreadId = input.runDestination === undefined || input.runDestination === "new_thread" ? undefined : current?.lastRunThreadId;
+
+    if (keptThreadId !== undefined && next.sources.some((source) => source.kind === "thread" && source.threadId === keptThreadId)) {
+        throw new LunoraError("BAD_REQUEST", "A task cannot check the chat its own runs are added to");
+    }
+
+    if (!current?.precheck) {
+        await assertWatcherCapacity(ctx, userId);
+    }
+
+    return next;
 };
 
 /** Why a task is not created when the request's sign-in names no space the server can confirm. */
@@ -415,6 +477,8 @@ const resolveDefinition = async (
 
     const codingAgent = resolveCodingAgent(input);
 
+    const precheck = await resolvePrecheck(ctx, userId, input, current, cronExpression !== undefined);
+
     // A coding agent works a repository and opens no thread: a project or a run destination would do nothing.
     if (codingAgent && (input.projectId || (input.runDestination && input.runDestination !== "new_thread"))) {
         throw new LunoraError("BAD_REQUEST", "A task assigned to a coding agent cannot have a project or a run destination");
@@ -481,6 +545,7 @@ const resolveDefinition = async (
         model,
         organizationId,
         parentTaskId: input.parentTaskId,
+        precheck,
         projectId,
         reasoningEffort: input.reasoningEffort,
         recurring: cronExpression !== undefined,
@@ -522,6 +587,7 @@ export const insertTask = async (
     const taskId = await ctx.db.insert("tasks", {
         ...definition,
         attemptCount: 0,
+        checksFirst: definition.precheck === undefined ? undefined : true,
         // The chat agent proposed it and the person approved it (`chat/follow-ups.ts`); the label and the source chat are all this marks.
         ...(agentOrigin && { createdBy: "agent" as const, sourceThreadId: agentOrigin.sourceThreadId, sourceToolCallId: agentOrigin.sourceToolCallId }),
         createdAt: now,
@@ -583,12 +649,16 @@ export const getTaskBoard = authQuery
                     lastError: task.lastError ?? null,
                     lastRunNotice: task.lastRunNotice ?? null,
                     lastRunThreadId: task.lastRunThreadId ?? null,
+                    lastSkipNote: task.lastSkipNote ?? null,
                     lastSkippedAt: task.lastSkippedAt ?? null,
                     lastSkipReason: task.lastSkipReason ?? null,
                     maxRepairRounds: task.maxRepairRounds,
                     model: task.model ?? null,
                     nextRunAt: task.nextRunAt ?? null,
                     parentTaskId: task.parentTaskId ?? null,
+                    precheck: task.precheck ?? null,
+                    precheckLookedAt: task.precheckLookedAt ?? null,
+                    precheckUnreadable: hasStandingUnreadable(task),
                     projectId: task.projectId ?? null,
                     reasoningEffort: task.reasoningEffort ?? null,
                     resultSummary: task.resultSummary ?? null,
@@ -765,6 +835,8 @@ export const createTask = authMutation
         maxRepairRounds: v.optional(v.number()),
         model: v.optional(v.string().max(MAX_LENGTH.short)),
         parentTaskId: v.optional(v.id("tasks")),
+        // A task that repeats only: looks at these sources at each slot and runs only when one changed; `null` removes the check.
+        precheck: v.optional(v.union(vPrecheckInput, v.null())),
         projectId: v.optional(v.id("projects")),
         reasoningEffort: v.optional(v.number()),
         runDestination: v.optional(vTaskRunDestination),
@@ -798,6 +870,8 @@ export const updateTask = authMutation
         maxRepairRounds: v.optional(v.number()),
         model: v.optional(v.string().max(MAX_LENGTH.short)),
         parentTaskId: v.optional(v.id("tasks")),
+        // A task that repeats only: looks at these sources at each slot and runs only when one changed; `null` removes the check.
+        precheck: v.optional(v.union(vPrecheckInput, v.null())),
         projectId: v.optional(v.id("projects")),
         reasoningEffort: v.optional(v.number()),
         runDestination: v.optional(vTaskRunDestination),
@@ -844,7 +918,13 @@ export const updateTask = authMutation
             nextRunAt = sameSchedule && task.nextRunAt ? task.nextRunAt : nextRecurrenceAt(definition.cronExpression, now, definition.timezone);
         }
 
+        // What the model gate judges against and what a run given a change was asked: another one is judged, and looked at, afresh.
+        const isPurposeChanged = (["goalId", "instructions", "model", "projectId", "skillId", "successCriteria", "title"] as const).some(
+            (key) => (definition[key] ?? undefined) !== (task[key] ?? undefined),
+        );
+
         await patchById(ctx.db, "tasks", args.taskId, {
+            ...editedCheck(task, definition.precheck, { isPurposeChanged, sameSchedule }),
             codingAgent: definition.codingAgent,
             cronExpression: definition.cronExpression,
             // A task that is no longer recurring, or is now worked by a coding agent, is not offered the setting: it goes.
@@ -853,6 +933,7 @@ export const updateTask = authMutation
             goalId: definition.goalId,
             instructions: definition.instructions,
             // A skip recorded under a schedule that is gone or changed no longer describes this task.
+            lastSkipNote: sameSchedule ? task.lastSkipNote : undefined,
             lastSkippedAt: sameSchedule ? task.lastSkippedAt : undefined,
             lastSkipReason: sameSchedule ? task.lastSkipReason : undefined,
             maxRepairRounds: definition.maxRepairRounds,
@@ -994,7 +1075,7 @@ export const cancelTask = authMutation
             throw new LunoraError("CONFLICT", "Only a queued, blocked or running task can be cancelled");
         }
 
-        await patchById(ctx.db, "tasks", task._id, { activeCycle: undefined, status: "todo", updatedAt: ctx.now });
+        await patchById(ctx.db, "tasks", task._id, { ...RELEASED_CHECK, activeCycle: undefined, status: "todo", updatedAt: ctx.now });
 
         ctx.log.event("tasks.cancel_task", { taskId: task._id });
 
@@ -1039,7 +1120,13 @@ export const reviewTask = authMutation
         const { now } = ctx;
 
         if (args.decision === "approve") {
-            await patchById(ctx.db, "tasks", task._id, { lastError: undefined, reviewNote: undefined, status: "done", updatedAt: now });
+            await patchById(ctx.db, "tasks", task._id, {
+                ...committedCheck(task, now),
+                lastError: undefined,
+                reviewNote: undefined,
+                status: "done",
+                updatedAt: now,
+            });
             await promoteDependents(ctx, { ...task, status: "done" }, now);
 
             ctx.log.event("tasks.review_task", { decision: args.decision, taskId: task._id });
@@ -1048,7 +1135,8 @@ export const reviewTask = authMutation
         }
 
         if (args.decision === "reject") {
-            await ctx.db.patch("tasks", task._id, {
+            await patchById(ctx.db, "tasks", task._id, {
+                ...RELEASED_CHECK,
                 lastError: "Rejected in review",
                 status: "failed",
                 stuckCheckAt: firstStuckCheckAt(now),

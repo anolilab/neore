@@ -882,3 +882,14 @@ export const addSimulatorToolKind = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * A computer's report that a session never opened (`start_failed`) gained the code `project_untrusted`, in the stored event and on the session's
+ * `startFailure`. Only the union widened, so every stored row still fits. A no-op, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const widenStartFailureChunks = defineMigration({
+    id: "widen-start-failure-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

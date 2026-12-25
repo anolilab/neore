@@ -57,20 +57,29 @@ const MAX_REVIEWS = 100;
 const CHECK_MAX_PAGES = 5;
 
 /** Failures that retrying cannot cure, and how many in a row end the watch. Transient ones (host error, rate limit) retry for good. */
-const TERMINAL_FAILURES = new Set<ReadFailure>(["forbidden", "needs_reconnect", "not_connected", "not_found"]);
+export const TERMINAL_FAILURES: ReadonlySet<ReadFailure> = new Set<ReadFailure>(["forbidden", "needs_reconnect", "not_connected", "not_found"]);
 
 export const PR_WATCH_MAX_TERMINAL_FAILURES = 5;
+
+/**
+ * How many failures of one kind now stand in a row: a transient failure after terminal ones (or the reverse) starts a new run at 1, so
+ * only {@link PR_WATCH_MAX_TERMINAL_FAILURES} terminal failures in a row end anything, and a brief outage between them breaks the run.
+ */
+export const failureRunOf = (previous: { attempts: number; status: ReadFailure } | undefined, status: ReadFailure): number =>
+    previous !== undefined && previous.attempts > 0 && TERMINAL_FAILURES.has(previous.status) === TERMINAL_FAILURES.has(status) ? previous.attempts + 1 : 1;
 
 /** A `watchCheckedAt` no poll carries: what a recorded poll leaves behind. */
 const CONSUMED_LEASE = -1;
 
 const NOT_PASSING = new Set<CheckState>(["cancelled", "failure"]);
 
-const vObservation = v.object({
+export const vObservation = v.object({
     approvals: v.optional(v.string()),
     baseKey: v.optional(v.string()),
     checks: v.union(v.literal("failing"), v.literal("passing"), v.literal("pending")),
+    checksFinishedAt: v.optional(v.number()),
     checksSettled: v.optional(v.boolean()),
+    endedAt: v.optional(v.number()),
     failingCheckNames: v.array(v.string()),
     headSha: v.string(),
     mergeable: v.union(v.literal("clean"), v.literal("conflicting"), v.literal("unknown")),
@@ -80,6 +89,7 @@ const vObservation = v.object({
     seenReviewBeyondRead: v.optional(v.union(v.literal("gone"), v.literal("present"), v.literal("unknown"))),
     seenReviewSubmittedAt: v.optional(v.number()),
     state: v.union(v.literal("closed"), v.literal("merged"), v.literal("open")),
+    updatedAt: v.optional(v.number()),
     watcherLogin: v.string(),
 });
 
@@ -211,7 +221,7 @@ export const pollWatchLink = internalMutation
         return null;
     });
 
-const vReadFailure = v.union(
+export const vReadFailure = v.union(
     v.literal("forbidden"),
     v.literal("host_error"),
     v.literal("needs_reconnect"),
@@ -243,11 +253,8 @@ export const recordWatchFailure = internalMutation
             return null;
         }
 
-        // Counts the run of failures of one kind: a transient failure after terminal ones (or the reverse) starts a new run at 1, so only
-        // five terminal failures in a row end the watch, and a brief outage between them breaks the run. A landed read resets it to 0.
-        const previous = link.watchReadFailure;
-        const sameRun = previous !== undefined && previous.attempts > 0 && TERMINAL_FAILURES.has(previous.status) === TERMINAL_FAILURES.has(args.status);
-        const attempt = sameRun ? previous.attempts + 1 : 1;
+        // A landed read resets the run to 0.
+        const attempt = failureRunOf(link.watchReadFailure, args.status);
 
         // The lease is consumed (-1 is no poll's lease): a repeat of this poll is rejected, and the retry is the watchdog's.
         await ctx.db.patch("pullRequestThreads", link._id, {
@@ -410,6 +417,8 @@ export interface WatchTarget {
     number: number;
     repository: string;
     reviewId?: string;
+    /** Set by a reader that has no use for the base branch's tip: its request is left out. */
+    skipsBase?: true;
     userId: string;
 }
 
@@ -588,6 +597,7 @@ export const observeWatched = async (
         return {
             observation: {
                 checks: "pending",
+                endedAt: detail.mergedAt ?? detail.updatedAt,
                 failingCheckNames: [],
                 headSha: detail.headSha,
                 mergeable: "unknown",
@@ -608,7 +618,9 @@ export const observeWatched = async (
         // Every review, up to the driver's page bound: the host pages by creation, so a review submitted after the seen one can sit on
         // any page. With more pages than the bound the read keeps the newest pages and looks the seen review up directly (below).
         dependencies.driver.listReviews(request, ref, { readAll: true, ...(target.reviewId !== undefined && { seenId: target.reviewId }) }),
-        target.baseReportedHead === detail.headSha ? undefined : readBaseKey(dependencies, request, target.repository, detail.baseBranch),
+        target.skipsBase === true || target.baseReportedHead === detail.headSha
+            ? undefined
+            : readBaseKey(dependencies, request, target.repository, detail.baseBranch),
         target.noteAt === undefined ? startedAt : readNoteAt(dependencies, request, ref, target.noteAt),
     ]);
     const watcherLogin = login.name;
@@ -632,6 +644,7 @@ export const observeWatched = async (
             ...(items.length >= total && { approvals: approvalsOf(items, watcherLogin.trim()) }),
             ...(baseKey !== undefined && { baseKey }),
             checks: status,
+            ...(summary.finishedAt !== undefined && { checksFinishedAt: summary.finishedAt }),
             checksSettled: settled,
             failingCheckNames: failing.slice(0, MAX_FAILING_NAMES).map((check) => check.name.slice(0, MAX_NAME_LENGTH)),
             headSha: detail.headSha,
@@ -643,6 +656,7 @@ export const observeWatched = async (
                 return { authorLogin: review.authorLogin, id: review.id, ...(review.submittedAt > 0 && { submittedAt: review.submittedAt }) };
             }),
             state: detail.state,
+            updatedAt: detail.updatedAt,
             watcherLogin,
             // The marker lies beyond the pages the host read: what a direct read of it found decides what the list means (`decideWatch`).
             ...seenReview,
@@ -653,7 +667,13 @@ export const observeWatched = async (
 /** Thrown inside a host read when the watch changed while a renewed token was being used; the read stops there. */
 class StalePoll extends Error {}
 
-const readObservation = async (driver: HostDriver, target: WatchTarget, token: HostTokenOutcome, stillCurrent: () => Promise<boolean>): Promise<PollRead> => {
+/** Reads the pull request as a watch sees it. Shared with the chats snoozed until it changes (`pr-snooze-poll.ts`). */
+export const readObservation = async (
+    driver: HostDriver,
+    target: WatchTarget,
+    token: HostTokenOutcome,
+    stillCurrent: () => Promise<boolean>,
+): Promise<PollRead> => {
     let attempts = 0;
 
     try {

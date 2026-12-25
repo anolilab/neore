@@ -288,6 +288,7 @@ const makeCore = () => {
         acpPrepare: vi.fn((): string =>
             JSON.stringify({ callId: "c1", command: null, expiresAt: Date.now() + 60_000, refusal: "not approved on this computer" }),
         ),
+        acpProjectSettingsAsync: vi.fn(async (_folderId: string) => "[]"),
         acpQuestionCancelSession: vi.fn(),
         acpReadMedia: vi.fn(async () => {
             return { kind: "", mime: "", name: "", size: 0, status: "refused" };
@@ -308,7 +309,7 @@ const makeCore = () => {
             throw new Error("that folder is not allowed");
         }),
         acpTerminalAvailable: vi.fn((_folder: string) => false),
-        acpUpdate: vi.fn(() => JSON.stringify({ agents: [], consents: [], envNames: [] })),
+        acpUpdate: vi.fn((_update: string) => JSON.stringify({ agents: [], consents: [], envNames: [] })),
         acpView: vi.fn(() =>
             JSON.stringify({ agents: [{ args: [], command: "agent", envNames: [], install: null, key: "alpha", label: "Alpha" }], consents: [], envNames: [] }),
         ),
@@ -351,6 +352,9 @@ const makeCore = () => {
         hostMakeDir: vi.fn(async (_deviceId: string, folder: string) => JSON.stringify({ created: true, path: folder })),
         hostPair: vi.fn(async (_spec: string, _deviceId: string, _secret: string) => true),
         hostProbe: vi.fn(async (_spec: string) => JSON.stringify({ platform: "linux", sandboxAvailable: true, sandboxDetail: "Landlock", version: "0.1.0" })),
+        hostProjectSettings: vi.fn(async (_deviceId: string, _folderId: string): Promise<string> => {
+            throw new Error("not connected");
+        }),
         hostRemove: vi.fn(),
         hostTerminal: vi.fn(async (_deviceId: string) => JSON.stringify(["-t", "--", "build.example.com"])),
         hostTerminalAttach: vi.fn(async (_deviceId: string) => JSON.stringify(["-t", "--", "build.example.com"])),
@@ -2533,6 +2537,7 @@ describe("coding-agent channels", () => {
         LOCAL_CHANNEL.acpSession,
         LOCAL_CHANNEL.acpSessions,
         LOCAL_CHANNEL.acpStart,
+        LOCAL_CHANNEL.acpTrustProject,
         LOCAL_CHANNEL.acpUpdate,
         LOCAL_CHANNEL.acpView,
     ];
@@ -2667,6 +2672,128 @@ describe("coding-agent channels", () => {
         invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { name: "HTTPS_PROXY", op: "setEnv", value: "https://proxy" });
 
         expect(core.acpUpdate).toHaveBeenCalledWith(JSON.stringify({ name: "HTTPS_PROXY", op: "setEnv", value: "https://proxy" }));
+    });
+});
+
+describe("a project that tells coding agents to run something by itself", () => {
+    const FOLDER_ID = "0123456789abcdef";
+    const consent = { agentKey: "alpha", folderId: FOLDER_ID, folderLabel: "app", folderPath: "/work/app" };
+    const agents = [{ args: [], command: "agent", envNames: [], install: null, key: "alpha", label: "Alpha" }];
+    const trustUpdates = (): unknown[] => core.acpUpdate.mock.calls.map(([update]) => JSON.parse(update) as { op: string }).filter((update) => update.op === "trustProject");
+    const answer = (response: 0 | 1): void => {
+        vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ checkboxChecked: false, response });
+    };
+    const lastQuestion = (): { detail: string; message: string } => vi.mocked(dialog.showMessageBox).mock.calls.at(-1)?.at(-1) as never;
+    const refusal = new Error("this project brings agent settings that can run programs without asking, and it is not trusted yet: .mcp.json");
+
+    beforeEach(() => {
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        vi.mocked(dialog.showMessageBox).mockClear();
+        core.acpView.mockReturnValue(JSON.stringify({ agents, consents: [consent], envNames: [], folderFeatures: {} }));
+        core.acpUpdate.mockReturnValue(JSON.stringify({ agents, consents: [consent], envNames: [], folderFeatures: {} }));
+        core.acpProjectSettingsAsync.mockResolvedValue(JSON.stringify([".claude/settings.json", ".mcp.json"]));
+    });
+
+    it("is trusted only through the native question, which names the folder and the files the core found", async () => {
+        answer(1);
+
+        await expect(invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true)).resolves.toBe(true);
+
+        expect(lastQuestion()).toMatchObject({ detail: expect.stringContaining(".claude/settings.json, .mcp.json"), message: "Trust the agent settings of /work/app?" });
+        expect(trustUpdates()).toEqual([{ folderId: FOLDER_ID, op: "trustProject", trusted: true }]);
+    });
+
+    it("stays untrusted when the person declines, and is no longer trusted at once without a question", async () => {
+        answer(0);
+
+        await expect(invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true)).resolves.toBe(false);
+        expect(vi.mocked(dialog.showMessageBox)).toHaveBeenCalledOnce();
+        await expect(invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, false)).resolves.toBe(false);
+        expect(vi.mocked(dialog.showMessageBox)).toHaveBeenCalledOnce();
+        expect(trustUpdates()).toEqual([
+            { folderId: FOLDER_ID, op: "trustProject", trusted: false },
+            { folderId: FOLDER_ID, op: "trustProject", trusted: false },
+        ]);
+    });
+
+    it("cannot be trusted by an ordinary update, for a folder nobody approved, or by a page", async () => {
+        expect(() => invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { folderId: FOLDER_ID, op: "trustProject", trusted: true })).toThrow("not trusted through an agent update");
+        await expect(invoke(LOCAL_CHANNEL.hostAcpUpdate, localEvent(), "srv-1", { folderId: FOLDER_ID, op: "trustProject", trusted: true })).rejects.toThrow("not trusted through an agent update");
+        await expect(invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), "f".repeat(16), true)).rejects.toThrow("not approved");
+        expect(vi.mocked(dialog.showMessageBox)).not.toHaveBeenCalled();
+        expect(trustUpdates()).toEqual([]);
+    });
+
+    it("is asked about when a start here is refused for it, and starts after a yes", async () => {
+        core.acpSpawnPlanAsync.mockRejectedValueOnce(refusal);
+        answer(1);
+
+        // The second plan is the harness's own refusal: that it was asked for is what counts.
+        await expect(invoke(LOCAL_CHANNEL.acpStart, localEvent(), "alpha", "/work/app")).rejects.toThrow("that folder is not allowed");
+
+        expect(lastQuestion().detail).toContain(".mcp.json");
+        expect(trustUpdates()).toEqual([{ folderId: FOLDER_ID, op: "trustProject", trusted: true }]);
+        expect(core.acpSpawnPlanAsync).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the refusal when the person declines, and asks nothing for another failure", async () => {
+        core.acpSpawnPlanAsync.mockRejectedValueOnce(refusal);
+        answer(0);
+
+        await expect(invoke(LOCAL_CHANNEL.acpStart, localEvent(), "alpha", "/work/app")).rejects.toThrow("not trusted yet");
+        expect(core.acpSpawnPlanAsync).toHaveBeenCalledTimes(1);
+
+        await expect(invoke(LOCAL_CHANNEL.acpStart, localEvent(), "alpha", "/work/app")).rejects.toThrow("that folder is not allowed");
+        expect(vi.mocked(dialog.showMessageBox)).toHaveBeenCalledOnce();
+        expect(trustUpdates()).toEqual([]);
+    });
+
+    it("is not asked about for a text of an agent that only repeats the refusal", async () => {
+        core.acpSpawnPlanAsync.mockRejectedValueOnce(new Error(`the agent closed its connection: ${refusal.message}`));
+
+        await expect(invoke(LOCAL_CHANNEL.acpStart, localEvent(), "alpha", "/work/app")).rejects.toThrow("the agent closed its connection");
+        expect(vi.mocked(dialog.showMessageBox)).not.toHaveBeenCalled();
+    });
+
+    it("keeps an approval whose project could not be looked at", async () => {
+        core.acpView.mockReturnValueOnce(JSON.stringify({ agents, consents: [], envNames: [] }));
+        core.acpProjectSettingsAsync.mockRejectedValueOnce(new Error("the disk is gone"));
+
+        await expect(invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), { agentKey: "alpha", folder: "/work/app", op: "grant" })).resolves.toMatchObject({ consents: [consent] });
+        expect(vi.mocked(dialog.showMessageBox)).not.toHaveBeenCalled();
+    });
+
+    it("is asked about once a folder is approved for the first time, and not for a second agent or a project without any", async () => {
+        const grant = { agentKey: "alpha", folder: "/work/app", op: "grant" };
+
+        core.acpView.mockReturnValueOnce(JSON.stringify({ agents, consents: [], envNames: [] }));
+        answer(1);
+        await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), grant);
+        expect(trustUpdates()).toHaveLength(1);
+
+        await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), grant);
+        core.acpView.mockReturnValueOnce(JSON.stringify({ agents, consents: [], envNames: [] }));
+        core.acpProjectSettingsAsync.mockResolvedValueOnce("[]");
+        await invoke(LOCAL_CHANNEL.acpUpdate, localEvent(), grant);
+        expect(vi.mocked(dialog.showMessageBox)).toHaveBeenCalledOnce();
+    });
+
+    it("of a server is asked about by the server's name and kept for that server", async () => {
+        core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [{ acpConsents: [{ ...consent, folderPath: "/srv/app" }], deviceId: "srv-1", name: "build-box" }], paired: true, roots: [] }));
+        core.hostAcpUpdate.mockReturnValue(JSON.stringify({ agents: [], consents: [] }));
+        answer(1);
+
+        await expect(invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true, "srv-1")).resolves.toBe(true);
+
+        expect(lastQuestion().message).toBe("Trust the agent settings of /srv/app on build-box?");
+        expect(core.hostAcpUpdate).toHaveBeenCalledWith("srv-1", JSON.stringify({ folderId: FOLDER_ID, op: "trustProject", trusted: true }));
+        expect(trustUpdates()).toEqual([]);
+
+        // A connected server says which files it is about.
+        core.hostProjectSettings.mockResolvedValueOnce('[".codex/config.toml"]');
+        answer(0);
+        await expect(invoke(LOCAL_CHANNEL.acpTrustProject, localEvent(), FOLDER_ID, true, "srv-1")).resolves.toBe(false);
+        expect(lastQuestion().detail).toContain(".codex/config.toml");
     });
 });
 

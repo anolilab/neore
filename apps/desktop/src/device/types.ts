@@ -132,6 +132,8 @@ export interface HostView {
     acpConsents: { agentKey: string; folderId: string; folderLabel: string; folderPath: string }[];
     /** Whether the backend may hand this server's coding agents a block of account guidance (skills, project rules) with a prompt. */
     acpContext: boolean;
+    /** The approved folders, by id, whose project's own agent settings the person trusts. */
+    acpTrustedProjects: string[];
     address: string;
     /** Whether the host software on the server runs coding agents; null while not connected. */
     agentsSupported: boolean | null;
@@ -215,6 +217,8 @@ export interface SettingsView {
     acpContext: boolean;
     /** Whether the person's other devices may check, start and cancel a coding agent's sign-in on this computer. Off until the person turns it on here. */
     acpRemoteSignIn: boolean;
+    /** Whether this computer's coding agents may use the person's ssh agent (`SSH_AUTH_SOCK`). Off until the person turns it on here. */
+    acpSshAgent: boolean;
     allowRules: string[];
     /** `shellNetwork === "on"`; kept for the Rust view's older readers. */
     allowShellNetwork: boolean;
@@ -294,6 +298,8 @@ export interface DeviceCore {
     acpPermissions: () => string;
     /** A relayed coding-agent command, checked but not acted on (`acp/commands.ts`). */
     acpPrepare: (envelope: string, signature: string) => string;
+    /** The files of an approved folder that tell coding agents to run something by themselves (JSON, a list of names). */
+    acpProjectSettingsAsync: (folderId: string) => Promise<string>;
     acpQuestionAnswer: (id: number, answers: string) => void;
     acpQuestionAnswerRemote: (sessionId: string, requestId: string, answers: string) => void;
     acpQuestionAsk: (request: string) => Promise<string>;
@@ -372,6 +378,8 @@ export interface DeviceCore {
     hostMakeDir: (deviceId: string, path: string) => Promise<string>;
     hostPair: (spec: string, deviceId: string, secret: string) => Promise<boolean>;
     hostProbe: (spec: string) => Promise<string>;
+    /** The files of an approved folder on a connected server that tell coding agents to run something by themselves (JSON, a list of names). */
+    hostProjectSettings: (deviceId: string, folderId: string) => Promise<string>;
     hostRemove: (deviceId: string) => void;
     hostTerminal: (deviceId: string) => Promise<string>;
     hostTerminalAttach: (deviceId: string) => Promise<string>;

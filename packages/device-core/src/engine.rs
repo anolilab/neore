@@ -733,6 +733,7 @@ impl DeviceState {
                 .map(|pairing| pairing.account_label.clone()),
             acp_context: settings.acp_context,
             acp_remote_sign_in: settings.acp_remote_sign_in,
+            acp_ssh_agent: settings.acp_ssh_agent,
             allow_rules: settings.allow_rules.clone(),
             allow_shell_network: settings.shell_network_tier() == NetworkTier::On,
             audit_path: self.audit_path.to_string_lossy().into_owned(),
@@ -853,6 +854,7 @@ impl DeviceState {
             let enabling = update.acp_context == Some(true)
                 || update.mcp_import == Some(true)
                 || update.acp_remote_sign_in == Some(true)
+                || update.acp_ssh_agent == Some(true)
                 || update.sudo_prompts == Some(true)
                 || update.browser_tools == Some(true)
                 || update.simulator_tools == Some(true)
@@ -874,6 +876,8 @@ impl DeviceState {
                     "importing MCP servers"
                 } else if update.acp_remote_sign_in == Some(true) {
                     "signing in from other devices"
+                } else if update.acp_ssh_agent == Some(true) {
+                    "the use of your SSH keys"
                 } else if update.sudo_prompts == Some(true) {
                     "asking for your password"
                 } else if update.browser_tools == Some(true) {
@@ -936,6 +940,10 @@ impl DeviceState {
 
             if let Some(allowed) = update.acp_remote_sign_in {
                 settings.acp_remote_sign_in = allowed;
+            }
+
+            if let Some(allowed) = update.acp_ssh_agent {
+                settings.acp_ssh_agent = allowed;
             }
 
             if let Some(allowed) = update.sudo_prompts {
@@ -2137,6 +2145,8 @@ pub struct SettingsView {
     pub acp_context: bool,
     /// Other devices may check, start and cancel an agent's sign-in here (`acp_auth_*`).
     pub acp_remote_sign_in: bool,
+    /// Whether this computer's coding agents may use the person's ssh agent.
+    pub acp_ssh_agent: bool,
     pub allow_rules: Vec<String>,
     /// `shell_network == On`; kept for a window that predates the tiers.
     pub allow_shell_network: bool,
@@ -2218,6 +2228,8 @@ pub struct SettingsUpdate {
     /// Lets the person's other devices check, start and cancel an agent's sign-in here. Only the local window sends a settings update;
     /// turning it on names `expect_pairing_epoch`.
     pub acp_remote_sign_in: Option<bool>,
+    /// Lets this computer's coding agents use the person's ssh agent. Local window only.
+    pub acp_ssh_agent: Option<bool>,
     pub allow_rules: Option<Vec<String>>,
     /// The legacy switch: `true` is `On`, `false` is `Off`. `shell_network` wins when both are given.
     pub allow_shell_network: Option<bool>,
@@ -2279,6 +2291,7 @@ fn are_places(value: &Value) -> bool {
 fn revoke_account_consents(settings: &mut Settings) {
     settings.acp_context = false;
     settings.acp_remote_sign_in = false;
+    settings.acp_ssh_agent = false;
     settings.mcp_import = false;
     settings.sudo_prompts = false;
     settings.browser_tools = false;
@@ -4259,6 +4272,7 @@ mod tests {
                     acp_agents: Vec::new(),
                     acp_consents: Vec::new(),
                     acp_context: true,
+                    acp_trusted_projects: Default::default(),
                     address: "build.example.com".into(),
                     alternates: Vec::new(),
                     allow_shell_network: false,
@@ -4409,6 +4423,30 @@ mod tests {
             .settings_update(serde_json::from_value(json!({ "unpair": true })).unwrap())
             .unwrap();
         assert!(!state.mcp_import_allowed());
+    }
+
+    #[test]
+    fn the_ssh_agent_is_off_until_switched_on_names_its_pairing_and_ends_with_an_unpair() {
+        let (state, _dir, _) = paired_state_as("ssh-agent", "dev-ssh-agent");
+        let epoch = state.settings_view().pairing_epoch;
+        let update =
+            |json: serde_json::Value| state.settings_update(serde_json::from_value(json).unwrap());
+
+        assert!(!state.settings_view().acp_ssh_agent);
+        assert!(
+            update(json!({ "acpSshAgent": true, "expectPairingEpoch": epoch + 1 }))
+                .err()
+                .is_some_and(|error| error.contains("your SSH keys"))
+        );
+
+        update(json!({ "acpSshAgent": true, "expectPairingEpoch": epoch })).unwrap();
+        assert!(state.settings_view().acp_ssh_agent);
+        update(json!({ "acpSshAgent": false, "expectPairingEpoch": 999 })).unwrap();
+        assert!(!state.settings_view().acp_ssh_agent);
+
+        update(json!({ "acpSshAgent": true, "expectPairingEpoch": epoch })).unwrap();
+        update(json!({ "unpair": true })).unwrap();
+        assert!(!state.settings().acp_ssh_agent);
     }
 
     #[test]

@@ -30,6 +30,17 @@ describe(filesOf, () => {
         expect(filesOf([part({ nsfwStatus: "safe" })], STORAGE)[0]).not.toHaveProperty("held");
     });
 
+    it("plays a recording only from our storage, and only in a person's own message", () => {
+        const recording = part({ filename: "voice-note.wav", mediaType: "audio/wav" });
+        const elsewhere = part({ mediaType: "audio/wav", url: "https://tracker.test/a.wav" });
+
+        expect(filesOf([recording], STORAGE, "user")[0]).toMatchObject({ isImage: false, isVoiceNote: true });
+        expect(filesOf([recording], STORAGE, "assistant")[0]).not.toHaveProperty("isVoiceNote");
+        expect(filesOf([elsewhere], STORAGE, "user")[0]).not.toHaveProperty("isVoiceNote");
+        // The iPhone's player knows the format by the extension.
+        expect(safeFileName(undefined, "audio/wav")).toBe("file.wav");
+    });
+
     it("leaves out a part with no address to get it from", () => {
         expect(filesOf([part({ url: "data:image/png;base64,AA" }), part({ url: "file:///etc/hosts" }), null], STORAGE)).toStrictEqual([]);
     });

@@ -1376,7 +1376,7 @@ describe("the erasure workflow, replayed against the real pin mutations", () => 
                 return { hasMore: false };
             }
 
-            return { cursor: null, hasMore: false, owners: [] };
+            return { cursor: null, hasMore: false, isDone: true, owners: [] };
         };
 
         const workflowRun = async (reference: unknown) => await answer((reference as { __lunoraRef: string }).__lunoraRef);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addAgentQuestion, agentKeyFor, agentLine, approvalLine, approveQuestion, unsupportedNote } from "./server-agents";
+import { addAgentQuestion, agentKeyFor, agentLine, approvalLine, approveQuestion, trustAction, unsupportedNote } from "./server-agents";
 
 describe("a server's coding agents in the local window", () => {
     it("words an agent's key from its name and keeps it unique among the server's agents", () => {
@@ -36,6 +36,11 @@ describe("a server's coding agents in the local window", () => {
         expect(agentLine(agent)).toBe("Claude: /opt/a --acp");
         expect(approvalLine({ acpAgents: [agent] }, { agentKey: "claude", folderId: "f", folderLabel: "app", folderPath: "/srv/app" })).toBe("Claude in /srv/app");
         expect(approvalLine({ acpAgents: [] }, { agentKey: "gone", folderId: "f", folderLabel: "app", folderPath: "/srv/app" })).toBe("gone in /srv/app");
+    });
+
+    it("offers to trust a project's own agent settings, or to stop", () => {
+        expect(trustAction({ acpTrustedProjects: [] }, { folderId: "f" })).toEqual({ label: "Trust its agent settings…", trusts: true });
+        expect(trustAction({ acpTrustedProjects: ["f"] }, { folderId: "f" })).toEqual({ label: "Stop trusting its agent settings", trusts: false });
     });
 
     it("says to install again only for a host that answered without coding agents", () => {

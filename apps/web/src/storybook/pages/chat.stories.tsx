@@ -89,28 +89,21 @@ export const Thread: Story = {
         await expect(await canvas.findByRole("textbox", { name: "Message" }, PAGE_WAIT)).toBeInTheDocument();
         // The composer's controls had no accessible name before these stories (#548).
         await expect(await canvas.findAllByRole("button", { name: "Model: Claude Sonnet 4.5" }, PAGE_WAIT)).not.toHaveLength(0);
-        // The response language sits in the "Composer options" popup on every size, which renders outside the canvas.
-        const options = await canvas.findByRole("button", { name: "Composer options" }, PAGE_WAIT);
+        // What is used now and then sits in the More popup on every size, which renders outside the canvas.
+        const options = await canvas.findByRole("button", { name: "More options" }, PAGE_WAIT);
 
-        // Only in the popup: the toolbar itself must not also carry the selector.
+        // Only in the popup: the tray itself must not also carry them.
         await expect(canvas.queryByRole("combobox", { name: /^Response language:/ })).not.toBeInTheDocument();
-        // The context meter follows the viewport (below 40rem is a phone): in the row on a wider screen, inside the popup on a phone.
-        const isPhone = globalThis.matchMedia("(width < 40rem)").matches;
-
-        if (isPhone) {
-            await expect(canvas.queryByRole("button", { name: /tokens used/ })).not.toBeInTheDocument();
-        } else {
-            await expect(await canvas.findByRole("button", { name: /tokens used/ }, PAGE_WAIT)).toBeInTheDocument();
-        }
+        await expect(canvas.queryByRole("button", { name: /tokens used/ })).not.toBeInTheDocument();
 
         await userEvent.click(options);
 
-        const dialog = await within(document.body).findByRole("dialog", { name: "Composer options" });
+        const dialog = await within(document.body).findByRole("dialog", { name: "More options" });
 
         // The popup fades in: wait for it, so the visibility check does not race its zero-opacity first frame.
         await animationsEnded(dialog);
         await expect(await within(dialog).findByRole("combobox", { name: "Response language: English (US)" })).toBeVisible();
-        await expect(within(dialog).queryByRole("button", { name: /tokens used/ }) !== null).toBe(isPhone);
+        await expect(await within(dialog).findByRole("button", { name: /tokens used/ })).toBeVisible();
     },
 };
 
@@ -230,8 +223,8 @@ export const RoutePromptWrittenAgain: Story = {
 };
 
 /**
- * Web search with research depth, a goal armed for the next message and tools that run without asking: the composer's status
- * line names each of them, and the settings strip stays on one row.
+ * Web search with research depth, a goal armed for the next message and tools that run without asking: the tray's bottom edge
+ * names each of them once, on one row.
  */
 export const StatusLineArmed: Story = {
     beforeEach: () => {
@@ -259,16 +252,16 @@ export const StatusLineArmed: Story = {
         },
     },
     play: async ({ canvas }) => {
-        const status = await canvas.findByRole("group", { name: "Composer status" }, PAGE_WAIT);
-
-        await expect(status).toHaveTextContent("Web · Thorough");
-        await expect(status).toHaveTextContent("Goal: run until done");
-        await expect(await canvas.findByText("Tools run without asking", undefined, STATE_WAIT)).toBeInTheDocument();
+        await expect(await canvas.findByRole("button", { name: "Web · Thorough" }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(await canvas.findByRole("button", { name: "Until done" }, STATE_WAIT)).toHaveAttribute("aria-pressed", "true");
+        await expect(await canvas.findByRole("button", { name: "Permission mode: Full access" }, STATE_WAIT)).toBeInTheDocument();
+        // Said once: no second line repeats what the strip shows.
+        await expect(canvas.queryByRole("group", { name: "Composer status" })).not.toBeInTheDocument();
     },
 };
 
 /**
- * A pinned goal and a response language other than the person's own live in the "Composer options" menu, so the button says so
+ * A pinned goal and a response language other than the person's own live in the More menu, so the button says so
  * (a mark and its name) and the status line shows that a goal will run, while the strip stays on one row.
  */
 export const PinnedGoalMarked: Story = {
@@ -286,8 +279,8 @@ export const PinnedGoalMarked: Story = {
         },
     },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("button", { name: /^Composer options, a goal is pinned, response language: .+/ }, STATE_WAIT)).toBeInTheDocument();
-        await expect(await canvas.findByText("Goal: run until done", undefined, STATE_WAIT)).toBeInTheDocument();
+        await expect(await canvas.findByRole("button", { name: /^More options, a goal is pinned, response language: .+/ }, STATE_WAIT)).toBeInTheDocument();
+        await expect(await canvas.findByText("A goal is pinned: run until done", undefined, STATE_WAIT)).toBeInTheDocument();
     },
 };
 
@@ -304,11 +297,9 @@ export const StatusLineSearchFullAccess: Story = {
     },
     parameters: StatusLineArmed.parameters,
     play: async ({ canvas }) => {
-        const status = await canvas.findByRole("group", { name: "Composer status" }, PAGE_WAIT);
-
-        await expect(status).toHaveTextContent("Web · Thorough");
-        await expect(status).not.toHaveTextContent("Goal");
-        // The search suggestions fade in after the status line: axe reads them settled.
+        await expect(await canvas.findByRole("button", { name: "Web · Thorough" }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(await canvas.findByRole("button", { name: "Until done" }, STATE_WAIT)).toHaveAttribute("aria-pressed", "false");
+        // The search suggestions fade in after the strip: axe reads them settled.
         await settle(canvas);
     },
 };
@@ -825,6 +816,44 @@ export const NewChat: Story = {
     },
 };
 
+const pickMode = async (canvas: Parameters<NonNullable<Story["play"]>>[0]["canvas"], mode: string) => {
+    await settle(canvas);
+    await userEvent.click(await pressable(canvas, mode));
+    await expect(await canvas.findByRole("button", { name: mode }, STATE_WAIT)).toHaveAttribute("aria-pressed", "true");
+};
+
+/** A picked mode takes a model of its own with it: both go back, or the next story starts in that mode. */
+const resetNewChatMode = () => {
+    const { newThreadMode, selectedModel, userChangedModel } = useModelStore.getState();
+
+    return () => useModelStore.setState({ newThreadMode, selectedModel, userChangedModel });
+};
+
+/** A picture to make: the frame beside the text has its shape, and is where one to start from is added. */
+export const NewChatImage: Story = {
+    args: NewChat.args,
+    beforeEach: resetNewChatMode,
+    parameters: NewChat.parameters,
+    play: async ({ canvas }) => {
+        await pickMode(canvas, "Image");
+        await expect(await canvas.findByRole("combobox", { name: "Aspect ratio" }, STATE_WAIT)).toBeVisible();
+        await expect(await canvas.findByRole("combobox", { name: "Number of images" }, STATE_WAIT)).toHaveTextContent("1 image");
+        // The frame is the attachment control: there is no second one.
+        await expect(canvas.getAllByRole("button", { name: "Add attachment" })).toHaveLength(1);
+    },
+};
+
+/** A voice to read the text: the frame names it, and changes it. */
+export const NewChatAudio: Story = {
+    args: NewChat.args,
+    beforeEach: resetNewChatMode,
+    parameters: NewChat.parameters,
+    play: async ({ canvas }) => {
+        await pickMode(canvas, "Audio");
+        await expect(await canvas.findByRole("combobox", { name: "Voice" }, STATE_WAIT)).toHaveTextContent("Alloy");
+    },
+};
+
 /** A fresh chat with a project picked: the choice sits under the box, in the context row. */
 export const NewChatInProject: Story = {
     args: NewChat.args,
@@ -899,16 +928,30 @@ const newChatContextHandlers = (devices: () => unknown) => {
 };
 
 // Axe checks the composer's own row: the sidebar's project header trips `nested-interactive` (#547) once a project is listed.
+/** Opens the More menu, which holds what a new chat can be started as, and hands back its content. */
+const openMore = async (canvas: Parameters<NonNullable<Story["play"]>>[0]["canvas"]) => {
+    await userEvent.click(await pressable(canvas, "More options"));
+
+    const dialog = await within(document.body).findByRole("dialog", { name: "More options" }, STATE_WAIT);
+
+    await animationsEnded(dialog);
+
+    return within(dialog);
+};
+
 const NEW_CHAT_CONTEXT_A11Y = { context: { include: ['[aria-label="Context"]'] } } as const;
 
-/** A fresh chat: under the box, where it runs (Cloud), and "Add to task". */
+/** A fresh chat: the More menu has where it runs (Cloud), and "Add to task". */
 export const NewChatContextRow: Story = {
     args: NewChat.args,
     parameters: { a11y: NEW_CHAT_CONTEXT_A11Y, msw: { handlers: newChatContextHandlers(pairedComputers) } },
     play: async ({ canvas }) => {
         await settle(canvas);
-        await expect(await canvas.findByRole("button", { name: "Where it runs: Cloud" }, STATE_WAIT)).toBeVisible();
-        await expect(await canvas.findByRole("button", { name: "Add to task" }, STATE_WAIT)).toBeVisible();
+
+        const more = await openMore(canvas);
+
+        await expect(await more.findByRole("button", { name: "Where it runs: Cloud" }, STATE_WAIT)).toBeVisible();
+        await expect(await more.findByRole("button", { name: "Add to task" }, STATE_WAIT)).toBeVisible();
     },
 };
 
@@ -918,7 +961,7 @@ export const NewChatRunsOnMenuOpen: Story = {
     parameters: { a11y: { context: { include: ['[data-slot="dropdown-menu-content"]'] } }, msw: { handlers: newChatContextHandlers(pairedComputers) } },
     play: async ({ canvas }) => {
         await settle(canvas);
-        await userEvent.click(await pressable(canvas, "Where it runs: Cloud"));
+        await userEvent.click(await pressable(await openMore(canvas), "Where it runs: Cloud"));
 
         const popup = await within(document.body).findByRole("menu", {}, STATE_WAIT);
         const menu = within(popup);
@@ -937,7 +980,7 @@ export const NewChatRunsOnNoComputer: Story = {
     parameters: { a11y: { context: { include: ['[data-slot="dropdown-menu-content"]'] } }, msw: { handlers: newChatContextHandlers(() => []) } },
     play: async ({ canvas }) => {
         await settle(canvas);
-        await userEvent.click(await pressable(canvas, "Where it runs: Cloud"));
+        await userEvent.click(await pressable(await openMore(canvas), "Where it runs: Cloud"));
 
         const popup = await within(document.body).findByRole("menu", {}, STATE_WAIT);
         const message = await within(popup).findByText(/No paired computer is online/, { selector: "p" }, STATE_WAIT);
@@ -961,7 +1004,7 @@ export const NewChatAddToTask: Story = {
         await settle(canvas);
         useModelStore.getState().setPendingSettings({ projectId: PROJECT_Q1._id } as never);
         useChatUIStore.getState().setComposerText("Draft the Q1 launch checklist");
-        await userEvent.click(await pressable(canvas, "Add to task"));
+        await userEvent.click(await pressable(await openMore(canvas), "Add to task"));
 
         // The form opens once the board has been read, in a dialog of its own: look it up after that, not the loading one.
         await lunoraAnswered(api.tasks.functions.getTaskBoard);
@@ -1035,6 +1078,64 @@ const LONG_THREAD: ChatMessage[] = [
     assistantMessage(LONG_REPLY, 30),
     assistantMessage(LONG_REPLY, 31),
 ];
+
+/** While the person reads further up, the message box is one line. A click opens it, and nothing they read moves either way. */
+export const BoxFoldsWhileReading: Story = {
+    parameters: {
+        msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures({ messages: LONG_THREAD })) } },
+    },
+    play: async ({ canvas }) => {
+        await settle(canvas);
+        // A chat brings back its draft, another story's here, and a draft keeps the box open, as it should.
+        useChatUIStore.setState({ attachedReferences: [], composerAttachments: [], composerText: "" });
+
+        const scroller = document.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]');
+
+        if (!scroller) {
+            throw new Error("The thread has no scroll viewport");
+        }
+
+        await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0), STATE_WAIT);
+        await expect(await canvas.findByRole("button", { name: "More options" }, STATE_WAIT)).toBeVisible();
+
+        const options = canvas.getByRole("button", { name: "More options" });
+
+        // A turn of the wheel is many small steps, each an event and then the scroll. The first ones can still meet the chat putting
+        // itself at its end. Folded away, the settings are out of reach: a query by role does not know `inert`, so it is asked for.
+        await waitFor(() => {
+            scroller.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -120 }));
+            scroller.scrollTop -= 120;
+            expect(options.closest("[inert]")).not.toBeNull();
+        }, STATE_WAIT);
+        // The last step's own scroll has landed.
+        await new Promise((resolve) => {
+            requestAnimationFrame(() => requestAnimationFrame(resolve));
+        });
+
+        const { scrollHeight, scrollTop } = scroller;
+
+        // Every frame while it opens, not only the end: the chat must not get shorter on the way.
+        const heights = new Set<number>();
+        let isWatching = true;
+        const watch = () => {
+            heights.add(scroller.scrollHeight);
+
+            if (isWatching) {
+                requestAnimationFrame(watch);
+            }
+        };
+
+        watch();
+        await userEvent.click(await canvas.findByRole("textbox", { name: "Message" }));
+        await waitFor(() => expect(options.closest("[inert]")).toBeNull(), STATE_WAIT);
+        await new Promise((resolve) => {
+            setTimeout(resolve, 400);
+        });
+        isWatching = false;
+        await expect([...heights]).toEqual([scrollHeight]);
+        await expect(scroller.scrollTop).toBe(scrollTop);
+    },
+};
 
 /**
  * A long run of replies after the person's last question. Scrolled up, the control beside scroll-to-bottom jumps back to that

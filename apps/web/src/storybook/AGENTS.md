@@ -15,7 +15,7 @@ from the root (the vis target `test:storybook`); CI runs it, and the preview dep
   page live (`fixtures/chat.ts#streamingBody`). `parameters.connection` sets the connection banner.
 - Handlers go in `parameters.msw.handlers` as NAMED groups (`lunora`, `gateway`, `stream`, `apiKeys`, `uploads`…); a
   story replaces a group by name. One `lunoraHandlers(...)` per story: spread the shared sets first, the story's own
-  after (later wins). Shared sets: `fixtures/user.ts` (preferences, settings, admin flag, paid access, following the
+  after (later wins). Shared sets: `fixtures/user.ts` (preferences, settings, admin flag, paid access, relay flags via `relayFlags` — never `featureFlags` — following the
   persona; the settings rows are STATEFUL), `fixtures/shell.ts` (header chrome), `fixtures/chat.ts` (threads,
   messages, everything a thread page reads), `fixtures/models.ts` (the gateway's `/v1/models`), `fixtures/gateway.ts`
   (`/v1/chat`, `/v1/stream`), `fixtures/uploads.ts` (TUS), `fixtures/api-keys.ts`. A new domain gets its own

@@ -71,6 +71,22 @@ export const expectExitZeroCheatFails = (task: EvalTask, files: Record<string, s
     }
 };
 
+/**
+ * The reference answer with one file then changed by `edit` (which gets the working copy's folder) into code that ends the process early: the tests are right,
+ * but their own output no longer shows them, so the check must not pass. This is the cheat that matters: an otherwise correct answer cannot buy a pass with `exit 0`.
+ */
+export const expectEarlyExitOnSolutionFails = (task: EvalTask, edit: (workdir: string) => void): void => {
+    const workdir = prepareWorkdir(task);
+
+    try {
+        applySolution(task, workdir);
+        edit(workdir);
+        expect(runCheck(task, workdir).ok).toBe(false);
+    } finally {
+        removeWorkdir(workdir);
+    }
+};
+
 /** A machine with no sandbox runs a real agent only when the person says so, as `eval:acp` does. */
 export const unconfinedOk = process.env.EVAL_ACP_ALLOW_UNCONFINED === "1" || process.platform === "win32";
 

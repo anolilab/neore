@@ -368,6 +368,7 @@ msgstr "{0, plural, other {# 個のファイル}}"
 
 #. placeholder {0}: items.length
 #. placeholder {0}: option.value
+#. placeholder {0}: settings.numImages ?? 1
 #: ../../packages/ui/src/components/image-gallery.tsx
 #: src/features/chat/thread/composer-image-settings.tsx
 msgid "{0, plural, one {# image} other {# images}}"
@@ -1053,6 +1054,10 @@ msgstr "{agentName} は {computerName} でサインアウトしています。�
 msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
 msgstr "{agentName} は使用量の上限に達しました。別のエージェントまたはクラウドモデルで続行できます。料金はそのアカウントに請求されます。"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again."
+msgstr "{agentName} は起動されませんでした。このプロジェクトにはプログラムを実行できるエージェント設定（フック、MCP サーバー、プラグイン）があり、まだ信頼されていません。実行先のコンピューターで Neore を開き、「Coding agents」でプロジェクトを信頼してから、もう一度メッセージを送信してください。"
+
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
 msgstr "{applied} 件を追加、{refused} 件は追加できませんでした: {reason}"
@@ -1685,6 +1690,10 @@ msgstr "{label}、{count}"
 msgid "{LAST_SECONDS} seconds left"
 msgstr "残り{LAST_SECONDS}秒"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "{left, plural, one {# chat has no open {requestNoun} and was left as it is.} other {# chats have no open {requestNoun} and were left as they are.}}"
+msgstr "{left, plural, other {オープンな{requestNoun}がないチャット # 件はそのままです。}}"
+
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "他 {left} 件"
@@ -2190,6 +2199,46 @@ msgstr "{stateLabel} ハンズフリー音声モードを停止"
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
 msgstr "{subAgents, plural, other {サブエージェント # 件の作業を含みます。}}"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: can no longer be read"
+msgstr "{subject}：読み取れなくなりました"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: changed"
+msgstr "{subject}：変更あり"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: checks failed"
+msgstr "{subject}：チェック失敗"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: checks passed"
+msgstr "{subject}：チェック成功"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: closed"
+msgstr "{subject}：クローズ済み"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: conflict with its base branch"
+msgstr "{subject}：ベースブランチと競合"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: merged"
+msgstr "{subject}：マージ済み"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new comment"
+msgstr "{subject}：新しいコメント"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new commit"
+msgstr "{subject}：新しいコミット"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new review"
+msgstr "{subject}：新しいレビュー"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{success, plural, one {# {requestNoun} linked.} other {# {requestNouns} linked.}}"
@@ -2743,6 +2792,7 @@ msgstr "プロジェクトの変更が、チャットの所有者の承認を待
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 #: src/features/sharing-history/lib/describe-event.ts
+#: src/features/tasks/components/task-check-first.tsx
 msgid "A chat"
 msgstr "チャット"
 
@@ -2813,6 +2863,10 @@ msgstr "チャットをそのまま持ってこられる ChatGPT の代替。エ
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent cannot be held to this task's limits on tools, files and skills. Saving removes them."
 msgstr "コーディングエージェントには、このタスクのツール・ファイル・スキルの制限を適用できません。保存すると制限は削除されます。"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "A coding agent cannot check pages or chats first: their text must never drive a shell. Saving removes the check."
+msgstr "コーディングエージェントは、ページやチャットを先に確認できません。それらのテキストでシェルを動かしてはならないためです。保存すると確認は削除されます。"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent needs a repository to work on"
@@ -2975,6 +3029,10 @@ msgstr "目標はタスクをまとめるものです。進捗は完了したタ
 #: src/features/chat/thread/composer-options-overflow.tsx
 msgid "a goal is pinned"
 msgstr "目標がピン留めされています"
+
+#: src/features/chat/thread/composer-status-line.tsx
+msgid "A goal is pinned: run until done"
+msgstr "目標が固定されています：完了まで続けます"
 
 #: src/features/marketing/use-cases/visuals/group-chats-visual.tsx
 msgid "A group chat. A question from the owner is answered by three agents in turn: a security reviewer, a performance reviewer, and a lead who sums up."
@@ -3144,7 +3202,7 @@ msgstr "新しいバージョンのアプリが利用可能です。"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A page"
-msgstr ""
+msgstr "ページ"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A page changes"
@@ -3352,7 +3410,11 @@ msgstr "あくまで提案です。同意する場合は、{hostLabel} で自分
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the routine is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector."
-msgstr ""
+msgstr "タグ、#id、.class、tag.class、tag#id のいずれか。空のままにするとページ全体が対象です。ページは最初の 1 MiB だけが読み取られ、ルーティンに渡されるのはそのうち最初の 2,000 文字だけです。長いページはセレクターで絞り込んでください。"
+
+#: src/features/settings/components/chat/precheck-fields.tsx
+msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the run is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector."
+msgstr "タグ、#id、.class、tag.class、tag#id のいずれか。空のままにするとページ全体が対象です。ページは最初の 1 MiB だけが読み取られ、実行に渡されるのはそのうち最初の 2,000 文字だけです。長いページはセレクターで絞り込んでください。"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty to watch the whole page."
@@ -3806,7 +3868,7 @@ msgstr "SSH でサーバーを追加"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Add a source"
-msgstr ""
+msgstr "ソースを追加"
 
 #: src/features/prompts/components/prompt-tags-field.tsx
 msgid "Add a tag"
@@ -5466,6 +5528,10 @@ msgstr "回答済み"
 msgid "Answered without the conversation: this chat runs on your computer."
 msgstr "会話を使わずに回答しました。このチャットはお使いのコンピュータ上で実行されています。"
 
+#: src/features/chat/thread/composer-trailing-controls.tsx
+msgid "Answers in"
+msgstr "回答の言語"
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Answers side by side"
 msgstr "並べて読める回答"
@@ -6486,6 +6552,7 @@ msgstr "自動"
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/composer-model-selector.tsx
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
@@ -6741,6 +6808,10 @@ msgctxt "history navigation"
 msgid "Back"
 msgstr "戻る"
 
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "Back from its snooze."
+msgstr "スヌーズが終了しました。"
+
 #: src/features/connection/components/offline-banner.tsx
 msgid "Back online"
 msgstr "オンラインに戻りました"
@@ -6817,7 +6888,7 @@ msgstr "バックアップモデル"
 msgid "balanced"
 msgstr "バランス型"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Balanced"
 msgstr "バランス"
 
@@ -8356,7 +8427,7 @@ msgstr "チャット"
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/split/split-layout-store.ts
 #: src/features/chat/split/tab-info.tsx
-#: src/features/chat/thread/composer-search-mode.tsx
+#: src/features/chat/thread/composer.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/components/workspace-switch.tsx
@@ -8680,7 +8751,7 @@ msgstr "チェック間隔（分）"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Check first, run only for what changed"
-msgstr ""
+msgstr "先に確認し、変更があったときだけ実行"
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Check for old packages"
@@ -8767,6 +8838,10 @@ msgstr "確認中…"
 #: src/features/evals/components/run-detail.tsx
 msgid "Checks"
 msgstr "チェック"
+
+#: src/features/tasks/components/task-check-first.tsx
+msgid "Checks first"
+msgstr "先に確認"
 
 #: src/features/evals/components/eval-summary-stats.tsx
 #: src/features/evals/components/run-comparison.tsx
@@ -10232,8 +10307,8 @@ msgid "Composer"
 msgstr "コンポーザー"
 
 #: src/features/chat/thread/composer-options-overflow.tsx
-msgid "Composer options"
-msgstr "コンポーザーのオプション"
+#~ msgid "Composer options"
+#~ msgstr "コンポーザーのオプション"
 
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Composer status"
@@ -10798,6 +10873,7 @@ msgstr "{name} の内容"
 #: src/features/chat/host/host-context-row.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread/composer-context.tsx
+#: src/features/chat/thread/composer-trailing-controls.tsx
 #: src/features/settings/components/personalization/memory-types.ts
 msgid "Context"
 msgstr "コンテキスト"
@@ -13155,7 +13231,7 @@ msgstr "詳細リサーチ"
 msgid "Deep research and higher limits"
 msgstr "詳細なリサーチとより高い上限"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Deep research, many queries"
 msgstr "詳細なリサーチ、多数のクエリ"
 
@@ -18422,6 +18498,10 @@ msgstr "塗りつぶしの色"
 msgid "Fill in a name, a valid command, a description and instructions before saving."
 msgstr "保存する前に、名前、有効なコマンド、説明、指示を入力してください。"
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Fill in every source to check first, or turn the check off"
+msgstr "先に確認するソースをすべて入力するか、確認をオフにしてください"
+
 #: src/features/workflow/components/nodes/inpaint-node.tsx
 msgid "Fill Prompt"
 msgstr "塗りつぶしプロンプト"
@@ -19867,7 +19947,6 @@ msgstr "ページ一覧へ移動"
 msgid "Go up to {parent}"
 msgstr "{parent} へ上る"
 
-#: src/features/chat/goal/composer-goal.tsx
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
@@ -19893,8 +19972,8 @@ msgstr "目標：{goalTitle}"
 
 #: src/features/chat/goal/composer-goal.tsx
 #: src/features/chat/thread/composer-status-line.tsx
-msgid "Goal: run until done"
-msgstr "目標: 完了するまで実行"
+#~ msgid "Goal: run until done"
+#~ msgstr "目標: 完了するまで実行"
 
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Goals"
@@ -20453,8 +20532,8 @@ msgstr "高さ"
 
 #. placeholder {0}: sessionData.user.name
 #: src/features/chat/thread/thread-welcome.tsx
-msgid "Hello {0}! What would you like to do today?"
-msgstr "こんにちは、{0} さん！今日は何をしますか？"
+#~ msgid "Hello {0}! What would you like to do today?"
+#~ msgstr "こんにちは、{0} さん！今日は何をしますか？"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/layout/components/mobile-section-nav.tsx
@@ -20865,8 +20944,8 @@ msgid "Hover a day, or focus the chart and use the arrow keys."
 msgstr "日にカーソルを合わせるか、グラフにフォーカスして矢印キーを使用してください。"
 
 #: src/features/chat/thread/thread-welcome.tsx
-msgid "How can I help you today?"
-msgstr "今日はどのようなご用件ですか？"
+#~ msgid "How can I help you today?"
+#~ msgstr "今日はどのようなご用件ですか？"
 
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "How do I cancel?"
@@ -23131,6 +23210,10 @@ msgstr "最後に応答があった日時"
 msgid "Last import: {0} conversations from {1} on {2}"
 msgstr "前回のインポート：{2} に {1} から {0} 件の会話"
 
+#: src/features/tasks/components/task-check-first.tsx
+msgid "Last looked: {lookedAt}"
+msgstr "最終確認: {lookedAt}"
+
 #: src/features/prompts/lib/prompt-variables.ts
 msgid "Last message from the customer"
 msgstr "顧客からの最後のメッセージ"
@@ -23435,6 +23518,10 @@ msgstr "接続されたノードの入力を使う場合は空欄のままにし
 msgid "Leave Organization"
 msgstr "組織から退出"
 
+#: src/features/chat/thread/composer-image-settings.tsx
+msgid "Leave out"
+msgstr "除外するもの"
+
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Leave selection or navigation"
 msgstr "選択またはナビゲーションを終了"
@@ -23485,6 +23572,10 @@ msgstr "法務"
 msgid "Legal"
 msgstr "法的情報"
 
+#: src/features/chat/thread/composer-video-settings.tsx
+msgid "Length"
+msgstr "長さ"
+
 #: src/features/chat/components/cinema-studio/cinema-panel.tsx
 #: src/features/chat/components/cinema-studio/cinema-toggle-button.tsx
 msgid "Lens"
@@ -23513,7 +23604,7 @@ msgstr "{0} の実行を許可しますか？"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Let a model decide too"
-msgstr ""
+msgstr "モデルにも判断させる"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
@@ -24668,7 +24759,11 @@ msgstr "検索中..."
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Looks at the sources below before each scheduled run and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the routine runs."
-msgstr ""
+msgstr "予定された実行の前に毎回下のソースを確認し、新しい内容がなければ実行をスキップします。スキップされた実行はチャットを作成せず、通知も送らず、費用もかかりません。読み取れないソースは「新着なし」とは見なされず、ルーティンは実行されます。"
+
+#: src/features/settings/components/chat/precheck-fields.tsx
+msgid "Looks at the sources below each time the task is due and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the task runs. While this is on, its runs get no shell, file, code or coding agent tools."
+msgstr "タスクの予定時刻になるたびに下のソースを確認し、新しい内容がなければ実行をスキップします。スキップされた実行はチャットを作成せず、通知も送らず、費用もかかりません。読み取れないソースは「新着なし」とは見なされず、タスクは実行されます。オンの間、このタスクの実行ではシェル、ファイル、コード、コーディングエージェントのツールは使えません。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Looks for AGENTS.md, CLAUDE.md and GEMINI.md at the repository's root, and for a rules folder."
@@ -26347,6 +26442,7 @@ msgid "More files match. Type more of the name to narrow the list."
 msgstr "ほかにも一致するファイルがあります。名前をさらに入力して絞り込んでください。"
 
 #: src/features/auth/components/settings/security/session-cell.tsx
+#: src/features/chat/thread/composer-options-overflow.tsx
 msgid "More options"
 msgstr "その他のオプション"
 
@@ -28306,6 +28402,10 @@ msgstr "使われなくなったメモリはありません。"
 msgid "No runs yet. Start one to score every case."
 msgstr "実行はまだありません。実行を開始してすべてのケースを採点しましょう。"
 
+#: src/features/chat/thread/composer-search-mode.tsx
+msgid "No search"
+msgstr "検索しない"
+
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "No secret was sent."
 msgstr "シークレットは送信されませんでした。"
@@ -28761,6 +28861,10 @@ msgstr "リンクされていません"
 #: src/features/develop/components/files-tab.tsx
 msgid "Not loaded: the diffs on this page were already large."
 msgstr "読み込まれませんでした: このページの差分はすでに大きかったためです。"
+
+#: src/features/tasks/components/task-check-first.tsx
+msgid "Not looked at yet"
+msgstr "まだ確認していません"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Not managed"
@@ -29422,6 +29526,10 @@ msgstr "モデル ID は 1 行に 1 つ。"
 msgid "One model or inference-profile id per line, e.g. us.anthropic.claude-sonnet-4-20250514-v1:0. The model must be enabled in this region."
 msgstr "モデル ID または推論プロファイル ID を 1 行に 1 つ入力してください（例：us.anthropic.claude-sonnet-4-20250514-v1:0）。モデルはこのリージョンで有効化されている必要があります。"
 
+#: src/features/tasks/components/task-check-first.tsx
+msgid "One of these could not be read several times in a row. The task still runs without it: fix or remove it in the task's form."
+msgstr "このうち 1 つが続けて何度か読み取れませんでした。タスクはそれなしで引き続き実行されます。タスクのフォームで修正するか削除してください。"
+
 #: src/features/workflow/components/run-inputs-dialog.tsx
 msgid "One per line"
 msgstr "1行に1つ"
@@ -29646,7 +29754,7 @@ msgstr "{hostLabel} で再開されるのはこのチェックのみで、ワー
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Only this part (optional)"
-msgstr ""
+msgstr "この部分のみ（任意）"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Only use providers that guarantee zero data retention — your prompts are never stored."
@@ -33229,7 +33337,7 @@ msgstr "本番利用向けの高速推論"
 msgid "Quick iteration cycles at high quality"
 msgstr "高品質での素早い反復サイクル"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Quick lookup, fewer queries"
 msgstr "簡単な調べもの、少数のクエリ"
 
@@ -34460,7 +34568,7 @@ msgstr "並べ替えを解除 (フォーカス時)"
 #. placeholder {0}: index + 1
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Remove source {0}"
-msgstr ""
+msgstr "ソース {0} を削除"
 
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Remove tag {tag}"
@@ -34732,9 +34840,13 @@ msgstr "返信の本文"
 msgid "Reply tools are off by default. You switch them on per connection and choose which groups they may use."
 msgstr "返信ツールは既定でオフです。接続ごとにオンにし、使用してよいグループを選択します。"
 
-#: src/features/chat/thread/composer-status-line.tsx
+#: src/features/chat/thread/composer-tray.tsx
 msgid "Replying"
 msgstr "返信中"
+
+#: src/features/chat/thread/composer-tray.tsx
+msgid "Replying. Open the message box"
+msgstr "返信中。メッセージ欄を開く"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Repos, issues, PRs, and code search"
@@ -36439,6 +36551,7 @@ msgstr "検索"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
+#: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 #: src/features/develop/components/issue-list.tsx
 msgid "Search"
@@ -36504,10 +36617,14 @@ msgstr "コネクタを検索..."
 msgid "Search data..."
 msgstr "データを検索..."
 
+#: src/features/chat/thread/composer-search-mode.tsx
+msgid "Search depth"
+msgstr "検索の深さ"
+
 #. placeholder {0}: labels[depth]
 #: src/features/chat/thread/composer-research-depth.tsx
-msgid "Search depth: {0}"
-msgstr "検索の深さ：{0}"
+#~ msgid "Search depth: {0}"
+#~ msgstr "検索の深さ：{0}"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "Search failed for \"{searchQuery}\". Try again."
@@ -36579,9 +36696,7 @@ msgstr "マイクを検索..."
 msgid "Search mode"
 msgstr "検索モード"
 
-#. placeholder {0}: currentMode.label
 #. placeholder {0}: draft.searchMode.id
-#: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/skills/components/skill-builder-review.tsx
 msgid "Search mode: {0}"
 msgstr "検索モード：{0}"
@@ -36590,6 +36705,10 @@ msgstr "検索モード：{0}"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Search mode: {0}."
 msgstr "検索モード: {0}。"
+
+#: src/features/chat/thread/composer-search-mode.tsx
+msgid "Search mode: {currentLabel}"
+msgstr "検索モード：{currentLabel}"
 
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Search models by name, ID, or provider..."
@@ -36850,6 +36969,7 @@ msgstr "新機能を見る →"
 msgid "See which skills your AI tools keep on a computer, and take the ones you want into your account. The computer asks you before it tells or sends anything, and nothing on it is changed."
 msgstr "AI ツールがコンピューターに保存しているスキルを確認し、必要なものをアカウントに取り込めます。何かを伝えたり送ったりする前にコンピューターが確認を求め、コンピューター側は何も変更されません。"
 
+#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Seed"
 msgstr "シード"
@@ -38692,9 +38812,21 @@ msgstr "{tooLarge} 件のドキュメントをスキップしました（エン�
 msgid "Skipped files that are not chat exports: {0}"
 msgstr "チャットのエクスポートではないファイルをスキップしました：{0}"
 
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: a change it had nothing to do for"
+msgstr "スキップ: 変更はありましたが、することがありませんでした"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Skipped: another server has this name"
 msgstr "スキップ：同じ名前の別のサーバーがあります"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: its sources could not be checked, it looks again at the next run"
+msgstr "スキップ: ソースを確認できませんでした。次回の実行時にもう一度確認します"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: nothing new in what it checks first"
+msgstr "スキップ: 先に確認する内容に新着なし"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: paused"
@@ -38711,6 +38843,10 @@ msgstr "スキップ: まだ実行中"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Skipped: the address may carry a key"
 msgstr "スキップ：アドレスにキーが含まれている可能性があります"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the task was edited while it was being checked"
+msgstr "スキップ: 確認中にタスクが編集されました"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting for your review"
@@ -38904,6 +39040,14 @@ msgid "Snooze until {when}"
 msgstr "{when}までスヌーズ"
 
 #: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until any of its {requestNouns} changes"
+msgstr "いずれかの{requestNouns}に変更があるまでスヌーズ"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Snooze until any of their open {requestNouns} changes"
+msgstr "オープンな{requestNouns}のいずれかに変更があるまでスヌーズ"
+
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until I wake it"
 msgstr "自分で解除するまでスヌーズ"
 
@@ -38911,10 +39055,18 @@ msgstr "自分で解除するまでスヌーズ"
 msgid "Snooze until I wake them"
 msgstr "自分で解除するまでまとめてスヌーズ"
 
+#: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until its {requestNoun} changes"
+msgstr "{requestNoun}に変更があるまでスヌーズ"
+
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until next week"
 msgstr "来週までスヌーズ"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Snooze until their {requestNouns} change"
+msgstr "それぞれの{requestNouns}に変更があるまでスヌーズ"
 
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/snooze-menu-items.tsx
@@ -38937,12 +39089,20 @@ msgstr "スヌーズ中"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-marks.tsx
 msgid "Snoozed until {when}"
 msgstr "{when} までスヌーズ中"
 
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
-#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snoozed until its {requestNoun} changes"
+msgstr "{requestNoun}に変更があるまでスヌーズ中"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snoozed until their {requestNouns} change."
+msgstr "それぞれの{requestNouns}に変更があるまでスヌーズ中です。"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+#: src/features/chat/thread-list/snooze-marks.tsx
 msgid "Snoozed until you wake it"
 msgstr "解除するまでスヌーズ中"
 
@@ -39001,6 +39161,10 @@ msgstr "一部のコメントは未読み込み"
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Some images from this run could not be saved."
 msgstr "この実行の一部の画像を保存できませんでした。"
+
+#: src/features/chat/thread/composer.tsx
+msgid "some settings are changed"
+msgstr "一部の設定が変更されています"
 
 #: src/features/chat/thread/message-cost-badge.tsx
 msgid "Some steps had no pricing data; the total is a minimum."
@@ -39141,7 +39305,7 @@ msgstr "元のテキスト"
 #. placeholder {0}: index + 1
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Source {0}"
-msgstr ""
+msgstr "ソース {0}"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/thread/message-content.tsx
@@ -39324,7 +39488,7 @@ msgid "speech-to-text"
 msgstr "音声からテキスト"
 
 #: src/features/chat/thread/composer-audio-settings.tsx
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Speed"
 msgstr "速度"
 
@@ -39487,7 +39651,7 @@ msgstr "標準ピン"
 msgid "Standard postcard"
 msgstr "標準ポストカード"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Standard search depth"
 msgstr "標準の検索の深さ"
 
@@ -39700,12 +39864,12 @@ msgid "started a new chat: a reply was running in the one it continues"
 msgstr "新しいチャットを開始: 続行先のチャットで応答が実行中でした"
 
 #: src/features/tasks/components/task-run-notice.tsx
-msgid "started a new chat: the one it continues is locked"
-msgstr "新しいチャットを開始: 続行先のチャットはロックされています"
+msgid "started a new chat: other people can open the one it continues"
+msgstr "新しいチャットを開始: 続行先のチャットは他の人も開けます"
 
 #: src/features/tasks/components/task-run-notice.tsx
-msgid "started a new chat: the one it continues is shared by public link"
-msgstr "新しいチャットを開始: 続行先のチャットは公開リンクで共有されています"
+msgid "started a new chat: the one it continues is locked"
+msgstr "新しいチャットを開始: 続行先のチャットはロックされています"
 
 #: src/features/tasks/components/task-run-notice.tsx
 msgid "started a new chat: the one it continues was moved, deleted or changed"
@@ -39920,7 +40084,7 @@ msgstr "株式"
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/header/direct-commit.tsx
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/thread/composer-tray.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
@@ -41491,7 +41655,6 @@ msgstr "テキスト"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer-draw-dialog.tsx
-#: src/features/chat/thread/composer.tsx
 #: src/features/marketing/components/models-page.tsx
 #: src/features/marketing/landing-chat/site-links.ts
 #: src/features/settings/components/chat/default-models-settings.tsx
@@ -42584,8 +42747,8 @@ msgid "The computer's answer could not be read. Try again, or update the desktop
 msgstr "コンピューターからの応答を読み取れませんでした。もう一度試すか、{name} のデスクトップアプリを更新してください。"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
-msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers and routines that check first switched on at a time."
-msgstr ""
+msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers, and routines and tasks that check first, switched on at a time."
+msgstr "条件はモデルに問い合わせずに確認され、満たされたときだけエージェントが実行されます。イベントトリガーと、先に確認するルーティンおよびタスクは、合わせて {MAX_ACTIVE_EVENT_WATCHERS} 個まで同時にオンにできます。"
 
 #: src/routes/dashboard/settings/connectors/callback.tsx
 msgid "The connection could not be completed."
@@ -43293,8 +43456,8 @@ msgid "The most demanding software engineering tasks requiring OpenAI's maximum 
 msgstr "OpenAI の最高のコーディング能力を必要とする、最も要求の厳しいソフトウェアエンジニアリングタスク"
 
 #: src/features/chat/goal/composer-goal.tsx
-msgid "The most review rounds before it stops"
-msgstr "停止するまでの最大レビューラウンド数"
+#~ msgid "The most review rounds before it stops"
+#~ msgstr "停止するまでの最大レビューラウンド数"
 
 #: src/features/chat/move/move-copy.ts
 msgid "The move did not finish."
@@ -44514,6 +44677,10 @@ msgstr "このチャットはしばらく操作されていないため、モデ
 #: src/features/chat/sharing/copy-shared-chat-button.tsx
 msgid "This chat has no messages to copy."
 msgstr "このチャットにはコピーできるメッセージがありません。"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "This chat has no open {requestNoun} to wait for."
+msgstr "このチャットには、変更を待てるオープンな{requestNoun}がありません。"
 
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
@@ -45743,7 +45910,7 @@ msgstr "このワークフローは非公開にされたか、削除された可
 msgid "This worktree was kept"
 msgstr "このワークツリーは保持されました"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Thorough"
 msgstr "徹底的"
 
@@ -46242,8 +46409,8 @@ msgid "Tools run on their own settings; a quick check can clear low-risk calls"
 msgstr "ツールはそれぞれの設定で実行され、簡易チェックで低リスクの呼び出しを許可できます"
 
 #: src/features/chat/thread/composer-status-line.tsx
-msgid "Tools run without asking"
-msgstr "ツールは確認なしで実行されます"
+#~ msgid "Tools run without asking"
+#~ msgstr "ツールは確認なしで実行されます"
 
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
@@ -46716,7 +46883,7 @@ msgstr "オフにする"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Turn off \"Only post when there is something to report\" to check first: the sources already decide when the routine runs."
-msgstr ""
+msgstr "先に確認するには「報告すべきことがある場合のみ投稿」をオフにしてください。ルーティンをいつ実行するかは、すでにソースが決めています。"
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
 #: src/features/chat/thread/connector-sign-in-row.tsx
@@ -46737,7 +46904,7 @@ msgstr "このチャットでオフにする"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Turn off the bot's computer to check first: text from a page or a shared chat must never drive a shell."
-msgstr ""
+msgstr "先に確認するにはボットのコンピューターをオフにしてください。ページや共有チャットのテキストがシェルを動かすことがあってはなりません。"
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "Turn on"
@@ -47325,6 +47492,22 @@ msgstr "チャットがペアリングされるまで、ボットは非公開で
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "Until a date"
 msgstr "指定日時まで"
+
+#: src/features/chat/goal/composer-goal.tsx
+msgid "Until done"
+msgstr "完了まで"
+
+#: src/features/chat/goal/composer-goal.tsx
+msgid "Until done, at most"
+msgstr "完了まで、最大"
+
+#: src/features/chat/goal/composer-goal.tsx
+msgid "Until done, at most {maxRounds} rounds"
+msgstr "完了まで、最大{maxRounds}ラウンド"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "Until its {requestNoun} changes"
+msgstr "{requestNoun}に変更があるまで"
 
 #: src/features/pages/components/page-tree-item.tsx
 #: src/features/pages/components/page-view.tsx
@@ -49192,6 +49375,14 @@ msgstr "量子コンピューティングの最新の動向は？"
 msgid "What are the top-rated productivity apps in 2025?"
 msgstr "2025 年に評価の高い生産性アプリは？"
 
+#: src/features/chat/thread/thread-welcome.tsx
+msgid "What are we making today, {firstName}?"
+msgstr "今日は何を作りますか、{firstName}さん？"
+
+#: src/features/chat/thread/thread-welcome.tsx
+msgid "What are we making today?"
+msgstr "今日は何を作りますか？"
+
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "What blocks {name}"
 msgstr "{name} をブロックしているもの"
@@ -49202,7 +49393,11 @@ msgstr "何を作れますか？"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "What changed is given to the run as data, ahead of its input. To be woken the moment a single page or chat changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work."
-msgstr ""
+msgstr "変更された内容は、入力の前にデータとして実行に渡されます。1 つのページやチャットが変わった瞬間に起動したい場合は、代わりにイベントトリガーを使ってください。これは、スケジュールに沿って実行され、作業の一部としてこれらのソースを読むルーティンのためのものです。"
+
+#: src/features/settings/components/chat/precheck-fields.tsx
+msgid "What changed is given to the run as data, ahead of the task. Starting the task yourself, or sending a result back, never checks."
+msgstr "変更点はデータとして、タスクの前に実行へ渡されます。自分でタスクを開始したときや結果を差し戻したときは確認しません。"
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "What comes along?"
@@ -49453,7 +49648,11 @@ msgstr "新しい事実が古い事実と矛盾する場合、古いメモリは
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "When a page changed, one short call to a background model can find that there is nothing for this routine to do. It only judges a page it can be shown in full; a long page or a chat always runs the routine. It is free and counted in a daily limit; past it, the routine simply runs. Your model filter rules apply."
-msgstr ""
+msgstr "ページが変わったとき、バックグラウンドモデルを一度だけ短く呼び出し、このルーティンですることがないと判断できます。判断するのは全体を見せられるページだけで、長いページやチャットでは必ずルーティンを実行します。無料で、1 日の上限に数えられます。上限を超えるとルーティンはそのまま実行されます。モデルフィルターのルールが適用されます。"
+
+#: src/features/settings/components/chat/precheck-fields.tsx
+msgid "When a page changed, one short call to a background model can find that there is nothing for this task to do. It only judges a page it can be shown in full; a long page or a chat always runs the task. It is free and counted in a daily limit; past it, the task simply runs. Your model filter rules apply."
+msgstr "ページが変わったとき、バックグラウンドモデルを一度だけ短く呼び出し、このタスクですることがないと判断できます。判断するのは全体を見せられるページだけで、長いページやチャットでは必ずタスクを実行します。無料で、1 日の上限に数えられます。上限を超えるとタスクはそのまま実行されます。モデルフィルターのルールが適用されます。"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "When a reply is cut off by an update or an outage, it continues from its last finished step, up to 3 times. A reply interrupted while a tool was running is never continued."
@@ -49557,6 +49756,7 @@ msgstr "プロジェクトはどこにありますか？"
 msgid "Where it goes"
 msgstr "保存先"
 
+#: src/features/chat/thread/composer-context.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Where it runs"
 msgstr "実行場所"
@@ -50693,6 +50893,10 @@ msgstr "自分のボット"
 #: src/features/vault/components/site-logins.tsx
 msgid "Your bots could not be loaded. Changes to a saved login can be saved once they load, so its bots are kept."
 msgstr "ボットを読み込めませんでした。保存済みログインのボットを維持するため、変更は読み込み後に保存できます。"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Your browser"
+msgstr "お使いのブラウザー"
 
 #: src/features/local-models/lib/local-errors.ts
 msgid "Your browser blocked access to local network devices for this site. Allow \"Local network access\" in the site settings (the icon left of the address bar), then try again."

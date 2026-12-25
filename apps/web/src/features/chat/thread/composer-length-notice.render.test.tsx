@@ -142,15 +142,15 @@ describe("an attachment-only draft", () => {
         expect(await screen.findByRole("button", { name: "Dictate" })).toBeTruthy();
     });
 
-    it("shows no Send control while the only attachment has not completed", () => {
+    it("keeps Send off while the only attachment has not completed", () => {
         render(<ComposerInputArea onChange={() => {}} onSubmit={() => {}} value="" />);
 
-        expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send message" }).disabled).toBe(true);
     });
 
-    it("shows no Send control with neither text nor attachments", () => {
+    it("keeps Send off with neither text nor attachments", () => {
         render(<ComposerInputArea onChange={() => {}} onSubmit={() => {}} value="" />);
 
-        expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send message" }).disabled).toBe(true);
     });
 });

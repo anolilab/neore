@@ -10,7 +10,7 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 
 import { BASE_ENV_NAMES, pickEnv } from "./env";
@@ -123,10 +123,28 @@ export const checkCommand = (script: string): { args: string[]; command: string 
 };
 
 /** How a toolchain is asked whether it runs: the command and its argument. */
-const PROBES: Record<string, [string, string]> = { cargo: ["cargo", "--version"], go: ["go", "version"], python3: [PYTHON, "--version"] };
+const PROBES: Record<string, string[]> = {
+    cargo: ["cargo", "--version"],
+    "check-image": ["docker", "image", "inspect", process.env.EVAL_CHECK_IMAGE ?? "neore-h2h-check"],
+    go: ["go", "version"],
+    python3: [PYTHON, "--version"],
+    tsc: ["tsc", "--version"],
+};
+
+/** The environment of a probe: the one of this process, and colima's docker socket for `docker` when nothing names a daemon (as the check does). */
+const probeEnvironment = (): NodeJS.ProcessEnv => {
+    const socket = path.join(homedir(), ".colima", "default", "docker.sock");
+
+    return process.env.DOCKER_HOST === undefined && existsSync(socket) ? { ...process.env, DOCKER_HOST: `unix://${socket}` } : process.env;
+};
 
 /** The toolchain a task's check needs beyond Node, which is always there: Python for a `.py` check or a `py` task, cargo for a Rust task, go for a Go one (the polyglot tasks, `polyglot.ts`, are `.mjs` checks that run them). */
 const toolOf = (task: EvalTask): string | undefined => {
+    // The pull-request and long-session tasks run their checks in the check image for every agent alike, whatever the language: it is the one tool they need.
+    if (task.tags.includes("ta") || task.tags.includes("tb")) {
+        return "check-image";
+    }
+
     if (path.extname(task.check) === ".py" || task.tags.includes("py")) {
         return "python3";
     }
@@ -135,7 +153,12 @@ const toolOf = (task: EvalTask): string | undefined => {
         return "go";
     }
 
-    return task.tags.includes("rs") ? "cargo" : undefined;
+    if (task.tags.includes("rs")) {
+        return "cargo";
+    }
+
+    // A TypeScript task of the harder tracks type-checks with `tsc` (the package's own, on PATH under pnpm, else the check finds the one of the desktop package).
+    return task.tags.includes("tsc") ? "tsc" : undefined;
 };
 
 /** Says whether a tool, by name, really runs here. */
@@ -148,9 +171,9 @@ const runsHere: ToolProbe = (name) => {
     let answer = works.get(name);
 
     if (answer === undefined) {
-        const [command, argument] = PROBES[name];
+        const [command, ...argumentsOf] = PROBES[name] as [string, ...string[]];
 
-        answer = spawnSync(command, [argument], { stdio: "ignore" }).status === 0;
+        answer = spawnSync(command, argumentsOf, { env: probeEnvironment(), stdio: "ignore" }).status === 0;
         works.set(name, answer);
     }
 
@@ -161,7 +184,13 @@ const runsHere: ToolProbe = (name) => {
 export const toolProblem = (task: EvalTask, probe: ToolProbe = runsHere): string | undefined => {
     const tool = toolOf(task);
 
-    return tool === undefined || probe(tool) ? undefined : `${PROBES[tool][0]} is not installed or does not run`;
+    if (tool === undefined || probe(tool)) {
+        return undefined;
+    }
+
+    const name = tool === "check-image" ? `the check image ${PROBES[tool]?.at(-1) ?? ""} (docker)` : (PROBES[tool]?.[0] ?? tool);
+
+    return `${name} is not installed or does not run`;
 };
 
 /** What the selected tasks need that this machine lacks, one line per tool; empty when every check can run. */
@@ -179,7 +208,8 @@ export const toolProblems = (tasks: ReadonlyArray<EvalTask>, probe: ToolProbe = 
     return Array.from(byTool, ([problem, ids]) => `${problem} (needed by ${String(ids.length)} of the selected tasks, such as ${ids[0]})`);
 };
 
-const PASSED_THROUGH = [...BASE_ENV_NAMES, "CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"];
+// `EVAL_CHECK_IMAGE` names the image the checks of the harder tracks run their build and tests in (`head-to-head/Dockerfile.check`); `DOCKER_HOST` finds the daemon (colima's).
+const PASSED_THROUGH = [...BASE_ENV_NAMES, "CARGO_HOME", "DOCKER_HOST", "EVAL_CHECK_IMAGE", "EVAL_REAL_LIMIT_MS", "EVAL_TSC_DIR", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"];
 
 /** An interpreter or toolchain that is not there, or is a stub that cannot run (exit 127 from a check that could not start cargo, the macOS developer-tools prompt). */
 const infrastructureOf = (status: number | null, output: string, errorCode: string | undefined): string | undefined => {

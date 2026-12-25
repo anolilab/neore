@@ -352,6 +352,8 @@ const useThreadGroups = (
                 runner: thread.runner,
                 scheduled,
                 snoozedUntil: thread.snoozedUntil,
+                snoozePullRequestSince: thread.snoozePullRequestSince,
+                snoozeWake: thread.snoozeWake,
                 source: thread.source,
                 statelessMode: thread.statelessMode,
                 status,

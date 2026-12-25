@@ -1,0 +1,6 @@
+{
+    "mustContain": ["Launch plan", "Ship the beta in March.", "Risks", "Staffing is thin in April.", "Notes:", "Mention the pilot customers."],
+    "mustNotContain": ["page1", "page2"],
+    "tables": 0,
+    "note": "xberg 1.5.5 reads a LibreOffice-made ODP as `page1`, `page2` and the speaker notes only (upstream issue 5137): the slide text comes from src/odp.rs, the notes follow under `Notes:`."
+}

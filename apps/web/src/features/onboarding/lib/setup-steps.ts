@@ -8,7 +8,7 @@ export interface SetupDevice {
     acpOffers?: ReadonlyArray<unknown>;
     /** Set once the desktop app has reported in, which only a confirmed device does. */
     lastSeenAt?: number;
-    transport?: "headless" | "ssh";
+    transport?: "extension" | "headless" | "ssh";
 }
 
 /**
@@ -17,7 +17,8 @@ export interface SetupDevice {
  */
 export const detectSetupDone = (devices: ReadonlyArray<SetupDevice> | undefined): Record<SetupStepId, boolean> => {
     const list = (devices ?? []).filter((device) => device.lastSeenAt !== undefined);
-    const paired = list.filter((device) => device.transport !== "ssh");
+    // The person's own browser is no computer: it runs no agent and no command.
+    const paired = list.filter((device) => device.transport !== "ssh" && device.transport !== "extension");
 
     return {
         agent: paired.some((device) => (device.acpOffers?.length ?? 0) > 0),

@@ -17,6 +17,7 @@ pub(super) fn params(command: &str, args: &[&str], cwd: &str, root: &str) -> Age
         gateway_token: None,
         gateway_url: None,
         roots: vec![root.to_owned()],
+        trusts_project: false,
     }
 }
 

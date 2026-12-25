@@ -13,7 +13,7 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
-const OPTIONS_BUTTON = /Composer options/;
+const OPTIONS_BUTTON = /More options/;
 
 describe("ComposerOptionsOverflow", () => {
     it("shows no button when none of its controls applies", () => {

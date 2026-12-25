@@ -80,3 +80,52 @@ The eval needs the workspace packages and, for the first-party agent, the `devic
 - **How to rerun it.** `summarize.py confirm <repeats> <s3a folders> <s3a+s7 folders> <runs.json out>` takes one folder per language per setting (comma-separated) and pairs the settings by exercise over the exercises both finished in every repeat. Run each language as its own invocation (one setting at a time): a Go, Python or Rust invocation of 5 repeats took 30 to 60 minutes and $3 to $5, so none reaches its own budget or the two-hour limit of a background command. Count the exercises of a language with a method that does not drop the last line (a miscount makes the harness refuse the plan before any run).
 - **Judging it.** The summary applies two criteria: the aggregate gain's bootstrap interval excludes 0, and no exercise loses significantly by an exact two-sided test at 0.05 divided by the number of exercises.
 - **Result:** on all 91 exercises, 5 repeats, `s3a` 94.3% and `s3a+s7` 93.8% (paired difference −0.4 points, interval −2.2 to +2.0) at 21% more cost per run; `rs-acronym` is the one replicated gain (14 of 15 against 1 of 15 over both blocks). `s7` stays an arm that is off.
+
+## Recall and instruction-file re-read (arms `s3a` with `recall`, and `s10`)
+
+- **Settings.** `neore-s3a` is the agent with the cache arm, which now also hands out a handle (`T7`) for each folded or compacted tool result and offers a read-only `recall` tool that returns the original; `neore-s3a-s10` adds the arm that reads the project's instruction files again when one changes. Run each on the 8 differing exercises with 10 repeats, one setting per invocation.
+- **What it counts.** `summarize.py recall <ids> <runs.json out> <pairs by position> <label|arm|folders>...` prints the arms report (per exercise and overall pass rates, cost, requests, tool calls, paired differences) and, per setting, the runs that called `recall` and how often, the runs whose requests carried a fold note (from the observer log, `H2H_OBSERVE_LOG`, which counts "Call recall with T<n>" in each request's history and marks the start of each run), and the runs that edited `AGENTS.md` or `CLAUDE.md`. A null result with these counts near zero means the exercise set cannot show an effect of the arm, which is not the same as no effect.
+- **Result (2026-12-25):** on the 8 differing exercises, 10 repeats, `recall` was called in 0 of 160 runs and no request carried a fold note, and no run edited an instruction file, so neither feature had anything to act on there. `s3a` with `recall` passed 60/80 against 51/80 for the earlier `s3a` (not attributable to `recall`); `s3a+s10` 49/80. Both stay as they are (the cache arm keeps `recall`; `s10` stays an arm that is off); a long-session task set is needed to measure either.
+
+## Harder tracks and the pilot (plan 050)
+
+- **Closed task network.** `net.sh up|probe|down` makes the network `h2h-task` (internal, no gateway) and a one-target forwarder `h2h-proxy`; `launch.sh --net h2h-task` puts a third-party agent on it. `run.sh` with `EVAL_ACP_REAL_TRACK`
+  set refuses to start without `H2H_CLOSED_NET=1`, probes the network (it fails closed), tags every run, and scans every log and transcript for the key (the pattern is split in the script so that it does not
+  match itself) before and after. The first-party agent runs on the host; only its checks run in the image.
+- **Window.** `launch.sh --window N` sets each third-party agent's context window (Claude Code `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, opencode `limit.context` and `compaction`). The proxy only records requests over
+  the window (`H2H_WINDOW_TOKENS`: `overWindow`, per-run `peak` and `freshInput` at `/__h2h/runs`); it never refuses one. **`proxy.mjs` changed in this work**: every earlier result was produced with the previous version
+  (the hash is in each run folder).
+- **Pilot.** `pilot.sh stage1`, `pilot.sh gate`, `pilot.sh stage2` (see its header) run the tasks of `pilot.json`: 10 runs for each of the three agents, 30 runs, shares of 10, 18 and 12 US dollars of a ceiling of
+  40; stage one is 9 runs, and the gate projects the cost of the whole from it. It spends money, so it needs `PILOT_CONFIRM=spend-up-to-40-usd`, a key file named by `H2H_KEY_FILE` (the key is read only for the proxy), and
+  `EVAL_ACP_REAL=<folder that build.mjs wrote>` (see `../real/README.md`). The owner's ceiling for all live runs may be lower than 40: set `ceilingUsd` and the shares in `pilot.json` first.
+- **`summarize.py pilot <pilot folder> [runs.json out or -] [window]`** reads the invocation folders `<stage>/<agent>/` of a pilot and prints a table per track and agent (runs, success, cost per run from the proxy, requests, peak context, folds and compactions, requests over the window, runs invalid for the compaction question) and the plan's gates G2 to G6 as pass or fail with the numbers (G1 is checked offline). A run is invalid for the compaction question when its fresh input (uncached input and cache writes) before the first file edit is under 0.15 of the window (the first-party agent edited at 0.16 after the exploration prompt, the others later; it was 0.6 before the measured runs showed that figure was out of reach of a correct run) or over the whole run under 1.3 of it; folds and compactions are counted from the agent's own messages in the transcript and from a drop of more than 30 percent in the context of consecutive requests. The edit point comes from the transcript's `usage_update` count, so it is approximate. Tested on a folder the test writes (`python3 -I evals/coding/head-to-head/summarize_pilot_test.py`); there are no earlier pilot logs to run it on.
+
+### What each agent can run
+
+Every agent runs the task's own tests while it works, with no network. The agent images (`Dockerfile`, targets `claude` and `opencode`) and the check image (`Dockerfile.check`) are built from the same pins, and
+`images.sh probe` runs the tool versions in each, with no network, a read-only root and every capability dropped, and refuses unless they equal the check image's:
+
+| Tool           | Claude Code and opencode (image)                    | the check image                     | the first-party agent (this computer's shell)                                                                 |
+| -------------- | --------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Python         | 3.11 (Debian) with pytest 9.0.3 installed beside it | 3.11, pytest 9.0.3 in `/opt/pytest` | this computer's `python3` (3.15 on the pilot machine); `pilot.sh` refuses unless `python3 -m pytest` is 9.0.3 |
+| Go             | 1.27.3                                              | 1.27.3                              | this computer's `go`; `pilot.sh` refuses unless it is 1.27.3                                                  |
+| Rust           | the image's stable `cargo`                          | the same                            | this computer's `cargo` (not pinned: 1.99 against the image's 1.100)                                          |
+| TypeScript     | `tsc` 6.0.3                                         | `tsc` 6.0.3                         | only through what the sandbox can read                                                                        |
+| node, git, gcc | node 24, git 2.39, gcc                              | the same                            | this computer's                                                                                               |
+
+The first-party agent is not run in the image, so its tools are this computer's, which can differ (other Python and Cargo versions, and tools such as `uv` or `ruff` that the images lack). `PILOT_HOST_TOOLS=as-is` skips the host
+check; the summary must then say so. The checks of every agent run in the check image whatever the agent could run.
+`images.sh build` builds the images (the build may use the network); `pilot.sh` runs `images.sh probe` before any run.
+
+### The first-party agent's tools, read from inside its shell
+
+`host-tools.sh` (called by `pilot.sh`) starts the real `neore-host agent` with the policy a run uses against a scripted model (no key, no model, no cost), makes its one shell command `python3 --version; python3 -m pytest --version; go version`
+(`EVAL_ACP_SCRIPTED_COMMAND`) and reads the tool result, so the probe is the agent's own sandboxed shell and not the terminal that starts the pilot. Pytest has to live where that sandbox can read it: in the system Python's own
+site-packages, or in a folder **outside the home folder** (the sandbox hides the rest of it), for example a venv at `/opt/neore-eval-tools/venv` with its `bin` first on the PATH of the pilot command. A venv under the home folder is
+not readable, which is how the first rerun's preflight passed while the agent had no pytest. On the machine that wrote this, the probe shows Python 3.15.2 with no pytest and Go 1.27.3 (so it refuses), and with a venv under `/tmp` holding pytest
+9.0.3 it passes. The script changes nothing on the machine; installing pytest is the owner's step.
+
+### The pilot's cost gate
+
+Stage one holds one run of each track, and a long session costs many times what a fix does, so the gate scales stage one's cost by the weight of the tracks the whole pilot runs against the weight of the tracks stage one ran
+(`trackWeights` in `pilot.json`: 1 for a fix, 16 for a long session, 0.6 for a fixture, from the measured cost of a run of each). The per-run cap is 6 dollars (a long session of 30 prompts costs 3 to 5; see `../real/README.md`).

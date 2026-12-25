@@ -1,25 +1,30 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
-import type { SnoozeChoice } from "@neore/client-runtime";
-import { isSnoozed, isSnoozedWithoutEnd, nextSnoozeChoiceAt, snoozeUntil } from "@neore/client-runtime";
+import type { SnoozeChoice, SnoozeColumns, SnoozeEnd } from "@neore/client-runtime";
+import { isSnoozedWithoutEnd, nextSnoozeChoiceAt, snoozeEndOf, snoozeUntil, UNTIL_PULL_REQUEST_CHANGE } from "@neore/client-runtime";
 import { useMutation } from "@tanstack/react-query";
 import { useCallback } from "react";
 
 import { keepUnread, releaseUnread } from "@/features/chat/core/utils/kept-unread";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import { useCRPC } from "@/lib/lunora/crpc";
-import { showError, showSuccess } from "@/lib/toast";
+import { showError, showInfo, showSuccess } from "@/lib/toast";
 
 interface ThreadStateActions {
     /** Marks the chat's latest reply as seen. */
     markRead: (threadId: string) => void;
     /** Shows the chat as unread again, also when it is the open one. `replyAt` is its latest reply (`lastReplyAt`). */
     markUnread: (threadId: string, replyAt: number) => void;
-    /** Hides the thread until the choice's time, or until it is woken; the toast offers an undo that restores the previous snooze, if any. */
-    snooze: (threadId: string, choice: SnoozeChoice, previousUntil: number | undefined) => void;
+
+    /**
+     * Hides the thread until the choice's time, until it is woken, or until its pull request changes; the toast offers an undo that
+     * restores the previous snooze, if any.
+     */
+    snooze: (threadId: string, choice: SnoozeChoice, previous: SnoozeColumns) => void;
     /** Hides the thread until an exact time (the "Snooze until…" dialog); same toast and undo as `snooze`. */
-    snoozeAt: (threadId: string, until: number, previousUntil: number | undefined) => void;
-    /** Brings a snoozed thread back; the toast offers an undo that snoozes it again until the same time. */
-    unsnooze: (threadId: string, previousUntil: number | undefined) => void;
+    snoozeAt: (threadId: string, until: SnoozeEnd, previous: SnoozeColumns) => void;
+    /** Brings a snoozed thread back; the toast offers an undo that snoozes it again until the same end. */
+    unsnooze: (threadId: string, previous: SnoozeColumns) => void;
 }
 
 /** The server answers `applied: false` when the thread has a newer choice, or woke, after this one was made. */
@@ -27,6 +32,7 @@ const wasSuperseded = (result: { applied: boolean } | null | undefined): boolean
 
 export const useThreadStateActions = (): ThreadStateActions => {
     const { t } = useLingui();
+    const { requestNoun } = useRequestWords();
     const crpc = useCRPC();
     const { mutateAsync: snoozeMutation } = useMutation(crpc.chat.thread_state.snoozeThread.mutationOptions());
     const { mutateAsync: unsnoozeMutation } = useMutation(crpc.chat.thread_state.unsnoozeThread.mutationOptions());
@@ -36,12 +42,13 @@ export const useThreadStateActions = (): ThreadStateActions => {
 
     // Every write is stamped when the owner makes the choice, not when it is sent: a write queued offline keeps that stamp.
     const restore = useCallback(
-        (threadId: string, previousUntil: number | undefined) => {
+        (threadId: string, previous: SnoozeColumns) => {
             const chosenAt = nextSnoozeChoiceAt(Date.now());
+            const until = snoozeEndOf(previous, chosenAt);
             const request =
-                previousUntil !== undefined && isSnoozed(previousUntil, chosenAt)
-                    ? snoozeMutation({ chosenAt, threadId: threadId as Id<"threads">, until: previousUntil })
-                    : unsnoozeMutation({ chosenAt, threadId: threadId as Id<"threads"> });
+                until === undefined
+                    ? unsnoozeMutation({ chosenAt, threadId: threadId as Id<"threads"> })
+                    : snoozeMutation({ chosenAt, threadId: threadId as Id<"threads">, until });
 
             request
                 .then((result) => {
@@ -60,20 +67,32 @@ export const useThreadStateActions = (): ThreadStateActions => {
     );
 
     const snoozeAt = useCallback(
-        (threadId: string, until: number, previousUntil: number | undefined) => {
+        (threadId: string, until: SnoozeEnd, previous: SnoozeColumns) => {
             snoozeMutation({ chosenAt: nextSnoozeChoiceAt(Date.now()), threadId: threadId as Id<"threads">, until })
                 .then((result) => {
+                    if (result?.reason === "no_open_pull_request") {
+                        showInfo(t`This chat has no open ${requestNoun} to wait for.`);
+
+                        return undefined;
+                    }
+
                     if (wasSuperseded(result)) {
                         superseded();
 
                         return undefined;
                     }
 
+                    const undo = { action: { label: t`Undo`, onClick: () => restore(threadId, previous) } };
+
+                    if (until === UNTIL_PULL_REQUEST_CHANGE) {
+                        showSuccess(t`Snoozed until its ${requestNoun} changes`, undo);
+
+                        return undefined;
+                    }
+
                     const when = new Date(until).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-                    showSuccess(isSnoozedWithoutEnd(until) ? t`Snoozed until you wake it` : t`Snoozed until ${when}`, {
-                        action: { label: t`Undo`, onClick: () => restore(threadId, previousUntil) },
-                    });
+                    showSuccess(isSnoozedWithoutEnd(until) ? t`Snoozed until you wake it` : t`Snoozed until ${when}`, undo);
 
                     return undefined;
                 })
@@ -82,16 +101,16 @@ export const useThreadStateActions = (): ThreadStateActions => {
                     showError(t`Could not snooze the chat. Please try again.`);
                 });
         },
-        [snoozeMutation, restore, superseded, t],
+        [requestNoun, snoozeMutation, restore, superseded, t],
     );
 
     const snooze = useCallback(
-        (threadId: string, choice: SnoozeChoice, previousUntil: number | undefined) => snoozeAt(threadId, snoozeUntil(choice, new Date()), previousUntil),
+        (threadId: string, choice: SnoozeChoice, previous: SnoozeColumns) => snoozeAt(threadId, snoozeUntil(choice, new Date()), previous),
         [snoozeAt],
     );
 
     const unsnooze = useCallback(
-        (threadId: string, previousUntil: number | undefined) => {
+        (threadId: string, previous: SnoozeColumns) => {
             unsnoozeMutation({ chosenAt: nextSnoozeChoiceAt(Date.now()), threadId: threadId as Id<"threads"> })
                 .then((result) => {
                     if (wasSuperseded(result)) {
@@ -100,7 +119,7 @@ export const useThreadStateActions = (): ThreadStateActions => {
                         return undefined;
                     }
 
-                    showSuccess(t`Chat unsnoozed`, { action: { label: t`Undo`, onClick: () => restore(threadId, previousUntil) } });
+                    showSuccess(t`Chat unsnoozed`, { action: { label: t`Undo`, onClick: () => restore(threadId, previous) } });
 
                     return undefined;
                 })

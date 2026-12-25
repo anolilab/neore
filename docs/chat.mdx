@@ -360,7 +360,7 @@ AI keeps going until it is.
 
 ### Setting a goal
 
-Click **Goal** in the composer toolbar, then send your message. The
+Click **Until done** under the message box, then send your message. The
 message you send is the goal. Pick how many review rounds it may use
 (3, 5 or 10; the default is 5). A goal needs an account and runs in your
 own chats.
@@ -696,11 +696,13 @@ See [Prompts](/docs/prompts) for more information about variables.
 - **Mark as unread** in a chat's menu brings its dot back, so you come back to it. It works on the open chat too, which stays unread until you open it again. **Mark as read** clears it, and a [shortcut](/docs/keyboard-shortcuts) can do both
 - Snooze a chat to hide it from the active list for an hour, until tomorrow 09:00, until next week or until a time you pick
 - **Snooze until I wake it** has no end: the chat waits in the **Snoozed** section until you choose **Unsnooze**
+- **Snooze until its pull request changes** is offered for a chat that is linked to an open pull request (or merge request). It comes back by itself after a new commit, a review or a change of who approves, a comment by someone else, checks that finish, a new conflict, or when the pull request is merged or closed. With several linked, the first one that changes brings the chat back
+- What you do yourself, a new label and checks that only start do not bring it back. No agent runs and nothing is written in the chat: its row says which pull request it was and what happened, until you open the chat. A chat that waits like this comes back after a year at the latest, and sooner if its pull request can no longer be read
 - A question, an approval or a failed run brings a snoozed chat back sooner
-- **Snooze all** on a collection does the same for every chat in it, and **Unsnooze all** brings them back
+- **Snooze all** on a collection does the same for every chat in it, and **Unsnooze all** brings them back. Chats with no open pull request are left as they are when you snooze a collection until its pull requests change
 
 **Letting the assistant tidy up:**
-- Ask in a chat: "archive everything about the old website", "put my invoice chats in a collection" or "snooze these until Monday". The assistant lists your chats by title and proposes the changes
+- Ask in a chat: "archive everything about the old website", "put my invoice chats in a collection" or "snooze these until Monday" or "until their pull requests change". The assistant lists your chats by title and proposes the changes
 - A card names every chat before anything happens. It can pin, file in a collection, snooze and archive, and undo each of these. It never deletes a chat, and it leaves alone a chat that is running, waiting for you or shared by a guest link
 - Works only in a chat that is yours alone. Locked chats are never listed
 

@@ -54,7 +54,7 @@ const SHELL_TOOL: &str = if cfg!(windows) { "powershell" } else { "bash" };
 const SHELL_DESCRIPTION: &str = if cfg!(windows) {
     crate::powershell::DESCRIPTION
 } else {
-    "Runs one shell command in the working folder, in the sandbox, with no network unless the person allowed it. A command can write only in the approved folders and in a temp folder ($TMPDIR) that is new for each command and gone when it ends; /tmp is not writable and the rest of the home folder is hidden. Keep any file a later command needs in the working folder. It stops after timeout seconds (default 60, at most 600). Long output is cut in the middle; the whole of it is kept in a file whose path is given, which read_file can read."
+    "Runs one shell command in the working folder, in the sandbox, with no network unless the person allowed it. In the sandbox a command can write only in the approved folders and in a temp folder ($TMPDIR) that is new for each command and gone when it ends; /tmp is not writable and the rest of the home folder is hidden. In the sandbox the person's own global git settings (~/.gitconfig: ignore file, hooks path, signing, identity) are not applied, and `git config --global` only changes a file that is lost when the command ends: pass an identity as `git -c user.name=... -c user.email=... commit`. Keep any file a later command needs in the working folder. It stops after timeout seconds (default 60, at most 600). Long output is cut in the middle; the whole of it is kept in a file whose path is given, which read_file can read."
 };
 
 pub(super) struct Active {
@@ -82,6 +82,8 @@ pub struct Toolkit {
     spills: AtomicU64,
     /// The files that hold the whole of a result the arm `s3a` cut (`spill.rs`).
     kept: Mutex<spill::Kept>,
+    /// What the shell tool's text says about `git` in the sandbox: read once, here, not at every model request.
+    git: crate::powershell::GitInSandbox,
 }
 
 fn digest(bytes: impl AsRef<[u8]>) -> Vec<u8> {
@@ -146,6 +148,7 @@ impl Toolkit {
             scrubber,
             spills: AtomicU64::new(0),
             kept: Mutex::default(),
+            git: crate::powershell::git_in_sandbox(),
         })
     }
 

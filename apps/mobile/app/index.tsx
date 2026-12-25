@@ -1,5 +1,6 @@
 import { api } from "@neore/backend/api";
-import { snoozeUntil } from "@neore/client-runtime";
+import type { SnoozeEnd } from "@neore/client-runtime";
+import { snoozeColumnsOf, snoozeUntil } from "@neore/client-runtime";
 import { Link, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, FlatList, Platform, Pressable, Text, View } from "react-native";
@@ -36,7 +37,7 @@ import { isListed, markRemoved, splitRemoved } from "@/chat/thread-removals";
 import { keepListed, NO_SELECTION, selectAll, toggleSelected, without } from "@/chat/thread-selection";
 import type { BarAction } from "@/chat/thread-selection-bar";
 import { ThreadSelectionBar } from "@/chat/thread-selection-bar";
-import { snoozedWords, threadText } from "@/chat/thread-text";
+import { snoozeLineOf, threadText, wakeWords } from "@/chat/thread-text";
 import { UnsavedChatRow } from "@/chat/unsaved-chat-row";
 import { useSnoozeClock } from "@/chat/use-snooze-clock";
 import { computersText } from "@/computers/text";
@@ -133,6 +134,8 @@ const fetchThreadPage = async (cursor: string | null, startedAt: number): Promis
                     ...thread.pullRequestEventAt !== undefined && thread.pullRequestEventAt !== null && { pullRequestEventAt: thread.pullRequestEventAt },
                 },
                 ...thread.snoozedUntil !== undefined && thread.snoozedUntil !== null && { snoozedUntil: thread.snoozedUntil },
+                ...thread.snoozePullRequestSince !== undefined && thread.snoozePullRequestSince !== null && { snoozePullRequestSince: thread.snoozePullRequestSince },
+                ...thread.snoozeWake !== undefined && thread.snoozeWake !== null && { snoozeWake: thread.snoozeWake },
             };
             /* eslint-enable no-underscore-dangle */
         }),
@@ -542,11 +545,12 @@ const ThreadList = () => {
         }
     };
 
-    const settleSnooze = (ids: ReadonlyArray<string>, snoozedUntil: number | undefined) => {
+    const settleSnooze = (ids: ReadonlyArray<string>, until: SnoozeEnd | undefined) => {
         const at = Date.now();
+        const snooze = { ...snoozeColumnsOf(until, at), snoozeWake: undefined };
 
         for (const id of ids) {
-            changes.current.set(id, { at, patch: { ...changes.current.get(id)?.patch, snoozedUntil } });
+            changes.current.set(id, { at, patch: { ...changes.current.get(id)?.patch, ...snooze } });
         }
 
         setThreads((current) => withListChanges(current, changes.current));
@@ -779,13 +783,14 @@ const ThreadList = () => {
                 ? (
                 <ThreadSelectionBar
                     addToCollectionLabel={controls.text.addToCollection}
-                    count={selection.size}
+                    client={getClient}
                     disabled={manageChats.disabled || isActing}
                     onAction={onBarAction}
                     onAddToCollection={controls.openPicker}
                     onCancel={cancelSelection}
                     onSelectAll={selectEvery}
                     reason={manageChats.reason}
+                    threadIds={selection}
                 />
                 )
                 : null}
@@ -886,7 +891,8 @@ const ThreadList = () => {
                 >
                     {isCommandWaiting(thread, readAt) ? <Text style={{ fontSize: 12, fontWeight: "600" }}>{controls.text.stateNeedsYou}</Text> : null}
                     {statusLine(thread, statuses.get(thread.id), isOffline, isLive)}
-                    {isSnoozed && thread.snoozedUntil !== undefined ? <Text style={{ fontSize: 12 }}>{snoozedWords(thread.snoozedUntil, words)}</Text> : null}
+                    {isSnoozed ? <Text style={{ fontSize: 12 }}>{snoozeLineOf(thread, words)}</Text> : null}
+                    {!isSnoozed && thread.snoozeWake ? <Text style={{ fontSize: 12, fontWeight: "600" }}>{wakeWords(thread.snoozeWake, words)}</Text> : null}
                 </ThreadListRow>
                 </SwipeRow>
                 );
@@ -896,12 +902,14 @@ const ThreadList = () => {
             {sheet
                 ? (
                 <ThreadActionSheet
+                    client={getClient}
                     isArchived={false}
                     isSnoozed={false}
                     onAction={(action) => runAction(action, [sheet.thread.id])}
                     onClose={() => setSheet(undefined)}
                     onOpen={(kind) => setSheet({ ...sheet, kind })}
                     sheet={sheet.kind}
+                    threadId={sheet.thread.id}
                     title={sheet.thread.title}
                 />
                 )

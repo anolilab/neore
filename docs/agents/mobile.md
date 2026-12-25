@@ -73,8 +73,8 @@ to `apps/mobile` unless they start with a top-level folder.
 
 - **Collections** (`src/chat/collections/`) — a person's own chats filed under a name, from `getThreadListData`'s `threadCollections`
   and `collectedThreads` (a member can sit past the page). The saved copy holds each chat's `collectionId`, `awaitingInput`,
-  `lastReplyAt`, `lastViewedAt`, `snoozedUntil`, `inputNeededUntil` and the collection list (`cached_collections`, replaced whole by each live answer,
-  an older read refused by its stamp); schemas 3 and 4 add the columns to a saved file and keep its chats. A chat renders once, inside
+  `lastReplyAt`, `lastViewedAt`, `snoozedUntil`, `snoozePullRequestSince`, `inputNeededUntil` and the collection list (`cached_collections`, replaced whole by each live answer,
+  an older read refused by its stamp); schemas 3, 4 and 5 add the columns to a saved file and keep its chats. A chat renders once, inside
   its section; one whose collection is unknown renders plain. The header's state (`collectionStatusOf` from client-runtime over
   `memberStateOf`) is shown only after a live read, never from the saved copy, and reads each root alone (no descendants are
   loaded). Every collection write is one `onlineOnly: true` call (charged once), offered only while `canWrite`; "Archive all"
@@ -116,6 +116,18 @@ to `apps/mobile` unless they start with a top-level folder.
   settings in `app.json` are tested against them. A file is moved to the app's cache (`share-in/kept-files.ts`) and deleted once it
   uploaded, was removed, its chat was left or its account signed out; a launch deletes what an earlier run left. A photo is made
   ready first (`photo-plan.ts`, `prepare-photo.ts`): the server takes no HEIC, so one becomes a JPEG, and a heavy JPEG or PNG is made smaller.
+
+## VOICE NOTES
+
+- **Voice notes** (`src/chat/files/voice-player.ts`, `voice-note.tsx`) — played, not recorded, on the phone: the app always sends to one model, and that one hears no
+  recordings. The phone has ONE player, outside the chat's list, so a note plays on when its message is scrolled away; another note, a dictation, leaving the chat, a refused
+  chat, a sign-out and the background end it (a paused player too: the phone can start one again by itself, aloud if headphones were pulled out). A press fetches the recording into a folder of our own (`chatRecordings`: at most 8, gone with the pictures), and Play after a failure fetches it again.
+  Each play sets the audio mode first: iOS mutes a player while the ringer is off unless `playsInSilentMode` is said, and a dictation changes the mode. A dictation frees
+  the player before it opens the microphone (`quiet` in `createDictationRouter`), waits 150 ms if there was one (iOS switches the session off 100 ms after it falls silent), and
+  Play stays off until the phase is `idle` or `failed` again, not until the release: a tap records on hands-free, and the phone's recognizer listens on for a moment. A note that does not start within 5 s counts as failed: while a call
+  holds the phone's sound, a native `play()` does nothing and says nothing. What the note says is a marked text part
+  (`isVoiceTranscript` in chat-ui): `voiceTranscriptOf` shows it below the player and `displayTextOf` leaves it out, while a saved row holds it in its text.
+  None of this has run on a phone yet: check the ringer switch, a dictation right after a note, headphones pulled out, the volume after an on-device dictation, VoiceOver and TalkBack.
 
 ## VOICE INPUT
 
@@ -167,10 +179,10 @@ to `apps/mobile` unless they start with a top-level folder.
 `checkAgentAuth`, `startAgentSignIn`, `cancelAgentSignIn`, `signOutAgent`); the pure mapping (which buttons an agent has, whether the computer takes a
 sign-in at all, the https-only link, the fixed refusal and end codes) is `@neore/client-runtime` `agent-sign-in.ts`, and the web imports it too.
 
-- **The switch.** The web gates on the PostHog flag `agent-sign-in-relay`. The phone's PostHog client is opted out with remote flags off (crash reports only,
-  `posthog-client.ts`), and turning flags on would change what the app tells people it sends. So the phone asks the server: `getAgentSignInRelay`
-  (`devices/agent-sign-in-flag.ts`, an action, signed in, `devices/flag` limit) evaluates the same flag through `ctx.flags` for the caller's own id, the distinct id
-  the web identifies PostHog with, and answers only `{ isOn }`. `useSignInRelay` shows the entry and the route when **the build value
+- **The switch.** The flag is `agent-sign-in-relay`, and every client (web, desktop app, phone) reads it from the server, so they cannot disagree. The phone's PostHog client is opted out with remote flags off (crash reports only,
+  `posthog-client.ts`), and turning flags on would change what the app tells people it sends. So the phone asks the server: `getRelayFlags`
+  (`devices/relay-flags.ts`, an action, signed in, `devices/flag` limit) evaluates the flag through `ctx.flags` for the caller's own id, the distinct id
+  the web identifies PostHog with, and answers `{ agentSignInRelay, connectorSignInCard }` only (the phone reads the first). `useSignInRelay` shows the entry and the route when **the build value
   `EXPO_PUBLIC_AGENT_SIGN_IN_RELAY=true` OR the server says on**: the build value is an override for development and never switches anything off. The
   answer is asked when a screen using it opens, for another account and again on every refresh tick (a reconnect), kept in that screen's state only; a first read
   that fails, no token or a signed-out phone is off (fail closed), while a later failed read keeps what the account was told, so a screen in use does not switch itself off, and the route says "loading", not "not available", while the answer is out. The owner switches the rollout in PostHog, with no new build; the

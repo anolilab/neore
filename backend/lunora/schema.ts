@@ -36,6 +36,7 @@ import { mergedArchiveTriggers } from "./agent/merged-archive-triggers";
 import { shareCardTriggers } from "./agent/share-card-triggers";
 import { threadSearchMessageTriggers, threadSearchTriggers } from "./agent/thread-search-triggers";
 import { vGoalRunConfig, vGoalStatus as vThreadGoalStatus, vGoalStopReason, vGoalVerdict, vPinnedGoal } from "./chat/goals/validators";
+import { vSnoozeWake } from "./chat/snooze-validators";
 import { groupSkillIndexTriggers } from "./chat/group/skill-index";
 import { vGroupChat } from "./chat/group/validators";
 import { vExecutionStatus, vNodeStatus, vRunOrigin } from "./workflow/validators";
@@ -107,6 +108,8 @@ import {
     vTaskRunNoticeReason,
     vTaskRunOrigin,
     vTaskRunStatus,
+    vTaskGiven,
+    vTaskLook,
     vTaskSkipReason,
     vTaskSuggestionStatus,
     vTaskStatus,
@@ -3850,6 +3853,41 @@ export const schema = defineSchema({
         mergeSettledAt: v.optional(v.number()),
         number: v.number(),
         repository: v.string(),
+        // What the thread's snooze "until its pull request changes" has seen of this one (`source-control/pr-snooze-logic.ts`), and its reads.
+        // Every link of the person that waits on the same pull request holds the same lease and next read, so one read serves them all.
+        // Absent: the thread does not wait on this pull request.
+        snooze: v.optional(
+            v.object({
+                approvals: v.optional(v.string()),
+                checks: v.optional(v.union(v.literal("failed"), v.literal("failing"), v.literal("none"), v.literal("passed"), v.literal("running"))),
+                conflicting: v.optional(v.boolean()),
+                headSha: v.optional(v.string()),
+                // The read under way; its answer lands only while it still matches. Absent: none.
+                lease: v.optional(v.string()),
+                nextReadAt: v.number(),
+                // When the last answer landed, for the spacing of the reads a webhook brings forward.
+                readAt: v.optional(v.number()),
+                // The failures of the last reads in a row, and what the last one was. Absent after a read that landed.
+                readFailure: v.optional(
+                    v.object({
+                        attempts: v.number(),
+                        status: v.union(
+                            v.literal("forbidden"),
+                            v.literal("host_error"),
+                            v.literal("needs_reconnect"),
+                            v.literal("not_connected"),
+                            v.literal("not_found"),
+                            v.literal("rate_limited"),
+                        ),
+                    }),
+                ),
+                reviewAt: v.optional(v.number()),
+                // The chat's `snoozePullRequestSince` this belongs to.
+                since: v.number(),
+            }),
+        ),
+        // True exactly while `snooze` is set, so the links a person's chats wait on are found through an index.
+        snoozeActive: v.optional(v.boolean()),
         // The host's state of the pull request, as the last refresh read it (`source-control/pr-state.ts`). Absent until the
         // first read: an unknown state keeps the thread out of auto-archive, like an open one.
         state: v.optional(v.union(v.literal("open"), v.literal("closed"), v.literal("merged"))),
@@ -4009,6 +4047,7 @@ export const schema = defineSchema({
         // the live leases and not by how many links the thread has.
         .index("by_user_thread_and_wakeLease", ["userId", "threadId", "watchWakeLeaseUntil"])
         .index("by_user_and_watchActive", ["userId", "watchActive"])
+        .index("by_user_and_snoozeActive", ["userId", "snoozeActive"])
         .triggers((t) => pullRequestEventTriggers(t)),
     // A phone's Expo push token (`notifications/native-push.ts`): one row per token, owned by the account signed in on
     // that phone. Global (D1) and keyed by `token`, so a second account signing in on the same phone moves the row in
@@ -4786,6 +4825,8 @@ export const schema = defineSchema({
         // The current queue cycle's token; unset when the task is at rest.
         activeCycle: v.optional(v.string()),
         attemptCount: v.number(),
+        // Set exactly while `precheck` is, so the cap on what looks at sources counts these tasks by index (`tasks/watchers.ts`).
+        checksFirst: v.optional(v.boolean()),
         // Set when a coding agent, not the chat agent, works the task (`coding-agents/`).
         codingAgent: v.optional(vCodingAgentAssignment),
         createdAt: v.number(),
@@ -4803,6 +4844,8 @@ export const schema = defineSchema({
         // Why the last run did not go where the task says, and when (`vTaskRunNoticeReason`); cleared by a run that did.
         lastRunNotice: v.optional(v.object({ at: v.number(), reason: vTaskRunNoticeReason })),
         lastRunThreadId: v.optional(v.string()),
+        // The model gate's one sentence for a `nothing_to_do` skip: plain text about a page, bounded and redacted.
+        lastSkipNote: v.optional(v.string()),
         // The last recurrence slot the sweep let pass without a run, and why (`tasks/AGENTS.md`).
         lastSkippedAt: v.optional(v.number()),
         lastSkipReason: v.optional(vTaskSkipReason),
@@ -4814,6 +4857,21 @@ export const schema = defineSchema({
         // shared with that organization, after re-checking membership.
         organizationId: v.optional(v.string()),
         parentTaskId: v.optional(v.id("tasks")),
+        // Recurring tasks: look at these sources at each slot and run only when something changed (`tasks/precheck.ts`). Absent = off.
+        precheck: v.optional(vPrecheck),
+        // The change the current work was given, until that work is done or given up. It can quote another person's chat: never sent to a
+        // client or exported.
+        precheckGiven: v.optional(vTaskGiven),
+        // The look the last due slot waits for; one at a time.
+        precheckLook: v.optional(vTaskLook),
+        // When a look last finished, whatever it found.
+        precheckLookedAt: v.optional(v.number()),
+        // When each source was last observed, the cursors, and the sources unreadable several slots in a row, as on `triggers`. Never sent to a client.
+        precheckSeen: v.optional(v.array(vPrecheckSeen)),
+        precheckState: v.optional(vPrecheckState),
+        // The kept chat that holds what a check brought: a run in it gets no shell, also once the task checks nothing any more (`tasks/scope.ts`).
+        precheckThreadId: v.optional(v.string()),
+        precheckUnreadable: v.optional(v.array(vPrecheckUnreadable)),
         // The project a run's new thread is filed in; a run continues a thread only while it is still in this project.
         projectId: v.optional(v.id("projects")),
         // 0-100, the chat's reasoning-effort scale; unset leaves it to the skill or the model.
@@ -4850,6 +4908,8 @@ export const schema = defineSchema({
         .index("by_user_and_goal", ["userId", "goalId"])
         // A person's recurring tasks, bounded by `MAX_RECURRING_TASKS_PER_USER` (`chat/follow-ups.ts` counts the agent's).
         .index("by_user_and_recurring", ["userId", "recurring"])
+        // The tasks that count against the cap on what looks at sources (`tasks/watchers.ts`).
+        .index("by_user_and_checksFirst", ["userId", "checksFirst"])
         // The automation a tool call made, found by the person, the chat and the call (`chat/follow-ups.ts#createdByCall`): two chats may share a call id.
         .index("by_user_and_source_thread_call", ["userId", "sourceThreadId", "sourceToolCallId"])
         .index("by_recurring_and_nextRunAt", ["recurring", "nextRunAt"])
@@ -5490,6 +5550,12 @@ export const schema = defineSchema({
         snoozeChosenAt: v.optional(v.number()),
         // Hidden from the owner's active list until then. Written by `chat/thread-state.ts`, cleared by a wake (`agent/table-writes.ts#patchThread`).
         snoozedUntil: v.optional(v.number()),
+        // Set while the chat is snoozed until a pull request linked to it changes: when the owner chose it, so only what came after counts.
+        // `snoozedUntil` is then the latest it may stay away. The links it waits on carry the same time (`pullRequestThreads.snooze`), and a
+        // read for a chat that no longer holds it changes nothing (`source-control/pr-snooze-poll.ts`). Owner-only state (`OWNER_STATE_KEYS`).
+        snoozePullRequestSince: v.optional(v.number()),
+        // Why such a snooze ended, until the owner opens the chat or snoozes it again. Owner-only state (`OWNER_STATE_KEYS`).
+        snoozeWake: v.optional(vSnoozeWake),
         source: v.optional(v.string()),
         statelessMode: v.optional(v.boolean()),
         status: v.string(),

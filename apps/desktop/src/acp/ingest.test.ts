@@ -2559,6 +2559,12 @@ describe("telling the backend the agent is signed out", () => {
         expect(post?.signature).toMatch(SIGNED);
     });
 
+    it("posts a project nobody trusts there the same way, with its own code", async () => {
+        await poster().projectUntrusted("s1");
+
+        expect(backend.posts[0]?.post).toMatchObject({ events: [{ code: "project_untrusted", kind: "start_failed" }], kind: "turn", sessionId: "s1" });
+    });
+
     it("posts nothing while the computer is not paired", async () => {
         paired = undefined;
 

@@ -66,6 +66,7 @@
   there is no such field. Reasoning: `docs/agents/desktop-agent-sign-in.md`.
 - **Browser tools** (`kind: "browser"`): the one kind whose envelope carries `agentId` and `agentName` (`createDeviceCall`), taken from the
   thread's agent and only when that agent is the device owner's own: they choose the browser profile, so never take either from a request.
+- **The person's own browser** (`own-browser.ts`, `lib/extension.ts`; `transport: "extension"`; threat model, read it first: `docs/agents/extension-agent-browser.md`): the Neore extension as a device. Behind the flag `agent-own-browser`, asked when it pairs and again for every run that would be offered it (`chat/lib/device-tools.ts`, only for a person who has one). `storeSignedManifest` keeps its three browser tools and drops everything else it signs. A run not known to be the person's own (`impersonated !== false`) is tainted, so the browser asks before every call. Consent per site is the extension's alone: never store, send or change it here.
 - **Simulator tools** (`kind: "simulator"`, `lib/simulator-output.ts`): their signed output is JSON with words and a small JPEG, and only that is taken
   for a picture. `chat/lib/device-tools.ts` puts it in the browser tool's `screenshot` fields, so it is stored as a chat file, signed for its owner and hidden
   in a snapshot as that one is (`agent/tool-output-media.ts`: always stored, never kept in a row), and takes it out of the `deviceCalls` row once the run has it; the call does it by itself ten minutes after the result

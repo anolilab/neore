@@ -1,6 +1,6 @@
 # Windows confinement: measurements and the option study (history)
 
-**History, dated 2026-12-23 and 2026-12-24.** The mechanism, the rules and the reasons are in
+**History, dated 2026-12-23 to 2026-12-25.** The mechanism, the rules and the reasons are in
 [windows-confinement.md](windows-confinement.md); this file keeps the numbers they were chosen from, and what was run on which machine.
 Read it to repeat a measurement or to see why an option was taken or left. Where it disagrees with the other file, the other file wins:
 
@@ -351,6 +351,104 @@ there and say so; the machine tests (`machine.rs`) run for real on both runners 
 is not the one measured here; Windows 10 and Windows 11 on ARM with a standard user were not run for D and C (the study's ARM
 caveat stands); the release `neore-host.exe` (not the debug one) was not started on a guest; a real UAC prompt (a non-elevated
 administrator, who probably fails like a standard user) and a group-policy-managed machine were not tried.
+
+## The NUL step (measured on the two guests, 2026-12-25)
+
+**What was built:** `neore-host windows-allow-nul` (the entry and its record; `--persist` adds a copy of the host and a boot task), `windows-deny-nul`, `windows-nul-status` (rules and reasons: [windows-confinement.md](windows-confinement.md), "E: the NUL entry").
+**Machines:** Windows 11 Pro 26200 and Windows 10 Pro 19045, both x64; an elevated administrator (`neoreadmin`, over ssh) for the commands and the standard
+user `neoretest` for every confined run; Tier B only (no process container on either). Git for Windows 2.56.1 on both (installer checked against its
+recorded SHA-256). The confined run is the agent's own PowerShell path (`shell::run_with`, Tier B) in `C:\neoretest-work`, a folder the standard user owns;
+**setup for the folder, not part of the step:** `ALL APPLICATION PACKAGES` has `(S,RA,X)` on `C:\` (a standard user cannot open the drive's root for
+the container, `C:\: 5`, without it).
+**Which build:** the first round (both guests, the table below) ran the step as it was first written, where the task was always made; what is now `--persist`. The
+round after the review ran the final code on a fresh copy of the Windows 11 guest, with the release build of `neore-host.exe`, by hand and with the suite (below).
+
+**The descriptor of `\Device\Null`, read whole (owner, group, list, label), identical on both guests, before, and after the removal:**
+`O:BAG:SYD:(A;;0x1201bf;;;WD)(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x1200a9;;;RC)S:AI(ML;;NW;;;LW)`.
+**With the entry (and after the reboot with the task):** the same text with `(A;;0x1201bf;;;AC)` after the last entry, and nothing else changed.
+
+| In Tier B, standard user, `C:\neoretest-work`                    | Windows 11 26200 before                 | after allow                       | after reboot (task ran) | after deny             | Windows 10 19045 before | after allow                       | after reboot (task ran) | after deny             |
+| ---------------------------------------------------------------- | --------------------------------------- | --------------------------------- | ----------------------- | ---------------------- | ----------------------- | --------------------------------- | ----------------------- | ---------------------- |
+| `cmd /c "echo hi > nul"`                                         | `Access is denied.`, 1                  | 0                                 | 0                       | `Access is denied.`, 1 | `Access is denied.`, 1  | 0                                 | 0                       | `Access is denied.`, 1 |
+| `git --version`, `init`, `add`, `commit -c ...`, `status`, `log` | 128 each (`could not open '/dev/null'`) | 0 each, the commit is listed      | 0 each                  | 128 each               | 128 each                | 0 each, the commit is listed      | 0 each                  | 128 each               |
+| `sh.exe -c 'echo hi'` (git's Unix runtime)                       | not run                                 | exit `0xC0000142`, does not start | same                    | not run                | not run                 | exit `0xC0000142`, does not start | same                    | not run                |
+
+**What makes it last.** With the task disabled, a restart gave back the default descriptor on both guests (the entry is gone, `windows-nul-status`
+says `absent`, the record is still `present and valid`); with the task enabled, a restart left the entry in place and the task's last result was `0`. Running the
+task by hand (`schtasks /Run`) added the entry to the default descriptor, last result `0`. **Without `--persist`** (final code, Windows 11, release build): allow
+printed that the entry lasts until the next restart; a restart gave back the default descriptor with the record still there; `windows-allow-nul --reapply`, what a startup
+script would run, put the entry back from the record (descriptor as with the entry, `status` `present`); no task and no copy of the program were made at any point.
+
+**Idempotence and undo.** A second `windows-allow-nul` printed `... Nothing was changed.` and the descriptor was unchanged. `windows-deny-nul` printed
+`Deleted the task ... Put the NUL device's permissions back exactly as they were ... Removed the copy of the program` (with `--persist`) or only the second sentence (without),
+and the whole descriptor read back as the text above; a second `deny` printed `no record ... and none is there`, and `windows-allow-nul --reapply` with no record exited 1 with
+`there is no record of the NUL entry` and changed nothing. In the first round an allow whose task could not be read back as written (a mistaken check, since fixed: the system writes
+`<BootTrigger />`) took the entry out again; the task it had made is now deleted too. A task of ours left with no record (the record was removed by hand) was deleted by `windows-deny-nul`,
+which left the entry made by hand alone and said so (Windows 10).
+
+**A standard user.** `windows-allow-nul` and `windows-deny-nul` exit 3 (`this needs an administrator ... Nothing was changed`). `windows-nul-status` reads the
+entry (`present`) and, **with the task and the record there**, says `cannot be told without an administrator` for them: the task list's registry key and the
+record's folder are not readable to a standard user (error 5). Without them it says `not registered` (the key does not exist). Measured with the entry in
+place on Windows 10 (first round) and on Windows 11 (final code, `--persist` and not).
+
+**Windows Defender (Windows 11 26200, antimalware client 4.18.26110.10, real-time protection on).** In the first round, with signatures 1.467.144.0, the release build of
+`neore-host.exe` (unsigned) ran `windows-allow-nul` with the task once successfully (entry added, task made); Defender then reported **`Behavior:Win32/Persistence.A!ml`**
+against the program, the task file (`System32\Tasks\Neore NUL access`) and its registry key, and from then on refused to run the file or to copy it (`Operation did not
+complete successfully because the file contains a virus or potentially unwanted software`), the task's copy included (last result `0x800700E1`). A **debug** build of the same
+code, in the same flow (task, copy, two reboots), was not flagged. On Windows 10 (signatures 1.467.166.0) the same detection later fired on the **test binary**
+(`winconfine_windows`, the one that makes the task) at its first administrator run after a restart; the earlier runs of that day, whose signature version was not recorded, had none.
+**It did not reproduce in the final round:** on a fresh copy of the Windows 11 guest (signatures 1.467.144.0), the release build ran `windows-allow-nul`, `--persist`, two restarts,
+the task and `windows-deny-nul`, and the suite with and without the task test, with no detection. So it is not deterministic, and why it fired is not known (a hash, a size,
+the heuristic's state). **A computer with Defender or another endpoint product may block `--persist` for an unsigned build, and a block can quarantine the host the person
+ran it from**; that is why `--persist` is off by default, and why it needs a signed build and a run on a managed computer before it is offered to anyone.
+
+**The tests.** Unit tests on every platform, with fakes for the device, the task and the copy (rollback of a failed `--persist`, the order of a removal, a task of another name, a
+task left with no record, a copy left behind, a write that failed after changing the device, a text with a label and a valid record). The integration suite
+(`winconfine_windows`, 31 tests, 7 of them in `nul_access.rs`) as the elevated administrator in the interactive session, from the final build: **Windows 11 31 of 31** with
+`NEORE_EXPECT_TIER=appcontainer`, and **31 of 31 again with `NEORE_NUL_TASK_TEST=1`** (the command line with `--persist`, run for real). (Without `NEORE_EXPECT_TIER` one test,
+`the_decision_is_reported_and_is_the_one_the_runner_should_have`, fails on Windows 11: it asserts the tier the runner is said to decide on, and has nothing to do with NUL.) The
+first round, before the review (30 tests): Windows 10 30 of 30 also with the task test, Windows 11 29 of 29 for the 29 then; the Windows 10 suite was **not** re-run on the final
+build. The same suite as the standard user on Windows 10 (first round): 23 of 29 pass, the 6 that fail (4 matrix tests and 2 recovery tests) fail on
+`could not be opened up for the shell (first: \\?\C:\: 5)`, the folder-above limit this document records for a standard user; that run was not repeated against a build of `main`.
+The git check (`with_the_entry_a_confined_git_makes_a_repository_and_a_commit`) is skipped unless `NEORE_NUL_GIT_WORK` names a folder, and **fails without the entry**, which is
+the control above. On Windows 11 the exclusion of the test folders from scanning was in place for the suite runs (the task test needs it where Defender flags the task).
+
+**What CI runs, and why not more.** The elevated test on the real device (`the_entry_on_the_real_device_...`: `nul_access::allow`, a confined `cmd /c "echo hi > nul"` asserted to
+fail before and to work after, what the tool's text would say, the re-apply, `nul_access::deny`, the list read back as it was) and the command line without `--persist` have the
+precedent of `machine.rs`, which already changes `C:\Users` on a hosted runner (disposable, an administrator, a cleanup that takes the entry out if an assertion fails). The task and the
+copy of the program are **not** made on a runner (`NEORE_NUL_TASK_TEST=1` only): see the Defender finding. Hosted-runner behaviour of either leg was not run when this was written
+(not measured: the Server 2025 and Windows 11 ARM images' own descriptor of `NUL`, and whether their Tier B opens it).
+
+## Git inside the confinement (measured on the two guests, recorded 2026-12-25)
+
+**Machines and build.** Windows 11 Pro 26200 and Windows 10 Pro 19045, both x64, a standard user, Tier B (the AppContainer); Tier A is not
+available on either (`processmodel.dll did not load: 126`). The build of `main` at `522ca3d`, running `shell::run_with` as the agent's
+`powershell` tool does, with git for Windows 2.56.1 installed inside each guest.
+
+**Result: every `git` call fails inside the confinement.** 315 calls per guest, all ended the same way, in every variant of the environment:
+
+| Environment of the call                                   | Windows 11 (26200) | Windows 10 (19045) |
+| --------------------------------------------------------- | ------------------ | ------------------ |
+| as shipped (global file, `XDG_CONFIG_HOME`, no-system)    | exit 128           | exit 128           |
+| without `GIT_CONFIG_NOSYSTEM` (what this change ships)    | exit 128           | exit 128           |
+| without the global variables                              | exit 128           | exit 128           |
+| bare (no git variables at all)                            | exit 128           | exit 128           |
+
+Every one prints `fatal: could not open '/dev/null' for reading and writing: Permission denied`.
+
+**Cause as measured.** Inside the AppContainer the `NUL` device cannot be opened (`cmd /c "echo hi > nul"` prints `Access is denied.`), and git
+opens `/dev/null` at startup. Programs of git's own MSYS runtime (`sh.exe`, `uname.exe`) fail earlier, with
+`NtCreateDirectoryObject(\BaseNamedObjects\msys-2.0S5-...): 0xC0000022` (access denied), so git's filters, hooks, ssh and gpg would break too.
+**It is not diagnosed why `NUL` is denied**; nothing here says which part of the container, the grant or the launcher is the reason.
+
+**Unconfined control** (the same guest, no sandbox): git works. With the variables as shipped before this change the system config is ignored;
+with the variables of this change the system file applies (`core.autocrlf`, lfs, the credential helper). A commit with no identity exits 128
+either way, and `git -c user.name=... -c user.email=... commit` works. The person's profile `.gitconfig` is refused to the confined shell with
+`Access is denied`.
+
+**What follows.** This affects every Windows run of the agent's shell today; it is not caused by the git variables and is not changed by them. The
+agent's `powershell` description says that git does not run in the sandbox (and nothing about an identity or a global configuration). A
+repository can be read and edited with the file tools but not committed from the shell, unless the person allows commands outside the sandbox or has made the opt-in NUL entry (the section above: with it, git ran in the same confinement).
 
 ## Not measured
 

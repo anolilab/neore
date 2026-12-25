@@ -91,7 +91,13 @@ impl Tool for Builtin {
 
         ToolSpec {
             name: name.into(),
-            description: description.into(),
+            // Only the shell's text depends on the machine: on Windows it says what is known about git in the sandbox
+            // (`powershell::git_in_sandbox`, read when the toolkit was built); everywhere else it is the constant.
+            description: if cfg!(windows) && matches!(self.kind, Kind::Bash) {
+                crate::powershell::description(self.kit.git).into_owned()
+            } else {
+                description.into()
+            },
             schema,
         }
     }

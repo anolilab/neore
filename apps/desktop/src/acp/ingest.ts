@@ -409,6 +409,14 @@ export class HostPoster implements SessionObserver {
         await this.postStartReport(sessionId, { code: "agent_signed_out", kind: "start_failed" });
     }
 
+    /**
+     * Tells the backend the agent was not started because the project's own agent settings are not trusted on this computer, so the chat says that and
+     * where to trust it. Only the fixed code leaves: never a file's name. Posted like {@link agentSignedOut}. Never throws.
+     */
+    public async projectUntrusted(sessionId: string): Promise<void> {
+        await this.postStartReport(sessionId, { code: "project_untrusted", kind: "start_failed" });
+    }
+
     public sessionOpened(sessionId: string, info: HostSessionInfo, threadId?: string): void {
         this.infos.set(sessionId, info);
 
@@ -1410,7 +1418,7 @@ export class HostPoster implements SessionObserver {
         return (this.options.random ?? Math.random)();
     }
 
-    private async postStartReport(sessionId: string, event: { code: "agent_signed_out"; kind: "start_failed" } | { kind: "worktree_failed"; reason: string }): Promise<void> {
+    private async postStartReport(sessionId: string, event: { code: "agent_signed_out" | "project_untrusted"; kind: "start_failed" } | { kind: "worktree_failed"; reason: string }): Promise<void> {
         for (let attempt = 1; attempt <= START_REPORT_ATTEMPTS; attempt += 1) {
             const deviceId = this.options.deviceId();
 

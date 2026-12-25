@@ -12,6 +12,9 @@ export const OPTIONS = {
     "api-key": { type: "string" },
     "api-url": { type: "string" },
     by: { type: "string" },
+    "check-chats": { type: "string" },
+    "check-model": { type: "boolean" },
+    "check-pages": { type: "string" },
     collections: { type: "string" },
     criteria: { type: "string" },
     cron: { type: "string" },
@@ -178,6 +181,53 @@ export const scopeFlags = (
     };
 };
 
+const CHECK_FLAGS = ["check-chats", "check-model", "check-pages"] as const;
+
+/** A comma starts the next address only before one: an address may hold commas of its own. */
+const NEXT_ADDRESS = /,(?=\s*https?:\/\/)/iu;
+
+/** `--check-pages`, `--check-chats` and `--check-model` as what a task checks first; `undefined` without any. */
+export const checkFlags = (flags: Flags): { model?: true; sources: ({ kind: "page"; url: string } | { kind: "thread"; threadId: string })[] } | undefined => {
+    if (CHECK_FLAGS.every((name) => flags[name] === undefined)) {
+        return undefined;
+    }
+
+    const pages = (flags["check-pages"] ?? "").split(NEXT_ADDRESS).flatMap((url) => url.trim() || []);
+
+    return {
+        ...(flags["check-model"] && { model: true }),
+        sources: [
+            ...pages.map((url) => {
+                return { kind: "page" as const, url };
+            }),
+            ...listFlag(flags["check-chats"] ?? "").map((threadId) => {
+                return { kind: "thread" as const, threadId };
+            }),
+        ],
+    };
+};
+
+/** A check looks at a schedule's slots, so it needs one; dropping the flags would create a task the person thinks checks first. */
+const refuseLoneCheck = ({ command, flags }: ParsedCommand): void => {
+    const used = CHECK_FLAGS.find((name) => flags[name] !== undefined);
+
+    if (!used || flags.help) {
+        return;
+    }
+
+    if (command !== "tasks create") {
+        throw new UsageError(`\`${command}\` has no --${used}. It is for \`tasks create\`.`);
+    }
+
+    if (flags.cron === undefined) {
+        throw new UsageError(`--${used} needs --cron: only a task that repeats can check first.`);
+    }
+
+    if (checkFlags(flags)?.sources.length === 0) {
+        throw new UsageError("Name what to check first with --check-pages or --check-chats.");
+    }
+};
+
 export const parseCommand = (argv: ReadonlyArray<string>): ParsedCommand => {
     const parsed = parseWords(argv);
 
@@ -188,6 +238,7 @@ export const parseCommand = (argv: ReadonlyArray<string>): ParsedCommand => {
     refuseFreshElsewhere(parsed);
     refusePlainElsewhere(parsed);
     refuseLoneTimezone(parsed);
+    refuseLoneCheck(parsed);
     refuseScopeElsewhere(parsed);
 
     if (parsed.flags.wait && !parsed.flags.help && !WAIT_COMMANDS.has(parsed.command)) {

@@ -64,6 +64,7 @@ export const createDictationRouter = ({
     onError,
     onHandsFree,
     onPath,
+    quiet,
     readOnDevice,
 }: {
     engine: (path: DictationPath) => DictationEngine;
@@ -71,6 +72,8 @@ export const createDictationRouter = ({
     onError: (message: string | undefined) => void;
     onHandsFree: (isHandsFree: boolean) => void;
     onPath: (path: DictationPath) => void;
+    /** Silences what the phone plays, so it is not recorded. Never rejects. */
+    quiet: () => Promise<void>;
     readOnDevice: () => Promise<boolean>;
 }) => {
     let isStarting = false;
@@ -116,6 +119,9 @@ export const createDictationRouter = ({
         },
         start: async (): Promise<void> => {
             if (isStarting) {
+                // Pressed again before the press before was through: that one records, for this finger.
+                setHandsFree(false);
+
                 return;
             }
 
@@ -132,6 +138,7 @@ export const createDictationRouter = ({
             let path: DictationPath;
 
             try {
+                await quiet();
                 path = await readOnDevice() ? "on-device" : "cloud";
             } catch (readError) {
                 console.warn("Could not read the voice input setting.", readError);

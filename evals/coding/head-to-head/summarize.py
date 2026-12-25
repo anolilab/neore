@@ -9,6 +9,7 @@
   python3 -I summarize.py effort  <neore no-thinking folders> <claude-pg> <opencode folders> <medium folders> <high folders or none> <runs.json out>
   python3 -I summarize.py third   <neore folders, comma-separated> <claude-pg> <opencode folders, comma-separated> <runs.json out>
   python3 -I summarize.py second  <claude-20x5> <opencode-20x5> <pilot runs.json> <neore-s3a-20x3> <pg-neore> <pg-claude> <pg-opencode> <runs.json out>
+  python3 -I summarize.py pilot   <pilot folder: <stage>/<agent>/ invocation folders> [runs.json out or -] [window tokens, default pilot.json's]
 
 A run folder is the `H2H_OUT` of one `run.sh`. Third-party runs are joined to their proxy lines by the working copy's name (task id plus a random
 suffix) in the order the runs started. Intervals are 95% bootstrap intervals that resample TASKS (the unit that varies), seed 1, 4000 resamples.
@@ -16,7 +17,9 @@ suffix) in the order the runs started. Intervals are 95% bootstrap intervals tha
 import glob
 import json
 import math
+import pathlib
 import random
+import re
 import sys
 from collections import defaultdict
 
@@ -81,13 +84,15 @@ def load_neore_pilot(path):
     return rows
 
 
+INSTRUCTION_FILE = re.compile(r"\b(?:AGENTS|CLAUDE)\.md\b")
+WRITES = re.compile(r"(?:>|\bsed\s+-i|\btee\b|\bmv\b|\bcp\b|\brm\b|write|edit)")
 RESULT_STRINGS = {"not_permitted": "Operation not permitted", "not_read_whole": "not read whole", "unable_to_access": "unable to access"}
 
 
 def result_counts(folder, arm, record):
     """How many tool results of the run contain each of three messages, from the run's transcript (the agent's own words are not counted). Zero when there is no transcript."""
     path = f"{folder}/transcripts/{arm}__{record['taskId']}__{record['run']}.jsonl"
-    counts = {key: 0 for key in RESULT_STRINGS}
+    counts = {key: 0 for key in RESULT_STRINGS} | {"recall_calls": 0, "instruction_edits": 0}
     try:
         lines = open(path).read().splitlines()
     except OSError:
@@ -97,13 +102,36 @@ def result_counts(folder, arm, record):
             update = json.loads(text).get("params", {}).get("update", {})
         except ValueError:
             continue
-        if update.get("sessionUpdate") != "tool_call_update":
+        kind = update.get("sessionUpdate")
+        if kind == "tool_call":
+            title = f"{update.get('title', '')} {update.get('name', '')}".lower()
+            raw = json.dumps(update.get("rawInput", ""))
+            if title.strip().startswith("recall") or " recall" in f" {title}":
+                counts["recall_calls"] += 1
+            if INSTRUCTION_FILE.search(raw) and (update.get("kind") in ("edit", "delete", "move") or WRITES.search(raw)):
+                counts["instruction_edits"] += 1
+        if kind != "tool_call_update":
             continue
         body = " ".join(part.get("content", {}).get("text", "") for part in update.get("content", []) if isinstance(part, dict) and isinstance(part.get("content"), dict))
         for key, needle in RESULT_STRINGS.items():
             if needle in body:
                 counts[key] += 1
     return {**counts, "transcript": True}
+
+
+def observed_runs(folder):
+    """The observer's log of a folder cut into runs (a list of lists of request lines), or None when there is no log."""
+    try:
+        lines = [json.loads(text) for text in open(f"{folder}/observe.jsonl")]
+    except OSError:
+        return None
+    runs = []
+    for line in lines:
+        if line.get("marker") == "models":
+            runs.append([])
+        elif runs:
+            runs[-1].append(line)
+    return runs
 
 
 def load_neore_segments(folder, arm="neore"):
@@ -122,11 +150,16 @@ def load_neore_segments(folder, arm="neore"):
     # A run stopped before its first request has no segment; it must be a trailing run that could not run (an `error`), never one in the middle.
     assert len(segments) <= len(records) and all(r.get("error") for r in records[len(segments):]), f"the proxy log cuts into {len(segments)} runs, the harness file has {len(records)}"
     rows = []
-    for r, seg in zip(records, segments):
+    observed = observed_runs(folder)
+    for index, (r, seg) in enumerate(zip(records, segments)):
         if r.get("error"):
             # the harness leaves a run that could not run out of its statistics, and so does this
             continue
         counts = result_counts(folder, arm, r)
+        if observed is not None and index < len(observed):
+            counts["fold_note_requests"] = sum(1 for x in observed[index] if x.get("fold_notes", 0) > 0)
+            counts["fold_notes_max"] = max([x.get("fold_notes", 0) for x in observed[index]] or [0])
+            counts["recall_offered"] = any("recall" in x.get("tool_names", []) for x in observed[index])
         add = lambda k: sum(x.get(k, 0) for x in seg)
         rows.append({
             "task": r["taskId"], "run": r["run"], "success": bool(r["success"]), "wall": r["wallMs"] / 1000, "turns": r["turns"], "cost": sum(price(x) for x in seg), "cost_logged": add("costUsd"),
@@ -398,20 +431,8 @@ def targeted(argv):
         print(extras(name, rows))
 
 
-def arms_block(argv):
-    """The new build's settings on the differing exercises, next to the old build's default: per exercise and overall, paired against the baseline of the same pairing."""
-    ids = argv[0].split(",")
-    # A setting may come from several invocations (comma-separated folders): a task is taken whole from the first one that has all 10 repeats of it.
-    load = lambda folders, arm: first_complete([load_neore_segments(folder, arm) for folder in folders.split(",")], repeats=10)
-    named = {
-        "old build, s3a (10)": load(argv[1], "neore-s3a"),
-        "new build, s3a (10)": load(argv[2], "neore-s3a"),
-        "new build, s3a+s7 (10)": load(argv[3], "neore-s3a-s7"),
-    }
-    if argv[4] != "none":
-        named["new build, no arms (10)"] = load(argv[4], "neore")
-    named = {n: [r for r in rows if r["task"] in ids] for n, rows in named.items()}
-    json.dump([{**r, "set": "arms-block", "agent": a} for a, rows in named.items() for r in rows], open(argv[5], "w"), indent=1)
+def arms_report(named, ids, pairs):
+    """Per exercise and overall pass rates, cost, requests and tool calls, counts of tool-result messages and of recall and instruction-file use, and the paired differences for the given (a, b) pairs of names."""
     print("| Exercise | " + " | ".join(named) + " |\n|---|" + "---|" * len(named))
     for task in ids:
         cells = []
@@ -434,7 +455,15 @@ def arms_block(argv):
         cell = lambda key: f"{sum(1 for r in have if r[key])}/{len(have)} runs, {sum(r[key] for r in have)} results"
         print(f"| {name} | {cell('not_permitted')} | {cell('not_read_whole')} | {cell('unable_to_access')} |")
     print()
-    pairs = [("new build, s3a+s7 (10)", "new build, s3a (10)"), ("new build, s3a (10)", "old build, s3a (10)"), ("new build, s3a (10)", "new build, no arms (10)")]
+    print("Use of `recall`, fold-note handles and instruction files (per run; fold-note figures need the observer log):\n")
+    print("| Agent | runs that called recall | recall calls | runs whose requests carried a fold note | runs with recall offered | runs that edited AGENTS.md or CLAUDE.md |\n|---|---|---|---|---|---|")
+    for name, rows in named.items():
+        have = [r for r in rows if r.get("transcript")]
+        seen = [r for r in rows if "fold_note_requests" in r]
+        fold = f"{sum(1 for r in seen if r['fold_note_requests'])}/{len(seen)}" if seen else "not observed"
+        offered = f"{sum(1 for r in seen if r['recall_offered'])}/{len(seen)}" if seen else "not observed"
+        print(f"| {name} | {sum(1 for r in have if r['recall_calls'])}/{len(have)} | {sum(r['recall_calls'] for r in have)} | {fold} | {offered} | {sum(1 for r in have if r['instruction_edits'])}/{len(have)} |")
+    print()
     print("| Pair (a minus b) | Metric | Mean difference over the exercises (95% interval) |\n|---|---|---|")
     for a, b in pairs:
         if a not in named or b not in named:
@@ -445,6 +474,37 @@ def arms_block(argv):
     print()
     for name, rows in named.items():
         print(extras(name, rows))
+
+
+def arms_block(argv):
+    """The new build's settings on the differing exercises, next to the old build's default: per exercise and overall, paired against the baseline of the same pairing."""
+    ids = argv[0].split(",")
+    # A setting may come from several invocations (comma-separated folders): a task is taken whole from the first one that has all 10 repeats of it.
+    load = lambda folders, arm: first_complete([load_neore_segments(folder, arm) for folder in folders.split(",")], repeats=10)
+    named = {
+        "old build, s3a (10)": load(argv[1], "neore-s3a"),
+        "new build, s3a (10)": load(argv[2], "neore-s3a"),
+        "new build, s3a+s7 (10)": load(argv[3], "neore-s3a-s7"),
+    }
+    if argv[4] != "none":
+        named["new build, no arms (10)"] = load(argv[4], "neore")
+    named = {n: [r for r in rows if r["task"] in ids] for n, rows in named.items()}
+    json.dump([{**r, "set": "arms-block", "agent": a} for a, rows in named.items() for r in rows], open(argv[5], "w"), indent=1)
+    pairs = [("new build, s3a+s7 (10)", "new build, s3a (10)"), ("new build, s3a (10)", "old build, s3a (10)"), ("new build, s3a (10)", "new build, no arms (10)")]
+    arms_report(named, ids, pairs)
+
+
+def recall_block(argv):
+    """Settings given as `label|arm|folders` (comma-separated folders), compared on the same exercises:
+    summarize.py recall <ids> <runs.json out> <pairs by position, e.g. 1:0,2:1> <spec>..."""
+    ids = argv[0].split(",")
+    specs = [spec.split("|") for spec in argv[3:]]
+    named = {label: first_complete([load_neore_segments(folder, arm) for folder in folders.split(",")], repeats=10) for label, arm, folders in specs}
+    named = {n: [r for r in rows if r["task"] in ids] for n, rows in named.items()}
+    json.dump([{**r, "set": "recall-block", "agent": a} for a, rows in named.items() for r in rows], open(argv[1], "w"), indent=1)
+    labels = list(named)
+    pairs = [(labels[int(a)], labels[int(b)]) for a, b in (pair.split(":") for pair in argv[2].split(","))]
+    arms_report(named, ids, pairs)
 
 
 def fisher_exact(a, n1, b, n2):
@@ -610,7 +670,201 @@ def third(argv):
     print("Runs by end reason:", {n: dict(sorted(__import__("collections").Counter(r["ended"] for r in rows).items())) for n, rows in named.items()})
 
 
+# The plan's per-run cost estimate by track at the first-party rate (3.2 dollars for 8 runs of A, 3.2 for 2 of B, 2.1 for 3 of C), and the measured multiplier of each agent.
+# What a run of a track costs the first-party agent, from the pilot's measured runs (a fix $0.11 to $0.22, a fixture $0.11 to $0.14, a 32-prompt long session $1.70 to $1.88 for the three agents); a long
+# session of 37 to 40 prompts with five long reads is estimated at $3.1 (the reads and a compaction roughly double the 32-prompt figure's cache reads and fresh input). The multipliers are the measured ratios.
+TRACK_ESTIMATE_USD = {"a": 0.20, "b": 3.10, "c": 0.15}
+AGENT_MULTIPLIER = {"neore": 1.0, "claude": 1.3, "opencode": 1.1}
+# A long-session run is valid for the compaction question when the agent had read enough before its first edit (the first-party agent edited at 0.16 of the window after the exploration prompt, the
+# other two later) and the whole session wrote at least 1.3 windows of fresh input, so that a window of 200,000 tokens cannot hold it unfolded.
+FIRST_EDIT_SHARE = 0.15
+WHOLE_SESSION_SHARE = 1.3
+NOTICE = re.compile(r"Folded \d+|compact(?:ed|ion)", re.IGNORECASE)
+EDIT_KINDS = {"edit", "delete", "move"}
+DROP = 0.7
+DROP_WINDOW = 0.05
+
+
+def agent_kind(agent):
+    return next(kind for kind in AGENT_MULTIPLIER if agent.startswith(kind))
+
+
+def pilot_lines(folder, records):
+    """The proxy lines of each record of one invocation folder, in the order of the records. A run is found by the working copy's name in its tag (the third-party agents, and
+    the first-party agent when its runs are tagged); an untagged log is cut at each model-list request, as `load_neore_segments` does."""
+    tags, lines, segments = defaultdict(list), defaultdict(list), []
+    for text in pathlib.Path(f"{folder}/proxy.jsonl").read_text().splitlines():
+        line = json.loads(text)
+        tag = line.get("tag", "")
+        if "__" in tag:
+            if tag not in lines:
+                tags[tag.split("__", 1)[1].rsplit("-", 1)[0]].append(tag)
+            lines[tag].append(line)
+        elif not line.get("model") and line.get("status") == 200 and not line.get("partial"):
+            segments.append([])
+        elif segments:
+            segments[-1].append(line)
+    out = []
+    for position, r in enumerate(records):
+        mine = tags.get("neore-eval-" + r["taskId"][:24], [])
+        if mine:
+            out.append(lines[mine[r["run"] - 1]] if len(mine) >= r["run"] else [])
+        else:
+            out.append(segments[position] if position < len(segments) else [])
+    return out
+
+
+# A shell command that writes a file of the repository: an in-place sed, a Python write, a redirect or tee to somewhere other than the scratch folder, or a patch. The agents write most files this way.
+WRITES = re.compile(r"\bsed\s+-i|write_text\(|\bopen\([^)]*['\"][wa]|(?<![0-9&>])>>?\s*(?!&|\$TMPDIR|\$\{TMPDIR|/tmp|/dev/null)[^\s&]|\btee\b(?!\s+\$TMPDIR|\s+/tmp)|apply_patch|git\s+apply|\bpatch\b")
+
+
+def is_edit(update):
+    """Whether a tool call changes a file: an edit-like kind, or a shell command that writes one (approximate: the command's text is read, not run)."""
+    if update.get("kind") in EDIT_KINDS:
+        return True
+    command = (update.get("rawInput") or {}).get("command", "") if isinstance(update.get("rawInput"), dict) else ""
+    return isinstance(command, str) and WRITES.search(command) is not None
+
+
+def transcript_facts(folder, arm, record):
+    """From a run's transcript: the number of model requests (`usage_update`s) before the first file edit or None when it never edited, and the notices of a fold or compaction the agent made
+    (counted over its own messages, never over tool results, which quote files)."""
+    requests, before_edit, notices, recalls = 0, None, 0, 0
+    try:
+        text = pathlib.Path(f"{folder}/transcripts/{arm}__{record['taskId']}__{record['run']}.jsonl").read_text()
+    except OSError:
+        return None, 0, 0, False
+    for entry in text.splitlines():
+        try:
+            update = json.loads(entry).get("params", {}).get("update", {})
+        except ValueError:
+            continue
+        kind = update.get("sessionUpdate")
+        if kind == "usage_update":
+            requests += 1
+        elif kind == "tool_call":
+            recalls += str(update.get("title", "")).startswith("recall ")
+            if before_edit is None and is_edit(update):
+                before_edit = requests
+        elif kind in ("agent_message_chunk", "agent_thought_chunk"):
+            body = (update.get("content") or {}).get("text", "") if isinstance(update.get("content"), dict) else ""
+            notices += len(NOTICE.findall(body))
+    return before_edit, notices, recalls, True
+
+
+def pilot_row(folder, agent, record, mine, window):
+    """One run of the pilot: outcome, cost from the proxy, the window figures, folds and compactions, and, for a long session, whether the run is valid for the compaction question."""
+    answered = [x for x in mine if x.get("model") and x.get("status", 200) == 200]
+    models = defaultdict(int)
+    for x in answered:
+        models[x["model"]] += 1
+    main = [x for x in answered if models and x["model"] == max(models, key=models.get)]
+    side = [x.get("inputSide", x.get("in", 0) + x.get("cr", 0) + x.get("cw", 0)) for x in main]
+    fresh = [x.get("in", 0) + x.get("cw", 0) for x in main]
+    before_edit, notices, recalls, has_transcript = transcript_facts(folder, record["arm"], record)
+    # A fold replaces old tool results by short notes (a batch gives back at least 5 percent of the room, so of the window), a compaction replaces the oldest messages by a summary (a fall of
+    # 30 percent or more of the request before it): either shows as the input of a request being lower than the one before it by that much.
+    steps = list(zip(side, side[1:]))
+    drops = sum(1 for earlier, later in steps if earlier - later >= DROP_WINDOW * (window or 200_000))
+    compactions = sum(1 for earlier, later in steps if later < DROP * earlier)
+    fresh_before_edit = sum(fresh) if before_edit is None else sum(fresh[:before_edit])
+    return {
+        "agent": agent, "task": record["taskId"], "track": record["taskId"][0], "run": record["run"], "success": bool(record["success"]), "cost": sum(price(x) for x in mine),
+        "requests": len(answered), "peak": max(side, default=0), "fresh": sum(fresh), "fresh_before_edit": fresh_before_edit, "over_window": sum(1 for x in main if x.get("overWindow")),
+        "folds": notices, "drops": drops, "compactions": compactions, "recalls": recalls, "transcript": has_transcript, "timed_out": bool(record.get("timedOut")), "check_error": bool(record.get("checkError")),
+        "no_cost": not any(price(x) > 0 for x in mine),
+        "valid_for_compaction": None if record["taskId"][0] != "b" or not window else fresh_before_edit >= FIRST_EDIT_SHARE * window and sum(fresh) >= WHOLE_SESSION_SHARE * window,
+    }
+
+
+def load_pilot(pilot, window):
+    """Every run of every invocation folder (`<pilot>/<stage>/<agent>/`), as rows."""
+    rows = []
+    for harness_file in sorted(glob.glob(f"{pilot}/*/*/results/baseline-live-*.json")):
+        folder = harness_file.rsplit("/results/", 1)[0]
+        agent = folder.rsplit("/", 1)[1]
+        records = json.loads(pathlib.Path(harness_file).read_text())["records"]
+        for record, mine in zip(records, pilot_lines(folder, records)):
+            rows.append(pilot_row(folder, agent, record, mine, window))
+    return rows
+
+
+def gates(rows):
+    """G2 to G6 of the plan's pilot decision rule, each as (name, passed, the numbers). G1 is checked offline, before any run."""
+    out = [("G1 validity", None, "checked offline: `build.mjs --verify 5` for A and B, `eval:acp:verify` for C; not computed from the pilot's runs")]
+    agents = sorted({r["agent"] for r in rows})
+    ac = [r for r in rows if r["track"] in "ac"]
+    success = {a: mean([float(r["success"]) for r in ac if r["agent"] == a]) for a in agents if any(r["agent"] == a for r in ac)}
+    if success:
+        best, worst = max(success.values()), min(success.values())
+        counts = {a: sum(1 for r in ac if r["agent"] == a) for a in success}
+        thin = " ; a sample this small is weak: one run moves a rate by " + f"{100 / max(min(counts.values()), 1):.0f}" + " points" if min(counts.values()) < 5 else ""
+        out.append(("G2 headroom", best <= 0.85 and worst >= 0.15,
+                    f"best {best:.0%}, worst {worst:.0%} on A and C ({', '.join(f'{a} {v:.0%} of {counts[a]} runs' for a, v in success.items())}){thin}"))
+    else:
+        out.append(("G2 headroom", False, "no run of track A or C"))
+    outcomes = defaultdict(set)
+    for r in rows:
+        outcomes[r["task"]].add(r["success"])
+    unequal = sum(1 for values in outcomes.values() if len(values) > 1)
+    share = unequal / len(outcomes) if outcomes else 0.0
+    out.append(("G3 spread", share >= 0.25, f"{unequal} of {len(outcomes)} tasks have unequal outcomes ({share:.0%})"))
+    b = [r for r in rows if r["track"] == "b"]
+    valid = [r for r in b if r["valid_for_compaction"]]
+    first_party = [r for r in b if agent_kind(r["agent"]) == "neore"]
+    folded = any(r["folds"] > 0 or r["drops"] > 0 for r in first_party)
+    exceeded = [r for r in first_party if r["over_window"] > 0]
+    out.append(("G4 long session", bool(b) and len(valid) >= 0.8 * len(b) and folded and not exceeded,
+                f"{len(valid)} of {len(b)} runs valid; first-party fold or compaction seen: {folded}; first-party runs over the window: {len(exceeded)}"))
+    worst_ratio, ratios = 0.0, []
+    for track in sorted({r["track"] for r in rows}):
+        for a in agents:
+            mine = [r["cost"] for r in rows if r["track"] == track and r["agent"] == a]
+            if mine:
+                estimate = TRACK_ESTIMATE_USD[track] * AGENT_MULTIPLIER[agent_kind(a)]
+                worst_ratio = max(worst_ratio, mean(mine) / estimate)
+                ratios.append(f"{track}/{a} ${mean(mine):.2f} vs ${estimate:.2f}")
+    out.append(("G5 cost", worst_ratio <= 1.5, f"worst measured/estimate {worst_ratio:.2f} ({'; '.join(ratios)})"))
+    bad = [r for r in rows if r["timed_out"] or r["check_error"] or r["no_cost"]]
+    out.append(("G6 infrastructure", bool(rows) and len(bad) <= 0.05 * len(rows),
+                f"{len(bad)} of {len(rows)} runs timed out, had a check error or no cost ({len(rows)} runs: one run is {100 / max(len(rows), 1):.0f} percent; the bound is 5 percent)"))
+    return out
+
+
+def pilot(argv):
+    pilot_folder = argv[0]
+    window = int(argv[2]) if len(argv) > 2 else json.load(open(f"{__file__.rsplit('/', 1)[0]}/pilot.json"))["window"]
+    rows = load_pilot(pilot_folder, window)
+    if len(argv) > 1 and argv[1] != "-":
+        json.dump(rows, open(argv[1], "w"), indent=1)
+    print(f"pilot: {len(rows)} runs, window {window}\n")
+    print("| track | agent | runs | success | cost/run | requests | peak | fold notices | context drops | compactions | recalls | over window | invalid for compaction |")
+    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for track in sorted({r["track"] for r in rows}):
+        for a in sorted({r["agent"] for r in rows}):
+            mine = [r for r in rows if r["track"] == track and r["agent"] == a]
+            if not mine:
+                continue
+            invalid = sum(1 for r in mine if r["valid_for_compaction"] is False) if track == "b" else "-"
+            print(f"| {track} | {a} | {len(mine)} | {sum(r['success'] for r in mine)}/{len(mine)} | ${mean([r['cost'] for r in mine]):.2f} | {mean([r['requests'] for r in mine]):.0f} | "
+                  f"{max(r['peak'] for r in mine)} | {sum(r['folds'] for r in mine)} | {sum(r['drops'] for r in mine)} | {sum(r['compactions'] for r in mine)} | {sum(r['recalls'] for r in mine)} | {sum(r['over_window'] for r in mine)} | {invalid} |")
+    longs = [r for r in rows if r["track"] == "b"]
+    if longs:
+        print("\nTrack B, per run: what happened to the context (a context drop is a request whose input is 5 percent of the window or more below the one before: a fold or a compaction; a compaction is a fall of 30 percent or more)\n")
+        print("| agent | task | run | success | requests | peak | fold notices | context drops | compactions | recalls | fresh input | before first edit | valid |")
+        print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+        for r in longs:
+            print(f"| {r['agent']} | {r['task']} | {r['run']} | {r['success']} | {r['requests']} | {r['peak']} | {r['folds']} | {r['drops']} | {r['compactions']} | {r['recalls']} | {r['fresh']} | {r['fresh_before_edit']} | {r['valid_for_compaction']} |")
+    print("\n| gate | result | numbers |\n|---|---|---|")
+    for name, passed, numbers in gates(rows):
+        print(f"| {name} | {'not computed' if passed is None else 'pass' if passed else 'FAIL'} | {numbers} |")
+
+
 def main():
+    if sys.argv[1] == "recall":
+        return recall_block(sys.argv[2:])
+    if sys.argv[1] == "pilot":
+        return pilot(sys.argv[2:])
     if sys.argv[1] == "confirm":
         return confirm(sys.argv[2:])
     if sys.argv[1] == "arms":

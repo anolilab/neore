@@ -204,6 +204,37 @@ appear, use `claude auth logout` or `codex logout` in a terminal. The
 agent shares its login with its command-line tool, so signing out in one
 place signs you out in both.
 
+### Trust a project's agent settings
+
+A project can tell coding agents to run programs by themselves: hooks, MCP servers,
+helper commands and plugins, in files such as `.claude/settings.json`, `.mcp.json`
+or `.codex/config.toml`. They run with your rights and without asking you. So when a
+project has any, Neore asks **Trust the agent settings?** once, names the files, and
+starts Claude, Codex and the other agents there only after you say yes.
+
+- Trust a project only if you trust everyone who can change it. You are asked once:
+  later changes to these files are trusted too.
+- The answer is for the approved folder and its worktrees. Change it at any time with
+  **Trust its agent settings** beside the folder, under **Coding agents** in the
+  desktop app. For a server, the button is beside the folder in the server's section.
+- A project that only sets a model or forbids commands is not asked about, and
+  neither is Neore's own agent, which reads none of these files.
+- Start a chat from your phone or the web, and the question waits on the computer:
+  the chat says so, and your next message starts the agent once you have answered.
+
+### Let an agent use your SSH keys
+
+A coding agent on your computer does not reach your SSH agent, so `git push` over SSH
+and SSH-signed commits can fail in its chat. Turn on **Let coding agents on this
+computer use my SSH keys** in the desktop app's settings window to change that. It is
+off by default: any command an agent runs can then use every key loaded in your SSH
+agent, to push or to log in to your servers, and Neore does not ask each time. A key
+manager such as 1Password may still ask. The keys themselves cannot be copied.
+
+It applies to agents you start afterwards, and pairing the computer with another
+account turns it off. Neore uses the SSH agent your terminal uses. A server has its
+own switch for this.
+
 ### Let an agent use `sudo`
 
 A coding agent on your computer has no terminal to type a password in, so a command with `sudo` fails. On macOS and Linux you can turn on **Let coding agents on this computer ask for my password** in the desktop app's device window. A command with `sudo` then asks you in that window and shows the whole command that will run. The switch counts for agents you start after you turn it on: a chat that is already running keeps failing until you start its agent again.
@@ -599,6 +630,12 @@ or write something in the home folder
 - **Solution:** Sign in again on that computer, as described in
   [Sign in with your Claude or ChatGPT plan](#sign-in-with-your-claude-or-chatgpt-plan),
   then start a new session.
+
+**Issue:** The chat says the project is not trusted yet
+- **Solution:** On the computer the agent runs on, open Neore's settings
+  window, go to **Coding agents** and tick **Trust its agent settings**
+  beside the folder. Then send your message again. See
+  [Trust a project's agent settings](#trust-a-projects-agent-settings).
 
 **Issue:** The assistant says the device is busy
 - **Solution:** Answer or deny the requests waiting in the approval

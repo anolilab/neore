@@ -18,6 +18,12 @@ const toast = vi.hoisted(() => {
     return { showError: vi.fn(), showInfo: vi.fn(), showSuccess: vi.fn(), showWarning: vi.fn() };
 });
 
+vi.mock("@lingui/core/macro", () => {
+    return {
+        plural: (count: number, forms: { one: string; other: string }) => (count === 1 ? forms.one : forms.other).replace("#", () => String(count)),
+    };
+});
+
 vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
@@ -171,7 +177,7 @@ describe("snooze all", () => {
     });
 
     it("is one call for the whole collection, with one choice stamp", async () => {
-        calls.snooze.mockResolvedValue({ snoozed: ["a", "b"] });
+        calls.snooze.mockResolvedValue({ snoozed: ["a", "b"], withoutPullRequest: 0 });
 
         await actions().snoozeAll("c1", 5_000_000);
 
@@ -181,12 +187,23 @@ describe("snooze all", () => {
     });
 
     it("says so when nothing could be snoozed", async () => {
-        calls.snooze.mockResolvedValue({ snoozed: [] });
+        calls.snooze.mockResolvedValue({ snoozed: [], withoutPullRequest: 0 });
 
         await actions().snoozeAll("c1", 5_000_000);
 
         expect(toast.showInfo).toHaveBeenCalledOnce();
         expect(toast.showSuccess).not.toHaveBeenCalled();
+    });
+
+    it("tells how many chats had no open pull request to wait for", async () => {
+        calls.snooze.mockResolvedValue({ snoozed: ["a"], withoutPullRequest: 2 });
+
+        await actions().snoozeAll("c1", "pullRequestChange");
+
+        expect(calls.snooze).toHaveBeenCalledWith({ chosenAt: expect.any(Number), collectionId: "c1", until: "pullRequestChange" });
+        expect(toast.showSuccess).toHaveBeenCalledWith(
+            "Snoozed until their pull requests change. 2 chats have no open pull request and were left as they are.",
+        );
     });
 });
 

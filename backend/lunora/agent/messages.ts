@@ -253,6 +253,12 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
     // under the stored leaf becomes the leaf, which keeps `resolveLeafRow`'s
     // descent at zero steps.
     const threadDocument = await context.db.get("threads", threadId);
+
+    // A run can end after its chat was deleted: a message saved now would be found by nothing, the account's erasure included.
+    if (threadDocument === null) {
+        return throwThreadNotFound();
+    }
+
     let activeLeafId = threadDocument?.activeLeafMessageId ?? undefined;
     // A continuation (tool approval) owns a fresh `order` and saves into it
     // once per step; later saves resume after the rows earlier ones put there.
@@ -1146,7 +1152,7 @@ export const listMessagesByThreadIdArgs = {
 const withoutLockedThreads = async <M extends { threadId: string }>(
     context: Pick<QueryContext, "db">,
     rows: M[],
-    scope: { threadId?: Id<"threads">; unlockProof?: string | null },
+    scope: { threadId?: Id<"threads">; unlockProof: string | null | undefined },
 ): Promise<M[]> => {
     if (rows.length === 0) {
         return rows;
@@ -1298,12 +1304,12 @@ export const getMessagesByIds = internalQuery
         unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
     })
     .output(v.from(v.array(v.union(v.null(), vMessageDocument))))
-    .query(async ({ args, ctx }) => await readMessagesByIds(ctx, args));
+    .query(async ({ args, ctx }) => await readMessagesByIds(ctx, { ...args, unlockProof: args.unlockProof }));
 
 /** `getMessagesByIds`'s read: a locked chat's rows come back null unless the proof for `threadId` is valid. */
 export const readMessagesByIds = async (
     ctx: Pick<QueryContext, "db">,
-    args: { messageIds: Id<"messages">[]; threadId?: Id<"threads">; unlockProof?: string },
+    args: { messageIds: Id<"messages">[]; threadId?: Id<"threads">; unlockProof: string | undefined },
 ): Promise<(ReturnType<typeof publicMessage> | null)[]> => {
     const rows = await Promise.all(args.messageIds.map((id) => ctx.db.get("messages", id)));
     const found = rows.filter((m): m is Doc<"messages"> => m !== null);
@@ -1627,7 +1633,7 @@ export const typedTextSearch = internalQuery
             .query("messages")
             .withSearchIndex("typed_text_search", (q) => q.search("typedText", args.text).eq("userId", args.userId))
             .take(args.limit);
-        const visible = await withoutLockedThreads(ctx, messages, {});
+        const visible = await withoutLockedThreads(ctx, messages, { unlockProof: undefined });
 
         return { filled: messages.length >= args.limit, messages: visible.map((item) => typedPromptRowOf(item)) };
     });

@@ -115,7 +115,7 @@ pub struct Policy {
     /// ([`protect_gap`]).
     pub protect: Option<Protect>,
     /// Caller's choice, off by default (the chat-side tools never set it): the run's `git` reads an empty global
-    /// configuration file in the run's temp folder, and no system one ([`crate::shell::git_config_env`]). The profile
+    /// configuration file in the run's temp folder; the machine's system file is left as it is ([`crate::shell::git_config_env`]). The profile
     /// hides the home folder's contents, so without it `git` meets `~/.gitconfig` as a refusal instead of an absence
     /// and stops with "unable to access". Nothing of the person's own configuration (credentials, signing, an
     /// identity) is made readable.

@@ -13,8 +13,8 @@ import type { FC } from "react";
 
 import useMinuteClock from "@/features/chat/thread-list/hooks/use-minute-clock";
 import type { AgentView, Attempt } from "@/features/devices/components/agent-sign-in";
-import { AGENT_SIGN_IN_FLAG, AgentSignInAgent, SignInUnavailableNote, useAgentAuth, useAgentSignInActions } from "@/features/devices/components/agent-sign-in";
-import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
+import { AgentSignInAgent, SignInUnavailableNote, useAgentAuth, useAgentSignInActions } from "@/features/devices/components/agent-sign-in";
+import { useRelayFlag } from "@/hooks/use-relay-flags";
 
 export interface HostSignInTarget {
     agentKey: string;
@@ -37,7 +37,7 @@ const NONE: HostSignInView = { kind: "none" };
  * there is no flow, or that the agent now answers as signed in (a check made after the failed start, so an old answer never hides the card).
  */
 export const useHostSignIn = (target: HostSignInTarget | undefined): HostSignInView => {
-    const enabled = useFeatureFlagEnabled(AGENT_SIGN_IN_FLAG) === true;
+    const { isOn: enabled } = useRelayFlag("agentSignInRelay");
     const { data } = useAgentAuth(enabled && target !== undefined ? target.deviceId : skipToken);
     const now = useMinuteClock();
     const availability = signInAvailability(data);

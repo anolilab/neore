@@ -849,6 +849,18 @@ fn the_catalog_fills_what_the_list_and_the_starter_left_out_and_nothing_else() {
 
     assert_eq!(named["size"], 50_000);
 
+    // It also goes before the provider's own figure for a listed model (the mock lists `m1` with 100,000), with the arm and
+    // without it, and a window that was not named leaves the provider's figure as it was.
+    for arm in [true, false] {
+        let named_listed = usage_of(false, arm, |config| {
+            config.typed_model = Some("anthropic:m1".into());
+            config.default_context = 50_000;
+            config.default_context_named = true;
+        });
+
+        assert_eq!(named_listed["size"], 50_000);
+    }
+
     // The route's price is the price that ran, and it is exactly its own, not the catalog's.
     let routed = usage_of(false, true, |config| {
         config.typed_model = Some("anthropic:claude-x".into());

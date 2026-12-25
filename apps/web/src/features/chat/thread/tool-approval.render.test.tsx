@@ -113,8 +113,12 @@ vi.mock("@/lib/lunora/crpc", () => {
         },
     };
 });
-vi.mock("@/lib/analytics/posthog-client", () => {
-    return { useFeatureFlagEnabled: () => false };
+vi.mock("@/hooks/use-relay-flags", () => {
+    return {
+        useRelayFlag: () => {
+            return { isChecking: false, isOn: false };
+        },
+    };
 });
 vi.mock("@/lib/toast", () => {
     return { showError: vi.fn() };

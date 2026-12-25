@@ -1101,7 +1101,7 @@ describe("size and well-formedness", () => {
         const device = await pairedDevice(ownerId);
         const threadId = await hostThread(device);
         // Quotes and newlines cost two bytes each in the call's JSON; 50 such skills overfill the block, so some are left out whole.
-        const dense = `${'"quoted" line\n'.repeat(400)}`;
+        const dense = '"quoted" line\n'.repeat(400);
 
         // Written directly, then one bump as every skill write makes: fifty procedure calls would spend the per-user limit.
         for (let index = 0; index < 50; index += 1) {

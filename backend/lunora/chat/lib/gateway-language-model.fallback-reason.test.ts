@@ -1,4 +1,6 @@
 import type { LanguageModelV3CallOptions } from "@ai-sdk/provider";
+import { setImmediate } from "node:timers/promises";
+
 import { describe, expect, it } from "vitest";
 
 import { GatewayLanguageModel } from "./gateway-language-model";
@@ -37,6 +39,26 @@ describe("GatewayLanguageModel errors", () => {
         const { stream } = await modelAnswering(new Response(body, { status: 200 })).doStream(OPTIONS);
 
         await expect(stream.getReader().read()).rejects.toThrow("upstream reset");
+
+        expect(cancelled).toBe(true);
+    });
+
+    it("doStream closes the gateway response when the consumer cancels, and a response that cannot close is not an unhandled failure", async () => {
+        let cancelled = false;
+        const body = new ReadableStream<Uint8Array>({
+            cancel() {
+                cancelled = true;
+                throw new Error("connection already reset");
+            },
+            start(controller) {
+                controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ type: "stream-start", warnings: [] })}\n\n`));
+            },
+        });
+        const { stream } = await modelAnswering(new Response(body, { status: 200 })).doStream(OPTIONS);
+
+        await expect(stream.cancel()).resolves.toBeUndefined();
+        // The unhandled rejection of the old fire-and-forget close is reported by the runner after the test body ends.
+        await setImmediate();
 
         expect(cancelled).toBe(true);
     });

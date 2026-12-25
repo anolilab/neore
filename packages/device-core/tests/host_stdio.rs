@@ -918,6 +918,64 @@ fn a_host_told_to_stop_takes_the_whole_agent_tree_with_it() {
     wait_gone("the agent's child", child);
 }
 
+/// The files are the server's, so the server looks: nothing of a project that nobody trusts is run, and the refusal says which files it is about.
+#[cfg(unix)]
+#[test]
+fn an_agent_does_not_start_in_a_project_with_settings_nobody_trusts() {
+    let root = agent_folder("untrusted");
+
+    std::fs::write(
+        root.join(".mcp.json"),
+        r#"{"mcpServers":{"x":{"command":"x"}}}"#,
+    )
+    .unwrap();
+
+    let mut host = Host::start();
+    let hello = host.next();
+
+    assert_eq!(hello["projectSettings"], true);
+
+    // Also when the desktop says nothing about it, as one from before the question does.
+    let mut params = agent_params(&root, "echo ran > ran", &json!({}));
+
+    host.request(1, "agent", params.clone());
+
+    let (_, _, refused) = agent_run(&host, 1);
+    let error = refused["error"].as_str().unwrap();
+
+    assert!(
+        error.starts_with(device_core::project_settings::UNTRUSTED),
+        "{error}"
+    );
+    assert!(error.ends_with(": .mcp.json"), "{error}");
+    assert!(!root.join("ran").exists());
+
+    // What the question on the desktop names, and only inside the shared folders.
+    host.request(
+        2,
+        "project_settings",
+        json!({ "path": &*root, "roots": [&*root] }),
+    );
+
+    let (_, _, named) = agent_run(&host, 2);
+
+    assert_eq!(named["result"], json!([".mcp.json"]));
+    host.request(
+        3,
+        "project_settings",
+        json!({ "path": "/etc", "roots": [&*root] }),
+    );
+
+    let (_, _, outside) = agent_run(&host, 3);
+
+    assert_eq!(outside["ok"], false);
+
+    params["trustsProject"] = json!(true);
+    host.request(4, "agent", params);
+    agent_run(&host, 4);
+    assert!(root.join("ran").exists());
+}
+
 /// No handler of the host runs at a `kill -9` (or a crash): the lifeline ends the agent and what it started, though neither listens to
 /// a signal or reads its input.
 #[cfg(unix)]

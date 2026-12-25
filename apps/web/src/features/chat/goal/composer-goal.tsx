@@ -6,11 +6,13 @@ import { Button } from "@neore/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { Target } from "lucide-react";
+import { Repeat } from "lucide-react";
 import type { FC } from "react";
 import { useEffect } from "react";
 
 import useCurrentModel from "@/features/chat/core/hooks/use-current-model";
+import { COMPOSER_MENU_VALUE, ComposerMenuRow } from "@/features/chat/thread/composer-menu";
+import { COMPOSER_STRIP_ON } from "@/features/chat/thread/composer-strip-select";
 import { findLocalModelTarget } from "@/features/settings/lib/custom-models";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -42,9 +44,7 @@ const ComposerGoal: FC<ComposerGoalProps> = ({ disabled }) => {
     const { t } = useLingui();
     const { isLocal: isLocalModel } = useGoalModelTarget();
     const enabled = useGoalComposer((state) => state.enabled);
-    const maxRounds = useGoalComposer((state) => state.maxRounds);
     const setEnabled = useGoalComposer((state) => state.setEnabled);
-    const setMaxRounds = useGoalComposer((state) => state.setMaxRounds);
 
     // A goal armed before switching to a local model must not wait for the next gateway send.
     useEffect(() => {
@@ -57,6 +57,44 @@ const ComposerGoal: FC<ComposerGoalProps> = ({ disabled }) => {
         return null;
     }
 
+    return (
+        <Tooltip>
+            <TooltipTrigger
+                render={
+                    <Button
+                        aria-pressed={enabled}
+                        className={clsx(
+                            "bg-transparent hover:bg-surface-row-hover dark:hover:bg-surface-row-hover rounded-lg text-muted-foreground hover:text-foreground h-7 gap-1 px-2",
+                            enabled && COMPOSER_STRIP_ON,
+                        )}
+                        disabled={disabled}
+                        onClick={() => setEnabled(!enabled)}
+                        variant="ghost"
+                    >
+                        <Repeat aria-hidden="true" className="size-3 shrink-0" />
+                        <span className={clsx(!enabled && "@max-[40rem]/strip:sr-only")}>{t`Until done`}</span>
+                    </Button>
+                }
+            />
+            <TooltipContent side="top" sideOffset={8}>
+                <p>{t`Run until done`}</p>
+                <p className="text-muted-foreground text-xs">{t`Your next message is a goal. The agent keeps working until a review confirms it is met.`}</p>
+            </TooltipContent>
+        </Tooltip>
+    );
+};
+
+/** How often a goal is reviewed at most: a row of the More menu, while a goal is on. */
+export const ComposerGoalRounds: FC<ComposerGoalProps> = ({ disabled }) => {
+    const { t } = useLingui();
+    const enabled = useGoalComposer((state) => state.enabled);
+    const maxRounds = useGoalComposer((state) => state.maxRounds);
+    const setMaxRounds = useGoalComposer((state) => state.setMaxRounds);
+
+    if (!enabled) {
+        return null;
+    }
+
     const cycleRounds = () => {
         const index = GOAL_ROUND_CHOICES.indexOf(maxRounds as (typeof GOAL_ROUND_CHOICES)[number]);
 
@@ -64,47 +102,17 @@ const ComposerGoal: FC<ComposerGoalProps> = ({ disabled }) => {
     };
 
     return (
-        <div className="flex items-center gap-1">
-            <Tooltip>
-                <TooltipTrigger
-                    render={
-                        <Button
-                            // The name starts with the visible label ("Goal"), so a voice user hears what a sighted user sees.
-                            aria-label={t`Goal: run until done`}
-                            aria-pressed={enabled}
-                            className={clsx(
-                                "bg-transparent hover:bg-surface-row-hover dark:hover:bg-surface-row-hover rounded-lg text-muted-foreground hover:text-foreground h-7 gap-1 px-2",
-                                enabled && "bg-surface-row-active text-foreground",
-                            )}
-                            disabled={disabled}
-                            onClick={() => setEnabled(!enabled)}
-                            variant="ghost"
-                        >
-                            <Target aria-hidden="true" className="size-3 shrink-0" />
-                            <span className="@max-[32rem]/strip:sr-only">{t`Goal`}</span>
-                        </Button>
-                    }
-                />
-                <TooltipContent side="top" sideOffset={8}>
-                    <p>{t`Run until done`}</p>
-                    <p className="text-muted-foreground text-xs">{t`Your next message is a goal. The agent keeps working until a review confirms it is met.`}</p>
-                </TooltipContent>
-            </Tooltip>
-            {enabled && (
-                <Tooltip>
-                    <TooltipTrigger
-                        render={
-                            <Button className="bg-surface-row-active text-foreground h-7 px-2" disabled={disabled} onClick={cycleRounds} variant="ghost">
-                                {t`${maxRounds} rounds`}
-                            </Button>
-                        }
-                    />
-                    <TooltipContent side="top" sideOffset={8}>
-                        <p>{t`The most review rounds before it stops`}</p>
-                    </TooltipContent>
-                </Tooltip>
-            )}
-        </div>
+        <ComposerMenuRow label={t`Until done, at most`}>
+            <button
+                aria-label={t`Until done, at most ${maxRounds} rounds`}
+                className={COMPOSER_MENU_VALUE}
+                disabled={disabled}
+                onClick={cycleRounds}
+                type="button"
+            >
+                {t`${maxRounds} rounds`}
+            </button>
+        </ComposerMenuRow>
     );
 };
 

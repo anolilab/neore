@@ -259,8 +259,8 @@ describe("the thread list and the sidebar counts", () => {
 
         expect(counts).toEqual(
             expect.arrayContaining([
-                { count: 2, threadId },
-                { count: 1, threadId: otherId },
+                { count: 2, open: 2, threadId },
+                { count: 1, open: 1, threadId: otherId },
             ]),
         );
     });
@@ -274,7 +274,7 @@ describe("the thread list and the sidebar counts", () => {
         await harness.run(async (ctx: any) => await ctx.db.patch("threads", deletedId, { deleted: true, deletedAt: 1 }));
         await harness.run(async (ctx: any) => await setLinksThreadDeleted(ctx, A, deletedId as never, true));
 
-        expect(await as(A).query(countsForThreads as never, { threadIds: [threadId, deletedId] } as never)).toEqual([{ count: 1, threadId }]);
+        expect(await as(A).query(countsForThreads as never, { threadIds: [threadId, deletedId] } as never)).toEqual([{ count: 1, open: 1, threadId }]);
     });
 
     it("counts a restored thread's links again", async () => {
@@ -284,7 +284,7 @@ describe("the thread list and the sidebar counts", () => {
         await harness.run(async (ctx: any) => await setLinksThreadDeleted(ctx, A, threadId as never, true));
         await harness.run(async (ctx: any) => await setLinksThreadDeleted(ctx, A, threadId as never, false));
 
-        expect(await as(A).query(countsForThreads as never, { threadIds: [threadId] } as never)).toEqual([{ count: 1, threadId }]);
+        expect(await as(A).query(countsForThreads as never, { threadIds: [threadId] } as never)).toEqual([{ count: 1, open: 1, threadId }]);
     });
 
     it("counts only the asking user's links, and refuses a list longer than the sidebar asks for", async () => {

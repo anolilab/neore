@@ -20,20 +20,22 @@ const ThreadWelcome: FC = () => {
     const getWelcomeMessage = () => {
         // Don't show name if hidePersonalInfo is enabled
         if (hidePersonalInfo) {
-            return t`How can I help you today?`;
+            return t`What are we making today?`;
         }
 
         if (sessionData?.user?.name) {
-            return t`Hello ${sessionData.user.name}! What would you like to do today?`;
+            const firstName = sessionData.user.name.trim().split(" ", 1)[0] ?? "";
+
+            return t`What are we making today, ${firstName}?`;
         }
 
-        return t`How can I help you today?`;
+        return t`What are we making today?`;
     };
 
     return (
         <div className="flex w-full max-w-[var(--thread-max-width)] grow flex-col dark:text-white">
             <div className="flex w-full grow flex-col items-center justify-center">
-                <p className="mt-4 font-medium">{getWelcomeMessage()}</p>
+                <p className="m-0 text-center text-2xl font-medium tracking-tight text-balance sm:text-[1.75rem]">{getWelcomeMessage()}</p>
             </div>
         </div>
     );

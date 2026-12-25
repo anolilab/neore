@@ -13,8 +13,9 @@ import { policyOrganizationOf, readRunPolicy } from "../auth/lib/run-settings";
 import { MODE_ABOVE_CEILING_CODE, maxThreadModeOf, modeAboveCeilingMessage, refusesModeSave } from "../auth/lib/thread-mode-ceiling";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { throwBadRequest } from "../lib/error-helpers";
+import { snoozeUntilPullRequestChange } from "../source-control/pr-snooze";
 import { COMPARISON_COLUMN_MODE_CODE } from "./lib/thread-permission-mode";
-import { isSnoozeInRange, snoozeChoiceStamp, snoozeLengthLog } from "./lib/thread-state-logic";
+import { isSnoozeInRange, snoozeChoiceStamp, snoozeLengthLog, UNTIL_PULL_REQUEST_CHANGE } from "./lib/thread-state-logic";
 import { effectiveModeOfThread, isComparisonColumn } from "./tool-permissions";
 
 /** Marks the thread's latest reply as seen. A no-op unless a reply is newer than the last view. */
@@ -46,18 +47,22 @@ export const markThreadUnread = authMutation
     });
 
 /**
- * Hides the thread from the owner's active list until `until`, or until they wake it (`SNOOZE_NO_END`). `chosenAt` orders the choice (`snoozeChoiceStamp`). A choice older
- * than the thread's newest one, or than a wake, is dropped before the range check (a stale queued write is not an error) and returns
- * `applied: false`.
+ * Hides the thread from the owner's active list until `until`, until they wake it (`SNOOZE_NO_END`), or until a pull request linked to it
+ * changes (`UNTIL_PULL_REQUEST_CHANGE`, refused with `reason: "no_open_pull_request"` when it has no open one). `chosenAt` orders the
+ * choice (`snoozeChoiceStamp`). A choice older than the thread's newest one, or than a wake, is dropped before the range check (a stale
+ * queued write is not an error) and returns `applied: false`.
  */
 export const snoozeThread = authMutation
     .use(rateLimit("chat/update"))
     .input({
         chosenAt: v.optional(v.number().check((value) => Number.isFinite(value), { message: "Invalid choice time" })),
         threadId: v.id("threads"),
-        until: v.number().check((value) => Number.isFinite(value), { message: "Invalid snooze time" }),
+        until: v.union(
+            v.number().check((value) => Number.isFinite(value), { message: "Invalid snooze time" }),
+            v.literal("pullRequestChange"),
+        ),
     })
-    .output(v.object({ applied: v.boolean() }))
+    .output(v.object({ applied: v.boolean(), reason: v.optional(v.literal("no_open_pull_request")) }))
     .mutation(async ({ args: { chosenAt, threadId, until }, ctx: context }) => {
         const thread = await requireOwnedThreadIgnoringLock(context, threadId, context.user.userId);
         const stamp = snoozeChoiceStamp(chosenAt, context.now);
@@ -66,6 +71,14 @@ export const snoozeThread = authMutation
             context.log.event("chat.snooze_dropped", { reason: "stale" });
 
             return { applied: false };
+        }
+
+        if (until === UNTIL_PULL_REQUEST_CHANGE) {
+            const outcome = await snoozeUntilPullRequestChange(context, thread, stamp);
+
+            context.log.event("chat.snooze_until_pull_request", { outcome });
+
+            return outcome === "no_open_pull_request" ? { applied: false, reason: outcome } : { applied: outcome === "applied" };
         }
 
         if (!isSnoozeInRange(until, context.now)) {

@@ -56,7 +56,7 @@
   (`getCachedFollowupSuggestions`; nothing here calls a model), above the box while it has been empty since the suggestion came. A tap, or a space alone in the
   empty box, puts it in the draft with `draftFrom: "suggestion"` (`DraftStore.fill`), never sends it. Cloud chats only.
 - **Files in a chat** (`src/chat/files/`) — a message's file parts are shown below its text: a picture is drawn only from our own storage's origin, any other
-  file is a card, and one the server holds back (`nsfwStatus`) is neither drawn nor opened. All of it lies under `<cache>/chat-files` and goes at sign-out
+  file is a card (a person's own `audio/wav` is a voice note, played by the one `voice-player.ts`, its transcript apart), and one the server holds back (`nsfwStatus`) is neither drawn nor opened. All of it lies under `<cache>/chat-files` and goes at sign-out
   (`emptyDevice`): a picture is drawn from a file there (`pictures.ts`), never by its address, since the image loader's own cache cannot be emptied. They also go with a
   chat the server refuses: whatever forgets a chat's saved copy goes through `withChatFiles`. A press hands the file to the system's sheet, one at a time, and
   none after the chat was left. The signed address lives on the live row only: a saved row keeps the label `[Attachment]`. An agent chose the name: `safeFileName` it.
@@ -69,7 +69,7 @@
   a project it is limited to (`startTargets` in client-runtime, shared with the web). The list is read every 15 s, since "online" is the age of a heartbeat.
   One start at a time, kept outside the screen (`agent-starts.ts`); one whose answer was lost is asked for again under the same `clientId`, which finds the
   first agent's chat, and keeps that id through a refusal of a later try.
-- **Signing a coding agent in** (`src/computers/sign-in/`, [reference](../../docs/agents/mobile.md#signing-a-coding-agent-in)) — the web's rows, own desktops only, shown when the build says `EXPO_PUBLIC_AGENT_SIGN_IN_RELAY=true` OR the server says the flag `agent-sign-in-relay` is on for the account (`useSignInRelay`; any failed read is off); the link and the agent's words are read, never saved, shown whole, opened in the system browser; writes are `onlineOnly: true`.
+- **Signing a coding agent in** (`src/computers/sign-in/`, [reference](../../docs/agents/mobile.md#signing-a-coding-agent-in)) — the web's rows, own desktops only, shown when the build says `EXPO_PUBLIC_AGENT_SIGN_IN_RELAY=true` OR the server says the flag `agent-sign-in-relay` is on for the account (`useSignInRelay` over `getRelayFlags`, the answer the web reads too; any failed read is off); the link and the agent's words are read, never saved, shown whole, opened in the system browser; writes are `onlineOnly: true`.
 - **A coding agent's permission requests** (`src/chat/host-permissions/`) — followed (`getHostPendingPermissions`) only while the chat's live reply is a
   computer's turn (`useStopReply().isHost`, which the server never reports for a locked chat). The card shows the request whole and offers Allow once
   and Decline, never an "always"; decline only when it was cut, came after outside content, is of a resumed session, is an `execute` call that names no
@@ -100,7 +100,7 @@
   Archiving is our "settle"; the list offers Undo for 10 s. An action elsewhere reaches the list through `threadChanges`. Neither a snooze nor
   a restore moves the chat's stamp, so what was done here is kept over a read that began before it (`list-changes.ts`) and saved, never re-read: a first page
   need not hold the chat. Actions run one after another (`inTurn`). Snoozed chats in no
-  collection sit in one fold, closed at first. A snooze with no end holds `SNOOZE_NO_END`: word it with `snoozedWords`, never print it as a date.
+  collection sit in one fold, closed at first. A snooze with no end, and one that waits for a pull request, hold a time that is never printed: `snoozeLineOf`.
 - **Secrets in the message box** (`src/chat/secrets/`) — a secret that arrives by paste, share or dictation is taken out of the draft: its value stays in memory for
   that box alone (gone with the text, the chat or the account), a token stands in its place, and a send with one undecided opens the review first. Every send goes
   through `useComposerSecrets().send`; what arrives behind the review waits. A decision counts until the box is empty: dropped earlier, the review loops. Detector:

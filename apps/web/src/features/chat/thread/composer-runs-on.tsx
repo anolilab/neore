@@ -28,7 +28,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 
 import type { AccountIdentity } from "./account-identity";
 import { currentAccount, sameAccount } from "./account-identity";
-import { CONTEXT_CHIP_CLASS } from "./composer-context-chip";
+import { COMPOSER_MENU_VALUE } from "./composer-menu";
 import { useDraftTaskStore } from "./draft-task-store";
 
 interface StartInput {
@@ -181,7 +181,8 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
     const loading = isError ? isFetching : devices === undefined;
     const fresh = devices !== undefined && !isError && !loading;
     const showError = isError && !loading;
-    const online = fresh ? devices.filter((device) => isDeviceOnline(device.lastSeenAt, clock)) : [];
+    // The person's own browser is paired like a computer and runs no agent.
+    const online = fresh ? devices.filter((device) => device.transport !== "extension" && isDeviceOnline(device.lastSeenAt, clock)) : [];
     const computers = online.filter((device) => (device.acpOffers?.length ?? 0) > 0);
     // An online computer without an approved coding agent needs an approval in the desktop app, not another pairing.
     const noneOnline =
@@ -216,14 +217,14 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
             >
                 <DropdownMenuTrigger
                     render={
-                        <button aria-label={t`Where it runs: Cloud`} className={CONTEXT_CHIP_CLASS} disabled={disabled || starting} type="button">
+                        <button aria-label={t`Where it runs: Cloud`} className={COMPOSER_MENU_VALUE} disabled={disabled || starting} type="button">
                             <CloudIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
-                            <span className="@max-[22rem]/context:sr-only">{t`Cloud`}</span>
+                            {t`Cloud`}
                             <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
                         </button>
                     }
                 />
-                <DropdownMenuContent align="start" className="w-72" side="bottom">
+                <DropdownMenuContent align="start" className="w-72" side="top">
                     <DropdownMenuGroup>
                         <DropdownMenuLabel>{t`Where it runs`}</DropdownMenuLabel>
                         <DropdownMenuCheckboxItem checked>

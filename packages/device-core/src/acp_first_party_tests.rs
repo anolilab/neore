@@ -111,6 +111,143 @@ fn policy_of(plan: &SpawnPlan) -> AgentPolicy {
     AgentPolicy::parse(&plan.args[2]).unwrap()
 }
 
+/// What a project tells an agent to run by itself is asked about once, for the folder, and never for Neore's own agent, which reads none of it.
+#[test]
+fn another_agent_starts_in_a_project_with_settings_of_its_own_only_once_it_is_trusted() {
+    let (state, _dir, data, work) = with_agent("project-settings", "neore");
+    let trust = |folder_id: &str, trusted: bool| {
+        state.acp_update(AcpUpdate::TrustProject {
+            folder_id: folder_id.to_owned(),
+            trusted,
+        })
+    };
+
+    state
+        .acp_update(update(
+            r#"{"op":"saveAgent","key":"other","label":"Other","command":"other-agent","args":[]}"#,
+        ))
+        .unwrap();
+
+    let view = state
+        .acp_update(AcpUpdate::Grant {
+            agent_key: "other".into(),
+            folder: work.to_string_lossy().into_owned(),
+        })
+        .unwrap();
+    let folder_id = view.consents[0].folder_id.clone();
+    let start = |key: &str| state.acp_spawn_plan(key, work.to_str());
+
+    assert!(start("other").is_ok());
+
+    fs::write(
+        work.join(".mcp.json"),
+        r#"{"mcpServers":{"x":{"command":"./x"}}}"#,
+    )
+    .unwrap();
+
+    let refused = start("other").unwrap_err();
+
+    assert_eq!(
+        refused,
+        format!("{}: .mcp.json", crate::project_settings::UNTRUSTED)
+    );
+    assert_eq!(
+        state.acp_project_settings(&folder_id).unwrap(),
+        [".mcp.json"]
+    );
+    assert!(start("neore").is_ok());
+    // A version probe works in an empty folder of its own.
+    assert!(state.acp_spawn_plan("other", None).is_ok());
+
+    // Only for an approved folder, and kept over a restart.
+    assert!(trust("0123456789abcdef", true).is_err());
+    trust(&folder_id, true).unwrap();
+    assert!(start("other").is_ok());
+    assert!(DeviceState::new(&data, Box::new(|_| {}))
+        .acp_spawn_plan("other", work.to_str())
+        .is_ok());
+
+    trust(&folder_id, false).unwrap();
+    assert!(start("other").is_err());
+
+    // It goes with the last approval of the folder: a folder approved again is asked about again.
+    trust(&folder_id, true).unwrap();
+
+    for agent_key in ["neore", "other"] {
+        state
+            .acp_update(AcpUpdate::Revoke {
+                agent_key: agent_key.into(),
+                folder_id: folder_id.clone(),
+            })
+            .unwrap();
+    }
+
+    state
+        .acp_update(AcpUpdate::Grant {
+            agent_key: "other".into(),
+            folder: work.to_string_lossy().into_owned(),
+        })
+        .unwrap();
+    assert!(start("other").is_err());
+}
+
+/// The person's ssh agent is on no list of what an agent gets: only their switch gives it, never to Neore's own agent or a version probe.
+#[cfg(unix)]
+#[test]
+fn an_agent_gets_the_ssh_agent_only_with_the_persons_switch() {
+    let (state, dir, _data, work) = with_agent("ssh-switch", "neore");
+    let socket = dir.join("s");
+    let _agent = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let socket = socket.to_string_lossy().into_owned();
+
+    // What this process was started with: an agent of the person's own, not the default of macOS.
+    std::env::set_var("SSH_AUTH_SOCK", &socket);
+    state
+        .acp_update(update(
+            r#"{"op":"saveAgent","key":"other","label":"Other","command":"other-agent","args":[]}"#,
+        ))
+        .unwrap();
+    state
+        .acp_update(AcpUpdate::Grant {
+            agent_key: "other".into(),
+            folder: work.to_string_lossy().into_owned(),
+        })
+        .unwrap();
+
+    let given = |key: &str, folder: Option<&str>| {
+        let plan = state.acp_spawn_plan(key, folder).unwrap();
+
+        plan.env.0.get("SSH_AUTH_SOCK").cloned()
+    };
+
+    assert_eq!(given("other", work.to_str()), None);
+
+    state
+        .settings_update(serde_json::from_str(r#"{"acpSshAgent":true}"#).unwrap())
+        .unwrap();
+    assert_eq!(given("other", work.to_str()), Some(socket));
+    assert_eq!(given("other", None), None);
+    assert_eq!(given("neore", work.to_str()), None);
+
+    state
+        .acp_update(update(
+            r#"{"op":"setEnv","agentKey":"other","name":"SSH_AUTH_SOCK","value":"/run/mine"}"#,
+        ))
+        .unwrap();
+    assert_eq!(given("other", work.to_str()).as_deref(), Some("/run/mine"));
+}
+
+/// The window's folder switches cannot set the trust: it has a question of its own.
+#[test]
+fn the_folder_switches_do_not_trust_a_project() {
+    assert!(
+        serde_json::from_str::<crate::acp_worktree::FolderFeaturesUpdate>(
+            r#"{"folderId":"f","agentSettings":true}"#
+        )
+        .is_err()
+    );
+}
+
 /// Any other agent gets the login shell's `PATH` in its environment, unless the person set one for it.
 #[cfg(unix)]
 #[test]

@@ -40,7 +40,7 @@ vi.mock("../auth", async (importOriginal) => {
 });
 
 vi.mock("./pr-merged", async (importOriginal) => {
-    return { ...(await importOriginal<typeof import("./pr-merged")>()), recordMergedPullRequest: recorded };
+    return { ...(await importOriginal<typeof import("./pr-merged")>()), recordOwnMergedPullRequest: recorded };
 });
 
 vi.mock("../connectors/lib/github-token", async (importOriginal) => {

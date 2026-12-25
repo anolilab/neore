@@ -22,6 +22,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { GRANT_PAGE_STATEMENTS, WRITE_STATEMENTS } from "./grant-revision";
 import { eraseProjectRuleFilesForUser, eraseProjectsRuleFiles, markProjectsRuleFilesErasing, RULE_FILE_ROWS_PER_PAGE } from "../projects/gdpr";
 import { erasePinsNamingDocuments } from "../chat/gdpr";
+import { deletePageForStreamId } from "./streams";
 import { deleteVectorRow } from "./table-writes";
 import type { VectorTableName } from "./vector/tables";
 
@@ -72,16 +73,28 @@ export const eraseEmbeddingsForUser = async (ctx: MutationCtx, userId: string): 
     return { hasMore };
 };
 
-/** Streaming-message rows outlive their thread when a stream is abandoned. No `userId` index. */
+/** Abandoned streams one call erases at most, or one page of a long one. */
+const STREAMS_PER_CALL = 20;
+
+/**
+ * Streaming-message rows outlive their thread when a stream is abandoned. Their deltas go first: they hold the text of the reply and are found by
+ * their stream alone.
+ */
 export const eraseStreamingMessagesForUser = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
     const rows = await ctx.db
         .query("streamingMessages")
         .withIndex("by_userId", (q) => q.eq("userId", userId))
-        .take(BATCH);
+        .take(STREAMS_PER_CALL);
 
-    await Promise.all(rows.map((row) => ctx.db.delete("streamingMessages", row._id)));
+    for (const row of rows) {
+        const { isDone } = await deletePageForStreamId(ctx, { streamId: row._id });
 
-    return { hasMore: full(rows) };
+        if (!isDone) {
+            return { hasMore: true };
+        }
+    }
+
+    return { hasMore: rows.length === STREAMS_PER_CALL };
 };
 
 /**

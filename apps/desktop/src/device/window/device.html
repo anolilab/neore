@@ -279,6 +279,18 @@
                 </label>
                 <p id="sign-in-remote-error" class="error" hidden></p>
 
+                <h2 id="ssh-agent-heading">Use my SSH keys in coding agents</h2>
+                <p id="ssh-agent-help" class="muted">
+                    Off by default. When on, a coding agent you start on this computer can reach your SSH agent, as your terminal does, so <code>git push</code> over SSH and signed
+                    commits work in its chat. Any command it runs can then use every key loaded there, to push or to log in to your servers, without Neore asking each time. A key
+                    manager such as 1Password may still ask. The keys themselves cannot be copied. Neore's own agent never gets it, and a server has its own switch.
+                </p>
+                <label class="check touch">
+                    <input type="checkbox" id="ssh-agent" aria-describedby="ssh-agent-help" disabled />
+                    Let coding agents on this computer use my SSH keys
+                </label>
+                <p id="ssh-agent-error" class="error" hidden></p>
+
                 <div id="preview-direct-section" hidden>
                     <h2 id="preview-direct-heading">Shared previews</h2>
                     <p id="preview-direct-help" class="muted">

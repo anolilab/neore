@@ -9,6 +9,9 @@
 import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
+import { MAX_LENGTH } from "../lib/validators";
+import { PRECHECK_MAX_SOURCES } from "./event-sources/types";
+
 /** How a webhook delivery is signed; see `triggers/http.ts`. Absent on a row means "timestamped". */
 export const vWebhookSignatureScheme = v.union(v.literal("timestamped"), v.literal("native"), v.literal("gitlab-token"));
 
@@ -112,6 +115,19 @@ export const vPrecheck = v.object({
 });
 
 export type PrecheckConfig = Infer<typeof vPrecheck>;
+
+/** {@link vPrecheck} as a client sends it, for a scheduled routine and a recurring task. Written out because every string input is capped inline. */
+export const vPrecheckInput = v.object({
+    model: v.optional(v.boolean()),
+    sources: v
+        .array(
+            v.union(
+                v.object({ kind: v.literal("page"), selector: v.optional(v.string().max(MAX_LENGTH.short)), url: v.string().max(MAX_LENGTH.url) }),
+                v.object({ kind: v.literal("thread"), threadId: v.string().max(MAX_LENGTH.id) }),
+            ),
+        )
+        .check((value) => value.length <= PRECHECK_MAX_SOURCES, { message: `at most ${String(PRECHECK_MAX_SOURCES)} sources` }),
+});
 
 /**
  * Where a routine last looked at one source. `at` is when a run that read it settled. `judged` is the signature of

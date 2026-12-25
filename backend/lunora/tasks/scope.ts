@@ -15,6 +15,8 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
 import { getMembersByUserId } from "../auth/lib/better-auth-queries";
 import { normalizeBotToolSelection } from "../bots/tool-selectors";
+import { SANDBOX_TOOLS } from "../chat/lib/tool-builder";
+import { ToolName } from "../chat/tools";
 import { canReadCollection } from "../knowledge/scope";
 import { MAX_LENGTH } from "../lib/validators";
 import type { SkillAccessSubject } from "../skills/access";
@@ -147,14 +149,28 @@ const requireTaskOf = async (ctx: Pick<QueryCtx, "db">, taskId: string, userId: 
     return task;
 };
 
-/** The tools and skills a run of the task may use, as selectors and ids; an absent list limits nothing. */
+/**
+ * What no run of a task that checks first ("check first", `tasks/precheck.ts`) gets, whatever its permissions and scope say: text of a page
+ * or of another person's chat is in its prompt or its thread, nobody is there to approve a call, and each of these runs commands.
+ * `codeExecution` shares the shell's sandbox.
+ */
+const WITHHELD_WHEN_CHECKING: ReadonlyArray<string> = [...SANDBOX_TOOLS, ToolName.CodeExecution, ToolName.DelegateToCodingAgent];
+
+/** The tools and skills a run of the task may use, as selectors and ids; an absent list limits nothing. `withheld` names tools it never gets. */
 export const getTaskRunLimits = internalQuery
     .input({ taskId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
-    .output(v.object({ skillIds: v.optional(v.array(v.string())), tools: v.optional(v.array(v.string())) }))
+    .output(v.object({ skillIds: v.optional(v.array(v.string())), tools: v.optional(v.array(v.string())), withheld: v.optional(v.array(v.string())) }))
     .query(async ({ args: { taskId, userId }, ctx }) => {
-        const { scope } = await requireTaskOf(ctx, taskId, userId);
+        const { lastRunThreadId, precheck, precheckThreadId, runDestination, scope } = await requireTaskOf(ctx, taskId, userId);
+        // A check that was removed leaves its text in the chat the task goes on in.
+        const goesOnInQuotingChat =
+            precheckThreadId !== undefined && precheckThreadId === lastRunThreadId && runDestination !== undefined && runDestination !== "new_thread";
 
-        return { ...(scope?.skillIds && { skillIds: scope.skillIds }), ...(scope?.tools && { tools: scope.tools }) };
+        return {
+            ...(scope?.skillIds && { skillIds: scope.skillIds }),
+            ...(scope?.tools && { tools: scope.tools }),
+            ...((precheck || goesOnInQuotingChat) && { withheld: [...WITHHELD_WHEN_CHECKING] }),
+        };
     });
 
 /**

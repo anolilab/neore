@@ -1,5 +1,40 @@
-/** `untilWoken` has no end: the chat stays hidden until its owner wakes it, or it needs them (a question, an approval, a failed run). */
-export type SnoozeChoice = "hour" | "nextWeek" | "tomorrow" | "untilWoken";
+/**
+ * `untilWoken` has no end: the chat stays hidden until its owner wakes it, or it needs them (a question, an approval, a failed run).
+ * `pullRequestChange` ends when an open pull request linked to the chat changes, and is offered only to a chat that has one.
+ */
+export type SnoozeChoice = "hour" | "nextWeek" | "pullRequestChange" | "tomorrow" | "untilWoken";
+
+/** Sent in place of a time (`UNTIL_PULL_REQUEST_CHANGE` in `backend/lunora/chat/lib/thread-state-logic.ts`). */
+export const UNTIL_PULL_REQUEST_CHANGE = "pullRequestChange";
+
+/** What a snooze waits for: a time ({@link SNOOZE_NO_END} for none), or a change of the chat's pull request. */
+export type SnoozeEnd = number | typeof UNTIL_PULL_REQUEST_CHANGE;
+
+/** A chat's stored snooze. A pull request's one holds a time too, the latest it may last: it is never shown as the date it ends. */
+export interface SnoozeColumns {
+    snoozedUntil?: number;
+    snoozePullRequestSince?: number;
+}
+
+/** Why a chat that waited for its pull request came back. A locked chat's says neither which one nor where. */
+export interface SnoozeWake {
+    at: number;
+    number?: number;
+    reason:
+        | "checks_failed"
+        | "checks_passed"
+        | "closed"
+        | "comment"
+        | "commit"
+        | "conflict"
+        | "merged"
+        | "review"
+        /** Its pull request can no longer be read: the access is gone, or the repository is. */
+        | "unreadable"
+        /** Something changed before the first look at it, which could not say what. */
+        | "updated";
+    repository?: string;
+}
 
 /**
  * The stored time (`threads.snoozedUntil`) of a snooze with no end: the last time a `Date` can hold, so every "is it still ahead"
@@ -9,6 +44,8 @@ export type SnoozeChoice = "hour" | "nextWeek" | "tomorrow" | "untilWoken";
 export const SNOOZE_NO_END = 8_640_000_000_000_000;
 
 const HOUR_MS = 60 * 60 * 1000;
+/** The farthest a snooze may end, from now. Mirrors the server's limit (`backend/lunora/chat/lib/thread-state-logic.ts`). */
+const SNOOZE_MAX_MS = 366 * 24 * HOUR_MS;
 const MORNING_HOUR = 9;
 const MONDAY = 1;
 
@@ -27,8 +64,34 @@ const morningAfter = (now: Date, daysAhead: number): number => {
     return target.getTime();
 };
 
-/** When a snooze choice ends, in the caller's local time: an hour on, tomorrow 09:00, the next Monday 09:00, or never. */
-export const snoozeUntil = (choice: SnoozeChoice, now: Date): number => {
+/** Whether a snoozed chat waits for its pull request. */
+export const waitsForPullRequest = (snooze: SnoozeColumns, now: number): boolean =>
+    snooze.snoozePullRequestSince !== undefined && isSnoozed(snooze.snoozedUntil, now);
+
+/** What the chat's snooze waits for as it stands, or `undefined` when it is not snoozed: what an undo asks for again. */
+export const snoozeEndOf = (snooze: SnoozeColumns, now: number): SnoozeEnd | undefined => {
+    if (waitsForPullRequest(snooze, now)) {
+        return UNTIL_PULL_REQUEST_CHANGE;
+    }
+
+    return isSnoozed(snooze.snoozedUntil, now) ? snooze.snoozedUntil : undefined;
+};
+
+/** The columns a snooze chosen now leaves, for a list that shows it before the server's answer. `undefined` wakes the chat. */
+export const snoozeColumnsOf = (
+    end: SnoozeEnd | undefined,
+    now: number,
+): { snoozedUntil: number | undefined; snoozePullRequestSince: number | undefined } =>
+    end === UNTIL_PULL_REQUEST_CHANGE
+        ? { snoozedUntil: now + SNOOZE_MAX_MS, snoozePullRequestSince: now }
+        : { snoozedUntil: end, snoozePullRequestSince: undefined };
+
+/** When a snooze choice ends, in the caller's local time: an hour on, tomorrow 09:00, the next Monday 09:00, never, or no time at all. */
+export const snoozeUntil = (choice: SnoozeChoice, now: Date): SnoozeEnd => {
+    if (choice === UNTIL_PULL_REQUEST_CHANGE) {
+        return UNTIL_PULL_REQUEST_CHANGE;
+    }
+
     if (choice === "hour") {
         return now.getTime() + HOUR_MS;
     }
@@ -43,9 +106,6 @@ export const snoozeUntil = (choice: SnoozeChoice, now: Date): number => {
 
     return morningAfter(now, (MONDAY + 7 - now.getDay()) % 7 || 7);
 };
-
-/** The farthest a snooze may end, from now. Mirrors the server's limit (`backend/lunora/chat/lib/thread-state-logic.ts`). */
-const SNOOZE_MAX_MS = 366 * 24 * HOUR_MS;
 
 const LOCAL_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/u;
 
