@@ -7,7 +7,7 @@
  * dropped with the attempt: nothing here writes them to a message, a draft, a title, a notification or storage.
  */
 import type { SignInUnavailableReason } from "@neore/client-runtime";
-import { isDeviceOnline, signInAvailability } from "@neore/client-runtime";
+import { isDeviceOnline, signInAvailability, signInRunningElsewhere } from "@neore/client-runtime";
 import { skipToken } from "@tanstack/react-query";
 import type { FC } from "react";
 
@@ -28,7 +28,7 @@ export type HostSignInView =
     | { kind: "none" }
     | { kind: "signed_in" }
     | { kind: "unavailable"; reason: SignInUnavailableReason }
-    | { agent: AgentView; attempt: Attempt | undefined; kind: "flow" };
+    | { agent: AgentView; attempt: Attempt | undefined; kind: "flow"; otherRunning: boolean };
 
 const NONE: HostSignInView = { kind: "none" };
 
@@ -39,6 +39,7 @@ const NONE: HostSignInView = { kind: "none" };
 export const useHostSignIn = (target: HostSignInTarget | undefined): HostSignInView => {
     const enabled = useFeatureFlagEnabled(AGENT_SIGN_IN_FLAG) === true;
     const { data } = useAgentAuth(enabled && target !== undefined ? target.deviceId : skipToken);
+    const now = useMinuteClock();
     const availability = signInAvailability(data);
     const agent = data?.agents.find((candidate) => candidate.agentKey === target?.agentKey);
 
@@ -59,22 +60,36 @@ export const useHostSignIn = (target: HostSignInTarget | undefined): HostSignInV
         return { kind: "unavailable", reason: "no_methods" };
     }
 
-    return { agent, attempt: data.attempts.find((candidate) => candidate.agentKey === agent.agentKey), kind: "flow" };
+    return {
+        agent,
+        attempt: data.attempts.find((candidate) => candidate.agentKey === agent.agentKey),
+        kind: "flow",
+        otherRunning: signInRunningElsewhere(data.attempts, agent.agentKey, now),
+    };
 };
 
-const HostSignInFlow: FC<{ agent: AgentView; attempt: Attempt | undefined; deviceId: string; deviceName: string; lastSeenAt: number | undefined }> = ({
-    agent,
-    attempt,
-    deviceId,
-    deviceName,
-    lastSeenAt,
-}) => {
+const HostSignInFlow: FC<{
+    agent: AgentView;
+    attempt: Attempt | undefined;
+    deviceId: string;
+    deviceName: string;
+    lastSeenAt: number | undefined;
+    otherRunning: boolean;
+}> = ({ agent, attempt, deviceId, deviceName, lastSeenAt, otherRunning }) => {
     const actions = useAgentSignInActions(deviceId);
     const now = useMinuteClock();
 
     return (
         <div className="space-y-2">
-            <AgentSignInAgent actions={actions} agent={agent} attempt={attempt} device={{ name: deviceName }} inChat online={isDeviceOnline(lastSeenAt, now)} />
+            <AgentSignInAgent
+                actions={actions}
+                agent={agent}
+                attempt={attempt}
+                device={{ _id: deviceId, name: deviceName }}
+                inChat
+                online={isDeviceOnline(lastSeenAt, now)}
+                otherRunning={otherRunning}
+            />
         </div>
     );
 };
@@ -87,11 +102,20 @@ const HostSignIn: FC<{ deviceId: string; deviceName: string; lastSeenAt: number 
     view,
 }) => {
     if (view.kind === "flow") {
-        return <HostSignInFlow agent={view.agent} attempt={view.attempt} deviceId={deviceId} deviceName={deviceName} lastSeenAt={lastSeenAt} />;
+        return (
+            <HostSignInFlow
+                agent={view.agent}
+                attempt={view.attempt}
+                deviceId={deviceId}
+                deviceName={deviceName}
+                lastSeenAt={lastSeenAt}
+                otherRunning={view.otherRunning}
+            />
+        );
     }
 
     if (view.kind === "unavailable") {
-        return <SignInUnavailableNote device={{ name: deviceName }} reason={view.reason} />;
+        return <SignInUnavailableNote device={{ _id: deviceId, name: deviceName }} reason={view.reason} />;
     }
 
     return null;

@@ -11,18 +11,12 @@ import type { FC } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 import { hasNativeCapability } from "@/lib/native/bridge";
+import { openLocalWindow } from "@/lib/native/open-local-window";
 
 import { worktreeReasonText, WORKTREES_OFF_REASON } from "./worktree-reasons";
 
 /** What the backend says about a thread's worktree (`getHostSession().worktree`): never a path. `state` is unset until the computer has reported. */
 export type HostWorktreeInfo = NonNullable<NonNullable<ReturnOf<typeof api.acp.functions.getHostSession>>["worktree"]>;
-
-/** Opens the desktop app's own window on this computer, where a folder's worktrees are turned on. Loaded when asked: the device code stays off the first load. */
-const openLocalWindow = async (): Promise<void> => {
-    const { openNativeDeviceSettings } = await import("@/lib/native/device-bridge");
-
-    await openNativeDeviceSettings();
-};
 
 /**
  * Where a thread's own git worktree stands, as a chip in the chat header with the detail one click away: the branch it works on, or why

@@ -1145,6 +1145,10 @@ msgstr "{commits, plural, other {# 个本地提交}}"
 msgid "{comparisonCount, plural, one {# model} other {# models}}"
 msgstr "{comparisonCount, plural, other {# 个模型}}"
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "{computer} is offline, so nothing can be asked of it right now."
+msgstr "{computer} 处于离线状态，目前无法向它发送任何请求。"
+
 #: src/features/settings/connectors/connectors-page.tsx
 msgid "{connectedCount} connected"
 msgstr "已连接 {connectedCount} 个"
@@ -5390,6 +5394,10 @@ msgstr "此处的另一个密钥已使用该位置。"
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Another session of this folder is running. Stop it, then try again."
 msgstr "此文件夹的另一个会话正在运行。请先停止它，然后重试。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "Another sign-in is running on {computer}. Wait for it to finish, or cancel it."
+msgstr "{computer} 上已有另一个登录正在进行。请等它结束，或将其取消。"
 
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Another snapshot link was being made at the same time. Try again."
@@ -20839,6 +20847,10 @@ msgstr "如果其中任何一个或基准分支在你批准之前发生了变化
 msgid "If it kept the review as pending, submit or delete it there first."
 msgstr "如果它将审查保留为待处理状态，请先在那里提交或删除。"
 
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "If no link comes within about 30 seconds, the sign-in stops by itself."
+msgstr "如果约 30 秒内没有收到链接，登录会自动停止。"
+
 #: src/components/error-boundaries/global-error-boundary-provider.tsx
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "If this problem persists, please contact support."
@@ -29466,6 +29478,10 @@ msgstr "打开连接器"
 msgid "Open current URL"
 msgstr "打开当前 URL"
 
+#: src/features/devices/components/open-device-settings.tsx
+msgid "Open device settings"
+msgstr "打开设备设置"
+
 #: src/features/chat/thread/host-changes.tsx
 msgid "Open diff"
 msgstr "打开差异"
@@ -38016,6 +38032,10 @@ msgstr "登录页面（可选）"
 msgid "Sign-in page: {0}"
 msgstr "登录页面：{0}"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Sign-in progress checks: {count}"
+msgstr "登录进度检查：{count}"
+
 #: src/features/auth/components/device-code-parts.tsx
 msgid "Sign-in request"
 msgstr "登录请求"
@@ -41710,8 +41730,12 @@ msgid "The agent on your computer is reading the change…"
 msgstr "你电脑上的智能体正在读取此变更…"
 
 #: src/features/devices/lib/agent-sign-in-text.ts
-msgid "The agent sent no sign-in link. Sign in on the computer instead."
-msgstr "智能体没有发送登录链接。请改为在电脑上登录。"
+msgid "The agent sent no sign-in link within about 30 seconds, so the sign-in was stopped. Sign in on the computer instead."
+msgstr "智能体在约 30 秒内没有发送登录链接，因此登录已停止。请改为在电脑上登录。"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+#~ msgid "The agent sent no sign-in link. Sign in on the computer instead."
+#~ msgstr "智能体没有发送登录链接。请改为在电脑上登录。"
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "The agent starts a new session with a summary of this chat."

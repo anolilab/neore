@@ -1,4 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
+import type { ReturnOf } from "@lunora/react";
+import type { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { isDeviceOnline } from "@neore/client-runtime";
 import { Badge } from "@neore/ui/components/badge";
@@ -34,6 +36,7 @@ import {
 
 import { buildDeviceDiagnostics, routeOf } from "../lib/device-diagnostics";
 import { DEVICE_PAIRED_EVENT } from "../lib/device-events";
+import { groupSignInSteps } from "../lib/group-device-calls";
 import type { DeviceLoad } from "../lib/load-warnings";
 import AgentSignIn from "./agent-sign-in";
 import DeviceLoadWarnings from "./device-load-warnings";
@@ -449,10 +452,36 @@ const STATUS_VARIANT: Record<string, "default" | "destructive" | "outline" | "se
     pending: "outline",
 };
 
-const DeviceActivity: FC = () => {
+type DeviceCallView = NonNullable<ReturnOf<typeof api.devices.functions.listDeviceCalls>>[number];
+
+const DeviceCallRow: FC<{ call: DeviceCallView; statusLabel: Record<string, string> }> = ({ call, statusLabel }) => {
     const { i18n, t } = useLingui();
+
+    return (
+        <details>
+            <summary className="flex cursor-pointer flex-wrap items-center gap-2">
+                <span className="font-mono">{call.toolName}</span>
+                <span className="text-muted-foreground">{call.deviceName}</span>
+                <Badge variant={STATUS_VARIANT[call.status] ?? "outline"}>{statusLabel[call.status] ?? call.status}</Badge>
+                {call.taintedBy.length > 0 && <Badge variant="outline">{t`After outside content`}</Badge>}
+                <time className="text-muted-foreground ml-auto text-xs" dateTime={new Date(call.createdAt).toISOString()}>
+                    {formatDateTime(call.createdAt, i18n.locale)}
+                </time>
+            </summary>
+            <div className="mt-2 space-y-2">
+                <pre className="bg-muted max-h-40 overflow-auto rounded p-2 text-xs whitespace-pre-wrap">{call.input}</pre>
+                {call.output !== undefined && <pre className="bg-muted max-h-40 overflow-auto rounded p-2 text-xs whitespace-pre-wrap">{call.output}</pre>}
+                {call.error !== undefined && <p className="text-destructive text-xs">{call.error}</p>}
+            </div>
+        </details>
+    );
+};
+
+const DeviceActivity: FC = () => {
+    const { t } = useLingui();
     const crpc = useCRPC();
-    const { data: calls } = useQuery(crpc.devices.functions.listDeviceCalls.queryOptions({ limit: 30 }));
+    // The most the backend serves: the sign-in steps are grouped below, so a waiting sign-in must not fill the page and push the person's own calls out.
+    const { data: calls } = useQuery(crpc.devices.functions.listDeviceCalls.queryOptions({ limit: 100 }));
 
     if (!calls || calls.length === 0) {
         return <p className="text-muted-foreground py-3 text-sm">{t`Nothing has run on a device yet.`}</p>;
@@ -469,28 +498,33 @@ const DeviceActivity: FC = () => {
 
     return (
         <ul>
-            {calls.map((call) => (
-                <li className="border-border/50 py-3 text-sm not-first:border-t" key={call._id}>
-                    <details>
-                        <summary className="flex cursor-pointer flex-wrap items-center gap-2">
-                            <span className="font-mono">{call.toolName}</span>
-                            <span className="text-muted-foreground">{call.deviceName}</span>
-                            <Badge variant={STATUS_VARIANT[call.status] ?? "outline"}>{statusLabel[call.status] ?? call.status}</Badge>
-                            {call.taintedBy.length > 0 && <Badge variant="outline">{t`After outside content`}</Badge>}
-                            <time className="text-muted-foreground ml-auto text-xs" dateTime={new Date(call.createdAt).toISOString()}>
-                                {formatDateTime(call.createdAt, i18n.locale)}
-                            </time>
-                        </summary>
-                        <div className="mt-2 space-y-2">
-                            <pre className="bg-muted max-h-40 overflow-auto rounded p-2 text-xs whitespace-pre-wrap">{call.input}</pre>
-                            {call.output !== undefined && (
-                                <pre className="bg-muted max-h-40 overflow-auto rounded p-2 text-xs whitespace-pre-wrap">{call.output}</pre>
-                            )}
-                            {call.error !== undefined && <p className="text-destructive text-xs">{call.error}</p>}
-                        </div>
-                    </details>
-                </li>
-            ))}
+            {groupSignInSteps(calls).map((item) => {
+                if (item.kind === "call") {
+                    return (
+                        <li className="border-border/50 py-3 text-sm not-first:border-t" key={item.call._id}>
+                            <DeviceCallRow call={item.call} statusLabel={statusLabel} />
+                        </li>
+                    );
+                }
+
+                const count = item.calls.length;
+                // Keyed by the oldest call: a waiting sign-in adds newer ones at the top, and a new key would close the opened group.
+
+                return (
+                    <li className="border-border/50 py-3 text-sm not-first:border-t" key={item.calls.at(-1)?._id}>
+                        <details>
+                            <summary className="text-muted-foreground cursor-pointer">{t`Sign-in progress checks: ${count}`}</summary>
+                            <ul className="mt-2 pl-4">
+                                {item.calls.map((call) => (
+                                    <li className="py-2" key={call._id}>
+                                        <DeviceCallRow call={call} statusLabel={statusLabel} />
+                                    </li>
+                                ))}
+                            </ul>
+                        </details>
+                    </li>
+                );
+            })}
         </ul>
     );
 };
