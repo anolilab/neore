@@ -1051,9 +1051,15 @@ export const policyCheck = async (context: Context, { args, flags }: ParsedComma
     }
 
     const warnings = policyListWarnings(parsed.policy);
+    const ignored = parsed.ignoredSettings ?? [];
+    const ignoredText = (key: string): string =>
+        `settings.${key} is no longer a managed setting and is ignored; a save drops it. The person's own choice applies.`;
 
     if (flags.json) {
         printJson(context.io, {
+            ignored: ignored.map((key) => {
+                return { key, message: ignoredText(key) };
+            }),
             ok: true,
             warnings: warnings.map((code) => {
                 return { code, message: POLICY_WARNINGS[code] };
@@ -1071,6 +1077,10 @@ export const policyCheck = async (context: Context, { args, flags }: ParsedComma
 
     for (const code of warnings) {
         context.io.stdout.write(`${colors.yellow("warning:")} ${POLICY_WARNINGS[code]}\n`);
+    }
+
+    for (const key of ignored) {
+        context.io.stdout.write(`${colors.yellow("warning:")} ${ignoredText(key)}\n`);
     }
 
     return 0;
