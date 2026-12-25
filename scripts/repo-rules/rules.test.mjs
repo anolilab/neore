@@ -182,6 +182,7 @@ const cases = {
             `const first = rows.slice(0, MAX_PREVIEW_ROWS);`,
             `const ids = threadIds.slice(0, MAX_NAME_CHARS_PER_PAGE);`,
             `const head = digest.slice(0, 8);`,
+            `const names = detail.labels.slice(0, LABELS_MAX).map((label) => label.name);`,
         ],
         path: "backend/lunora/a/b.ts",
     },

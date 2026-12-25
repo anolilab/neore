@@ -7,8 +7,10 @@ const COUNT_CONSTANT = /(?:COLS|COLUMNS|COUNT|ENTRIES|ITEMS|LENGTH|LINES|PAGES|R
 const NOT_TEXT =
     /(?:arr|array|base64|bytes|buffer|chunks|digest|entries|hash|hex|id|ids|items|key|lines|list|parts|path|results|rows|segments|sha|token|url|uuid)$/iu;
 
+const ARRAY_METHOD = /^(?:entries|every|filter|find|flatMap|forEach|join|keys|map|reduce|some|sort|toSorted|values)$/u;
+
 export const sliceSplitsPair = {
-    enter: (node, _parents, file) => {
+    enter: (node, parents, file) => {
         if (!isCall(node) || !/^(?:slice|substring)$/u.test(memberName(node.callee) ?? "") || node.arguments.length !== 2) {
             return;
         }
@@ -29,10 +31,11 @@ export const sliceSplitsPair = {
 
         const target = unwrap(node.callee.object);
 
-        // The result of `filter`, `map` and the like is an array, not text.
+        // The result of `filter`, `map` and the like is an array, and so is a slice that is `map`ped or `filter`ed next.
         const makesArray = isCall(target) && /^(?:filter|map|flatMap|sort|toSorted|concat|split)$/u.test(memberName(target.callee) ?? "");
+        const usedAsArray = parents.at(-1)?.type === "MemberExpression" && ARRAY_METHOD.test(parents.at(-1).property.name ?? "");
 
-        if (target.type !== "ArrayExpression" && !makesArray && !NOT_TEXT.test(file.textOf(target).split(".").pop())) {
+        if (target.type !== "ArrayExpression" && !makesArray && !usedAsArray && !NOT_TEXT.test(file.textOf(target).split(".").pop())) {
             file.report(node);
         }
     },
