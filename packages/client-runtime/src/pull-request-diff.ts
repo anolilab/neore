@@ -1,4 +1,7 @@
-import type { DiffSide } from "@neore/backend/source-control/types";
+/** A pull request's patch as lines a screen can draw, number and comment on. Shared by the web and the phone. */
+
+/** Which side of the diff a line number counts: the file before the change, or after it. */
+export type DiffSide = "new" | "old";
 
 export type DiffLineKind = "add" | "context" | "hunk" | "meta" | "remove";
 

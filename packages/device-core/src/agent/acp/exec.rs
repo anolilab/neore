@@ -99,14 +99,25 @@ impl Agent {
         };
 
         if keep {
-            self.save(
+            // Arm `s3a`, with the record and the `recall` tool: a result worth a note gets a handle, written in its own line.
+            // The handle is the line's, so a result the record could not take has none and its note says it is gone.
+            let handle = self.recall_handle(&turn.session, &call.name, content.len());
+            let written = self.save(
                 &turn.session.clone(),
                 Record::Result {
                     id: call.id.clone(),
                     content: content.clone(),
                     is_error,
+                    handle,
                 },
             );
+
+            if let Some(handle) = handle.filter(|_| written) {
+                self.session(turn)
+                    .fold
+                    .pending
+                    .insert(call.id.clone(), handle);
+            }
         }
 
         Block::ToolResult {

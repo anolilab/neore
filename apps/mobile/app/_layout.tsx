@@ -11,6 +11,7 @@ import { AuthProvider } from "@/auth/auth-context";
 import { useAuth } from "@/auth/auth-state";
 import { canClaimLaunchReopen } from "@/chat/launch-reopen";
 import { searchText } from "@/chat/search/text";
+import { computersText } from "@/computers/text";
 import { loadConfig } from "@/lib/config";
 import { organizationClearanceFlag, revocationFlag } from "@/lib/crash-report-revocation";
 import { crashReportStore } from "@/lib/crash-report-store";
@@ -24,6 +25,8 @@ import { routeAfterSignIn } from "@/notifications/pending-tap";
 import { usePhonePush } from "@/notifications/use-phone-push";
 import { OfflineProvider } from "@/offline/offline-provider";
 import { settleQuietly } from "@/offline/quietly";
+import { pullRequestText } from "@/pull-requests/text";
+import { useShareIn } from "@/share-in/use-share-in";
 
 /** The splash stays up at most this long: a session that is still not known by then shows the app anyway. */
 const SPLASH_MAX_MS = 2000;
@@ -120,6 +123,7 @@ const SignInGate = () => {
     const isOnSettings = segments[0] === "settings";
 
     usePhonePush();
+    useShareIn();
 
     useEffect(() => {
         if (status === "signed-out" && !isOnSignIn && !isOnSettings) {
@@ -163,10 +167,13 @@ const SignInGate = () => {
             <Stack.Screen name="sign-in" options={{ title: "Sign in" }} />
             <Stack.Screen name="chat/[threadId]" options={{ title: "Chat" }} />
             <Stack.Screen name="browser/[threadId]" options={{ title: "Browser" }} />
+            <Stack.Screen name="computers" options={{ title: computersText().title }} />
             <Stack.Screen name="projects/index" options={{ title: "Projects" }} />
             <Stack.Screen name="projects/[projectId]" options={{ title: "Project" }} />
             <Stack.Screen name="projects/tools/[projectId]" options={{ title: "Servers and apps" }} />
             <Stack.Screen name="skills/index" options={{ title: "Skills" }} />
+            <Stack.Screen name="pull-requests/index" options={{ title: pullRequestText().title }} />
+            <Stack.Screen name="pull-requests/[...address]" options={{ title: pullRequestText().pullRequest }} />
         </Stack>
     );
 };

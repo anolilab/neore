@@ -19,3 +19,14 @@ export const isSameAnswer = (input: string, action: "accept" | "decline", answer
         return false;
     }
 };
+
+/** The option an `acp_permission_answer` call's input names; undefined for a decline that names none, or an input already cleared. */
+export const optionOf = (input: string): string | undefined => {
+    try {
+        const { optionId } = JSON.parse(input) as { optionId?: unknown };
+
+        return typeof optionId === "string" ? optionId : undefined;
+    } catch {
+        return undefined;
+    }
+};
