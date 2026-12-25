@@ -13,7 +13,14 @@ export interface Stop {
     stopped: () => MoveRefused;
 }
 
-export const stopFor = (env: MoveEnvironment, expiresAt: number, sessionId: string): Stop => {
+/** The clock, and whether a session is still open. */
+interface StopEnvironment {
+    now?: MoveEnvironment["now"];
+    sessions: Pick<MoveEnvironment["sessions"], "isOpen">;
+}
+
+/** `sessionId` is absent for work no session is needed for. */
+export const stopFor = (env: StopEnvironment, expiresAt: number, sessionId: string | undefined): Stop => {
     const now = env.now ?? Date.now;
     const deadline = expiresAt - MOVE_MARGIN_MS;
     const controller = new AbortController();
@@ -37,7 +44,7 @@ export const stopFor = (env: MoveEnvironment, expiresAt: number, sessionId: stri
                 throw stopped();
             }
 
-            if (!env.sessions.isOpen(sessionId)) {
+            if (sessionId !== undefined && !env.sessions.isOpen(sessionId)) {
                 throw new MoveRefused("session_gone");
             }
         },

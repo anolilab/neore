@@ -3,6 +3,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import cn from "@neore/ui/utils/cn";
 import { useMutation } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -76,7 +77,7 @@ const LeaveTeamDialog = ({ className: _className, classNames, onOpenChange, refe
                         {t`Cancel`}
                     </Button>
 
-                    <Button
+                    <DialogAction
                         className={cn(classNames?.button, classNames?.destructiveButton)}
                         disabled={isSubmitting}
                         onClick={handleLeaveTeam}
@@ -85,7 +86,7 @@ const LeaveTeamDialog = ({ className: _className, classNames, onOpenChange, refe
                     >
                         {isSubmitting && <Loader2 className="animate-spin" />}
                         {t`Leave Team`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

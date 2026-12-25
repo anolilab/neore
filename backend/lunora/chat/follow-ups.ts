@@ -123,6 +123,7 @@ export const createFollowUp = internalMutation
         // the proposal, is judged too (`readHistory`).
         promptMessageId: v.id("messages"),
         threadId: v.id("threads"),
+        timezone: v.optional(v.string()),
         title: v.string(),
         // A call id names one call: an empty one would be shared by every call, so none is taken.
         toolCallId: v.string().min(1).max(256),
@@ -172,7 +173,7 @@ export const createFollowUp = internalMutation
             return refused(historyRefusal);
         }
 
-        const input = { cron: args.cron, instructions: args.instructions, kind: args.kind, title: args.title, when: args.when };
+        const input = { cron: args.cron, instructions: args.instructions, kind: args.kind, timezone: args.timezone, title: args.title, when: args.when };
         const problem = followUpProblem(input, now);
 
         if (problem !== undefined) {
@@ -203,6 +204,7 @@ export const createFollowUp = internalMutation
                 cronExpression: args.cron,
                 dependsOn: [],
                 instructions: args.instructions,
+                timezone: args.timezone,
                 title: args.title,
             });
 

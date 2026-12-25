@@ -113,7 +113,16 @@ describe("shellEnvironment", () => {
             TERM: "dumb",
         });
 
-        expect(env).toEqual({ COLORTERM: "truecolor", HOME: "/home/me", PATH: "/usr/bin", TERM: "xterm-256color" });
+        expect(env).toEqual({ COLORTERM: "truecolor", HOME: "/home/me", PATH: "/usr/bin", TERM: "xterm-256color", TERM_PROGRAM: "Neore" });
+    });
+
+    it("names itself, not the terminal the app was started from, and gives programs its own browser unless the person has chosen one", () => {
+        const env = shellEnvironment({ TERM_PROGRAM: "other", TERM_PROGRAM_VERSION: "9" }, "/run/browser.js");
+
+        expect(env).toMatchObject({ BROWSER: "/run/browser.js", TERM_PROGRAM: "Neore" });
+        expect(env).not.toHaveProperty("TERM_PROGRAM_VERSION");
+        expect(shellEnvironment({ BROWSER: "firefox" }, "/run/browser.js").BROWSER).toBe("firefox");
+        expect(shellEnvironment({})).not.toHaveProperty("BROWSER");
     });
 
     it("gives the shell the user's own desktop name back", () => {

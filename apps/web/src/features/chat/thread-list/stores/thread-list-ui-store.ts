@@ -13,6 +13,7 @@ import { createJSONStorage, devtools, persist, subscribeWithSelector } from "zus
 
 import { getAddProjectBridge } from "@/lib/native/bridge";
 
+import type { RunnerFilter } from "../lib/runner-filter";
 import type { SectionCounts, SectionKey } from "../lib/section-filter";
 import { DEFAULT_SECTION_FILTER, EMPTY_SECTION_COUNTS, sanitizeSectionFilter } from "../lib/section-filter";
 
@@ -48,6 +49,8 @@ interface ThreadListUIState {
     sectionsToOpen: ReadonlyArray<SectionKey>;
 
     selectedCategory: string | undefined;
+    /** Where the listed chats run: `cloud`, a paired computer's id, or everywhere. */
+    selectedRunner: RunnerFilter | undefined;
     /** User tag filter; a thread matches when it carries any of these. */
     selectedTagIds: ReadonlyArray<string>;
     selectedThreadIds: Set<string>;
@@ -89,6 +92,7 @@ interface ThreadListUIActions {
     /** Shows the picked sections and opens those among them that were not shown (`toOpen`, when the caller knows better). */
     setSectionFilter: (filter: ReadonlyArray<SectionKey>, toOpen?: ReadonlyArray<SectionKey>) => void;
     setSelectedCategory: (category: string | undefined) => void;
+    setSelectedRunner: (runner: RunnerFilter | undefined) => void;
 
     setSelectedTagIds: (tagIds: ReadonlyArray<string>) => void;
     setSelectedThreadIds: Dispatch<SetStateAction<Set<string>>>;
@@ -114,6 +118,7 @@ const initialState: ThreadListUIState = {
     sectionFilter: DEFAULT_SECTION_FILTER,
     sectionsToOpen: [],
     selectedCategory: undefined,
+    selectedRunner: undefined,
     selectedTagIds: [],
     optionsMenuThreadId: null,
     renameThreadId: null,
@@ -225,6 +230,7 @@ const initialiseState: StateCreator<ThreadListUIStore> = (set) => {
             }),
 
         setSelectedCategory: (category) => set({ selectedCategory: category }),
+        setSelectedRunner: (runner) => set({ selectedRunner: runner }),
         setSelectedTagIds: (tagIds) => set({ selectedTagIds: tagIds }),
         setSelectedThreadIds: ((action: SetStateAction<Set<string>>) =>
             set((state) => {

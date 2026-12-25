@@ -19,11 +19,13 @@ const MOVE_PATH_MAX_BYTES = 1024;
 
 const TOKEN = /^[0-9a-f]{64}$/u;
 
+export const isPlanToken = (value: unknown): value is string => typeof value === "string" && TOKEN.test(value);
+
 type MoveChange = "changed" | "deleted" | "new";
 type MoveWhy = "hard_linked" | "hidden" | "ignored" | "nested_repository" | "not_a_file" | "secret" | "submodule";
 
 const CHANGES: ReadonlySet<string> = new Set(["changed", "deleted", "new"]);
-const WHYS: ReadonlySet<string> = new Set(["hard_linked", "hidden", "ignored", "nested_repository", "not_a_file", "secret", "submodule"]);
+const WHYS: ReadonlySet<MoveWhy> = new Set(["hard_linked", "hidden", "ignored", "nested_repository", "not_a_file", "secret", "submodule"]);
 
 interface MoveCounts {
     changed: number;
@@ -31,17 +33,19 @@ interface MoveCounts {
     new: number;
 }
 
-interface MoveTotals {
+export interface MoveTotals {
     copied: MoveCounts;
     stays: MoveCounts;
 }
 
-interface MoveRow {
+export interface CarryRow<Why extends string> {
     change: MoveChange;
     fate: "copied" | "stays";
     path: string;
-    why?: MoveWhy;
+    why?: Why;
 }
+
+type MoveRow = CarryRow<MoveWhy>;
 
 interface MovePlanDocument {
     hooks: boolean;
@@ -62,11 +66,11 @@ interface MoveReadyDocument {
 
 type MoveDocument = MovePlanDocument | MoveReadyDocument;
 
-const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 0xff_ff_ff_ff;
+export const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 0xff_ff_ff_ff;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-const hasExactKeys = (value: Record<string, unknown>, keys: ReadonlyArray<string>): boolean =>
+export const hasExactKeys = (value: Record<string, unknown>, keys: ReadonlyArray<string>): boolean =>
     Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 
 const countsOf = (value: unknown): MoveCounts | undefined => {
@@ -79,7 +83,7 @@ const countsOf = (value: unknown): MoveCounts | undefined => {
     return isCount(changed) && isCount(deleted) && isCount(added) ? { changed, deleted, new: added } : undefined;
 };
 
-const totalsOf = (value: unknown): MoveTotals | undefined => {
+export const totalsOf = (value: unknown): MoveTotals | undefined => {
     if (!isRecord(value) || !hasExactKeys(value, ["copied", "stays"])) {
         return undefined;
     }
@@ -90,7 +94,7 @@ const totalsOf = (value: unknown): MoveTotals | undefined => {
     return copied && stays ? { copied, stays } : undefined;
 };
 
-const rowOf = (value: unknown): MoveRow | undefined => {
+const rowOf = <Why extends string>(value: unknown, whys: ReadonlySet<Why>): CarryRow<Why> | undefined => {
     if (!isRecord(value)) {
         return undefined;
     }
@@ -115,7 +119,43 @@ const rowOf = (value: unknown): MoveRow | undefined => {
         return { change: change as MoveChange, fate, path };
     }
 
-    return fate === "stays" && typeof why === "string" && WHYS.has(why) ? { change: change as MoveChange, fate, path, why: why as MoveWhy } : undefined;
+    return fate === "stays" && (whys as ReadonlySet<unknown>).has(why) ? { change: change as MoveChange, fate, path, why: why as Why } : undefined;
+};
+
+/** The rows of a plan, or `undefined` when one of them is not a plain relative path with a reason from `whys`, or there are more than a plan lists. */
+export const planRowsOf = <Why extends string>(value: unknown, whys: ReadonlySet<Why>): CarryRow<Why>[] | undefined => {
+    if (!Array.isArray(value) || value.length > MOVE_PLAN_MAX_ROWS) {
+        return undefined;
+    }
+
+    const checked: CarryRow<Why>[] = [];
+
+    for (const candidate of value) {
+        const row = rowOf(candidate, whys);
+
+        if (!row) {
+            return undefined;
+        }
+
+        checked.push(row);
+    }
+
+    return checked;
+};
+
+/** The object in a signed document's text, or `undefined` for text over the byte cap or that is not one. */
+export const signedObjectOf = (text: string | undefined): Record<string, unknown> | undefined => {
+    if (text === undefined || text === "" || new TextEncoder().encode(text).length > MOVE_OUTPUT_MAX_BYTES) {
+        return undefined;
+    }
+
+    try {
+        const parsed: unknown = JSON.parse(text);
+
+        return isRecord(parsed) ? parsed : undefined;
+    } catch {
+        return undefined;
+    }
 };
 
 /**
@@ -124,19 +164,9 @@ const rowOf = (value: unknown): MoveRow | undefined => {
  * check did not look at is kept.
  */
 export const parseMoveOutput = (text: string | undefined): MoveDocument | undefined => {
-    if (text === undefined || text === "" || new TextEncoder().encode(text).length > MOVE_OUTPUT_MAX_BYTES) {
-        return undefined;
-    }
+    const parsed = signedObjectOf(text);
 
-    let parsed: unknown;
-
-    try {
-        parsed = JSON.parse(text);
-    } catch {
-        return undefined;
-    }
-
-    if (!isRecord(parsed)) {
+    if (!parsed) {
         return undefined;
     }
 
@@ -158,7 +188,8 @@ export const parseMoveOutput = (text: string | undefined): MoveDocument | undefi
         return undefined;
     }
 
-    const { hooks, more, rows, terminals, token, unnamed } = parsed;
+    const { hooks, more, terminals, token, unnamed } = parsed;
+    const rows = planRowsOf(parsed.rows, WHYS);
 
     if (
         !hasExactKeys(parsed, ["hooks", "more", "phrase", "rows", "terminals", "token", "totals", "unnamed"]) ||
@@ -166,27 +197,13 @@ export const parseMoveOutput = (text: string | undefined): MoveDocument | undefi
         typeof more !== "boolean" ||
         !isCount(terminals) ||
         !isCount(unnamed) ||
-        typeof token !== "string" ||
-        !TOKEN.test(token) ||
-        !Array.isArray(rows) ||
-        rows.length > MOVE_PLAN_MAX_ROWS
+        !isPlanToken(token) ||
+        !rows
     ) {
         return undefined;
     }
 
-    const checked: MoveRow[] = [];
-
-    for (const candidate of rows) {
-        const row = rowOf(candidate);
-
-        if (!row) {
-            return undefined;
-        }
-
-        checked.push(row);
-    }
-
-    return { hooks, more, phrase: "planned", rows: checked, terminals, token, totals, unnamed };
+    return { hooks, more, phrase: "planned", rows, terminals, token, totals, unnamed };
 };
 
 /** How many files a `ready` document copied: the changed, the new and the deleted, as the note says. */
@@ -287,7 +304,7 @@ const REASON_OF_BACKEND_WORD: ReadonlyMap<string, MoveReason> = new Map<string, 
 ]);
 
 /** The prefix the relay puts before a reason it releases a call with (`REFUSAL_PREFIX` of `lib/calls.ts`, which imports this file's callers). */
-const RELAY_PREFIX = /^(The device refused the request|refused): ?/u;
+export const RELAY_PREFIX = /^(The device refused the request|refused): ?/u;
 
 /**
  * THE one mapping of what a move call ended with to a closed reason, whoever wrote it: a word the computer signed, a word of the backend's own, a reason

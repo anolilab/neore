@@ -2,6 +2,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
+import type { DevelopHost } from "@neore/backend/source-control/develop-hosts";
+import { hostFor, hostsOf } from "@neore/backend/source-control/develop-hosts";
 import type { IssueFilter } from "@neore/backend/source-control/issue-types";
 import { Button } from "@neore/ui/components/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@neore/ui/components/empty";
@@ -15,6 +17,7 @@ import { withoutFilters } from "../lib/issues-search";
 import { useDevelopHost } from "../lib/use-develop";
 import { issueRows, useIssueKeys } from "../lib/use-issue-keys";
 import { issueFailure, useIssueList, useIssueRepositories } from "../lib/use-issues";
+import { useRequestNoun } from "../lib/use-request-noun";
 import ConnectHostCard from "./connect-host-card";
 import DevelopHeader from "./develop-header";
 import FailureNotice from "./failure-notice";
@@ -22,6 +25,7 @@ import type { HostInfo } from "./host-info";
 import IssueFilters from "./issue-filters";
 import IssueList from "./issue-list";
 import IssueView from "./issue-view";
+import UnknownServer from "./unknown-server";
 
 /** Repositories offered before one is picked; the picker above holds the rest. */
 const OFFERED_REPOSITORIES = 8;
@@ -29,9 +33,9 @@ const OFFERED_REPOSITORIES = 8;
 type OnSearchChange = (next: IssuesSearch, options?: { replace?: boolean }) => void;
 
 /** No repository yet: the ones worked on last are one press away. */
-const PickRepo = ({ hostLabel, onPick }: { hostLabel: string; onPick: (repo: string) => void }) => {
+const PickRepo = ({ address, hostLabel, onPick }: { address: string | null; hostLabel: string; onPick: (repo: string) => void }) => {
     const { t } = useLingui();
-    const repositories = useIssueRepositories(true);
+    const repositories = useIssueRepositories(true, address);
     const offered = (repositories.data?.repositories ?? []).slice(0, OFFERED_REPOSITORIES);
 
     if (repositories.isPending) {
@@ -48,7 +52,9 @@ const PickRepo = ({ hostLabel, onPick }: { hostLabel: string; onPick: (repo: str
                 <EmptyHeader>
                     <EmptyTitle>{t`No repository to show`}</EmptyTitle>
                     <EmptyDescription>
-                        {t`Your ${hostLabel} account has no repository with issues that this connection can see. A public one works too: type it above as owner/name.`}
+                        {address === null
+                            ? t`Your ${hostLabel} account has no repository with issues that this connection can see. A public one works too: type it above as owner/name.`
+                            : t`Your ${hostLabel} account has no repository with issues that this connection can see. A public one works too: type it above as ${address}/group/name.`}
                     </EmptyDescription>
                 </EmptyHeader>
             </Empty>
@@ -80,8 +86,20 @@ const PickRepo = ({ hostLabel, onPick }: { hostLabel: string; onPick: (repo: str
  * themselves; on a narrow one the issue lies over the list. The list stays mounted either way, so its place is there to come
  * back to.
  */
-const Issues = ({ host, onSearchChange, search }: { host: HostInfo; onSearchChange: OnSearchChange; search: IssuesSearch }) => {
+const Issues = ({
+    current,
+    hosts,
+    onSearchChange,
+    search,
+}: {
+    current: DevelopHost<HostInfo>;
+    hosts: ReadonlyArray<DevelopHost<HostInfo>>;
+    onSearchChange: OnSearchChange;
+    search: IssuesSearch;
+}) => {
     const { t } = useLingui();
+    const { address, host } = current;
+    const place = address === null ? {} : { host: address };
     const rootRef = useRef<HTMLDivElement>(null);
     const listRef = useRef<HTMLElement>(null);
     const detailRef = useRef<HTMLElement>(null);
@@ -92,6 +110,7 @@ const Issues = ({ host, onSearchChange, search }: { host: HostInfo; onSearchChan
         [assignee, author, labels, q, repository, state],
     );
     const issues = useIssueList(filter);
+    const requestNoun = useRequestNoun(host.requestNoun);
     const isOpen = repository !== undefined && number !== undefined;
 
     const close = useCallback(() => onSearchChange({ ...search, number: undefined }), [onSearchChange, search]);
@@ -133,10 +152,20 @@ const Issues = ({ host, onSearchChange, search }: { host: HostInfo; onSearchChan
         <div className="relative h-full" ref={rootRef}>
             <div className={cn("h-full overflow-y-auto p-4 md:p-6 lg:overflow-hidden", isOpen && "invisible lg:visible")}>
                 <div className="mx-auto flex max-w-7xl flex-col gap-4 lg:h-full">
-                    <DevelopHeader host={host} repository={repository} />
-                    <IssueFilters onArrowDown={() => issueRows(rootRef.current)[0]?.focus()} onSearchChange={onSearchChange} search={search} />
+                    <DevelopHeader
+                        current={current}
+                        hosts={hosts}
+                        onHostChange={(next) => onSearchChange(next === null ? {} : { host: next })}
+                        repository={repository}
+                    />
+                    <IssueFilters
+                        address={address}
+                        onArrowDown={() => issueRows(rootRef.current)[0]?.focus()}
+                        onSearchChange={onSearchChange}
+                        search={search}
+                    />
                     {repository === undefined ? (
-                        <PickRepo hostLabel={host.label} onPick={(repo) => onSearchChange({ repository: repo })} />
+                        <PickRepo address={address} hostLabel={host.label} onPick={(repo) => onSearchChange({ ...place, repository: repo })} />
                     ) : (
                         <div className="lg:flex lg:min-h-0 lg:flex-1 lg:gap-6">
                             <section
@@ -169,7 +198,12 @@ const Issues = ({ host, onSearchChange, search }: { host: HostInfo; onSearchChan
                                         <ArrowLeft aria-hidden />
                                         {t`Back to the list`}
                                     </Button>
-                                    <IssueView address={{ number, repository }} hostLabel={host.label} key={`${repository}#${number}`} />
+                                    <IssueView
+                                        address={{ number, repository }}
+                                        hostLabel={host.label}
+                                        key={`${repository}#${number}`}
+                                        requestNoun={requestNoun}
+                                    />
                                 </section>
                             )}
                         </div>
@@ -201,16 +235,23 @@ const IssuesPage = ({ onSearchChange, search }: { onSearchChange: OnSearchChange
         );
     }
 
-    const { connected, host } = hostQuery.data;
+    const hosts = hostsOf(hostQuery.data);
+    const current = hostFor(hosts, search.repository, search.host);
+
+    if (current === undefined) {
+        return <UnknownServer address={search.repository ?? search.host ?? ""} onBack={() => onSearchChange({})} />;
+    }
+
+    const { connected, host } = current;
 
     if (connected && isHostCapabilityAvailable(host.capabilities, "issues.read")) {
-        return <Issues host={host} onSearchChange={onSearchChange} search={search} />;
+        return <Issues current={current} hosts={hosts} onSearchChange={onSearchChange} search={search} />;
     }
 
     return (
         <div className="h-full overflow-y-auto p-4 md:p-6">
             <div className="mx-auto max-w-7xl space-y-6">
-                <DevelopHeader host={host} />
+                <DevelopHeader current={current} hosts={hosts} onHostChange={(next) => onSearchChange(next === null ? {} : { host: next })} />
                 {connected ? (
                     <p className="text-muted-foreground text-sm">{t`This host does not offer issues yet.`}</p>
                 ) : (

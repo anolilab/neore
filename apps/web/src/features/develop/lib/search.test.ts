@@ -31,6 +31,20 @@ describe("validateDevelopSearch", () => {
         expect(validateDevelopSearch(search)).toEqual(expected);
     });
 
+    it.each([
+        [{ host: "git.example.com" }, { host: "git.example.com" }],
+        [{ host: "git.example.com:8443/git" }, { host: "git.example.com:8443/git" }],
+        [{ host: "https://git.example.com" }, {}],
+        [{ host: "localhost" }, {}],
+        [{ host: "git.example.com/../x y" }, {}],
+        [
+            { number: 1, repository: "git.example.com:8443/acme/My%20Shop/web" },
+            { number: 1, repository: "git.example.com:8443/acme/My%20Shop/web" },
+        ],
+    ])("reads the server of %j", (search, expected) => {
+        expect(validateDevelopSearch(search)).toEqual(expected);
+    });
+
     it("keeps a nested group path", () => {
         expect(validateDevelopSearch({ number: 1, repository: "group/sub/repo" })).toEqual({ number: 1, repository: "group/sub/repo" });
     });

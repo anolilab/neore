@@ -71,7 +71,7 @@ const depthOf = (relativePath: string): number => relativePath.split("/").length
 /** The same bytes, bits and kind: what a copy has to be, as the core read each side. */
 const same = (left: Observed, right: Observed): boolean => left.kind === right.kind && left.mode === right.mode && left.sha256 === right.sha256 && left.size === right.size;
 
-const freeBytesOf = async (directory: string): Promise<number> => {
+export const freeBytesOf = async (directory: string): Promise<number> => {
     const { bavail, bsize } = await statfs(directory);
 
     return Number(bavail) * Number(bsize);
@@ -109,8 +109,11 @@ const removeGone = async (gone: ReadonlyArray<MoveEntry>, files: MoveFiles, ledg
     }
 };
 
-/** Puts the files into the new worktree; what the core read of each source comes back by name. */
-const writeAll = async (written: ReadonlyArray<MoveEntry>, files: MoveFiles, ledger: Ledger, check: () => void): Promise<void> => {
+/**
+ * Puts the files into the new worktree; what the core read of each source comes back by name. `oldNames` has the one a file had before a rename that changed
+ * only its case, by the new one: on a disk that ignores case it is found, and the call's, under both.
+ */
+const writeAll = async (written: ReadonlyArray<MoveEntry>, oldNames: ReadonlyMap<string | undefined, string>, files: MoveFiles, ledger: Ledger, check: () => void): Promise<void> => {
     for (const entry of written) {
         const text = entry.text as string;
 
@@ -122,6 +125,12 @@ const writeAll = async (written: ReadonlyArray<MoveEntry>, files: MoveFiles, led
 
         // Recorded before it is judged: the core installed it, so it is the call's to take back.
         ledger.written.set(text, seen);
+
+        const oldName = oldNames.get(entry.raw);
+
+        if (oldName !== undefined) {
+            ledger.written.set(oldName, seen);
+        }
 
         if (seen.kind !== entry.kind) {
             throw new MoveRefused("changed_since");
@@ -137,7 +146,10 @@ const confirmAll = async (gone: ReadonlyArray<MoveEntry>, written: ReadonlyArray
         // eslint-disable-next-line no-await-in-loop -- one name at a time
         const left = await leftAt(files, entry.text as string);
 
-        if (left !== undefined && left.kind !== "dir") {
+        // The old name of a file that was renamed only in case leads to the new one.
+        const wrote = ledger.written.get(entry.text as string);
+
+        if (left !== undefined && left.kind !== "dir" && (wrote === undefined || !same(left, wrote))) {
             throw new MoveRefused("copy_failed");
         }
     }
@@ -162,7 +174,8 @@ const copyAll = async (entries: ReadonlyArray<MoveEntry>, files: MoveFiles, ledg
     const written = copied.filter((entry) => entry.change !== "deleted");
 
     await removeGone(gone, files, ledger, check);
-    await writeAll(written, files, ledger, check);
+    await writeAll(written, new Map(gone.map(({ renamedTo, text }) => [renamedTo, text as string])), files, ledger, check);
+
     await confirmAll(gone, written, ledger, files, check);
 };
 

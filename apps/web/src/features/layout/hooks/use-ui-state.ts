@@ -2,8 +2,17 @@
 
 import { useMemo } from "react";
 
-import type { ContrastId } from "@/features/appearance/lib/display-preferences";
-import { DEFAULT_CONTRAST, DEFAULT_DENSITY, DEFAULT_MAIN_FONT, isContrastId, isDensityId, isMainFontId } from "@/features/appearance/lib/display-preferences";
+import type { ContrastId, DarkStyleId } from "@/features/appearance/lib/display-preferences";
+import {
+    DEFAULT_CONTRAST,
+    DEFAULT_DARK_STYLE,
+    DEFAULT_DENSITY,
+    DEFAULT_MAIN_FONT,
+    isContrastId,
+    isDarkStyleId,
+    isDensityId,
+    isMainFontId,
+} from "@/features/appearance/lib/display-preferences";
 import type { ExplicitAppearance } from "@/features/appearance/lib/native-appearance";
 import { SYSTEM_ACCENT } from "@/features/appearance/lib/native-appearance";
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
@@ -47,6 +56,7 @@ type AppearanceSettingsHookReturn = AppearanceSettings & {
     setCodeHighlightTheme: (codeHighlightTheme: AppearanceSettings["codeHighlightTheme"]) => void;
     setCodeLineNumbers: (codeLineNumbers: boolean) => void;
     setContrast: (contrast: ContrastId) => void;
+    setDarkStyle: (darkStyle: DarkStyleId) => void;
     setDensity: (density: AppearanceSettings["density"]) => void;
     setMainFont: (mainFont: AppearanceSettings["mainFont"]) => void;
     setMermaidTheme: (mermaidTheme: AppearanceSettings["mermaidTheme"]) => void;
@@ -82,6 +92,7 @@ type UserPreferencesHookReturn = UserPreferences & {
     setHidePersonalInfo: (hidePersonalInfo: boolean) => void;
     setLastChatId: (lastChatId?: string) => void;
     setOnboardingCompleted: (onboardingCompleted: boolean) => void;
+    setScrollingPanes: (scrollingPanes: boolean) => void;
     setSendBehavior: (sendBehavior: UserPreferences["sendBehavior"]) => void;
     setShowTimestamps: (showTimestamps: boolean) => void;
     setSoundEffects: (soundEffects: boolean) => void;
@@ -146,7 +157,7 @@ export const useAppearanceSettings = (): AppearanceSettingsHookReturn => {
     const userId = sessionData?.user?.id;
     const updateUserSettingsMutation = useUpdateUserSettings();
 
-    const update = (changes: Omit<Partial<AppearanceSettings>, "explicit">, explicit?: keyof ExplicitAppearance) => {
+    const update = (changes: Omit<Partial<AppearanceSettings>, "darkStyle" | "explicit">, explicit?: keyof ExplicitAppearance) => {
         // `explicit` is local bookkeeping: it marks a value the user picked, so the desktop shell's defaults step aside.
         // The store merges the mark into its latest state, so a second choice before a re-render keeps the first one's.
         setAppearance(explicit === undefined ? changes : { ...changes, explicit: { [explicit]: true } });
@@ -165,6 +176,7 @@ export const useAppearanceSettings = (): AppearanceSettingsHookReturn => {
         ...appearance,
         // Persisted state from before density and font existed has neither key (zustand merges shallowly), so read them through the guards.
         contrast: isContrastId(appearance.contrast) ? appearance.contrast : DEFAULT_CONTRAST,
+        darkStyle: isDarkStyleId(appearance.darkStyle) ? appearance.darkStyle : DEFAULT_DARK_STYLE,
         density: isDensityId(appearance.density) ? appearance.density : DEFAULT_DENSITY,
         mainFont: isMainFontId(appearance.mainFont) ? appearance.mainFont : DEFAULT_MAIN_FONT,
         resetAppearance,
@@ -173,6 +185,8 @@ export const useAppearanceSettings = (): AppearanceSettingsHookReturn => {
         setCodeHighlightTheme: (codeHighlightTheme: AppearanceSettings["codeHighlightTheme"]) => update({ codeHighlightTheme }),
         setCodeLineNumbers: (codeLineNumbers: boolean) => update({ codeLineNumbers }),
         setContrast: (contrast: ContrastId) => update({ contrast }),
+        // This device's screen decides it: kept here, never written to the account.
+        setDarkStyle: (darkStyle: DarkStyleId) => setAppearance({ darkStyle }),
         setDensity: (density: AppearanceSettings["density"]) => update({ density }),
         setMainFont: (mainFont: AppearanceSettings["mainFont"]) => update({ mainFont }, "mainFont"),
         setMermaidTheme: (mermaidTheme: AppearanceSettings["mermaidTheme"]) => update({ mermaidTheme }),
@@ -261,6 +275,7 @@ export const useUserPreferences = (): UserPreferencesHookReturn => {
             hidePersonalInfo: userSettings?.hidePersonalInfo ?? uiPreferences.hidePersonalInfo,
             lastChatId: userSettings?.lastChatId ?? uiPreferences.lastChatId,
             onboardingCompleted: userSettings?.onboardingCompleted ?? uiPreferences.onboardingCompleted,
+            scrollingPanes: uiPreferences.scrollingPanes === true,
             sendBehavior: isSendBehavior(storedSendBehavior) ? storedSendBehavior : uiPreferences.sendBehavior,
             showTimestamps: uiPreferences.showTimestamps,
             soundEffects: uiPreferences.soundEffects,
@@ -297,6 +312,7 @@ export const useUserPreferences = (): UserPreferencesHookReturn => {
         setOnboardingCompleted: (onboardingCompleted: boolean) => {
             updateUserSettings({ onboardingCompleted });
         },
+        setScrollingPanes: (scrollingPanes: boolean) => setUserPreferencesAction({ scrollingPanes }),
         setSendBehavior: (sendBehavior: UserPreferences["sendBehavior"]) => {
             updateUserSettings({ sendBehavior });
         },
@@ -315,12 +331,20 @@ export const useUserPreferences = (): UserPreferencesHookReturn => {
                 clientSide.acceptSuggestionWithTab = prefs.acceptSuggestionWithTab;
             }
 
+            if ("openAtLastMessage" in prefs) {
+                clientSide.openAtLastMessage = prefs.openAtLastMessage;
+            }
+
             if ("showTimestamps" in prefs) {
                 clientSide.showTimestamps = prefs.showTimestamps;
             }
 
             if ("soundEffects" in prefs) {
                 clientSide.soundEffects = prefs.soundEffects;
+            }
+
+            if ("scrollingPanes" in prefs) {
+                clientSide.scrollingPanes = prefs.scrollingPanes;
             }
 
             if ("splitViewEnabled" in prefs) {

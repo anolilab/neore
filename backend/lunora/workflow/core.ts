@@ -1,9 +1,9 @@
 /**
  * Workflow Core Module
  *
- * Shared types, utilities, and node executors used by both
- * the action executor and SSE streaming endpoint.
+ * Shared types, utilities, and the executors of the nodes that need no worker.
  */
+import { type BranchRules, branchRuleOf, evaluatePredicate, INPUT_REFERENCE, UNSUPPORTED_CONDITION_MESSAGE } from "./predicates";
 
 // ============================================================================
 // Types
@@ -247,24 +247,6 @@ export const getExecutionOrder = (nodes: WorkflowNode[], edges: WorkflowEdge[]):
 export const getSourceNodes = (nodeId: string, edges: WorkflowEdge[]): string[] => edges.filter((edge) => edge.target === nodeId).map((edge) => edge.source);
 
 /**
- * Get input for a node from its source nodes.
- */
-export const getNodeInput = (nodeId: string, context: ExecutionContext): unknown => {
-    const sourceIds = getSourceNodes(nodeId, context.graph.edges);
-
-    if (sourceIds.length === 0) {
-        return undefined;
-    }
-
-    if (sourceIds.length === 1) {
-        return context.nodeOutputs[sourceIds[0]!];
-    }
-
-    // Multiple inputs - combine into array
-    return sourceIds.map((id) => context.nodeOutputs[id]);
-};
-
-/**
  * The upstream node of each edge that feeds `node`, in edge order. The edge is kept because
  * a frame handle is a property of the edge, not of its source node.
  */
@@ -285,53 +267,6 @@ export const sourceNodesOf = (node: WorkflowNode, context: ExecutionContext): { 
 // ============================================================================
 // Synchronous Node Executors
 // ============================================================================
-
-/**
- * Execute a code node asynchronously.
- */
-export const executeCodeNode = async (node: WorkflowNode, context: ExecutionContext): Promise<NodeExecutionResult> => {
-    const data = node.data as {
-        code: string;
-        language?: "javascript" | "typescript" | "python";
-    };
-
-    if (data.language === "python") {
-        return { error: "Python execution is not yet supported", success: false };
-    }
-
-    const input = getLastOutput(context);
-
-    try {
-        // Create a sandboxed function with limited scope
-
-        const sandboxed = new Function(
-            "input",
-            "context",
-            "nodeOutputs",
-            "variables",
-            `
-            "use strict";
-            return (async () => {
-                ${data.code}
-            })();
-            `,
-        );
-
-        // Execute with timeout protection
-        const timeout = new Promise((_resolve, reject) => {
-            setTimeout(() => reject(new Error("Code execution timed out (10s limit)")), 10_000);
-        });
-        const execution = sandboxed(input, context.data ?? {}, context.nodeOutputs, context.variables);
-        const result = await Promise.race([execution, timeout]);
-
-        return { output: result, success: true };
-    } catch (error) {
-        return {
-            error: error instanceof Error ? error.message : "Code execution failed",
-            success: false,
-        };
-    }
-};
 
 /**
  * Execute an output node - formats and returns the final result.
@@ -357,92 +292,6 @@ export const executeOutputNode = (node: WorkflowNode, context: ExecutionContext)
     return { output, success: true };
 };
 
-/** A branch condition that is data, not code: `left` is `<node id>.<path>` into the outputs of the nodes that ran. */
-export interface BranchPredicate {
-    left: string;
-    op: "contains" | "eq" | "exists" | "gt" | "lt" | "ne";
-    right?: boolean | number | string;
-}
-
-/** The value at `<node id>.<path>` in the node outputs, or `undefined` when any step of the path is missing. */
-const resolveOutputPath = (nodeOutputs: Record<string, unknown>, reference: string): unknown => {
-    const dot = reference.indexOf(".");
-    const nodeId = dot === -1 ? reference : reference.slice(0, dot);
-
-    if (!Object.hasOwn(nodeOutputs, nodeId)) {
-        return undefined;
-    }
-
-    const keys = dot === -1 ? [] : reference.slice(dot + 1).split(".");
-    let value: unknown = nodeOutputs[nodeId];
-
-    for (const key of keys) {
-        if (typeof value !== "object" || value === null || !Object.hasOwn(value, key)) {
-            return undefined;
-        }
-
-        value = (value as Record<string, unknown>)[key];
-    }
-
-    return value;
-};
-
-/** The order of two numbers or two strings; `undefined` for any other pair. */
-const compareOrdered = (left: unknown, right: unknown): number | undefined => {
-    if ((typeof left === "number" && typeof right === "number") || (typeof left === "string" && typeof right === "string")) {
-        return left < right ? -1 : Number(left > right);
-    }
-
-    return undefined;
-};
-
-/**
- * Evaluate a predicate in plain code. A path that does not resolve makes every operator false (never an
- * exception), and the ordering operators compare two numbers or two strings only.
- */
-export const evaluatePredicate = (predicate: BranchPredicate, nodeOutputs: Record<string, unknown>): boolean => {
-    const left = resolveOutputPath(nodeOutputs, predicate.left);
-
-    if (left === undefined) {
-        return false;
-    }
-
-    const { right } = predicate;
-
-    switch (predicate.op) {
-        case "contains": {
-            if (typeof left === "string") {
-                return typeof right === "string" && left.includes(right);
-            }
-
-            return Array.isArray(left) && left.includes(right);
-        }
-        case "eq": {
-            return left === right;
-        }
-        case "exists": {
-            return true;
-        }
-        case "gt": {
-            return (compareOrdered(left, right) ?? 0) > 0;
-        }
-        case "lt": {
-            return (compareOrdered(left, right) ?? 0) < 0;
-        }
-        case "ne": {
-            return left !== right;
-        }
-        default: {
-            return false;
-        }
-    }
-};
-
-interface BranchNodeData {
-    branches: { condition?: string; id: string; label?: string; predicate?: BranchPredicate }[];
-    condition?: string;
-}
-
 const OUTPUT_HANDLE = /^output-(\d+)$/;
 
 /**
@@ -451,7 +300,7 @@ const OUTPUT_HANDLE = /^output-(\d+)$/;
  * were named) carries no branch and is followed whichever branch was chosen.
  */
 const edgeBranchId = (edge: WorkflowEdge, node: WorkflowNode): string | undefined => {
-    const { branches } = node.data as Partial<BranchNodeData>;
+    const { branches } = node.data as Partial<BranchRules>;
     const handle = edge.sourceHandle ?? "";
     const indexed = OUTPUT_HANDLE.exec(handle);
 
@@ -510,51 +359,28 @@ export const createBranchRouter = (graph: { edges: WorkflowEdge[]; nodes: Workfl
 };
 
 /**
- * Execute a branch node - evaluates conditions to determine which branch to take.
- *
- * Branches are tried in order and the first whose rule holds is taken. A rule is the branch's own `predicate`
- * (data, evaluated in plain code) or `condition` (expression text, kept for graphs that already carry it);
- * the node-level `condition` is the first branch's rule. A branch with no rule is the else branch: it is
- * taken when it is reached, which is how the false side of a one-condition branch node is routed.
- * When every branch has a rule and none holds, the first branch is taken.
+ * Execute a branch node: branches are tried in order and the first whose rule holds is taken (`predicates.ts`). A branch with
+ * no rule is the else branch: it is taken when it is reached. When every branch has a rule and none holds, the first is taken.
  */
 export const executeBranchNode = (node: WorkflowNode, context: ExecutionContext): NodeExecutionResult => {
-    const data = node.data as unknown as BranchNodeData;
-
+    const data = node.data as unknown as BranchRules;
     const input = getLastOutput(context);
+    // A node named `input` keeps its own output under that name.
+    const values = { [INPUT_REFERENCE]: input, ...context.nodeOutputs };
 
-    try {
-        for (const [index, branch] of data.branches.entries()) {
-            if (branch.predicate) {
-                if (evaluatePredicate(branch.predicate, context.nodeOutputs)) {
-                    return { branchId: branch.id, output: input, success: true };
-                }
+    for (const [index, branch] of data.branches.entries()) {
+        const { predicate, unsupported } = branchRuleOf(data, index);
 
-                continue;
-            }
-
-            const condition = branch.condition || (index === 0 ? data.condition : undefined);
-
-            if (!condition) {
-                return { branchId: branch.id, output: input, success: true };
-            }
-
-            const evalFunction = new Function("input", "context", "nodeOutputs", "variables", `"use strict"; return Boolean(${condition});`);
-
-            const result = evalFunction(input, context.data ?? {}, context.nodeOutputs, context.variables);
-
-            if (result) {
-                return { branchId: branch.id, output: input, success: true };
-            }
+        if (unsupported !== undefined) {
+            return { error: UNSUPPORTED_CONDITION_MESSAGE, success: false };
         }
 
-        return { branchId: data.branches[0]?.id ?? "false", output: input, success: true };
-    } catch (error) {
-        return {
-            error: error instanceof Error ? error.message : "Branch evaluation failed",
-            success: false,
-        };
+        if (!predicate || evaluatePredicate(predicate, values)) {
+            return { branchId: branch.id, output: input, success: true };
+        }
     }
+
+    return { branchId: data.branches[0]?.id ?? "false", output: input, success: true };
 };
 
 /**

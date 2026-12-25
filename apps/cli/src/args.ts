@@ -12,12 +12,14 @@ export const OPTIONS = {
     "api-key": { type: "string" },
     "api-url": { type: "string" },
     by: { type: "string" },
+    collections: { type: "string" },
     criteria: { type: "string" },
     cron: { type: "string" },
     cursor: { type: "string" },
     days: { type: "string" },
     device: { type: "boolean" },
     effort: { type: "string" },
+    files: { type: "string" },
     fresh: { type: "boolean" },
     help: { short: "h", type: "boolean" },
     input: { short: "i", type: "string" },
@@ -28,10 +30,15 @@ export const OPTIONS = {
     model: { short: "m", type: "string" },
     "no-stream": { type: "boolean" },
     org: { type: "string" },
+    plain: { type: "boolean" },
     reasoning: { type: "boolean" },
+    "rule-files": { type: "string" },
     skill: { type: "string" },
+    skills: { type: "string" },
     thread: { short: "t", type: "string" },
+    timezone: { type: "string" },
     title: { type: "string" },
+    tools: { type: "string" },
     type: { type: "string" },
     version: { short: "v", type: "boolean" },
     wait: { type: "boolean" },
@@ -50,6 +57,7 @@ export const GROUPS = {
     tasks: ["ls", "create", "run", "status"],
     thread: ["start", "send"],
     threads: ["ls", "show", "rm"],
+    workflows: ["ls", "show", "run", "status", "cancel"],
 } as const;
 
 export const SINGLE_COMMANDS = ["login", "logout", "chat", "code", "models", "doctor", "help", "usage", "whoami"] as const;
@@ -72,13 +80,13 @@ export class UsageError extends Error {
 const isGroup = (value: string): value is keyof typeof GROUPS => Object.hasOwn(GROUPS, value);
 
 /** The commands `--wait` blocks; every flag is shared, so any other command would silently drop it. */
-const WAIT_COMMANDS: ReadonlySet<string> = new Set(["thread send", "thread start"]);
+const WAIT_COMMANDS: ReadonlySet<string> = new Set(["thread send", "thread start", "workflows run"]);
 
 /** The blocking flag of a command that has one instead of `--wait`. */
 const WAIT_INSTEAD: Readonly<Record<string, string>> = { chat: "--no-stream", "skills run": "--no-stream", "tasks run": "`neore tasks status <id>`" };
 
 /** The commands `--effort` reaches: the two that send one prompt to a thread. Any other would drop it while a billed run starts. */
-const EFFORT_COMMANDS: ReadonlySet<string> = WAIT_COMMANDS;
+const EFFORT_COMMANDS: ReadonlySet<string> = new Set(["thread send", "thread start"]);
 
 const refuseEffortElsewhere = ({ command, flags }: ParsedCommand): void => {
     if (flags.effort !== undefined && !flags.help && !EFFORT_COMMANDS.has(command)) {
@@ -90,6 +98,13 @@ const refuseEffortElsewhere = ({ command, flags }: ParsedCommand): void => {
 const refuseAgentPathElsewhere = ({ command, flags }: ParsedCommand): void => {
     if (command !== "code" && flags["agent-path"] !== undefined && !flags.help) {
         throw new UsageError(`\`${command}\` has no --agent-path. It is for \`code\`.`);
+    }
+};
+
+/** `--plain` keeps `neore code` on the line client; any other command would drop it. */
+const refusePlainElsewhere = ({ command, flags }: ParsedCommand): void => {
+    if (command !== "code" && flags.plain && !flags.help) {
+        throw new UsageError(`\`${command}\` has no --plain. It is for \`code\`.`);
     }
 };
 
@@ -107,6 +122,62 @@ const refuseOrgElsewhere = ({ command, flags }: ParsedCommand): void => {
     }
 };
 
+/** `--timezone` is the zone of a schedule, so it means nothing without `--cron`. Dropping it would create a task the person thinks has one. */
+const refuseLoneTimezone = ({ command, flags }: ParsedCommand): void => {
+    if (flags.timezone === undefined || flags.help) {
+        return;
+    }
+
+    if (command !== "tasks create") {
+        throw new UsageError(`\`${command}\` has no --timezone. It is for \`tasks create\`.`);
+    }
+
+    if (flags.cron === undefined || flags.timezone.trim() === "") {
+        throw new UsageError("--timezone takes a zone such as Europe/Berlin, or `follow`, and needs --cron.");
+    }
+};
+
+/** The limits of a new task. Any other command would drop them, and the person would think a run is held to them. */
+const SCOPE_FLAGS = ["collections", "files", "rule-files", "skills", "tools"] as const;
+
+const refuseScopeElsewhere = ({ command, flags }: ParsedCommand): void => {
+    const used = SCOPE_FLAGS.find((name) => flags[name] !== undefined);
+
+    if (command !== "tasks create" && used && !flags.help) {
+        throw new UsageError(`\`${command}\` has no --${used}. It is for \`tasks create\`.`);
+    }
+};
+
+const listFlag = (value: string): string[] =>
+    value
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter(Boolean);
+
+/**
+ * `--tools`, `--files`, `--collections`, `--rule-files` and `--skills` as the limits of a task; `undefined` without any. An empty list ("")
+ * allows none. The three file flags are one limit, so naming one leaves out what the others do not name.
+ */
+export const scopeFlags = (
+    flags: Flags,
+): { files?: { collectionIds: string[]; fileIds: string[]; ruleFileIds: string[] }; skillIds?: string[]; tools?: string[] } | undefined => {
+    if (SCOPE_FLAGS.every((name) => flags[name] === undefined)) {
+        return undefined;
+    }
+
+    return {
+        ...((flags.files !== undefined || flags.collections !== undefined || flags["rule-files"] !== undefined) && {
+            files: {
+                collectionIds: listFlag(flags.collections ?? ""),
+                fileIds: listFlag(flags.files ?? ""),
+                ruleFileIds: listFlag(flags["rule-files"] ?? ""),
+            },
+        }),
+        ...(flags.skills !== undefined && { skillIds: listFlag(flags.skills) }),
+        ...(flags.tools !== undefined && { tools: listFlag(flags.tools) }),
+    };
+};
+
 export const parseCommand = (argv: ReadonlyArray<string>): ParsedCommand => {
     const parsed = parseWords(argv);
 
@@ -115,11 +186,16 @@ export const parseCommand = (argv: ReadonlyArray<string>): ParsedCommand => {
     refuseEffortElsewhere(parsed);
     refuseAgentPathElsewhere(parsed);
     refuseFreshElsewhere(parsed);
+    refusePlainElsewhere(parsed);
+    refuseLoneTimezone(parsed);
+    refuseScopeElsewhere(parsed);
 
     if (parsed.flags.wait && !parsed.flags.help && !WAIT_COMMANDS.has(parsed.command)) {
         const instead = WAIT_INSTEAD[parsed.command];
 
-        throw new UsageError(`\`${parsed.command}\` has no --wait${instead ? `: use ${instead}` : ""}. It is for \`thread start\` and \`thread send\`.`);
+        throw new UsageError(
+            `\`${parsed.command}\` has no --wait${instead ? `: use ${instead}` : ""}. It is for \`thread start\`, \`thread send\` and \`workflows run\`.`,
+        );
     }
 
     return parsed;

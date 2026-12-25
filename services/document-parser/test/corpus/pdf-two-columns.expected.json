@@ -1,0 +1,7 @@
+{
+    "mustContain": ["Harbour Notes", "The harbour authority publishes tide tables every spring.", "Maintenance of the lock gates follows a fixed schedule."],
+    "mustNotContain": [],
+    "pages": 1,
+    "tables": 0,
+    "note": "Left column is read before the right one; a shuffled column order lowers similarity."
+}

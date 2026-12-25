@@ -405,17 +405,19 @@ impl DeviceCore {
     }
 
     /// The signed tool manifest (`{ payload, signature }`, JSON): this computer's, or the named server's, which
-    /// is signed with that server's own secret.
+    /// is signed with that server's own secret. `takes_simulators`: whether the backend knows that kind of tool; without it they
+    /// are left out.
     #[napi]
     pub fn manifest<'env>(
         &self,
         env: &'env Env,
         device_id: Option<String>,
+        takes_simulators: Option<bool>,
     ) -> Result<PromiseRaw<'env, String>> {
         let state = Arc::clone(&self.state);
 
         blocking(env, move || {
-            let signed = state.manifest_for(device_id.as_deref())?;
+            let signed = state.manifest_taken_by(device_id.as_deref(), takes_simulators == Some(true))?;
 
             serde_json::to_string(&signed).map_err(|error| error.to_string())
         })
@@ -457,6 +459,15 @@ impl DeviceCore {
     pub fn sign_worktree_state(&self, payload: String) -> Result<String> {
         self.state
             .sign_worktree_state(&payload)
+            .map_err(Error::from_reason)
+    }
+
+    /// Signs one post about a dev server this computer shares (hex HMAC under the `preview` domain). Refuses a payload that is not one for
+    /// this paired computer, or that holds anything but the ids of the session and the share and a port.
+    #[napi]
+    pub fn sign_preview(&self, payload: String) -> Result<String> {
+        self.state
+            .sign_preview(&payload)
             .map_err(Error::from_reason)
     }
 
@@ -587,6 +598,39 @@ impl DeviceCore {
             let args = state.host_terminal_attach(&device_id)?;
 
             serde_json::to_string(&args).map_err(|error| error.to_string())
+        })
+    }
+
+    /// Makes a port the server serves to itself reachable from this computer alone; resolves the port here.
+    #[napi]
+    pub fn host_forward<'env>(
+        &self,
+        env: &'env Env,
+        device_id: String,
+        port: u32,
+    ) -> Result<PromiseRaw<'env, u32>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            let port = u16::try_from(port).map_err(|_| "that is not a port".to_owned())?;
+
+            state.host_forward(&device_id, port).map(u32::from)
+        })
+    }
+
+    /// Ends every forward to a server.
+    #[napi]
+    pub fn host_forward_close<'env>(
+        &self,
+        env: &'env Env,
+        device_id: String,
+    ) -> Result<PromiseRaw<'env, ()>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            state.host_forward_close(&device_id);
+
+            Ok(())
         })
     }
 
@@ -788,16 +832,16 @@ impl DeviceCore {
         }
     }
 
-    /// The browser panel's answer to a `browser` event, by its `id`: JSON `{ "ok": … }` or `{ "error": "…" }`. One that comes too late
+    /// A panel's answer to a `browser` or `simulator` event, by its `id`: JSON `{ "ok": … }` or `{ "error": "…" }`. One that comes too late
     /// is dropped.
     #[napi]
-    pub fn browser_answer(&self, id: f64, answer: String) -> Result<()> {
+    pub fn panel_answer(&self, id: f64, answer: String) -> Result<()> {
         if !(id.fract() == 0.0 && (1.0..=MAX_SAFE_INTEGER).contains(&id)) {
-            return Err(Error::from_reason("invalid browser question id"));
+            return Err(Error::from_reason("invalid panel question id"));
         }
 
         self.state
-            .browser_answer(id as u64, &answer)
+            .panel_answer(id as u64, &answer)
             .map_err(Error::from_reason)
     }
 
@@ -1025,6 +1069,18 @@ impl DeviceCore {
         let view = self.state.acp_update(update).map_err(Error::from_reason)?;
 
         to_json(&view)
+    }
+
+    /// The keyed hash of each approved folder's repository by folder id (a JSON object), for the offers of the next manifest. Replaces what was set
+    /// before, and says whether that was something else; refuses all of it when a value is not 32 hex digits, so an address can never be sent in its place.
+    #[napi]
+    pub fn acp_set_repo_keys(&self, keys: String) -> Result<bool> {
+        let keys = serde_json::from_str(&keys)
+            .map_err(|_| Error::from_reason("a repository key is not of the right shape"))?;
+
+        self.state
+            .acp_set_repo_keys(keys)
+            .map_err(Error::from_reason)
     }
 
     /// Records a git worktree the main process just made (`WorktreeRegistration`, JSON; the entry back as JSON). The core
@@ -1602,7 +1658,7 @@ impl DeviceCore {
         to_json(&check)
     }
 
-    /// One list, read or search of the open session's folder for the window (`request` is JSON `{ op, rel?, after?, limit?, query? }`),
+    /// One list, read, save or search of the open session's folder for the window (`request` is JSON `{ op, rel?, after?, limit?, query? }`),
     /// judged against a signed files ticket. Runs on the blocking pool: a file can be large. The answer goes back to the caller only.
     #[napi]
     pub fn folder_files<'env>(
@@ -1840,6 +1896,25 @@ impl DeviceCore {
     #[napi]
     pub fn running_shell_jobs(&self) -> u32 {
         u32::try_from(self.state.running_jobs()).unwrap_or(u32::MAX)
+    }
+
+    /// The shell commands started as servers that still run: `[{ id, threadId }]`, JSON.
+    #[napi]
+    pub fn shell_servers(&self) -> String {
+        let rows: Vec<serde_json::Value> = self
+            .state
+            .shell_servers()
+            .into_iter()
+            .map(|(id, thread)| serde_json::json!({ "id": id, "threadId": thread }))
+            .collect();
+
+        serde_json::Value::from(rows).to_string()
+    }
+
+    /// These servers' chats are still there, so they may go on without a read. Never past their longest life.
+    #[napi]
+    pub fn keep_shell_servers(&self, ids: Vec<String>) {
+        self.state.keep_shell_servers(&ids);
     }
 
     /// Stops every background shell command. For a computer removed on the web. Runs on the blocking pool: it waits

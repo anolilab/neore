@@ -1,6 +1,6 @@
 import { useEffectivePermissions } from "@c15t/react";
 import { useRouter } from "@tanstack/react-router";
-import type { PostHog, PostHogConfig, PostHogInterface } from "posthog-js";
+import type { CaptureResult, PostHog, PostHogConfig, PostHogInterface } from "posthog-js";
 import type { FC, PropsWithChildren } from "react";
 import { useEffect, useLayoutEffect, useState } from "react";
 
@@ -21,6 +21,7 @@ import {
     startPostHog,
 } from "@/lib/analytics/posthog-client";
 import { redactPromptFromEvent } from "@/lib/analytics/redact-prompt";
+import { dropWhenTelemetryIsOff } from "@/lib/analytics/telemetry-policy";
 import { isBearerPage } from "@/lib/snapshot-link";
 
 const applyMeasurementConsent = (posthog: PostHogInterface, granted: boolean): void => {
@@ -64,8 +65,9 @@ export const PostHogConsentSync: FC = () => {
 
 /** PostHog's options that do not depend on the session. */
 export const POSTHOG_OPTIONS = {
-    // A prompt link's text, and every address's fragment, never leave the browser in an event (`lib/analytics/redact-prompt.ts`).
-    before_send: redactPromptFromEvent,
+    // Nothing is sent for a member whose organization turned telemetry off (`lib/analytics/telemetry-policy.ts`). A prompt link's text,
+    // and every address's fragment, never leave the browser in an event (`lib/analytics/redact-prompt.ts`).
+    before_send: (event: CaptureResult | null) => redactPromptFromEvent(dropWhenTelemetryIsOff(event)),
     // `$pageleave` would otherwise follow `capture_pageview` off ('if_capture_pageview').
     capture_pageleave: true,
     // `init` runs once the chunk has loaded, maybe on another page by then: the landing page is recorded at mount and
@@ -76,6 +78,9 @@ export const POSTHOG_OPTIONS = {
     // A guest link carries its bearer token in the fragment (`/guest#<token>`): PostHog keeps no address's fragment, not in
     // the cookie or storage it writes (`$initial_person_info`, session properties) nor in an event. `before_send` stays the backstop.
     disable_capture_url_hashes: true,
+    // Console logs and metrics never pass the main `before_send`; the project's remote settings can switch log capture on.
+    logs: { beforeSend: (record) => dropWhenTelemetryIsOff(record) },
+    metrics: { beforeSend: (metric) => dropWhenTelemetryIsOff(metric) },
     person_profiles: "always",
 } as const satisfies Partial<PostHogConfig>;
 

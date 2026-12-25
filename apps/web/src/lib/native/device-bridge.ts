@@ -60,9 +60,15 @@ export const getNativeDeviceLoad = async (): Promise<NativeSigned | undefined> =
     }
 };
 
+/**
+ * The kinds of tools the backend of this deployment takes (`backend/lunora/devices/lib/manifest.ts`) that one from before them refuses a whole
+ * manifest for. The shell offers such a kind only when it is named here.
+ */
+const NEWER_TOOL_KINDS = ["simulator"];
+
 /** `undefined` until the shell advertises `device`. With a device id: that server's manifest, signed with its own secret. */
 export const getNativeDeviceManifest = async (deviceId?: string): Promise<(NativeSigned & { appVersion?: string }) | undefined> =>
-    getDeviceBridge()?.manifest(deviceId);
+    getDeviceBridge()?.manifest(deviceId, NEWER_TOOL_KINDS);
 
 /**
  * Connects a server that is not paired yet. The shell asks the user to trust its key on first use and for a key
@@ -124,6 +130,24 @@ export const stopNativeShellJobs = async (): Promise<void> => {
         await getDeviceBridge()?.stopShellJobs?.();
     } catch {
         // They still stop on their own, unread.
+    }
+};
+
+/** The commands this computer runs as servers in the background, each with its chat. None outside the shell and in one too old to say. */
+export const getNativeShellServers = async (): Promise<{ id: string; threadId: string }[]> => {
+    try {
+        return (await getDeviceBridge()?.shellServers?.()) ?? [];
+    } catch {
+        return [];
+    }
+};
+
+/** Lets these servers go on without a read for some more minutes. One the shell hears nothing about ends by itself. */
+export const keepNativeShellServers = async (ids: ReadonlyArray<string>): Promise<void> => {
+    try {
+        await getDeviceBridge()?.keepShellServers?.(ids);
+    } catch {
+        // They end on their own.
     }
 };
 
@@ -211,6 +235,9 @@ export const readNativeInferenceServers = async (): Promise<NativeInferenceServe
 
 /** Whether the shell can show the files of an open thread's folder on this computer. Known synchronously, so a control can show or hide. */
 export const supportsHostFiles = (): boolean => hasNativeCapability("host-files") && typeof getNative()?.hostLocal?.hostFiles === "function";
+
+/** Whether this build of the app can hand over a whole file for a copy. An older one only shows files. */
+export const supportsHostFileSave = (): boolean => hasNativeCapability("host-files-save") && supportsHostFiles();
 
 /**
  * Asks this computer for the files of an open thread: a listing, a file or a name search, by a ticket and a path relative to the thread's

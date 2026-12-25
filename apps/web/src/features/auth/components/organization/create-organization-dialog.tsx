@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { useAppForm } from "@neore/ui/components/form";
 import { Input } from "@neore/ui/components/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
@@ -347,11 +348,11 @@ const CreateOrganizationDialog = ({ className: _className, classNames, onOpenCha
                                     const canCreate = canSubmit && isSlugAvailable && !isCheckingSlug;
 
                                     return (
-                                        <Button className={cn(classNames?.button, classNames?.primaryButton)} disabled={!canCreate} type="submit">
+                                        <DialogAction className={cn(classNames?.button, classNames?.primaryButton)} disabled={!canCreate} type="submit">
                                             {isSubmitting && <Loader2 className="animate-spin" />}
 
                                             {t`Create Organization`}
-                                        </Button>
+                                        </DialogAction>
                                     );
                                 }}
                             </form.Subscribe>

@@ -96,7 +96,7 @@ describe(usePromptLinkDraft, () => {
         expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ hash: true, replace: true }));
         expect(useModelStore.getState().selectedModel).toBe(textModel?.id);
         expect(showWarning).not.toHaveBeenCalled();
-        expect(strippedSearch()).toStrictEqual({ model: undefined, prompt: undefined, promptId: "kept" });
+        expect(strippedSearch()).toStrictEqual({ model: undefined, prompt: undefined, promptId: "kept", repo: undefined });
     });
 
     it("selects the model that now runs a link's retired model id, which the picker offers", () => {
@@ -120,13 +120,26 @@ describe(usePromptLinkDraft, () => {
         expect(useChatUIStore.getState().composerDraftFrom).toBeUndefined();
     });
 
+    it("files the chat under the link's repository, once, and only when its prompt was taken", () => {
+        const fileUnderRepo = vi.fn().mockResolvedValue(undefined);
+        const link = { fileUnderRepo, model: undefined, otherDraftSource: false, prompt: "Draft me", repo: "git.example.com/group/app" };
+        const { rerender } = renderHook((given: typeof link) => usePromptLinkDraft(given), { initialProps: link });
+
+        rerender({ ...link });
+        expect(fileUnderRepo).toHaveBeenCalledExactlyOnceWith("git.example.com/group/app");
+
+        useChatUIStore.getState().setComposerText("Mine");
+        renderHook(() => usePromptLinkDraft({ ...link, prompt: "Another" }));
+        expect(fileUnderRepo).toHaveBeenCalledTimes(1);
+    });
+
     it("only clears a link with nothing usable in it from the address, with no notice about a draft it never had", () => {
         useChatUIStore.getState().setComposerText("Mine");
         renderHook(() => usePromptLinkDraft({ model: undefined, otherDraftSource: false, prompt: "" }));
 
         expect(useChatUIStore.getState().composerText).toBe("Mine");
         expect(showWarning).not.toHaveBeenCalled();
-        expect(strippedSearch()).toStrictEqual({ model: undefined, prompt: undefined, promptId: "kept" });
+        expect(strippedSearch()).toStrictEqual({ model: undefined, prompt: undefined, promptId: "kept", repo: undefined });
     });
 
     it("applies the same link again once it has left the address and is opened anew", () => {

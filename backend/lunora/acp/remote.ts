@@ -6,6 +6,7 @@
  * pick an "always" option, or answer from chat text: a start names a pair the signed manifest offered, an answer
  * names an option the agent itself offered, and both are checked again by Rust (`device-core/src/acp_call.rs`).
  */
+import { taintOfSession } from "./lib/session-taint";
 import { capabilityOf, isAvailable } from "@neore/ai/capabilities";
 import { LunoraError, v } from "lunorash/server";
 
@@ -421,6 +422,7 @@ export const beginHostFork = internalMutation
         // there (`startHostSessionFor`), and a chat of a space the caller has left, or whose cap no longer allows an agent on a computer, is
         // refused rather than forked into another.
         const { capOrganizationId, organizationId } = thread;
+        const taintedBy = taintOfSession(session);
         const result = await startHostSessionFor(ctx, userId, {
             agentKey: session.agentKey,
             clientId: args.clientId,
@@ -437,7 +439,7 @@ export const beginHostFork = internalMutation
             // A team's chat forks into the same team, as a side chat and a switch keep the parent's.
             ...(thread.teamId && { teamId: thread.teamId }),
             // Whatever the source session was handed over stays warned about: the fork carries the whole of its context.
-            ...(session.taintedBy !== undefined && session.taintedBy.length > 0 && { taintedBy: session.taintedBy }),
+            ...(taintedBy.length > 0 && { taintedBy }),
         });
 
         // Once, by the start that made the thread: a retry of it finds the link already there.
@@ -485,7 +487,7 @@ export const beginHostFork = internalMutation
                         ...(thread.activeLeafMessageId !== undefined && { sourceLeafId: thread.activeLeafMessageId as string }),
                         ...(newest !== null && newest !== undefined && { sourceNewestMessageId: newest._id as string }),
                         sourceSessionId: session._id,
-                        ...(session.taintedBy !== undefined && session.taintedBy.length > 0 && { taintedBy: session.taintedBy }),
+                        ...(taintedBy.length > 0 && { taintedBy }),
                     },
                 }),
         };
@@ -1396,7 +1398,7 @@ export const answerHostPermission = authMutation
             );
         }
 
-        // A request that runs a command is not allowed from the phone's alert, which cannot show it; the card and the computer's window can.
+        // A request that runs a command or proposes a plan is not allowed from the phone's alert, which cannot show it; the card and the computer's window can.
         const allowing = request.options.some((option) => option.optionId === args.optionId && option.kind === "allow_once");
         const channelProblem = hostChannelRefusal(args.channel, allowing, request);
 

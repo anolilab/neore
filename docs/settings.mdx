@@ -166,6 +166,16 @@ what is left of today's limits, are in the terminal with
 - **Usage by skill** — replies, tokens and spend per skill or agent
   for the selected period. Replies that used no skill are listed as
   **Assistant (no skill)**
+- **Thinking tokens** — how many tokens models spent thinking before
+  they answered, in the overview and per skill and project. They are
+  part of the completion tokens. A model that reports no thinking is
+  left out, and a dash means none of them did
+- **Limits** — how much of each daily limit is used and when it resets,
+  and the credits your active organization gives you. In the desktop app
+  it also shows the plan of each coding agent's own account, such as the
+  5-hour and weekly limits of Claude Code, with the time the agent
+  reported them. Those figures come from the agent and stay on your
+  computer
 - Budget alerts that notify or block when a usage metric crosses a threshold
 
 **What counts as a reply:** the activity heatmap and the skill
@@ -196,13 +206,32 @@ See [Messenger Integration](/docs/messenger).
 - Auto-save preferences
 - Conversation defaults
 - Start new chats as temporary (off by default); this also covers new chats with a local model and new model comparisons
+- Settle idle chats (off, or after 3, 7, 14 or 30 days of no activity)
 - Auto-archive inactive chats (off, or after 30, 90, 180 or 365 days of no activity)
+
+**Settle:** a finished chat that nothing will continue moves to a collapsed Settled group at the end of the chat list, on the web, in the desktop app and on the phone. A new message, a run, a request that waits for you, or an event on a linked pull request brings it back. Pinned and snoozed chats, chats in a collection, and chats a schedule writes to never settle. On the web and in the desktop app, a chat with an unread reply from the last week stays under To review until you open it. Settling archives and deletes nothing.
 
 **Auto-archive:** pinned chats, chats in a pinned project, chats with a reply still being generated and temporary chats are never archived. Archived chats stay searchable.
 
-**Summarise long chats (off by default):** the assistant reads the most recent part of a chat. With this on, once a long chat has sat idle for a few minutes, its older messages are condensed into short notes the assistant keeps in mind, so early decisions are not forgotten. It uses a small amount of credits, is never done for temporary, locked or no-history chats, and turning it off deletes the summaries already made. The notes are reference material for the assistant, never instructions, and they are part of your data export.
+**Auto-archive merged chats:** a chat is archived when its linked pull request merges. The assistant can keep a chat open when work is left to do after the merge. You see that choice in the chat's context panel, under **Pull requests**, and can change it there: your choice always wins. It does not affect the archive for inactive chats.
+
+**Summarise long chats (off by default):** the assistant reads the most recent part of a chat. With this on, once a long chat has sat idle for a few minutes, its older messages are condensed into short notes the assistant keeps in mind, so early decisions are not forgotten. It uses a small amount of credits, is never done for temporary, locked or no-history chats, and turning it off deletes the summaries already made. A recurring task that adds each run to the same chat is condensed right after a run instead, when that costs less than sending the whole chat again at the next one; that counts as one message of your daily limit. The notes are reference material for the assistant, never instructions, and they are part of your data export.
 
 **Blocked websites for web search:** enter one domain per line (for example `example.com`). The assistant's web search never returns results from those sites or their subdomains, even when it asks for them. This covers web search only; it does not stop the browser tool from visiting a site.
+
+### Delete old archived chats
+
+Settings → Archived chats → **Delete archived chats after**: never (the default), 30, 90 or 365 days. Deleted chats cannot be recovered.
+
+- **Before you turn it on**, a dialog shows how many of your archived chats would be deleted now, with their titles. Locked chats are counted and not named.
+- **You get a notice first.** It says how many chats will be deleted. Nothing is deleted until a full week after it, and each later group of chats gets a notice and a week of its own.
+- **Keep a chat**: open the notice, or Settings → Archived chats, and choose **Keep** next to it under **Will be deleted**. You can take that back later in the list of archived chats.
+- **Turn it off** at any time. That stops deletions already announced. If you change the time, the notices start again.
+- The time counts from the day a chat was archived, or from its last activity after that.
+
+These are never deleted: pinned chats and chats in a pinned project, chats you keep, chats that are running or wait for you, chats a task or trigger goes on with, chats with an open linked pull request, chats that others can open (shared with a person or an organization, with an open invite, a public link, a snapshot link or a guest link), chats of a messenger conversation, and a sub-agent's chat while its main chat is there.
+
+An organization can set a time for its own chats too, see [Organizations](/organizations). The shorter time counts for those chats.
 
 ### Devices
 
@@ -374,8 +403,13 @@ See [Voice](/docs/voice).
 - Sidebar visibility
 - Density: compact, comfortable (default) or spacious spacing for chat messages and the thread list. Changes vertical space only.
 - Contrast: **Follow my system** (default), **Standard** or **High contrast**. High contrast uses black and white theme colours (text pairs reach 7:1), stronger borders and a heavier focus ring, in light and dark, and shows dimmed secondary text and borders at full strength. A few hard-coded colours, such as some status badges, are not adjusted. By default it switches on when your operating system asks for more contrast (`prefers-contrast: more`); in Windows High Contrast (forced colors) keyboard focus is drawn as an outline so it stays visible.
+- Dark mode background: **Dark grey** (default) or **Pure black**. Pure black paints the page, the sidebar and the chat panel `#000`, which turns those pixels off on an OLED screen. It applies in dark mode only and is saved for this device, not for your account. High contrast has its own black background and wins over it.
 - Font: sans (default), serif, monospace, system UI or dyslexia-friendly. It applies to the whole interface; code blocks stay monospace. No font is downloaded; a face that is not installed on your device falls back to the next one.
 - Customize appearance
+
+**Split View:**
+- Off by default. Opens up to three chats side by side, each with its own tabs. Saved for this browser only.
+- **Scrolling Panes**, under **Labs**, needs Split View. Each chat keeps its width and the row scrolls sideways, so up to eight fit. Drag a chat's right edge, or focus it and press the arrow keys, to change its width; double-click it to reset. The overview above the row names every open chat, and picking one brings it into view. A chat you have scrolled away from loads again when you come back; its reply keeps running meanwhile. Turn it off and the open chats stay, sharing the row.
 
 **Code Blocks (Appearance):**
 - **Line numbers in code blocks**: off by default
@@ -504,6 +538,10 @@ See [Organizations](/docs/organizations) for detailed information.
 - Select interface language
 - Supported languages
 - Locale preferences
+
+**Time zone:**
+- Used for dates in chats and for tasks and scheduled triggers that follow your time zone
+- When a device you use is in another time zone, the app offers to switch. Turn on **Update my time zone automatically** to switch without being asked; the app still tells you
 
 **Notifications:**
 - Email notifications

@@ -131,6 +131,7 @@ let harness: ReturnType<typeof lunoraTest>;
 
 beforeAll(async () => {
     registerModule(registry, "projects_functions", await import("./functions"));
+    registerModule(registry, "source_control_host_connections_internal", await import("../source-control/host-connections-internal"));
     registerModule(registry, "agent_projects", await import("../agent/projects"));
 }, 30_000);
 
@@ -449,6 +450,44 @@ describe("project repositories", () => {
         await expect(find(OWNER, "https://github.com/acme/web")).resolves.toStrictEqual({ projectId, title: "Web" });
         await expect(find(STRANGER, "acme/web")).resolves.toBeNull();
         await expect(find(OWNER, "not a repo")).resolves.toBeNull();
+    });
+
+    it("finds a project on another host by its address, its page or a remote", async () => {
+        const projectId = await projectOf({ title: "Shop", userId: OWNER });
+
+        await add(OWNER, projectId, "https://gitlab.com/group/sub/shop");
+
+        for (const url of ["gitlab.com/group/sub/shop", "https://gitlab.com/group/sub/shop.git", "git@gitlab.com:group/sub/shop.git"]) {
+            await expect(as(OWNER).query(findRepoProject as never, { url } as never)).resolves.toStrictEqual({ projectId, title: "Shop" });
+        }
+
+        // The same path on the connector's host is another repository.
+        await expect(as(OWNER).query(findRepoProject as never, { url: "sub/shop" } as never)).resolves.toBeNull();
+    });
+
+    it("opens a new chat only in a project it can be filed in, the caller's own first, whatever the case of the address", async () => {
+        // A colleague's project of their organization, older than the caller's own.
+        const theirs = await projectOf({ organizationId: "org-b", title: "Theirs", userId: OWNER });
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("member", { createdAt: 1, organizationId: "org-b", role: "member", userId: MEMBER });
+            await ctx.db.insert("projectRepositories", {
+                createdAt: 0,
+                organizationId: "org-b",
+                projectId: theirs,
+                url: "https://github.com/acme/web.git",
+                userId: OWNER,
+            });
+        });
+
+        const find = (url: string) => as(MEMBER).query(findRepoProject as never, { forNewChat: true, url } as never);
+
+        await expect(find("acme/web")).resolves.toBeNull();
+
+        const projectId = await projectOf({ title: "Mine", userId: MEMBER });
+
+        await add(MEMBER, projectId, "https://github.com/Acme/Web");
+        await expect(find("acme/web")).resolves.toStrictEqual({ projectId, title: "Mine" });
     });
 
     it("finds a project in an organization the caller belongs to that is not the active one, and never in another", async () => {
@@ -800,7 +839,7 @@ describe("a repository for a rule-file import", () => {
         await expect(forImport(OWNER, other, repoId)).resolves.toBeNull();
     });
 
-    it("imports through the actions only for the owner, only instruction files, and only from GitHub", async () => {
+    it("imports through the actions only for the owner, only instruction files, and only from a host that can be read", async () => {
         const organizationId = "org-1";
         const projectId = (await harness.run(async (ctx: any) => {
             await ctx.db.insert("member", { createdAt: 1, organizationId, role: "member", userId: MEMBER });
@@ -808,12 +847,14 @@ describe("a repository for a rule-file import", () => {
             return await ctx.db.insert("projects", { createdAt: 0, organizationId, title: "owned", userId: OWNER });
         })) as string;
         const add = (url: string) => harness.withIdentity({ userId: OWNER }).mutation(addProjectRepo as never, { projectId, url } as never) as Promise<string>;
-        const elsewhere = await add("https://gitlab.com/acme/web");
+        const elsewhere = await add("https://codeberg.org/acme/web");
+        const onServer = await add("https://git.example.com/acme/web");
         const onGithub = await add("acme/web");
         const list = (userId: string, repoId: string) => harness.withIdentity({ userId }).action(listRepoRuleFiles as never, { projectId, repoId } as never);
 
         await expect(list(MEMBER, onGithub)).rejects.toMatchObject({ code: "NOT_FOUND" });
         await expect(list(OWNER, elsewhere)).resolves.toStrictEqual({ status: "unsupported_host" });
+        await expect(list(OWNER, onServer)).resolves.toStrictEqual({ status: "not_connected" });
         // A walk its host requests ran out for is told apart from the host's error: a retry meets the same redirects.
         await expect(list(OWNER, onGithub)).resolves.toStrictEqual({ status: "budget_spent" });
         await expect(

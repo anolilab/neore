@@ -7,6 +7,8 @@ import { Check, Clock, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useId } from "react";
 
+import { RequestButton } from "../requests/request-control";
+
 export type ToolApprovalDecision = "always" | "approve" | "deny" | "hour" | "today";
 
 export interface ToolApprovalViewProps {
@@ -22,10 +24,14 @@ export interface ToolApprovalViewProps {
     disabled: boolean;
     heading: string;
     input: unknown;
+    /** Shows the arguments open: where the card is the only place the person reads them before answering. */
+    inputOpen?: boolean;
     isOwner: boolean;
     /** Approve and Deny only: no "Always allow" or period, for a request that is about this one call's own items. */
     onceOnly?: boolean;
     onRespond: (decision: ToolApprovalDecision) => void;
+    /** Draws the card around its content, for a request that is answered from the tray (`requests/request-card.tsx`). Absent: a plain card. */
+    renderCard?: (content: ReactNode, headingId: string) => ReactNode;
     /** The MCP server the tool comes from, when the heading does not name it. */
     server?: string | null;
     /** `large` where the card stands on a public page: text to read, and buttons a finger can hit. */
@@ -44,9 +50,11 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
     disabled,
     heading,
     input,
+    inputOpen = false,
     isOwner,
     onceOnly = false,
     onRespond,
+    renderCard,
     server,
     size = "default",
     submitted,
@@ -56,6 +64,8 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
     const headingId = useId();
     const isLarge = size === "large";
     const buttonSize = isLarge ? "xl" : "sm";
+    // The small buttons are a finger high on a touch screen: a mistaken tap here runs a tool.
+    const touchSize = isLarge ? undefined : "[@media(hover:none)]:min-h-11 [@media(hover:none)]:px-3";
     const quiet = cn("text-muted-foreground", isLarge ? "text-base" : "text-xs");
 
     let statusText = isOwner ? t`Waiting for your approval` : t`Waiting for the owner to approve`;
@@ -74,8 +84,8 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
         inputPreview = JSON.stringify(input, null, 2);
     }
 
-    return (
-        <div aria-labelledby={headingId} className={cn("surface-flat rounded-xl", isLarge ? "p-5 sm:p-6" : "mb-4 p-3")} role="group">
+    const content = (
+        <>
             <div className="flex items-start gap-2">
                 <ShieldAlert aria-hidden="true" className={cn("text-attention mt-0.5 shrink-0", isLarge ? "size-6" : "size-4")} />
                 <div className="min-w-0 flex-1">
@@ -92,37 +102,69 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
             {details}
 
             {details === undefined && inputPreview && (
-                <details className="mt-2">
+                // Open for the person who answers a request: what a key press approves is on screen before it is pressed.
+                <details className="mt-2" open={inputOpen || (isOwner && renderCard !== undefined)}>
                     <summary className="text-muted-foreground hover:text-foreground cursor-pointer text-xs">{t`Show what it will send`}</summary>
-                    <pre className="surface-well mt-1 max-h-48 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap">{inputPreview}</pre>
+                    {/* Long arguments scroll: the keyboard reaches them, and the region is named by its card's heading. */}
+                    <pre
+                        aria-labelledby={headingId}
+                        className="surface-well mt-1 max-h-48 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap"
+                        role="region"
+                        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region needs keyboard focus
+                        tabIndex={0}
+                    >
+                        {inputPreview}
+                    </pre>
                 </details>
             )}
 
             {isOwner && (
                 <div className="mt-3 flex flex-wrap gap-2">
-                    <Button aria-label={t`Approve ${tool} once`} disabled={disabled || approveBlocked} onClick={() => onRespond("approve")} size={buttonSize}>
+                    <RequestButton
+                        answer="primary"
+                        aria-label={t`Approve ${tool} once`}
+                        className={touchSize}
+                        disabled={disabled || approveBlocked}
+                        onClick={() => onRespond("approve")}
+                        size={buttonSize}
+                    >
                         <Check aria-hidden="true" />
                         {t`Approve`}
-                    </Button>
-                    <Button aria-label={t`Deny ${tool}`} disabled={disabled} onClick={() => onRespond("deny")} size={buttonSize} variant="outline">
+                    </RequestButton>
+                    <RequestButton
+                        answer="refuse"
+                        aria-label={t`Deny ${tool}`}
+                        className={touchSize}
+                        disabled={disabled}
+                        onClick={() => onRespond("deny")}
+                        size={buttonSize}
+                        variant="outline"
+                    >
                         <X aria-hidden="true" />
                         {t`Deny`}
-                    </Button>
+                    </RequestButton>
                     {canAlwaysAllow && !onceOnly && (
-                        <Button aria-label={t`Always allow ${tool}`} disabled={disabled} onClick={() => onRespond("always")} size={buttonSize} variant="ghost">
+                        <Button
+                            aria-label={t`Always allow ${tool}`}
+                            className={touchSize}
+                            disabled={disabled}
+                            onClick={() => onRespond("always")}
+                            size={buttonSize}
+                            variant="ghost"
+                        >
                             <ShieldCheck aria-hidden="true" />
                             {t`Always allow`}
                         </Button>
                     )}
                     {canAllowForAPeriod && !onceOnly && (
                         <>
-                            <Button disabled={disabled} onClick={() => onRespond("hour")} size={buttonSize} variant="ghost">
+                            <Button className={touchSize} disabled={disabled} onClick={() => onRespond("hour")} size={buttonSize} variant="ghost">
                                 <Clock aria-hidden="true" />
                                 {t`Allow for 1 hour`}
                                 {/* The name starts with the visible text and ends with the tool, which the card names above. */}
                                 <span className="sr-only">, {tool}</span>
                             </Button>
-                            <Button disabled={disabled} onClick={() => onRespond("today")} size={buttonSize} variant="ghost">
+                            <Button className={touchSize} disabled={disabled} onClick={() => onRespond("today")} size={buttonSize} variant="ghost">
                                 <Clock aria-hidden="true" />
                                 {t`Allow for today`}
                                 {/* The name starts with the visible text and ends with the tool, which the card names above. */}
@@ -132,6 +174,14 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                     )}
                 </div>
             )}
+        </>
+    );
+
+    return renderCard === undefined ? (
+        <div aria-labelledby={headingId} className={cn("surface-flat rounded-xl", isLarge ? "p-5 sm:p-6" : "mb-4 p-3")} role="group">
+            {content}
         </div>
+    ) : (
+        renderCard(content, headingId)
     );
 };

@@ -161,6 +161,11 @@
                     "service": "nsfw-checker-preview"
                 },
                 {
+                    "binding": "SERVICE_PREVIEW_RELAY",
+                    "entrypoint": "RelayControl",
+                    "service": "preview-relay-preview"
+                },
+                {
                     "binding": "ADVISOR_COMPANION",
                     "service": "neore-backend-advisor-preview"
                 }
@@ -204,6 +209,12 @@
             "binding": "SERVICE_LLM_GATEWAY",
             "entrypoint": "InternalApi",
             "service": "llm-gateway"
+        },
+        // HAND-WRITTEN for the same reason: the relay serves the internet, and only its `RelayControl` entrypoint takes the backend's orders.
+        {
+            "binding": "SERVICE_PREVIEW_RELAY",
+            "entrypoint": "RelayControl",
+            "service": "preview-relay"
         },
         {
             "binding": "SERVICE_BROWSER_RENDERER",

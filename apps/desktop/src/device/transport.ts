@@ -37,6 +37,10 @@ export interface HostTransport {
     hostForgetKey: (deviceId: string) => void;
     /** Deletes Neore's own agent's saved sessions on a connected server (one by id, or all), over its live connection only: how many went. */
     hostForgetSessions: (deviceId: string, ids: string[]) => Promise<number>;
+    /** Makes a port the server serves to itself reachable from this computer alone, over the connection that is up; resolves the port here. */
+    hostForward: (deviceId: string, port: number) => Promise<number>;
+    /** Ends every forward to a server. */
+    hostForwardClose: (deviceId: string) => Promise<void>;
     /** Creates an absolute folder (and its parents) on a connected server. */
     hostMakeDir: (deviceId: string, path: string) => Promise<CreatedFolder>;
     /** Stores a probed server as a device of its own, after a local confirmation. */
@@ -53,8 +57,8 @@ export interface HostTransport {
     readonly kind: "local";
     /** This computer's load warnings, signed for the backend. */
     loadReport: (warnings: LoadWarnings) => Signed;
-    /** This computer's signed tool list, or a server's (signed with that server's own secret). */
-    manifest: (deviceId?: string) => Promise<Signed>;
+    /** This computer's signed tool list, or a server's (signed with that server's own secret), without the simulators' unless the backend takes them. */
+    manifest: (deviceId: string | undefined, takesSimulators: boolean) => Promise<Signed>;
     pair: (deviceId: string, secret: string, accountLabel: string) => Promise<boolean>;
     promptAnswer: (id: number, answer: string) => void;
     promptCurrent: () => Prompt | null;
@@ -92,6 +96,8 @@ export const createLocalTransport = (dataDirectory: string, onEvent: (event: Cor
         hostForgetAllSessions: async (deviceId) => await core.hostForgetAllSessions(deviceId),
         hostForgetKey: (deviceId) => core.hostForgetKey(deviceId),
         hostForgetSessions: async (deviceId, ids) => await core.hostForgetSessions(deviceId, ids),
+        hostForward: async (deviceId, port) => await core.hostForward(deviceId, port),
+        hostForwardClose: async (deviceId) => await core.hostForwardClose(deviceId),
         hostMakeDir: async (deviceId, path) => JSON.parse(await core.hostMakeDir(deviceId, path)) as CreatedFolder,
         hostPair: (spec, deviceId, secret) => core.hostPair(JSON.stringify(spec), deviceId, secret),
         hostProbe: async (spec) => JSON.parse(await core.hostProbe(JSON.stringify(spec))) as HostProbe,
@@ -101,7 +107,7 @@ export const createLocalTransport = (dataDirectory: string, onEvent: (event: Cor
         hostUpgrade: async (deviceId) => JSON.parse(await core.hostUpgrade(deviceId)) as HostUpgrade,
         kind: "local",
         loadReport: ({ highCpu, lowDisk, lowMemory }) => JSON.parse(core.signLoadReport(lowMemory, lowDisk, highCpu)) as Signed,
-        manifest: async (deviceId) => JSON.parse(await core.manifest(deviceId)) as Signed,
+        manifest: async (deviceId, takesSimulators) => JSON.parse(await core.manifest(deviceId, takesSimulators)) as Signed,
         pair: (deviceId, secret, accountLabel) => core.pair(deviceId, secret, accountLabel),
         promptAnswer: (id, answer) => core.promptAnswer(id, answer),
         promptCurrent: () => {

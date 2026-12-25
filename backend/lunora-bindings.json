@@ -89,6 +89,11 @@
       "type": "service"
     },
     {
+      "binding": "SERVICE_PREVIEW_RELAY",
+      "resource": "preview-relay",
+      "type": "service"
+    },
+    {
       "binding": "EMBEDDINGS_1024",
       "resource": "embeddings-1024",
       "type": "vectorize"

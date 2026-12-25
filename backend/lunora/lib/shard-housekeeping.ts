@@ -76,6 +76,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "dispatchLinkedPullRequestChecks", ref: internal.source_control.pr_state.dispatchLinkedPullRequestChecks },
     // Running pull request watches whose read is due (`source-control/pr-watch-poll.ts`); a no-op for a person with none.
     { name: "dispatchDueWatches", ref: internal.source_control.pr_watch_poll.dispatchDueWatches },
+    // Viewed marks nobody added to for 90 days, or two weeks after the pull request closed (`source-control/viewed-marks-internal.ts`).
+    { name: "sweepViewedMarks", ref: internal.source_control.viewed_marks_internal.sweepViewedMarks },
     // Checkpoint rows past their 30 days, and any list of paths a dry run left on its call (`acp/checkpoints.ts`).
     { name: "sweepCheckpoints", ref: internal.acp.checkpoints.sweepCheckpoints },
     // A revoked gateway token the gateway has not acknowledged, whose queued job gave up (`acp/gateway-token.ts`).
@@ -86,6 +88,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "reapStalledGoals", ref: internal.chat.goals.internal.reapStalledGoals },
     // A sub-agent waiting on an approval whose own reaper was lost (`sub-agents/functions.ts`).
     { name: "reapOverdueSubAgentWaits", ref: internal.sub_agents.functions.reapOverdueWaits },
+    // Same backstop for workflow runs: a lost step's job is sent again, a dead step and an overdue run are failed (`workflow/engine.ts`).
+    { name: "sweepWorkflowRuns", ref: internal.workflow.engine.sweepRuns },
     { name: "cleanupStaleWorkflowPresence", ref: internal.workflow.presence.cleanupStalePresence },
     { name: "reapLapsedClaims", ref: internal.lib.claim_once.reapLapsedClaims },
     { name: "purgeIdempotencyClaims", ref: internal.lib.claim_once.purgeExpiredClaims },
@@ -110,6 +114,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "discoverShareCards", ref: internal.agent.share_card_jobs.discoverShareCards },
     // Per-user setting (`autoArchiveAfterDays`); does nothing for users who left it off.
     { name: "autoArchiveInactiveThreads", ref: internal.agent.auto_archive.autoArchiveInactiveThreads },
+    // Off unless the person or their organization chose a time (`chat/archive-retention-sweep.ts`); a no-op otherwise.
+    { name: "sweepArchivedChats", ref: internal.chat.archive_retention_sweep.sweepArchivedChats },
     { name: "cleanupExpiredExports", ref: internal.gdpr.request_sweeps.cleanupExpiredExports },
     { name: "handleGdprRequestTimeouts", ref: internal.gdpr.request_sweeps.handleGdprRequestTimeouts },
     { name: "pruneOldNotifications", ref: internal.notifications.functions.pruneOldNotifications },
@@ -707,6 +713,12 @@ export const runShardTick = internalMutation
             memoryCleanupAt = nextDueAt ?? undefined;
         });
 
+        // Workflow steps whose job or worker was lost, and runs past their lifetime (`workflow/engine.ts`).
+        let workflowStepAt: number | undefined;
+        const workflowsSwept = await bestEffort("sweepWorkflowRunsOnTick", async () => {
+            ({ nextDueAt: workflowStepAt } = await ctx.runMutation(internal.workflow.engine.sweepRuns, {}));
+        });
+
         // Expired Events webhook subscriptions (`public-api/event-webhooks.ts`): housekeeping no longer visits a dormant shard, so the
         // tick reaps them here. A page that did not finish, or a failed reap, is armed for now.
         let subscriptionsMore = false;
@@ -801,6 +813,7 @@ export const runShardTick = internalMutation
             exportRunRead?.deleteAt,
             mergeCheckAt,
             memoryCleanupAt,
+            workflowStepAt,
             subscriptionsNextWakeAt,
             checkpointsNextWakeAt,
             retentionLater,
@@ -814,6 +827,7 @@ export const runShardTick = internalMutation
             !reaped ||
             !mergesChecked ||
             !cleanupsChecked ||
+            !workflowsSwept ||
             !subscriptionsChecked ||
             subscriptionsMore ||
             !checkpointsSwept ||

@@ -34,7 +34,7 @@ A web browser docked in the main window. Off until the person switches it on in 
   opened, the profile chosen by the person. Only rows a browser would send to that exact site are selected (`cookieHosts`); another site's
   are never read or decrypted. Values stay in this process: no error, log or window carries one, and errors are our own words
   (`CookieImportError`), never the cause's. The copy of the store waits in a 0700 folder and is deleted before the function returns.
-- **An agent's use of the panel** (`agent/`; the core's half: `packages/device-core/src/{browser_call,engine/browser}.rs`): its own switch in
+- **An agent's use of the panel** (`agent/`; the core's half: `packages/device-core/src/{browser_call,panel_call,engine/panel}.rs`): its own switch in
   the device window, off by default and off again with the panel, a pairing or an unpair. Every call is a signed device call and asks every time.
     - **Two questions per call.** `describe` words what it WOULD do from the page as it is now (`AgentBrowser`), the person agrees to those
       words, `run` does that description by its token, once. A page or an element that is no longer what was shown gets nothing: never act on
@@ -48,6 +48,12 @@ A web browser docked in the main window. Off until the person switches it on in 
     - **Redirects** are judged by the address that sent them (`askedOf` in `page-view.ts`), not by the page still on screen.
     - **What it reads** is the accessibility tree (`snapshot.ts`), without what fields for passwords, codes and cards hold, or anything the
       person typed (`hiddenFields`), and without the values in the address. The few scripts of ours are fixed and run in an isolated world. Errors are `DriverError` with our own words; the protocol's can quote the page.
+- **Recordings of what agents do** (`recording/`): off by default, on this computer only, for the person alone (0700, 0600). A picture is painted over
+  (`develop.ts`) before anything else holds it: every field that is or was a secret in this document, and all fields once the person worked in the page
+  (`agent/covers.ts`: from the document itself, never the accessibility tree, which a page can keep a field out of; a frame that is scaled, turned or cannot be
+  read is covered whole; looked at before and after the picture, and one that would not hold still is not kept). A press of the mouse or the focus is work of the
+  person as a key is: text also comes from a menu or by voice. Captions never hold what is typed, chosen or in an address
+  (`captionOf`). No picture while the person has the page or is asked something. An unpair deletes all and switches it off, clearing a profile deletes its own.
 - **The address shown is the page that is shown** (`getURL`), never one still loading.
 - The site gives the panel room through a viewport override (`enableDeviceEmulation`), because a `BrowserWindow`'s own contents always
   fill the window. The override ends with each document, so `did-navigate` applies it again. Never call it on a site whose

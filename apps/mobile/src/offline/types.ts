@@ -9,6 +9,8 @@ export interface CachedThread {
     /** The collection the chat is filed in. A row saved before collections existed reads as uncollected. */
     collectionId?: string;
     id: string;
+    /** Until when a command the assistant left running on the person's computer waits for them (`isCommandWaiting`). */
+    inputNeededUntil?: number;
     /** Set on a live row the server lists as a locked stub. Never saved: a locked chat is not cached. */
     isLocked?: true;
     lastReplyAt?: number;
@@ -56,7 +58,10 @@ export interface CachedStatus {
     updatedAt: number;
 }
 
-export type ThreadRow = Synced<CachedThread>;
+export type ThreadRow = Synced<CachedThread> & {
+    /** What the settle rule reads and the saved copy does not hold: set on a row a live read answered, and only there (`chat/settled.ts`). */
+    settle?: { isPinned: boolean; lastUserMessageAt?: number; pullRequestEventAt?: number };
+};
 export type CollectionRow = Synced<CachedCollection>;
 export type MessageRow = Synced<CachedMessage> & { updatedAt: number };
 export type StatusRow = Synced<CachedStatus>;

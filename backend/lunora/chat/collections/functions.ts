@@ -13,7 +13,7 @@ import type { Infer } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { MutationCtx as MutationContext } from "../../_generated/server";
+import type { MutationCtx as MutationContext, QueryCtx as QueryContext } from "../../_generated/server";
 import { threadHasLiveGuestLink, threadHasLiveStream, threadWaitsOnPerson } from "../../agent/auto-archive";
 import { patchThread, setThreadCollection, setThreadSnooze } from "../../agent/table-writes";
 import { markThreadArchived } from "../../agent/threads";
@@ -84,7 +84,7 @@ const refuseImpersonation = (context: { user: { impersonatedBy?: string | null }
 const leaveRefusal = (thread: Doc<"threads"> | null, userId: string): "gone" | undefined => (thread?.userId === userId ? undefined : "gone");
 
 /** The caller's collections, oldest first, at most one past the per-person ceiling (so the ceiling is told from a full set). */
-const listUserCollections = async (context: MutationContext, userId: string): Promise<Doc<"threadCollections">[]> => {
+export const listUserCollections = async (context: Pick<QueryContext, "db">, userId: string): Promise<Doc<"threadCollections">[]> => {
     const { page } = await context.db.threadCollections.findMany({
         limit: MAX_COLLECTIONS_PER_USER + 1,
         orderBy: [{ createdAt: "asc" }, { _creationTime: "asc" }],
@@ -95,7 +95,11 @@ const listUserCollections = async (context: MutationContext, userId: string): Pr
 };
 
 /** A collection that is not the caller's answers as one that does not exist, so the answer is no oracle for which ids exist. */
-const requireOwnedCollection = async (context: MutationContext, collectionId: Id<"threadCollections">, userId: string): Promise<Doc<"threadCollections">> => {
+export const requireOwnedCollection = async (
+    context: MutationContext,
+    collectionId: Id<"threadCollections">,
+    userId: string,
+): Promise<Doc<"threadCollections">> => {
     const collection = await context.db.get("threadCollections", collectionId);
 
     if (!collection || collection.userId !== userId) {
@@ -130,34 +134,57 @@ const requireValidName = (rawName: string): string => {
     return name;
 };
 
+/** A lucide icon's name: the web draws a name it does not know as the plain dot, so only its shape is checked. */
+const ICON_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+const vCollectionIcon = v
+    .string()
+    .max(MAX_LENGTH.short)
+    .check((value) => ICON_NAME.test(value), { message: "Invalid icon name" });
+
+/** Creates a collection of the caller's. Throws, in words for the person, over a bad or taken name and at the ceiling. */
+export const insertCollection = async (
+    context: MutationContext,
+    userId: string,
+    { color, icon, name: rawName }: { color: CollectionColor; icon?: string; name: string },
+): Promise<Id<"threadCollections">> => {
+    const name = requireValidName(rawName);
+    const existing = await listUserCollections(context, userId);
+
+    if (existing.length >= MAX_COLLECTIONS_PER_USER) {
+        throw new LunoraError("BAD_REQUEST", `You can create at most ${MAX_COLLECTIONS_PER_USER} collections`);
+    }
+
+    if (hasDuplicateCollectionName(name, existing)) {
+        throw new LunoraError("CONFLICT", "A collection with this name already exists");
+    }
+
+    const { now } = context;
+    const collectionId = await context.db.insert("threadCollections", {
+        color,
+        createdAt: now,
+        ...(icon !== undefined && { icon }),
+        name,
+        updatedAt: now,
+        userId,
+    });
+
+    context.log.event("chat.create_thread_collection", { collectionCount: existing.length + 1 });
+
+    return collectionId;
+};
+
 export const createThreadCollection = authMutation
     .use(rateLimit("chat/update"))
     .input({
         color: v.from(vCollectionColor),
+        icon: v.optional(vCollectionIcon),
         name: v.string().max(MAX_LENGTH.short),
     })
     .output(v.object({ collectionId: v.string() }))
-    .mutation(async ({ args: { color, name: rawName }, ctx: context }) => {
+    .mutation(async ({ args: { color, icon, name: rawName }, ctx: context }) => {
         refuseImpersonation(context);
 
-        const { userId } = context.user;
-        const name = requireValidName(rawName);
-        const existing = await listUserCollections(context, userId);
-
-        if (existing.length >= MAX_COLLECTIONS_PER_USER) {
-            throw new LunoraError("BAD_REQUEST", `You can create at most ${MAX_COLLECTIONS_PER_USER} collections`);
-        }
-
-        if (hasDuplicateCollectionName(name, existing)) {
-            throw new LunoraError("CONFLICT", "A collection with this name already exists");
-        }
-
-        const { now } = context;
-        const collectionId = await context.db.insert("threadCollections", { color, createdAt: now, name, updatedAt: now, userId });
-
-        context.log.event("chat.create_thread_collection", { collectionCount: existing.length + 1 });
-
-        return { collectionId };
+        return { collectionId: await insertCollection(context, context.user.userId, { color, icon, name: rawName }) };
     });
 
 export const updateThreadCollection = authMutation
@@ -165,18 +192,21 @@ export const updateThreadCollection = authMutation
     .input({
         collectionId: v.id("threadCollections"),
         color: v.optional(v.from(vCollectionColor)),
+        /** `null` takes the icon off: the dot shows again. */
+        icon: v.optional(v.union(vCollectionIcon, v.null())),
         name: v.optional(v.string().max(MAX_LENGTH.short)),
         pinned: v.optional(v.boolean()),
+        tinted: v.optional(v.boolean()),
     })
     .output(v.null())
-    .mutation(async ({ args: { collectionId, color, name: rawName, pinned }, ctx: context }) => {
+    .mutation(async ({ args: { collectionId, color, icon, name: rawName, pinned, tinted }, ctx: context }) => {
         refuseImpersonation(context);
 
         const { userId } = context.user;
         const collection = await requireOwnedCollection(context, collectionId, userId);
         const { now } = context;
         // An absent key leaves the column as it is; `pinnedAt: undefined` removes it (`patchRow`).
-        const changes: Partial<Pick<Doc<"threadCollections">, "color" | "name" | "pinnedAt" | "updatedAt">> = { updatedAt: now };
+        const changes: Partial<Pick<Doc<"threadCollections">, "color" | "icon" | "name" | "pinnedAt" | "tinted" | "updatedAt">> = { updatedAt: now };
 
         if (rawName !== undefined) {
             const name = requireValidName(rawName);
@@ -192,6 +222,14 @@ export const updateThreadCollection = authMutation
             changes.color = color;
         }
 
+        if (icon !== undefined) {
+            changes.icon = icon ?? undefined;
+        }
+
+        if (tinted !== undefined) {
+            changes.tinted = tinted || undefined;
+        }
+
         if (pinned !== undefined) {
             changes.pinnedAt = pinned ? (collection.pinnedAt ?? now) : undefined;
         }
@@ -200,8 +238,10 @@ export const updateThreadCollection = authMutation
 
         context.log.event("chat.update_thread_collection", {
             colorChanged: color !== undefined,
+            iconChanged: icon !== undefined,
             nameChanged: rawName !== undefined,
             pinChanged: pinned !== undefined,
+            tintChanged: tinted !== undefined,
         });
 
         return null;
@@ -231,6 +271,56 @@ export const deleteThreadCollection = authMutation
         return { released: members.length };
     });
 
+/** Files the caller's chats in one of their collections, or takes them out with `null`. The caller has checked the collection is theirs. */
+export const fileThreads = async (
+    context: MutationContext,
+    userId: string,
+    threadIds: ReadonlyArray<Id<"threads">>,
+    collectionId: Id<"threadCollections"> | null,
+): Promise<{ applied: string[]; refused: { code: CollectionRefusalCode; threadId: string }[] }> => {
+    const ids = [...new Set(threadIds)];
+    const [rows, relationships] = await Promise.all([
+        context.db.threads.findMany({ limit: ids.length, where: { _id: { in: ids } } }),
+        context.db.threadRelationships.findMany({ limit: ids.length * 4, where: { threadId: { in: ids } } }),
+    ]);
+    const byId = new Map(rows.page.map((row) => [row._id as string, row as unknown as Doc<"threads">]));
+    const hasParent = new Set(relationships.page.map((relationship) => relationship.threadId as string));
+    const refused: { code: CollectionRefusalCode; threadId: string }[] = [];
+    const candidates: string[] = [];
+
+    for (const id of ids) {
+        const thread = byId.get(id) ?? null;
+        // A chat leaving its collection needs only to be the caller's own; one joining must also be a lasting root chat.
+        const code = collectionId === null ? leaveRefusal(thread, userId) : joinRefusal(thread, userId, hasParent.has(id));
+
+        if (code === undefined) {
+            candidates.push(id);
+        } else {
+            refused.push({ code, threadId: id });
+        }
+    }
+
+    let admitted = candidates;
+
+    if (collectionId !== null) {
+        // The cap counts every member still holding the id, trashed ones included: a trashed member returns on a restore.
+        const held = await readMembers(context, userId, collectionId);
+        const split = admitWithinCap(new Set(held.map((member) => member._id as string)), candidates);
+
+        admitted = split.admitted;
+
+        for (const threadId of split.overCap) {
+            refused.push({ code: "cap", threadId });
+        }
+    }
+
+    for (const id of admitted) {
+        await setThreadCollection(context.db, byId.get(id)!, collectionId ?? undefined);
+    }
+
+    return { applied: admitted, refused };
+};
+
 export const setThreadsCollection = authMutation
     .use(rateLimit("chat/update"))
     .input({
@@ -253,49 +343,11 @@ export const setThreadsCollection = authMutation
             await requireOwnedCollection(context, collectionId, userId);
         }
 
-        const ids = [...new Set(threadIds)];
-        const [rows, relationships] = await Promise.all([
-            context.db.threads.findMany({ limit: ids.length, where: { _id: { in: ids } } }),
-            context.db.threadRelationships.findMany({ limit: ids.length * 4, where: { threadId: { in: ids } } }),
-        ]);
-        const byId = new Map(rows.page.map((row) => [row._id as string, row as unknown as Doc<"threads">]));
-        const hasParent = new Set(relationships.page.map((relationship) => relationship.threadId as string));
-        const refused: { code: CollectionRefusalCode; threadId: string }[] = [];
-        const candidates: string[] = [];
+        const { applied, refused } = await fileThreads(context, userId, threadIds, collectionId);
 
-        for (const id of ids) {
-            const thread = byId.get(id) ?? null;
-            // A chat leaving its collection needs only to be the caller's own; one joining must also be a lasting root chat.
-            const code = collectionId === null ? leaveRefusal(thread, userId) : joinRefusal(thread, userId, hasParent.has(id));
+        context.log.event("chat.set_threads_collection", { applied: applied.length, cleared: collectionId === null, refused: refused.length });
 
-            if (code === undefined) {
-                candidates.push(id);
-            } else {
-                refused.push({ code, threadId: id });
-            }
-        }
-
-        let admitted = candidates;
-
-        if (collectionId !== null) {
-            // The cap counts every member still holding the id, trashed ones included: a trashed member returns on a restore.
-            const held = await readMembers(context, userId, collectionId);
-            const split = admitWithinCap(new Set(held.map((member) => member._id as string)), candidates);
-
-            admitted = split.admitted;
-
-            for (const threadId of split.overCap) {
-                refused.push({ code: "cap", threadId });
-            }
-        }
-
-        for (const id of admitted) {
-            await setThreadCollection(context.db, byId.get(id)!, collectionId ?? undefined);
-        }
-
-        context.log.event("chat.set_threads_collection", { applied: admitted.length, cleared: collectionId === null, refused: refused.length });
-
-        return { applied: admitted, refused };
+        return { applied, refused };
     });
 
 export const snoozeCollectionThreads = authMutation
@@ -374,7 +426,7 @@ export const unsnoozeCollectionThreads = authMutation
  * checks are the helpers `archiveBlocked` is made of (`agent/auto-archive.ts`), but this list is its own: a check added to `archiveBlocked`
  * must be added here too (`chat/AGENTS.md`).
  */
-const archiveSkipOf = async (context: MutationContext, userId: string, threadId: Id<"threads">): Promise<ArchiveSkipCode | undefined> => {
+export const archiveSkipOf = async (context: MutationContext, userId: string, threadId: Id<"threads">): Promise<ArchiveSkipCode | undefined> => {
     const thread = await context.db.get("threads", threadId);
 
     // A chat made temporary after it was filed is no longer in the list as a member (the read leaves it out): as a trashed one, it is not acted on.

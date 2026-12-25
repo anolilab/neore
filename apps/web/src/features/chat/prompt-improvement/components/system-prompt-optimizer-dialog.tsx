@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
@@ -433,7 +434,7 @@ const SystemPromptOptimizerDialogBody: FC<SystemPromptOptimizerDialogBodyProps> 
                         {t`Apply`}
                     </Button>
                 )}
-                <Button disabled={isOptimizing || !prompt.trim()} onClick={handleOptimize}>
+                <DialogAction disabled={isOptimizing || !prompt.trim()} onClick={handleOptimize} shortcut="mod-enter">
                     {isOptimizing ? (
                         <>
                             <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
@@ -445,7 +446,7 @@ const SystemPromptOptimizerDialogBody: FC<SystemPromptOptimizerDialogBodyProps> 
                             {optimizedHistory.length > 0 ? t`Re-optimize` : t`Optimize`}
                         </>
                     )}
-                </Button>
+                </DialogAction>
             </DialogFooter>
         </>
     );

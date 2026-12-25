@@ -74,6 +74,9 @@ apps/browser-extension/release/
 # cargo and worker-build output of the Rust Worker (generated, minified JS and wasm).
 services/document-parser/build/
 services/document-parser/target/
+# The accuracy corpus: inputs are byte-exact generator output and the expected files are what the parser gave; formatting either changes the test.
+services/document-parser/test/corpus/*.*
+!services/document-parser/test/corpus/*.expected.json
 # Static assets and build output of the web app and the UI package, served as they are.
 apps/web/**/public/
 apps/web/**/build/

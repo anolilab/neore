@@ -12,9 +12,12 @@ import { formatTokenCount } from "@/components/model-picker/utilities";
 import useThreadUsage from "@/features/chat/core/hooks/use-thread-usage";
 import { useThreadGoal } from "@/features/chat/goal/use-thread-goal";
 import HostGuidance from "@/features/chat/host/host-guidance";
+import type { KeepAfterMergeMark } from "@/features/chat/sidebar/keep-after-merge";
+import KeepAfterMerge from "@/features/chat/sidebar/keep-after-merge";
 import ThreadIssues from "@/features/chat/sidebar/thread-issues";
 import { useShownPermissionMode } from "@/features/chat/thread/composer-permission-mode";
 import ThreadPullRequests from "@/features/develop/components/thread-pull-requests";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import { useProject } from "@/features/projects/hooks/use-projects";
 import useCachedModelName from "@/hooks/use-cached-model-name";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -25,6 +28,7 @@ export interface ThreadContextRecord {
     /** After an agent switch, the agent's model is the one the thread runs on. */
     activeAgent?: { model?: string };
     autoModel?: boolean;
+    keepAfterMerge?: KeepAfterMergeMark;
     model?: string;
     projectId?: string;
     runner?: string;
@@ -47,6 +51,7 @@ const Row: FC<{ children: ReactNode; className?: string; icon: LucideIcon; label
  */
 const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ thread, threadId }) => {
     const { i18n, t } = useLingui();
+    const { requestTitles } = useRequestWords();
     const crpc = useCRPC();
     const contextRef = useRef<HTMLElement>(null);
     const [removedIssue, setRemovedIssue] = useState<string | null>(null);
@@ -112,8 +117,9 @@ const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ 
 
             {/* Linked pull requests and the Link button, as in the header; keyed so a thread switch starts fresh. Owner only, as there. */}
             {access?.isOwner === true && (
-                <Row icon={GitPullRequest} label={t`Pull requests`}>
+                <Row icon={GitPullRequest} label={requestTitles}>
                     <ThreadPullRequests key={threadId} threadId={threadId} />
+                    <KeepAfterMerge key={`keep-${threadId}`} mark={thread.keepAfterMerge} threadId={threadId} />
                 </Row>
             )}
 

@@ -106,7 +106,7 @@ const pairedDevice = async (userId: string) => {
     return { deviceId, secret };
 };
 
-const createCall = async (fields: { deviceId: string; threadId: string; toolCallId?: string; userId: string }) =>
+const createCall = async (fields: { deviceId: string; impersonated?: boolean; threadId: string; toolCallId?: string; userId: string }) =>
     (await harness.run(
         async (ctx: any) =>
             await ctx.runMutation(internals.createDeviceCall, { input: '{"path":"a.txt"}', taintedBy: ["web"], toolName: "fs_read", ...fields }),
@@ -1751,11 +1751,11 @@ describe("a headless machine paired by code", () => {
 
         const threadId = await insertThread(ownerId);
 
-        expect(await createCall({ deviceId: headless.deviceId, threadId, userId: ownerId })).toEqual({ error: "ineligible" });
+        expect(await createCall({ deviceId: headless.deviceId, impersonated: false, threadId, userId: ownerId })).toEqual({ error: "ineligible" });
 
         await setScope(ownerId, headless.deviceId);
 
-        expect(await createCall({ deviceId: headless.deviceId, threadId, userId: ownerId })).toHaveProperty("callId");
+        expect(await createCall({ deviceId: headless.deviceId, impersonated: false, threadId, userId: ownerId })).toHaveProperty("callId");
     });
 
     it("keeps a scope the person set when a retry of the same code finds the device", async () => {
@@ -1882,7 +1882,7 @@ describe("a headless machine paired by code", () => {
         await setScope(ownerId, headless.deviceId);
         await as(ownerId).mutation(functions.updateDeviceManifest as never, (await signManifest(headless.deviceId, headless.secret)) as never);
 
-        const created = await createCall({ deviceId: headless.deviceId, threadId: await insertThread(ownerId), userId: ownerId });
+        const created = await createCall({ deviceId: headless.deviceId, impersonated: false, threadId: await insertThread(ownerId), userId: ownerId });
 
         expect(created).toHaveProperty("callId");
 
@@ -2195,6 +2195,50 @@ describe("the agents' browser", () => {
     });
 });
 
+describe("the simulators", () => {
+    it("takes a simulator's tools and keeps the picture only until the run has it", async () => {
+        const { deviceId, secret } = await register(ownerId);
+        const tools = [{ description: "Look", inputSchema: { type: "object" }, kind: "simulator", name: "simulator_look", readOnly: true }];
+
+        await as(ownerId).mutation(functions.updateDeviceManifest as never, (await signManifest(deviceId, secret, Date.now(), { tools })) as never);
+
+        const threadId = await insertThread(ownerId);
+        const { callId } = (await harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(internals.createDeviceCall, {
+                    deviceId,
+                    input: "{}",
+                    taintedBy: [],
+                    threadId,
+                    toolName: "simulator_look",
+                    userId: ownerId,
+                }),
+        )) as { callId: string };
+        const output = JSON.stringify({ screenshot: `/9j/${"A".repeat(57_996)}`, screenshotFormat: "jpeg", text: "The screen now." });
+
+        // Only a browser call names the agent.
+        const { envelope } = await readCall(callId);
+
+        expect(JSON.parse(envelope as string)).not.toHaveProperty("agentId");
+        await as(ownerId).mutation(functions.claimDeviceCall as never, { callId, deviceId } as never);
+        await as(ownerId).mutation(functions.completeDeviceCall as never, (await signedResult(deviceId, secret, callId, { output })) as never);
+        expect(await readCall(callId)).toMatchObject({ output, truncated: false });
+
+        // The run that would take it out may have died: the call does it by itself, ten minutes later. The harness dispatches no job.
+        const jobs = harness.scheduler.list().filter((job: any) => job.functionPath?.includes("dropDeviceCallPicture") === true);
+
+        expect(jobs.map((job: any) => job.args)).toEqual([{ callId }]);
+
+        const drop = async () => await harness.run(async (ctx: any) => await ctx.runMutation(internals.dropDeviceCallPicture, jobs[0]!.args));
+
+        await drop();
+        expect(await readCall(callId)).toMatchObject({ output: "The screen now." });
+        // A run that lives has done it before the job does, and what it left stays.
+        await drop();
+        expect(await readCall(callId)).toMatchObject({ output: "The screen now." });
+    });
+});
+
 describe("background commands", () => {
     const jobTools = ["shell_run", "shell_job_stop"].map((name) => {
         return { description: name, inputSchema: { type: "object" }, kind: "shell", name, readOnly: false };
@@ -2304,5 +2348,148 @@ describe("background commands", () => {
         await harness.run(async (ctx: any) => await ctx.db.patch("deviceCalls", callId, { jobExpiresAt: Date.now() + 60_000 }));
 
         expect(await failStop(NO_SUCH_JOB_ERROR)).toMatchObject({ jobExpiresAt: 0 });
+    });
+
+    describe("a server", () => {
+        const HOUR = 60 * 60_000;
+
+        /** A chat whose call left a command running on a computer of its owner. */
+        const serve = async (background = true) => {
+            const { deviceId, secret } = await register(ownerId);
+            const threadId = await insertThread(ownerId);
+
+            await as(ownerId).mutation(
+                functions.updateDeviceManifest as never,
+                (await signManifest(deviceId, secret, Date.now(), { tools: jobTools })) as never,
+            );
+
+            const { callId } = (await harness.run(
+                async (ctx: any) =>
+                    await ctx.runMutation(internals.createDeviceCall, {
+                        deviceId,
+                        input: JSON.stringify({ background, command: "npm run dev" }),
+                        taintedBy: [],
+                        threadId,
+                        toolCallId: `tc-${deviceId as string}`,
+                        toolName: "shell_run",
+                        userId: ownerId,
+                    }),
+            )) as { callId: string };
+
+            await as(ownerId).mutation(functions.claimDeviceCall as never, { callId, deviceId } as never);
+            await as(ownerId).mutation(
+                functions.completeDeviceCall as never,
+                (await signedResult(deviceId, secret, callId, { job: { id: "job-1", running: true } })) as never,
+            );
+
+            const patch = async (table: string, id: unknown, change: Record<string, unknown>) =>
+                await harness.run(async (ctx: any) => await ctx.db.patch(table, id, change));
+            const kept = async (over: { deviceId?: unknown; id?: string; threadId?: unknown; user?: string } = {}): Promise<string[]> => {
+                const answer = await as(over.user ?? ownerId).mutation(
+                    functions.checkDeviceServers as never,
+                    { deviceId: over.deviceId ?? deviceId, servers: [{ id: over.id ?? "job-1", threadId: over.threadId ?? threadId }] } as never,
+                );
+
+                return (answer as { kept: string[] }).kept;
+            };
+
+            return { callId, deviceId, kept, patch, threadId };
+        };
+        const expiryOf = async (callId: string): Promise<number> => {
+            const { jobExpiresAt } = await readCall(callId);
+
+            return jobExpiresAt as number;
+        };
+
+        it("goes on between answers for as long as its computer asks, and its row with it, up to 12 hours", async () => {
+            const { callId, kept, patch } = await serve();
+
+            // Without a question it is as any other command.
+            expect(await expiryOf(callId)).toBeLessThanOrEqual(Date.now() + HOUR / 2);
+            expect(await kept()).toEqual(["job-1"]);
+
+            const first = await expiryOf(callId);
+
+            // Its row is given more only when little is left, also after the computer has slept for longer than that.
+            await patch("deviceCalls", callId, { jobExpiresAt: Date.now() - HOUR });
+            expect(await kept()).toEqual(["job-1"]);
+            expect(await expiryOf(callId)).toBeGreaterThanOrEqual(first);
+
+            await patch("deviceCalls", callId, { createdAt: Date.now() - 12 * HOUR + 60_000, jobExpiresAt: Date.now() });
+            expect(await kept()).toEqual(["job-1"]);
+            expect(await expiryOf(callId)).toBeLessThanOrEqual(Date.now() + 60_000);
+            await patch("deviceCalls", callId, { createdAt: Date.now() - 12 * HOUR });
+            expect(await kept()).toEqual([]);
+        });
+
+        it("is only what a call asked to start in the background", async () => {
+            const { kept } = await serve(false);
+
+            expect(await kept()).toEqual([]);
+        });
+
+        it("is told apart by its chat, its computer and its owner, and only a few are asked about at once", async () => {
+            const { deviceId, kept, threadId } = await serve();
+            const other = await serve();
+
+            expect(await kept({ id: "job-2" })).toEqual([]);
+            expect(await kept({ threadId: other.threadId })).toEqual([]);
+            expect(await kept({ deviceId: other.deviceId })).toEqual([]);
+            expect(await kept({ user: STRANGER })).toEqual([]);
+            await expect(
+                as(ownerId).mutation(
+                    functions.checkDeviceServers as never,
+                    {
+                        deviceId,
+                        servers: ["job-1", "job-2", "job-3", "job-4", "job-5"].map((id) => {
+                            return { id, threadId };
+                        }),
+                    } as never,
+                ),
+            ).rejects.toThrow();
+        });
+
+        it.each([
+            ["in the trash", async ({ patch, threadId }: Awaited<ReturnType<typeof serve>>) => await patch("threads", threadId, { deleted: true })],
+            ["locked", async ({ patch, threadId }: Awaited<ReturnType<typeof serve>>) => await patch("threads", threadId, { lockedAt: Date.now() })],
+            [
+                "outside the computer's projects",
+                async ({ deviceId, patch }: Awaited<ReturnType<typeof serve>>) => await patch("devices", deviceId, { projectIds: [] }),
+            ],
+            ["said to have ended", async ({ callId, patch }: Awaited<ReturnType<typeof serve>>) => await patch("deviceCalls", callId, { jobExpiresAt: 0 })],
+        ])("is not kept when it or its chat is %s", async (_name, change) => {
+            const server = await serve();
+
+            await change(server);
+            expect(await server.kept()).toEqual([]);
+        });
+
+        it("does not go on after a stop its computer never heard of, of the run or from its row", async () => {
+            const slept = await serve();
+
+            // The row's half hour is over as well: the laptop has slept since.
+            await slept.patch("deviceCalls", slept.callId, { jobExpiresAt: Date.now() - HOUR });
+            await harness.run(async (ctx: any) => await ctx.runMutation(stopActiveForThread, { threadId: slept.threadId }));
+            expect(await slept.kept()).toEqual([]);
+
+            const pressed = await serve();
+
+            expect(await as(ownerId).mutation(functions.stopDeviceJob as never, { toolCallId: `tc-${pressed.deviceId as string}` } as never)).toEqual({
+                requested: true,
+            });
+            expect(await pressed.kept()).toEqual([]);
+            // The stop may be asked for again until the computer has answered.
+            expect(await expiryOf(pressed.callId)).toBeGreaterThan(Date.now());
+
+            const away = await serve();
+
+            // Closed in a bag: it cannot be told, and hears it when it asks.
+            await away.patch("devices", away.deviceId, { lastSeenAt: Date.now() - HOUR });
+            expect(await as(ownerId).mutation(functions.stopDeviceJob as never, { toolCallId: `tc-${away.deviceId as string}` } as never)).toEqual({
+                noted: true,
+                requested: false,
+            });
+            expect(await away.kept()).toEqual([]);
+        });
     });
 });

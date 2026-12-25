@@ -110,6 +110,10 @@ jobs:
               shell: "bash"
               run: "pnpm lint:oxfmt"
 
+            - name: "Check the repository rules"
+              shell: "bash"
+              run: "pnpm run lint:repo-rules"
+
             - name: "Scan for secrets"
               shell: "bash"
               run: "pnpm vis secrets"

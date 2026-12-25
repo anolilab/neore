@@ -1,0 +1,13 @@
+{
+    "mustContain": ["Chapter one describes the survey method.", "Chapter three discusses the findings."],
+    "mustNotContain": ["Riverbank Survey - Page"],
+    "pages": 3,
+    "tables": 0,
+    "knownDefects": [
+        {
+            "present": "Riverbank Survey - Page",
+            "format": "plain",
+            "fixedBy": "plan 042 (running headers)"
+        }
+    ]
+}

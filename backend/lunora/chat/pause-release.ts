@@ -16,6 +16,7 @@ import { noteShardDue } from "../lib/shard-housekeeping";
 import { releaseQueuedRun } from "../sub-agents/functions";
 import { releaseHeldTasks } from "../tasks/internal";
 import { releaseHeldTriggerRun } from "../triggers/held-runs";
+import { releaseHeldSteps } from "../workflow/engine";
 import { pauseScopeOfThread } from "./lib/pause-scope";
 import { resumePausedRuns } from "./streaming/persistent/library";
 
@@ -31,7 +32,7 @@ export const RELEASE_STALLED_MS = 10 * 60 * 1000;
 /** Pages released in the unpause's own transaction, or in one job. */
 const PAGES_PER_TRANSACTION = 8;
 
-const STAGES = ["replies", "runs", "triggers", "goals", "tasks", "evals"] as const;
+const STAGES = ["replies", "runs", "triggers", "goals", "tasks", "evals", "workflows"] as const;
 
 type Stage = (typeof STAGES)[number];
 
@@ -117,8 +118,10 @@ const releasePage = async (ctx: MutationCtx, userId: string, at: Position): Prom
         return { cursor: page.isDone ? null : page.continueCursor, started };
     }
 
-    // Both are bounded by their own per-person caps.
-    await (stage === "tasks" ? releaseHeldTasks(ctx, userId) : releaseHeldEvalRuns(ctx, userId));
+    // Each is bounded by its own per-person cap.
+    const release = { evals: releaseHeldEvalRuns, tasks: releaseHeldTasks, workflows: releaseHeldSteps }[stage];
+
+    await release(ctx, userId);
 
     return { cursor: null, started };
 };
@@ -188,7 +191,15 @@ export const releasePausedWork = async (ctx: MutationCtx, userId: string): Promi
 export const continueRelease = internalMutation
     .input({
         cursor: v.union(v.string(), v.null()),
-        stage: v.union(v.literal("replies"), v.literal("runs"), v.literal("triggers"), v.literal("goals"), v.literal("tasks"), v.literal("evals")),
+        stage: v.union(
+            v.literal("replies"),
+            v.literal("runs"),
+            v.literal("triggers"),
+            v.literal("goals"),
+            v.literal("tasks"),
+            v.literal("evals"),
+            v.literal("workflows"),
+        ),
         started: v.number(),
         userId: v.string(),
     })

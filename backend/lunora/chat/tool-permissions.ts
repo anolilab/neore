@@ -36,6 +36,7 @@ import { resolveThreadReadAccess } from "../agent/thread-read-access";
 import type { RunToolSelection } from "../bots/run-tool-selection";
 import { readRunToolSelection } from "../bots/run-tool-selection";
 import { readRunProjectId } from "../projects/run-project";
+import { readRunOffEntries } from "./lib/run-off-entries";
 import type { ThreadPermissionMode } from "./lib/thread-permission-mode";
 import { internalMutation, internalQuery } from "../_generated/server";
 import type { AuthMutationCtx } from "../lib/crpc";
@@ -402,6 +403,8 @@ export const threadModeForApp = async (
 ): Promise<{
     allowed: boolean;
     connectorAccess: { connectorSlug: string; level: "none" | "read_only" | "read_write" }[];
+    /** The servers the owner turned off for the chat (and for its lead chat, when it is a sub-agent's), as `threads.disabledConnectors` stores them. A chat that cannot be read throws. */
+    disabledServers: string[];
     mode: ThreadPermissionMode | null;
     organizationId: string | null;
     /** The project the chat belongs to (a sub-agent child's lead's), whose choice of servers narrows an app's calls. Read on the thread's shard; a chat that cannot be read throws. */
@@ -412,14 +415,14 @@ export const threadModeForApp = async (
 
     // An organization read never runs or approves a tool: those use the owner's connectors and devices.
     if ((access?.kind !== "full" && access?.kind !== "locked") || (access.kind === "full" && access.via === "organization")) {
-        return { allowed: false, connectorAccess: [], mode: null, organizationId: null, projectId: null, toolSelection: null };
+        return { allowed: false, connectorAccess: [], disabledServers: [], mode: null, organizationId: null, projectId: null, toolSelection: null };
     }
 
     // A thread with no owner on record is not reachable through an app call: the same refusal as a thread that is not there.
     const owner = access.thread.userId;
 
     if (owner === undefined) {
-        return { allowed: false, connectorAccess: [], mode: null, organizationId: null, projectId: null, toolSelection: null };
+        return { allowed: false, connectorAccess: [], disabledServers: [], mode: null, organizationId: null, projectId: null, toolSelection: null };
     }
 
     const connectorAccess = await threadConnectorAccess(ctx, { threadId: access.thread._id, userId: owner });
@@ -429,6 +432,8 @@ export const threadModeForApp = async (
     return {
         allowed: true,
         connectorAccess,
+        // Read here on the thread's own shard, where the owner's list lives, so a collaborator's app call is held to it too.
+        disabledServers: await readRunOffEntries(ctx, access.thread._id),
         mode: await effectiveModeOfThread(ctx, access.thread, userId),
         organizationId: access.thread.organizationId ?? access.thread.capOrganizationId ?? null,
         projectId: await readRunProjectId(ctx, access.thread._id),
@@ -449,6 +454,7 @@ export const getThreadPermissionModeForApp = internalQuery
         v.object({
             allowed: v.boolean(),
             connectorAccess: v.array(v.object({ connectorSlug: v.string(), level: vAccessLevel })),
+            disabledServers: v.array(v.string()),
             mode: v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"), v.null()),
             organizationId: v.union(v.string(), v.null()),
             projectId: v.union(v.string(), v.null()),

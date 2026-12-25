@@ -5,6 +5,7 @@
 
 import type { MediaRead } from "../acp/media";
 import type { BrowserQuestion } from "../browser/agent/agent-browser";
+import type { SimulatorQuestion } from "../simulator/agent-simulators";
 
 /** A payload and its HMAC, exactly as the device or the backend signed it. */
 export interface Signed {
@@ -237,6 +238,8 @@ export interface SettingsView {
     roots: string[];
     sandboxUnavailable: string | null;
     shellNetwork: NetworkTier;
+    /** The same for the simulators and emulators of this computer. */
+    simulatorTools: boolean;
     /** Whether `sudo` in a coding agent's command asks for the person's password in this window. Off until the person turns it on here. */
     sudoPrompts: boolean;
     /** Why it cannot on this computer; `null` when it can. */
@@ -260,6 +263,7 @@ export type CoreEvent =
     | { code: number | null; error: string | null; handle: number; signal: number | null; type: "hostAgentEnded" }
     | { data: string; handle: number; stream: "stderr" | "stdout"; type: "hostAgent" }
     | { request: BrowserQuestion; type: "browser" }
+    | { request: SimulatorQuestion; type: "simulator" }
     | { type: "changed" };
 
 /** The surface of the native `DeviceCore` class. */
@@ -306,6 +310,8 @@ export interface DeviceCore {
     acpSessionOpened: (sessionId: string) => boolean;
     /** Where a session works, by the ids the offers name: the approved folder, or its registered worktree. Throws when the core does not cover it. */
     acpSessionRoot: (agentKey: string, folderId: string, worktreeId?: string) => string;
+    /** The keyed hash of each approved folder's repository, by folder id (JSON), for the offers of the next manifest. `true` when they are other ones than before. */
+    acpSetRepoKeys: (keys: string) => boolean;
     acpSign: (envelope: string, signature: string, outcome: string) => string;
     acpSignDetail: (envelope: string, signature: string, detail: string) => string;
     /** The signed result of an `acp_restore` or an `acp_move`: one closed JSON document (a restore's rows or phrase with counts; a move's plan or `ready`). Throws for anything else. */
@@ -330,8 +336,6 @@ export interface DeviceCore {
     /** Deletes every saved session of Neore's own agent on this computer, whoever opened it: how many went. */
     agentSessionsForgetAll: () => Promise<number>;
     auditTail: () => string[];
-    /** The browser panel's answer to a `browser` event (JSON `{ ok }` or `{ error }`). */
-    browserAnswer: (id: number, answer: string) => void;
     /** The confined writer of file checkpoints (`checkpoint*`): the folder comes from the approval, never from the caller, and only while its switch is on. Each throws a fixed phrase. */
     checkpointRemove: (folderId: string, worktreeId: string | undefined, relativePath: string, expect: string) => void;
     checkpointRemoveEmptyDir: (folderId: string, worktreeId: string | undefined, relativePath: string) => void;
@@ -363,6 +367,8 @@ export interface DeviceCore {
     hostForgetKey: (deviceId: string) => void;
     /** The same for the ids named on a connected server, over its live connection only (never a new one): how many went. Rejects with one word: `unreachable`, `outdated` or `failed`. */
     hostForgetSessions: (deviceId: string, ids: string[]) => Promise<number>;
+    hostForward: (deviceId: string, port: number) => Promise<number>;
+    hostForwardClose: (deviceId: string) => Promise<void>;
     hostMakeDir: (deviceId: string, path: string) => Promise<string>;
     hostPair: (spec: string, deviceId: string, secret: string) => Promise<boolean>;
     hostProbe: (spec: string) => Promise<string>;
@@ -370,7 +376,9 @@ export interface DeviceCore {
     hostTerminal: (deviceId: string) => Promise<string>;
     hostTerminalAttach: (deviceId: string) => Promise<string>;
     hostUpgrade: (deviceId: string) => Promise<string>;
-    manifest: (deviceId?: string) => Promise<string>;
+    /** These servers' chats are still there: they may go on without a read. */
+    keepShellServers: (ids: string[]) => void;
+    manifest: (deviceId?: string, takesSimulators?: boolean) => Promise<string>;
     /** Adds the ticked command servers (`<file>:<entry>`) of the last review to the local server settings (JSON `{ added, skipped }`); refused when a file changed since the review. */
     mcpCommandsAdd: (id: number, ids: string[]) => Promise<string>;
     /** Drops a command-server review without reading or writing anything. */
@@ -390,6 +398,8 @@ export interface DeviceCore {
     pair: (deviceId: string, secret: string, accountLabel: string) => Promise<boolean>;
     /** Moves with every pairing and unpair: what a confirmation was given under. */
     pairingEpoch: () => number;
+    /** A panel's answer to a `browser` or `simulator` event (JSON `{ ok }` or `{ error }`). */
+    panelAnswer: (id: number, answer: string) => void;
     promptAnswer: (id: number, answer: string) => void;
     promptCurrent: () => string | null;
     promptSecret: (id: number, secret: string, keep?: boolean) => void;
@@ -398,8 +408,12 @@ export interface DeviceCore {
     runningShellJobs: () => number;
     settingsGet: () => string;
     settingsUpdate: (update: string) => string;
+    /** The shell commands started as servers that still run: `[{ id, threadId }]`, JSON. */
+    shellServers: () => string;
     /** The signed load warnings of this computer (`{ payload, signature }`, JSON): three booleans and nothing measured. */
     signLoadReport: (lowMemory: boolean, lowDisk: boolean, highCpu: boolean) => string;
+    /** Signs a post about a preview this computer shares, under its own domain; refuses anything that is not one. */
+    signPreview: (payload: string) => string;
     /** Signs one turn post for the backend's ingest route; refuses anything that is not a turn post for this computer. */
     signTurn: (payload: string) => string;
     /** Signs one request to the backend's device upload route; refuses anything that is not an upload request for this computer. */

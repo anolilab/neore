@@ -118,7 +118,7 @@ export const generateGuide = authAction
             throw new LunoraError("BAD_REQUEST", NO_ALLOWED_UTILITY_MODEL_MESSAGE);
         }
 
-        const { driver, readToken } = await openHost(ctx, userId);
+        const { driver, readToken } = await openHost(ctx, userId, args.repository);
         const token = await readToken();
         const head = await readFromHost(driver, token, async (request) => {
             const detail = await driver.getPullRequest(request, args);

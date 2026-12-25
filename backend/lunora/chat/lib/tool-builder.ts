@@ -19,6 +19,7 @@ import {
     canvasAITool,
     codeExecutionTool,
     codeSearchTool,
+    arrangeChatsTool,
     createAgentTool,
     coinDataByContractTool,
     coinDataTool,
@@ -33,6 +34,7 @@ import {
     deepResearchTool,
     delegateToCodingAgentTool,
     delegateToSubAgentTool,
+    changeLabelsAndReviewersTool,
     editPullRequestTool,
     fileOperationsTool,
     findPlaceTool,
@@ -43,14 +45,18 @@ import {
     readPullRequestTool,
     replyToReviewCommentTool,
     rerunFailedChecksTool,
+    resolveReviewThreadTool,
     unwatchPullRequestTool,
     watchPullRequestTool,
     imageEditingTool,
     imageGenerationTool,
     imageSearchTool,
     isToolAvailable,
+    keepChatAfterMergeTool,
     knowledgeSearchTool,
     linkIssueTool,
+    listChatsTool,
+    waitForPersonTool,
     listCurrenciesTool,
     listLanguagesTool,
     messageWorkerTool,
@@ -81,6 +87,7 @@ import {
     trendingTvTool,
     updateDesignTool,
     updateDocumentTool,
+    updateProjectTool,
     updateSlideTool,
     videoGenerationTool,
     videoSearchTool,
@@ -170,7 +177,9 @@ export const PULL_REQUEST_TOOLS: ReadonlyArray<string> = [
     ToolName.ReadFailingChecks,
     ToolName.ReplyToReviewComment,
     ToolName.RerunFailedChecks,
+    ToolName.ResolveReviewThread,
     ToolName.EditPullRequest,
+    ToolName.ChangeLabelsAndReviewers,
     ToolName.MergePullRequest,
     ToolName.WatchPullRequest,
     ToolName.UnwatchPullRequest,
@@ -394,13 +403,15 @@ export interface ToolBuilderOptions {
  */
 const ALL_TOOLS: Record<ToolName, unknown> = {
     [ToolName.AcademicSearch]: academicSearchTool,
+    [ToolName.ArrangeChats]: arrangeChatsTool,
+
     // Asking the user mid-run
     [ToolName.AskUser]: askUserTool,
-
     // Browser Tools
     [ToolName.Browser]: browserTool,
     // Design Tools
     [ToolName.CanvasAI]: canvasAITool,
+    [ToolName.ChangeLabelsAndReviewers]: changeLabelsAndReviewersTool,
     // Code Execution Tools
     [ToolName.CodeExecution]: codeExecutionTool,
     [ToolName.CodeSearch]: codeSearchTool,
@@ -409,15 +420,15 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
     [ToolName.CoinDataByContract]: coinDataByContractTool,
     [ToolName.CoinOhlc]: coinOhlcTool,
     [ToolName.CompanySearch]: companySearchTool,
+
     [ToolName.CreateAgent]: createAgentTool,
-
     [ToolName.CreateDesign]: createDesignTool,
-
     // Document/Artifact Tools
     [ToolName.CreateDocument]: createDocumentTool,
-    [ToolName.CreatePresentation]: createPresentationTool,
 
+    [ToolName.CreatePresentation]: createPresentationTool,
     [ToolName.CurrencyConverter]: currencyConverterTool,
+
     [ToolName.DateTime]: datetimeTool,
     [ToolName.DeepfakeDetection]: deepfakeDetectionTool,
     // Research Tools
@@ -430,56 +441,61 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
     [ToolName.FileOperations]: fileOperationsTool,
     // Location Tools
     [ToolName.FindPlace]: findPlaceTool,
-
     // Travel Tools
     [ToolName.FlightTracker]: flightTrackerTool,
-    [ToolName.Forget]: forgetTool,
 
+    [ToolName.Forget]: forgetTool,
     [ToolName.GithubSearch]: githubSearchTool,
 
     // Image Editing Tools
     [ToolName.ImageEditing]: imageEditingTool,
+
     // Image/Video/Music Generation Tools
     [ToolName.ImageGeneration]: imageGenerationTool,
     // Image/Video Search Tools
     [ToolName.ImageSearch]: imageSearchTool,
 
+    // In no mode's list: a run offers it only to a chat it may write to (`agent-tools.ts`).
+    [ToolName.KeepChatAfterMerge]: keepChatAfterMergeTool,
+
     // Knowledge Base Tools
     [ToolName.KnowledgeSearch]: knowledgeSearchTool,
     // In no mode's list: a run offers it only to a chat it may write to (`agent-tools.ts`).
     [ToolName.LinkIssue]: linkIssueTool,
+    [ToolName.ListChats]: listChatsTool,
     [ToolName.ListCurrencies]: listCurrenciesTool,
     [ToolName.ListLanguages]: listLanguagesTool,
     [ToolName.MergePullRequest]: mergePullRequestTool,
-
     [ToolName.MessageWorker]: messageWorkerTool,
+
     // Entertainment Tools
     [ToolName.MovieTvSearch]: movieTvSearchTool,
     [ToolName.MusicGeneration]: musicGenerationTool,
     [ToolName.NearbyPlacesSearch]: nearbyPlacesSearchTool,
-
     // People & Company Search Tools
     [ToolName.PeopleSearch]: peopleSearchTool,
+
     [ToolName.ReadFailingChecks]: readFailingChecksTool,
     [ToolName.ReadPullRequest]: readPullRequestTool,
-
     [ToolName.RedditSearch]: redditSearchTool,
+
     // Saving a fact the user asked to be remembered, and deleting one they asked to be forgotten
     [ToolName.Remember]: rememberTool,
-
     // Generative UI Tools
     [ToolName.RenderUI]: renderUITool,
-    [ToolName.ReplyToReviewComment]: replyToReviewCommentTool,
 
+    [ToolName.ReplyToReviewComment]: replyToReviewCommentTool,
     // Asking the user for a secret, and spending it
     [ToolName.RequestSecret]: requestSecretTool,
+
     [ToolName.RerunFailedChecks]: rerunFailedChecksTool,
+    [ToolName.ResolveReviewThread]: resolveReviewThreadTool,
     // Content Tools
     [ToolName.Retrieve]: retrieveTool,
     [ToolName.SaveSecretAsProviderKey]: saveSecretAsProviderKeyTool,
-
     // Memory Tools
     [ToolName.ScheduleFollowUp]: scheduleFollowUpTool,
+
     [ToolName.SearchMemory]: searchMemoryTool,
     [ToolName.SearchPastChats]: searchPastChatsTool,
     // Sandbox Tools
@@ -487,30 +503,34 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
     [ToolName.SetMcpServerSecret]: setMcpServerSecretTool,
     [ToolName.ShellExecution]: shellExecutionTool,
     [ToolName.SignInWithSavedLogin]: signInWithSavedLoginTool,
-
     [ToolName.SpotifySearch]: spotifySearchTool,
+
     [ToolName.StockChart]: stockChartTool,
     // Task Management Tools
     [ToolName.TaskList]: taskListTool,
-
     // Language Tools
     [ToolName.TextTranslate]: textTranslateTool,
 
     [ToolName.TrendingMovies]: trendingMoviesTool,
+
     [ToolName.TrendingTv]: trendingTvTool,
-
     [ToolName.UnwatchPullRequest]: unwatchPullRequestTool,
-    [ToolName.UpdateDesign]: updateDesignTool,
 
+    [ToolName.UpdateDesign]: updateDesignTool,
     [ToolName.UpdateDocument]: updateDocumentTool,
+    // In no mode's list: a run offers it only in the person's own chat of a project (`agent-tools.ts`).
+    [ToolName.UpdateProject]: updateProjectTool,
 
     [ToolName.UpdateSlide]: updateSlideTool,
-    [ToolName.VideoGeneration]: videoGenerationTool,
 
+    [ToolName.VideoGeneration]: videoGenerationTool,
     [ToolName.VideoSearch]: videoSearchTool,
 
     // Vision / Analysis Tools
     [ToolName.VisionAnalysis]: visionAnalysisTool,
+
+    // In no mode's list either: only a run that can leave a command running on a paired computer offers it.
+    [ToolName.WaitForPerson]: waitForPersonTool,
 
     [ToolName.WatchPullRequest]: watchPullRequestTool,
     // Information Tools
@@ -550,6 +570,7 @@ export const builtInToolNamed = (name: string): Tool | undefined => {
  * Tools grouped by category
  */
 const TOOLS_BY_CATEGORY = {
+    archive: [ToolName.KeepChatAfterMerge],
     browser: [ToolName.Browser, ToolName.SignInWithSavedLogin],
     codeExecution: [ToolName.CodeExecution],
     codingAgent: [ToolName.DelegateToCodingAgent],
@@ -574,6 +595,10 @@ const TOOLS_BY_CATEGORY = {
         ToolName.SetMcpServerSecret,
         ToolName.ScheduleFollowUp,
         ToolName.CreateAgent,
+        ToolName.ListChats,
+        ToolName.ArrangeChats,
+        ToolName.UpdateProject,
+        ToolName.WaitForPerson,
     ],
     issue: [ToolName.LinkIssue],
     knowledge: [ToolName.KnowledgeSearch],
@@ -584,7 +609,9 @@ const TOOLS_BY_CATEGORY = {
         ToolName.ReadFailingChecks,
         ToolName.ReplyToReviewComment,
         ToolName.RerunFailedChecks,
+        ToolName.ResolveReviewThread,
         ToolName.EditPullRequest,
+        ToolName.ChangeLabelsAndReviewers,
         ToolName.MergePullRequest,
         ToolName.WatchPullRequest,
         ToolName.UnwatchPullRequest,

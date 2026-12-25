@@ -334,7 +334,7 @@ export const checkLinkedPullRequest = internalAction
             return null;
         }
 
-        const { driver, readToken } = await openHost(ctx, target.userId);
+        const { driver, readToken } = await openHost(ctx, target.userId, target.repository);
         const token = await readToken();
         const outcome = await readFromHost(driver, token, async (request) => {
             const detail = await driver.getPullRequest(request, { number: target.number, repository: target.repository });

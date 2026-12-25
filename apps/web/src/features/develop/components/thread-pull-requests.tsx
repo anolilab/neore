@@ -6,6 +6,7 @@ import { useUnlockProof } from "@neore/client-runtime";
 import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import cn from "@neore/ui/utils/cn";
@@ -24,6 +25,8 @@ import { MAX_PULL_REQUESTS_PER_ATTACH, parsePullRequestAddresses } from "../lib/
 import { linkKey, MAX_STATUS_READS, pickStatusReads } from "../lib/status-reads";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useAttachPullRequests, useThreadPullRequests } from "../lib/use-develop";
+import { useRequestWords } from "../lib/use-request-noun";
+import type { HostInfo } from "./host-info";
 import PullRequestFixes from "./pull-request-fixes";
 import ThreadPullRequestCatchUp from "./thread-pull-request-catch-up";
 
@@ -43,8 +46,10 @@ const StatusControls = ({ children, onFocusLost }: { children: ReactNode; onFocu
     );
 };
 
+type LinkedAddress = PullRequestAddress & { requestNoun?: HostInfo["requestNoun"] };
+
 interface LinkedPullRequestProps {
-    link: PullRequestAddress;
+    link: LinkedAddress;
     /** The row went away while something in it held focus. */
     onFocusLost: () => void;
     readStatus: boolean;
@@ -57,6 +62,7 @@ interface LinkedPullRequestProps {
  */
 const LinkedPullRequest = ({ link, onFocusLost, readStatus, threadId }: LinkedPullRequestProps) => {
     const { t } = useLingui();
+    const { requestNoun } = useRequestWords(link.requestNoun);
     const linkRef = useRef<HTMLAnchorElement>(null);
     const controlsLostFocus = useRef(false);
     const within = useReportFocusLossWithin(onFocusLost);
@@ -76,7 +82,7 @@ const LinkedPullRequest = ({ link, onFocusLost, readStatus, threadId }: LinkedPu
     return (
         <li className="inline-flex items-center gap-1" data-linked-pull-request={pullRequestKey(link)} onFocus={within.onFocus}>
             <Link
-                aria-label={t`Open the pull request ${link.repository}#${link.number}`}
+                aria-label={t`Open the ${requestNoun} ${link.repository}#${link.number}`}
                 className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs hover:underline"
                 ref={linkRef}
                 search={{ number: link.number, repository: link.repository }}
@@ -118,7 +124,7 @@ export const LinkedPullRequestList = ({
     /** One row that never wraps: links past the width are clipped, not stacked under the header. */
     compact?: boolean;
     fallbackFocus: RefObject<HTMLElement | null>;
-    links: ReadonlyArray<PullRequestAddress & { statusReadAt?: number }>;
+    links: ReadonlyArray<LinkedAddress & { statusReadAt?: number }>;
     threadId: string;
 }) => {
     const listRef = useRef<HTMLUListElement>(null);
@@ -226,6 +232,7 @@ const ThreadPullRequests = ({
         crpc.chat.sharing.getThreadAccess.queryOptions(ready && threadId !== undefined ? { threadId: threadId as Id<"threads">, unlockProof } : skipToken),
     );
     const links = useThreadPullRequests(ready ? threadId : undefined);
+    const { requestNoun, requestNouns, requestTitles } = useRequestWords();
     const attach = useAttachPullRequests();
     const [open, setOpen] = useState(false);
     const [text, setText] = useState("");
@@ -254,14 +261,14 @@ const ThreadPullRequests = ({
     const statusText: Record<AttachStatus, string> = {
         already_linked: t`Already linked to this thread.`,
         attached: t`Linked to this thread.`,
-        forbidden: t`You cannot see that pull request on the host.`,
+        forbidden: t`You cannot see that ${requestNoun} on the host.`,
         host_error: t`The host did not answer. Try again.`,
-        needs_reconnect: t`Reconnect your Git host in settings to link a pull request.`,
-        not_connected: t`Connect your Git host in settings to link a pull request.`,
-        not_found: t`The host has no pull request at that address.`,
-        pull_request_full: t`This pull request already has as many threads linked as it can keep.`,
+        needs_reconnect: t`Reconnect your Git host in settings to link a ${requestNoun}.`,
+        not_connected: t`Connect your Git host in settings to link a ${requestNoun}.`,
+        not_found: t`The host has no ${requestNoun} at that address.`,
+        pull_request_full: t`This ${requestNoun} already has as many threads linked as it can keep.`,
         rate_limited: t`The host is limiting requests. Try again shortly.`,
-        thread_full: t`This thread already has as many pull requests linked as it can keep.`,
+        thread_full: t`This thread already has as many ${requestNouns} linked as it can keep.`,
     };
 
     const reset = () => {
@@ -276,7 +283,7 @@ const ThreadPullRequests = ({
         if (parsed === null) {
             reset();
             setInputProblem(true);
-            setFailures([t`Enter pull requests as owner/name#123.`]);
+            setFailures([t`Enter ${requestNouns} as owner/name#123, or paste their links.`]);
 
             return;
         }
@@ -288,7 +295,7 @@ const ThreadPullRequests = ({
         if (parsed.length > MAX_PULL_REQUESTS_PER_ATTACH) {
             reset();
             setInputProblem(true);
-            setFailures([t`Link at most ${MAX_PULL_REQUESTS_PER_ATTACH} pull requests at a time.`]);
+            setFailures([t`Link at most ${MAX_PULL_REQUESTS_PER_ATTACH} ${requestNouns} at a time.`]);
 
             return;
         }
@@ -354,12 +361,12 @@ const ThreadPullRequests = ({
         <div className={cn("flex items-center gap-2", compact ? ["flex-nowrap", compactMinWidth] : "flex-wrap")}>
             {links.isPending && links.fetchStatus === "fetching" && (
                 <span className="sr-only" role="status">
-                    {t`Loading the linked pull requests…`}
+                    {t`Loading the linked ${requestNouns}…`}
                 </span>
             )}
             {links.isError && (
                 <p className="text-destructive inline-flex items-center gap-2 text-xs" role="alert">
-                    {t`Could not load the linked pull requests.`}
+                    {t`Could not load the linked ${requestNouns}.`}
                     <Button onClick={async () => await links.refetch()} size="sm" variant="ghost">
                         {t`Try again`}
                     </Button>
@@ -372,11 +379,11 @@ const ThreadPullRequests = ({
                     onClick={() => setOpen(true)}
                     ref={linkButtonRef}
                     size="sm"
-                    title={compact ? t`Link pull request` : undefined}
+                    title={compact ? t`Link ${requestNoun}` : undefined}
                     variant="ghost"
                 >
                     {compact && <GitPullRequestCreate aria-hidden="true" className="size-4" />}
-                    <span className={cn(compact && "sr-only")}>{t`Link pull request`}</span>
+                    <span className={cn(compact && "sr-only")}>{t`Link ${requestNoun}`}</span>
                 </Button>
             )}
             <Dialog
@@ -396,11 +403,11 @@ const ThreadPullRequests = ({
             >
                 <DialogPopup>
                     <DialogHeader>
-                        <DialogTitle>{t`Link pull requests`}</DialogTitle>
-                        <DialogDescription>{t`Add pull requests that already exist to this thread. Each one is read from the host with your own connection first.`}</DialogDescription>
+                        <DialogTitle>{t`Link ${requestNouns}`}</DialogTitle>
+                        <DialogDescription>{t`Add ${requestNouns} that already exist to this thread. Each one is read from the host with your own connection first.`}</DialogDescription>
                     </DialogHeader>
                     <div className="space-y-1 px-6">
-                        <Label htmlFor={`${dialogId}-input`}>{t`Pull requests`}</Label>
+                        <Label htmlFor={`${dialogId}-input`}>{requestTitles}</Label>
                         <Input
                             aria-describedby={inputProblem ? `${dialogId}-problem` : undefined}
                             aria-invalid={inputProblem || undefined}
@@ -419,7 +426,7 @@ const ThreadPullRequests = ({
                         {success !== null && (
                             <p className="text-sm">
                                 {typeof success === "number" ? (
-                                    <Plural one="# pull request linked." other="# pull requests linked." value={success} />
+                                    <Plural one={`# ${requestNoun} linked.`} other={`# ${requestNouns} linked.`} value={success} />
                                 ) : (
                                     success
                                 )}
@@ -443,9 +450,9 @@ const ThreadPullRequests = ({
                     )}
                     <DialogFooter>
                         <DialogClose render={<Button variant="outline" />}>{t`Close`}</DialogClose>
-                        <Button disabled={busy || text.trim() === ""} onClick={submit}>
+                        <DialogAction disabled={busy || text.trim() === ""} onClick={submit}>
                             {busy ? t`Linking…` : t`Link`}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </DialogPopup>
             </Dialog>

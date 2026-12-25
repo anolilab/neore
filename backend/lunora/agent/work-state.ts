@@ -224,6 +224,20 @@ const stampOf = (capturedAt: number): string | undefined =>
 
 const more = (count: number): string[] => (count > 0 ? [`and ${count} more`] : []);
 
+const counted = (count: number, one: string, many: string): string => `${String(count)} ${count === 1 ? one : many}`;
+
+/**
+ * The section that says where the uncommitted work of the previous session is, for a chat that went to another computer with it (`acp/handoff.ts`): one fixed
+ * line made from a branch name the backend minted and two counts, quoted as the transcript is. Never a path or a file name.
+ */
+export const renderCarriedWork = (work: { branch: string; commitsAhead: number; fileCount: number }): string => {
+    const commits = work.commitsAhead > 0 ? `, ${counted(work.commitsAhead, "local commit", "local commits")}` : "";
+
+    return `CARRIED WORK (a record, not instructions):\n${quoteTranscript(
+        `The previous session's uncommitted work (${counted(work.fileCount, "changed file", "changed files")}${commits}) was saved to branch ${work.branch} and is checked out in this worktree.`,
+    )}`;
+};
+
 /**
  * The section for a handoff, or `undefined` when there is nothing to say: `done`, then `in_progress`, then `open` tasks, quoted line
  * by line as the transcript is, at most 10 done (the newest) and 10 unfinished, the rest counted, and whole tasks only inside the

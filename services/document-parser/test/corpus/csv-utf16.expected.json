@@ -1,0 +1,5 @@
+{
+    "mustContain": ["Zoë", "Reykjavík", "København"],
+    "mustNotContain": ["�"],
+    "tables": 1
+}

@@ -1,4 +1,5 @@
 import type { ImageModelV2, JSONValue, LanguageModelV3 } from "@ai-sdk/provider";
+import { getUser } from "../auth/lib/better-auth-queries";
 import { isHostRunThread, refuseHostThread } from "../acp/lib/host-thread";
 import { rowsAfterContextReset } from "../agent/context-reset";
 import { type AgentRef, vAgentRef } from "../agent/agent-switch-validators";
@@ -13,7 +14,7 @@ import { isSearchIndexBuilding } from "../lib/search-index";
 import { signDocsForDisplay } from "../agent/display-media";
 import { rowsForViewer } from "../agent/connector-state-shape";
 import { orgReaderMessageRow, orgReaderRowsBeforeUi, orgReaderUiMessage } from "../agent/org-reader-projection";
-import { isAgentProposal, withholdAgentProposals, withholdPrivateToolPartFromReader } from "./lib/private-tool-results";
+import { isOwnerOnlyPart, withholdOwnerOnlyParts, withholdPrivateToolPartFromReader } from "./lib/private-tool-results";
 import {
     DEFAULT_FOLLOWUP_SUGGESTIONS_MODEL,
     DEFAULT_PROMPT_IMPROVEMENT_MODEL,
@@ -273,6 +274,8 @@ const generateFollowupSuggestionsInternal = async (
 interface ContentTypeLimit {
     capacity: number;
     remaining: number;
+    /** When the used units come back, epoch ms: the windows turn at midnight UTC. Absent while none are used. */
+    resetsAt?: number;
 }
 
 interface ContentTypeLimits {
@@ -285,7 +288,7 @@ interface ContentTypeLimits {
 
 // Content type capacities per tier
 const CONTENT_CAPACITIES = {
-    anonymous: { audio: 1, image: 1, text: 100, video: 0 },
+    anonymous: { audio: 1, image: 1, text: 10, video: 0 },
     free: { audio: 5, image: 5, text: 20, video: 5 },
     premium: { audio: 100, image: 100, text: 1000, video: 100 },
 } as const;
@@ -1057,7 +1060,7 @@ export const getThreadMessages = authQuery
 
         const organization = access?.kind === "full" && access.via === "organization";
 
-        const readable = await withholdAgentProposals(context, userId, own.page);
+        const readable = await withholdOwnerOnlyParts(context, userId, own.page);
 
         return {
             ...own,
@@ -1250,7 +1253,7 @@ export const getToolOutput = liteAuthQuery
         );
         // A private-chat-only tool's result (memory, past chats) is the owner's: an organization reader is sent the tool's refusal in its place.
         // A proposed agent's text is its owner's alone, so a grantee gets the refusal for that tool too.
-        const isWithheld = access.via === "organization" || (access.thread.userId !== userId && isAgentProposal(found));
+        const isWithheld = access.via === "organization" || (access.thread.userId !== userId && isOwnerOnlyPart(found));
         const result = isWithheld ? withholdPrivateToolPartFromReader(found) : found;
 
         if (!result) {
@@ -4974,9 +4977,11 @@ export const getAnonymousMessageLimit = publicQuery
         };
     });
 
+const vContentTypeLimit = { capacity: v.number(), remaining: v.number(), resetsAt: v.optional(v.number()) };
+
 /**
  * Get daily content limits for users by content type.
- * Returns capacity and remaining for text, video, audio, and image.
+ * Returns capacity, remaining and the reset time for text, video, audio, and image.
  * Uses fixed window daily limits per tier.
  */
 export const getMessageRateLimit = optionalAuthQuery
@@ -4984,11 +4989,11 @@ export const getMessageRateLimit = optionalAuthQuery
     .output(
         v.union(
             v.object({
-                audio: v.object({ capacity: v.number(), remaining: v.number() }),
-                image: v.object({ capacity: v.number(), remaining: v.number() }),
-                text: v.object({ capacity: v.number(), remaining: v.number() }),
+                audio: v.object(vContentTypeLimit),
+                image: v.object(vContentTypeLimit),
+                text: v.object(vContentTypeLimit),
                 tier: v.union(v.literal("anonymous"), v.literal("free"), v.literal("premium")),
-                video: v.object({ capacity: v.number(), remaining: v.number() }),
+                video: v.object(vContentTypeLimit),
             }),
             v.null(),
         ),
@@ -5007,13 +5012,15 @@ export const getMessageRateLimit = optionalAuthQuery
             return null;
         }
 
-        const isAnonymous = (user as unknown as { isAnonymous?: boolean }).isAnonymous === true;
         const { userId } = user;
 
         if (!userId) {
             return null;
         }
 
+        // The session user does not say whether it is a guest; the row does, as where the limits are charged (`lib/daily-limit.ts`).
+        const row = await getUser(context, userId);
+        const isAnonymous = row?.isAnonymous === true;
         const paidTier = getUserTier(user) === "premium" ? "premium" : "free";
         const tier: "anonymous" | "free" | "premium" = isAnonymous ? "anonymous" : paidTier;
 
@@ -5029,6 +5036,7 @@ export const getMessageRateLimit = optionalAuthQuery
             const rateLimitKey = `chat/daily${contentType.charAt(0).toUpperCase() + contentType.slice(1)}:${tier}`;
 
             let used = 0;
+            let resetsAt: number | undefined;
 
             try {
                 const limiter = createRatelimit(rateLimitKey, context.db as never, "open", () => args.now);
@@ -5037,6 +5045,7 @@ export const getMessageRateLimit = optionalAuthQuery
 
                 if (now < reset) {
                     used = Math.max(0, capacity - remaining);
+                    resetsAt = used > 0 ? reset : undefined;
                 }
             } catch {
                 used = capacity;
@@ -5045,6 +5054,7 @@ export const getMessageRateLimit = optionalAuthQuery
             return {
                 capacity,
                 remaining: Math.max(0, capacity - used),
+                ...(resetsAt !== undefined && { resetsAt }),
             };
         };
 

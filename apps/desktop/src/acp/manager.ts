@@ -36,14 +36,18 @@ import { PortsService } from "./ports/ports";
 import { readPortListeners, realPortsSystem } from "./ports/system";
 import type { PortRow, PreviewOutcome, PreviewRequest, PreviewWindowHandle } from "./preview/controller";
 import { PREVIEW_REASON, PreviewController } from "./preview/controller";
+import { listenDirect } from "./preview/direct/listener";
 import type { OpenablePreview } from "./preview/eligibility";
 import { probeHttp } from "./preview/probe";
+import type { ShareDependencies, ShareOutcome } from "./preview/share";
+import { SHARE_REASON, ShareController } from "./preview/share";
 import type { AgentProcess, Spawner } from "./process";
 import type { ProcessRow } from "./processes";
 import { PromptNotSentError } from "./prompt-not-sent";
 import type { Handshake } from "./protocol";
 import { initialize } from "./protocol";
 import type { QuestionGate } from "./question";
+import type { QuotaPool, QuotaSource } from "./quota";
 import { NO_SAVED_RECORD } from "./saved-record";
 import type { SendResult, SessionCheckpoints } from "./session";
 import { AgentSession } from "./session";
@@ -221,6 +225,8 @@ export interface ManagerOptions {
     observer?: SessionObserver;
     /** Told that the window should read the sessions again. */
     onChange: () => void;
+    /** Told what an agent says is used of its account's plan (`quota.ts`). */
+    onQuota?: (source: QuotaSource, pools: QuotaPool[]) => void;
     /** A session of Neore's own agent is open, with the agent's own id of it: the id of the record the agent saves (`device/saved-sessions.ts` lists it). */
     onSavedSession?: (nativeSessionId: string) => void;
     /** Opens the isolated window a port preview shows in (`preview/window.ts`). Without it no preview opens. */
@@ -237,8 +243,11 @@ export interface ManagerOptions {
      * given only for Neore's own agent on the gateway route (the core refuses it anywhere else); a plan made with it holds the token in `secrets`.
      */
     plan: (agentKey: string, folder: string | null, gateway?: GatewayGrant) => Promise<SpawnPlan> | SpawnPlan;
+
     /** The platform the agents' commands are judged for (default this one); a test injects its own. */
     platform?: NodeJS.Platform;
+    /** What sharing an open preview with the person's other devices needs. Absent in a build without a relay: nothing is offered then. */
+    previewShare?: Pick<ShareDependencies, "confirm" | "connect" | "domain" | "isDirectOn" | "post">;
     /** Where the agents' form questions are asked (`question.ts`). Without it no session offers the capability. */
     questions?: QuestionGate;
     /** Whether `agentKey` is Neore's own agent, from the core's view as it is now (its `firstParty` flag): judged before anything is planned or closed. */
@@ -356,19 +365,37 @@ export class AcpManager {
     /** The one preview each session may have open (`preview/controller.ts`). */
     private readonly previews: PreviewController;
 
+    /** The shares of the open previews (`preview/share.ts`). */
+    private readonly shares: ShareController | undefined;
+
     public constructor(private readonly options: ManagerOptions) {
+        const repeat = (run: () => void, ms: number): (() => void) => {
+            const timer = setInterval(run, ms);
+
+            return () => clearInterval(timer);
+        };
+
+        this.shares =
+            options.previewShare === undefined
+                ? undefined
+                : new ShareController({
+                    ...options.previewShare,
+                    listen: (direct) => listenDirect({ ...direct, log: (message) => options.log?.(message) }),
+                    log: (message) => options.log?.(message),
+                    now: Date.now,
+                    onChange: () => this.changed(),
+                    repeat,
+                });
         this.previews = new PreviewController({
             list: async (agentPid) => await this.portsService.list(agentPid),
             listeners: readPortListeners,
             log: (message) => options.log?.(message),
+            now: Date.now,
             onChange: () => this.changed(),
+            onEnded: (sessionId) => this.shares?.stop(sessionId, SHARE_REASON.previewEnded),
             openWindow: options.openPreviewWindow,
             probe: probeHttp,
-            repeat: (run, ms) => {
-                const timer = setInterval(run, ms);
-
-                return () => clearInterval(timer);
-            },
+            repeat,
         });
     }
 
@@ -592,6 +619,7 @@ export class AcpManager {
                         // A start that asked for a token and went on without one says so, once, in the session itself.
                         ...ask?.withoutRoute === true && { notice: GATEWAY_NOTICE },
                         onChange: () => this.sessionChanged(),
+                        onQuota: (pools) => this.options.onQuota?.({ agentKey, agentLabel }, pools),
                         process: child,
                         startupTimeoutMs: this.options.startupTimeoutMs,
                         terminals: this.options.terminals,
@@ -1037,7 +1065,7 @@ export class AcpManager {
 
         // A pid is reused only after its process ended, which ends the session: an agent that ended while its ports were
         // read may have handed its pid to another process, so its answer is dropped.
-        return session.agentPid === agentPid ? this.previews.mark(sessionId, ports) : [];
+        return session.agentPid === agentPid ? this.previews.mark(sessionId, ports, this.shares?.mark(sessionId)) : [];
     }
 
     /**
@@ -1048,6 +1076,48 @@ export class AcpManager {
         const session = this.require(sessionId);
 
         return await this.previews.open(sessionId, request, () => session.agentPid);
+    }
+
+    /** Whether this build can share a preview with the person's other devices at all. */
+    public get canSharePreviews(): boolean {
+        return this.shares !== undefined;
+    }
+
+    /** Shares the session's open preview with the person's own other devices, once they have said yes here. The request names a session and nothing else. */
+    public async sharePreview(sessionId: string): Promise<ShareOutcome> {
+        this.require(sessionId);
+
+        const open = this.previews.current(sessionId);
+
+        if (open === undefined || this.shares === undefined) {
+            return { reason: open === undefined ? SHARE_REASON.previewEnded : SHARE_REASON.off, shared: false };
+        }
+
+        const { hostname, port } = new URL(open.url);
+
+        return await this.shares.start(
+            sessionId,
+            {
+                onShared: (isShared) => open.handle.setShared(isShared),
+                stillServes: open.stillServes,
+                target: { address: hostname.startsWith("[") ? hostname.slice(1, -1) : hostname, port: Number(port) },
+            },
+            () => this.previews.current(sessionId)?.handle === open.handle,
+        );
+    }
+
+    /** The person switched direct connections between their computers on or off. */
+    public directPreviewsChanged(): void {
+        this.shares?.directChanged();
+    }
+
+    public unsharePreview(sessionId: string): void {
+        this.shares?.stop(sessionId);
+    }
+
+    /** Ends every share: this computer is leaving the account whose devices see them. */
+    public unshareAll(): void {
+        this.shares?.stopAll(SHARE_REASON.unpaired);
     }
 
     /** Closes the session's preview window, if one is open. */
@@ -1122,6 +1192,7 @@ export class AcpManager {
         }
 
         this.previews.forget(sessionId);
+        this.shares?.forget(sessionId);
         this.savedIds.delete(sessionId);
         this.sessions.delete(sessionId);
         this.runners.delete(sessionId);

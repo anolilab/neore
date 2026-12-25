@@ -98,6 +98,10 @@ vi.mock("../usage/schedule", async (importOriginal) => {
     return { ...original, scheduleReplyUsage: vi.fn(original.scheduleReplyUsage) };
 });
 
+vi.mock("../usage/run-analytics", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../usage/run-analytics")>()), reportRunEnd: vi.fn() };
+});
+
 vi.mock("./lib/agent-run", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("./lib/agent-run")>()),
@@ -163,6 +167,7 @@ vi.mock("./lib/get-agent", () => {
 });
 
 const { scheduleReplyUsage } = await import("../usage/schedule");
+const { reportRunEnd } = await import("../usage/run-analytics");
 const { loadRunContext } = await import("./lib/agent-run");
 const { runStreamingAgent } = await import("./execute");
 const { pauseRunForRateLimit, retryPausedRunsNow, stopActiveForThread } = await import("./streaming/persistent/library");
@@ -256,6 +261,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
     vi.mocked(scheduleReplyUsage).mockClear();
+    vi.mocked(reportRunEnd).mockClear();
     enqueued.length = 0;
     modelState.builtAgents = 0;
     modelState.withTools = false;
@@ -844,6 +850,8 @@ describe("one reply, however many pauses", () => {
         expect(state.streamStatus).toBe("done");
         expect(scheduleReplyUsage).toHaveBeenCalledOnce();
         expect(vi.mocked(scheduleReplyUsage).mock.calls[0]![1]).toMatchObject({ replyKey: state.rows[1]!.id, tokens: 24 });
+        // One run for product analytics too, however often it paused.
+        expect(vi.mocked(reportRunEnd).mock.calls.map((call) => call[2])).toMatchObject([{ outcome: "completed", tokens: 24 }]);
     });
 
     it("still records the whole reply when the resumed run fails after saving a step", async () => {
@@ -871,6 +879,7 @@ describe("one reply, however many pauses", () => {
         expect(calls).toHaveLength(1);
         // One reply keyed on the row it began with, counting the step saved before the pause and the one saved after it.
         expect(calls[0]![1]).toMatchObject({ replyKey: paused.rows[1]!.id, tokens: 16 });
+        expect(vi.mocked(reportRunEnd).mock.calls.map((call) => call[2])).toMatchObject([{ outcome: "failed", tokens: 16 }]);
     });
 
     it("records the finished steps once when the run is stopped after its resume", async () => {
@@ -988,6 +997,7 @@ describe("a pause that never resumes", () => {
 
         expect(scheduleReplyUsage).toHaveBeenCalledOnce();
         expect(vi.mocked(scheduleReplyUsage).mock.calls[0]![1]).toMatchObject({ replyKey: paused.rows[1]!.id, tokens: 8 });
+        expect(vi.mocked(reportRunEnd).mock.calls.map((call) => call[2])).toMatchObject([{ feature: "chat", outcome: "stopped", tokens: 8 }]);
     });
 
     it("a regenerate that moved the conversation on ends the paused run and frees the thread", async () => {
@@ -1213,6 +1223,7 @@ describe("a pause that never resumes", () => {
         const { streamStatus } = await readState();
 
         expect(streamStatus).toBe("timeout");
+        expect(vi.mocked(reportRunEnd).mock.calls.map((call) => call[2].outcome)).toEqual(["failed"]);
         expect(scheduleReplyUsage).toHaveBeenCalledOnce();
         expect(vi.mocked(scheduleReplyUsage).mock.calls[0]![1]).toMatchObject({ replyKey: paused.rows[1]!.id, tokens: 8 });
     });

@@ -1,0 +1,13 @@
+{
+    "mustContain": ["Launch plan", "Ship the beta in March.", "Risks"],
+    "mustNotContain": [],
+    "pages": 2,
+    "tables": 0,
+    "note": "Our own loss: lib.rs keeps only page.content and drops page.speaker_notes.",
+    "knownDefects": [
+        {
+            "absent": "Mention the pilot customers.",
+            "fixedBy": "plan 042 slice C"
+        }
+    ]
+}

@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { enabledModelOf, resolveRetiredModelId } from "@neore/ai/models";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { filterModelsByBlockedCreators } from "@/components/model-picker/utilities";
 import useFeatureFlaggedModels, { useFeatureFlaggedModelsSettled, useModelPreferencesFailed } from "@/hooks/use-feature-flagged-models";
@@ -49,22 +49,27 @@ export const useLinkSearchAsWritten = <T>(parsed: string, readWritten: () => T):
 
 /**
  * Applies a prompt link once (`core/utils/prompt-link.ts`): its prompt becomes the new chat's draft, and its model is selected when
- * the registry allows it. A draft already in the composer, or one a saved prompt or a landing message supplies, is kept with a notice,
- * and so is the chat's model. The link's parameters are then removed from the address, so a reload does not apply it again. It never
+ * the registry allows it, and its repository says which project the chat is filed in. A draft already in the composer, or one a saved prompt or a landing message supplies, is kept with a notice,
+ * and so are the chat's model and project. The link's parameters are then removed from the address, so a reload does not apply it again. It never
  * sends.
  */
 export const usePromptLinkDraft = ({
+    fileUnderRepo,
     model,
     otherDraftSource,
     prompt,
     ready = true,
+    repo,
 }: {
+    /** Files the new chat in the project that lists a repository (`use-link-project.ts`). */
+    fileUnderRepo?: (repo: string) => Promise<void>;
     model: string | undefined;
     /** A landing message in the same address supplies this chat's draft. */
     otherDraftSource: boolean;
     prompt: string | undefined;
     /** False while another source of the draft has not settled yet (a saved prompt still loading): the link waits in the address. */
     ready?: boolean;
+    repo?: string;
 }): void => {
     const { t } = useLingui();
     const navigate = useNavigate();
@@ -84,6 +89,10 @@ export const usePromptLinkDraft = ({
     // them the person changes in the meantime is theirs, and the link's model is dropped.
     const pendingModelRef = useRef<{ chosen: string; model: string } | undefined>(undefined);
 
+    const fileUnder = useEffectEvent((name: string): void => {
+        void fileUnderRepo?.(name);
+    });
+
     useEffect(() => {
         // No link in the address: the next one, even the same link again, is a new visit.
         if (prompt === undefined) {
@@ -96,7 +105,7 @@ export const usePromptLinkDraft = ({
             return;
         }
 
-        const key = JSON.stringify([prompt, model]);
+        const key = JSON.stringify([prompt, model, repo]);
 
         if (appliedRef.current === key) {
             return;
@@ -110,8 +119,8 @@ export const usePromptLinkDraft = ({
             void navigate({
                 hash: true,
                 replace: true,
-                search: (previous: { model?: string; prompt?: string }) => {
-                    return { ...previous, model: undefined, prompt: undefined };
+                search: (previous: { model?: string; prompt?: string; repo?: string }) => {
+                    return { ...previous, model: undefined, prompt: undefined, repo: undefined };
                 },
                 to: "/chat",
             });
@@ -133,10 +142,14 @@ export const usePromptLinkDraft = ({
             setComposerText(prompt);
             markComposerDraft("promptLink");
             pendingModelRef.current = model === undefined ? undefined : { chosen: chosenOf(useModelStore.getState()), model };
+
+            if (repo !== undefined) {
+                fileUnder(repo);
+            }
         }
 
         clearLink();
-    }, [model, navigate, otherDraftSource, prompt, ready, t]);
+    }, [model, navigate, otherDraftSource, prompt, ready, repo, t]);
 
     useEffect(() => {
         const pending = pendingModelRef.current;

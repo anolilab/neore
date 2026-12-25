@@ -9,12 +9,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import schema from "../schema";
 import { DEVELOP_DRIVER } from "./develop-driver";
 import { HostApiError } from "./origin-fetch";
-import { getReviewThreads, setFileViewed, submitReview } from "./review-functions";
+import { getReviewStanding, getReviewThreads, setFileViewed, submitReview } from "./review-functions";
 
-const { sessionFrom } = vi.hoisted(() => {
+const { sessionFrom, standing } = vi.hoisted(() => {
     return {
         sessionFrom: async (context: { auth: { userId?: string | null } }) =>
             context.auth.userId ? { activeOrganization: { id: "org-1" }, id: context.auth.userId, userId: context.auth.userId } : null,
+        /** Whether the read runs against the (stubbed) driver, for the read of where the reviews stand. */
+        standing: { current: false },
     };
 });
 
@@ -61,7 +63,11 @@ vi.mock("./submit-review", () => {
 vi.mock("./read-host", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("./read-host")>()),
-        readFromHost: async () => {
+        readFromHost: async (_driver: unknown, _token: unknown, read: (request: unknown) => Promise<Record<string, unknown>>) => {
+            if (standing.current) {
+                return { status: "ok", ...(await read(undefined)) };
+            }
+
             return {
                 endCursor: null,
                 hasMore: false,
@@ -104,6 +110,45 @@ describe("the review conversation read", () => {
             .action(getReviewThreads as never, { number: 7, repository: "octo/hello" } as never);
 
         expect(result).toMatchObject({ status: "ok", threads: [{ commentCount: 500, commentsComplete: false, id: "t" }] });
+    });
+});
+
+describe("where the reviews stand", () => {
+    const readStanding = async () =>
+        (await harness
+            .withIdentity({ userId: "user-a" })
+            .action(getReviewStanding as never, { headSha: "head", number: 7, repository: "octo/hello" } as never)) as any;
+
+    beforeEach(() => {
+        standing.current = true;
+    });
+
+    afterEach(() => {
+        standing.current = false;
+        vi.restoreAllMocks();
+    });
+
+    it("tells an approval of the head on screen from one given before a push", async () => {
+        const approved = { authorLogin: "ann", body: "", id: "1", state: "approved" as const, submittedAt: 1 };
+        const listReviews = vi.spyOn(DEVELOP_DRIVER, "listReviews").mockResolvedValue({
+            items: [
+                { ...approved, commitSha: "head" },
+                { ...approved, authorLogin: "bob", commitSha: "before" },
+            ],
+            total: 2,
+        });
+
+        expect(await readStanding()).toEqual({ approvals: 1, changesRequested: 0, complete: true, earlierApprovals: 1, status: "ok", undatedApprovals: 0 });
+        expect(listReviews.mock.calls[0]?.[2]).toEqual({ commits: true });
+    });
+
+    it("is not asked of a host that does not offer it", async () => {
+        const listReviews = vi.spyOn(DEVELOP_DRIVER, "listReviews");
+
+        vi.spyOn(DEVELOP_DRIVER.view, "capabilities", "get").mockReturnValue({ groups: {}, reportedAt: 0, version: 1 });
+
+        await expect(readStanding()).rejects.toThrow();
+        expect(listReviews).not.toHaveBeenCalled();
     });
 });
 

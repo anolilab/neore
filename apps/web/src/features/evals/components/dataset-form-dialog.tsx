@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
@@ -167,9 +168,9 @@ const DatasetFormBody = ({ editing, onClose, onSubmit }: Omit<DatasetFormDialogP
                     <Button onClick={onClose} type="button" variant="outline">
                         {t`Cancel`}
                     </Button>
-                    <Button aria-busy={isSubmitting} disabled={isSubmitting} type="submit">
+                    <DialogAction aria-busy={isSubmitting} disabled={isSubmitting} shortcut="mod-enter" type="submit">
                         {editing ? t`Save changes` : t`Create dataset`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </form>
         </DialogContent>

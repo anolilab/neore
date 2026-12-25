@@ -13,7 +13,6 @@ import {
     MAX_MCP_TOOL_BODY_BYTES,
     MAX_OPTIMIZER_BODY_BYTES,
     MAX_SAVED_PROMPT_BODY_BYTES,
-    MAX_WORKFLOW_RUN_BODY_BYTES,
 } from "./chat/lib/body-limits";
 
 const chatStartHttpAction = vi.fn(async () => new Response("chat started", { status: 202 }));
@@ -82,7 +81,6 @@ describe("lazy HTTP routes", () => {
         ["/chat/optimize-system-prompt", MAX_OPTIMIZER_BODY_BYTES],
         ["/chat/iterate-prompt", MAX_OPTIMIZER_BODY_BYTES],
         ["/prompts/optimize", MAX_SAVED_PROMPT_BODY_BYTES],
-        ["/workflow/stream", MAX_WORKFLOW_RUN_BODY_BYTES],
         ["/mcp/resource", MAX_MCP_RESOURCE_BODY_BYTES],
         ["/mcp/tool", MAX_MCP_TOOL_BODY_BYTES],
     ] as const;

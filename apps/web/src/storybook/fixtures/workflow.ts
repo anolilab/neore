@@ -76,6 +76,61 @@ export const NODE_EXECUTIONS = [
     nodeExecution(3, "output-1", "output", "completed", 120),
 ];
 
+export const RUN_ID = "execution_5";
+
+const step = (nodeId: string, nodeType: string, status: string, fields: Record<string, unknown> = {}): Record<string, unknown> => {
+    return { _id: `step_${nodeId}`, nodeId, nodeType, status, ...fields };
+};
+
+const RUN_NODES = [
+    { id: "topic", label: "Inputs", type: "input" },
+    { id: "research", label: "Research", type: "agent" },
+    { id: "approve", label: "Approve the draft", type: "ask" },
+    { id: "out", label: "Result", type: "output" },
+];
+
+/** A run of the workflow as its page reads it: waiting on its owner's answer, or ended by a failed step. */
+export const workflowRunFixtures = (state: "failed" | "waiting"): LunoraFixture[] => [
+    lunora(api.workflow.functions.getExecution, {
+        _creationTime: ago(5 * MINUTE),
+        _id: RUN_ID,
+        completedAt: state === "failed" ? ago(4 * MINUTE) : undefined,
+        error: state === "failed" ? "You've reached your daily limit for unattended runs. Run the workflow again tomorrow." : undefined,
+        inputs: { topic: "Spring tides" },
+        projectId: WORKFLOW_ID,
+        startedAt: ago(5 * MINUTE),
+        status: state === "failed" ? "failed" : "running",
+        userId: "user_story",
+        nodes: RUN_NODES,
+    } as never),
+    lunora(
+        api.workflow.functions.listNodeExecutions,
+        (state === "failed"
+            ? [
+                  step("topic", "input", "completed", { completedAt: ago(5 * MINUTE), output: { topic: "Spring tides" }, startedAt: ago(5 * MINUTE) }),
+                  step("research", "agent", "failed", { error: "You've reached your daily limit for unattended runs. Run the workflow again tomorrow." }),
+                  step("approve", "ask", "cancelled"),
+                  step("out", "output", "cancelled"),
+              ]
+            : [
+                  step("topic", "input", "completed", { completedAt: ago(5 * MINUTE), output: { topic: "Spring tides" }, startedAt: ago(5 * MINUTE) }),
+                  step("research", "agent", "completed", {
+                      completedAt: ago(4 * MINUTE),
+                      output: "Spring tides happen twice a month, around the full and the new moon.",
+                      prompt: "Find sources on Spring tides",
+                      startedAt: ago(5 * MINUTE) + 1000,
+                      threadId: "thread_story",
+                      usage: { completionTokens: 0, promptTokens: 0, totalTokens: 4210 },
+                  }),
+                  step("approve", "ask", "waiting", {
+                      question: { allowText: true, choices: ["Send it", "Drop it"], text: "Send this?\nSpring tides happen twice a month." },
+                      startedAt: ago(4 * MINUTE),
+                  }),
+                  step("out", "output", "pending"),
+              ]) as never,
+    ),
+];
+
 interface WorkflowEditorOptions {
     executions?: Record<string, unknown>[];
     workflow?: Record<string, unknown> | null;

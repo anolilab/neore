@@ -9,7 +9,7 @@ import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
 import { ExternalLink } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { safeExternalUrl } from "../lib/format";
 import type { Held } from "../lib/held-state";
@@ -18,6 +18,7 @@ import { KeptTexts } from "../lib/kept-text";
 import type { DevelopTab } from "../lib/search";
 import { DEVELOP_TABS } from "../lib/search";
 import { codedDenial, pullDenialOf, rememberPullDenial, useDevelopGrant, useDevelopUser, usePullRequest } from "../lib/use-develop";
+import { HostTextContext } from "../lib/use-media";
 import { useRequestNoun } from "../lib/use-request-noun";
 import ChecksTab from "./checks-tab";
 import CommitsTab from "./commits-tab";
@@ -28,10 +29,11 @@ import FailureNotice from "./failure-notice";
 import FilesTab from "./files-tab";
 import GuideTab from "./guide-tab";
 import type { HostInfo } from "./host-info";
-import MergePanel from "./merge-panel";
+import HostMarkdown from "./host-markdown";
 import { createNewCommentStore } from "./new-comment-session";
 import PullRequestActionsPanel from "./pull-request-actions-panel";
 import type { EditDraft } from "./pull-request-edit-action";
+import ReadinessCard from "./readiness-card";
 import ReviewPanel from "./review-panel";
 import WorkOnPullRequest from "./work-on-pull-request";
 
@@ -45,6 +47,9 @@ const TAB_CAPABILITY: Record<DevelopTab, HostCapabilityKey> = {
     files: "pullRequest.files",
     guide: "pullRequest.guide",
 };
+
+/** The ring names where focus went when a row above leads here. */
+const PANEL = "focus-visible:ring-ring mt-3 rounded-xl focus-visible:ring-2 focus-visible:ring-offset-2";
 
 const createStores = () => {
     return { draftEdits: createDraftEditStore(), newComments: createNewCommentStore(), texts: new Map<string, KeptText>() };
@@ -65,7 +70,9 @@ const PullRequestView = ({
 }) => {
     const { t } = useLingui();
     const requestNoun = useRequestNoun(host.requestNoun);
-    const address = { number, repository };
+    const address = useMemo(() => {
+        return { number, repository };
+    }, [number, repository]);
     const pull = usePullRequest(address);
     // A file the guide pointed at: the Files tab opens it. The token makes a second click on the same file act again.
     const [focus, setFocus] = useState<{ path: string; token: number } | null>(null);
@@ -121,6 +128,22 @@ const PullRequestView = ({
 
     // A successful refresh takes the focused header Try again button away: focus that was on it and fell to the document goes to the header.
     const header = useRef<HTMLElement>(null);
+    const views = useRef<HTMLDivElement>(null);
+    // The tab a row of the readiness card leads to, until its panel is on screen: the tabs sit below, so the reader is taken there.
+    const goingTo = useRef<DevelopTab | null>(null);
+    const arrive = () => {
+        const panel = goingTo.current === null ? null : views.current?.querySelector<HTMLElement>(`[data-view="${CSS.escape(goingTo.current)}"]`);
+
+        if (panel) {
+            goingTo.current = null;
+            views.current?.scrollIntoView({ block: "start" });
+            // A click by mouse leaves no visible focus of its own: the panel shows that it has it.
+            panel.focus({ focusVisible: true, preventScroll: true } as FocusOptions);
+        }
+    };
+
+    useLayoutEffect(arrive);
+
     const retryFocused = useRef(false);
 
     useLayoutEffect(() => {
@@ -180,6 +203,14 @@ const PullRequestView = ({
         </div>
     );
 
+    // One object for as long as the rules are the same: a text is read again when it changes.
+    const textRules = pull.data?.status === "ok" ? pull.data.text : kept?.text;
+    const canLoadMedia = isHostCapabilityAvailable(host.capabilities, "pullRequest.media");
+    const hostText = useMemo(
+        () => (textRules === undefined ? null : { rules: textRules, ...(canLoadMedia && { address }) }),
+        [address, canLoadMedia, textRules],
+    );
+
     if (thrownDenial !== undefined || remembered !== undefined) {
         if (heldPage !== undefined) {
             setKept(undefined);
@@ -229,6 +260,14 @@ const PullRequestView = ({
     const tabLabels: Record<DevelopTab, string> = { checks: t`Checks`, commits: t`Commits`, description: t`Description`, files: t`Files`, guide: t`Guide` };
     const stateLabels = { closed: t`Closed`, merged: t`Merged`, open: t`Open` };
     const href = safeExternalUrl(detail.url);
+    const labels = detail.labels ?? [];
+    const reviewers = (detail.reviewers ?? []).join(", ");
+    const openTab = (target: DevelopTab) => {
+        goingTo.current = target;
+        onTabChange(target);
+        // The tab may be open already: nothing renders then.
+        arrive();
+    };
 
     return (
         <article aria-labelledby="develop-pr-title" className="space-y-4">
@@ -259,10 +298,25 @@ const PullRequestView = ({
                     {t`${detail.authorLogin} wants to merge ${plural(detail.commitCount, { one: "# commit", other: "# commits" })} into ${detail.baseBranch} from ${detail.headBranch}`}
                 </p>
                 <p className="text-sm">
-                    <span className="text-success-foreground font-mono">+{detail.additions}</span>{" "}
-                    <span className="text-destructive font-mono">−{detail.deletions}</span>{" "}
+                    {/* A host that gives no totals leaves only the number of files. */}
+                    {detail.lineCountsUnknown !== true && (
+                        <>
+                            <span className="text-success-foreground font-mono">+{detail.additions}</span>{" "}
+                            <span className="text-destructive font-mono">−{detail.deletions}</span>{" "}
+                        </>
+                    )}
                     <span className="text-muted-foreground">{t`in ${plural(detail.changedFiles, { one: "# file", other: "# files" })}`}</span>
                 </p>
+                {labels.length > 0 && (
+                    <ul aria-label={t`Labels`} className="flex flex-wrap gap-1">
+                        {labels.map((label) => (
+                            <li key={label}>
+                                <Badge variant="outline">{label}</Badge>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {reviewers !== "" && <p className="text-muted-foreground text-sm">{t`Reviewers: ${reviewers}`}</p>}
             </header>
             {(pull.isError || refreshRefused) && (
                 <div className="flex flex-wrap items-center gap-2">
@@ -284,17 +338,23 @@ const PullRequestView = ({
                 // The branches it records come from this page: they wait for a comparison the host has just confirmed, as a merge does.
                 stale={comparisonUnconfirmed}
             />
-            {detail.state === "open" && !detail.draft && (
-                <MergePanel
+            {detail.state === "open" && (
+                <ReadinessCard
                     address={address}
                     baseBranch={detail.baseBranch}
                     baseSha={detail.baseSha ?? ""}
                     capabilities={host.capabilities}
+                    draft={detail.draft}
+                    headBranch={detail.headBranch}
                     headSha={detail.headSha}
                     hostLabel={host.label}
+                    mergeState={detail.mergeState}
+                    onOpenTab={(target) => (tabs.includes(target) ? () => openTab(target) : undefined)}
+                    pullUrl={detail.url}
                     requestNoun={requestNoun}
                     // A refresh of the header is under way (the Files tab saw another comparison, say): what it would merge is not confirmed yet.
                     stale={comparisonUnconfirmed}
+                    unconfirmed={refreshRefused || pull.isError || detail.baseSha === undefined || detail.baseSha === ""}
                 />
             )}
             <PullRequestActionsPanel
@@ -306,6 +366,9 @@ const PullRequestView = ({
                     editing: holdEdit,
                     ...(detail.baseSha !== undefined &&
                         detail.baseSha !== "" && { expected: { baseBranch: detail.baseBranch, baseSha: detail.baseSha, headSha: detail.headSha } }),
+                    labels: detail.labels ?? [],
+                    ...(detail.maintainerEdits !== undefined && { maintainerEdits: detail.maintainerEdits }),
+                    reviewers: detail.reviewers ?? [],
                     stale: headerStale,
                     state: detail.state,
                     title: detail.title,
@@ -325,90 +388,100 @@ const PullRequestView = ({
             {current === undefined ? (
                 <p className="text-muted-foreground text-sm">{t`This host does not offer any view of a ${requestNoun} yet.`}</p>
             ) : (
-                <KeptTexts value={scope.stores.texts}>
-                    <Tabs onValueChange={(value) => onTabChange(value as DevelopTab)} value={current}>
-                        <TabsList aria-label={t`${requestNoun} views`}>
-                            {tabs.map((candidate) => (
-                                <TabsTrigger key={candidate} value={candidate}>
-                                    {tabLabels[candidate]}
-                                </TabsTrigger>
-                            ))}
-                        </TabsList>
-                        <TabsContent className="space-y-6 pt-3" value="description">
-                            {/* The body is text from the host: shown as text, line breaks kept, never parsed as markup. */}
-                            <div className="surface-raised rounded-xl p-4">
-                                <pre className="font-sans text-sm break-words whitespace-pre-wrap">
-                                    {detail.body === "" ? t`No description provided.` : detail.body}
-                                </pre>
-                                {detail.bodyTruncated && <p className="text-muted-foreground mt-2 font-mono text-xs">{t`The description is cut short.`}</p>}
-                            </div>
-                            {current === "description" && isHostCapabilityAvailable(host.capabilities, "pullRequest.conversation") && (
-                                <Conversation address={address} capabilities={host.capabilities} hostLabel={host.label} />
-                            )}
-                        </TabsContent>
-                        <TabsContent className="pt-3" value="commits">
-                            {current === "commits" && (
-                                <CommitsTab
-                                    address={address}
-                                    baseBranch={detail.baseBranch}
-                                    baseSha={detail.baseSha}
-                                    commitLimit={host.limits.commits}
-                                    headSha={detail.headSha}
-                                    hostLabel={host.label}
-                                    leftOut={leftOut.commits}
-                                    pullUrl={detail.url}
-                                />
-                            )}
-                        </TabsContent>
-                        <TabsContent className="pt-3" value="files">
-                            {current === "files" && (
-                                <FilesTab
-                                    address={address}
-                                    baseBranch={detail.baseBranch}
-                                    baseSha={detail.baseSha}
-                                    capabilities={host.capabilities}
-                                    fileCount={detail.changedFiles}
-                                    fileLimit={host.limits.files}
-                                    focus={focus}
-                                    headSha={detail.headSha}
-                                    hostLabel={host.label}
-                                    leftOut={leftOut.files}
-                                    pullUrl={detail.url}
-                                    refreshing={pull.isFetching || pull.fetchStatus === "paused"}
-                                    showDiff={isHostCapabilityAvailable(host.capabilities, "pullRequest.diff")}
-                                    stale={refreshRefused || pull.isError}
-                                    stores={scope.stores}
-                                />
-                            )}
-                        </TabsContent>
-                        <TabsContent className="pt-3" value="guide">
-                            {current === "guide" && (
-                                <GuideTab
-                                    address={address}
-                                    baseBranch={detail.baseBranch}
-                                    headSha={detail.headSha}
-                                    hostLabel={host.label}
-                                    onOpenFile={(path) => {
-                                        setFocus({ path, token: Date.now() });
-                                        onTabChange("files");
-                                    }}
-                                    requestNoun={requestNoun}
-                                />
-                            )}
-                        </TabsContent>
-                        <TabsContent className="pt-3" value="checks">
-                            {current === "checks" && (
-                                <ChecksTab
-                                    address={address}
-                                    capabilities={host.capabilities}
-                                    headSha={detail.headSha}
-                                    hostLabel={host.label}
-                                    pullUrl={detail.url}
-                                />
-                            )}
-                        </TabsContent>
-                    </Tabs>
-                </KeptTexts>
+                <HostTextContext value={hostText}>
+                    <KeptTexts value={scope.stores.texts}>
+                        <Tabs
+                            onValueChange={(value) => {
+                                goingTo.current = null;
+                                onTabChange(value as DevelopTab);
+                            }}
+                            ref={views}
+                            value={current}
+                        >
+                            <TabsList aria-label={t`${requestNoun} views`}>
+                                {tabs.map((candidate) => (
+                                    <TabsTrigger key={candidate} value={candidate}>
+                                        {tabLabels[candidate]}
+                                    </TabsTrigger>
+                                ))}
+                            </TabsList>
+                            <TabsContent className={`${PANEL} space-y-6`} data-view="description" value="description">
+                                <div className="surface-raised rounded-xl p-4">
+                                    {detail.body.trim() === "" ? (
+                                        <p className="text-muted-foreground text-sm">{t`No description provided.`}</p>
+                                    ) : (
+                                        <HostMarkdown text={detail.body} />
+                                    )}
+                                    {detail.bodyTruncated && <p className="text-muted-foreground mt-2 font-mono text-xs">{t`The description is cut short.`}</p>}
+                                </div>
+                                {current === "description" && isHostCapabilityAvailable(host.capabilities, "pullRequest.conversation") && (
+                                    <Conversation address={address} capabilities={host.capabilities} hostLabel={host.label} />
+                                )}
+                            </TabsContent>
+                            <TabsContent className={PANEL} data-view="commits" value="commits">
+                                {current === "commits" && (
+                                    <CommitsTab
+                                        address={address}
+                                        baseBranch={detail.baseBranch}
+                                        baseSha={detail.baseSha}
+                                        commitLimit={host.limits.commits}
+                                        headSha={detail.headSha}
+                                        hostLabel={host.label}
+                                        leftOut={leftOut.commits}
+                                        pullUrl={detail.url}
+                                    />
+                                )}
+                            </TabsContent>
+                            <TabsContent className={PANEL} data-view="files" value="files">
+                                {current === "files" && (
+                                    <FilesTab
+                                        address={address}
+                                        baseBranch={detail.baseBranch}
+                                        baseSha={detail.baseSha}
+                                        capabilities={host.capabilities}
+                                        fileCount={detail.changedFiles}
+                                        fileLimit={host.limits.files}
+                                        focus={focus}
+                                        headSha={detail.headSha}
+                                        hostLabel={host.label}
+                                        leftOut={leftOut.files}
+                                        pullUrl={detail.url}
+                                        refreshing={pull.isFetching || pull.fetchStatus === "paused"}
+                                        showDiff={isHostCapabilityAvailable(host.capabilities, "pullRequest.diff")}
+                                        stale={refreshRefused || pull.isError}
+                                        stores={scope.stores}
+                                    />
+                                )}
+                            </TabsContent>
+                            <TabsContent className={PANEL} data-view="guide" value="guide">
+                                {current === "guide" && (
+                                    <GuideTab
+                                        address={address}
+                                        baseBranch={detail.baseBranch}
+                                        headSha={detail.headSha}
+                                        hostLabel={host.label}
+                                        onOpenFile={(path) => {
+                                            setFocus({ path, token: Date.now() });
+                                            onTabChange("files");
+                                        }}
+                                        requestNoun={requestNoun}
+                                    />
+                                )}
+                            </TabsContent>
+                            <TabsContent className={PANEL} data-view="checks" value="checks">
+                                {current === "checks" && (
+                                    <ChecksTab
+                                        address={address}
+                                        capabilities={host.capabilities}
+                                        headSha={detail.headSha}
+                                        hostLabel={host.label}
+                                        pullUrl={detail.url}
+                                    />
+                                )}
+                            </TabsContent>
+                        </Tabs>
+                    </KeptTexts>
+                </HostTextContext>
             )}
         </article>
     );

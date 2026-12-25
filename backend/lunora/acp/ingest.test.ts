@@ -27,6 +27,17 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
     };
 });
 
+/** The one account whose flag is on. */
+const flags = vi.hoisted((): { isDown: boolean; on: string | undefined } => {
+    return { isDown: false, on: undefined };
+});
+
+vi.mock("../lib/feature-flag", () => {
+    return {
+        readFeatureFlag: async (name: string, userId: string) => (flags.isDown ? undefined : name === "handoff-carries-work" && userId === flags.on),
+    };
+});
+
 /** The harness runs a procedure object; production resolves a reference by path (`test/registered-api.ts`). */
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -75,7 +86,8 @@ const library = await import("../chat/streaming/persistent/library");
 const steering = await import("../chat/steering");
 const { internal } = await import("../_generated/internal");
 const { signDevicePayload } = await import("../devices/lib/signing");
-const { floodAllowed, hostForkHoldHttpAction, hostIngestHttpAction, readCappedBody, resetFloodGuard, resetOwnerCache } = await import("./http");
+const { floodAllowed, hostForkHoldHttpAction, hostIngestHttpAction, hostRepoKeyHttpAction, readCappedBody, resetFloodGuard, resetOwnerCache } =
+    await import("./http");
 const { applyHostEvents, pauseAfter, raiseHostPermissionAlert, reapHostStreams } = await import("./ingest");
 const { createHostStream } = await import("../chat/streaming/persistent/host");
 const { deleteSessionsOfThread, getHostSession, getThreadCapabilities, listHostSessions } = await import("./functions");
@@ -93,6 +105,7 @@ registerModule(registry, "lib_shard_routes", await import("../lib/shard-routes")
 registerModule(registry, "lib_shard_housekeeping", await import("../lib/shard-housekeeping"));
 registerModule(registry, "acp_ingest", await import("./ingest"));
 registerModule(registry, "acp_fork_hold", await import("./fork-hold"));
+registerModule(registry, "acp_handoff", await import("./handoff"));
 registerModule(registry, "acp_upload", await import("./upload"));
 registerModule(registry, "lib_action_cache", await import("../lib/action-cache"));
 registerModule(registry, "agent_sharing", await import("../agent/sharing"));
@@ -103,6 +116,7 @@ registerModule(registry, "chat_streaming_persistent_library", await import("../c
 const FLOODER = "192.0.2.1";
 const NEIGHBOUR = "192.0.2.2";
 const HOST_TEXT = { neore: { runner: "host" } };
+const REPO_KEY = /^[0-9a-f]{64}$/u;
 const RESTARTED = /restarted/u;
 const STOPPED_SENDING = /stopped sending output/u;
 const REMOVED = /was removed/u;
@@ -3509,6 +3523,49 @@ describe("what the agent reports about its options", () => {
 
             expect(refused.status).toBe(400);
         }
+    });
+});
+
+describe("the question for the account's repository key", () => {
+    const ask = async (device: Paired, secret = device.secret, check = "repo_key") => {
+        const payload = JSON.stringify({ check, deviceId: device.deviceId, issuedAt: Date.now(), kind: "turn", v: 1 });
+        const body = JSON.stringify({ payload, signature: await signDevicePayload(secret, "turn", payload) });
+        const response = await hostRepoKeyHttpAction(httpContext(), new Request("https://example.test/hosts/repo-key", { body, method: "POST" }));
+
+        return { json: (await response.json()) as { key?: string; offers?: boolean }, status: response.status };
+    };
+
+    it("gives each account's computers one key of their own, and nobody without the computer's signature any", async () => {
+        const [laptop, desk] = [await pair(ownerId), await pair(ownerId)];
+        const stranger = await pair(await insertUser());
+        const mine = await ask(laptop);
+        const sibling = await ask(desk);
+        const theirs = await ask(stranger);
+
+        expect(mine).toEqual({ json: { key: expect.stringMatching(REPO_KEY), offers: false }, status: 200 });
+        expect(sibling).toEqual(mine);
+        expect(theirs.status).toBe(200);
+        expect(theirs.json.key).not.toBe(mine.json.key);
+
+        await expect(ask(laptop, stranger.secret)).resolves.toMatchObject({ status: 401 });
+        // Whether the folders are to be named is the owner's own flag.
+        flags.on = ownerId;
+        await expect(ask(laptop)).resolves.toMatchObject({ json: { key: mine.json.key, offers: true } });
+        await expect(ask(stranger)).resolves.toMatchObject({ json: { offers: false } });
+        flags.isDown = true;
+        await expect(ask(laptop)).resolves.toEqual({ json: { key: mine.json.key }, status: 200 });
+        flags.isDown = false;
+        flags.on = undefined;
+
+        // Another signed question of the same computer is not this one.
+        await expect(ask(laptop, laptop.secret, "fork_hold")).resolves.toMatchObject({ status: 400 });
+    });
+
+    it("refuses a server and a machine paired by code", async () => {
+        const device = await pair(ownerId);
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("devices", device.deviceId, { transport: "headless" }));
+        expect(await ask(device)).toEqual({ json: { error: "refused" }, status: 403 });
     });
 });
 

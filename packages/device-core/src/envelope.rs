@@ -33,6 +33,10 @@ pub enum Domain {
     Files,
     /// The computer's load warnings (three booleans), sent with a heartbeat.
     Load,
+    /// One request of a machine that paired itself by code to the backend's `/hosts/service` (`headless/client.rs`).
+    Service,
+    /// A post about a dev server the computer shares with its owner's other devices (`/hosts/preview`).
+    Preview,
 }
 
 impl Domain {
@@ -47,6 +51,8 @@ impl Domain {
             Domain::WorktreeState => "neore-device:worktree_state:v1\n",
             Domain::Files => "neore-device:files:v1\n",
             Domain::Load => "neore-device:load:v1\n",
+            Domain::Service => "neore-device:service:v1\n",
+            Domain::Preview => "neore-device:preview:v1\n",
         }
     }
 }
@@ -189,7 +195,8 @@ impl NonceSet {
 /// 10: `acp_move` (a plan and an apply) ships in this protocol, the backend's `MIN_MOVE_PROTOCOL`; nothing more is claimed for it here.
 /// 11: the sign-in calls (`acp_auth_status`, `acp_auth_start`, `acp_auth_step`), the backend's `MIN_AUTH_PROTOCOL`.
 /// 12: the skills on the computer (`skills_list`, `skills_read`), the backend's `MIN_COMPUTER_SKILLS_PROTOCOL`.
-pub const BACKEND_PROTOCOL_VERSION: u32 = 12;
+/// 13: `acp_handoff` and a start's `worktree.handoff`, the backend's `MIN_HANDOFF_PROTOCOL`.
+pub const BACKEND_PROTOCOL_VERSION: u32 = 13;
 
 /// How far ahead of this computer's clock the backend's signing time must be before the clock is blamed.
 const CLOCK_SKEW_NOTICE_MS: u64 = 2 * 60 * 1000;
@@ -369,6 +376,10 @@ mod tests {
             "11754e18ca1e841537e220af075d8908a42cb8bca86d8f0f133068e3a5d479c0"
         );
         assert_eq!(
+            sign(SECRET, Domain::Service, r#"{"v":1,"kind":"service"}"#),
+            "e21fc6bd80a9dbbc5f299183fcf2507089fa9279691d01be4eb225a35b63e8ec"
+        );
+        assert_eq!(
             sign(SECRET, Domain::Turn, r#"{"v":1,"kind":"turn"}"#),
             "8b75ddba17829fcc48f06be01cd218becd5ebe06877e6b92800587cba4a946b4"
         );
@@ -391,6 +402,10 @@ mod tests {
         assert_eq!(
             sign(SECRET, Domain::Load, r#"{"v":1,"kind":"load"}"#),
             "e7ccf07881cb0eb82ac242312e65340bd426fff95c490ff30bdf018ff30334fc"
+        );
+        assert_eq!(
+            sign(SECRET, Domain::Preview, r#"{"v":1,"kind":"preview"}"#),
+            "7d73471ae58622b95c1610cbb786b7b1c802fe86d4d622a0e2ea3413879d2a2a"
         );
     }
 

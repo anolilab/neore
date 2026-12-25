@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { backendOrigin, clampText, gatewayOrigin, isSameOrigin, originOf, parseDeepLink, remotePattern, siteOrigin, threadUrl } from "./site";
+import { backendOrigin, clampText, gatewayOrigin, isSameOrigin, originOf, parseDeepLink, previewDomain, remotePattern, siteOrigin, threadUrl } from "./site";
 import { isTrustedUrl } from "./trust";
 
 const origin = new URL("https://app.example.com");
@@ -50,6 +50,15 @@ describe("origin", () => {
         expect(() => gatewayOrigin("http://gateway.example.com")).toThrow("https");
         // eslint-disable-next-line unicorn/prefer-https -- the scheme is the thing this case checks
         expect(() => gatewayOrigin("http://localhost.evil.test")).toThrow("https");
+    });
+
+    it("takes the domain of shared previews from the build as a bare domain, and none when the build has none", () => {
+        expect(previewDomain("previews.example")).toBe("previews.example");
+        expect(previewDomain("")).toBeUndefined();
+
+        for (const bad of ["https://previews.example", "previews.example/x", "previews.example:8443", "a@previews.example", "127.0.0.1", "localhost", "Previews.example"]) {
+            expect(() => previewDomain(bad)).toThrow("must be a domain");
+        }
     });
 
     it("compares scheme, host and port", () => {

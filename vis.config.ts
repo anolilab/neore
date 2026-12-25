@@ -40,6 +40,7 @@ export default defineConfig({
                     "@neore/ui",
                     "@neore/web",
                     "browser-renderer",
+                    "document-jobs",
                     "document-parser",
                     "embeddings",
                     "llm-gateway",

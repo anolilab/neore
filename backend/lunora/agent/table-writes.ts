@@ -241,6 +241,23 @@ export const clearAwaitingInput = async (db: Database, threadId: Id<"threads">, 
 };
 
 /**
+ * Marks that a background command of the thread waits for its owner, at the latest until `until`, or `undefined` once none does.
+ * Marking wakes a snoozed thread, as an approval or a question does (`patchThread`): the owner has to find it to act on it.
+ */
+export const setInputNeeded = async (db: Database, threadId: Id<"threads">, until: number | undefined): Promise<void> => {
+    const row = await db.get("threads", threadId);
+
+    if (!row || row.inputNeededUntil === until) {
+        return;
+    }
+
+    await patchRow(db, "threads", row, {
+        inputNeededUntil: until,
+        ...(until !== undefined && { snoozeChosenAt: Math.max(Date.now(), (row.snoozeChosenAt ?? 0) + 1), snoozedUntil: undefined }),
+    });
+};
+
+/**
  * Records that the OWNER has seen the thread's latest reply. Leaves `updatedAt` alone (the lists sort by it) and
  * writes nothing when there is no reply newer than the last view. Returns whether it wrote.
  */
@@ -291,6 +308,14 @@ export const setThreadCollection = async (db: Database, thread: Doc<"threads">, 
  */
 export const setThreadOffServers = async (db: Database, thread: Doc<"threads">, entries: ReadonlyArray<string>): Promise<void> => {
     await patchRow(db, "threads", thread, { disabledConnectors: entries.length > 0 ? [...entries] : undefined });
+};
+
+/**
+ * Sets whether a merged pull request may archive this chat, and who decided (`source-control/merge-keep.ts`), or removes the mark.
+ * Leaves `updatedAt` alone, as a pin does: it is a setting, not activity. The caller has checked the thread is its owner's.
+ */
+export const setThreadKeepAfterMerge = async (db: Database, thread: Doc<"threads">, mark: Doc<"threads">["keepAfterMerge"]): Promise<void> => {
+    await patchRow(db, "threads", thread, { keepAfterMerge: mark });
 };
 
 /**

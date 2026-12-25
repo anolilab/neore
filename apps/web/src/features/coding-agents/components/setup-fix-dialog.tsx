@@ -9,6 +9,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Textarea } from "@neore/ui/components/textarea";
@@ -117,10 +118,10 @@ const SetupFixButton: FC<SetupFixButtonProps> = ({ available, finalFocusRef, pro
                         <Button disabled={start.isPending} onClick={() => setOpen(false)} variant="outline">
                             {t`Cancel`}
                         </Button>
-                        <Button disabled={start.isPending || trimmed.length === 0} onClick={submit}>
+                        <DialogAction disabled={start.isPending || trimmed.length === 0} onClick={submit} shortcut="mod-enter">
                             {start.isPending && <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}
                             {t`Start fix`}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

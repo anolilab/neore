@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { HostCapabilityKey, HostCapabilityReportInput } from "./capabilities";
-import { hostCapabilityOf, isHostCapabilityAvailable } from "./capabilities";
+import { areViewedMarksKeptHere, hostCapabilityOf, isHostCapabilityAvailable } from "./capabilities";
 import { GITHUB_CAPABILITIES } from "./drivers/github";
 import { GITLAB_CAPABILITIES } from "./drivers/gitlab";
 
@@ -17,8 +17,11 @@ const KEYS: Record<HostCapabilityKey, true> = {
     "inbox.needsMyReview": true,
     "inbox.readyToMerge": true,
     "issues.read": true,
+    "labels.edit": true,
     "merge.auto": true,
+    "merge.deleteSourceBranch": true,
     "merge.now": true,
+    "merge.squashMessage": true,
     "merge.stack": true,
     "pullRequest.checks": true,
     "pullRequest.commits": true,
@@ -29,16 +32,22 @@ const KEYS: Record<HostCapabilityKey, true> = {
     "pullRequest.edit": true,
     "pullRequest.files": true,
     "pullRequest.guide": true,
+    "pullRequest.maintainerEdits": true,
+    "pullRequest.media": true,
     "pullRequest.revert": true,
+    "repository.readFiles": true,
     "review.batchedSubmit": true,
     "review.editComments": true,
     "review.lineComments": true,
+    "review.read": true,
     "review.replies": true,
+    "review.resolveDiscussions": true,
     "review.resolveThreads": true,
     "review.verdictApprove": true,
     "review.verdictComment": true,
     "review.verdictRequestChanges": true,
     "review.viewedMarks": true,
+    "reviewers.remove": true,
     "reviewers.request": true,
 };
 
@@ -64,23 +73,26 @@ describe("host capability rules", () => {
         expect(isHostCapabilityAvailable(report, "inbox.drafts")).toBe(false);
     });
 
+    it("tells marks kept in Neore from marks the host keeps", () => {
+        expect(areViewedMarksKeptHere(GITLAB_CAPABILITIES)).toBe(true);
+        expect(areViewedMarksKeptHere(GITHUB_CAPABILITIES)).toBe(false);
+        expect(areViewedMarksKeptHere({ groups: {} })).toBe(false);
+    });
+
     it("words a reply as posted at once, not with the review", () => {
         expect(hostCapabilityOf(GITHUB_CAPABILITIES as never, "review.replies")).toMatchObject({ degradation: "divergent", supported: true });
     });
 
-    it("declares every member the GitHub driver supports, and no more", () => {
-        expect(Object.keys(KEYS).filter((key) => isHostCapabilityAvailable(GITHUB_CAPABILITIES as never, key as HostCapabilityKey))).toHaveLength(
-            Object.keys(KEYS).length,
-        );
-    });
+    it.each([
+        ["GitHub", GITHUB_CAPABILITIES, ["review.resolveDiscussions"]],
+        ["GitLab", GITLAB_CAPABILITIES, ["merge.stack"]],
+    ])("says of every member whether the %s driver has it, and names the ones it lacks", (_name, report, lacks) => {
+        const absent = Object.keys(KEYS).filter((key) => !isHostCapabilityAvailable(report, key as HostCapabilityKey));
 
-    it("says of every member whether the GitLab driver has it, and names the two it lacks", () => {
-        const absent = Object.keys(KEYS).filter((key) => !isHostCapabilityAvailable(GITLAB_CAPABILITIES, key as HostCapabilityKey));
-
-        expect(absent).toEqual(["merge.stack", "review.viewedMarks"]);
+        expect(absent).toEqual(lacks);
 
         for (const key of absent) {
-            expect(hostCapabilityOf(GITLAB_CAPABILITIES, key as HostCapabilityKey)).toEqual({ reason: "not_offered", supported: false });
+            expect(hostCapabilityOf(report, key as HostCapabilityKey)).toEqual({ reason: "not_offered", supported: false });
         }
     });
 });

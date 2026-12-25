@@ -4,20 +4,65 @@ import { useLingui } from "@lingui/react/macro";
 import type { HostCapabilityReportInput } from "@neore/backend/source-control/capabilities";
 import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
 import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert";
+import { Switch } from "@neore/ui/components/switch";
 import { useId, useRef, useState } from "react";
 
 import type { Held } from "../lib/held-state";
 import type { Feedback } from "../lib/pull-request-action-feedback";
+import { attempt, useActionFeedback } from "../lib/pull-request-action-feedback";
 import type { PullRequestAddress } from "../lib/use-develop";
+import type { PullRequestActions } from "../lib/use-pull-request-actions";
 import { usePullRequestActions } from "../lib/use-pull-request-actions";
 import type { EditDraft, Expected } from "./pull-request-edit-action";
 import EditPullRequestAction from "./pull-request-edit-action";
+import LabelsPullRequestAction from "./pull-request-labels-action";
 import RevertPullRequestAction from "./pull-request-revert-action";
-import ReviewersPullRequestAction from "./pull-request-reviewers-action";
+
+/** Whether the maintainers of the repository may push to the fork's branch, as the host has it, and the switch to change it. */
+const MaintainerEdits = ({
+    actions,
+    allowed,
+    busy,
+    hostLabel,
+    onFeedback,
+}: {
+    actions: PullRequestActions;
+    allowed: boolean;
+    busy: boolean;
+    hostLabel: string;
+    onFeedback: (feedback: Feedback | null) => void;
+}) => {
+    const { t } = useLingui();
+    const id = useId();
+    const { settled } = useActionFeedback(hostLabel);
+
+    return (
+        <div className="flex items-center gap-2 text-sm">
+            <Switch
+                checked={allowed}
+                disabled={busy}
+                id={id}
+                onCheckedChange={async (next: boolean) => {
+                    onFeedback(null);
+
+                    const result = await attempt(actions.maintainerEdits.mutateAsync(next));
+
+                    onFeedback(
+                        settled(result, {
+                            kind: "success",
+                            text: next ? t`Maintainers may push to this branch now.` : t`Maintainers may no longer push to this branch.`,
+                        }),
+                    );
+                }}
+            />
+            <label htmlFor={id}>{t`Let maintainers push to this branch`}</label>
+        </div>
+    );
+};
 
 /**
- * The writes a person can make to a pull request: edit it, request reviewers on an open one, revert a merged one. Each is shown
- * only where the capability report declares it, and each asks first: the forms confirm with their own button, the revert with a
+ * The writes a person can make to a pull request: edit it, change its labels and reviewers, let maintainers push to a fork's branch,
+ * revert a merged one. Each is shown only where the capability report declares it, and each asks first: the forms confirm with their own button, the revert with a
  * dialog that names what it opens.
  */
 const PullRequestActionsPanel = ({
@@ -34,6 +79,10 @@ const PullRequestActionsPanel = ({
         editing?: Held<EditDraft | null>;
         /** The head, base branch and base commit the page shows; an edit is held to them on the host. */
         expected?: Expected;
+        labels: string[];
+        /** Whether maintainers may push to the branch; left out for a branch of the repository itself. */
+        maintainerEdits?: boolean;
+        reviewers: string[];
         /** The page is the last one the host confirmed and a refresh of it is refused, failed or under way: the edit waits for a current one. */
         stale?: boolean;
         state: "closed" | "merged" | "open";
@@ -47,14 +96,25 @@ const PullRequestActionsPanel = ({
     const statusRef = useRef<HTMLDivElement>(null);
 
     const canEdit = isHostCapabilityAvailable(host.capabilities, "pullRequest.edit");
-    const canReview = isHostCapabilityAvailable(host.capabilities, "reviewers.request") && pull.state === "open";
+    const isOpen = pull.state === "open";
+    const canLabel = isHostCapabilityAvailable(host.capabilities, "labels.edit");
+    const canReview = isHostCapabilityAvailable(host.capabilities, "reviewers.request") && isOpen;
+    const canLetIn = isHostCapabilityAvailable(host.capabilities, "pullRequest.maintainerEdits") && isOpen && pull.maintainerEdits !== undefined;
     const canRevert = isHostCapabilityAvailable(host.capabilities, "pullRequest.revert") && pull.state === "merged";
 
-    const busy = actions.edit.isPending || actions.requestReviewers.isPending || actions.revert.isPending;
+    const busy = actions.edit.isPending || actions.labelsAndReviewers.isPending || actions.maintainerEdits.isPending || actions.revert.isPending;
 
     // A refetch may change the state or the capabilities under a write: the panel stays while one runs or its answer shows.
-    if (!canEdit && !canReview && !canRevert && !busy && feedback === null) {
+    if (!canEdit && !canLabel && !canReview && !canLetIn && !canRevert && !busy && feedback === null) {
         return null;
+    }
+
+    let errorTitle = t`Not changed`;
+
+    if (feedback?.kind === "error" && feedback.unconfirmed) {
+        errorTitle = t`Not confirmed`;
+    } else if (feedback?.kind === "error" && feedback.partly === true) {
+        errorTitle = t`Not all of it was changed`;
     }
 
     return (
@@ -78,13 +138,17 @@ const PullRequestActionsPanel = ({
                         title={pull.title}
                     />
                 )}
-                {canReview && (
-                    <ReviewersPullRequestAction
+                {(canLabel || canReview) && (
+                    <LabelsPullRequestAction
                         actions={actions}
                         busy={busy}
+                        canLabel={canLabel}
+                        canReview={canReview}
+                        current={{ labels: pull.labels, reviewers: pull.reviewers }}
                         hostLabel={host.label}
                         maxReviewers={host.maxReviewers}
                         onFeedback={setFeedback}
+                        repository={pull.address.repository}
                         requestNoun={host.noun}
                     />
                 )}
@@ -99,6 +163,9 @@ const PullRequestActionsPanel = ({
                     />
                 )}
             </div>
+            {canLetIn && (
+                <MaintainerEdits actions={actions} allowed={pull.maintainerEdits === true} busy={busy} hostLabel={host.label} onFeedback={setFeedback} />
+            )}
             <div
                 aria-live="polite"
                 className="focus-visible:ring-ring rounded-sm outline-none focus-visible:ring-2"
@@ -129,7 +196,7 @@ const PullRequestActionsPanel = ({
             </div>
             {!busy && feedback?.kind === "error" && (
                 <Alert role="alert" variant="destructive">
-                    <AlertTitle>{feedback.unconfirmed ? t`Not confirmed` : t`Not changed`}</AlertTitle>
+                    <AlertTitle>{errorTitle}</AlertTitle>
                     <AlertDescription>{feedback.text}</AlertDescription>
                 </Alert>
             )}

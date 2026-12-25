@@ -1,10 +1,8 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { describe, expect, it, vi } from "vitest";
 
 import { internal } from "../_generated/internal";
 import type { WorkflowNode } from "./core";
+import { STEP_TYPES } from "./executor";
 import { imageCountOf, mediaKindOf, mediaRequestId, withMediaCharge, workflowMediaErrors } from "./media-billing";
 import type { RunAccount } from "./run-setup";
 import { workflowRunErrors } from "./run-setup";
@@ -18,10 +16,12 @@ const account = (overrides: Partial<RunAccount> = {}): RunAccount => {
     return { isAdmin: false, isAnonymous: false, orgId: "org-1", plan: null, ...overrides };
 };
 
-/** Every `case` label of both dispatchers, with the quota its node draws on. */
+/** Every step type, with the quota its node draws on. */
 const KIND_BY_CASE: Record<string, ReturnType<typeof mediaKindOf>> = {
     "advanced-controls": undefined,
+    agent: undefined,
     ai: undefined,
+    ask: undefined,
     audio: "Audio",
     "background-removal": "Image",
     branch: undefined,
@@ -33,6 +33,7 @@ const KIND_BY_CASE: Record<string, ReturnType<typeof mediaKindOf>> = {
     "image-to-video": "Video",
     img2img: "Image",
     inpaint: "Image",
+    input: undefined,
     "object-editor": "Image",
     outpaint: "Image",
     output: undefined,
@@ -42,16 +43,14 @@ const KIND_BY_CASE: Record<string, ReturnType<typeof mediaKindOf>> = {
     transcription: "Audio",
     upscale: "Image",
     video: "Video",
+    wait: undefined,
 };
 
 const byName = (a: string, b: string): number => a.localeCompare(b);
 
-const caseLabelsOf = (file: string): string[] =>
-    [...readFileSync(join(import.meta.dirname, file), "utf8").matchAll(/^ +case "([\w-]+)":/gm)].map((match) => match[1] as string).toSorted(byName);
-
 describe(mediaKindOf, () => {
-    it.each(["executor.ts", "http.ts"])("classifies every case label of %s", (file) => {
-        expect(caseLabelsOf(file)).toStrictEqual(Object.keys(KIND_BY_CASE).toSorted(byName));
+    it("classifies every step type a run knows", () => {
+        expect([...STEP_TYPES].toSorted(byName)).toStrictEqual(Object.keys(KIND_BY_CASE).toSorted(byName));
     });
 
     it.each(Object.entries(KIND_BY_CASE))("%s → %s", (type, kind) => {

@@ -9,7 +9,14 @@ import {
     UI_STATE_STORAGE_KEY,
 } from "./accent-boot-script";
 import { DEFAULT_ACCENT } from "./accent-presets";
-import { CONTRAST_ATTRIBUTE, DEFAULT_MAIN_FONT, DENSITY_ATTRIBUTE, FONT_ATTRIBUTE, PREFERS_MORE_CONTRAST_QUERY } from "./display-preferences";
+import {
+    CONTRAST_ATTRIBUTE,
+    DARK_STYLE_ATTRIBUTE,
+    DEFAULT_MAIN_FONT,
+    DENSITY_ATTRIBUTE,
+    FONT_ATTRIBUTE,
+    PREFERS_MORE_CONTRAST_QUERY,
+} from "./display-preferences";
 import { effectiveAccent, effectiveMainFont, isExplicit, SYSTEM_ACCENT_CACHE_KEY, SYSTEM_ACCENT_PROPERTIES } from "./native-appearance";
 import { systemAccentTokens } from "./system-accent-tokens";
 
@@ -31,6 +38,7 @@ describe("accent boot script", () => {
     afterEach(() => {
         localStorage.clear();
         document.documentElement.removeAttribute(ACCENT_ATTRIBUTE);
+        document.documentElement.removeAttribute(DARK_STYLE_ATTRIBUTE);
         document.documentElement.removeAttribute(DENSITY_ATTRIBUTE);
         document.documentElement.removeAttribute(FONT_ATTRIBUTE);
         document.documentElement.removeAttribute(CONTRAST_ATTRIBUTE);
@@ -290,6 +298,17 @@ describe("accent boot script", () => {
 
             expect(document.documentElement.hasAttribute(CONTRAST_ATTRIBUTE)).toBe(false);
         });
+    });
+
+    it.each([
+        ["black", "black"],
+        ["standard", null],
+        ["grey", null],
+    ])("paints a stored dark style of %s as %s", (darkStyle, painted) => {
+        store({ darkStyle });
+        runBootScript();
+
+        expect(document.documentElement.getAttribute(DARK_STYLE_ATTRIBUTE)).toBe(painted);
     });
 
     it("applies stored density and font before hydration, and skips the defaults", () => {

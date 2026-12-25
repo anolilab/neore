@@ -92,6 +92,9 @@ const SYSTEM_DB_IMPORTERS = [
     "skills/create-skill.ts",
     // Whether a pause of the chat owner's holds a run: the owner's chat and bot are read for that answer alone, never returned.
     "chat/lib/pause-scope.ts",
+    // Whether an archived chat may be deleted: the invites, grants, project and organization policy that keep it, which RLS hides from the
+    // chat's own owner. A hidden row must not read as "not shared"; only the yes/no leaves, never a row.
+    "chat/lib/archive-retention-store.ts",
     // Whether the lead is shared at all, before a worker is allowed to reach the owner's computer: a refusal, never rows.
     "sub-agents/functions.ts",
     "skills/marketplace.ts",
@@ -126,6 +129,8 @@ const SYSTEM_DB_IMPORTERS = [
     "sharing-history/record.ts",
     // The wider owner views of the sharing history: each proves the organization or project role first, then reads past the policy.
     "sharing-history/functions.ts",
+    // The steps of a workflow run, whose rows only the engine writes: read after the caller was found to own the run.
+    "workflow/functions.ts",
 ].toSorted(byName);
 
 /** `relative()` with POSIX separators, so the keys below hold on Windows too. */

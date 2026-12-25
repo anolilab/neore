@@ -36,6 +36,8 @@ import { mayEditProject } from "./edit-access";
 import { forViewer, resolveProjectLocation } from "./machine-location";
 import { projectRowsReadBytes } from "./project-row";
 import { MAX_RULE_FILE_LENGTH, MAX_RULE_FILES, MAX_RULE_ID_LENGTH } from "./rule-file-limits";
+import { serversOf } from "../source-control/host-drivers";
+import { repoUrlsOf } from "../source-control/repo-urls";
 import { readProjectRuleFiles } from "./rule-file-rows";
 import { commitRuleFiles, deleteUnderway } from "./rule-file-save";
 import { isLegacyContextFile, renderRuleFiles, type RuleFile, ruleFilesRevision, type RunInstruction, selectRuleFiles } from "./rule-files";
@@ -926,12 +928,25 @@ const REPO_LOOKUP_LIMIT = MAX_PROJECT_REPOSITORIES;
 /** Pages of {@link IDS_PER_READ} memberships one URL lookup reads: 900 organizations, a bound no member reaches. */
 const MEMBERSHIP_PAGES = 10;
 
+/** The URLs a project may list `repo` under, over the caller's own Git servers; a server Neore does not review on is matched by its URL alone. */
+const listedUrlsOf = async (context: Pick<QueryCtx, "db">, userId: string, repo: string): Promise<string[]> => {
+    const urls = new Set(repoUrlsOf(await serversOf(context, userId), repo));
+
+    try {
+        urls.add(normalizeRepoUrl(repo));
+    } catch {
+        // An address without a scheme, or a remote over ssh: only the forms above.
+    }
+
+    return [...urls];
+};
+
 /**
- * Those of `within` that are the caller's OWN projects listing `repo` (any form `normalizeRepoUrl` takes), oldest first;
- * none for a URL it refuses. Only ids: the caller decides each project with `writableProject`. What a start made outside a
+ * Those of `within` that are the caller's OWN projects listing `repo` (any form `repoUrlsOf` takes), oldest first;
+ * none for one it refuses. Only ids: the caller decides each project with `writableProject`. What a start made outside a
  * project, such as a pull-request guide, files its thread under on a computer limited to some projects
  * (`source-control/guide-host.ts`). Reading only the computer's projects keeps a matching one from being crowded out by
- * the person's other projects listing the same URL; a project lists a URL once, so `within` bounds the rows.
+ * the person's other projects listing the same URL; a project lists each form of a URL once, so `within` bounds the rows.
  */
 export const ownProjectIdsListingRepo = async (
     context: QueryCtx,
@@ -939,93 +954,143 @@ export const ownProjectIdsListingRepo = async (
     repo: string,
     within: ReadonlyArray<Id<"projects">>,
 ): Promise<Id<"projects">[]> => {
-    let url: string;
+    const urls = await listedUrlsOf(context, userId, repo);
 
-    try {
-        url = normalizeRepoUrl(repo);
-    } catch {
-        return [];
-    }
-
+    // One URL a read: beside a full batch of ids there is no room for more parameters.
     const pages = await Promise.all(
-        inBatches([...new Set(within)]).map(async (batch) =>
-            storedPage(
-                await context.db.projectRepositories.findMany({
-                    consistency: "primary",
-                    limit: batch.length,
-                    where: { projectId: { in: batch }, url, userId },
+        urls
+            .flatMap((url) =>
+                inBatches([...new Set(within)]).map((batch) => {
+                    return { batch, url };
                 }),
-            ).page.filter((row) => isRepoRow(row)),
-        ),
+            )
+            .map(async ({ batch, url }) =>
+                storedPage(
+                    await context.db.projectRepositories.findMany({
+                        consistency: "primary",
+                        limit: batch.length,
+                        where: { projectId: { in: batch }, url, userId },
+                    }),
+                ).page.filter((row) => isRepoRow(row)),
+            ),
     );
 
-    return pages
-        .flat()
-        .toSorted((a, b) => a._creationTime - b._creationTime)
-        .map((row) => row.projectId);
+    // A project that lists the repository under two of the URLs counts once.
+    const oldestFirst = pages.flat().toSorted((a, b) => a._creationTime - b._creationTime);
+
+    return [...new Set(oldestFirst.map((row) => row.projectId))];
+};
+
+/** Repository rows read at most of each owner to find one whose address is spelled in another case. */
+const SPELLING_LOOKUP_LIMIT = 500;
+
+/**
+ * The repository rows `read` finds of the caller's own, and of the organizations they belong to (any of them, not only the active one),
+ * oldest first: each owner is read through its index, so other accounts listing the same URL never crowd the caller's out.
+ */
+const rowsOfOwners = async (
+    context: Pick<QueryCtx, "db">,
+    userId: string,
+    read: (owner: { organizationId: { in: string[] } } | { userId: string }) => Promise<Doc<"projectRepositories">[]>,
+): Promise<{ own: Doc<"projectRepositories">[]; shared: Doc<"projectRepositories">[] }> => {
+    const byAge = (rows: Doc<"projectRepositories">[]) => rows.toSorted((left, right) => left._creationTime - right._creationTime);
+    const shared: Doc<"projectRepositories">[] = [];
+    let cursor: string | null = null;
+
+    // {@link IDS_PER_READ} organizations at a time: each page is one `in` read, which binds them with the URL.
+    for (let page = 0; page < MEMBERSHIP_PAGES; page += 1) {
+        const memberships: { continueCursor: string | null; isDone: boolean; page: Doc<"member">[] } = await context.db.member.findMany({
+            cursor,
+            limit: IDS_PER_READ,
+            where: { userId },
+        });
+        const organizationIds = memberships.page.map((membership) => membership.organizationId);
+
+        if (organizationIds.length > 0) {
+            shared.push(...(await read({ organizationId: { in: organizationIds } })));
+        }
+
+        if (memberships.isDone || !memberships.continueCursor) {
+            break;
+        }
+
+        cursor = memberships.continueCursor;
+    }
+
+    return { own: byAge(await read({ userId })), shared: byAge(shared) };
 };
 
 /**
- * The oldest project the caller can read that lists this repository, or `null`: a run picker reopened on a saved run
- * shows the project its repository came from (a coding-agent task stores the URL, not the project). Only the caller's
- * own rows and those of the organizations they belong to (any of them, not only the active one) are read, each
- * through its index, so other accounts listing the same URL never crowd the caller's out.
+ * The project that lists this repository (by any form `repoUrlsOf` takes), or `null`. By default the oldest the caller can read: what a
+ * run picker reopened on a saved run shows (a coding-agent task stores the URL, not the project). `forNewChat`: where a prompt link's
+ * `repo=` opens its chat, so only a project the caller may file one in (`writableProject`), their own first, and the address in any case.
  */
 export const findRepoProject = authQuery
-    .input({ url: v.string().max(MAX_LENGTH.url) })
+    .input({ forNewChat: v.optional(v.boolean()), url: v.string().max(MAX_LENGTH.url) })
     .output(v.union(v.object({ projectId: v.string(), title: v.string() }), v.null()))
     .query(async ({ args, ctx: context }) => {
-        let url: string;
+        const { userId } = context.user;
+        const urls = await listedUrlsOf(context, userId, args.url);
+        const listed = await rowsOfOwners(context, userId, async (owner) => {
+            const pages = await Promise.all(
+                urls.map(
+                    async (url) =>
+                        await context.db.projectRepositories.findMany({
+                            limit: REPO_LOOKUP_LIMIT,
+                            orderBy: [{ _creationTime: "asc" }],
+                            where: { ...owner, url },
+                        }),
+                ),
+            );
 
-        try {
-            url = normalizeRepoUrl(args.url);
-        } catch {
+            return pages.flatMap(({ page }) => page);
+        });
+
+        if (args.forNewChat !== true) {
+            const oldestFirst = [...listed.own, ...listed.shared].toSorted((left, right) => left._creationTime - right._creationTime);
+
+            for (const row of oldestFirst) {
+                const project = await readableProject(context, row.projectId, userId);
+
+                if (project) {
+                    return { projectId: project._id, title: project.title };
+                }
+            }
+
             return null;
         }
 
-        const { userId } = context.user;
-        const own = await context.db.projectRepositories.findMany({ limit: REPO_LOOKUP_LIMIT, where: { url, userId } });
-        // The organizations the caller belongs to, {@link IDS_PER_READ} at a time: each page is one `in` read, which binds
-        // them with the URL. Each row found is still decided by `readableProject` below.
-        const shared: Doc<"projectRepositories">[] = [];
-        let cursor: string | null = null;
+        const firstToFileIn = async ({ own, shared }: typeof listed): Promise<{ projectId: string; title: string } | null> => {
+            for (const row of [...own, ...shared]) {
+                const project = await writableProject(context, row.projectId, userId);
 
-        for (let page = 0; page < MEMBERSHIP_PAGES; page += 1) {
-            const memberships: { continueCursor: string | null; isDone: boolean; page: Doc<"member">[] } = await context.db.member.findMany({
-                cursor,
-                limit: IDS_PER_READ,
-                where: { userId },
-            });
-            const organizationIds = memberships.page.map((membership) => membership.organizationId);
+                if (project) {
+                    return { projectId: project._id, title: project.title };
+                }
+            }
 
-            if (organizationIds.length > 0) {
-                const { page: rows } = await context.db.projectRepositories.findMany({
-                    limit: REPO_LOOKUP_LIMIT,
+            return null;
+        };
+        const exact = await firstToFileIn(listed);
+
+        if (exact !== null || urls.length === 0) {
+            return exact;
+        }
+
+        // The hosts read an address in any case, and a link is typed by hand; the rows hold what each project's owner typed.
+        const wanted = new Set(urls.map((url) => url.toLowerCase()));
+
+        return await firstToFileIn(
+            await rowsOfOwners(context, userId, async (owner) => {
+                const { page } = await context.db.projectRepositories.findMany({
+                    limit: SPELLING_LOOKUP_LIMIT,
                     orderBy: [{ _creationTime: "asc" }],
-                    where: { organizationId: { in: organizationIds }, url },
+                    where: owner,
                 });
 
-                shared.push(...rows);
-            }
-
-            if (memberships.isDone || !memberships.continueCursor) {
-                break;
-            }
-
-            cursor = memberships.continueCursor;
-        }
-
-        const oldestFirst = [...own.page, ...shared].toSorted((left, right) => left._creationTime - right._creationTime);
-
-        for (const row of oldestFirst) {
-            const project = await readableProject(context, row.projectId, context.user.userId);
-
-            if (project) {
-                return { projectId: project._id, title: project.title };
-            }
-        }
-
-        return null;
+                return page.filter((row) => isRepoRow(row) && wanted.has(row.url.toLowerCase()));
+            }),
+        );
     });
 
 /**

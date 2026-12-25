@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, screen, waitFor } from "storybook/test";
+import { expect, screen, userEvent, waitFor } from "storybook/test";
 
 import { SettingsModal } from "@/components/settings/settings-modal";
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { Route as ChatIndexRoute } from "@/routes/(chat)/chat/index";
 import { Route as ChatLayoutRoute } from "@/routes/(chat)/route";
 import { apiKeyHandlers } from "@/storybook/fixtures/api-keys";
@@ -56,12 +57,38 @@ const openAt = (tab: string) => {
 /** The dialog is portalled out of the story's canvas. */
 const settingsDialog = async () => await screen.findByRole("dialog", undefined, PAGE_WAIT);
 
-/** Sixteen shortcut rows, each with a recorder and a clear button, and the reset and save actions last. */
+/** The appearance card, with pure black picked for dark mode. */
+export const Customization: Story = {
+    args: openAt("app-customization"),
+    beforeEach: () => () => useUIStateStore.getState().resetAppearance(),
+    play: async () => {
+        await settingsDialog();
+
+        const black = await screen.findByRole("radio", { name: "Pure black" }, PAGE_WAIT);
+
+        await userEvent.click(black);
+        await expect(black).toBeChecked();
+        await expect(useUIStateStore.getState().appearance.darkStyle).toBe("black");
+    },
+};
+
+/** The keybinding table: every command with its keys and when it runs. A row that can be changed has a recorder and a clear button. */
 export const Keyboard: Story = {
     args: openAt("app-keyboard"),
     play: async () => {
         await settingsDialog();
         await expect(await screen.findAllByRole("textbox", undefined, PAGE_WAIT)).not.toHaveLength(0);
+    },
+};
+
+/** The table filtered by its When column: only the commands that need the split view. */
+export const KeyboardFiltered: Story = {
+    args: openAt("app-keyboard"),
+    play: async () => {
+        await settingsDialog();
+        await userEvent.type(await screen.findByRole("searchbox", { name: "Filter shortcuts" }, PAGE_WAIT), "split view");
+        await expect(await screen.findByText("Next chat tab (split view)")).toBeVisible();
+        await expect(screen.queryByRole("button", { name: "Record New Chat" })).not.toBeInTheDocument();
     },
 };
 

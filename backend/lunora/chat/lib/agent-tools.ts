@@ -15,7 +15,16 @@ import { internal } from "../../_generated/internal";
 import { applyBotToolSelection } from "../../bots/tool-selection";
 import type { RunToolSelection } from "../../bots/run-tool-selection";
 import { NO_TOOLS_RUN_SELECTION } from "../../bots/run-tool-selection";
-import { connectorServerKey, deviceServerKey, selectionMayKeepDevices, selectionMayKeepServer, selectionServerKey } from "../../bots/tool-selectors";
+import type { BotToolSelection, ToolOrigin } from "../../bots/tool-selectors";
+import {
+    connectorServerKey,
+    deviceServerKey,
+    NO_TOOLS_SELECTION,
+    selectionKeeps,
+    selectionMayKeepDevices,
+    selectionMayKeepServer,
+    selectionServerKey,
+} from "../../bots/tool-selectors";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import type { ConnectorStatePart } from "../../agent/connector-state-shape";
@@ -38,6 +47,7 @@ import { withConnectorSignInPause } from "./connector-sign-in-pause";
 import type { MCPServerConfig } from "./mcp-tools";
 import { mcpToolOrigin } from "./mcp-tool-fingerprint";
 import { closeMCPClients, getMCPTools } from "./mcp-tools";
+import { taskMetaOf } from "./mcp-task-meta";
 import { isSafeToRepeat } from "./repeatable-tools";
 import { type DeferredTool, deferServerTools, deferToCore } from "./tool-discovery";
 import { connectorTrustId, mcpTrustId } from "./low-risk-trust";
@@ -46,18 +56,27 @@ import { clampThreadMode } from "../../auth/lib/thread-mode-ceiling";
 import { readRunThreadOffServers } from "./run-thread-off";
 import type { ThreadPermissionMode } from "./thread-permission-mode";
 import type { SearchMode } from "./tool-builder";
+import { SHELL_JOB_OUTPUT_TOOL } from "../../devices/lib/constants";
 import { ToolName } from "../tools";
 import type { ScopePair } from "../../memory/retrieve-ranking";
 import { instructionReadTool } from "../tools/instruction-read";
 import { readDocumentTool } from "../tools/read-document";
 import { READ_DOCUMENT_TOOL } from "../../lib/extracted-text";
 import { waitForSubAgentsTool } from "../tools/wait-for-sub-agents";
-import { MESSAGE_WORKER_TOOL_NAME, SUB_AGENT_TOOL_NAME, WAIT_FOR_SUB_AGENTS_BUDGET_MS, WAIT_FOR_SUB_AGENTS_TOOL_NAME } from "../../sub-agents/logic";
+import {
+    MESSAGE_WORKER_TOOL_NAME,
+    SUB_AGENT_TOOL_NAME,
+    taskIdOfChainSource,
+    WAIT_FOR_SUB_AGENTS_BUDGET_MS,
+    WAIT_FOR_SUB_AGENTS_TOOL_NAME,
+} from "../../sub-agents/logic";
 import { type ListedProcedure, procedureReadTool, type ProcedureReadRun } from "../tools/procedure-read";
 import { PROCEDURE_READ_TOOL } from "./person-tools";
+import { ARRANGE_CHATS_TOOL_NAME, LIST_CHATS_TOOL_NAME } from "./arrange-chats-input";
 import { SCHEDULE_FOLLOW_UP_TOOL_NAME as FOLLOW_UP_TOOL } from "./follow-up-input";
 import { admittedKnowledgeSearchTool } from "../tools/knowledge-search";
 import { INSTRUCTION_READ_TOOL, type RunInstruction } from "../../projects/rule-files";
+import { UPDATE_PROJECT_TOOL_NAME } from "../../projects/agent-update-input";
 import { CREATE_AGENT_TOOL_NAME } from "../../skills/agent-creation-input";
 import { getToolsForModelAndMode, LEAN_CORE_TOOLS, listBuiltInTools, PULL_REQUEST_TOOLS } from "./tool-builder";
 import { readRunCeiling, readRunPermissionSpace } from "./run-permission-cap";
@@ -92,6 +111,8 @@ export interface BuildAgentToolsOptions {
     botLookup?: { botId?: string; ownerId?: string; threadId?: string };
     /** The task, trigger or eval whose sub-agent chain this run is (`chainSourceKey`): a task's project narrows its sub-agents like its own run. */
     chainSource?: string;
+    /** The round of that task the run is in (`taskRuns` id): sent with its calls to servers (`mcp-task-meta.ts`). */
+    chainTaskRunId?: string;
     /**
      * The thread an INTERACTIVE run is in: offers the user's online devices'
      * tools (`device-tools.ts`), when that thread may reach them at all (the
@@ -109,6 +130,8 @@ export interface BuildAgentToolsOptions {
     headlessCanAsk?: boolean;
     /** Headless only, with `headlessCanAsk`: also keep `askUser` (`ToolPermissionOptions.headlessMayQuestion`). */
     headlessMayQuestion?: boolean;
+    /** Whether an admin acting as the person, or their browser extension, started the run; absent, it is not known (`buildDeviceTools`). */
+    impersonated?: boolean;
     /**
      * The project's `auto` rule files the run lists: offers `instruction_read` over them as one more built-in candidate, so the
      * organization's cap, a skill's disabled tools, a bot's selection and the user's permissions remove it like any other.
@@ -314,12 +337,69 @@ const readBotToolSelection = async (
     }
 };
 
+/** The tools that write a mark on the chat itself. */
+const CHAT_MARK_TOOLS: ReadonlySet<string> = new Set([ToolName.KeepChatAfterMerge, ToolName.LinkIssue]);
+
 /**
- * The tools offered only for a person at their own chat: `scheduleFollowUp` and `createAgent`. A run nobody is at, an outside
+ * The tools the task whose run this is allows (`tasks/scope.ts`), as a selection; `null` when it names none or the run is no task's. Fails
+ * closed like the bot's.
+ */
+const readTaskToolSelection = async (ctx: ActionCtx, chainSource: string | undefined, userId: string): Promise<BotToolSelection | null> => {
+    const taskId = taskIdOfChainSource(chainSource);
+
+    if (taskId === undefined) {
+        return null;
+    }
+
+    try {
+        const { tools } = await ctx.runQuery(internal.tasks.scope.getTaskRunLimits, { taskId, userId });
+
+        return tools ? { allow: tools, exclude: [] } : null;
+    } catch (error: unknown) {
+        toolsLogger.warn("[TOOLS] Task tool limits unavailable, offering no tools:", error, { taskId, userId });
+
+        return NO_TOOLS_SELECTION;
+    }
+};
+
+/**
+ * The chat's own marks a run in this thread may write: both in the threads the pull request tools may run in, with or without a
+ * linked pull request, and `keepChatAfterMerge` only while the owner archives merged chats. A failed read leaves its tool out.
+ */
+const offeredChatMarkTools = async (ctx: ActionCtx, threadId: string, userId: string): Promise<string[]> => {
+    const offer = async (name: ToolName, read: Promise<boolean>): Promise<string[]> => {
+        try {
+            return (await read) ? [name] : [];
+        } catch (error) {
+            toolsLogger.warn(`[TOOLS] Eligibility of ${name} unavailable:`, error);
+
+            return [];
+        }
+    };
+    const offered = await Promise.all([
+        offer(ToolName.LinkIssue, ctx.runQuery(internal.source_control.issue_agent.issueLinkAllowed, { threadId, userId })),
+        offer(ToolName.KeepChatAfterMerge, ctx.runQuery(internal.source_control.merge_keep.keepAfterMergeOffered, { threadId, userId })),
+    ]);
+
+    return offered.flat();
+};
+
+/** They join a run only when it has what they act on: a chat that may take the mark, a computer that can leave a command running. */
+const THREAD_CHECKED_TOOLS: ReadonlySet<string> = new Set([...CHAT_MARK_TOOLS, ToolName.WaitForPerson]);
+
+/**
+ * The tools offered only for a person at their own chat: `scheduleFollowUp`, `createAgent`, `updateProject`, `listChats` and
+ * `arrangeChats`. A run nobody is at, an outside
  * agent's run and a group turn (no thread of its own) are never offered them; a continuation is offered one only when its paused
  * run had it, and only while the read still says yes. A failed read offers nothing.
  */
-const OWNER_CHAT_TOOLS: ReadonlySet<string> = new Set([CREATE_AGENT_TOOL_NAME, FOLLOW_UP_TOOL]);
+const OWNER_CHAT_TOOLS: ReadonlySet<string> = new Set([
+    ARRANGE_CHATS_TOOL_NAME,
+    CREATE_AGENT_TOOL_NAME,
+    FOLLOW_UP_TOOL,
+    LIST_CHATS_TOOL_NAME,
+    UPDATE_PROJECT_TOOL_NAME,
+]);
 
 const offeredOwnerChatTools = async (
     ctx: ActionCtx,
@@ -345,9 +425,13 @@ const offeredOwnerChatTools = async (
             return [];
         }
     };
+    const sidebarOffered = async (): Promise<boolean> => await ctx.runQuery(internal.chat.sidebar_agent.sidebarToolsOffered, args);
     const offered = await Promise.all([
         offer(FOLLOW_UP_TOOL, async () => await ctx.runQuery(internal.chat.follow_ups.followUpOffered, args)),
+        offer(LIST_CHATS_TOOL_NAME, sidebarOffered),
+        offer(ARRANGE_CHATS_TOOL_NAME, sidebarOffered),
         offer(CREATE_AGENT_TOOL_NAME, async () => await ctx.runQuery(internal.skills.agent_creation.agentCreationOffered, args)),
+        offer(UPDATE_PROJECT_TOOL_NAME, async () => await ctx.runQuery(internal.projects.agent_update.projectUpdateOffered, args)),
     ]);
 
     return offered.flat();
@@ -359,11 +443,13 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         autoMediaEnrichment,
         botLookup = { threadId: options.threadId ?? options.permissionModeThreadId },
         chainSource,
+        chainTaskRunId,
         deviceThreadId,
         headless,
         headlessApproved,
         headlessCanAsk,
         headlessMayQuestion,
+        impersonated,
         instructions,
         lean,
         mcpProgress,
@@ -391,12 +477,14 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     // skill's extra tool is not in the mode's set, and the narrowing below keeps
     // this from ever exceeding the snapshot). Unavailable tools are never added.
     const availableBuiltIns = new Set(listBuiltInTools().flatMap((tool) => (tool.available ? [tool.name as string] : [])));
-    // A skill never adds the pull request tools or `linkIssue`: they join a run only through the thread checks below (a
+    // A skill never adds the pull request tools or the `THREAD_CHECKED_TOOLS`: they join a run only through the checks below (a
     // snapshot rebuild keeps the ones its run had, and each tool checks the thread again when it runs).
     // Nor the owner-chat tools: they join only on a positive read below (`offeredOwnerChatTools`), never because a skill or a
     // snapshot names them.
     const baseExtraBuiltIns = (
-        snapshot ? snapshot.toolNames : (skillTools?.additionalTools ?? []).filter((name) => !PULL_REQUEST_TOOLS.includes(name) && name !== ToolName.LinkIssue)
+        snapshot
+            ? snapshot.toolNames
+            : (skillTools?.additionalTools ?? []).filter((name) => !PULL_REQUEST_TOOLS.includes(name) && !THREAD_CHECKED_TOOLS.has(name))
     ).filter((name) => !OWNER_CHAT_TOOLS.has(name));
     const linkThreadId = threadId ?? deviceThreadId;
 
@@ -450,7 +538,8 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     const [allMcpServers, overrides, timedGrants] = await preferences;
 
     const selectionRead = readBotToolSelection(ctx, botLookup, userId);
-    const [quickCheckOn, connectorRun, pullRequestTools, issueTools, threadRead, runToolSelection, ownerChatTools, projectChoice, threadOff, runCeiling] =
+    const taskSelectionRead = readTaskToolSelection(ctx, chainSource, userId);
+    const [quickCheckOn, connectorRun, pullRequestTools, markTools, threadRead, runToolSelection, ownerChatTools, projectChoice, threadOff, runCeiling] =
         await Promise.all([
             // Nobody answers in a headless run, and an outside agent's calls stay `ask` because only the app approves them.
             // Under a cap below `auto` the quick check is off anyway, so its eligibility and trusted servers are not read.
@@ -470,15 +559,16 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
                       }),
             // A broken connector must never take the run down with it. A connector the bot could keep no tool of is not set up at
             // all: no token is obtained or refreshed for it, and a failed refresh is not recorded against its grant.
-            Promise.all([selectionRead, projectChoiceRead, threadOffRead])
-                .then(async ([read, choice, off]) => {
+            Promise.all([selectionRead, projectChoiceRead, threadOffRead, taskSelectionRead])
+                .then(async ([read, choice, off, taskPicked]) => {
                     const picked = read?.selection;
                     // The bot's pick, the person's choice for the run's project and the servers turned off for the chat narrow the same set:
                     // a connector any of them leaves out is not set up, and not reported as signed out either.
                     const keep =
-                        picked || choice.narrows || off.narrows
+                        picked || taskPicked || choice.narrows || off.narrows
                             ? (slug: string) =>
                                   (!picked || selectionMayKeepServer(picked, connectorServerKey(slug))) &&
+                                  selectionMayKeepServer(taskPicked, connectorServerKey(slug)) &&
                                   choice.keepsConnector(slug) &&
                                   off.keepsConnector(slug)
                             : undefined;
@@ -506,17 +596,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
 
                           return [];
                       }),
-            // `linkIssue` joins the threads the pull request tools may run in, with or without a linked pull request.
-            snapshot || linkThreadId === undefined
-                ? []
-                : ctx
-                      .runQuery(internal.source_control.issue_agent.issueLinkAllowed, { threadId: linkThreadId, userId })
-                      .then((allowed) => (allowed ? [ToolName.LinkIssue] : []))
-                      .catch((error: unknown) => {
-                          toolsLogger.warn("[TOOLS] Issue link eligibility unavailable:", error);
-
-                          return [];
-                      }),
+            snapshot || linkThreadId === undefined ? [] : offeredChatMarkTools(ctx, linkThreadId, userId),
             // A headless run ignores the thread's mode, so it does not read it. A failed read fails closed (supervised) even for a
             // thread with no stored mode: the read cannot tell, and restoring the automatic defaults could undo a mode the owner chose.
             headless || modeThreadId === undefined
@@ -543,6 +623,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
             // without a read, and a failed read fails closed, as the thread mode's does.
             headless || modeThreadId === undefined ? readRunCeiling(ctx, runSpace, userId) : undefined,
         ]);
+    const taskSelection = await taskSelectionRead;
 
     const { servers: connectorServers, signedOut: signedOutConnectors } = connectorRun;
 
@@ -553,7 +634,9 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     const effectiveUnattendedMode = runCeiling === "supervised" ? ("supervised" as const) : unattendedMode;
 
     const botToolSelection = runToolSelection?.selection ?? null;
-    const extraBuiltIns = [...baseExtraBuiltIns, ...pullRequestTools, ...issueTools, ...ownerChatTools].filter((name) => availableBuiltIns.has(name));
+    const extraBuiltIns = [...baseExtraBuiltIns, ...pullRequestTools, ...markTools, ...(snapshot ? [] : [ToolName.WaitForPerson]), ...ownerChatTools].filter(
+        (name) => availableBuiltIns.has(name),
+    );
     const builtInTools = withAdmittedBuiltIns(
         getToolsForModelAndMode(model, searchMode, extraBuiltIns.length > 0 ? { additionalTools: extraBuiltIns } : undefined, { autoMediaEnrichment }),
         admittedRun,
@@ -568,7 +651,10 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     // the key its tools are matched by below, so a server that keeps none of them (`""`) is not connected to either.
     // Nor one the person left out of this project's chats (`projectChoice`): the same test decides which servers get a token below.
     // Nor one the owner turned off for this chat (`threadOff`): a connected app by its slug, a saved server by its name.
+    // Nor one the task whose run this is leaves out (`taskSelection`), judged as the bot's own pick in its owner's run.
+    const taskOwner = { runs: true, serverKeys: [] };
     const botMayKeep = (server: MCPServerConfig): boolean =>
+        selectionMayKeepServer(taskSelection, selectionServerKey(taskSelection, server, savedUrls, taskOwner)) &&
         projectChoice.keepsServer(server, sharedKeys) &&
         threadOff.keepsServer(server) &&
         (!botToolSelection || selectionMayKeepServer(botToolSelection, selectionServerKey(botToolSelection, server, savedUrls, selectionOwner)));
@@ -603,12 +689,12 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     const noDevices: DeviceToolsResult = { descriptors: new Map(), tools: {} };
     const [mcpResult, deviceResult] = await Promise.all([
         // An outside agent's (public API) event mapping drops progress chunks, so its runs write none.
-        getMCPTools(selectedServers, { progress: origin === "outside_agent" ? undefined : mcpProgress }),
+        getMCPTools(selectedServers, { progress: origin === "outside_agent" ? undefined : mcpProgress, task: taskMetaOf(chainSource, chainTaskRunId) }),
         // A device problem must never take the run down with it.
         // Below `auto` every device tool is removed by the cap, so the device round-trip is skipped.
         deviceThreadId === undefined || headless || origin === "outside_agent" || permissionCap !== "auto" || !selectionMayKeepDevices(botToolSelection)
             ? noDevices
-            : buildDeviceTools(ctx, { threadId: deviceThreadId, userId }).catch((error: unknown) => {
+            : buildDeviceTools(ctx, { impersonated, threadId: deviceThreadId, userId }).catch((error: unknown) => {
                   toolsLogger.warn("[TOOLS] Device tools unavailable:", error);
 
                   return noDevices;
@@ -645,6 +731,13 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
             }),
     };
 
+    // `waitForPerson` only beside a computer that can leave a command running: without one there is nothing that could wait for the person.
+    const deviceToolNames = new Set(Array.from(deviceResult.descriptors.values(), (descriptor) => descriptor.toolName));
+
+    if (!deviceToolNames.has(SHELL_JOB_OUTPUT_TOOL)) {
+        candidates = Object.fromEntries(Object.entries(candidates).filter(([name]) => name !== ToolName.WaitForPerson));
+    }
+
     if (snapshot) {
         const allowed = new Set(snapshot.toolNames);
 
@@ -663,26 +756,36 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     // and so does an empty `allow` list, no tools at all, which a selection that could not be read is too.
     const contextTools: ToolSet = Object.fromEntries(
         [INSTRUCTION_READ_TOOL, PROCEDURE_READ_TOOL, READ_DOCUMENT_TOOL].flatMap((name) =>
-            Object.hasOwn(candidates, name) && botToolSelection?.allow?.length !== 0 && !(botToolSelection?.exclude ?? []).includes(name)
+            Object.hasOwn(candidates, name) &&
+            botToolSelection?.allow?.length !== 0 &&
+            // A task's list is what its runs may use, whole: it keeps one of these only when it names it.
+            selectionKeeps(taskSelection, name, undefined) &&
+            !(botToolSelection?.exclude ?? []).includes(name)
                 ? [[name, candidates[name]!]]
                 : [],
         ),
     );
 
+    // Where a server's or a device's tool came from, by the keys `selection` names it with.
+    const originUnder =
+        (selection: BotToolSelection | null, owner: { runs: boolean; serverKeys: ReadonlyArray<string> }) =>
+        (name: string): ToolOrigin | undefined => {
+            const mcp = mcpResult.descriptors.get(name);
+
+            if (mcp) {
+                // A server whose key cannot stand for it alone keeps none of its tools (`""`), as one that cannot be told from an excluded one.
+                return { server: selectionServerKey(selection, mcp, savedUrls, owner), tool: mcp.toolName };
+            }
+
+            const device = deviceResult.descriptors.get(name);
+
+            return device && { server: deviceServerKey(device.deviceId) ?? "", tool: device.toolName };
+        };
+
     // The bot's own pick, by built-in name or `<server key>:tool` (`bots/tool-selectors.ts`: a server's stable key, so a rename
-    // keeps its selectors matching); it only removes, so every rule below still applies.
-    candidates = applyBotToolSelection(candidates, botToolSelection, (name) => {
-        const mcp = mcpResult.descriptors.get(name);
-
-        if (mcp) {
-            // A server whose key cannot stand for it alone keeps none of its tools (`""`), as one that cannot be told from an excluded one.
-            return { server: selectionServerKey(botToolSelection, mcp, savedUrls, selectionOwner), tool: mcp.toolName };
-        }
-
-        const device = deviceResult.descriptors.get(name);
-
-        return device && { server: deviceServerKey(device.deviceId) ?? "", tool: device.toolName };
-    });
+    // keeps its selectors matching); it only removes, so every rule below still applies. Then the task's, by the same rules.
+    candidates = applyBotToolSelection(candidates, botToolSelection, originUnder(botToolSelection, selectionOwner));
+    candidates = applyBotToolSelection(candidates, taskSelection, originUnder(taskSelection, taskOwner));
 
     candidates = { ...candidates, ...contextTools };
 

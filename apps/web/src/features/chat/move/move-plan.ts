@@ -50,7 +50,7 @@ export type MoveChange = "changed" | "deleted" | "new";
 export type MoveWhy = "hard_linked" | "hidden" | "ignored" | "nested_repository" | "not_a_file" | "secret" | "submodule";
 
 const CHANGES: ReadonlySet<string> = new Set(["changed", "deleted", "new"]);
-const WHYS: ReadonlySet<string> = new Set(["hard_linked", "hidden", "ignored", "nested_repository", "not_a_file", "secret", "submodule"]);
+const WHYS: ReadonlySet<MoveWhy> = new Set(["hard_linked", "hidden", "ignored", "nested_repository", "not_a_file", "secret", "submodule"]);
 
 export interface MoveRow {
     change: MoveChange;
@@ -87,15 +87,19 @@ export type MovePlanOutcome =
     /** The list was read once and cleared, or never made: ask again. */
     | { kind: "cleared" };
 
-const countOf = (value: unknown): number => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0);
+export const countOf = (value: unknown): number => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0);
 
-const countsOf = (value: unknown): MoveCounts => {
+export const countsOf = (value: unknown): MoveCounts => {
     const record = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
 
     return { changed: countOf(record.changed), deleted: countOf(record.deleted), new: countOf(record.new) };
 };
 
-const rowOf = (value: unknown): MoveRow | undefined => {
+/** A plan's row, with its reason when `whys` knows it. A row that is not one is left out. */
+export const rowOf = <Why extends string>(
+    value: unknown,
+    whys: ReadonlySet<Why>,
+): { change: MoveChange; fate: "copied" | "stays"; path: string; why?: Why } | undefined => {
     const record = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
     const { change, fate, path, why } = record;
 
@@ -103,7 +107,7 @@ const rowOf = (value: unknown): MoveRow | undefined => {
         return undefined;
     }
 
-    const known = typeof why === "string" && WHYS.has(why) ? (why as MoveWhy) : undefined;
+    const known = (whys as ReadonlySet<unknown>).has(why) ? (why as Why) : undefined;
 
     return { change: change as MoveChange, fate, path, ...(known !== undefined && { why: known }) };
 };
@@ -132,7 +136,7 @@ export const planOutcomeOf = (read: unknown): MovePlanOutcome => {
         kind: "list",
         plan: {
             hooks: plan.hooks === true,
-            rows: plan.rows.map((row: unknown) => rowOf(row)).filter((row): row is MoveRow => row !== undefined),
+            rows: plan.rows.map((row: unknown) => rowOf(row, WHYS)).filter((row): row is MoveRow => row !== undefined),
             terminals: countOf(plan.terminals),
             token: plan.token,
             totals: { copied: countsOf(totals.copied), stays: countsOf(totals.stays) },
@@ -144,7 +148,7 @@ export const planOutcomeOf = (read: unknown): MovePlanOutcome => {
 export const sumOf = (counts: MoveCounts): number => counts.changed + counts.deleted + counts.new;
 
 /** The rows that are copied, then those that stay, each in the order the computer listed them. */
-export const splitRows = (rows: ReadonlyArray<MoveRow>): { copied: MoveRow[]; stays: MoveRow[] } => {
+export const splitRows = <Row extends Pick<MoveRow, "fate">>(rows: ReadonlyArray<Row>): { copied: Row[]; stays: Row[] } => {
     return {
         copied: rows.filter((row) => row.fate === "copied"),
         stays: rows.filter((row) => row.fate === "stays"),
@@ -160,6 +164,8 @@ export const moreOf = (total: number, listed: number, unnamed = 0): number => Ma
 /** The marker on the session's newest row: what a move is doing now. `branch` is the worktree a failed move left behind. */
 export interface SessionMove {
     branch?: string;
+    /** The chat is going to another computer with its work (`features/chat/handoff`), not into a worktree of this one. */
+    kind?: "handoff";
     reason?: MoveReason;
     state: "copying" | "failed" | "switching";
 }
@@ -193,6 +199,7 @@ export const sessionFactsOf = (session: unknown): SessionFacts | undefined => {
             ? {
                   state: state as SessionMove["state"],
                   ...(branch !== undefined && { branch }),
+                  ...(marker?.kind === "handoff" && { kind: "handoff" as const }),
                   ...(marker?.reason !== undefined && { reason: reasonOf(marker.reason) }),
               }
             : undefined,

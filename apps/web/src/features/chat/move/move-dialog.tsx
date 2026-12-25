@@ -19,6 +19,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRightIcon, Loader2Icon } from "lucide-react";
@@ -28,9 +29,10 @@ import { useEffect, useRef, useState } from "react";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import { useCRPC } from "@/lib/lunora/crpc";
 
+import FileList from "./file-list";
 import useMoveCopy from "./move-copy";
 import type { MoveReason, MoveRow, MoveStage, ShownMovePlan } from "./move-plan";
-import { canTryAgain, isMoving, moreOf, moveStageOf, planOutcomeOf, reasonOf, sessionFactsOf, splitPath, splitRows, sumOf } from "./move-plan";
+import { canTryAgain, isMoving, moreOf, moveStageOf, planOutcomeOf, reasonOf, sessionFactsOf, splitRows, sumOf } from "./move-plan";
 
 /** How many changes the list names before "Show all". */
 const FIRST_CHANGES = 8;
@@ -41,32 +43,19 @@ const MOVE_GRACE_MS = 6000;
 /** A timer that fires this much later than due means the tab slept: the read is stale, so the grace starts again. */
 const SLEPT_AFTER_MS = 2000;
 
-const RowItem: FC<{ row: MoveRow }> = ({ row }) => {
+const Files: FC<{ label: string; rows: MoveRow[] }> = ({ label, rows }) => {
     const copy = useMoveCopy();
-    const { dir, name } = splitPath(row.path);
-    const why = copy.why(row.why);
 
     return (
-        <li className="flex items-baseline gap-3 py-1.5">
-            <span className="text-muted-foreground w-16 shrink-0 text-xs">{copy.change(row.change)}</span>
-            <div className="min-w-0 flex-1">
-                <span className="block font-mono text-sm break-all" dir="ltr">
-                    <span className="text-muted-foreground">{dir}</span>
-                    <span className="font-medium">{name}</span>
-                </span>
-                {why !== undefined && <span className="text-muted-foreground block text-xs">{why}</span>}
-            </div>
-        </li>
+        <FileList
+            changeText={copy.change}
+            files={rows.map(({ change, fate, path, why }) => {
+                return { change, fate, path, reason: copy.why(why) };
+            })}
+            label={label}
+        />
     );
 };
-
-const FileList: FC<{ label: string; rows: MoveRow[] }> = ({ label, rows }) => (
-    <ul aria-label={label} className="divide-border divide-y">
-        {rows.map((row) => (
-            <RowItem key={`${row.fate}:${row.path}`} row={row} />
-        ))}
-    </ul>
-);
 
 const MoreLine: FC<{ count: number }> = ({ count }) => {
     const copy = useMoveCopy();
@@ -110,7 +99,7 @@ const PlanList: FC<ListProps> = ({ onClose, onMove, remoteAllowEnds, shown }) =>
                 {mattersCount > 0 && (
                     <div>
                         <p className="mb-1 text-sm font-medium">{copy.staysHeading(mattersCount)}</p>
-                        <FileList label={t`Items that stay in the project folder`} rows={matters} />
+                        <Files label={t`Items that stay in the project folder`} rows={matters} />
                         {shown.unnamed > 0 && <p className="text-muted-foreground py-1.5 text-sm">{copy.unnamed(shown.unnamed)}</p>}
                     </div>
                 )}
@@ -121,7 +110,7 @@ const PlanList: FC<ListProps> = ({ onClose, onMove, remoteAllowEnds, shown }) =>
                     <div>
                         <p className="text-sm font-medium">{copy.changesHeading(total)}</p>
                         <p className="text-muted-foreground mb-1 text-sm">{t`Your project folder stays as it is.`}</p>
-                        <FileList label={t`Changes carried over to the worktree`} rows={visible} />
+                        <Files label={t`Changes carried over to the worktree`} rows={visible} />
                         {(showAll || copied.length <= FIRST_CHANGES) && <MoreLine count={moreOf(total, copied.length)} />}
                         {!showAll && copied.length > FIRST_CHANGES && (
                             <Button
@@ -147,7 +136,7 @@ const PlanList: FC<ListProps> = ({ onClose, onMove, remoteAllowEnds, shown }) =>
                             {copy.ignoredHeading(ignored.length)}
                         </CollapsibleTrigger>
                         <CollapsibleContent>
-                            <FileList label={t`Ignored items that stay in the project folder`} rows={ignored} />
+                            <Files label={t`Ignored items that stay in the project folder`} rows={ignored} />
                         </CollapsibleContent>
                     </Collapsible>
                 )}
@@ -156,9 +145,9 @@ const PlanList: FC<ListProps> = ({ onClose, onMove, remoteAllowEnds, shown }) =>
                 <Button onClick={onClose} type="button" variant="outline">
                     {t`Cancel`}
                 </Button>
-                <Button onClick={onMove} type="button">
+                <DialogAction onClick={onMove} type="button">
                     {t`Move`}
-                </Button>
+                </DialogAction>
             </DialogFooter>
         </>
     );
@@ -431,9 +420,9 @@ const MoveBody: FC<BodyProps> = ({ onClose, onRetry, remoteAllowEnds: remoteAllo
             <DialogFooter>
                 {closeButton}
                 {action !== undefined && (
-                    <Button onClick={action.onClick} type="button">
+                    <DialogAction onClick={action.onClick} type="button">
                         {action.label}
-                    </Button>
+                    </DialogAction>
                 )}
             </DialogFooter>
         </>

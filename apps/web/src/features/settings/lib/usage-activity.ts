@@ -14,6 +14,8 @@ export type HeatmapMetric = "cost" | "replies";
 export interface ActivityDay {
     costMicrodollars: number;
     date: string;
+    /** The thinking part of `tokens`, unset while no reply of the day reported it. */
+    reasoningTokens?: number;
     replies: number;
     tokens: number;
 }
@@ -246,4 +248,17 @@ export const stepDay = (current: string, key: string, model: Pick<HeatmapModel, 
     }
 
     return next;
+};
+
+/** The thinking tokens of the days from `fromDate` on; undefined while no reply of theirs reported any, which is unknown and not zero. */
+export const thinkingSince = (days: ReadonlyArray<ActivityDay>, fromDate: string): number | undefined => {
+    let total: number | undefined;
+
+    for (const { date, reasoningTokens } of days) {
+        if (date >= fromDate && reasoningTokens !== undefined) {
+            total = (total ?? 0) + reasoningTokens;
+        }
+    }
+
+    return total;
 };

@@ -193,6 +193,10 @@ export interface LocalFolders {
     ownDeviceId: () => string | null;
     /** The paired servers, for their folders in an editor's remote mode. Absent: no server is offered. */
     servers?: ServerDirectory;
+    /** Every folder of this computer an agent may write in: shared with the chats, or approved for a coding agent. */
+    shared?: () => string[];
+    /** Whether the person lets agents use the simulators of this computer. */
+    simulatorTools?: () => boolean;
 }
 
 /** One call per window in this many milliseconds: a loop on a hostile page cannot pop windows. */

@@ -1,6 +1,6 @@
 /**
  * The column validators of Develop's tables, declared once: `schema.ts` builds the
- * `reviewDrafts`, `sourceControlConnections` and `watchedRepositories` tables from them and the procedures reuse them for outputs.
+ * `reviewDrafts`, `sourceControlConnections`, `viewedFileMarks` and `watchedRepositories` tables from them and the procedures reuse them for outputs.
  *
  * Inline `v.union(...)` / `v.object({...})` literals only: codegen resolves an
  * inline validator expression, not one built by a call or a spread const.
@@ -31,6 +31,9 @@ export const vCachedRequest = v.object({
     url: v.string(),
 });
 
+/** A file marked viewed: the head it was marked at, and what names its content there. */
+export const vViewedMark = v.object({ headSha: v.string(), path: v.string(), version: v.string() });
+
 /** One comment as a driver reads it: every key it sends is declared, since `.output()` refuses any other. */
 export const vThreadComment = v.object({
     authorLogin: v.string(),
@@ -39,11 +42,33 @@ export const vThreadComment = v.object({
     canEdit: v.optional(v.boolean()),
     createdAt: v.number(),
     id: v.string(),
+    isBot: v.optional(v.literal(true)),
     url: v.optional(v.string()),
 });
 
+/** How a host's text reads (`types.ts#HostTextRules`). */
+export const vTextRules = v.object({
+    lineBreaks: v.boolean(),
+    references: v.object({
+        commit: v.union(v.string(), v.null()),
+        numbers: v.array(v.object({ prefix: v.union(v.literal("!"), v.literal("#")), url: v.string() })),
+        person: v.union(v.string(), v.null()),
+    }),
+    uploads: v.object({ prefixes: v.array(v.string()), root: v.union(v.string(), v.null()) }),
+});
+
+/** The host's word for the change (`types.ts#HostView`). */
+export const vRequestNoun = v.union(v.literal("merge request"), v.literal("pull request"));
+
+/** How git reaches a pull request (`types.ts#HostCheckout`), and what its repository is cloned from. */
+export const vCheckout = v.object({
+    cli: v.object({ name: v.union(v.literal("az"), v.literal("gh"), v.literal("glab")), repository: v.string(), server: v.string() }),
+    headRef: v.union(v.string(), v.null()),
+    remotes: v.object({ https: v.array(v.string()), ssh: v.array(v.object({ host: v.string(), path: v.string() })) }),
+});
+
 /** The hosts a person connects with an access token of their own (`host-connections.ts`). */
-export const vConnectedHostKind = v.literal("gitlab");
+export const vConnectedHostKind = v.union(v.literal("azure"), v.literal("gitlab"));
 
 /** How the last poll of a watched repository ended: `ok` (including a 304), or what a person can act on. */
 export const vPollStatus = v.union(

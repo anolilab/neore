@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { registeredApi } from "../../test/registered-api";
 
+import { listRetentionForExport } from "../chat/archive-retention";
 import { listGuestLinksForExport, listGuestNotesForExport } from "../chat/guest-links";
 import { listMadeSnapshotsForExport, listSnapshotsForExport, listSnapshotSlotsForExport, readSnapshotBody } from "../chat/snapshots";
 import { listPinsForExport, listSharedPinRoutesForExport } from "../chat/pins/functions";
@@ -75,6 +76,7 @@ describe("collectConversations", () => {
     it("exports all messages of all the user's threads, and nobody else's", async () => {
         registry.set("agent_messages:listMessagesByThreadIdAdmitted", listMessagesByThreadIdAdmitted);
         registry.set("agent_threads:listThreadsByUserIdInternal", listThreadsByUserIdInternal);
+        registry.set("chat_archive_retention:listRetentionForExport", listRetentionForExport);
         registry.set("gdpr_steps:collectThreadTags", collectThreadTags);
         registry.set("gdpr_steps:collectThreadCollections", collectThreadCollections);
         registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
@@ -218,6 +220,7 @@ describe("collectConversations", () => {
     it("exports the frozen messages of a snapshot link within a budget, and says which links went without", async () => {
         registry.set("agent_messages:listMessagesByThreadIdAdmitted", listMessagesByThreadIdAdmitted);
         registry.set("agent_threads:listThreadsByUserIdInternal", listThreadsByUserIdInternal);
+        registry.set("chat_archive_retention:listRetentionForExport", listRetentionForExport);
         registry.set("gdpr_steps:collectThreadTags", collectThreadTags);
         registry.set("gdpr_steps:collectThreadCollections", collectThreadCollections);
         registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
@@ -277,6 +280,7 @@ describe("collectConversations", () => {
     it("exports each thread's context summaries with it, and only that thread's", async () => {
         registry.set("agent_messages:listMessagesByThreadIdAdmitted", listMessagesByThreadIdAdmitted);
         registry.set("agent_threads:listThreadsByUserIdInternal", listThreadsByUserIdInternal);
+        registry.set("chat_archive_retention:listRetentionForExport", listRetentionForExport);
         registry.set("gdpr_steps:collectThreadTags", collectThreadTags);
         registry.set("gdpr_steps:collectThreadCollections", collectThreadCollections);
         registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
@@ -333,6 +337,7 @@ describe("collectConversations", () => {
     it("exports each message's parent and each thread's active leaf, so a re-import can keep the active branch", async () => {
         registry.set("agent_messages:listMessagesByThreadIdAdmitted", listMessagesByThreadIdAdmitted);
         registry.set("agent_threads:listThreadsByUserIdInternal", listThreadsByUserIdInternal);
+        registry.set("chat_archive_retention:listRetentionForExport", listRetentionForExport);
         registry.set("gdpr_steps:collectThreadTags", collectThreadTags);
         registry.set("gdpr_steps:collectThreadCollections", collectThreadCollections);
         registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
@@ -555,6 +560,7 @@ describe("collectConversations: a locked chat", () => {
     const registerReaders = () => {
         registry.set("agent_messages:listMessagesByThreadIdAdmitted", listMessagesByThreadIdAdmitted);
         registry.set("agent_threads:listThreadsByUserIdInternal", listThreadsByUserIdInternal);
+        registry.set("chat_archive_retention:listRetentionForExport", listRetentionForExport);
         registry.set("agent_threads:getThreadInternal", getThreadInternal);
         registry.set("gdpr_steps:collectThreadTags", collectThreadTags);
         registry.set("gdpr_steps:collectThreadCollections", collectThreadCollections);

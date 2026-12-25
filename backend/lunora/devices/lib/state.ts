@@ -17,6 +17,7 @@ import {
     MIN_CONTEXT_PROTOCOL,
     MIN_DEVICE_PROTOCOL,
     MIN_FILES_PROTOCOL,
+    MIN_HANDOFF_PROTOCOL,
     MIN_MOVE_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
@@ -24,7 +25,7 @@ import {
 } from "./constants";
 
 /** The calls that answer when their work ends, long after the claim window: they keep their open-call slot until their deadline. */
-const LONG_RUNNING_ACP_TOOLS: ReadonlySet<string> = new Set(["acp_clone", "acp_commit", "acp_move", "acp_restore"]);
+const LONG_RUNNING_ACP_TOOLS: ReadonlySet<string> = new Set(["acp_clone", "acp_commit", "acp_handoff", "acp_move", "acp_restore"]);
 
 export const isLongRunningAcpCall = (toolName: string): boolean => LONG_RUNNING_ACP_TOOLS.has(toolName);
 
@@ -43,7 +44,8 @@ export const isCommitCapable = (device: Pick<Doc<"devices">, "hostProtocol">): b
 type DeviceKind = Pick<Doc<"devices">, "hostProtocol" | "transport" | "viaDeviceId">;
 
 /** Whether the device is the desktop app itself: not a server over SSH (`viaDeviceId`) and not a machine paired by code (`transport`). */
-const isDesktopApp = (device: Pick<DeviceKind, "transport" | "viaDeviceId">): boolean => device.transport === undefined && device.viaDeviceId === undefined;
+export const isDesktopApp = (device: Pick<DeviceKind, "transport" | "viaDeviceId">): boolean =>
+    device.transport === undefined && device.viaDeviceId === undefined;
 
 /**
  * Whether a thread may run in a worktree on this device: the desktop app itself (not a server over SSH, not a machine paired by code) that
@@ -71,6 +73,20 @@ export const isCheckpointCapable = (device: DeviceKind): boolean =>
  */
 export const isMoveCapable = (device: DeviceKind): boolean =>
     isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_MOVE_PROTOCOL;
+
+/** Whether the computer sends and takes the work of a chat (`acp_handoff`, a start's `worktree.handoff`): the desktop app itself, with a protocol that knows both. Unreported is NOT capable. */
+export const isHandoffCapable = (device: DeviceKind): boolean =>
+    isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_HANDOFF_PROTOCOL;
+
+/** What the computer's signed manifest said of an approved folder: what stands for its repository, and whether work may be checked out beside it. */
+export const folderFactsOf = (
+    device: Pick<Doc<"devices">, "folderRepoKeys" | "worktreeFolders">,
+    folderId: string,
+): { repoKey?: string; worktrees: boolean } => {
+    const repoKey = device.folderRepoKeys?.find((entry) => entry.folderId === folderId)?.key;
+
+    return { worktrees: device.worktreeFolders?.includes(folderId) === true, ...(repoKey !== undefined && { repoKey }) };
+};
 
 /** Whether the computer answers the sign-in calls: the desktop app itself, with a protocol that knows them. Unreported is NOT capable. */
 export const isAuthCapable = (device: DeviceKind): boolean =>

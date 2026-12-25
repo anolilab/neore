@@ -18,6 +18,8 @@ import { headerValue, Tunnel } from "./tunnel";
 
 /** The relay's own addresses on a share's host. Never sent to the computer. */
 const OWN_PATHS = "/__neore/";
+/** Answers a viewer that is let in, and counts as a look. */
+const HERE = "/__neore/here";
 
 export const START = "/__neore/start";
 
@@ -190,6 +192,13 @@ export class PreviewShare extends DurableObject<RelayEnv> {
 
         if (isServiceWorker(request)) {
             return noServiceWorker(config.site);
+        }
+
+        // A desktop app that shows the page straight from the other computer says that somebody looks at it, or the share would end as idle.
+        if (url.pathname === HERE) {
+            this.see();
+
+            return new Response(null, { headers: { "cache-control": "no-store" }, status: 204 });
         }
 
         if (url.pathname.startsWith(OWN_PATHS)) {

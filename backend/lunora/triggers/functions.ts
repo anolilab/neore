@@ -45,7 +45,9 @@ import type { WebhookPreset } from "./presets";
 import { compileWebhookPreset } from "./presets";
 import { webhookTemplateProblem } from "./webhook-template";
 import { canBeQuiet } from "./quiet";
-import { resolveTimeZone } from "../memory/reflection-logic";
+import type { TimeZoneMode } from "../lib/schedule-zone";
+import { inPersonZone, resolveScheduleZone, vTimeZoneMode } from "../lib/schedule-zone";
+import { resolveTimeZone } from "../lib/zoned-time";
 import { findNextCronTime, isHourlyOrSlowerCronExpression } from "./schedule";
 import { deleteShardRoute, setShardRoute } from "../lib/shard-routes";
 import { noteShardActivity, noteShardDue } from "../lib/shard-housekeeping";
@@ -62,9 +64,10 @@ import { assertAgentFollowUpPlace as assertFollowUpPlace } from "../chat/follow-
 import { armEventTrigger, assertConnectionWatchable, assertThreadWatchable, assertWatcherCapacity, eventStateSwitchedOff, settleConnectorHold } from "./events";
 import { normalizeEventSource, sameEventSource, watchesSomethingElse } from "./event-sources";
 import { PRECHECK_MAX_SOURCES } from "./event-sources/types";
+import { assertWorkflowRoutine, checkedWorkflowTarget } from "./workflow-target";
 import { invalidatedState, normalizePrecheck, prunedUnreadable, samePrecheck, sourceKey, standingPrecheckReason, UNREADABLE_SOURCE_REASON } from "./precheck";
 import type { EventSourceConfig, PrecheckConfig, WebhookSignatureScheme } from "./validators";
-import { vEventSource, vPrecheck, vWebhookSignatureScheme } from "./validators";
+import { vEventSource, vPrecheck, vTriggerWorkflow, vWebhookSignatureScheme } from "./validators";
 
 // "event" stays in the union because existing rows carry it; removing a member is a breaking schema change.
 export const triggerTypeSchema = v.union(v.literal("schedule"), v.literal("webhook"), v.literal("event"));
@@ -185,7 +188,7 @@ export const assertCustomModelRunnable = async (context: Pick<MutationCtx, "runQ
     const custom = parseCustomModelId(model);
 
     if (custom && !(await context.runQuery(internal.chat.custom_providers.isCustomProviderRunnable, { providerId: custom.providerId, userId }))) {
-        throw new LunoraError("INVALID_ARGUMENT", "That custom endpoint is missing, disabled or only reachable from your browser.");
+        throw new LunoraError("BAD_REQUEST", "That custom endpoint is missing, disabled or only reachable from your browser.");
     }
 };
 
@@ -202,14 +205,14 @@ export const checkedEventSource = async (
 ): Promise<EventSourceConfig | undefined> => {
     if (type !== "event") {
         if (source !== undefined) {
-            throw new LunoraError("INVALID_ARGUMENT", "Only an event trigger has an event source.");
+            throw new LunoraError("BAD_REQUEST", "Only an event trigger has an event source.");
         }
 
         return undefined;
     }
 
     if (source === undefined) {
-        throw new LunoraError("INVALID_ARGUMENT", "An event trigger needs something to watch: a page, a time, a thread or a connected account.");
+        throw new LunoraError("BAD_REQUEST", "An event trigger needs something to watch: a page, a time, a thread or a connected account.");
     }
 
     const normalized = normalizeEventSource(source, now);
@@ -237,13 +240,10 @@ export const assertCronExpression = (cronExpression: string): void => {
     }
 };
 
-/**
- * A zone the scheduler would read as UTC (`resolveTimeZone`) is a typo here, not UTC:
- * the row would show the typed name beside a cron that runs in UTC.
- */
-export const assertTimeZone = (timeZone: string): void => {
-    if (resolveTimeZone(timeZone) !== timeZone) {
-        throw new LunoraError("BAD_REQUEST", "Unknown time zone");
+/** Only a schedule is read in a zone, so nothing else can follow one. */
+const assertModeFits = (mode: TimeZoneMode | undefined, type: Doc<"triggers">["type"]): void => {
+    if (mode === "follow" && type !== "schedule") {
+        throw new LunoraError("INVALID_ARGUMENT", "Only a scheduled trigger can follow your time zone.");
     }
 };
 
@@ -269,7 +269,7 @@ const checkedFilters = (filters: PayloadFilter[] | undefined, type: Doc<"trigger
     }
 
     if (type !== "webhook") {
-        throw new LunoraError("INVALID_ARGUMENT", "Only a webhook trigger has payload filters.");
+        throw new LunoraError("BAD_REQUEST", "Only a webhook trigger has payload filters.");
     }
 
     assertValidFilters(filters);
@@ -290,11 +290,11 @@ export const webhookSetup = (
 ): { filters: PayloadFilter[] | undefined; webhookSignatureScheme: WebhookSignatureScheme | undefined } => {
     if (type !== "webhook") {
         if (args.webhookSignatureScheme !== undefined) {
-            throw new LunoraError("INVALID_ARGUMENT", "Only a webhook trigger has a signature scheme.");
+            throw new LunoraError("BAD_REQUEST", "Only a webhook trigger has a signature scheme.");
         }
 
         if (args.webhookPreset) {
-            throw new LunoraError("INVALID_ARGUMENT", "Only a webhook trigger has a provider preset.");
+            throw new LunoraError("BAD_REQUEST", "Only a webhook trigger has a provider preset.");
         }
 
         return { filters: checkedFilters(args.filters, type), webhookSignatureScheme: undefined };
@@ -305,13 +305,13 @@ export const webhookSetup = (
     }
 
     if (args.filters && args.filters.length > 0) {
-        throw new LunoraError("INVALID_ARGUMENT", "A provider preset sets its own filters. Leave the filters out.");
+        throw new LunoraError("BAD_REQUEST", "A provider preset sets its own filters. Leave the filters out.");
     }
 
     const compiled = compileWebhookPreset(args.webhookPreset);
 
     if (args.webhookSignatureScheme !== undefined && args.webhookSignatureScheme !== compiled.scheme) {
-        throw new LunoraError("INVALID_ARGUMENT", "The signature scheme does not match the provider.");
+        throw new LunoraError("BAD_REQUEST", "The signature scheme does not match the provider.");
     }
 
     return { filters: compiled.filters, webhookSignatureScheme: compiled.scheme };
@@ -341,7 +341,7 @@ export const assertBotRoutineOptions = (routine: {
         [routine.quietWhenEmpty, "be quiet when it has nothing to report"],
     ] as const) {
         if (requested && !canBeQuiet(routine)) {
-            throw new LunoraError("INVALID_ARGUMENT", routine.botId ? `Only a scheduled routine can ${ability}.` : `Only a routine with a bot can ${ability}.`);
+            throw new LunoraError("BAD_REQUEST", routine.botId ? `Only a scheduled routine can ${ability}.` : `Only a routine with a bot can ${ability}.`);
         }
     }
 
@@ -413,12 +413,14 @@ const vGetTriggersOutput = v.array(
         sourceThreadId: v.union(v.string(), v.null()),
         systemPrompt: v.union(v.string(), v.null()),
         timezone: v.union(v.string(), v.null()),
+        timezoneMode: v.union(vTimeZoneMode, v.null()),
         triggerCount: v.number(),
         type: v.string(),
         updatedAt: v.number(),
         // While a rotation's overlap lasts: when the previous secret stops working. Never the secret itself.
         webhookPreviousSecretExpiresAt: v.union(v.number(), v.null()),
         webhookSignatureScheme: v.union(vWebhookSignatureScheme, v.null()),
+        workflow: v.union(vTriggerWorkflow, v.null()),
     }),
 );
 
@@ -463,12 +465,14 @@ export const getTriggers = authQuery.output(v.from(vGetTriggersOutput)).query(as
             sourceThreadId: t.sourceThreadId ?? null,
             systemPrompt: t.systemPrompt ?? null,
             timezone: t.timezone ?? null,
+            timezoneMode: t.timezoneMode ?? null,
             triggerCount: t.triggerCount ?? 0,
             type: t.type,
             updatedAt: t.updatedAt,
             webhookPreviousSecretExpiresAt:
                 t.webhookPreviousSecret !== undefined && (t.webhookPreviousSecretExpiresAt ?? 0) > now ? (t.webhookPreviousSecretExpiresAt ?? null) : null,
             webhookSignatureScheme: t.type === "webhook" ? (t.webhookSignatureScheme ?? "timestamped") : null,
+            workflow: t.workflow ?? null,
         };
     });
 });
@@ -538,11 +542,15 @@ export const triggerCreateFields = {
     searchMode: v.optional(v.string().max(MAX_LENGTH.short)),
     systemPrompt: v.optional(v.string().max(MAX_LENGTH.document)),
     timezone: v.optional(v.string().max(MAX_LENGTH.short)),
+    // Scheduled triggers only. `follow` reads the cron in the caller's own time zone and moves with it; it takes no `timezone`.
+    timezoneMode: v.optional(vTimeZoneMode),
     type: v.from(triggerTypeSchema),
     // Webhook triggers only. Compiles to the event's filters and the provider's scheme; takes no `filters`.
     webhookPreset: v.optional(vWebhookPreset),
     // Webhook triggers only; unset means "timestamped". Fixed at creation, with the secret.
     webhookSignatureScheme: v.optional(vWebhookSignatureScheme),
+    // Starts this workflow of the caller's instead of an agent (`triggers/workflow-target.ts`).
+    workflow: v.optional(vTriggerWorkflow),
 };
 
 /** The plugin link a trigger carries when an install created it. */
@@ -567,9 +575,11 @@ export interface TriggerDefinitionInput {
     searchMode?: string;
     systemPrompt?: string;
     timezone?: string;
+    timezoneMode?: TimeZoneMode;
     type: Doc<"triggers">["type"];
     webhookPreset?: WebhookPreset;
     webhookSignatureScheme?: WebhookSignatureScheme;
+    workflow?: { inputs?: Record<string, string>; projectId: string };
 }
 
 /**
@@ -622,9 +632,9 @@ export const insertTrigger = async (
 
     await assertCustomModelRunnable(context, args.model, userId);
 
-    const timezone = args.timezone?.trim() || undefined;
+    assertModeFits(args.timezoneMode, triggerType);
 
-    if (timezone !== undefined) assertTimeZone(timezone);
+    const { timezone, timezoneMode } = await resolveScheduleZone(context, userId, args);
 
     if (args.cronExpression !== undefined || triggerType === "schedule") {
         assertCronExpression(args.cronExpression ?? "");
@@ -658,6 +668,14 @@ export const insertTrigger = async (
     const eventSource = await checkedEventSource(context, args.eventSource, triggerType, userId, now);
     const precheck = args.precheck === undefined ? undefined : await checkedPrecheck(context, args.precheck, triggerType, userId);
 
+    const workflow = await checkedWorkflowTarget(context, args.workflow, {
+        botId: args.botId,
+        precheck: precheck !== undefined,
+        quietWhenEmpty: args.quietWhenEmpty === true,
+        readsMail: eventSource?.kind === "connector",
+        userId,
+    });
+
     // Checked as stored: removing hidden characters can join a placeholder (`{{pay\u{200B}load}}`) that was not one before.
     const inputTemplate = cleanPromptField(args.inputTemplate, "The input");
 
@@ -687,12 +705,14 @@ export const insertTrigger = async (
         searchMode: args.searchMode,
         systemPrompt: cleanPromptField(args.systemPrompt, "The system prompt"),
         timezone,
+        timezoneMode,
         triggerCount: 0,
         type: triggerType,
         updatedAt: now,
         userId,
         webhookSecret,
         webhookSignatureScheme,
+        workflow,
         // The chat agent proposed it and the person approved it (`chat/follow-ups.ts`); the label and the source chat are all this marks.
         ...(agentOrigin && { createdBy: "agent" as const, sourceThreadId: agentOrigin.sourceThreadId, sourceToolCallId: agentOrigin.sourceToolCallId }),
     });
@@ -848,7 +868,6 @@ export const updateTrigger = authMutation
         inputTemplate: v.optional(v.string().max(MAX_LENGTH.document)),
         model: v.optional(v.string().max(MAX_LENGTH.short)),
         name: v.optional(v.string().max(MAX_LENGTH.short)),
-        // Scheduled routines only. `null` turns the check off and forgets where it last looked; `undefined` leaves it as it is.
         precheck: v.optional(v.union(vPrecheckInput, v.null())),
         quietWhenEmpty: v.optional(v.boolean()),
         // Set by callers that must not edit a live trigger (the public API): refused inside this transaction when the row is enabled.
@@ -856,7 +875,11 @@ export const updateTrigger = authMutation
         searchMode: v.optional(v.string().max(MAX_LENGTH.short)),
         systemPrompt: v.optional(v.string().max(MAX_LENGTH.document)),
         timezone: v.optional(v.string().max(MAX_LENGTH.short)),
+        timezoneMode: v.optional(vTimeZoneMode),
         triggerId: v.id("triggers"),
+        // Scheduled routines only. `null` turns the check off and forgets where it last looked; `undefined` leaves it as it is.
+        // `null` turns the trigger back to its agent; `undefined` leaves it as it is.
+        workflow: v.optional(v.union(vTriggerWorkflow, v.null())),
     })
     .mutation(async ({ args, ctx: context }) => {
         const { userId } = context.user;
@@ -902,15 +925,14 @@ export const updateTrigger = authMutation
         // Zones are compared as the scheduler reads them (`resolveTimeZone`).
         // An absent or empty zone is no change.
         const isSchedule = trigger.type === "schedule";
-        const storedZone = trigger.timezone;
-        const requestedZone = args.timezone?.trim() || undefined;
 
-        if (requestedZone !== undefined) assertTimeZone(requestedZone);
+        assertModeFits(args.timezoneMode, trigger.type);
 
-        const zoneChanged = requestedZone !== undefined && resolveTimeZone(requestedZone) !== resolveTimeZone(storedZone);
-        const nextZone = zoneChanged ? requestedZone : storedZone;
-        const nextCron = args.cronExpression ?? trigger.cronExpression;
         const cronChanged = args.cronExpression !== undefined && args.cronExpression !== trigger.cronExpression;
+        const zone = await resolveScheduleZone(context, userId, args, trigger, cronChanged);
+        const zoneChanged = resolveTimeZone(zone.timezone) !== resolveTimeZone(trigger.timezone);
+        const nextZone = zone.timezone;
+        const nextCron = args.cronExpression ?? trigger.cronExpression;
         let nextTriggerAt: number | undefined;
 
         if (isSchedule) {
@@ -936,7 +958,7 @@ export const updateTrigger = authMutation
         }
 
         if (!isEvent && args.eventSource !== undefined) {
-            throw new LunoraError("INVALID_ARGUMENT", "Only an event trigger has an event source.");
+            throw new LunoraError("BAD_REQUEST", "Only an event trigger has an event source.");
         }
 
         const sourceChanged = isEvent && eventSource !== undefined && watchesSomethingElse(trigger.eventSource, eventSource);
@@ -952,7 +974,7 @@ export const updateTrigger = authMutation
         }
 
         if (zoneChanged) {
-            patch.timezone = requestedZone;
+            patch.timezone = zone.timezone;
         }
 
         if (args.inputTemplate !== undefined) {
@@ -1008,6 +1030,20 @@ export const updateTrigger = authMutation
             type: trigger.type,
         });
 
+        // `null` turns the trigger back to its agent. The options an agent's run has are checked against whichever of the two it ends up with.
+        const workflowRoutine = {
+            botId: nextBotId,
+            precheck: nextPrecheck !== undefined,
+            quietWhenEmpty: nextQuiet === true,
+            readsMail: (args.eventSource ?? trigger.eventSource)?.kind === "connector",
+        };
+        const nextWorkflow = await checkedWorkflowTarget(context, args.workflow ?? undefined, { ...workflowRoutine, userId });
+
+        // A stored workflow is not looked up again: it may be gone, and the trigger must still be editable.
+        if (args.workflow === undefined && trigger.workflow) {
+            assertWorkflowRoutine(workflowRoutine);
+        }
+
         const filters = checkedFilters(args.filters, trigger.type);
         const precheck =
             args.precheck === undefined || args.precheck === null
@@ -1045,6 +1081,7 @@ export const updateTrigger = authMutation
         // `patchRow` removes a field set to `undefined`, which a plain patch cannot do.
         await patchRow(context.db, "triggers", trigger, {
             ...withoutUndefined(patch),
+            ...(zone.timezoneMode !== trigger.timezoneMode && { timezoneMode: zone.timezoneMode }),
             // `null` removes the description.
             ...(args.description === null && { description: undefined }),
             // An empty template removes the stored one; `undefined` leaves it as it is.
@@ -1060,6 +1097,7 @@ export const updateTrigger = authMutation
             ...(args.botId !== undefined && { botId: nextBotId }),
             // An empty array removes the filters; leaving the argument out leaves them as they are.
             ...(args.filters !== undefined && { filters }),
+            ...(args.workflow !== undefined && { workflow: nextWorkflow }),
             // `null` removes the option and the cursors with it; a new set of sources keeps the cursors of the ones that stay (keyed by source).
             ...(args.precheck !== undefined && precheckColumns(precheck)),
             ...(args.precheck === null && { precheckSeen: undefined, precheckUnreadable: undefined }),
@@ -1100,11 +1138,13 @@ export const setTriggerEnabled = authMutation
     })
     .mutation(async ({ args, ctx: context }) => {
         const { userId } = context.user;
-        const trigger = await context.db.get("triggers", args.triggerId as Id<"triggers">);
+        const stored = await context.db.get("triggers", args.triggerId as Id<"triggers">);
 
-        if (!trigger || trigger.userId !== userId) {
+        if (!stored || stored.userId !== userId) {
             throw new LunoraError("NOT_FOUND", "Trigger not found");
         }
+
+        const trigger = args.enabled && stored.enabled !== true ? await inPersonZone(context, stored) : stored;
 
         // Enabling re-checks the schedule: one stored before the hourly rule, or one
         // that never fires, must not be armed (see the policy in `checkDueTriggers`).
@@ -1135,6 +1175,7 @@ export const setTriggerEnabled = authMutation
             // Turning a disabled trigger back on is the owner saying the cause is fixed: the streak starts over. Enabling one that is already on changes nothing.
             ...(args.enabled && trigger.enabled !== true && { enabledAt: context.now, failureStreak: 0 }),
             ...(firstRun !== undefined && { nextTriggerAt: firstRun }),
+            ...(trigger.timezone !== undefined && trigger.timezone !== stored.timezone && { timezone: trigger.timezone }),
             ...eventArm,
             ...(!args.enabled && trigger.type === "event" && eventStateSwitchedOff(trigger.eventState)),
         });
@@ -1320,6 +1361,7 @@ const vGetTriggerExecutionsOutput = v.array(
         startedAt: v.number(),
         status: v.string(),
         threadId: v.union(v.string(), v.null()),
+        workflowExecutionId: v.union(v.string(), v.null()),
     }),
 );
 
@@ -1382,6 +1424,7 @@ export const getTriggerExecutions = authQuery
                 startedAt: entry.startedAt,
                 status: entry.status as string,
                 threadId: entry.threadId ?? null,
+                workflowExecutionId: entry.workflowExecutionId ?? null,
             };
         });
     });
@@ -1930,6 +1973,38 @@ export const pruneExpiredRunPrompts = internalMutation
  * can cure, and `permanent` one no later run can cure, which pauses the trigger at once;
  * any other failure leaves the streak where it was.
  */
+/** The end of a workflow run the trigger started: it counts toward the trigger's failure streak as an agent's run does. */
+export const settleWorkflowRun = internalMutation
+    .input({
+        counts: v.boolean(),
+        error: v.optional(v.string()),
+        startedAt: v.number(),
+        status: v.union(v.literal("completed"), v.literal("failed")),
+        triggerId: v.id("triggers"),
+        workflowExecutionId: v.id("workflowExecutions"),
+    })
+    .output(v.null())
+    .mutation(async ({ args: { counts, error, startedAt, status, triggerId, workflowExecutionId }, ctx }) => {
+        const trigger = await ctx.db.get("triggers", triggerId);
+
+        if (!trigger || !(await settleFailureStreak(ctx, trigger, startedAt, runOutcome(status, counts)))) {
+            return null;
+        }
+
+        await ctx.db.patch("triggers", triggerId, withoutUndefined({ lastError: error?.slice(0, 500) }));
+        await notifyQuietly(ctx, {
+            body: pausedNoticeBody(error),
+            dedupeKey: `trigger-paused:${triggerId}:${workflowExecutionId}`,
+            link: "/dashboard/settings/chat/triggers",
+            outcome: "failure",
+            title: trigger.name,
+            type: "trigger",
+            userId: trigger.userId,
+        });
+
+        return null;
+    });
+
 export const updateExecution = internalMutation
     .input({
         error: v.optional(v.string()),
@@ -1942,9 +2017,11 @@ export const updateExecution = internalMutation
         status: v.string(),
         threadId: v.optional(v.string()),
         userFixable: v.optional(v.boolean()),
+        // The workflow run it started; that run tells its owner how it ends, so a start sends no notice.
+        workflowExecutionId: v.optional(v.id("workflowExecutions")),
     })
     .output(v.null())
-    .mutation(async ({ args: { error, executionId, permanent, prompt, quotesThread, status, threadId, userFixable }, ctx }) => {
+    .mutation(async ({ args: { error, executionId, permanent, prompt, quotesThread, status, threadId, userFixable, workflowExecutionId }, ctx }) => {
         const execution = await ctx.db.get("triggerExecutions", executionId);
 
         if (!execution) {
@@ -1959,6 +2036,7 @@ export const updateExecution = internalMutation
             await ctx.db.patch("triggerExecutions", executionId, {
                 status,
                 ...(threadId && { threadId }),
+                ...(workflowExecutionId && { workflowExecutionId }),
                 ...(error && { error }),
                 ...(prompt !== undefined && withoutUndefined({ prompt, promptExpiresAt: ctx.now + RUN_PROMPT_RETENTION_MS, quotesThread })),
                 completedAt: ctx.now,
@@ -1987,7 +2065,10 @@ export const updateExecution = internalMutation
         let pausedPermanently = execution.pausedPermanently === true;
 
         if (settling) {
-            paused = await settleFailureStreak(ctx, trigger, execution.startedAt, runOutcome(settled.status, userFixable, permanent));
+            // A workflow that started has not succeeded yet: its own end counts (`settleWorkflowRun`).
+            const outcome = workflowExecutionId === undefined ? runOutcome(settled.status, userFixable, permanent) : "transient";
+
+            paused = await settleFailureStreak(ctx, trigger, execution.startedAt, outcome);
             pausedPermanently = paused && permanent === true;
 
             if (paused) {
@@ -2006,6 +2087,10 @@ export const updateExecution = internalMutation
             await switchOffFiredMoment(ctx, trigger, execution.firing);
             // A connector source's mail joins its cursor only when the run that was given it completed.
             await settleConnectorHold(ctx, trigger, execution.firing, settled.status === "completed");
+        }
+
+        if (settled.status === "completed" && (workflowExecutionId ?? execution.workflowExecutionId) !== undefined) {
+            return null;
         }
 
         // Sent again on a redelivery: `notify` is idempotent on the key, so this only restores a notice that was lost.
@@ -2061,7 +2146,8 @@ export const setTriggerEnabledInternal = internalMutation
     })
     .output(v.null())
     .mutation(async ({ args: { enabled, triggerId }, ctx }) => {
-        const trigger = await ctx.db.get("triggers", triggerId);
+        const stored = await ctx.db.get("triggers", triggerId);
+        const trigger = stored && enabled && stored.enabled !== true ? await inPersonZone(ctx, stored) : stored;
         const firstRun = enabled && trigger ? firstRunOf(trigger, ctx.now) : undefined;
         const eventArm = enabled && trigger?.type === "event" && trigger.enabled !== true ? armEventTrigger(trigger, ctx.now, true) : undefined;
 
@@ -2074,6 +2160,7 @@ export const setTriggerEnabledInternal = internalMutation
             updatedAt: ctx.now,
             ...(enabled && trigger && trigger.enabled !== true && { enabledAt: ctx.now, failureStreak: 0 }),
             ...(firstRun !== undefined && { nextTriggerAt: firstRun }),
+            ...(trigger?.timezone !== undefined && trigger.timezone !== stored?.timezone && { timezone: trigger.timezone }),
             ...eventArm,
             ...(!enabled && trigger?.type === "event" && eventStateSwitchedOff(trigger.eventState)),
         });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { SETTLE_DAYS, settleDaysOf } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
@@ -11,20 +12,24 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useUpdateUserSettings, useUserSettings } from "@/features/auth/hooks/use-user-settings";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 
 const LINE_BREAK_RE = /\r?\n/;
 
 /** Off, then the presets. Anything else the server refuses (7-365 whole days). */
 const AUTO_ARCHIVE_DAYS = [0, 30, 90, 180, 365] as const;
 
+const SETTLE_CHOICES = [0, ...SETTLE_DAYS] as const;
+
 /**
  * Chat lifecycle controls, mounted in the chat retention card: temporary chats
- * by default, auto-archive, and the web search domain blocklist. Each save is a
+ * by default, settling and auto-archiving idle chats, and the web search domain blocklist. Each save is a
  * plain `updateUserSettings`; "off" is sent as `false` / `0` / `[]`, never
  * `undefined`, because the server's patch treats `undefined` as "leave alone".
  */
 const ChatLifecycleControls: FC = () => {
     const { t } = useLingui();
+    const { requestNoun } = useRequestWords();
     const { data: userSettings } = useUserSettings();
     const updateUserSettings = useUpdateUserSettings();
     // Each toggle's write is queued and sends the cached value when its turn comes, so a quick second toggle can save the
@@ -36,6 +41,7 @@ const ChatLifecycleControls: FC = () => {
     const savedBlocklist = userSettings?.searchDomainBlocklist ?? [];
     const blocklistText = blocklistDraft ?? savedBlocklist.join("\n");
     const autoArchiveDays = userSettings?.autoArchiveAfterDays ?? 0;
+    const settleDays = settleDaysOf(userSettings?.settleIdleChatsAfterDays) ?? 0;
 
     const save = (changes: Record<string, unknown>, successMessage: string, onSaved?: () => void) => {
         updateUserSettings.mutate(changes, {
@@ -68,6 +74,40 @@ const ChatLifecycleControls: FC = () => {
                         save({ newChatsTemporary: checked }, checked ? t`New chats start temporary` : t`New chats start permanent`);
                     }}
                 />
+            </div>
+
+            <div className="space-y-2">
+                <Label className="text-base font-medium" htmlFor="settle-idle-chats">
+                    {t`Settle idle chats`}
+                </Label>
+                <p className="text-muted-foreground text-sm" id="settle-idle-chats-description">
+                    {t`Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted.`}
+                </p>
+                <Select
+                    onValueChange={(value) => {
+                        const days = Number(value);
+
+                        save({ settleIdleChatsAfterDays: days }, days === 0 ? t`Idle chats stay where they are` : t`Idle chats will settle after ${days} days`);
+                    }}
+                    value={String(settleDays)}
+                >
+                    <SelectTrigger aria-describedby="settle-idle-chats-description" id="settle-idle-chats">
+                        <SelectValue>
+                            {(value: string | null) => {
+                                const days = Number(value);
+
+                                return days === 0 ? t`Off` : t`${days} days`;
+                            }}
+                        </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                        {SETTLE_CHOICES.map((days) => (
+                            <SelectItem key={days} value={String(days)}>
+                                {days === 0 ? t`Off` : t`${days} days`}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
             </div>
 
             <div className="space-y-2">
@@ -110,7 +150,7 @@ const ChatLifecycleControls: FC = () => {
                         {t`Auto-archive merged chats`}
                     </Label>
                     <p className="text-muted-foreground text-sm" id="auto-archive-merged-chats-description">
-                        {t`Archive a chat when its linked pull request is merged. Archived chats stay searchable.`}
+                        {t`Archive a chat when its linked ${requestNoun} is merged. Archived chats stay searchable.`}
                     </p>
                 </div>
                 <Switch
@@ -145,10 +185,10 @@ const ChatLifecycleControls: FC = () => {
             <div className="flex items-center justify-between">
                 <div className="space-y-0.5">
                     <Label className="text-base font-medium" htmlFor="keep-open-pull-request-chats">
-                        {t`Keep chats with an open pull request`}
+                        {t`Keep chats with an open ${requestNoun}`}
                     </Label>
                     <p className="text-muted-foreground text-sm" id="keep-open-pull-request-chats-description">
-                        {t`Auto-archive skips a chat while it is linked to a pull request that is still open.`}
+                        {t`Auto-archive skips a chat while it is linked to a ${requestNoun} that is still open.`}
                     </p>
                 </div>
                 <Switch
@@ -158,7 +198,7 @@ const ChatLifecycleControls: FC = () => {
                     onCheckedChange={(checked) => {
                         save(
                             { keepOpenPullRequestChats: checked },
-                            checked ? t`Chats with an open pull request are kept` : t`Chats with an open pull request can be archived`,
+                            checked ? t`Chats with an open ${requestNoun} are kept` : t`Chats with an open ${requestNoun} can be archived`,
                         );
                     }}
                 />

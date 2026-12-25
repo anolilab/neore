@@ -1,6 +1,8 @@
 import { lstat } from "node:fs/promises";
 
-import type { StartWorktree } from "./commands";
+import type { StartHandoff, StartWorktree } from "./commands";
+import type { Fetched, Received } from "./handoff/receive";
+import { ReceiveFailed } from "./handoff/receive";
 import type { AcpView, AcpWorktree } from "./types";
 import type { ContainerIdentity, CreateRequest, CreateResult } from "./worktree";
 import { bringBack, createWorktree, removeWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
@@ -42,6 +44,8 @@ export interface WorktreeStartDependencies {
     create?: (request: CreateRequest) => Promise<CreateResult>;
     isFolder?: (path: string) => Promise<boolean>;
     remove?: typeof removeWorktree;
+    /** The work another computer pushed, fetched before ({@link fetchWork}); a start that needs some and comes without is refused. */
+    work?: Fetched;
 }
 
 /** The worktree could not be made or found, with the one phrase that may leave this computer. No session was started. */
@@ -74,7 +78,7 @@ const defaultIsFolder = async (path: string): Promise<boolean> => {
 
 /** The phrase a failure of the engine or the core becomes: one of the fixed lists, else the generic git one. */
 const phraseOf = (error: unknown): string => {
-    if (error instanceof WorktreeRefused) {
+    if (error instanceof WorktreeRefused || error instanceof ReceiveFailed) {
         return error.message;
     }
 
@@ -94,6 +98,52 @@ const containerOf = (known: AcpWorktree | undefined): ContainerIdentity | undefi
 const findAgain = async (known: AcpWorktree, folderPath: string): Promise<void> => {
     try {
         await bringBack({ container: { dev: known.containerDev, ino: known.containerIno }, folderPath, id: known.id });
+    } catch (error) {
+        throw new WorktreeStartFailed(phraseOf(error));
+    }
+};
+
+/** The approved folder in a worktree's place, for one that is no repository with a commit. It would not hold the work a start names, so such a start fails. */
+const inFolder = (folder: string, reason: "no_commits" | "not_a_repository", received: Received | undefined): StartFolder => {
+    if (received !== undefined) {
+        throw new WorktreeStartFailed(WORKTREE_PHRASES.git_failed);
+    }
+
+    return { folder, kind: "folder", reason };
+};
+
+/**
+ * Fetches the work a start names, over the network, so it is called before the folder's lock is taken; {@link resolveStartFolder} looks again under it.
+ * None when the thread has a branch of its own there, which holds that work and whatever came after.
+ */
+export const fetchWork = async (
+    { folderId, folderPath, worktree }: StartFolderRequest,
+    core: Pick<WorktreeStartCore, "acpView">,
+    receive: (folderPath: string, handoff: StartHandoff) => Promise<Fetched>,
+): Promise<Fetched | undefined> => {
+    if (worktree?.handoff === undefined || (worktree.branch ?? registeredWorktree(JSON.parse(core.acpView()) as AcpView, folderId, worktree.id)?.branch) !== undefined) {
+        return undefined;
+    }
+
+    try {
+        return await receive(folderPath, worktree.handoff);
+    } catch (error) {
+        throw new WorktreeStartFailed(phraseOf(error));
+    }
+};
+
+/** The fetched work on a local branch, for a start that names some and whose thread has no branch of its own yet. */
+const placeWork = async (handoff: StartHandoff | undefined, ownBranch: string | undefined, work: Fetched | undefined): Promise<Received | undefined> => {
+    if (handoff === undefined || ownBranch !== undefined) {
+        return undefined;
+    }
+
+    try {
+        if (work === undefined) {
+            throw new ReceiveFailed("fetch_failed");
+        }
+
+        return await work.place();
     } catch (error) {
         throw new WorktreeStartFailed(phraseOf(error));
     }
@@ -131,11 +181,13 @@ export const resolveStartFolder = async (request: WorktreeStartRequest, core: Wo
 
     const container = containerOf(known ?? siblings[0]);
     const ownBranch = worktree.branch ?? known?.branch;
+    const received = await placeWork(worktree.handoff, ownBranch, dependencies.work);
+    const baseBranch = received?.branch ?? worktree.baseBranch;
     let created: CreateResult;
 
     try {
         created = await (dependencies.create ?? createWorktree)({
-            ...(worktree.baseBranch !== undefined && { baseBranch: worktree.baseBranch }),
+            ...(baseBranch !== undefined && { baseBranch }),
             ...(container !== undefined && { container }),
             folderPath,
             id: worktree.id,
@@ -147,7 +199,7 @@ export const resolveStartFolder = async (request: WorktreeStartRequest, core: Wo
     }
 
     if (created.status === "not_created") {
-        return { folder: folderPath, kind: "folder", reason: created.reason };
+        return inFolder(folderPath, created.reason, received);
     }
 
     try {
@@ -164,6 +216,8 @@ export const resolveStartFolder = async (request: WorktreeStartRequest, core: Wo
 
         throw new WorktreeStartFailed(phraseOf(error));
     }
+
+    await received?.drop();
 
     return { branch: created.branch, folder: core.acpSessionRoot(agentKey, folderId, worktree.id), kind: "worktree" };
 };

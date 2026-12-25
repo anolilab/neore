@@ -434,6 +434,16 @@ describe("showing the files of an open thread from this computer", () => {
     });
 });
 
+describe("the tools a computer offers", () => {
+    it("are asked for with the kinds this deployment takes, which an older backend would refuse the whole list for", async () => {
+        const device = relay();
+
+        installNative({ capabilities: ["device"], device });
+        await getNativeDeviceManifest("server-1");
+        expect(device.manifest).toHaveBeenCalledExactlyOnceWith("server-1", ["simulator"]);
+    });
+});
+
 describe("device execution without the device capability", () => {
     it("is inert even when the relay exists", async () => {
         installNative({ device: relay() });

@@ -9,6 +9,7 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { chatDefaultOpen, chatSidebarNames, chatSidebarStyle } from "@/features/chat/shell-layout";
 import useCanvasPanel from "@/features/chat/use-canvas-panel";
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import type { ChatMessage } from "@/storybook/fixtures/chat";
 import {
     assistantMessage,
@@ -339,6 +340,72 @@ export const CappedAtThreePanes: Story = {
             await expect(canvas.getByRole("region", { name: "Weekly team update draft" })).toBeInTheDocument();
             await expect(canvas.getAllByRole("button", { name: "Continue in this chat" })).toHaveLength(2);
             await expect(canvas.getAllByRole("separator", { name: /^Resize chats/ })).toHaveLength(2);
+        }
+    },
+};
+
+/** "Scrolling panes" on: five chats at their own widths in a strip that scrolls, with the overview above it. */
+export const ScrollingPanes: Story = {
+    beforeEach: () => {
+        useUIStateStore.getState().setUserPreferences({ scrollingPanes: true });
+
+        // The setting outlives a story: the next one starts without it.
+        return () => useUIStateStore.getState().setUserPreferences({ scrollingPanes: false });
+    },
+    loaders: [async () => seed([THREAD_IDS.main, THREAD_IDS.pinned, THREAD_IDS.recent, THREAD_IDS.older, THREAD_IDS.project])],
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("textbox", { name: "Message" }, PAGE_WAIT)).toBeInTheDocument();
+
+        if (!isWide()) {
+            // A phone shows the focused chat alone, as ever.
+            await expect(canvas.queryByRole("navigation", { name: "Overview of the open panes" })).not.toBeInTheDocument();
+
+            return;
+        }
+
+        const overview = within(await canvas.findByRole("navigation", { name: "Overview of the open panes" }, PAGE_WAIT));
+        const strip = document.querySelector<HTMLElement>("[data-pane-scroller]") as HTMLElement;
+        const last = strip.querySelector<HTMLElement>("[data-scrolling-pane]:last-child") as HTMLElement;
+
+        await expect(overview.getAllByRole("button")).toHaveLength(5);
+        await expect(strip.scrollWidth).toBeGreaterThan(strip.clientWidth);
+        // Out of view, a pane shows its tabs and has not mounted its chat.
+        await expect(await within(last).findByText("This chat loads when it is in view.", {}, PAGE_WAIT)).toBeInTheDocument();
+
+        const [first, second] = [...strip.querySelectorAll<HTMLElement>("[data-scrolling-pane]")] as [HTMLElement, HTMLElement];
+        const before = second.offsetWidth;
+
+        canvas.getByRole("slider", { name: "Width of pane 1" }).focus();
+        // The arrow that points away from the pane widens it: the left one in a right-to-left layout.
+        await userEvent.keyboard(getComputedStyle(first).direction === "rtl" ? "{ArrowLeft}" : "{ArrowRight}");
+        await expect(first.offsetWidth).toBe(600);
+        await expect(second.offsetWidth).toBe(before);
+
+        // Picking a pane in the overview brings it into view with its chat and its composer.
+        await userEvent.click(overview.getAllByRole("button")[4] as HTMLElement);
+        await waitFor(() => expect(within(last).getByRole("textbox", { name: "Message" })).toBeVisible(), STATE_WAIT);
+        await waitFor(() => {
+            const [shown, view] = [last.getBoundingClientRect(), strip.getBoundingClientRect()];
+
+            return expect(shown.left >= view.left - 1 && shown.right <= view.right + 1).toBe(true);
+        }, STATE_WAIT);
+        await expect(overview.getAllByRole("button")[4]).toHaveAttribute("aria-current", "true");
+    },
+};
+
+/** "Scrolling panes" turned off again with five chats open: all stay, at the narrowest width a pane gets, and those out of view wait. */
+export const ManyPanesWithoutScrollingPanes: Story = {
+    loaders: [async () => seed([THREAD_IDS.main, THREAD_IDS.pinned, THREAD_IDS.recent, THREAD_IDS.older, THREAD_IDS.project])],
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("textbox", { name: "Message" }, PAGE_WAIT)).toBeInTheDocument();
+
+        if (isWide()) {
+            await expect(canvas.getAllByRole("separator", { name: /^Resize chats/ })).toHaveLength(4);
+            await expect(canvas.queryByRole("navigation", { name: "Overview of the open panes" })).not.toBeInTheDocument();
+
+            for (const pane of document.querySelectorAll<HTMLElement>("[data-pane-thread-id]")) {
+                await expect(pane.offsetWidth).toBeGreaterThanOrEqual(359);
+            }
         }
     },
 };
