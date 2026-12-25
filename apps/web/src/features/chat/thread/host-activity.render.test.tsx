@@ -50,6 +50,8 @@ beforeEach(() => {
     });
 });
 
+const WAITING = /Waiting for the linked server/u;
+
 describe("a coding agent's plan", () => {
     it("puts each task's status at the logical end of its row, so it sits on the far side in right-to-left text", () => {
         render(<HostPlan entries={[{ content: "Read the code", priority: "high", status: "completed" }]} />);
@@ -80,13 +82,30 @@ describe("a coding agent's plan", () => {
     });
 });
 
+describe("a turn that waits for the linked server", () => {
+    it("says so in a region that is there before the wait begins", () => {
+        const { rerender } = render(<HostActivity activity={undefined} />);
+        const regions = screen.getAllByRole("status");
+
+        rerender(<HostActivity activity={{ tools: [], waitsForServer: true }} />);
+
+        expect(regions).toContain(screen.getByText(WAITING));
+
+        rerender(<HostActivity activity={{ tools: [] }} />);
+        expect(screen.queryByText(WAITING)).toBeNull();
+    });
+});
+
 describe("a coding agent's tool calls", () => {
+    /** The first live region is the tool calls'; the second is the wait for a linked server. */
+    const toolRegion = () => screen.getAllByRole("status")[0] as HTMLElement;
+
     it("announces a call that finishes after the turn starts, even when its first report is already finished", () => {
         const { rerender } = render(<HostActivity activity={undefined} />);
 
         rerender(<HostActivity activity={{ tools: [{ id: "c1", output: "", status: "completed", title: "Run tests", toolKind: "execute" }] }} />);
 
-        expect(screen.getByRole("status").textContent).toContain("Run tests");
+        expect(toolRegion().textContent).toContain("Run tests");
     });
 
     it("reads out a second call that finishes with the same outcome as the first", () => {
@@ -96,12 +115,12 @@ describe("a coding agent's tool calls", () => {
         const { rerender } = render(<HostToolCalls tools={[done("c1")]} />);
         // The announcement is a new element each time; Testing Library has no query for that identity.
         // eslint-disable-next-line testing-library/no-node-access -- the region's child element is what changes between announcements
-        const first = screen.getByRole("status").firstElementChild;
+        const first = toolRegion().firstElementChild;
 
         rerender(<HostToolCalls tools={[done("c1"), done("c2")]} />);
 
         // eslint-disable-next-line testing-library/no-node-access -- see above
-        expect(screen.getByRole("status").firstElementChild).not.toBe(first);
+        expect(toolRegion().firstElementChild).not.toBe(first);
     });
 
     it("lets a long title wrap instead of cutting it off", () => {
@@ -147,7 +166,7 @@ describe("a coding agent's tool calls", () => {
             rerender(<HostToolCalls tools={[{ ...running(""), exit: { code: 1 }, status: "failed" }]} />);
 
             expect(screen.getByText(`Exited with code ${digit}`)).toBeTruthy();
-            expect(screen.getByRole("status").textContent).toBe(`Run tests: Failed. Exited with code ${digit}`);
+            expect(toolRegion().textContent).toBe(`Run tests: Failed. Exited with code ${digit}`);
         } finally {
             reader.locale = "en";
         }
@@ -155,13 +174,13 @@ describe("a coding agent's tool calls", () => {
 
     it("keeps a command's status region in place from the start and fills it when the command finishes", () => {
         const { rerender } = render(<HostToolCalls tools={[running("")]} />);
-        const region = screen.getByRole("status");
+        const region = toolRegion();
 
         expect(region.textContent).toBe("");
 
         rerender(<HostToolCalls tools={[{ ...running(""), status: "completed" }]} />);
 
-        expect(screen.getByRole("status")).toBe(region);
+        expect(toolRegion()).toBe(region);
         expect(region.textContent).toBe("Run tests: Done");
     });
 
@@ -175,16 +194,16 @@ describe("a coding agent's tool calls", () => {
             />,
         );
 
-        expect(screen.getByRole("status").textContent).toBe("");
+        expect(toolRegion().textContent).toBe("");
     });
 
     it("announces a command that first shows up already finished, in the region that was already there", () => {
         const { rerender } = render(<HostToolCalls tools={[running("")]} />);
-        const region = screen.getByRole("status");
+        const region = toolRegion();
 
         rerender(<HostToolCalls tools={[running(""), { id: "c2", status: "completed", title: "Build", toolKind: "execute" }]} />);
 
-        expect(screen.getByRole("status")).toBe(region);
+        expect(toolRegion()).toBe(region);
         expect(region.textContent).toBe("Build: Done");
     });
 

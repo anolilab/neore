@@ -358,6 +358,9 @@ catalogs:
     esbuild:
       specifier: 0.28.2
       version: 0.28.2
+    miniflare:
+      specifier: 5.20261217.1
+      version: 5.20261217.1
     oxc-transform-react:
       specifier: 0.156.0
       version: 0.156.0
@@ -2904,6 +2907,18 @@ importers:
         specifier: catalog:test
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.1.0(@napi-rs/canvas@1.2.1)(@noble/hashes@2.5.1))(msw@3.0.13(@types/node@26.6.12)(graphql@16.11.0)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/preview-wire:
+    devDependencies:
+      '@types/node':
+        specifier: catalog:types
+        version: 26.6.12
+      typescript:
+        specifier: catalog:tsc
+        version: 6.0.3
+      vitest:
+        specifier: catalog:test
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.1.0(@napi-rs/canvas@1.2.1)(@noble/hashes@2.5.1))(msw@3.0.13(@types/node@26.6.12)(graphql@16.11.0)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+
   packages/service-sdk:
     devDependencies:
       '@anolilab/eslint-config':
@@ -3589,6 +3604,46 @@ importers:
       typescript:
         specifier: catalog:tsc
         version: 6.0.3
+      wrangler:
+        specifier: catalog:build
+        version: 4.176.2(@types/node@26.6.12)(vitest@5.1.2)
+
+  services/preview-relay:
+    dependencies:
+      '@neore/preview-wire':
+        specifier: workspace:*
+        version: link:../../packages/preview-wire
+    devDependencies:
+      '@anolilab/eslint-config':
+        specifier: catalog:lint
+        version: 31.0.3(cff33a2d4fb42603ada69a3c8b69a22b)
+      '@anolilab/prettier-config':
+        specifier: catalog:lint
+        version: 11.0.0(prettier@3.10.3)
+      '@cloudflare/workers-types':
+        specifier: catalog:build
+        version: 5.20261217.1
+      '@types/node':
+        specifier: catalog:types
+        version: 26.6.12
+      esbuild:
+        specifier: catalog:build
+        version: 0.28.2
+      eslint:
+        specifier: catalog:lint
+        version: 10.17.0(jiti@2.7.0)(supports-color@10.2.2)
+      miniflare:
+        specifier: catalog:build
+        version: 5.20261217.1(@types/node@26.6.12)
+      prettier:
+        specifier: catalog:lint
+        version: 3.10.3
+      typescript:
+        specifier: catalog:tsc
+        version: 6.0.3
+      vitest:
+        specifier: catalog:test
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.1.0(@napi-rs/canvas@1.2.1)(@noble/hashes@2.5.1))(msw@3.0.13(@types/node@26.6.12)(graphql@16.11.0)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
       wrangler:
         specifier: catalog:build
         version: 4.176.2(@types/node@26.6.12)(vitest@5.1.2)

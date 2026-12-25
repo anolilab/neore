@@ -118,3 +118,9 @@ code:
     - ".github/workflows/lint.yml"
     - ".github/actions/**"
     - ".github/file-filters.yml"
+
+# What the document-parser container image and its native server exercise (`rust-native`, in test.yml).
+document_parser:
+    - "services/document-parser/**"
+    - ".github/workflows/test.yml"
+    - ".github/file-filters.yml"
