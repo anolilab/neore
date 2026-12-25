@@ -13,10 +13,9 @@ import type { ToolPlaces } from "./tools.js";
 import { SIMCTL } from "./tools.js";
 
 const UDID = /^[\dA-F]{8}(?:-[\dA-F]{4}){3}-[\dA-F]{12}$/u;
+const BOOTED_AT = /^[\d:.TZ+-]{10,40}$/u;
 const BUNDLE = /^[a-z\d][\w-]*(?:\.[\w-]+)+$/iu;
 const RUNTIME = /SimRuntime\.iOS-(\d{1,3})-(\d{1,3})/u;
-
-const KIND = /^[a-z ]{1,40}$/u;
 
 const START_MS = 120_000;
 const INSTALL_MS = 140_000;
@@ -31,6 +30,8 @@ export const NO_TOUCH =
 
 /** USB HID usage codes, which is how AXe names keys. */
 const KEY_CODES: Readonly<Partial<Record<DeviceKey, number>>> = { backspace: 42, down: 81, enter: 40, escape: 41, left: 80, right: 79, tab: 43, up: 82 };
+/** The kinds of things a screen reader names, as it does. An app can call its own anything, and that would stand outside the quotes. */
+const KINDS: ReadonlySet<string> = new Set(["button", "cell", "heading", "image", "link", "search field", "secure text field", "slider", "switch", "tab", "text", "text field"]);
 const BUTTONS: Readonly<Partial<Record<DeviceKey, string>>> = { home: "home", lock: "lock" };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -62,8 +63,12 @@ export const parseSimulators = (output: Buffer, touch: boolean): Device[] => {
                 return [];
             }
 
+            const { lastBootedAt } = device;
+
             return [
                 {
+                    // Unlike a port, this id is one simulator's for good: without the time it still names no other.
+                    boot: typeof lastBootedAt === "string" && BOOTED_AT.test(lastBootedAt) ? lastBootedAt : device["udid"],
                     id: device["udid"],
                     kind: "ios",
                     name: typeof device["name"] === "string" ? device["name"].slice(0, 100) : "Simulator",
@@ -182,26 +187,30 @@ export class IosSimulators implements DeviceDriver {
         );
     }
 
-    public async elementAt({ id }: Device, place: Place, screen: ScreenSize, signal?: AbortSignal): Promise<ScreenElement | undefined> {
-        const [x, y] = at(place, await this.points(id, screen, signal));
-        const { code, stdout } = await this.axe(["describe-ui", "--point", `${x},${y}`, "--udid", udid(id)], { signal });
-        const nodes = code === 0 ? parseJson(stdout) : undefined;
-        const node: unknown = Array.isArray(nodes) ? nodes[0] : undefined;
+    public async elementsAt({ id }: Device, places: Place[], screen: ScreenSize, signal?: AbortSignal): Promise<(ScreenElement | undefined)[]> {
+        const points = await this.points(id, screen, signal);
 
-        if (!isRecord(node)) {
-            return undefined;
+        const elements: (ScreenElement | undefined)[] = [];
+
+        for (const place of places) {
+            // eslint-disable-next-line no-await-in-loop -- AXe takes one command for a device at a time
+            elements.push(await this.elementAt(id, at(place, points), signal));
         }
 
-        const kind = textIn(node, "role_description", "type").toLowerCase();
+        return elements;
+    }
 
-        return { kind: KIND.test(kind) ? kind : "element", label: textIn(node, "AXLabel", "title") };
+    public async appOf(_device: Device, build: string, signal?: AbortSignal): Promise<string | undefined> {
+        requireApp(build);
+
+        const { code, stdout } = await this.run({ args: ["-extract", "CFBundleIdentifier", "raw", "-o", "-", `${build}/Info.plist`], file: "/usr/bin/plutil", signal });
+        const app = stdout.toString("utf8").trim();
+
+        return code === 0 && BUNDLE.test(app) ? app : undefined;
     }
 
     public async install({ id }: Device, build: string, signal?: AbortSignal): Promise<void> {
-        if (!build.endsWith(".app")) {
-            throw new SimulatorError("An iOS simulator takes an .app folder built for the simulator.");
-        }
-
+        requireApp(build);
         must(
             await this.simctl(["install", udid(id), build], { signal, timeoutMs: INSTALL_MS }),
             "The simulator did not take the build. Was it built for the simulator, and not for a phone?",
@@ -264,6 +273,20 @@ export class IosSimulators implements DeviceDriver {
         return this.canTouch.is;
     }
 
+    private async elementAt(id: string, [x, y]: [string, string], signal?: AbortSignal): Promise<ScreenElement | undefined> {
+        const { code, stdout } = await this.axe(["describe-ui", "--point", `${x},${y}`, "--udid", udid(id)], { signal });
+        const nodes = code === 0 ? parseJson(stdout) : undefined;
+        const node: unknown = Array.isArray(nodes) ? nodes[0] : undefined;
+
+        if (!isRecord(node)) {
+            return undefined;
+        }
+
+        const kind = textIn(node, "role_description", "type").toLowerCase();
+
+        return { kind: KINDS.has(kind) ? kind : "element", label: textIn(node, "AXLabel", "title") };
+    }
+
     /** The size of the screen in points, which touches are counted in. */
     private async points(id: string, screen: ScreenSize, signal?: AbortSignal): Promise<ScreenSize> {
         const { code, stdout } = await this.axe(["--output", "json", "displays", "--udid", udid(id)], { signal });
@@ -305,6 +328,12 @@ export class IosSimulators implements DeviceDriver {
         return await this.run({ args, env: { DEVELOPER_DIR: xcode }, file: SIMCTL, ...options });
     }
 }
+
+const requireApp = (build: string): void => {
+    if (!build.endsWith(".app")) {
+        throw new SimulatorError("An iOS simulator takes an .app folder built for the simulator.");
+    }
+};
 
 /** Never `booted` or `all`, which `simctl` takes in the place of an id. */
 const udid = (id: string): string => {

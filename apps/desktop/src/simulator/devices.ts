@@ -1,6 +1,11 @@
 /** What the window and the agents' calls know of a device, and the steps that can be done on one. */
 
 export interface Device {
+    /**
+     * This run of the device: another one that gets its id, or the same after a restart, has another. Absent when it is not known, or the device's
+     * name is not: an agent is refused such a device, since what the person agrees to could land on another.
+     */
+    boot?: string;
     /** Ours, from a list just read. `simctl`'s id, `adb`'s `emulator-<port>`, or `avd:<name>` for an emulator that is off. */
     id: string;
     kind: "android" | "ios";
@@ -60,7 +65,10 @@ export interface ScreenElement {
 /** One family of devices. Every call names a device of a list just read. */
 export interface DeviceDriver {
     act: (device: Device, step: DeviceStep, signal?: AbortSignal) => Promise<void>;
-    elementAt: (device: Device, at: Place, screen: ScreenSize, signal?: AbortSignal) => Promise<ScreenElement | undefined>;
+    /** The id of the app in a build. Undefined when it cannot be read; rejects when this device takes no build of that kind. */
+    appOf: (device: Device, build: string, signal?: AbortSignal) => Promise<string | undefined>;
+    /** What is at each place on the screen as it is now, in one look. */
+    elementsAt: (device: Device, places: Place[], screen: ScreenSize, signal?: AbortSignal) => Promise<(ScreenElement | undefined)[]>;
     install: (device: Device, build: string, signal?: AbortSignal) => Promise<void>;
     launch: (device: Device, app: string, signal?: AbortSignal) => Promise<void>;
     list: () => Promise<DeviceList>;

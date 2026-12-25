@@ -40,6 +40,12 @@ describe(findTools, () => {
         const env = { ANDROID_HOME: path.join(folder, "sdk") };
 
         expect(findTools(options({ env }))).toMatchObject({ adb, emulator: named });
+        place("sdk/build-tools/9.0.0/aapt2");
+        expect(findTools(options({ env })).aapt).toContain("9.0.0");
+
+        const newer = place("sdk/build-tools/36.0.0/aapt2");
+
+        expect(findTools(options({ env })).aapt).toBe(newer);
         // Relative to whatever folder is the current one.
         expect(findTools(options({ env: { ANDROID_HOME: "sdk" } })).emulator).toBeUndefined();
     });

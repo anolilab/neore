@@ -8,7 +8,7 @@ import { countOn } from "./devices.js";
 import { MAX_PICTURE_BYTES, readPicture } from "./picture.js";
 import type { RunTool, StartTool, ToolAnswer, ToolCall } from "./run-tool.js";
 import { must } from "./run-tool.js";
-import { SimulatorError } from "./simulator-error.js";
+import { ANOTHER_DEVICE, SimulatorError } from "./simulator-error.js";
 import type { ToolPlaces } from "./tools.js";
 
 const SERIAL = /^emulator-\d{4,5}$/u;
@@ -20,10 +20,13 @@ const PACKAGE = /^[a-z]\w*(?:\.\w+)+$/iu;
 const LINE_BREAK = /\r?\n/u;
 const SPACES = /\s+/u;
 const RELEASE = /^[\w.]{1,20}$/u;
+const BOOT = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u;
 const NOT_STARTED = /No activities found|monkey aborted/iu;
 
 const INSTALL_MS = 140_000;
 const TREE_MS = 9000;
+/** An emulator that has not shown itself by then is not coming. */
+const START_MS = 3 * 60_000;
 const MAX_TREE_BYTES = 2 * 1024 * 1024;
 
 const KEY_CODES: Readonly<Record<DeviceKey, number>> = {
@@ -145,7 +148,14 @@ const kindOf = (className: string): string => {
  */
 export const elementInTree = (tree: string, x: number, y: number): ScreenElement | undefined => {
     // Split and not matched: each character is looked at once, whatever a device sends.
-    const nodes = tree.split("<node ", MAX_NODES).slice(1).flatMap((node): TreeNode[] => {
+    const parts = tree.split("<node ", MAX_NODES + 2).slice(1);
+
+    // What lies on top comes last: cut short, the tree would name what is under it.
+    if (parts.length > MAX_NODES) {
+        return undefined;
+    }
+
+    const nodes = parts.flatMap((node): TreeNode[] => {
         const end = node.indexOf(">");
         const attributes = end === -1 ? {} : attributesOf(node.slice(0, end));
         const bounds = BOUNDS.exec(attributes["bounds"] ?? "");
@@ -177,14 +187,30 @@ export const elementInTree = (tree: string, x: number, y: number): ScreenElement
     return { kind: kindOf(hit.attributes["class"] ?? ""), label };
 };
 
+/** Made anew by the kernel at each start, and readable by every program. */
+const BOOT_ID = "cat /proc/sys/kernel/random/boot_id";
 /** One question for all of it, answered a line each: this is asked every few seconds. */
-const ABOUT = "getprop ro.kernel.qemu; getprop ro.boot.qemu; getprop ro.build.version.release; getprop sys.boot_completed";
+const ABOUT = `getprop ro.kernel.qemu; getprop ro.boot.qemu; getprop ro.build.version.release; getprop sys.boot_completed; ${BOOT_ID}`;
+/** The exit code of a command that found itself on another device. */
+const ELSEWHERE = 97;
+
+/** A serial is a port, and the next emulator may get it: the command looks where it is and does nothing on another device. */
+const onlyOn = ({ boot }: Device, command: string): string =>
+    boot === undefined || !BOOT.test(boot) ? command : `[ "$(${BOOT_ID})" = ${boot} ] || exit ${String(ELSEWHERE)}; ${command}`;
 
 export class AndroidEmulators implements DeviceDriver {
+    /** The virtual devices that were started here and have not shown themselves yet, by name. */
+    private readonly starting = new Map<string, number>();
+
     public constructor(
         private readonly tools: () => ToolPlaces,
         private readonly run: RunTool,
         private readonly startProgram: StartTool,
+        private readonly options: {
+            /** Called before `adb` is, which starts a server of its own when there is none. */
+            beforeAdb: () => Promise<void>;
+            now: () => number;
+        },
     ) {}
 
     public async list(): Promise<DeviceList> {
@@ -194,7 +220,12 @@ export class AndroidEmulators implements DeviceDriver {
             return { devices: [], notes: ["Android emulators: the Android SDK was not found. It comes with Android Studio."] };
         }
 
-        const running = adb === undefined ? [] : await this.running(adb);
+        const found = adb === undefined ? [] : await this.running(adb);
+
+        this.forgetStarted(found);
+
+        // One that does not say its name yet is the one that is starting, which has its line below.
+        const running = found.filter(({ id, name }) => name !== id || this.starting.size === 0);
         const names = new Set(running.map(({ name }) => name));
         const listed = emulator === undefined ? undefined : await this.run({ args: ["-list-avds"], file: emulator });
         const avds = parseAvds(listed?.stdout.toString("utf8") ?? "");
@@ -214,7 +245,7 @@ export class AndroidEmulators implements DeviceDriver {
                 ...avds
                     .filter((name) => !names.has(name))
                     .map((name): Device => {
-                        return { id: `${AVD_ID}${name}`, kind: "android", name, os: "", state: "stopped", touch: true };
+                        return { id: `${AVD_ID}${name}`, kind: "android", name, os: "", state: this.starting.has(name) ? "changing" : "stopped", touch: true };
                     }),
             ],
             notes,
@@ -229,55 +260,99 @@ export class AndroidEmulators implements DeviceDriver {
             throw new SimulatorError("This emulator cannot be started from here.");
         }
 
-        // Its screen is shown here, so it needs no window of its own.
-        await this.startProgram({ args: ["-avd", name, "-no-window"], file: emulator });
+        if (this.starting.has(name)) {
+            throw new SimulatorError("This emulator is starting already.");
+        }
+
+        const end = (): void => {
+            this.starting.delete(name);
+        };
+
+        this.starting.set(name, this.options.now());
+
+        try {
+            // Its screen is shown here, so it needs no window of its own.
+            await this.startProgram({ args: ["-avd", name, "-no-window"], file: emulator }, end);
+        } catch (error) {
+            end();
+
+            throw error;
+        }
     }
 
     public async stop({ id }: Device): Promise<void> {
         must(await this.adb(id, ["emu", "kill"]), "The emulator could not be stopped.");
     }
 
-    public async picture({ id }: Device, signal?: AbortSignal): Promise<Picture> {
-        const { stdout } = await this.adb(id, ["exec-out", "screencap", "-p"], { maxBytes: MAX_PICTURE_BYTES, signal });
+    public async picture(device: Device, signal?: AbortSignal): Promise<Picture> {
+        const { stdout } = await this.adb(device.id, ["exec-out", onlyOn(device, "screencap -p")], { maxBytes: MAX_PICTURE_BYTES, signal });
 
         return readPicture(stdout);
     }
 
-    public async act({ id }: Device, step: DeviceStep, signal?: AbortSignal): Promise<void> {
+    public async act(device: Device, step: DeviceStep, signal?: AbortSignal): Promise<void> {
         for (const command of commandsOf(step)) {
             // eslint-disable-next-line no-await-in-loop -- in order
-            must(await this.adb(id, ["shell", command], { signal }), "The emulator did not take the input.");
+            must(await this.shell(device, command, signal), "The emulator did not take the input.");
         }
     }
 
-    public async elementAt({ id }: Device, at: Place, { height, width }: ScreenSize, signal?: AbortSignal): Promise<ScreenElement | undefined> {
-        const { code, stdout } = await this.adb(id, ["exec-out", "uiautomator", "dump", "/dev/tty"], { maxBytes: MAX_TREE_BYTES, signal, timeoutMs: TREE_MS });
+    public async elementsAt(device: Device, places: Place[], { height, width }: ScreenSize, signal?: AbortSignal): Promise<(ScreenElement | undefined)[]> {
+        const options = { maxBytes: MAX_TREE_BYTES, signal, timeoutMs: TREE_MS };
+        const { code, stdout } = await this.adb(device.id, ["exec-out", onlyOn(device, "uiautomator dump /dev/tty")], options);
+        const tree = stdout.toString("utf8");
 
         // A screen that never rests gives no tree; the person is told that it is not known.
-        return code === 0 ? elementInTree(stdout.toString("utf8"), at.x * width, at.y * height) : undefined;
+        return places.map(({ x, y }) => (code === 0 ? elementInTree(tree, x * width, y * height) : undefined));
     }
 
-    public async install({ id }: Device, build: string, signal?: AbortSignal): Promise<void> {
-        if (!build.endsWith(".apk")) {
-            throw new SimulatorError("An Android emulator takes an .apk file.");
+    public async appOf(_device: Device, build: string, signal?: AbortSignal): Promise<string | undefined> {
+        requireApk(build);
+
+        const { aapt } = this.tools();
+
+        if (aapt === undefined) {
+            return undefined;
         }
 
-        must(await this.adb(id, ["install", "-r", build], { signal, timeoutMs: INSTALL_MS }), "The emulator did not take the build. Is it signed, and made for this emulator's processor?");
+        const { code, stdout } = await this.run({ args: ["dump", "packagename", build], file: aapt, signal });
+        const app = stdout.toString("utf8").trim();
+
+        return code === 0 && PACKAGE.test(app) ? app : undefined;
     }
 
-    public async launch({ id }: Device, app: string, signal?: AbortSignal): Promise<void> {
+    public async install(device: Device, build: string, signal?: AbortSignal): Promise<void> {
+        requireApk(build);
+        // `install` is a command of `adb` and none of the device's shell, so it is asked right before.
+        must(await this.shell(device, "true", signal), "The emulator did not answer.");
+        must(await this.adb(device.id, ["install", "-r", build], { signal, timeoutMs: INSTALL_MS }), "The emulator did not take the build. Is it signed, and made for this emulator's processor?");
+    }
+
+    public async launch(device: Device, app: string, signal?: AbortSignal): Promise<void> {
         if (!PACKAGE.test(app)) {
             throw new SimulatorError("That is not the name of an Android package.");
         }
 
-        const answer = await this.adb(id, ["shell", `monkey -p ${app} -c android.intent.category.LAUNCHER 1`], { signal });
+        const answer = await this.shell(device, `monkey -p ${app} -c android.intent.category.LAUNCHER 1`, signal);
 
         if (answer.code !== 0 || NOT_STARTED.test(answer.stdout.toString("utf8") + answer.stderr)) {
             throw new SimulatorError("The app could not be started. Is it installed on this emulator?");
         }
     }
 
+    private forgetStarted(found: Device[]): void {
+        const names = new Set(found.map(({ name }) => name));
+
+        for (const [name, at] of this.starting) {
+            if (names.has(name) || at + START_MS < this.options.now()) {
+                this.starting.delete(name);
+            }
+        }
+    }
+
     private async running(adb: string): Promise<Device[]> {
+        await this.options.beforeAdb();
+
         const { code, stdout } = await this.run({ args: ["devices", "-l"], file: adb });
 
         if (code !== 0) {
@@ -286,23 +361,27 @@ export class AndroidEmulators implements DeviceDriver {
 
         const found = await Promise.all(
             parseAdbDevices(stdout.toString("utf8")).map(async ({ isOnline, serial }): Promise<Device | undefined> => {
+                // The emulator itself answers this one, also before its Android does.
+                const avd = await this.adb(serial, ["emu", "avd", "name"]);
+                const [said = "", end = ""] = avd.stdout.toString("utf8").split(LINE_BREAK, 2);
+                const name = end === "OK" && avd.code === 0 && AVD.test(said) ? said : undefined;
+
                 if (!isOnline) {
-                    return { id: serial, kind: "android", name: serial, os: "", state: "changing", touch: true };
+                    return { id: serial, kind: "android", name: name ?? serial, os: "", state: "changing", touch: true };
                 }
 
-                const [about, avd] = await Promise.all([this.adb(serial, ["shell", ABOUT]), this.adb(serial, ["emu", "avd", "name"])]);
-                const [kernel = "", boot = "", release = "", booted = ""] = about.stdout.toString("utf8").split(LINE_BREAK).map((line) => line.trim());
+                const about = await this.adb(serial, ["shell", ABOUT]);
+                const [kernel = "", boot = "", release = "", booted = "", bootId = ""] = about.stdout.toString("utf8").split(LINE_BREAK).map((line) => line.trim());
 
                 if (kernel !== "1" && boot !== "1") {
                     return undefined;
                 }
 
-                const name = avd.stdout.toString("utf8").split(LINE_BREAK, 1)[0]?.trim() ?? "";
-
                 return {
+                    ...name !== undefined && BOOT.test(bootId) && { boot: bootId },
                     id: serial,
                     kind: "android",
-                    name: AVD.test(name) ? name : serial,
+                    name: name ?? serial,
                     os: RELEASE.test(release) ? `Android ${release}` : "Android",
                     state: booted === "1" ? "running" : "changing",
                     touch: true,
@@ -311,6 +390,17 @@ export class AndroidEmulators implements DeviceDriver {
         );
 
         return found.filter((device) => device !== undefined);
+    }
+
+    /** A command for the device's shell, on this run of the device or nowhere. */
+    private async shell(device: Device, command: string, signal?: AbortSignal): Promise<ToolAnswer> {
+        const answer = await this.adb(device.id, ["shell", onlyOn(device, command)], { signal });
+
+        if (answer.code === ELSEWHERE) {
+            throw new SimulatorError(ANOTHER_DEVICE);
+        }
+
+        return answer;
     }
 
     private async adb(serial: string, args: string[], options: Pick<ToolCall, "maxBytes" | "signal" | "timeoutMs"> = {}): Promise<ToolAnswer> {
@@ -323,6 +413,12 @@ export class AndroidEmulators implements DeviceDriver {
         return await this.run({ args: ["-s", serial, ...args], file: adb, ...options });
     }
 }
+
+const requireApk = (build: string): void => {
+    if (!build.endsWith(".apk")) {
+        throw new SimulatorError("An Android emulator takes an .apk file.");
+    }
+};
 
 const pixels = ({ x, y }: Place, { height, width }: ScreenSize): string =>
     `${countOn(x, width)} ${countOn(y, height)}`;

@@ -2,15 +2,19 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import type { AgentSimulatorsOptions, SimulatorQuestion } from "./agent-simulators.js";
 import { AgentSimulators } from "./agent-simulators.js";
-import type { Device, DeviceDriver, DeviceStep, ScreenElement } from "./devices.js";
+import type { Device, DeviceDriver, DeviceStep, Picture, Place, ScreenElement } from "./devices.js";
+import { SimulatorError } from "./simulator-error.js";
 import { Simulators } from "./simulators.js";
 
 const FULL = { height: 2000, width: 1000 };
 
 let devices: Device[] = [];
 let element: ScreenElement | undefined;
+let elementAt: ((at: Place) => ScreenElement | undefined) | undefined;
 let done: string[] = [];
+let appId: string | undefined;
 let time = 0;
+let takePicture: () => Promise<Picture>;
 let onAct: (step: DeviceStep) => Promise<void> | void = () => {};
 
 const log = (text: string): void => {
@@ -22,15 +26,20 @@ const driver: DeviceDriver = {
         log(step.do === "tap" ? `tap ${String(step.at.x)},${String(step.at.y)}` : step.do);
         await onAct(step);
     },
-    elementAt: async () => element,
+    appOf: async (device, build) => {
+        if (device.kind === "android" && !build.endsWith(".apk")) {
+            throw new SimulatorError("An Android emulator takes an .apk file.");
+        }
+
+        return appId;
+    },
+    elementsAt: async (_device, places) => places.map((at) => (elementAt === undefined ? element : elementAt(at))),
     install: async (_device, build) => log(`install ${build}`),
     launch: async (_device, app) => log(`launch ${app}`),
     list: async () => {
         return { devices, notes: ["a note"] };
     },
-    picture: async () => {
-        return { png: Buffer.alloc(1), size: FULL };
-    },
+    picture: async () => await takePicture(),
     start: async () => log("start"),
     stop: async () => log("stop"),
 };
@@ -52,8 +61,8 @@ const options: AgentSimulatorsOptions = {
     },
     wait: async () => {},
 };
-const pixel: Device = { id: "emulator-5554", kind: "android", name: "Pixel_9", os: "Android 16", state: "running", touch: true };
-const phone: Device = { id: "C096259C-C8FB-42E8-B2E5-8BBE4F8C5AE8", kind: "ios", name: "iPhone", os: "iOS 27.3", state: "running", touch: false };
+const pixel: Device = { boot: "b1", id: "emulator-5554", kind: "android", name: "Pixel_9", os: "Android 16", state: "running", touch: true };
+const phone: Device = { boot: "b2", id: "C096259C-C8FB-42E8-B2E5-8BBE4F8C5AE8", kind: "ios", name: "iPhone", os: "iOS 27.3", state: "running", touch: false };
 
 let agents: AgentSimulators;
 let nextId = 0;
@@ -75,6 +84,11 @@ const look = async (): Promise<void> => {
 beforeEach(() => {
     devices = [pixel, phone];
     element = { kind: "button", label: "Buy" };
+    elementAt = undefined;
+    appId = "com.example.app";
+    takePicture = async () => {
+        return { png: Buffer.alloc(1), size: FULL };
+    };
     done = [];
     time = 0;
     onAct = () => {};
@@ -115,8 +129,10 @@ describe("an agent's use of the simulators", () => {
                 "On “Pixel_9” (Android 16):",
                 "1. Tap 50% from the left and 10% from the top, on the button “Buy”",
                 '2. Type “Ada"⏎2. Tap "OK” into what has the keyboard then',
-                "3. Tap 0% from the left and 100% from the top, on what the screen shows by then",
+                "3. Tap 0% from the left and 100% from the top, on what the screen shows by then (now: the button “Buy”)",
                 "4. Press the enter key",
+                "",
+                "What is on the screen goes to the model of this chat.",
             ].join("\n"),
         );
         await run(described);
@@ -142,6 +158,69 @@ describe("an agent's use of the simulators", () => {
         expect(done).toStrictEqual(["work Ada", "rest"]);
     });
 
+    it("tells and compares what is at every touch, also after a key", async () => {
+        await look();
+        elementAt = ({ x }) => {
+            return { kind: "button", label: x < 0.5 ? "Cancel" : "Pay now" };
+        };
+
+        const key = { do: "key", key: "up" };
+        const steps = [key, { do: "tap", x: 400, y: 10 }];
+        const described = await act(...steps);
+
+        expect(described.ok?.["detail"]).toContain("2. Tap 80% from the left and 1% from the top, on what the screen shows by then (now: the button “Pay now”)");
+        elementAt = () => {
+            return { kind: "button", label: "Delete account" };
+        };
+        await expect(run(described)).resolves.toHaveProperty("error", expect.stringContaining("The screen changed"));
+        expect(done).toStrictEqual(["work Ada", "rest"]);
+
+        elementAt = () => undefined;
+
+        const { ok } = await act(...steps);
+
+        expect(ok?.["detail"]).toContain("by then (Neore cannot tell what is there now)");
+    });
+
+    it("says in every question that a picture goes to the model", async () => {
+        await look();
+
+        const questions = await Promise.all([
+            act({ do: "key", key: "home" }),
+            describeCall("simulator_install", { device: pixel.id, path: "/work/demo.apk" }),
+            describeCall("simulator_launch", { app: "com.example.app", device: pixel.id }),
+            describeCall("simulator_look", { device: pixel.id }),
+        ]);
+
+        for (const { ok } of questions) {
+            expect(ok?.["detail"]).toContain("\n\nWhat is on the screen goes to the model of this chat.");
+        }
+    });
+
+    it("gets a picture taken after its tap, not one the window had begun", async () => {
+        const simulators = new Simulators({ android: driver, ios: nothing });
+
+        agents = new AgentSimulators(simulators, options);
+        await look();
+        const begun: ((picture: Picture) => void)[] = [];
+
+        takePicture = async () =>
+            await new Promise((resolve) => {
+                begun.push(resolve);
+            });
+
+        const old = simulators.picture(pixel);
+
+        takePicture = async () => {
+            return { png: Buffer.alloc(1), size: FULL };
+        };
+
+        // The window's never comes: an agent that waited for it would wait here.
+        await expect(run(await act({ do: "key", key: "home" }))).resolves.toHaveProperty("ok");
+        begun[0]?.({ png: Buffer.alloc(1), size: FULL });
+        await old;
+    });
+
     it("counts places on the picture this chat was given, and on no other", async () => {
         await expect(act({ do: "tap", x: 1, y: 1 })).resolves.toHaveProperty("error", expect.stringContaining("Look at the screen"));
         await look();
@@ -162,7 +241,9 @@ describe("an agent's use of the simulators", () => {
     it("shows the build with its path and says what an iOS app can do on a Mac", async () => {
         const android = await describeCall("simulator_install", { device: pixel.id, path: "/work/demo.apk" });
 
-        expect(android.ok?.["detail"]).toBe("Install on “Pixel_9” (Android 16), 12.3 MB:\n/work/demo.apk");
+        expect(android.ok?.["detail"]).toBe(
+            "Install the app “com.example.app” on “Pixel_9” (Android 16), 12.3 MB:\n/work/demo.apk\n\nIf the device has this app already, it is replaced.\n\nWhat is on the screen goes to the model of this chat.",
+        );
         await run(android);
         expect(done).toContain("install /copy/demo.apk");
 
@@ -172,6 +253,26 @@ describe("an agent's use of the simulators", () => {
         ]);
 
         expect(ios.every(({ ok }) => ok?.["detail"]?.includes("is a program on this Mac"))).toBe(true);
+    });
+
+    it("says when it cannot tell which app a build is, and refuses a build of the wrong kind before it asks", async () => {
+        appId = undefined;
+
+        const unknown = await describeCall("simulator_install", { device: pixel.id, path: "/work/demo.apk" });
+
+        expect(unknown.ok?.["detail"]).toContain("Neore cannot tell which app this is.");
+        await expect(describeCall("simulator_install", { device: pixel.id, path: "/work/Demo.app" })).resolves.toStrictEqual({
+            error: "An Android emulator takes an .apk file.",
+        });
+    });
+
+    it("does nothing on the same device after a restart, and nothing at all on one it cannot tell from another", async () => {
+        const described = await describeCall("simulator_look", { device: pixel.id });
+
+        devices = [{ ...pixel, boot: "b9" }];
+        await expect(run(described)).resolves.toHaveProperty("error", expect.stringContaining("started again"));
+        devices = [{ ...pixel, boot: undefined }];
+        await expect(describeCall("simulator_look", { device: pixel.id })).resolves.toHaveProperty("error", expect.stringContaining("cannot tell this device"));
     });
 
     it("does nothing on another device that got the id, on one that is gone or off", async () => {

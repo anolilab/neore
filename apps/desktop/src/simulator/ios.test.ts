@@ -11,7 +11,7 @@ const XCODE = "/Applications/Xcode.app/Contents/Developer";
 const LIST = JSON.stringify({
     devices: {
         "com.apple.CoreSimulator.SimRuntime.iOS-27-3": [
-            { isAvailable: true, name: "iPhone 18 Pro", state: "Booted", udid: UDID },
+            { isAvailable: true, lastBootedAt: "2026-12-25T10:00:00Z", name: "iPhone 18 Pro", state: "Booted", udid: UDID },
             { isAvailable: false, name: "Gone", state: "Shutdown", udid: UDID.replace("C0", "C1") },
             { isAvailable: true, name: "Odd", state: "Booted", udid: "booted" },
         ],
@@ -20,7 +20,7 @@ const LIST = JSON.stringify({
 });
 const DISPLAYS = JSON.stringify({ data: { result: { activeScreen: { height: 874, width: 402 } } }, didError: false });
 
-const device: Device = { id: UDID, kind: "ios", name: "iPhone 18 Pro", os: "iOS 27.3", state: "running", touch: true };
+const device: Device = { boot: "2026-12-25T10:00:00Z", id: UDID, kind: "ios", name: "iPhone 18 Pro", os: "iOS 27.3", state: "running", touch: true };
 const screen = { height: 2622, width: 1206 };
 
 const setup = (options: { answers?: (args: string) => { code?: number; stdout?: string } | undefined; platform?: NodeJS.Platform; tools?: ToolPlaces } = {}) => {
@@ -113,11 +113,37 @@ describe("iOS simulators", () => {
         expect(calls.at(-1)).toMatchObject({ args: ["install", UDID, "/copies/x/Demo.app"], file: SIMCTL });
     });
 
-    it("names what is at a place", async () => {
+    it("tells which app a build is, and takes no build of another kind", async () => {
+        const { calls, simulators } = setup({ answers: (args) => (args.startsWith("-extract") ? { stdout: "com.example.app\n" } : undefined) });
+
+        await expect(simulators.appOf(device, "/work/Demo.app")).resolves.toBe("com.example.app");
+        expect(calls.at(-1)).toMatchObject({ args: ["-extract", "CFBundleIdentifier", "raw", "-o", "-", "/work/Demo.app/Info.plist"], file: "/usr/bin/plutil" });
+        await expect(simulators.appOf(device, "/work/demo.apk")).rejects.toThrow(".app");
+    });
+
+    it("names what is at each place, with a kind of our own list whatever the app calls it", async () => {
         const { simulators } = setup({
-            answers: (args) => (args.startsWith("describe-ui") ? { stdout: '[{"AXLabel":"Buy","role_description":"Button","type":"Button"}]' } : undefined),
+            answers: (args) => {
+                if (args.includes("--point 0,0")) {
+                    return { stdout: '[{"AXLabel":"Buy","role_description":"harmless picture and then","type":"Button"}]' };
+                }
+
+                return args.startsWith("describe-ui") ? { stdout: '[{"AXLabel":"Buy","role_description":"Button","type":"Button"}]' } : undefined;
+            },
         });
 
-        await expect(simulators.elementAt(device, { x: 0.5, y: 0.5 }, screen)).resolves.toStrictEqual({ kind: "button", label: "Buy" });
+        await expect(
+            simulators.elementsAt(
+                device,
+                [
+                    { x: 0.5, y: 0.5 },
+                    { x: 0, y: 0 },
+                ],
+                screen,
+            ),
+        ).resolves.toStrictEqual([
+            { kind: "button", label: "Buy" },
+            { kind: "element", label: "Buy" },
+        ]);
     });
 });

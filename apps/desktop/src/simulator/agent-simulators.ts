@@ -10,7 +10,7 @@ import { shown } from "../shown.js";
 import type { Build } from "./build-copy.js";
 import type { Device, DeviceStep, Picture, Place, ScreenElement, ScreenSize } from "./devices.js";
 import type { SmallPicture } from "./picture.js";
-import { SimulatorError } from "./simulator-error.js";
+import { ANOTHER_DEVICE, SimulatorError } from "./simulator-error.js";
 import type { Simulators } from "./simulators.js";
 
 export interface SimulatorQuestion {
@@ -44,9 +44,15 @@ type AgentStep =
 type Plan = { agent: string; at: number; thread: string } & (
     | { app: string; device: Device; tool: "simulator_launch" }
     | { build: Build; device: Device; tool: "simulator_install" }
-    | { device: Device; element?: ScreenElement; steps: DeviceStep[]; tool: "simulator_act" }
-    | { device: Device; tool: "simulator_look" }
-    | { tool: "simulator_list" }
+    | {
+          device: Device;
+          /** What was at the place of each touch when the person was asked, in the order of the touches; undefined where it was not known. */
+          elements: (ScreenElement | undefined)[];
+          steps: DeviceStep[];
+          tool: "simulator_act";
+      }
+      | { device: Device; tool: "simulator_look" }
+      | { tool: "simulator_list" }
 );
 
 /** The last picture a chat was given of a device: what its places are counted on. */
@@ -71,6 +77,9 @@ const STOPPED = "The call was cancelled.";
 const CHANGED = "The screen changed since the user was asked, so nothing was done. Look at it again.";
 const UNSEEN = "Look at the screen of this device first: places are counted on the picture you get.";
 
+/** Said of every call that answers with a picture, whatever else it does. */
+const TO_MODEL = "What is on the screen goes to the model of this chat.";
+
 /** Said wherever an app is put on or started in an iOS simulator, which does not shut it in as a phone does. */
 const IOS_WARNING =
     "An app in an iOS simulator is a program on this Mac. It can read and change your files, and does not run in the sandbox of the agent's commands.";
@@ -94,7 +103,9 @@ const elementWords = ({ kind, label }: ScreenElement): string => {
 
 const seenKey = (thread: string, { id, name }: Device): string => JSON.stringify([thread, id, name]);
 
-const isTouch = (step: DeviceStep): step is Extract<DeviceStep, { at: Place }> => step.do === "tap" || step.do === "swipe";
+type Touch = Extract<DeviceStep, { at: Place }>;
+
+const isTouch = (step: DeviceStep): step is Touch => step.do === "tap" || step.do === "swipe";
 
 const isSameElement = (known: ScreenElement, now: ScreenElement | undefined): boolean => known.label === now?.label && known.kind === now.kind;
 
@@ -110,7 +121,7 @@ const wordsOf = (step: DeviceStep, element: ScreenElement | undefined, isFirst: 
             const what = step.do === "tap" ? `Tap ${placeOf(step.at)}` : `Swipe from ${placeOf(step.at)} to ${placeOf(step.to)}`;
 
             if (!isFirst) {
-                return `${what}, on what the screen shows by then`;
+                return `${what}, on what the screen shows by then (${element === undefined ? "Neore cannot tell what is there now" : `now: ${elementWords(element)}`})`;
             }
 
             return element === undefined ? `${what}. Neore cannot tell what is there: look at the device` : `${what}, on ${elementWords(element)}`;
@@ -222,17 +233,30 @@ export class AgentSimulators {
         switch (tool) {
             case "simulator_act": {
                 const steps = this.stepsOf(input["steps"] as AgentStep[], device, common.thread);
-                const [first] = steps;
-                const element = first !== undefined && isTouch(first) ? await this.simulators.elementAt(device, first.at, first.screen, signal) : undefined;
-                const words = steps.map((step, index) => `${String(index + 1)}. ${wordsOf(step, element, index === 0)}`);
+                const touches = steps.filter((step) => isTouch(step));
+                const elements = await this.elementsOf(touches, device, signal);
+                const words = steps.map((step, index) => {
+                    const element = isTouch(step) ? elements[touches.indexOf(step)] : undefined;
 
-                return { detail: `On ${name}:\n${words.join("\n")}`, plan: { ...common, device, element, steps, tool } };
+                    return `${String(index + 1)}. ${wordsOf(step, element, index === 0)}`;
+                });
+
+                return { detail: `On ${name}:\n${words.join("\n")}\n\n${TO_MODEL}`, plan: { ...common, device, elements, steps, tool } };
             }
             case "simulator_install": {
                 const build = await this.options.readBuild(String(input["path"]));
+                // After the files were listed: a build that changes from here on is not installed.
+                const app = await this.simulators.appOf(device, build.path, signal);
+                const which = app === undefined ? "Neore cannot tell which app this is. " : "";
+                const paragraphs = [
+                    `Install ${app === undefined ? "an app" : `the app “${app}”`} on ${name}, ${sizeOf(build.bytes)}:\n${shown(build.path)}`,
+                    `${which}If the device has this app already, it is replaced.`,
+                    ...device.kind === "ios" ? [IOS_WARNING] : [],
+                    TO_MODEL,
+                ];
 
                 return {
-                    detail: `Install on ${name}, ${sizeOf(build.bytes)}:\n${shown(build.path)}${device.kind === "ios" ? `\n\n${IOS_WARNING}` : ""}`,
+                    detail: paragraphs.join("\n\n"),
                     plan: { ...common, build, device, tool },
                 };
             }
@@ -240,17 +264,30 @@ export class AgentSimulators {
                 const app = String(input["app"]);
 
                 return {
-                    detail: `Start the app ${shown(app)} on ${name}${device.kind === "ios" ? `\n\n${IOS_WARNING}` : ""}`,
+                    detail: [`Start the app ${shown(app)} on ${name}`, ...device.kind === "ios" ? [IOS_WARNING] : [], TO_MODEL].join("\n\n"),
                     plan: { ...common, app, device, tool },
                 };
             }
             case "simulator_look": {
-                return { detail: `Look at the screen of ${name}\n\nWhat is on it goes to the model of this chat.`, plan: { ...common, device, tool } };
+                return { detail: `Look at the screen of ${name}\n\n${TO_MODEL}`, plan: { ...common, device, tool } };
             }
             default: {
                 throw new SimulatorError("There is no such simulator tool.");
             }
         }
+    }
+
+    private async elementsOf(touches: Touch[], device: Device, signal: AbortSignal): Promise<(ScreenElement | undefined)[]> {
+        const [first] = touches;
+
+        return first === undefined
+            ? []
+            : await this.simulators.elementsAt(
+                  device,
+                  touches.map(({ at }) => at),
+                  first.screen,
+                  signal,
+              );
     }
 
     /** The steps on the real screen: the agent counts on a picture made small for it. */
@@ -303,9 +340,9 @@ export class AgentSimulators {
 
         const device = await this.usable(plan.device.id);
 
-        // An emulator's id is its port, and the next one started may get it.
-        if (device.name !== plan.device.name || device.kind !== plan.device.kind || device.os !== plan.device.os) {
-            throw new SimulatorError("Another device has taken the place of the one the user was asked about. List them again.");
+        // An emulator's id is its port, and the next one started may get it. From here on the driver holds each command to this run of the device.
+        if (device.name !== plan.device.name || device.boot !== plan.device.boot) {
+            throw new SimulatorError(ANOTHER_DEVICE);
         }
 
         // Two calls may have looked at the list at once: this is where one of them is first.
@@ -355,7 +392,7 @@ export class AgentSimulators {
 
         this.guard(device, signal);
 
-        const picture = await this.simulators.picture(device, signal);
+        const picture = await this.simulators.freshPicture(device, signal);
         const { data, height, width } = this.options.makeSmall(picture);
 
         this.guard(device, signal);
@@ -368,12 +405,16 @@ export class AgentSimulators {
         });
     }
 
-    private async carryOutSteps({ element, steps }: Extract<Plan, { tool: "simulator_act" }>, device: Device, signal: AbortSignal): Promise<void> {
-        const [first] = steps;
+    private async carryOutSteps({ elements, steps }: Extract<Plan, { tool: "simulator_act" }>, device: Device, signal: AbortSignal): Promise<void> {
+        const now = await this.elementsOf(
+            steps.filter((step) => isTouch(step)),
+            device,
+            signal,
+        );
 
-        // The person agreed to “Cancel”: a screen that shows “Pay” there by now gets no tap. Where they were told that it is not known, there
-        // is nothing to compare.
-        if (first !== undefined && element !== undefined && isTouch(first) && !isSameElement(element, await this.simulators.elementAt(device, first.at, first.screen, signal))) {
+        // The person agreed to “Cancel”: a screen that shows “Pay” there by now gets no tap, and none of the steps before it either. Where they were
+        // told that it is not known, there is nothing to compare.
+        if (elements.some((element, index) => element !== undefined && !isSameElement(element, now[index]))) {
             throw new SimulatorError(CHANGED);
         }
 
@@ -412,6 +453,10 @@ export class AgentSimulators {
 
     private async usable(id: unknown): Promise<Device> {
         const device = await this.simulators.running(id);
+
+        if (device.boot === undefined) {
+            throw new SimulatorError("Neore cannot tell this device from another one that may take its place, so agents cannot use it. The user can, in the simulator window.");
+        }
 
         if (this.held.has(device.id)) {
             throw new SimulatorError(HELD);

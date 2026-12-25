@@ -45,14 +45,15 @@ export class Simulators {
         return device;
     }
 
-    public async picture(device: Device, signal?: AbortSignal): Promise<Picture> {
+    /** For the window, which only wants to see the device. */
+    public async picture(device: Device): Promise<Picture> {
         const pending = this.pictures.get(device.id);
 
         if (pending !== undefined) {
             return await pending;
         }
 
-        const taking = this.drivers[device.kind].picture(device, signal);
+        const taking = this.drivers[device.kind].picture(device);
 
         this.pictures.set(device.id, taking);
 
@@ -63,12 +64,21 @@ export class Simulators {
         }
     }
 
+    /** For an agent: taken after what it did, and not one the window began before. */
+    public async freshPicture(device: Device, signal: AbortSignal): Promise<Picture> {
+        return await this.drivers[device.kind].picture(device, signal);
+    }
+
+    public async appOf(device: Device, build: string, signal?: AbortSignal): Promise<string | undefined> {
+        return await this.drivers[device.kind].appOf(device, build, signal);
+    }
+
     public async act(device: Device, step: DeviceStep, signal?: AbortSignal): Promise<void> {
         await this.drivers[device.kind].act(device, step, signal);
     }
 
-    public async elementAt(device: Device, at: Place, screen: ScreenSize, signal?: AbortSignal): Promise<ScreenElement | undefined> {
-        return await this.drivers[device.kind].elementAt(device, at, screen, signal);
+    public async elementsAt(device: Device, places: Place[], screen: ScreenSize, signal?: AbortSignal): Promise<(ScreenElement | undefined)[]> {
+        return await this.drivers[device.kind].elementsAt(device, places, screen, signal);
     }
 
     public async install(device: Device, build: string, signal?: AbortSignal): Promise<void> {

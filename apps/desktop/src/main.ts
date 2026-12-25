@@ -1833,7 +1833,11 @@ const start = (): void => {
         openExternally: openWebLinkExternally,
     });
 
-    state.simulators = createSimulatorPanel({ log, sharedFolders: () => state.folders?.shared?.() ?? [] });
+    state.simulators = createSimulatorPanel({
+        agentsAllowed: () => state.folders?.simulatorTools?.() === true,
+        log,
+        sharedFolders: () => state.folders?.shared?.() ?? [],
+    });
 
     if (!app.isPackaged) {
         shellProbe.agentBrowser = state.browser.agent;

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { AndroidEmulators, commandsOf, elementInTree, parseAdbDevices, parseAvds, typeCommands } from "./android.js";
 import type { Device } from "./devices.js";
 import type { RunTool, ToolCall } from "./run-tool.js";
+import type { ToolPlaces } from "./tools.js";
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]), Buffer.from("IHDR"), Buffer.alloc(30, 1)]);
 
@@ -20,8 +21,14 @@ const answer = (stdout: Buffer | string = "", code: number | null = 0) => {
     return { code, stderr: "", stdout: Buffer.from(stdout) };
 };
 
-const setup = (answers: (args: string) => ReturnType<typeof answer> | undefined) => {
+const BOOT = "0f5f2ad1-3c1b-4a52-9c0e-1f2e3d4c5b6a";
+/** What each command for the device's shell begins with. */
+const HERE = `[ "$(cat /proc/sys/kernel/random/boot_id)" = ${BOOT} ] || exit 97; `;
+
+const setup = (answers: (args: string) => ReturnType<typeof answer> | undefined, tools: ToolPlaces = {}) => {
     const calls: ToolCall[] = [];
+    const clock = { now: 0 };
+    const ends: (() => void)[] = [];
     const run: RunTool = async (call) => {
         calls.push(call);
 
@@ -30,19 +37,21 @@ const setup = (answers: (args: string) => ReturnType<typeof answer> | undefined)
     const started: string[][] = [];
     const emulators = new AndroidEmulators(
         () => {
-            return { adb: "/sdk/platform-tools/adb", emulator: "/sdk/emulator/emulator" };
+            return { adb: "/sdk/platform-tools/adb", emulator: "/sdk/emulator/emulator", ...tools };
         },
         run,
-        async ({ args }) => {
+        async ({ args }, onEnd) => {
             started.push(args);
+            ends.push(onEnd);
         },
+        { beforeAdb: async () => {}, now: () => clock.now },
     );
 
-    return { calls, emulators, started };
+    return { calls, clock, emulators, ends, started };
 };
 
 const device = (id = "emulator-5554"): Device => {
-    return { id, kind: "android", name: "Pixel_9", os: "Android 16", state: "running", touch: true };
+    return { boot: BOOT, id, kind: "android", name: "Pixel_9", os: "Android 16", state: "running", touch: true };
 };
 
 describe("android emulators", () => {
@@ -63,7 +72,7 @@ describe("android emulators", () => {
             }
 
             if (args.startsWith("-s emulator-5554 shell getprop")) {
-                return answer("1\r\n1\r\n16\r\n1\r\n");
+                return answer(`1\r\n1\r\n16\r\n1\r\n${BOOT}\r\n`);
             }
 
             if (args === "-s emulator-5554 emu avd name") {
@@ -75,7 +84,7 @@ describe("android emulators", () => {
 
         await expect(emulators.list()).resolves.toStrictEqual({
             devices: [
-                { id: "emulator-5554", kind: "android", name: "Pixel_9", os: "Android 16", state: "running", touch: true },
+                device(),
                 { id: "avd:Tablet", kind: "android", name: "Tablet", os: "", state: "stopped", touch: true },
             ],
             notes: [],
@@ -85,7 +94,7 @@ describe("android emulators", () => {
     it("says what is missing", async () => {
         const none = new AndroidEmulators(() => {
             return {};
-        }, async () => answer(), async () => {});
+        }, async () => answer(), async () => {}, { beforeAdb: async () => {}, now: () => 0 });
 
         await expect(none.list()).resolves.toMatchObject({ devices: [], notes: [expect.stringContaining("Android SDK was not found")] });
     });
@@ -130,7 +139,10 @@ describe("android emulators", () => {
 
         await expect(emulators.install(device(), "/copies/Demo.app")).rejects.toThrow(".apk");
         await emulators.install(device(), "/copies/a b/demo.apk");
-        expect(calls.at(-1)?.args).toStrictEqual(["-s", "emulator-5554", "install", "-r", "/copies/a b/demo.apk"]);
+        expect(calls.map(({ args }) => args.slice(2))).toStrictEqual([
+            ["shell", `${HERE}true`],
+            ["install", "-r", "/copies/a b/demo.apk"],
+        ]);
         await expect(emulators.launch(device(), "com.a;reboot")).rejects.toThrow("not the name");
         await expect(emulators.launch(device(), "com.example.app")).rejects.toThrow("Is it installed");
     });
@@ -160,6 +172,101 @@ describe("android emulators", () => {
         // An app that would keep the main process busy with its text.
         expect(elementInTree(`<node ${"a".repeat(2_000_000)}`, 1, 1)).toBeUndefined();
         expect(elementInTree("<node ".repeat(300_000), 1, 1)).toBeUndefined();
+    });
+
+    it("does not name what lies under something it did not read", () => {
+        const cancel = '<node text="Cancel" clickable="true" bounds="[0,0][100,100]" />';
+        const filler = '<node text="" clickable="false" bounds="[0,0][1,1]" />';
+        const pay = '<node text="Pay now" clickable="true" bounds="[0,0][100,100]" />';
+
+        expect(elementInTree(cancel + filler.repeat(4998) + pay, 50, 50)?.label).toBe("Pay now");
+        expect(elementInTree(cancel + filler.repeat(4999) + pay, 50, 50)).toBeUndefined();
+    });
+
+    it("holds every command to the run of the device the person was asked about", async () => {
+        const { calls, emulators } = setup((args) => (args.includes("input") ? answer("", 97) : undefined));
+
+        await expect(emulators.act(device(), { do: "key", key: "home" })).rejects.toThrow("Another device has taken the place");
+        await expect(emulators.launch(device(), "com.example.app")).resolves.toBeUndefined();
+        await emulators.elementsAt(device(), [{ x: 0, y: 0 }], { height: 10, width: 10 });
+        await expect(emulators.picture(device())).rejects.toThrow("no picture");
+
+        for (const { args } of calls) {
+            expect(args.at(-1)?.startsWith(HERE)).toBe(true);
+        }
+    });
+
+    it("installs nothing on an emulator that took the port while the build was copied", async () => {
+        const { calls, emulators } = setup((args) => (args.includes("shell") ? answer("", 97) : undefined));
+
+        await expect(emulators.install(device(), "/copies/demo.apk")).rejects.toThrow("Another device has taken the place");
+        expect(calls.some(({ args }) => args.includes("install"))).toBe(false);
+    });
+
+    it("gives no identity to an emulator that does not say its name", async () => {
+        const { emulators } = setup((args) => {
+            if (args === "devices -l") {
+                return answer("emulator-5554 device");
+            }
+
+            return args.includes("getprop") ? answer(`1\n1\n16\n1\n${BOOT}\n`) : answer("KO: unknown command", 1);
+        });
+        const { devices } = await emulators.list();
+
+        expect(devices).toStrictEqual([{ id: "emulator-5554", kind: "android", name: "emulator-5554", os: "Android 16", state: "running", touch: true }]);
+    });
+
+    it("shows a started emulator as starting, once, until it is there, has ended or is long overdue", async () => {
+        let devices = "";
+        let name = "KO";
+        const { clock, emulators, ends, started } = setup((args) => {
+            if (args === "devices -l") {
+                return answer(devices);
+            }
+
+            if (args.includes("getprop")) {
+                return answer(`1\n1\n16\n1\n${BOOT}\n`);
+            }
+
+            return answer(args === "-list-avds" ? "Tablet\n" : name);
+        });
+        const off: Device = { id: "avd:Tablet", kind: "android", name: "Tablet", os: "", state: "stopped", touch: true };
+        const seen = async (): Promise<string[]> => {
+            const list = await emulators.list();
+
+            return list.devices.map(({ id, state }) => `${id} ${state}`);
+        };
+
+        await emulators.start(off);
+        await expect(emulators.start(off)).rejects.toThrow("starting already");
+        expect(started).toHaveLength(1);
+        await expect(seen()).resolves.toStrictEqual(["avd:Tablet changing"]);
+
+        // It is there and does not say yet which one it is.
+        devices = "emulator-5554 offline";
+        await expect(seen()).resolves.toStrictEqual(["avd:Tablet changing"]);
+        name = "Tablet\nOK";
+        await expect(seen()).resolves.toStrictEqual(["emulator-5554 changing"]);
+        devices = "emulator-5554 device";
+        await expect(seen()).resolves.toStrictEqual(["emulator-5554 running"]);
+
+        devices = "";
+        await emulators.start(off);
+        ends.at(-1)?.();
+        await expect(seen()).resolves.toStrictEqual(["avd:Tablet stopped"]);
+
+        await emulators.start(off);
+        clock.now = 4 * 60_000;
+        await expect(seen()).resolves.toStrictEqual(["avd:Tablet stopped"]);
+    });
+
+    it("tells which app a build is, and takes no build of another kind", async () => {
+        const { calls, emulators } = setup((args) => (args.startsWith("dump") ? answer("com.example.app\n") : undefined), { aapt: "/sdk/build-tools/36.0.0/aapt2" });
+
+        await expect(emulators.appOf(device(), "/work/demo.apk")).resolves.toBe("com.example.app");
+        expect(calls.at(-1)).toMatchObject({ args: ["dump", "packagename", "/work/demo.apk"], file: "/sdk/build-tools/36.0.0/aapt2" });
+        await expect(emulators.appOf(device(), "/work/Demo.app")).rejects.toThrow(".apk");
+        await expect(setup(() => answer("x”, and nothing else")).emulators.appOf(device(), "/work/demo.apk")).resolves.toBeUndefined();
     });
 
     it("reads the names of virtual devices and nothing of the emulator's log", () => {

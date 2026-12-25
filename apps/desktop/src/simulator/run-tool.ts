@@ -101,16 +101,18 @@ export const must = ({ code }: ToolAnswer, message: string): void => {
     }
 };
 
-export type StartTool = (call: Pick<ToolCall, "args" | "env" | "file">) => Promise<void>;
+/** `onEnd` is told when a program that was running has ended. */
+export type StartTool = (call: Pick<ToolCall, "args" | "env" | "file">, onEnd: () => void) => Promise<void>;
 
 const EARLY_END_MS = 2500;
 
 /** Starts a program that goes on by itself, an emulator. Rejects when it ends at once, which is how it says that it cannot start. */
-export const startTool: StartTool = async ({ args, env, file }) => {
+export const startTool: StartTool = async ({ args, env, file }, onEnd) => {
     await new Promise<void>((resolve, reject) => {
         const child = spawn(file, args, { cwd: neutralFolder(file), detached: true, env: toolEnvironment(process.env, env), stdio: "ignore", windowsHide: true });
         const timer = setTimeout(() => {
             child.unref();
+            child.once("exit", onEnd);
             resolve();
         }, EARLY_END_MS);
         const fail = (): void => {

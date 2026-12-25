@@ -651,6 +651,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     ...consents.flatMap(({ folderPath }) => [folderPath, `${folderPath}.neore-worktrees`]),
                 ];
             },
+            simulatorTools: () => (JSON.parse(core.settingsGet()) as SettingsView).simulatorTools,
         });
     }
 

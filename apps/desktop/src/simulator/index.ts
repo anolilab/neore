@@ -14,6 +14,7 @@ import type { IpcMainInvokeEvent } from "electron";
 import { app, BrowserWindow, ipcMain, nativeImage, session } from "electron";
 
 import { isOwnFrame } from "../trust.js";
+import { AdbServer } from "./adb-server.js";
 import type { SimulatorQuestion } from "./agent-simulators.js";
 import { AgentSimulators } from "./agent-simulators.js";
 import { AndroidEmulators } from "./android.js";
@@ -21,7 +22,7 @@ import { clearBuildCopies, readBuild, withBuildCopy } from "./build-copy.js";
 import { SIMULATOR_CHANNEL, SIMULATOR_EVENT } from "./channels.js";
 import type { Device, DeviceList, ScreenSize } from "./devices.js";
 import { IosSimulators } from "./ios.js";
-import type { DrawJpeg } from "./picture.js";
+import type { OpenPicture } from "./picture.js";
 import { makeSmall } from "./picture.js";
 import { runTool, startTool } from "./run-tool.js";
 import { SimulatorError } from "./simulator-error.js";
@@ -37,6 +38,8 @@ const PARTITION = "simulator-window";
 
 /** What the window shows. */
 export interface SimulatorView extends DeviceList {
+    /** Whether agents may use the devices, each time after a question. */
+    agents: boolean;
     /** The devices the person holds back from agents. */
     held: string[];
     /** The device to show first: the one an agent works on, when the window was opened for it. */
@@ -58,12 +61,18 @@ export interface SimulatorPanel {
 }
 
 export interface SimulatorPanelOptions {
+    /** Whether the person lets agents use the simulators now. */
+    agentsAllowed: () => boolean;
     log: (message: string) => void;
     /** The folders an agent may write in, read when they are needed. */
     sharedFolders: () => string[];
 }
 
-const drawJpeg: DrawJpeg = (png, { height, width }, quality) => nativeImage.createFromBuffer(png).resize({ height, quality: "better", width }).toJPEG(quality);
+const openPicture: OpenPicture = (png) => {
+    const image = nativeImage.createFromBuffer(png);
+
+    return ({ height, width }, quality) => image.resize({ height, quality: "better", width }).toJPEG(quality);
+};
 
 const wait = async (ms: number, signal: AbortSignal): Promise<void> => {
     await new Promise<void>((resolve) => {
@@ -90,12 +99,14 @@ export const createSimulatorPanel = (options: SimulatorPanelOptions): SimulatorP
     const sizes = new Map<string, ScreenSize>();
     const work = new Map<string, string>();
     const tools = () => findTools({ env: process.env, home: homedir(), platform: process.platform, shared: options.sharedFolders() });
+    const adbServer = new AdbServer(() => tools().adb);
     const simulators = new Simulators({
-        android: new AndroidEmulators(tools, runTool, startTool),
+        android: new AndroidEmulators(tools, runTool, startTool, { beforeAdb: async () => await adbServer.watch(), now: Date.now }),
         ios: new IosSimulators(tools, runTool, { now: Date.now, platform: process.platform }),
     });
 
     clearBuildCopies(copies);
+    app.on("will-quit", () => adbServer.stop());
 
     const changed = (): void => {
         const contents = state.win?.webContents;
@@ -191,7 +202,7 @@ export const createSimulatorPanel = (options: SimulatorPanelOptions): SimulatorP
 
             await withBuildCopy(build, copies, use);
         },
-        makeSmall: (picture) => makeSmall(picture, drawJpeg),
+        makeSmall: (picture) => makeSmall(picture, openPicture),
         now: Date.now,
         onWork: (device, agent) => {
             if (agent === undefined) {
@@ -238,6 +249,7 @@ export const createSimulatorPanel = (options: SimulatorPanelOptions): SimulatorP
 
         return {
             ...list,
+            agents: options.agentsAllowed(),
             held: list.devices.filter(({ id }) => agents.isHeld(id)).map(({ id }) => id),
             select: state.select,
             work: [...work].map(([device, agent]) => {

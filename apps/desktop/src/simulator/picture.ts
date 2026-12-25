@@ -37,8 +37,8 @@ export interface SmallPicture extends ScreenSize {
     data: string;
 }
 
-/** Draws a picture in a size, as a JPEG of a quality. `nativeImage` in the app. */
-export type DrawJpeg = (png: Buffer, size: ScreenSize, quality: number) => Buffer;
+/** Decodes a picture, and gives what draws it in a size as a JPEG of a quality. `nativeImage` in the app. */
+export type OpenPicture = (png: Buffer) => (size: ScreenSize, quality: number) => Buffer;
 
 /** The whole answer to a call is at most 64 KiB, and a picture cut short is none. */
 export const MAX_SMALL_CHARS = 58_000;
@@ -52,11 +52,13 @@ const TRIES = [
     { long: 480, quality: 20 },
 ];
 
-export const makeSmall = ({ png, size }: Picture, draw: DrawJpeg): SmallPicture => {
+export const makeSmall = ({ png, size }: Picture, open: OpenPicture): SmallPicture => {
+    const draw = open(png);
+
     for (const { long, quality } of TRIES) {
         const scale = Math.min(1, long / Math.max(size.width, size.height));
         const small = { height: Math.max(1, Math.round(size.height * scale)), width: Math.max(1, Math.round(size.width * scale)) };
-        const data = draw(png, small, quality).toString("base64");
+        const data = draw(small, quality).toString("base64");
 
         if (data !== "" && data.length <= MAX_SMALL_CHARS) {
             return { ...small, data };
