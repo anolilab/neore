@@ -323,7 +323,11 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                 style={{ "--thread-max-width": maxWidth } as React.CSSProperties}
             >
                 {composerActive && composerMode === "text" && !isNewThread && <ThreadFindBar key={threadId} />}
-                <ThreadViewport className="flex h-full flex-col items-center bg-inherit px-4 pt-2" ref={viewportRef}>
+                <ThreadViewport
+                    className="flex h-full flex-col items-center bg-inherit px-4 pt-2"
+                    listThreadId={composerMode === "text" ? threadId : undefined}
+                    ref={viewportRef}
+                >
                     {!isNewThread && <ParentChatBreadcrumb className="w-full max-w-(--thread-max-width)" threadId={threadId} />}
                     <div
                         className={clsx("assistant-message flex min-h-full w-full flex-col", {

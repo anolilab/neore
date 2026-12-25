@@ -3,7 +3,7 @@ import { formatFileSize } from "@neore/ui/components/file-renderers/file-type-ut
 import cn from "@neore/ui/utils/cn";
 import { X } from "lucide-react";
 import type { FC } from "react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ErrorBoundary } from "@/components/error-boundary";
 import type { LineSelection } from "@/features/canvas/editors/selection-lines";
@@ -12,6 +12,7 @@ import { useCanvasState } from "@/features/chat/core/stores/chat-ui-store";
 
 import { incompleteLineOf } from "./file-quote";
 import FileQuoteBar from "./file-quote-bar";
+import FileSaveButton from "./file-save-button";
 import { attempt, useFilesClient } from "./files-client";
 import { useFilesEpoch } from "./files-epoch";
 import type { FilesBlock, FileView } from "./files-model";
@@ -144,7 +145,7 @@ const FileBody: FC<{ name: string; readAt: number; rel: string; threadId: string
 };
 
 /** One file, read when it opens and again when the folder may have changed: a different copy is offered, never swapped in under the reader. */
-const HostFileBody: FC<{ file: HostPreviewFile }> = ({ file }) => {
+const HostFileBody: FC<{ file: HostPreviewFile; onView: (view: FileView) => void }> = ({ file, onView }) => {
     const { t } = useLingui();
     const client = useFilesClient(file.threadId);
     const epoch = useFilesEpoch(file.threadId);
@@ -156,7 +157,11 @@ const HostFileBody: FC<{ file: HostPreviewFile }> = ({ file }) => {
 
     useEffect(() => {
         shownReference.current = shown;
-    }, [shown]);
+
+        if (shown.status === "ready") {
+            onView(shown.view);
+        }
+    }, [onView, shown]);
 
     useEffect(() => {
         let cancelled = false;
@@ -234,11 +239,17 @@ const HostFileBody: FC<{ file: HostPreviewFile }> = ({ file }) => {
 
 /**
  * A file of a coding thread's folder in the side panel, read-only. The bytes live in this panel's state and nowhere else: not a store, a
- * query, a URL, storage or analytics; closing the panel drops them and revokes the image's address.
+ * query, a URL, storage or analytics; closing the panel drops them and revokes the image's address. A copy the person saves is read
+ * for that one download (`file-save-button.tsx`).
  */
 const HostFilePanel: FC<{ className?: string; file: HostPreviewFile }> = ({ className, file }) => {
     const { t } = useLingui();
     const { closeCanvas } = useCanvasState();
+
+    // The file whose view was refused for good. One that is only too large to show may still be small enough to save.
+    const [refusedRel, setRefusedRel] = useState<string>();
+    const { rel } = file;
+    const onView = useCallback((view: FileView) => setRefusedRel(view.kind === "refused" && view.reason !== "too_large" ? rel : undefined), [rel]);
 
     useFilesTurnEnd(file.threadId);
 
@@ -279,6 +290,7 @@ const HostFilePanel: FC<{ className?: string; file: HostPreviewFile }> = ({ clas
                     </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
+                    {refusedRel !== file.rel && <FileSaveButton className={ICON_BUTTON} key={file.rel} rel={file.rel} threadId={file.threadId} />}
                     <button aria-label={t`Close`} className={ICON_BUTTON} onClick={closeCanvas} type="button">
                         <X aria-hidden="true" className="size-4" />
                     </button>
@@ -293,7 +305,7 @@ const HostFilePanel: FC<{ className?: string; file: HostPreviewFile }> = ({ clas
                 key={file.rel}
                 showToast={false}
             >
-                <HostFileBody file={file} />
+                <HostFileBody file={file} onView={onView} />
             </ErrorBoundary>
         </div>
     );

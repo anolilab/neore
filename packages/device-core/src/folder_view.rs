@@ -32,6 +32,8 @@ pub const TEXT_CAP: u64 = 1024 * 1024;
 pub const IMAGE_CAP: u64 = media::MAX_INLINE_IMAGE_BYTES;
 pub const PDF_CAP: u64 = media::MAX_UPLOAD_BYTES;
 /// How much of a file decides whether it is text: a NUL in these bytes makes it binary.
+/// The largest file a person can save a copy of: its bytes go through the window that asked.
+pub const SAVE_CAP: u64 = 64 * 1024 * 1024;
 const HEAD_BYTES: usize = 8192;
 /// A name search stops at these.
 const SEARCH_ENTRY_BUDGET: usize = 20_000;
@@ -73,10 +75,12 @@ pub enum ViewKind {
     Image,
     Pdf,
     Binary,
+    /// The whole file, for a copy ([`read_whole`]).
+    Whole,
     Refused,
 }
 
-/// One file read. `bytes` is filled only for `text`, `image` and `pdf`, and never serialised: the caller hands the
+/// One file read. `bytes` is filled only for `text`, `image`, `pdf` and `whole`, and never serialised: the caller hands the
 /// bytes on separately from this description.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -259,7 +263,9 @@ pub fn read(root: &Path, rel: &str) -> FileRead {
     }
 }
 
-fn read_checked(root: &Path, rel: &str) -> Result<FileRead, Reason> {
+/// The regular file at `rel`, opened inside the folder and judged: not a link, not a second name of another file, not a
+/// credential file. Every read of a file's content starts here.
+fn open_judged(root: &Path, rel: &str) -> Result<(File, String, u64), Reason> {
     if rel.is_empty() {
         return Err(Reason::Path);
     }
@@ -268,10 +274,11 @@ fn read_checked(root: &Path, rel: &str) -> Result<FileRead, Reason> {
     let name = path
         .file_name()
         .and_then(|name| name.to_str())
-        .ok_or(Reason::Path)?;
+        .ok_or(Reason::Path)?
+        .to_owned();
     // A hard link to a file outside the folder, or to a key file, passes the name lists and the link-free walk, and only the
     // count of names on the open handle shows it; on Windows its real path is judged against the secret list too.
-    let mut file = fs::open_regular(&roots, &path, &|below| {
+    let file = fs::open_regular(&roots, &path, &|below| {
         is_secret_path(&below.to_string_lossy().replace('\\', "/"))
     })
     .map_err(|refusal| match refusal {
@@ -281,11 +288,52 @@ fn read_checked(root: &Path, rel: &str) -> Result<FileRead, Reason> {
         fs::Refusal::Closed => Reason::Secret,
     })?;
     let size = file.metadata().map_err(|_| Reason::Unreadable)?.len();
+
+    Ok((file, name, size))
+}
+
+/// Every byte of the file at `rel`, whatever it holds, for a copy the person saves. The view's own checks, and no cut: a file
+/// past [`SAVE_CAP`] is refused whole.
+pub fn read_whole(root: &Path, rel: &str) -> FileRead {
+    match read_whole_checked(root, rel) {
+        Ok(read) => read,
+        Err(reason) => FileRead::refused(reason, 0),
+    }
+}
+
+fn read_whole_checked(root: &Path, rel: &str) -> Result<FileRead, Reason> {
+    let (mut file, _, size) = open_judged(root, rel)?;
+
+    if size > SAVE_CAP {
+        return Ok(FileRead::refused(Reason::TooLarge, size));
+    }
+
+    let mut bytes = Vec::with_capacity(size as usize);
+
+    // One byte past the cap, so a file that grew since `fstat` is caught instead of cut.
+    read_more(&mut file, &mut bytes, SAVE_CAP + 1).map_err(|_| Reason::Unreadable)?;
+
+    if bytes.len() as u64 > SAVE_CAP {
+        return Ok(FileRead::refused(Reason::TooLarge, bytes.len() as u64));
+    }
+
+    Ok(FileRead {
+        kind: ViewKind::Whole,
+        mime: None,
+        reason: None,
+        size: bytes.len() as u64,
+        truncated: false,
+        bytes,
+    })
+}
+
+fn read_checked(root: &Path, rel: &str) -> Result<FileRead, Reason> {
+    let (mut file, name, size) = open_judged(root, rel)?;
     let mut bytes = Vec::new();
 
     read_more(&mut file, &mut bytes, HEAD_BYTES as u64).map_err(|_| Reason::Unreadable)?;
 
-    let sniffed = media::classify(name, &bytes[..bytes.len().min(media::SNIFF_BYTES)]);
+    let sniffed = media::classify(&name, &bytes[..bytes.len().min(media::SNIFF_BYTES)]);
 
     if let Some((mime, kind)) = sniffed {
         let (view, cap) = if kind == MediaKind::Image {

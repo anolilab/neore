@@ -71,6 +71,9 @@ vi.mock("@/features/chat/host/host-guidance", () => {
 vi.mock("@/features/develop/components/thread-pull-requests", () => {
     return { default: () => <span>linked pull requests</span> };
 });
+vi.mock("@/features/chat/sidebar/keep-after-merge", () => {
+    return { default: () => null };
+});
 vi.mock("@/features/projects/hooks/use-projects", () => {
     return { useProject: () => undefined };
 });

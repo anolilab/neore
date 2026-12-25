@@ -1,350 +1,174 @@
-import { Plural, Trans, useLingui } from "@lingui/react/macro";
-import { Badge } from "@ui/components/badge";
+import { Plural, useLingui } from "@lingui/react/macro";
 import { Button } from "@ui/components/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from "@ui/components/dropdown-menu";
 import { Input } from "@ui/components/input";
+import { ToggleGroup, ToggleGroupItem } from "@ui/components/toggle-group";
+import { MAX_FETCHED_TEXT_BYTES } from "@ui/hooks/use-fetched-text";
 import cn from "@ui/utils/cn";
 import { FileSpreadsheetIcon, FilterIcon, SearchIcon } from "lucide-react";
-import Papa from "papaparse";
-import * as React from "react";
+import { useMemo, useState } from "react";
 
-import type { CsvTableLabels, SortConfig } from "./csv-table";
+import type { DelimitedLimits } from "../file-renderers/delimited-columns";
+import { MAX_DELIMITED_ROWS, parseDelimited } from "../file-renderers/delimited-columns";
+import CsvSource from "./csv-source";
+import type { CsvTableLabels } from "./csv-table";
 import { CsvTable } from "./csv-table";
+import { useSheetView } from "./use-sheet-view";
 
-const getNextSortDirection = (direction: SortConfig["direction"]): SortConfig["direction"] => {
-    if (direction === "asc") {
-        return "desc";
-    }
-
-    return direction === "desc" ? null : "asc";
-};
+type CsvView = "source" | "table";
 
 interface CsvRendererLabels extends CsvTableLabels {
     /** Columns button (default: "Columns") */
     columns?: string;
-    /** Filtered from total, e.g. "(filtered from 200)" */
-    filteredFrom?: (total: number) => string;
-    /** Next page button (default: "Next") */
-    next?: string;
-    /** Compact empty state (default: "No data") */
-    noData?: string;
     /** Empty state description (default: "This CSV file appears to be empty or invalid.") */
     noDataDescription?: string;
     /** Empty state heading (default: "No Data") */
     noDataTitle?: string;
-    /** Page badge, e.g. "Page 1 of 10" */
-    pageInfo?: (current: number, total: number) => string;
-    /** Previous page button (default: "Previous") */
-    previous?: string;
-    /** Row/column info, e.g. "- 100 rows, 5 columns" */
-    rowsColumnsInfo?: (rows: number, columns: number) => string;
     /** Search input placeholder (default: "Search data...") */
     searchPlaceholder?: string;
     /** Column visibility dropdown title (default: "Show/Hide Columns") */
     showHideColumns?: string;
-    /** Pagination summary, e.g. "Showing 1 to 50 of 200 rows" */
-    showingInfo?: (from: number, to: number, total: number) => string;
     /** Toolbar title (default: "CSV Data") */
     title?: string;
 }
 
 interface CsvRendererProps {
     className?: string;
-    /** Compact mode for inline previews - hides search, pagination, column controls */
-    compact?: boolean;
-    /** Fixed container height for compact mode */
-    containerHeight?: number;
     content: string;
     /** The field delimiter. Detected from the content when omitted. */
     delimiter?: string;
+    /** `content` is still being written (`useSheetView`). */
+    isGrowing?: boolean;
     /** Override labels for i18n */
     labels?: CsvRendererLabels;
-    /** Read numbers and booleans as such (sorting, the labels). Off to show each field exactly as the file has it. */
-    typed?: boolean;
+    /** How much of `content` the table reads: the footer says when there is more, and the Source view has all of it. */
+    limits?: DelimitedLimits;
 }
 
-const parseCSV = (content: string, delimiter: string | undefined, typed: boolean): { data: Record<string, unknown>[]; headers: string[] } => {
-    if (!content) return { data: [], headers: [] };
+/** A column costs a header cell and a cell per row, and a file can have hundreds of thousands. */
+const LIMITS: DelimitedLimits = { maxChars: MAX_FETCHED_TEXT_BYTES, maxColumns: 50, maxRows: MAX_DELIMITED_ROWS };
 
-    try {
-        const results = Papa.parse<Record<string, unknown>>(content, {
-            delimiter,
-            dynamicTyping: typed,
-            header: true,
-            skipEmptyLines: true,
-        });
-
-        const headers = results.meta?.fields ?? [];
-
-        return {
-            data: results.data,
-            headers,
-        };
-    } catch (error) {
-        console.error("Error parsing CSV:", error);
-
-        return { data: [], headers: [] };
-    }
-};
-
-const CsvRenderer = ({ className, compact = false, containerHeight = 300, content, delimiter, labels, typed = true }: CsvRendererProps) => {
+/**
+ * A delimited text of any size as a table with search, sorting and column choice, or as it is (Table / Source). The footer counts what is
+ * shown and says what is not.
+ */
+const CsvRenderer = ({ className, content, delimiter, isGrowing, labels, limits = LIMITS }: CsvRendererProps) => {
     const { i18n, t } = useLingui();
-    const [searchTerm, setSearchTerm] = React.useState("");
-    const [sortConfig, setSortConfig] = React.useState<SortConfig>({ column: "", direction: null });
-    const [hiddenColumns, setHiddenColumns] = React.useState<Set<string>>(new Set());
-    const [currentPage, setCurrentPage] = React.useState(1);
-    const rowsPerPage = 50;
+    const [view, setView] = useState<CsvView>("table");
+    const { cutColumns, cutRows, headers, rows } = useMemo(() => parseDelimited(content, limits, delimiter), [content, delimiter, limits]);
+    const { clearSearch, columns, hidden, searchTerm, setSearchTerm, shown, sort, sortBy, term, toggleColumn, visible } = useSheetView(headers, rows, {
+        isGrowing,
+    });
 
-    const parsedData = React.useMemo(() => parseCSV(content, delimiter, typed), [content, delimiter, typed]);
-    const unfilteredRows = parsedData.data.length.toLocaleString(i18n.locale);
-    const filteredFromLabel = t`(filtered from ${unfilteredRows})`;
-    const isEmpty = parsedData.data.length === 0;
-
-    const processedData = React.useMemo(() => {
-        let filtered = parsedData.data;
-
-        if (searchTerm) {
-            const term = searchTerm.toLowerCase();
-
-            filtered = filtered.filter((row) => Object.values(row).some((value) => value != null && String(value).toLowerCase().includes(term)));
-        }
-
-        if (sortConfig.column && sortConfig.direction) {
-            filtered = [...filtered];
-
-            filtered.sort((a, b) => {
-                const aValue = a[sortConfig.column];
-                const bValue = b[sortConfig.column];
-
-                if (aValue == null && bValue == null) {
-                    return 0;
-                }
-
-                if (aValue == null) {
-                    return sortConfig.direction === "asc" ? -1 : 1;
-                }
-
-                if (bValue == null) {
-                    return sortConfig.direction === "asc" ? 1 : -1;
-                }
-
-                if (typeof aValue === "number" && typeof bValue === "number") {
-                    return sortConfig.direction === "asc" ? aValue - bValue : bValue - aValue;
-                }
-
-                const aString = String(aValue).toLowerCase();
-                const bString = String(bValue).toLowerCase();
-
-                if (aString < bString) {
-                    return sortConfig.direction === "asc" ? -1 : 1;
-                }
-
-                if (aString > bString) {
-                    return sortConfig.direction === "asc" ? 1 : -1;
-                }
-
-                return 0;
-            });
-        }
-
-        return filtered;
-    }, [parsedData.data, searchTerm, sortConfig]);
-
-    const totalPages = Math.ceil(processedData.length / rowsPerPage);
-    const startIndex = (currentPage - 1) * rowsPerPage;
-    const firstShown = startIndex + 1;
-    const lastShown = Math.min(startIndex + rowsPerPage, processedData.length);
-    const totalRows = processedData.length.toLocaleString(i18n.locale);
-    const paginatedData = processedData.slice(startIndex, startIndex + rowsPerPage);
-
-    const visibleHeaders = parsedData.headers.filter((header) => !hiddenColumns.has(header));
-
-    const handleSort = React.useCallback((column: string) => {
-        setSortConfig((previous) => {
-            if (previous.column === column) {
-                const newDirection = getNextSortDirection(previous.direction);
-
-                return { column: newDirection ? column : "", direction: newDirection };
-            }
-
-            return { column, direction: "asc" };
-        });
-    }, []);
-
-    const toggleColumnVisibility = React.useCallback((column: string) => {
-        setHiddenColumns((previous) => {
-            const newSet = new Set(previous);
-
-            if (newSet.has(column)) {
-                newSet.delete(column);
-            } else {
-                newSet.add(column);
-            }
-
-            return newSet;
-        });
-    }, []);
-
-    if (isEmpty) {
+    if (columns.length === 0) {
         return (
             <div className={cn("flex size-full items-center justify-center", className)}>
-                {compact ? (
-                    <div className="text-muted-foreground text-sm">{labels?.noData ?? t`No data`}</div>
-                ) : (
-                    <div className="space-y-4 text-center">
-                        <div className="bg-muted mx-auto flex size-16 items-center justify-center rounded-full">
-                            <FileSpreadsheetIcon className="text-muted-foreground size-8" />
-                        </div>
-                        <div>
-                            <h3 className="text-foreground text-lg font-medium">{labels?.noDataTitle ?? t`No Data`}</h3>
-                            <p className="text-muted-foreground text-sm">{labels?.noDataDescription ?? t`This CSV file appears to be empty or invalid.`}</p>
-                        </div>
+                <div className="space-y-4 text-center">
+                    <div className="bg-muted mx-auto flex size-16 items-center justify-center rounded-full">
+                        <FileSpreadsheetIcon aria-hidden className="text-muted-foreground size-8" />
                     </div>
-                )}
+                    <div>
+                        <h3 className="text-foreground text-lg font-medium">{labels?.noDataTitle ?? t`No Data`}</h3>
+                        <p className="text-muted-foreground text-sm">{labels?.noDataDescription ?? t`This CSV file appears to be empty or invalid.`}</p>
+                    </div>
+                </div>
             </div>
         );
     }
 
-    if (compact) {
-        return (
-            <div className={cn("size-full", className)} style={{ height: containerHeight }}>
-                <CsvTable data={processedData} headers={visibleHeaders} labels={labels} onSort={handleSort} sortConfig={sortConfig} />
-            </div>
-        );
-    }
+    const title = labels?.title ?? t`CSV Data`;
+    const rowCount = shown.length;
+    const columnCount = visible.length;
+    const allRows = rows.length.toLocaleString(i18n.locale);
 
     return (
         <div className={cn("bg-background flex size-full flex-col", className)}>
-            {/* Toolbar */}
-            <div className="bg-muted/30 shrink-0 space-y-3 border-b p-4">
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                        <FileSpreadsheetIcon className="text-primary-text size-5" />
-                        <div className="flex items-center gap-2">
-                            <h3 className="text-foreground font-medium">{labels?.title ?? t`CSV Data`}</h3>
-                            <p className="text-muted-foreground text-xs">
-                                {labels?.rowsColumnsInfo ? (
-                                    labels.rowsColumnsInfo(processedData.length, visibleHeaders.length)
-                                ) : (
-                                    <Trans>
-                                        - <Plural one="# row" other="# rows" value={processedData.length} />,{" "}
-                                        <Plural one="# column" other="# columns" value={visibleHeaders.length} />
-                                    </Trans>
-                                )}
-                                {searchTerm && (labels?.filteredFrom ? ` ${labels.filteredFrom(parsedData.data.length)}` : ` ${filteredFromLabel}`)}
-                            </p>
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
+                <h3 className="text-foreground min-w-24 flex-1 truncate text-sm font-medium" title={title}>
+                    {title}
+                </h3>
+                {view === "table" && (
+                    <>
+                        <div className="relative w-40">
+                            <SearchIcon aria-hidden className="text-muted-foreground absolute start-2 top-1/2 size-3.5 -translate-y-1/2" />
+                            <Input
+                                aria-label={labels?.searchPlaceholder ?? t`Search data...`}
+                                className="ps-4 sm:text-xs"
+                                onChange={(event) => setSearchTerm((event.target as HTMLInputElement).value)}
+                                placeholder={labels?.searchPlaceholder ?? t`Search data...`}
+                                size="sm"
+                                value={searchTerm}
+                            />
                         </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                        <Badge className="text-xs" variant="outline">
-                            {labels?.pageInfo ? labels.pageInfo(currentPage, totalPages) : t`Page ${currentPage} of ${totalPages}`}
-                        </Badge>
-
                         <DropdownMenu>
-                            <DropdownMenuTrigger render={<Button size="sm" variant="outline" />}>
-                                <FilterIcon className="mr-1 size-4" />
+                            <DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>
+                                <FilterIcon aria-hidden className="size-3.5" />
                                 {labels?.columns ?? t`Columns`}
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-48">
+                            <DropdownMenuContent align="end" className="max-h-80 w-48">
                                 <div className="px-2 py-1.5 text-sm font-medium">{labels?.showHideColumns ?? t`Show/Hide Columns`}</div>
                                 <DropdownMenuSeparator />
-                                {parsedData.headers.map((header) => (
-                                    <DropdownMenuCheckboxItem
-                                        checked={!hiddenColumns.has(header)}
-                                        key={header}
-                                        onCheckedChange={() => toggleColumnVisibility(header)}
-                                    >
-                                        {header}
+                                {columns.map(({ index, label }) => (
+                                    <DropdownMenuCheckboxItem checked={!hidden.has(index)} key={index} onCheckedChange={() => toggleColumn(index)}>
+                                        {label}
                                     </DropdownMenuCheckboxItem>
                                 ))}
                             </DropdownMenuContent>
                         </DropdownMenu>
-                    </div>
-                </div>
+                    </>
+                )}
+                <ToggleGroup
+                    aria-label={t`Show as`}
+                    className="bg-muted p-0.5"
+                    onValueChange={(value) => {
+                        // Pressing the view that is on leaves it on.
+                        const next = value?.[0];
 
-                <div className="relative">
-                    <SearchIcon className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-                    <Input
-                        className="pl-9"
-                        onChange={(event) => {
-                            setSearchTerm((event.target as HTMLInputElement).value);
-                            setCurrentPage(1);
-                        }}
-                        placeholder={labels?.searchPlaceholder ?? t`Search data...`}
-                        value={searchTerm}
-                    />
-                </div>
+                        if (next !== undefined) {
+                            setView(next as CsvView);
+                        }
+                    }}
+                    size="sm"
+                    spacing={1}
+                    value={[view]}
+                >
+                    <ToggleGroupItem className="data-pressed:bg-background h-6 px-2 text-xs data-pressed:shadow-xs" value="table">
+                        {t`Table`}
+                    </ToggleGroupItem>
+                    <ToggleGroupItem className="data-pressed:bg-background h-6 px-2 text-xs data-pressed:shadow-xs" value="source">
+                        {t({ context: "the text of a file, beside its table", message: "Source" })}
+                    </ToggleGroupItem>
+                </ToggleGroup>
             </div>
-
-            {/* Table */}
-            <div className="flex-1 overflow-hidden">
-                <div className="size-full overflow-auto">
+            <div className="min-h-0 flex-1">
+                {view === "table" ? (
                     <CsvTable
-                        data={paginatedData}
-                        headers={visibleHeaders}
+                        columns={visible}
+                        label={title}
                         labels={labels}
-                        onClearSearch={() => setSearchTerm("")}
-                        onSort={handleSort}
-                        searchTerm={searchTerm}
-                        sortConfig={sortConfig}
+                        onClearSearch={clearSearch}
+                        onSort={sortBy}
+                        rows={shown}
+                        searchTerm={term}
+                        sort={sort}
                     />
-                </div>
+                ) : (
+                    <CsvSource content={content} label={t`Source of ${title}`} />
+                )}
             </div>
-
-            {/* Pagination */}
-            {totalPages > 1 && (
-                <div className="bg-muted/30 shrink-0 border-t p-4">
-                    <div className="flex items-center justify-between">
-                        <div className="text-muted-foreground text-sm">
-                            {labels?.showingInfo
-                                ? labels.showingInfo(startIndex + 1, Math.min(startIndex + rowsPerPage, processedData.length), processedData.length)
-                                : t`Showing ${firstShown} to ${lastShown} of ${totalRows} rows`}
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                            <Button disabled={currentPage === 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} size="sm" variant="outline">
-                                {labels?.previous ?? t`Previous`}
-                            </Button>
-
-                            <div className="flex items-center gap-1">
-                                {Array.from({ length: Math.min(5, totalPages) }, (_, index) => {
-                                    let pageNumber: number;
-
-                                    if (totalPages <= 5 || currentPage <= 3) {
-                                        pageNumber = index + 1;
-                                    } else if (currentPage >= totalPages - 2) {
-                                        pageNumber = totalPages - 4 + index;
-                                    } else {
-                                        pageNumber = currentPage - 2 + index;
-                                    }
-
-                                    return (
-                                        <Button
-                                            className="size-8 p-0"
-                                            key={pageNumber}
-                                            onClick={() => setCurrentPage(pageNumber)}
-                                            size="sm"
-                                            variant={currentPage === pageNumber ? "default" : "outline"}
-                                        >
-                                            {pageNumber}
-                                        </Button>
-                                    );
-                                })}
-                            </div>
-
-                            <Button
-                                disabled={currentPage === totalPages}
-                                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                                size="sm"
-                                variant="outline"
-                            >
-                                {labels?.next ?? t`Next`}
-                            </Button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <p className="text-muted-foreground shrink-0 border-t px-3 py-1.5 text-xs tabular-nums" role="status">
+                <Plural one="# row" other="# rows" value={rowCount} />
+                {rowCount < rows.length && ` ${t`(filtered from ${allRows})`}`}
+                {" · "}
+                <Plural one="# column" other="# columns" value={columnCount} />
+                {cutRows && ` · ${t`Only the first ${allRows} rows are shown.`}`}
+                {cutColumns > 0 && (
+                    <>
+                        {" · "}
+                        <Plural one="+# more column is not shown." other="+# more columns are not shown." value={cutColumns} />
+                    </>
+                )}
+            </p>
         </div>
     );
 };

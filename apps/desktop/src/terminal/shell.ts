@@ -2,6 +2,8 @@ import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import { release as osRelease, userInfo } from "node:os";
 import path from "node:path";
 
+import { TERMINAL_PROGRAM } from "./page-request";
+
 export type Availability = { available: false; reason: string } | { available: true };
 
 /** Windows 10 version 1903. `node-pty` uses ConPTY from here; below it falls back to winpty, whose helper binaries are not unpacked from the app. */
@@ -93,8 +95,11 @@ export const resolveShell = (
 /** Names the app itself runs under. A shell inheriting them would run its own Node or Electron tools as the app. */
 const APP_ONLY = /^(?:ELECTRON_.*|NEORE_.*|NODE_OPTIONS|NODE_CHANNEL_FD|ORIGINAL_XDG_CURRENT_DESKTOP|CHROME_.*)$/u;
 
-/** The environment the shell would have when started from the app, minus what only the app needs. No secret is added. */
-export const shellEnvironment = (env: NodeJS.ProcessEnv = process.env): Record<string, string> => {
+/**
+ * The environment the shell would have when started from the app, minus what only the app needs. No secret is added. `browser` is the script that hands a page
+ * to this terminal (`open-page.ts`); one the person has set themselves stays.
+ */
+export const shellEnvironment = (env: NodeJS.ProcessEnv = process.env, browser?: string): Record<string, string> => {
     const result: Record<string, string> = {};
 
     for (const [key, value] of Object.entries(env)) {
@@ -110,6 +115,13 @@ export const shellEnvironment = (env: NodeJS.ProcessEnv = process.env): Record<s
 
     result.TERM = "xterm-256color";
     result.COLORTERM = "truecolor";
+    result.TERM_PROGRAM = TERMINAL_PROGRAM;
+    // Of the terminal the app was started from, if it was.
+    delete result.TERM_PROGRAM_VERSION;
+
+    if (browser !== undefined) {
+        result.BROWSER ??= browser;
+    }
 
     return result;
 };

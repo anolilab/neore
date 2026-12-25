@@ -363,6 +363,8 @@ export interface DeviceCore {
     hostForgetKey: (deviceId: string) => void;
     /** The same for the ids named on a connected server, over its live connection only (never a new one): how many went. Rejects with one word: `unreachable`, `outdated` or `failed`. */
     hostForgetSessions: (deviceId: string, ids: string[]) => Promise<number>;
+    hostForward: (deviceId: string, port: number) => Promise<number>;
+    hostForwardClose: (deviceId: string) => Promise<void>;
     hostMakeDir: (deviceId: string, path: string) => Promise<string>;
     hostPair: (spec: string, deviceId: string, secret: string) => Promise<boolean>;
     hostProbe: (spec: string) => Promise<string>;

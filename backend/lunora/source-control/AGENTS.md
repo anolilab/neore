@@ -15,7 +15,6 @@
   `connectHost` parses the address (`host-address.ts`: https, no private address), then tries the token on the host (`drivers/<host>-token.ts`,
   answers in `token-check.ts`) and stores it only on `ok`. A new host adds its literal to `vConnectedHostKind` and its check to `TOKEN_CHECKS`.
 - **Azure DevOps** (`drivers/azure*.ts`) — the organization is the server's `basePath`; its old `visualstudio.com` address is read as `dev.azure.com/<organization>`. A token the host does not take gets a sign-in page (302, 203 or 200), or data as "Anonymous" where a project is public: every request goes through `context.ask`, and `readMe` refuses that id. The head of an open pull request is the tip of its source branch (`readPullAtHead`): `lastMergeSourceCommit` trails a push, and until it has caught up nothing the host judged counts (`isSettled`). Files and commits are read by commit pair, patches are made here (`azure-diff.ts`), a review's comments are looked for on the host before they are posted (`azure-submit.ts`), a merge counts only once it has run, and every value in a WIQL query is `quoted`.
-
 - **GitLab** (`drivers/gitlab*.ts`) — a review is staged as draft notes and published once: a failure while staging deletes what this call staged, and
   a server too old to be told WHICH notes to publish (before 19.7) refuses while the person has drafts of their own. The approval comes last, since
   it can let the merge request merge. GitLab runs a line such as `/merge` in a comment or a description (not in a title), so each goes
@@ -28,7 +27,6 @@
 - **Conversation** (`conversation-functions.ts`) — comments on the pull request as a whole, changing one's OWN comment (the driver checks the
   author and that the text is still the one read: a maintainer's token could rewrite anyone's), and letting a held run start, which runs the
   change's code: only one the host still holds for the head the person saw.
-
 - **Develop review** (`backend/lunora/source-control/`, develop-mode.md) — the draft is the
   `reviewDrafts` row, server-side so a reload or second device sees it. `submitReview` claims it
   first (`submittingAt`, a 60 s lease; edits are refused meanwhile), posts ONE host call, and
@@ -53,7 +51,6 @@
   `settleHostGuide` → `finalizeHostGuide`, which re-reads the diff and refuses an answer for another head
   (`head_moved`). On a computer limited to some projects the guide is filed under the caller's own project that
   lists the repository and is in its scope (`guideProjectOf`), else it is `out_of_scope`, never "busy". The host prompt is capped in BYTES of the signed call's JSON (`hostPromptBytes`), not characters.
-
 - **Develop freshness** (`backend/lunora/source-control/freshness*.ts`, `webhook.ts`) — the user CHOOSES the repositories (`watchedRepositories`, max
   20); only those are polled, through the shard tick (`dispatchDueRepoPolls` in `runShardTick`, plus `shardSweeps()` as backstop), never a global
   loop. A row is leased by moving `nextPollAt` out; `recordRepoPoll` applies the answer only while the poll's `leasedAt` still matches, so an unwatch
@@ -62,7 +59,6 @@
   request. The first poll is a silent baseline. The webhook route is `onRoutedShard(…, "watch", id)`; the handler never parses the body and
   `acceptWatchDelivery` only sets `dirtyAt` — keep it that way, what changed is read from the host with the user's token. `review_request`
   notifications dedupe on origin + repo + number + the pull request's `updated_at`.
-
 - **Agent pull request tools** (`pr-agent*.ts`, `check-log.ts`, `chat/tools/pull-request.ts`) — an agent acts only on a
   pull request LINKED to its thread (`linkedPullRequestsOfThread`); anything else is refused before any host call, and
   the run offers the tools only to a thread that has a link (`buildAgentTools`). Calls use the person's own connector
@@ -71,7 +67,6 @@
   (`LOG_EXCERPT_MAX_CHARS`). Reads are Auto; reply, resolve (the thread is first found ON that pull request, since a host may take its id alone), re-run and edit (title/description, through the driver's `editPullRequest`; a description is never rewritten from a read cut short, nor when it changed since the agent's read (`descriptionRevision`, returned by the read and required with `body`) or between the edit's own check and the write) are Ask by default; merge is in
   `BUILTIN_TOOLS_NEEDING_A_PERSON` with `needsApproval: true` hard-coded, so no override, grant or headless run skips
   the person, and it merges only the head the approved call names.
-
 - **Texts and uploads** (`HostDriver.textRules`, `media*.ts`) — links in a text come from rules the driver gives as DATA; the page builds Markdown links, never HTML. An upload is read by the
   HTTP route under a signed ticket: the token goes to `apiOrigin` only, a storage address without it, and the kind is told by the first bytes (`media-kinds.ts`; no SVG).
 - **Labels, reviewers, branches** (`labels-reviewers.ts`) — one save is one call of the driver, which reads again: the host's state is the answer, never what was asked. A label
@@ -79,12 +74,10 @@
 - **Stack merge** (`stack-merge*.ts`, `drivers/github-stack.ts`) — merging a pull request of a stack lands every open one below it: the person
   confirms the exact list, `stackChange` re-reads it in `beforeWrite` and refuses any difference, and `bypass_rules` is the literal `false`, no
   argument anywhere. Read [the whole rule](../../../docs/agents/backend-source-control.md#stack-merge) before changing it.
-
 - **PR watch wake** (`pr-watch-poll.ts` records, `pr-watch-wake.ts` delivers) — the poller only records owed reasons in `watchPending`; a wake
   is leased (`watchWakeLeaseUntil`), charged and recorded in ONE transaction, and fenced to its lease before every tool call and after every step.
   A new trigger needs its key in the `watch` object (schema, `gdpr.ts`), its reason in `watchPending`, a marker in `markersOf`, and a silent
   baseline for watches already running (`extended`; the comment and rebase keys are their own). Read [the whole rule](../../../docs/agents/backend-source-control.md#pr-watch-wake) before changing it.
-
 - **Issue links** (`threadIssueLinks`, `issue-links.ts`, `issue-reference.ts`) — `addMessagesHandler` links the issues in a user row's `typedText` when
   a person sent it (`linkIssues`, default `fromUser`): the owner's, in their own lasting thread, never a row `promptCannotBeQuoted` refuses. It reads
   nothing without a link and never fails the message. `url` is BUILT from the parsed parts and is the identity; 5 a message, 20 a thread. An edit links
@@ -92,6 +85,7 @@
   the thread's state: search asks the thread. The export stores the links as one object. An agent links through `linkIssue` (`issue-agent.ts`): the
   pull request tools' thread rule, asked again in the write, minus temporary and sub-agent chats; hosted trackers only (`readAgentIssueLink`), since it
   reads strangers' text and a link is clicked; never in a run nobody is at (`BUILTIN_TOOLS_NOT_HEADLESS`), nor for an admin acting as the owner.
+- **Kept open after a merge** (`merge-keep.ts`, `threads.keepAfterMerge`) — read by the merge archive alone (`auto-archive.ts#attemptMergedArchive`), at the attempt, and as final as a pin: clearing it later archives nothing for that merge. The agent's tool `keepChatAfterMerge` has `linkIssue`'s gates (`agentLastingThread`, `isOwnersOwnTurn`, not headless) and is offered only while `autoArchiveMergedChats` is on; a choice the OWNER made (`by: "owner"`) is never changed by it. A comparison column's agent marks the chat that holds it too, as a merge archives the chat the link is on.
 - **Issues** (`issue-functions.ts`, `issue-reader.ts`, `drivers/github-issues.ts`) — reads only, stored nowhere. A driver offers them whole or not at all
   (`HostDriver.issues`, capability `issues.read`). The filters become the host's search text, so nothing a person or an address can set enters it raw:
   people must pass `isIssuePerson`, labels and any word that is not plain are quoted (`issueSearch`), and the host's own syntax (`is:pr`, `OR`) is a word
