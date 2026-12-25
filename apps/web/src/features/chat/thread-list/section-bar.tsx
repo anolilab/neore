@@ -64,7 +64,8 @@ const SectionBar: FC = () => {
     // The own list publishes its counts while it is on screen. Behind Shared nothing keeps them current, so they are not known.
     const countOf = (key: BarKey): number | undefined => {
         if (key === "shared") {
-            return sharedCount;
+            // No row yet (the read is out, failed or was cut short) is not "0".
+            return sharedCount > 0 ? sharedCount : undefined;
         }
 
         return isShared ? undefined : ownCounts[key];
@@ -91,7 +92,8 @@ const SectionBar: FC = () => {
 
             // Coming back from the other list there is nothing on screen to add a section to. A search keeps the saved sections.
             if (!isSearching) {
-                setSectionFilter([key]);
+                // Opened even if it is the section shown before Shared: the person asks to see it again.
+                setSectionFilter([key], [key]);
             }
 
             return;

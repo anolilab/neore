@@ -2,8 +2,6 @@ import type { MemberState } from "@neore/client-runtime";
 
 import type { ThreadTag, ThreadTagColor } from "@/features/chat/tags/thread-tag-logic";
 
-import type { SectionKey } from "./lib/section-filter";
-
 export interface ThreadParticipants {
     /** Live grantees read; a floor unless `coverage` is "complete". */
     count: number;
@@ -130,8 +128,6 @@ export interface LoadingStates {
 type SetStateFunction<T> = (value: T | ((previous: T) => T)) => void;
 
 export interface HierarchicalThreadListProperties {
-    /** The sections the list last showed. Its owner keeps it, so a section picked while the Shared list was on screen still counts as picked. */
-    appliedSectionFilterRef: React.RefObject<ReadonlyArray<SectionKey>>;
     collapsedGroups: Set<GroupType>;
     collapsedProjects: Set<string>;
     expandedThreads: Set<string>;

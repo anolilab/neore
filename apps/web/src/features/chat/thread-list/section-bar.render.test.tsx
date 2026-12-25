@@ -198,6 +198,26 @@ describe("SectionBar", () => {
             expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Active", "Shared, 2", "Archived"]);
         });
 
+        it("has no number while it is open and its chats are not known, as while they load", () => {
+            Object.assign(sharedView, { count: 0, isOffered: true, isShared: true });
+            render(<SectionBar />);
+
+            expect(pressed()).toEqual(["Shared"]);
+        });
+
+        it("asks the list to open the section picked, even the one shown before", () => {
+            Object.assign(sharedView, { count: 2, isOffered: true, isShared: true });
+            act(() => {
+                useThreadListUIStore.getState().setSectionFilter(["archived"]);
+                useThreadListUIStore.setState({ sectionsToOpen: [] });
+            });
+            render(<SectionBar />);
+
+            fireEvent.click(screen.getByRole("button", { name: "Archived" }));
+
+            expect(useThreadListUIStore.getState().sectionsToOpen).toEqual(["archived"]);
+        });
+
         it("stays in reach during a search, beside the own list, and a switch keeps the saved sections", () => {
             Object.assign(sharedView, { count: 2, isOffered: true, isShared: true });
             act(() => {

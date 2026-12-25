@@ -77,14 +77,14 @@ export const countSections = (groups: ReadonlyArray<ThreadGroup>): SectionCounts
 };
 
 /**
- * The collapsed groups of the sections `next` picks that `previous` did not: picking a section is asking to see it, so the list opens
- * those once. After that the group's own chevron decides.
+ * The collapsed groups of the `picked` sections: picking a section is asking to see it, so the list opens those once. After that the
+ * group's own chevron decides.
  */
-export const groupsToOpenOnPick = (groups: ReadonlyArray<ThreadGroup>, previous: ReadonlyArray<SectionKey>, next: ReadonlyArray<SectionKey>): ThreadGroup[] =>
+export const groupsToOpenOnPick = (groups: ReadonlyArray<ThreadGroup>, picked: ReadonlyArray<SectionKey>): ThreadGroup[] =>
     groups.filter((group) => {
         const section = sectionOfGroup(group);
 
-        return section !== "active" && group.isCollapsed === true && next.includes(section) && !previous.includes(section);
+        return section !== "active" && group.isCollapsed === true && picked.includes(section);
     });
 
 export const sameSectionCounts = (left: SectionCounts, right: SectionCounts): boolean => SECTION_KEYS.every((key) => left[key] === right[key]);

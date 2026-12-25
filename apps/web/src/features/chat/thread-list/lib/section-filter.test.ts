@@ -89,9 +89,9 @@ describe("filterGroupsBySection", () => {
         const collapsedSnoozed = group("snoozed", [node("s1")], true);
         const all = [working, collapsedSnoozed, archived, today];
 
-        expect(groupsToOpenOnPick(all, ["active"], ["snoozed", "archived"])).toEqual([collapsedSnoozed, archived]);
-        expect(groupsToOpenOnPick(all, ["archived"], ["snoozed", "archived"])).toEqual([collapsedSnoozed]);
-        expect(groupsToOpenOnPick(all, ["archived"], ["archived"])).toEqual([]);
+        expect(groupsToOpenOnPick(all, ["snoozed", "archived"])).toEqual([collapsedSnoozed, archived]);
+        expect(groupsToOpenOnPick(all, ["snoozed"])).toEqual([collapsedSnoozed]);
+        expect(groupsToOpenOnPick(all, [])).toEqual([]);
     });
 
     it("leaves a collapsed date group under Active as the person left it", () => {

@@ -254,18 +254,27 @@ const nestedGroups: ThreadGroup[] = [
 
 /** Which thread groups the list gets: the flat five, or the parent with its branch. */
 const groupsInUse = vi.hoisted(() => {
-    return { nested: false, unloaded: false };
+    return { archived: false, nested: false, unloaded: false };
 });
 
 vi.mock("./hooks/use-thread-groups", () => {
     const flat = { isPlaceholderData: false, threadGroups: groups, threadsData: {} };
     const nested = { isPlaceholderData: false, threadGroups: nestedGroups, threadsData: {} };
     const unloaded = { isPlaceholderData: false, threadGroups: [], threadsData: undefined };
+    const archived = {
+        isPlaceholderData: false,
+        threadGroups: [{ groupType: "archived", isCollapsed: true, threads: [], title: "Archived" }],
+        threadsData: {},
+    };
 
     return {
         default: () => {
             if (groupsInUse.unloaded) {
                 return unloaded;
+            }
+
+            if (groupsInUse.archived) {
+                return archived;
             }
 
             return groupsInUse.nested ? nested : flat;
@@ -364,7 +373,6 @@ const loadingStates: LoadingStates = {
 };
 
 const listProps = {
-    appliedSectionFilterRef: { current: ["active"] },
     collapsedGroups: new Set(),
     collapsedProjects: new Set(),
     expandedThreads: new Set<string>(),
@@ -410,6 +418,7 @@ beforeEach(() => {
             unobserve = vi.fn();
         },
     );
+    groupsInUse.archived = false;
     groupsInUse.nested = false;
     groupsInUse.unloaded = false;
     route.set(`/chat/${first}`);
@@ -481,6 +490,52 @@ describe("the sidebar thread list", () => {
         render(<HierarchicalThreadList {...listProps} currentThreadId={first} />);
 
         expect(useThreadListUIStore.getState().sectionCounts).toStrictEqual({ active: 0, archived: 0, needsYou: 0, snoozed: 0 });
+    });
+
+    it("opens a section picked before the list had loaded, once it has", () => {
+        const toggleGroupCollapsed = vi.fn();
+        const list = (currentThreadId: string) => (
+            <HierarchicalThreadList {...listProps} currentThreadId={currentThreadId} toggleGroupCollapsed={toggleGroupCollapsed} />
+        );
+
+        useThreadListUIStore.getState().setSectionFilter(["archived"]);
+        groupsInUse.unloaded = true;
+
+        try {
+            const { rerender } = render(list(first));
+
+            expect(toggleGroupCollapsed).not.toHaveBeenCalled();
+
+            groupsInUse.unloaded = false;
+            groupsInUse.archived = true;
+            // The list is memoized: another open chat makes it render again.
+            rerender(list(second));
+            rerender(list(first));
+
+            expect(toggleGroupCollapsed.mock.calls).toStrictEqual([["archived", undefined]]);
+        } finally {
+            useThreadListUIStore.setState({ sectionFilter: ["active"], sectionsToOpen: [] });
+        }
+    });
+
+    it("leaves a collapsed section shut when the filter is a restored one, as on a reload", () => {
+        const toggleGroupCollapsed = vi.fn();
+
+        groupsInUse.archived = true;
+
+        try {
+            render(<HierarchicalThreadList {...listProps} currentThreadId={first} toggleGroupCollapsed={toggleGroupCollapsed} />);
+            // What reading the saved choice does to the store: the filter alone.
+            act(() => useThreadListUIStore.setState({ sectionFilter: ["archived"] }));
+
+            expect(toggleGroupCollapsed).not.toHaveBeenCalled();
+
+            act(() => useThreadListUIStore.getState().setSectionFilter(["archived"], ["archived"]));
+
+            expect(toggleGroupCollapsed).toHaveBeenCalledTimes(1);
+        } finally {
+            useThreadListUIStore.setState({ sectionFilter: ["active"], sectionsToOpen: [] });
+        }
     });
 
     it("keeps a selection gathered across searches while searching", () => {

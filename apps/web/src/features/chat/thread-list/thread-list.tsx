@@ -2,7 +2,7 @@ import { LUNORA_ID_SOURCE } from "@neore/client-runtime";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
 import type { FC } from "react";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import { useAuthActiveOrganization } from "@/features/auth/hooks/use-auth-session";
@@ -19,7 +19,7 @@ import { DateBoundariesProvider } from "./contexts/date-boundaries-context";
 import HierarchicalThreadList from "./hierarchical-thread-list";
 import usePersistedCollapseState from "./hooks/use-persisted-collapse-state";
 import { useThreadListPlaceholder } from "./hooks/use-thread-list-cache";
-import { selectSectionFilter, useThreadListUIStore } from "./stores/thread-list-ui-store";
+import { useThreadListUIStore } from "./stores/thread-list-ui-store";
 import ThreadListDropZone from "./thread-list-drop-zone";
 import type { GroupType, LoadingStates } from "./types";
 
@@ -100,7 +100,6 @@ const ThreadList: FC = () => {
     const setSelectedThreadIds = useThreadListUIStore((state) => state.setSelectedThreadIds);
     const setLastSelectedIndex = useThreadListUIStore((state) => state.setLastSelectedIndex);
     const exitSelectionMode = useThreadListUIStore((state) => state.exitSelectionMode);
-    const appliedSectionFilterRef = useRef(useThreadListUIStore(selectSectionFilter));
 
     // The Shared view has no rows to select: a selection made in the own list ends when the view turns Shared, by a click or by the saved choice.
     useEffect(() => {
@@ -285,7 +284,6 @@ const ThreadList: FC = () => {
                         <SharedThreadList />
                     ) : (
                         <HierarchicalThreadList
-                            appliedSectionFilterRef={appliedSectionFilterRef}
                             collapsedGroups={collapsedGroups}
                             collapsedProjects={collapsedProjects}
                             currentThreadId={currentThreadId}

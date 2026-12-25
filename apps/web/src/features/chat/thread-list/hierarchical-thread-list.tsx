@@ -458,7 +458,6 @@ VirtualizedThreadList.displayName = "VirtualizedThreadList";
 const HierarchicalThreadList: FC<
     HierarchicalThreadListProperties & { currentThreadId: string | undefined; threadRelationships: MinimalThreadRelationship[] }
 > = ({
-    appliedSectionFilterRef,
     collapsedGroups,
     collapsedProjects,
     currentThreadId,
@@ -543,6 +542,7 @@ const HierarchicalThreadList: FC<
 
     // The section bar's choice. A search looks through every thread, so while one is typed or shown the filter stands aside.
     const sectionFilter = useThreadListUIStore(selectSectionFilter);
+    const sectionsToOpen = useThreadListUIStore((state) => state.sectionsToOpen);
     const setSectionCounts = useThreadListUIStore((state) => state.setSectionCounts);
     const typedSearchQuery = useThreadListUIStore((state) => state.searchQuery);
     const isSearching = searchQuery.trim() !== "" || typedSearchQuery.trim() !== "";
@@ -550,22 +550,23 @@ const HierarchicalThreadList: FC<
     // Groups the filter shows pass through as the same objects, so the rows under them do not re-render. Drag-and-drop works on
     // `allThreadGroups`: an order built from the filtered groups would drop the hidden threads from it.
     // Picking a section opens its group once if it was collapsed; after that its own chevron decides.
+    // A pick made before the list has loaded, or while the Shared list was on screen, waits for it.
     useEffect(() => {
-        const previous = appliedSectionFilterRef.current;
+        // Read from the store, not from this render: an effect that runs twice must not toggle the groups back.
+        const { sectionsToOpen: picked } = useThreadListUIStore.getState();
 
-        // eslint-disable-next-line no-param-reassign -- the ref is the owner's, so it outlives this list
-        appliedSectionFilterRef.current = sectionFilter;
-
-        if (previous === sectionFilter) {
+        if (!threadsData || picked.length === 0) {
             return;
         }
 
-        for (const group of groupsToOpenOnPick(allThreadGroups, previous, sectionFilter)) {
+        useThreadListUIStore.setState({ sectionsToOpen: [] });
+
+        for (const group of groupsToOpenOnPick(allThreadGroups, picked)) {
             if (group.groupType) {
                 toggleGroupCollapsed(group.groupType, groupCollapseKey(group));
             }
         }
-    }, [allThreadGroups, appliedSectionFilterRef, sectionFilter, toggleGroupCollapsed]);
+    }, [allThreadGroups, sectionsToOpen, threadsData, toggleGroupCollapsed]);
 
     const filteredGroups = useMemo(
         () => (isSearching ? allThreadGroups : filterGroupsBySection(allThreadGroups, sectionFilter, currentThreadId)),
