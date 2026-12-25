@@ -237,6 +237,7 @@ pub fn run() -> ExitCode {
         timeout_secs: Some(args.timeout_secs),
         ocr: args.ocr,
         allow_empty: true,
+        whole: args.range.is_none(),
     };
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()

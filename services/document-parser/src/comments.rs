@@ -440,7 +440,7 @@ fn collect_comments(xml: &str, styles: &Styles) -> (Vec<String>, bool) {
 
 /// `text` on one line: whitespace (any run of it, line breaks included) as one space, and
 /// control and invisible formatting characters (bidirectional overrides, zero-width marks) gone.
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     let kept: String = text
         .chars()
         .filter(|character| {
@@ -462,7 +462,7 @@ fn one_line(text: &str) -> String {
 
 /// Escapes what Markdown would read at the start of a line as a block of its own: a heading, a
 /// quote, a bullet, a table row, a footnote definition, or an ordered list item.
-fn escape_line_start(line: String) -> String {
+pub(crate) fn escape_line_start(line: String) -> String {
     if line.starts_with(['#', '>', '-', '*', '+', '|', '[']) {
         return format!("\\{line}");
     }

@@ -28,18 +28,22 @@ ingestion.
   `format`, is a 400.
 - Speaker notes and page furniture (`src/furniture.rs`). Pages are read for a PDF or a deck in plain
   mode too, but a plain response has no `pages`. A slide's non-blank speaker notes follow its text
-  under a `Notes:` line, in `content` (plain) and in the slide's page (Markdown); the plain text
-  keeps xberg's order and spacing, and a note xberg already holds in the text is not added twice.
-  A PDF's running header or footer that changes from page to page is cut: a line in the first or
-  last two non-empty lines of a page that, with each digit run replaced by `#`, is in the same
-  band on at least 3 pages (more than half when the document has 2 to 5). xberg already strips
-  verbatim repeats (`strip_repeating_text`); a page number defeats that. Rules that keep text:
-  the line has a digit, is at most 100 characters and does not end like a sentence; it is never a
-  table row or heading (`|`, `#`); a line that does not name pages (`Page 3 of 10`, `Seite 3`, a
-  bare number) is cut only as the outermost line, so a section label under the header (`Part 2`)
-  stays; the first page keeps a title that repeats unchanged; a page is never left empty. Plain
-  `content` is rebuilt from the pages (joined by a blank line) only when a line was cut. In a
-  sliced read the rule is applied to each slice.
+  under a `Notes:` line, in `content` (plain) and in the slide's page (Markdown). The notes are
+  cleaned like comments (control and bidi characters out, line starts that Markdown would read as a
+  block escaped), a note that only repeats its slide's text is left out, and notes that would take
+  the text past the content cap are cut with a `notes` warning. The plain text keeps xberg's order
+  and spacing; a blank slide's notes are placed by rebuilding the text from the slides.
+  A PDF's running header or footer that names the page is cut: a line in the first or last two
+  non-empty lines of a page that holds a page token (a bare number, `- 3 -`, `[3]`, `3/10`, `Page 3`,
+  `Seite 3`, `S. 3`, `p. 3`, `Pag. 3`, `Página 3`, or `3 of 10` / `3 von 10`) and, with each digit
+  run replaced by `#`, is in the same band on at least 3 pages and half of the pages. A whole
+  document of 2 to 5 pages needs more than half; a part of a longer document (a slice or a resumed
+  read) with fewer than 3 pages cuts nothing. xberg already strips verbatim repeats
+  (`strip_repeating_text`); a page number defeats that. Other lines that change by page (`Invoice No.
+1001`, `§ 2`, `Figure 3`, `Chapter 4`, `Report - 3`) are content and stay, as are table rows,
+  headings, lines over 100 characters or ending like a sentence, and a page is never left empty.
+  Plain `content` is rebuilt from the pages (joined by a blank line) only when a line was cut. In
+  a sliced read the rule is applied to each slice.
 - Footnotes and hidden text (`content_filter` in `config()`, set where it has an effect: DOCX,
   `.doc` and a PDF read as Markdown). A footnote's text is kept, since a qualifier in a footnote
   can reverse the sentence it hangs on. xberg 1.5.5 already kept the footnotes of DOCX, ODT and
@@ -454,7 +458,7 @@ Edge-case ledger (what each case guards; every case is a row of the one test,
 | Case                     | Guards                                                                                                                                                                                         |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pdf-two-columns`        | the left column is read before the right one, not line by line across the gutter                                                                                                               |
-| `pdf-running-headers`    | a page-numbered running header is in neither the Markdown nor the plain text (the `Part N` labels under it stay), and the page count stays 3                                                   |
+| `pdf-running-headers`    | a running header that names the page (`Riverbank Survey - Page N`) is in neither the Markdown nor the plain text (the `Part N` labels under it stay), and the page count stays 3               |
 | `pdf-table-across-pages` | a table that continues on page 2 is kept, with its header row repeated; known defect: today it is two tables                                                                                   |
 | `docx-footnote-comment`  | headings, the footnote text and the comment text are kept. Known defects: the hidden run is still in the output, and comments come out as `[^cmtN]` notes (#1717 moves them under `Comments:`) |
 | `xlsx-two-sheets`        | each sheet is its own heading and table                                                                                                                                                        |
