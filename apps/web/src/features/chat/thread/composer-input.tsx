@@ -83,6 +83,7 @@ import ForkCommandSource from "@/features/chat/fork/fork-command-source";
 import { clearsDraftAfterFork, isForkAttempt, isForkCommand } from "@/features/chat/fork/fork-logic";
 import ComposerPromptImprovementButton from "@/features/chat/prompt-improvement/components/composer-prompt-improvement-button";
 import type { UserOptimizerStyle } from "@/features/chat/prompt-improvement/lib/optimizer-client";
+import RequestTray from "@/features/chat/requests/request-tray";
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
 import { COMPOSER_ONLY, focusComposerWhenMounted } from "@/features/chat/split/focus-composer";
 import { paneFocusEpoch, restoreLiveComposerFor } from "@/features/chat/split/pane-state";
@@ -2793,6 +2794,7 @@ const ComposerInput = ({
             {(isThreadComposer || !threadId) && <ForkCommandSource onChange={onForkChange} threadId={threadId} />}
             {isThreadComposer && promptSearchOpen && <ComposerPromptSearch onClose={closePromptSearch} onPick={pickSentPrompt} />}
             {isThreadComposer && <TeammateSteerPanel />}
+            {isThreadComposer && threadId && <RequestTray key={threadId} threadId={threadId} />}
             {isThreadComposer && <ComposerPromptQueue />}
             {isThreadComposer && <AutoReadReplies />}
             {isThreadComposer && <CompletionSound />}

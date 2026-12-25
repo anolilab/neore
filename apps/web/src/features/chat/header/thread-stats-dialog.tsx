@@ -12,6 +12,7 @@ import { toUIMessages } from "@/lib/agent";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { formatCostUsd } from "../thread/format-cost";
+import ThreadCostBreakdown from "./thread-cost-breakdown";
 import { countReplies, distinctModels, summarizeThreadStats } from "./thread-stats";
 
 interface ThreadStatsDialogProps {
@@ -53,7 +54,7 @@ const ThreadStatsDialog: FC<ThreadStatsDialogProps> = ({ model, onOpenChange, op
 
     return (
         <Dialog onOpenChange={onOpenChange} open={open}>
-            <DialogContent className="max-w-md" finalFocus={returnFocus ? () => returnFocus() ?? true : undefined}>
+            <DialogContent className="max-w-lg" finalFocus={returnFocus ? () => returnFocus() ?? true : undefined}>
                 <DialogHeader>
                     <DialogTitle>{t`Thread statistics`}</DialogTitle>
                     <DialogDescription>{t`Totals across every reply in this thread, including regenerated alternatives.`}</DialogDescription>
@@ -103,6 +104,7 @@ const ThreadStatsDialog: FC<ThreadStatsDialogProps> = ({ model, onOpenChange, op
                         <dd>{stats.models.length > 0 ? stats.models.join(", ") : none}</dd>
                     </dl>
                 )}
+                {open && <ThreadCostBreakdown threadId={threadId} />}
             </DialogContent>
         </Dialog>
     );

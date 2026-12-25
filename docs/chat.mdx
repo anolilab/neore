@@ -443,6 +443,29 @@ Type `@` in the composer to search your files and your recent chats. Picking a c
 - A locked chat is never offered. If a chat is locked after the menu loaded, reading it fails and nothing is attached.
 - The attachment is a copy: later messages in the other chat do not update it.
 
+### Thread Statistics
+
+The chat's download menu opens **Thread statistics**: replies, tokens, speed and estimated cost of the chat itself, and under it the **cost by model**. That table also counts the work the chat handed to sub-agents, two levels down, and shows their share in its own column.
+
+- `≥` marks a total with steps the gateway has no price for.
+- A sub-agent whose chat is locked, deleted or ran on a paired computer is not counted, and the dialog says how many. A coding agent on your computer is paid for by its own account.
+
+### Requests from the Assistant
+
+When the assistant needs you, for a tool approval, a question, a secret or a connector's sign-in, the request waits in a tray above the message box, over your queued messages. It stays in view however far you scroll. The chat shows where it was asked, with a link to it. Once answered, a question and its answer show in the chat.
+
+With several requests, the oldest comes first. Answer that one from the keyboard while no field has the focus:
+
+| Key | What it does |
+|---|---|
+| `Enter` | The main button: Approve, Send answer, Save |
+| `Escape` | Deny an approval, or continue without the connector |
+| `1` to `9` | Pick the choice with that number |
+
+The keys show on the buttons. They do nothing while you type, and for half a second after a request appears. `Escape` never dismisses a question.
+
+A coding agent's permission requests and questions take the same keys.
+
 ### Audio Recording and Transcription
 
 **Features:**

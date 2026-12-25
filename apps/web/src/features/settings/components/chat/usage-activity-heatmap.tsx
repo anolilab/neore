@@ -3,15 +3,14 @@ import { useLingui } from "@lingui/react/macro";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
 import cn from "@neore/ui/utils/cn";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { FC, KeyboardEvent } from "react";
 import { useId, useState } from "react";
 
 import SettingsCard from "@/components/settings/settings-card";
-import { useCRPC } from "@/lib/lunora/crpc";
 
+import { useActivityDaysQuery } from "../../hooks/use-activity-days";
 import { BACKFILL_REFETCH_MS, useRefetchAfterBackfill } from "../../hooks/use-usage-backfill";
-import { keepAcrossDayTurn, useUsageToday } from "../../hooks/use-usage-today";
 import type { HeatmapCell, HeatmapLevel, HeatmapMetric } from "../../lib/usage-activity";
 import { addDays, buildHeatmap, dayKeyToDate, daysBetween, formatUsd, HEATMAP_WEEKS, localDayKey, stepDay } from "../../lib/usage-activity";
 
@@ -57,18 +56,15 @@ interface UsageActivityHeatmapProps {
 
 const UsageActivityHeatmap: FC<UsageActivityHeatmapProps> = ({ backfilling }) => {
     const { i18n, t } = useLingui();
-    const crpc = useCRPC();
     const titleId = useId();
     const summaryId = useId();
-    const { failed: zoneFailed, today, zone } = useUsageToday();
+    const { failed: zoneFailed, query: daysQuery, today } = useActivityDaysQuery();
     const [metric, setMetric] = useState<HeatmapMetric>("replies");
     const [activeDate, setActiveDate] = useState<string | null>(null);
 
-    // One-shot: a year of aggregates would otherwise re-run on every reply. While
-    // the backfill adds earlier replies it is re-read now and then instead.
-    const heatmapQuery = crpc.usage.activity.getActivityHeatmap.queryOptions(today === undefined ? skipToken : { toDate: today }, { live: false });
+    // While the backfill adds earlier replies the days are read again now and then.
     const query = useQuery({
-        ...keepAcrossDayTurn(heatmapQuery, `heatmap:${zone}`),
+        ...daysQuery,
         refetchInterval: backfilling ? BACKFILL_REFETCH_MS : false,
     });
 

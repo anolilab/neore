@@ -40,8 +40,9 @@
   Replies outside a project write none: "No project" is total − projects.
 - **Thinking tokens** — `usageDaily.reasoningTokens` is the thinking part of `tokens`, summed over the replies of a day that
   reported it, and UNSET (never 0) while none did: a provider that sends no breakdown is unknown. It rides the record
-  (`ReplyUsageArgs`, `recordReplyUsage`, `forwardReplyUsage`) into the total, skill and project rows and the account export. The
-  organization ledger, the backfill and the usage page do not carry it yet.
+  (`ReplyUsageArgs`, `recordReplyUsage`, `forwardReplyUsage`) into the total, skill and project rows, the account export and the usage page (`getActivityHeatmap`, `getSkillBreakdown`,
+  `getProjectBreakdown`). The backfill carries it for accounts it has not finished; it does not go back over a finished one. The
+  organization ledger does not carry it.
 - **Erasure and export** — the export's steps, budgets and retries are documented
   once, in `gdpr/README.md` (account deletion and the usage export). Keep the rules
   here to what a change to `usage/` must keep: deletion checks on every write

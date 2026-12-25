@@ -815,6 +815,12 @@ msgstr "{1} 件中 {0} 件の会話をインポートしました"
 msgid "{0} of {1} tasks done"
 msgstr "{1} 件中 {0} 件のタスクが完了"
 
+#. placeholder {0}: formatNumber(balance.usedCredits, locale)
+#. placeholder {1}: formatNumber(balance.effectiveCredits, locale)
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{0} of {1} used"
+msgstr "{1} 中 {0} を使用"
+
 #. placeholder {0}: parallelSelectedIds.size
 #: src/components/model-picker/model-picker.tsx
 msgid "{0} of {MAX_PARALLEL} selected"
@@ -844,6 +850,12 @@ msgstr "{total, plural, other {# 件の Issue}}中 {0} 件"
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
 msgid "{0} of {total} selected"
 msgstr "{total} 件中 {0} 件を選択中"
+
+#. placeholder {0}: quota.agentLabel
+#. placeholder {1}: quota.place
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{0} on {1}"
+msgstr "{1} の {0}"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.deviceName
@@ -1712,6 +1724,10 @@ msgstr "{overflowCount, plural, other {ほか # 人のユーザー}}"
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, other {# ページ}}"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{percent} used"
+msgstr "{percent} 使用済み"
+
 #: ../../packages/ui/src/components/calendar.tsx
 msgid "{prefixed}, selected"
 msgstr "{prefixed}、選択中"
@@ -1873,6 +1889,10 @@ msgstr "{star, plural, other {星 # つ}}"
 msgid "{stateLabel} Stop hands-free voice mode"
 msgstr "{stateLabel} ハンズフリー音声モードを停止"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
+msgstr "{subAgents, plural, other {サブエージェント # 件の作業を含みます。}}"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{success, plural, one {# pull request linked.} other {# pull requests linked.}}"
 msgstr "{success, plural, other {# 件のプルリクエストをリンクしました。}}"
@@ -1880,6 +1900,10 @@ msgstr "{success, plural, other {# 件のプルリクエストをリンクしま
 #: src/features/devices/components/devices-settings.tsx
 msgid "{text} (gave up after {attempts} attempts)"
 msgstr "{text}（{attempts} 回試行して断念しました）"
+
+#: src/features/settings/components/chat/usage-tokens.tsx
+msgid "{thinking} thinking"
+msgstr "うち思考 {thinking}"
 
 #: src/features/code/components/git-host-step.tsx
 msgid "{title} could not be checked."
@@ -1951,9 +1975,17 @@ msgstr "{unpinned, plural, other {# 件のスレッドのピン留めを解除�
 msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}} {failedCount} could not be unpinned."
 msgstr "{unpinned, plural, other {# 件のスレッドのピン留めを解除しました。}} {failedCount} 件は解除できませんでした。"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "{unread, plural, one {# sub-agent is not counted: its chat is locked, deleted or ran on a paired computer.} other {# sub-agents are not counted: their chats are locked, deleted or ran on a paired computer.}}"
+msgstr "{unread, plural, other {サブエージェント # 件は含まれていません。チャットがロック済み、削除済み、またはペアリングしたコンピューターで実行されたためです。}}"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{unreadableCount, plural, one {# file could not be read: it is gone from the repository or too large.} other {# files could not be read: they are gone from the repository or too large.}} Not read: {unreadableNames}."
 msgstr "{unreadableCount, plural, other {# 個のファイルを読み込めませんでした。リポジトリから削除されたか、大きすぎます。}}読み込めなかったファイル：{unreadableNames}。"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{used} of {total} used"
+msgstr "{total} 中 {used} を使用"
 
 #: src/features/workflow/components/collab/node-lock-indicator.tsx
 msgid "{userName} is editing"
@@ -1966,6 +1998,10 @@ msgstr "{value, plural, other {#秒後}}"
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "{wait, plural, one {It is added after # second unless you stop it.} other {It is added after # seconds unless you stop it.}}"
 msgstr "{wait, plural, other {止めなければ、#秒後に追加されます。}}"
+
+#: src/features/chat/requests/request-tray.tsx
+msgid "{waiting, plural, one {# request is waiting for you} other {# requests are waiting for you}}"
+msgstr "{waiting, plural, other {# 件のリクエストがあなたを待っています}}"
 
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
@@ -2076,6 +2112,10 @@ msgstr "<0>Webhook</0> — 外部サービス（Stripe、GitHub、Zapier）か�
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "~{approxTokenCount} tokens"
 msgstr "約 {approxTokenCount} トークン"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "≥ marks a total with steps that have no price."
+msgstr "≥ は、価格のないステップを含む合計を示します。"
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "$0.01 to $25."
@@ -2366,6 +2406,10 @@ msgstr "チャット"
 msgid "A chat in stateless mode cannot be filed."
 msgstr "ステートレスモードのチャットはコレクションに追加できません。"
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "A chat is open, not a comparison"
+msgstr "チャットを開いているとき(比較以外)"
+
 #: src/features/home/components/home-page.tsx
 msgid "A chat is waiting for your answer"
 msgstr "チャットがあなたの回答を待っています"
@@ -2390,9 +2434,17 @@ msgstr "チャットの返信が完了しました"
 msgid "A chat that runs on your computer cannot start a side chat."
 msgstr "お使いのコンピューターで実行されているチャットではサイドチャットを開始できません。"
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "A chat, a side question or the thread list is on the page"
+msgstr "チャット、サイド質問、またはスレッド一覧が表示されているとき"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent needs a repository to work on"
 msgstr "コーディングエージェントには作業対象のリポジトリが必要です"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply."
+msgstr "Claude Code や Codex など、プランを報告するコーディングエージェントは、次の返信のあとにここに表示されます。"
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A coding-agent chat runs on your computer and cannot be shared."
@@ -2879,6 +2931,10 @@ msgstr "一時チャットはワークツリーに移動できません。"
 #: src/features/chat/move/move-copy.ts
 msgid "A temporary chat cannot move."
 msgstr "一時チャットは移動できません。"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "A text chat is open, not a comparison"
+msgstr "テキストチャットを開いているとき(比較以外)"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A thread"
@@ -3898,6 +3954,10 @@ msgstr "ここで接続を有効化すると、Discord アプリ設定の Intera
 msgid "After activating the connection here, you'll get a webhook URL to set as the Request URL in your Slack App's Event Subscriptions."
 msgstr "ここで接続を有効化すると、Slack アプリの Event Subscriptions の Request URL に設定する Webhook URL が発行されます。"
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "After moving through the thread list with the arrow keys"
+msgstr "矢印キーでスレッド一覧を移動したあと"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "After outside content"
 msgstr "外部コンテンツ参照後"
@@ -4452,6 +4512,10 @@ msgstr "許可リスト"
 msgid "Alloy (Neutral)"
 msgstr "Alloy（ニュートラル）"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Almost reached"
+msgstr "まもなく上限"
+
 #: src/features/skills/components/skill-list.tsx
 msgid "Alphabetical"
 msgstr "アルファベット順"
@@ -4480,6 +4544,7 @@ msgstr "これらも追加"
 msgid "Also viewing"
 msgstr "他の閲覧者"
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/projects/components/rule-file-suggest-dialog.tsx
@@ -5228,7 +5293,7 @@ msgstr "リンクされたプルリクエストがマージされたら、その
 msgid "Archive all"
 msgstr "すべてアーカイブ"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Archive open thread"
 msgstr "開いているスレッドをアーカイブ"
 
@@ -5426,6 +5491,10 @@ msgstr "精緻な構図のための芸術的なクオリティ"
 msgid "Artists who want Krea's aesthetic quality in an open-source, accessible model"
 msgstr "Krea の美的クオリティを、オープンソースで手軽に使えるモデルで求めるアーティスト"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "As the agent said on {at}"
+msgstr "{at} のエージェントの報告"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
 msgid "Asc"
 msgstr "昇順"
@@ -5454,6 +5523,7 @@ msgid "Ask a quick question…"
 msgstr "簡単な質問をする…"
 
 #: src/features/chat/aside/composer-ask-aside.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Ask a side question"
 msgstr "サイドクエスチョンをする"
 
@@ -5679,6 +5749,7 @@ msgstr "オークランド"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
+#: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
 #: src/features/workflow/components/gallery/gallery-card.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
@@ -7146,7 +7217,7 @@ msgstr "インポートをキャンセル"
 msgid "Cancel Invitation"
 msgstr "招待を取り消す"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Cancel or close"
 msgstr "キャンセルまたは閉じる"
 
@@ -7496,7 +7567,7 @@ msgstr "チャット"
 #: src/features/chat/split/split-layout-store.ts
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/components/workspace-switch.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
@@ -8345,7 +8416,7 @@ msgstr "閉じる"
 msgid "Close {0}"
 msgstr "{0} を閉じる"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Close chat tab (split view)"
 msgstr "チャットのタブを閉じる(分割表示)"
 
@@ -8753,6 +8824,7 @@ msgid "Comfortable (default)"
 msgstr "ゆったり（デフォルト）"
 
 #: src/features/devices/components/device-tool-call.tsx
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-builder-review.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
@@ -9160,7 +9232,7 @@ msgstr "Moonshot AI の最新マルチモーダルモデルを必要とする複
 msgid "Complex visual reasoning requiring transparent thinking over visual inputs"
 msgstr "視覚入力に対する透明な思考を必要とする複雑な視覚推論"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Composer"
 msgstr "コンポーザー"
 
@@ -10056,7 +10128,7 @@ msgstr "招待リンクをコピー"
 msgid "Copy it now — it is not shown again."
 msgstr "今すぐコピーしてください。再表示はされません。"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Copy last code block"
 msgstr "最後のコードブロックをコピー"
 
@@ -10183,6 +10255,7 @@ msgstr "主要な変更"
 msgid "Corner radius"
 msgstr "角の半径"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/thread/message-cost-badge.tsx
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/eval-summary-stats.tsx
@@ -10197,6 +10270,10 @@ msgstr "コスト"
 #: src/features/chat/thread/message-cost-badge.tsx
 msgid "Cost {display}"
 msgstr "コスト {display}"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Cost by model"
+msgstr "モデル別の費用"
 
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -10548,6 +10625,10 @@ msgstr "このスレッドの統計を読み込めませんでした。"
 msgid "Could not load the agent's questions."
 msgstr "エージェントの質問を読み込めませんでした。"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Could not load the cost by model."
+msgstr "モデル別の費用を読み込めませんでした。"
+
 #: src/features/chat/sidebar/thread-context.tsx
 msgid "Could not load the linked issues."
 msgstr "リンクされた Issue を読み込めませんでした。"
@@ -10629,6 +10710,10 @@ msgstr "アクティビティを読み込めませんでした。"
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Could not load your computers."
 msgstr "コンピューターを読み込めませんでした。"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Could not load your limits."
+msgstr "上限を読み込めませんでした。"
 
 #: src/features/settings/components/chat/deliver-to-select.tsx
 msgid "Could not load your messenger connections. Try again."
@@ -10726,6 +10811,10 @@ msgstr "ファイルを読み込めませんでした。"
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "Could not read the import's progress."
 msgstr "インポートの進行状況を読み込めませんでした。"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Could not read the limits of your coding agents."
+msgstr "コーディングエージェントの上限を読み取れませんでした。"
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Could not read the pasted list"
@@ -11371,8 +11460,14 @@ msgid "Creators who want to both generate and edit images with a single frontier
 msgstr "画像の生成と編集の両方を、単一のフロンティア品質モデルで行いたいクリエイター"
 
 #: src/features/chat/thread/message-cost-badge.tsx
+#: src/features/settings/components/chat/usage-limits.tsx
 msgid "Credits"
 msgstr "クレジット"
+
+#. placeholder {0}: organization.name
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Credits from {0}"
+msgstr "{0} のクレジット"
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Credits per user:"
@@ -11655,6 +11750,14 @@ msgstr "日別コストの推移"
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Daily inbox summary"
 msgstr "毎日の受信トレイの要約"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Daily limits"
+msgstr "1日の上限"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Daily limits reset once a day, at midnight UTC."
+msgstr "1日の上限は毎日 UTC の午前0時にリセットされます。"
 
 #: src/routes/admin/gateway/index.tsx
 msgid "Daily LLM spend and request volume"
@@ -12246,7 +12349,7 @@ msgstr "モデルを削除しますか？"
 msgid "Delete node"
 msgstr "ノードを削除"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Delete open thread"
 msgstr "開いているスレッドを削除"
 
@@ -16959,6 +17062,7 @@ msgid "Filter rules updated"
 msgstr "フィルタールールを更新しました"
 
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Filter shortcuts"
 msgstr "ショートカットを絞り込む"
 
@@ -17018,7 +17122,7 @@ msgid "Find in table..."
 msgstr "テーブル内を検索..."
 
 #: src/features/chat/thread/find/thread-find-bar.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Find in thread"
 msgstr "スレッド内を検索"
 
@@ -17128,6 +17232,10 @@ msgstr "「{step}」ステップを修正"
 #: src/features/develop/lib/fix-prompts.ts
 msgid "Fix the failing checks on pull request {address}. Read each failing check's log, find the cause and fix it on the pull request's branch. Before you push, run the failing tests or builds locally and show that they pass; after you push, confirm the checks are green on the pull request. Tell me which checks you fixed and how you know they pass."
 msgstr "プルリクエスト {address} の失敗したチェックを修正してください。失敗した各チェックのログを読み、原因を見つけて、プルリクエストのブランチで修正してください。プッシュする前に、失敗したテストやビルドをローカルで実行し、成功することを示してください。プッシュした後、プルリクエストでチェックがグリーンになったことを確認してください。どのチェックを修正したか、そして成功するとどうしてわかるかを教えてください。"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Fixed"
+msgstr "固定"
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 msgid "Flagged for review"
@@ -18145,7 +18253,7 @@ msgstr "チャットへ移動"
 msgid "Go to Chat"
 msgstr "チャットへ移動"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to chat tab 1 to 9 (split view)"
 msgstr "チャットのタブ 1〜9 に移動(分割表示)"
 
@@ -18153,11 +18261,11 @@ msgstr "チャットのタブ 1〜9 に移動(分割表示)"
 msgid "Go to commented text: "
 msgstr "コメント箇所へ移動： "
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to first item"
 msgstr "最初の項目に移動"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to last item"
 msgstr "最後の項目に移動"
 
@@ -18219,6 +18327,10 @@ msgstr "スライド {slideNumber} へ移動"
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Go to step {0}"
 msgstr "ステップ {0} へ移動"
+
+#: src/features/chat/requests/request-card.tsx
+msgid "Go to the request"
+msgstr "リクエストへ移動"
 
 #: src/components/command-palette.tsx
 msgid "Go to Vault"
@@ -19563,6 +19675,7 @@ msgstr "画像"
 #: src/features/marketing/components/models-page.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-links.ts
+#: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Images"
 msgstr "画像"
@@ -20040,6 +20153,7 @@ msgstr "ツールの詳細を含める"
 msgid "Includes audio generation"
 msgstr "音声生成を含む"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/header/thread-stats-dialog.tsx
 msgid "Includes replies billed to your own API key."
 msgstr "ご自身の API キーで課金された返信も含まれます。"
@@ -20794,7 +20908,7 @@ msgid "Judge: {0}"
 msgstr "ジャッジ：{0}"
 
 #: src/features/chat/thread/thread.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Jump to my last message"
 msgstr "自分の最後のメッセージに移動"
 
@@ -20957,6 +21071,10 @@ msgstr "キーボードショートカットを既定に戻しました"
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Keyboard shortcuts updated successfully"
 msgstr "キーボードショートカットを更新しました"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Keys"
+msgstr "キー"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Keys are encrypted at rest using AES-256-GCM with HKDF-derived per-purpose keys. They are never exposed to the client after being saved. All key operations are audit-logged and rate-limited."
@@ -21529,7 +21647,7 @@ msgstr "接続されたノードの入力を使う場合は空欄のままにし
 msgid "Leave Organization"
 msgstr "組織から退出"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Leave selection or navigation"
 msgstr "選択またはナビゲーションを終了"
 
@@ -21673,6 +21791,14 @@ msgstr "一般と同様ですが、出力形式、検証ルール、例も指定
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Limit height of long code blocks"
 msgstr "長いコードブロックの高さを制限"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Limit reached"
+msgstr "上限に達しました"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Limits"
+msgstr "上限"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Line"
@@ -22230,6 +22356,10 @@ msgstr "統計を読み込み中…"
 msgid "Loading tasks…"
 msgstr "タスクを読み込んでいます…"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Loading the cost by model…"
+msgstr "モデル別の費用を読み込み中…"
+
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Loading the guest link…"
 msgstr "ゲストリンクを読み込んでいます…"
@@ -22669,7 +22799,7 @@ msgstr "低い = 控えめな変化、高い = 大幅な変換"
 msgid "Lower cost than Wan 2.5"
 msgstr "Wan 2.5 より低コスト"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Lower reasoning effort"
 msgstr "推論の強度を下げる"
 
@@ -23952,6 +24082,7 @@ msgid "Mode: {0}"
 msgstr "モード: {0}"
 
 #: src/features/admin/components/admin-provider-cache-row.tsx
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/host/host-options.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/evals/components/model-comparison.tsx
@@ -24732,7 +24863,7 @@ msgstr "移動 → {url}"
 msgid "Navigate between cells"
 msgstr "セル間を移動"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Navigate threads"
 msgstr "スレッド間を移動"
 
@@ -24750,7 +24881,7 @@ msgstr "{target} に移動しています..."
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: src/components/command-palette.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 msgid "Navigation"
 msgstr "ナビゲーション"
@@ -24998,7 +25129,7 @@ msgid "New case"
 msgstr "新しいケース"
 
 #: src/components/not-found.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "New chat"
 msgstr "新しいチャット"
 
@@ -25088,7 +25219,7 @@ msgstr "新しいグループチャット"
 msgid "New high quality model for photorealism and text rendering"
 msgstr "フォトリアリズムとテキスト描画に優れた新しい高品質モデル"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "New line in message"
 msgstr "メッセージ内で改行"
 
@@ -25151,7 +25282,7 @@ msgstr "新しいタスク"
 msgid "New task run · earlier messages were not sent to the model"
 msgstr "新しいタスク実行 · 以前のメッセージはモデルに送信されていません"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "New temporary chat"
 msgstr "新しい一時チャット"
 
@@ -25221,7 +25352,7 @@ msgstr "次のブランチ"
 msgid "Next chapter"
 msgstr "次の章"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Next chat tab (split view)"
 msgstr "次のチャットのタブ(分割表示)"
 
@@ -25233,7 +25364,7 @@ msgstr "次世代"
 msgid "Next image"
 msgstr "次の画像"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Next item"
 msgstr "次の項目"
 
@@ -26025,6 +26156,7 @@ msgid "No shortcuts found"
 msgstr "ショートカットが見つかりません"
 
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "No shortcuts match \"{query}\"."
 msgstr "「{query}」に一致するショートカットはありません。"
 
@@ -26457,6 +26589,10 @@ msgstr "未送信"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Not these"
 msgstr "これらは除外"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Not typing in a field"
+msgstr "入力欄に入力していないとき"
 
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/workflow/components/nodes/comment-node.tsx
@@ -27279,7 +27415,7 @@ msgstr "開いているチャット"
 msgid "Open Code"
 msgstr "コードを開く"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Open command palette"
 msgstr "コマンドパレットを開く"
 
@@ -27371,7 +27507,7 @@ msgstr "メッセージを開く"
 msgid "Open messages"
 msgstr "メッセージを開く"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Open model picker"
 msgstr "モデルピッカーを開く"
 
@@ -27556,7 +27692,7 @@ msgstr "このチャットをデスクトップアプリで開いてください
 msgid "Open this model's chat on its own to take control of its browser."
 msgstr "このモデルのブラウザーを操作するには、このモデルのチャットを単独で開いてください。"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Open thread"
 msgstr "スレッドを開く"
 
@@ -29204,6 +29340,10 @@ msgstr "今週の予定を立てる"
 msgid "Plan two days in Lisbon"
 msgstr "リスボンでの 2 日間を計画して"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Plan usage"
+msgstr "プランの使用量"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "planner"
 msgstr "プランナー"
@@ -29719,7 +29859,7 @@ msgstr "前のブランチ"
 msgid "Previous chapter"
 msgstr "前の章"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Previous chat tab (split view)"
 msgstr "前のチャットのタブ(分割表示)"
 
@@ -29735,7 +29875,7 @@ msgstr "複雑なシーン向けの旧世代の高品質モデル"
 msgid "Previous image"
 msgstr "前の画像"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Previous item"
 msgstr "前の項目"
 
@@ -30684,7 +30824,7 @@ msgstr "半径"
 msgid "rag"
 msgstr "rag"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Raise reasoning effort"
 msgstr "推論の強度を上げる"
 
@@ -31114,7 +31254,7 @@ msgstr "記録"
 msgid "Record {0}"
 msgstr "{0}を記録"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Record audio"
 msgstr "音声を録音"
 
@@ -32083,6 +32223,10 @@ msgstr "リクエスト中…"
 msgid "Requests"
 msgstr "リクエスト"
 
+#: src/features/chat/requests/request-tray.tsx
+msgid "Requests waiting for you"
+msgstr "あなたの対応を待っているリクエスト"
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "required"
 msgstr "必須"
@@ -32196,6 +32340,10 @@ msgstr "ズームをリセット"
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
 msgid "Reset zoom (100%)"
 msgstr "ズームをリセット (100%)"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Resets {at}"
+msgstr "リセット: {at}"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 msgid "Resize {label} column"
@@ -33737,7 +33885,7 @@ msgstr "検索結果（{0}）"
 msgid "Search sent prompts"
 msgstr "送信済みのプロンプトを検索"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Search sent prompts (in the composer)"
 msgstr "送信済みのプロンプトを検索（入力欄）"
 
@@ -33795,7 +33943,7 @@ msgid "Search thread titles and summaries"
 msgstr "スレッドのタイトルと要約を検索"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Search threads"
 msgstr "スレッドを検索"
 
@@ -33970,7 +34118,7 @@ msgstr "音声を選択"
 msgid "Select all"
 msgstr "すべて選択"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Select all (in selection mode)"
 msgstr "すべて選択（選択モード時）"
 
@@ -34180,6 +34328,10 @@ msgstr "選択した参照"
 msgid "Selected thread"
 msgstr "選択したスレッド"
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Selecting or moving through the thread list"
+msgstr "スレッド一覧で選択中または移動中"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Selection"
 msgstr "選択"
@@ -34255,7 +34407,7 @@ msgstr "メッセージを送信してエージェントを再起動し、再読
 msgid "Send a new verification link"
 msgstr "新しい確認リンクを送信"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Send and open next thread"
 msgstr "送信して次のスレッドを開く"
 
@@ -34293,7 +34445,7 @@ msgstr "コーディングエージェントの処理中に送信"
 msgid "Send feedback"
 msgstr "フィードバックを送信"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Send from any mode"
 msgstr "どのモードからでも送信"
 
@@ -34313,7 +34465,7 @@ msgstr "マジックリンクを送信"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
 #: src/features/chat/thread/composer-input-area.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Send message"
 msgstr "メッセージを送信"
 
@@ -34987,11 +35139,11 @@ msgid "Show installed models in picker"
 msgstr "インストール済みのモデルをモデル選択に表示"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Show keyboard shortcuts"
 msgstr "キーボードショートカットを表示"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Show keyboard shortcuts (outside text fields)"
 msgstr "キーボードショートカットを表示（テキストフィールド外）"
 
@@ -36236,6 +36388,10 @@ msgstr "分割ビューを有効にしました"
 msgid "Split view is full. Close a chat first."
 msgstr "分割ビューがいっぱいです。先にチャットを 1 つ閉じてください。"
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Split view is on, not typing in a field"
+msgstr "分割表示がオンで、入力欄に入力していないとき"
+
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Spotify"
 msgstr "Spotify"
@@ -37238,6 +37394,7 @@ msgstr "サブエージェントのロール"
 msgid "Sub-agent was not approved."
 msgstr "サブエージェントは承認されませんでした。"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Sub-agents"
 msgstr "サブエージェント"
@@ -38284,6 +38441,10 @@ msgstr "テキスト生成モデル"
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Text generation with streaming support"
 msgstr "ストリーミング対応のテキスト生成"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Text messages"
+msgstr "テキストメッセージ"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Text only: no web search, tools, or file and image input."
@@ -39664,6 +39825,18 @@ msgstr "MCP レジストリは現在利用できません。代わりに人気�
 msgid "The member list could not be loaded."
 msgstr "メンバー一覧を読み込めませんでした。"
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "The message box is on the page"
+msgstr "メッセージ入力欄が表示されているとき"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "The message box is on the page and the model has reasoning effort"
+msgstr "メッセージ入力欄が表示され、モデルが推論の強度に対応しているとき"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "The message box is on the page, not typing in a field"
+msgstr "メッセージ入力欄が表示され、入力欄に入力していないとき"
+
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "The message could not be sent. Check your connection and try again."
 msgstr "メッセージを送信できませんでした。接続を確認して、もう一度お試しください。"
@@ -40222,6 +40395,14 @@ msgstr "本文が長すぎます。上限は {bodyLimit} バイトです。"
 msgid "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
 msgstr "それまでの間、スレッドはアクティブなリストから外れます。承認、質問、失敗した実行があると、より早く戻ってきます。"
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "The thread list is in selection mode, not typing in a field"
+msgstr "スレッド一覧が選択モードで、入力欄に入力していないとき"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "The thread list is on the page, not typing in a field"
+msgstr "スレッド一覧が表示され、入力欄に入力していないとき"
+
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "The title could not be saved. Try again."
 msgstr "タイトルを保存できませんでした。もう一度お試しください。"
@@ -40473,6 +40654,14 @@ msgstr "DeepSeek の最新チャットモデルの思考モード"
 msgid "Thinking mode on Google's fast Flash model"
 msgstr "Google の高速 Flash モデルの思考モード"
 
+#: src/features/settings/components/chat/usage-settings.tsx
+msgid "Thinking Tokens"
+msgstr "思考トークン"
+
+#: src/features/settings/components/chat/usage-settings.tsx
+msgid "Thinking tokens are part of the completion tokens. They count only replies whose model reports them."
+msgstr "思考トークンは出力トークンの一部です。モデルが報告した返信のみを数えます。"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Thinking-enabled 80B MoE architecture"
 msgstr "思考機能を備えた 80B MoE アーキテクチャ"
@@ -40720,6 +40909,10 @@ msgstr "このチャットを移動できませんでした。プロジェクト
 msgid "This chat could not move and stays in the project folder. The worktree it made is still there, on {branch}."
 msgstr "このチャットを移動できませんでした。プロジェクトフォルダーに残ります。作成されたワークツリーは {branch} にそのまま残っています。"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "This chat did more work than is counted here."
+msgstr "このチャットは、ここで集計されている以上の作業を行いました。"
+
 #: src/features/chat/compaction/compaction-chip.tsx
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "このチャットはしばらく操作されていないため、モデルのキャッシュが期限切れです。古いメッセージを圧縮すると次の返信が安くなります。チャットは変更されません。"
@@ -40800,6 +40993,10 @@ msgstr "このチャットは保存された状態とは別のフォルダまた
 #: src/features/chat/move/move-dialog.tsx
 msgid "This chat now works in its own worktree."
 msgstr "このチャットは専用のワークツリーで作業しています。"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+#~ msgid "This chat started more sub-agents than are counted here."
+#~ msgstr "このチャットは、ここで数えられている以上のサブエージェントを開始しました。"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "This chat was locked or removed before the computer took the commit."
@@ -41828,7 +42025,7 @@ msgstr "スレッドの詳細"
 msgid "Thread is now permanent"
 msgstr "スレッドを永続化しました"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Thread list"
 msgstr "スレッドリスト"
 
@@ -42072,7 +42269,7 @@ msgstr "要素パレットの表示を切り替え"
 msgid "Toggle interactivity"
 msgstr "インタラクティブ操作を切り替え"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Toggle left sidebar"
 msgstr "左サイドバーを切り替え"
 
@@ -42085,7 +42282,7 @@ msgstr "左サイドバーの切り替え（{0}）"
 msgid "Toggle property panel"
 msgstr "プロパティパネルの表示を切り替え"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Toggle right sidebar"
 msgstr "右サイドバーを切り替え"
 
@@ -42132,6 +42329,7 @@ msgstr "トークン数"
 msgid "Token usage and cost breakdown per model for the selected period"
 msgstr "選択した期間のモデル別トークン使用量とコストの内訳"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/projects/components/project-usage-summary.tsx
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
@@ -42402,6 +42600,10 @@ msgstr "トップクラスのテキストから動画の品質"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Toronto"
 msgstr "トロント"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Total"
+msgstr "合計"
 
 #: ../../packages/ui/src/components/ai-elements/context.tsx
 msgid "Total cost"
@@ -42946,6 +43148,14 @@ msgstr "メッセージを入力..."
 msgid "Typeface for the whole interface. Code blocks always stay monospace."
 msgstr "インターフェース全体の書体です。コードブロックは常に等幅のままです。"
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Typing in the message box"
+msgstr "メッセージ入力欄に入力中"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Typing in the message box of a chat, while the send setting leaves the key free"
+msgstr "チャットのメッセージ入力欄に入力中で、送信設定がそのキーを使っていないとき"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Typing text..."
 msgstr "テキストを入力しています..."
@@ -43173,6 +43383,10 @@ msgstr "不明"
 #: src/features/auth/components/settings/security/session-cell.tsx
 msgid "Unknown Device"
 msgstr "不明なデバイス"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Unknown model"
+msgstr "不明なモデル"
 
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Unknown user"
@@ -44367,6 +44581,7 @@ msgid "video understanding"
 msgstr "動画認識"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
+#: src/features/settings/components/chat/usage-limits.tsx
 msgid "Videos"
 msgstr "動画"
 
@@ -44780,6 +44995,10 @@ msgstr "あなたの対応待ち"
 msgid "Waiting for you"
 msgstr "あなたの対応を待っています"
 
+#: src/features/chat/requests/request-card.tsx
+msgid "Waiting for you above the message box."
+msgstr "メッセージ入力欄の上であなたを待っています。"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Waiting for you in the Computer window. Answer there; this stops waiting if you close it here."
 msgstr "コンピュータのウィンドウであなたの回答を待っています。そこで答えてください。ここで閉じると待機は終了します。"
@@ -45097,6 +45316,10 @@ msgstr "無料プランには何が含まれますか？"
 msgid "What is it about?"
 msgstr "どのような内容ですか？"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "What is left of your limits, and when each one resets"
+msgstr "上限の残りと、それぞれのリセット時刻"
+
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "What is Neore Gateway?"
 msgstr "Neore Gateway とは？"
@@ -45239,6 +45462,7 @@ msgid "WhatsApp Verify Token"
 msgstr "WhatsApp Verify Token"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "When"
 msgstr "条件"
 
@@ -45316,6 +45540,11 @@ msgstr "使うタイミング"
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "When to use: {0}"
 msgstr "使うタイミング: {0}"
+
+#. placeholder {0}: row.when
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "When: {0}"
+msgstr "条件: {0}"
 
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Where a sub-agent or side chat opens"
@@ -45538,6 +45767,10 @@ msgstr "この提案を取り下げますか？"
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Withdrawn"
 msgstr "取り下げ済み"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Within the limit"
+msgstr "上限内"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Without one, your SSH agent and default keys are used. Passwords are not supported yet."
@@ -46246,6 +46479,10 @@ msgstr "アカウントにはすでに API キーの上限数があるため、�
 msgid "Your account and all associated data are being deleted. This cannot be cancelled."
 msgstr "アカウントと関連するすべてのデータを削除しています。この操作は取り消せません。"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Your account has no daily limits."
+msgstr "このアカウントに1日の上限はありません。"
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Your answer"
 msgstr "あなたの回答"
@@ -46600,6 +46837,10 @@ msgstr "自分用"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Your own Anthropic key. Required to delegate work to Claude Code."
 msgstr "ご自身の Anthropic キー。Claude Code に作業を任せるために必要です。"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Your own chat is open, not typing in a field"
+msgstr "自分のチャットを開いていて、入力欄に入力していないとき"
 
 #: src/features/vault/components/site-logins.tsx
 msgid "Your own chats can always use it. A bot's chats can use it only when you tick that bot here. Shared, public, group and messenger chats never can."
