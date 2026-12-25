@@ -23,6 +23,7 @@ export type DeviceTaintSource = Infer<typeof vDeviceTaintSource>;
 
 /** Built-ins whose result is produced by us or by the user, never third-party text. */
 const OWN_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
+    "arrangeChats",
     "askUser",
     "canvasAI",
     "createAgent",
@@ -51,7 +52,15 @@ const OWN_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
     "waitForPerson",
 ]);
 
-const KNOWLEDGE_TOOLS: ReadonlySet<string> = new Set(["forget", "knowledgeSearch", "procedure_read", "remember", "searchMemory", "searchPastChats"]);
+const KNOWLEDGE_TOOLS: ReadonlySet<string> = new Set([
+    "forget",
+    "knowledgeSearch",
+    "listChats",
+    "procedure_read",
+    "remember",
+    "searchMemory",
+    "searchPastChats",
+]);
 
 /**
  * The first field of a `findTools` result that lists connector tools only, no name or description from a server the user

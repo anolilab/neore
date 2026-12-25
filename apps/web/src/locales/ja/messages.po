@@ -2723,6 +2723,10 @@ msgstr "組み込みツールは名前で、サーバーのツールは server:t
 msgid "a change is waiting to be read"
 msgstr "読み取り待ちの変更があります"
 
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "A change to the chat list is waiting for the chat owner to approve."
+msgstr "チャット一覧への変更がチャット所有者の承認を待っています。"
+
 #: src/features/chat/thread/project-update-details.tsx
 msgid "A change to the project is waiting for the chat owner to approve."
 msgstr "プロジェクトの変更が、チャットの所有者の承認を待っています。"
@@ -2770,6 +2774,10 @@ msgstr "チャットの返信が失敗しました"
 #: src/features/notifications/hooks/use-chat-run-toasts.ts
 msgid "A chat reply finished"
 msgstr "チャットの返信が完了しました"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "A chat that is no longer available"
+msgstr "利用できなくなったチャット"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "A chat that runs on your computer cannot start a side chat."
@@ -5813,6 +5821,7 @@ msgid "archive"
 msgstr "アーカイブ"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Archive"
@@ -6007,6 +6016,10 @@ msgstr "選択項目をグリッド状に整列"
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Arrange selection in a grid (G)"
 msgstr "選択項目をグリッド状に整列 (G)"
+
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Arrange your chats?"
+msgstr "チャットを整理しますか？"
 
 #: src/features/chat/thread/widgets/flight-widget.tsx
 msgid "Arrive:"
@@ -7291,6 +7304,10 @@ msgstr "明るさ"
 msgid "Bring back"
 msgstr "元に戻す"
 
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Bring back from the archive"
+msgstr "アーカイブから戻す"
+
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Bring Forward"
 msgstr "前面へ移動"
@@ -8200,6 +8217,10 @@ msgstr "{reviewers} が変更をリクエスト"
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Changes to {0}"
 msgstr "{0} への変更"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Changes to your chats"
+msgstr "チャットへの変更"
 
 #: src/features/workflow/components/version-history.tsx
 msgid "Changes will appear here"
@@ -15497,6 +15518,10 @@ msgstr "終了フレーム"
 #: src/features/marketing/data/models-data.ts
 msgid "End frame support for precise control"
 msgstr "正確な制御のための終了フレーム対応"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "End the snooze"
+msgstr "スヌーズを解除"
 
 #: src/features/marketing/data/models-data.ts
 msgid "End-frame and reference-image conditioning support"
@@ -23981,6 +24006,10 @@ msgstr "テーブルを読み込み中…"
 msgid "Loading tasks…"
 msgstr "タスクを読み込んでいます…"
 
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Loading the chats…"
+msgstr "チャットを読み込み中…"
+
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "Loading the cost by model…"
 msgstr "モデル別の費用を読み込み中…"
@@ -24197,6 +24226,7 @@ msgstr "ロック済み"
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Locked chat"
@@ -28593,6 +28623,10 @@ msgstr "このコレクションにはスヌーズできるものがありませ
 msgid "Nothing in this collection is snoozed."
 msgstr "このコレクションにスヌーズ中のチャットはありません。"
 
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Nothing is deleted. You can undo each of these in the sidebar."
+msgstr "何も削除されません。どの変更もサイドバーで元に戻せます。"
+
 #: src/features/local-models/lib/local-errors.ts
 msgid "Nothing is listening at that address. Start Ollama or LM Studio's server, check the port, and make sure the URL ends in /v1."
 msgstr "そのアドレスで待ち受けているサーバーがありません。Ollama または LM Studio のサーバーを起動し、ポートを確認して、URL が /v1 で終わっていることを確認してください。"
@@ -31313,6 +31347,7 @@ msgstr "Pika Labs 2.2 — 優れたストーリーテリングとモーション
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/group-header.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
 msgid "Pin"
 msgstr "ピン留め"
@@ -32760,6 +32795,18 @@ msgstr "このブラウザーでのプッシュ通知"
 #: src/features/chat/header/direct-commit.tsx
 msgid "Pushed {0} as {1}."
 msgstr "{0} を {1} としてプッシュしました。"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Put in “{name}”"
+msgstr "「{name}」に入れる"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Put in a collection that is no longer there"
+msgstr "もう存在しないコレクションに入れる"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Put in a new collection, “{name}”"
+msgstr "新しいコレクション「{name}」に入れる"
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Put one question to up to six models, and see who disagrees."
@@ -38486,6 +38533,10 @@ msgstr "スレッドをスヌーズ"
 msgid "Snooze until"
 msgstr "スヌーズ期限"
 
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Snooze until {when}"
+msgstr "{when}までスヌーズ"
+
 #: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until I wake it"
 msgstr "自分で解除するまでスヌーズ"
@@ -38503,6 +38554,10 @@ msgstr "来週までスヌーズ"
 #: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until tomorrow 09:00"
 msgstr "明日の 9:00 までスヌーズ"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Snooze until you wake them"
+msgstr "自分で解除するまでスヌーズ"
 
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/snooze-menu-items.tsx
@@ -40600,6 +40655,10 @@ msgstr "操作を引き継いで確認を済ませたら、ブラウザーを返
 msgid "Take the first branch when"
 msgstr "最初の分岐に進む条件"
 
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Take out of their collection"
+msgstr "コレクションから出す"
+
 #: src/features/chat/group/group-mode.ts
 msgid "Take turns"
 msgstr "順番に回答"
@@ -41927,6 +41986,10 @@ msgstr "チャットの状態を読み取れなかったため、キューのメ
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "The chats could not be counted, so this cannot be turned on now. Try again."
 msgstr "チャットを数えられなかったため、今はオンにできません。もう一度お試しください。"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "The chats could not be loaded."
+msgstr "チャットを読み込めませんでした。"
 
 #: src/features/chat/collections/collection-dialogs.tsx
 msgid "The chats leave your active list until then. An approval, a question or a failed run brings one back sooner."
@@ -46061,6 +46124,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
@@ -46691,6 +46755,7 @@ msgstr "比類のない滑らかな動き"
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Unpin"
 msgstr "ピン留めを解除"
 
@@ -46811,6 +46876,7 @@ msgstr "無題のチャット"
 #: src/components/command-palette.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
 #: src/features/chat/recent/recent-chat-switcher.tsx
+#: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Untitled Thread"
 msgstr "無題のスレッド"
 

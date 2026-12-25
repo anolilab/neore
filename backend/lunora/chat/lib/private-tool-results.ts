@@ -35,6 +35,18 @@ const PROCEDURE_ID_SHAPE = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;
 const listed = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
 
 const RULES: Record<PrivateTool, Rule> = {
+    // The input names chats by id and may name a new collection, the owner's own wording: it is stored empty. The result holds ids,
+    // counts and reasons; the reason of a refused collection can repeat no name.
+    arrangeChats: {
+        chat: "requested",
+        holdsPrivateText: () => false,
+        input: () => {
+            return { moves: [] };
+        },
+        refusal: () => {
+            return { createdCollectionIds: [], moved: 0, problem: "The chat is no longer the person's alone.", refused: [], status: "refused" };
+        },
+    },
     // The call's input is the text of the owner's agent: it is stored empty. A refusal's reason can repeat part of it (the slug), so
     // it is replaced; a created result holds an id, never text, and stays.
     createAgent: {
@@ -74,6 +86,17 @@ const RULES: Record<PrivateTool, Rule> = {
                 ...(deletedCount > 0 && { deletedCount, withheldBecause: why as WithheldReason }),
                 ...Object.fromEntries(counts),
             };
+        },
+    },
+    // The titles of the owner's other chats and the names of their collections; the text a call looked for can repeat one.
+    listChats: {
+        chat: "requested",
+        holdsPrivateText: (output) => listed(output.chats) || listed(output.collections),
+        input: () => {
+            return {};
+        },
+        refusal: () => {
+            return { chats: [], collections: [], truncated: false, unavailable: "not_private" };
         },
     },
     // The steps are the only private text. A call keeps its argument only when it is an id (what the run's list shows), never
@@ -161,10 +184,10 @@ const RULES: Record<PrivateTool, Rule> = {
     },
 };
 
-/** The tools whose call holds text of the owner's own that later runs follow: an agent's instructions, a project's. */
-const PROPOSAL_TOOLS: ReadonlySet<string | undefined> = new Set(["createAgent", "updateProject"]);
+/** What the owner alone reads back: text of theirs that later runs follow (an agent's instructions, a project's), and the titles of their other chats. */
+const OWNER_ONLY_TOOLS: ReadonlySet<string | undefined> = new Set(["arrangeChats", "createAgent", "listChats", "updateProject"]);
 /** The tools that hold no memory text: memory being off leaves their calls as they are. */
-const MEMORY_FREE_TOOLS: ReadonlySet<string | undefined> = new Set([...PROPOSAL_TOOLS, "scheduleFollowUp"]);
+const MEMORY_FREE_TOOLS: ReadonlySet<string | undefined> = new Set([...OWNER_ONLY_TOOLS, "scheduleFollowUp"]);
 
 type SavedPart = { input?: unknown; output?: { type?: string; value?: unknown }; toolCallId?: string; toolName?: string; type?: string };
 
@@ -219,15 +242,15 @@ const modelContentOf = (message: unknown): unknown[] => {
     return Array.isArray(content) ? content : [];
 };
 
-/** Whether a stored part is a call or result of a {@link PROPOSAL_TOOLS} tool: an agent, or a change to a project, it proposed. */
-export const isAgentProposal = (part: unknown): boolean => ruleOf(part) !== undefined && PROPOSAL_TOOLS.has((part as SavedPart).toolName);
+/** Whether a stored part is a call or result only the owner may read ({@link OWNER_ONLY_TOOLS}). */
+export const isOwnerOnlyPart = (part: unknown): boolean => ruleOf(part) !== undefined && OWNER_ONLY_TOOLS.has((part as SavedPart).toolName);
 
 /**
- * Stored rows as `readerId` may read them: the text of a proposed agent or project change is its owner's alone, so anyone else (a grantee of a chat shared
+ * Stored rows as `readerId` may read them: what `isOwnerOnlyPart` names is the owner's alone, so anyone else (a grantee of a chat shared
  * after the call was saved) gets the call cut as a save in a shared chat would cut it. `readerId` is `null` for a reader with no
  * person or an impersonating session. Reads a thread only when a row carries such a call.
  */
-export const withholdAgentProposals = async <ROW extends { message?: unknown; threadId?: string }>(
+export const withholdOwnerOnlyParts = async <ROW extends { message?: unknown; threadId?: string }>(
     ctx: Pick<QueryCtx, "db">,
     readerId: string | null,
     rows: ROW[],
@@ -236,7 +259,7 @@ export const withholdAgentProposals = async <ROW extends { message?: unknown; th
         rows.map(async (row) => {
             const content = modelContentOf(row.message);
 
-            if (content.every((part) => !isAgentProposal(part))) {
+            if (content.every((part) => !isOwnerOnlyPart(part))) {
                 return row;
             }
 
@@ -246,7 +269,7 @@ export const withholdAgentProposals = async <ROW extends { message?: unknown; th
                 return row;
             }
 
-            const cut = content.map((part) => (isAgentProposal(part) ? withholdPrivateToolPartFromReader(part) : part));
+            const cut = content.map((part) => (isOwnerOnlyPart(part) ? withholdPrivateToolPartFromReader(part) : part));
 
             return { ...row, message: { ...(row.message as object), content: cut } };
         }),
