@@ -55,11 +55,30 @@ pub struct PageOutcomes {
     pub empty: u32,
     pub degraded: u32,
     pub failed: u32,
-    /// The pages that are not `succeeded`, by page number; `listed_all` is false when there were more.
+    /// The pages that are not `succeeded`, by page number; the counts stay exact when there were more than `MAX_LISTED`.
     pub pages: Vec<Listed>,
 }
 
 impl PageOutcomes {
+    /// An image xberg returned no page for, and no failure: it had no text, and its one frame is
+    /// `empty` (not `dropped`). A TIFF's other frames are not counted by xberg then.
+    pub fn textless_image(ocr: bool) -> Self {
+        Self {
+            empty: 1,
+            pages: vec![Listed {
+                page: 1,
+                outcome: Outcome::Empty,
+                reason: empty_reason(ocr),
+            }],
+            ..Self::default()
+        }
+    }
+
+    /// The pages the outcomes cover.
+    pub fn total(&self) -> u32 {
+        self.succeeded + self.empty + self.degraded + self.failed
+    }
+
     /// Moves every listed page number up by `by` (a slice's pages start at 1).
     pub fn offset(&mut self, by: u32) {
         for listed in &mut self.pages {
@@ -76,7 +95,7 @@ impl PageOutcomes {
     }
 }
 
-/// The share of words at or under the doubtful confidence, and the mean confidence, per page.
+/// The share of words under the doubtful confidence, and the mean confidence, per page.
 fn confidence_by_page(elements: &[OcrElement]) -> HashMap<u32, (f64, f64, usize)> {
     let mut words: BTreeMap<u32, (usize, usize, f64)> = BTreeMap::new();
 
@@ -103,8 +122,15 @@ fn confidence_by_page(elements: &[OcrElement]) -> HashMap<u32, (f64, f64, usize)
         .collect()
 }
 
-/// The outcome of every page `1..=total` (`total` is at least the largest page number seen).
+/// Why a page with no text is `empty`.
+const fn empty_reason(ocr: bool) -> &'static str {
+    if ocr { "blank" } else { "not_read" }
+}
+
+/// The outcome of every page `1..=total`. Without `ocr` a page with no text was not read, which
+/// is not the same as a blank one. (`total` is at least the largest page number seen).
 pub fn classify(
+    ocr: bool,
     total: usize,
     pages: &[PageContent],
     failures: &[OcrPageFailure],
@@ -147,7 +173,7 @@ pub fn classify(
             let blank = page.content.trim().is_empty() || page.is_blank == Some(true);
 
             match confidence.get(&number) {
-                _ if blank && !recovered.contains(&number) => (Outcome::Empty, "blank"),
+                _ if blank && !recovered.contains(&number) => (Outcome::Empty, empty_reason(ocr)),
                 _ if recovered.contains(&number) => (Outcome::Degraded, "ocr_failed_recovered"),
                 // Fewer than half the words are confident: a page turned a quarter, a photograph of a
                 // wall, a scan in another script. Tesseract was not told which way up the page is.
@@ -207,7 +233,7 @@ mod tests {
     #[test]
     fn counts_every_page_and_lists_the_ones_that_are_not_fine() {
         let pages = [page(1, "text"), page(2, "  "), page(3, "more")];
-        let outcomes = classify(3, &pages, &[], &[]);
+        let outcomes = classify(true, 3, &pages, &[], &[]);
 
         assert_eq!(
             (
@@ -230,7 +256,7 @@ mod tests {
 
     #[test]
     fn a_page_xberg_dropped_is_failed_and_not_empty() {
-        let outcomes = classify(4, &[page(1, "a"), page(4, "d")], &[], &[]);
+        let outcomes = classify(true, 4, &[page(1, "a"), page(4, "d")], &[], &[]);
 
         assert_eq!(
             (outcomes.succeeded, outcomes.empty, outcomes.failed),
@@ -260,7 +286,13 @@ mod tests {
                 recovered: true,
             },
         ];
-        let outcomes = classify(2, &[page(1, ""), page(2, "native text")], &failures, &[]);
+        let outcomes = classify(
+            true,
+            2,
+            &[page(1, ""), page(2, "native text")],
+            &failures,
+            &[],
+        );
 
         assert_eq!((outcomes.failed, outcomes.degraded), (1, 1));
         assert_eq!(outcomes.pages[0].reason, "ocr_failed");
@@ -280,7 +312,13 @@ mod tests {
         // Page 3: nothing doubtful but unsure on the whole (every word is 0.61..).
         words.extend((0..10).map(|_| word(3, "ok", 0.61)));
 
-        let outcomes = classify(3, &[page(1, "t"), page(2, "t"), page(3, "t")], &[], &words);
+        let outcomes = classify(
+            true,
+            3,
+            &[page(1, "t"), page(2, "t"), page(3, "t")],
+            &[],
+            &words,
+        );
 
         assert_eq!((outcomes.succeeded, outcomes.degraded), (2, 1));
         assert_eq!(outcomes.pages[0].page, 1);
@@ -294,7 +332,7 @@ mod tests {
 
         words.extend((0..6).map(|_| word(1, "x", 0.2)));
 
-        let outcomes = classify(1, &[page(1, "t")], &[], &words);
+        let outcomes = classify(true, 1, &[page(1, "t")], &[], &words);
 
         assert_eq!(outcomes.pages[0].reason, "mostly_doubtful");
         assert!(outcomes.has_doubtful());
@@ -302,7 +340,7 @@ mod tests {
 
     #[test]
     fn the_list_is_bounded_but_the_counts_are_not() {
-        let outcomes = classify(MAX_LISTED + 50, &[], &[], &[]);
+        let outcomes = classify(true, MAX_LISTED + 50, &[], &[], &[]);
 
         assert_eq!(outcomes.failed as usize, MAX_LISTED + 50);
         assert_eq!(outcomes.pages.len(), MAX_LISTED);
@@ -310,10 +348,28 @@ mod tests {
 
     #[test]
     fn page_numbers_move_with_the_slice() {
-        let mut outcomes = classify(2, &[page(1, "a")], &[], &[]);
+        let mut outcomes = classify(true, 2, &[page(1, "a")], &[], &[]);
 
         outcomes.offset(200);
 
         assert_eq!(outcomes.pages[0].page, 202);
+    }
+
+    #[test]
+    fn an_image_without_text_has_an_empty_frame_and_without_ocr_it_was_not_read() {
+        for (ocr, reason) in [(true, "blank"), (false, "not_read")] {
+            let outcomes = PageOutcomes::textless_image(ocr);
+
+            assert_eq!(
+                (outcomes.empty, outcomes.failed, outcomes.total()),
+                (1, 0, 1)
+            );
+            assert_eq!(outcomes.pages[0].reason, reason);
+        }
+
+        assert_eq!(
+            classify(false, 1, &[page(1, "")], &[], &[]).pages[0].reason,
+            "not_read"
+        );
     }
 }
