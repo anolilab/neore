@@ -10,11 +10,12 @@ import type { QueryCtx } from "../../_generated/server";
 import type { ForgetResult } from "../../memory/forget";
 import type { RememberResult } from "../../memory/remember";
 import { BUILTIN_TOOLS_PRIVATE_CHAT_ONLY, type WithheldReason } from "./person-tools";
-import { pastChatsRefusal, requestedChatRefusal } from "./private-chat";
+import { type LimitsOutput, withoutNumbers } from "./limits-output";
+import { ownNumbersRefusal, pastChatsRefusal, requestedChatRefusal } from "./private-chat";
 
 type PrivateTool = (typeof BUILTIN_TOOLS_PRIVATE_CHAT_ONLY)[number];
-/** The predicate a tool's own check uses: `searchPastChats`'s (`search_memory`'s too), or the one a requested memory change runs under. */
-type ChatCheck = "pastChats" | "requested";
+/** The predicate a tool's own check uses: `searchPastChats`'s (`search_memory`'s too), the one a requested memory change runs under, or `checkLimits`'s. */
+type ChatCheck = "ownNumbers" | "pastChats" | "requested";
 type Refusal = "background_run" | WithheldReason;
 
 /** The counts of a forget result, which hold no memory text. */
@@ -46,6 +47,15 @@ const RULES: Record<PrivateTool, Rule> = {
         refusal: () => {
             return { createdCollectionIds: [], moved: 0, problem: "The chat is no longer the person's alone.", refused: [], status: "refused" };
         },
+    },
+    // What is left of the person's limits and credits. Whether a limit still has room stays, as a refused call would tell it anyway.
+    checkLimits: {
+        chat: "ownNumbers",
+        holdsPrivateText: (output) => output.numbersWithheld !== true,
+        input: () => {
+            return {};
+        },
+        refusal: (output) => withoutNumbers(output as LimitsOutput | undefined),
     },
     // The call's input is the text of the owner's agent: it is stored empty. A refusal's reason can repeat part of it (the slug), so
     // it is replaced; a created result holds an id, never text, and stays.
@@ -184,8 +194,8 @@ const RULES: Record<PrivateTool, Rule> = {
     },
 };
 
-/** What the owner alone reads back: text of theirs that later runs follow (an agent's instructions, a project's), and the titles of their other chats. */
-const OWNER_ONLY_TOOLS: ReadonlySet<string | undefined> = new Set(["arrangeChats", "createAgent", "listChats", "updateProject"]);
+/** What the owner alone reads back: text of theirs that later runs follow (an agent's instructions, a project's), the titles of their other chats and what is left of their limits. */
+const OWNER_ONLY_TOOLS: ReadonlySet<string | undefined> = new Set(["arrangeChats", "checkLimits", "createAgent", "listChats", "updateProject"]);
 /** The tools that hold no memory text: memory being off leaves their calls as they are. */
 const MEMORY_FREE_TOOLS: ReadonlySet<string | undefined> = new Set([...OWNER_ONLY_TOOLS, "scheduleFollowUp"]);
 
@@ -322,6 +332,10 @@ const chatRefusal = async (
 ): Promise<Refusal | undefined> => {
     if (chat === "pastChats") {
         return await pastChatsRefusal(ctx, thread, userId ?? "", now);
+    }
+
+    if (chat === "ownNumbers") {
+        return await ownNumbersRefusal(ctx, thread, userId ?? "", now);
     }
 
     return thread && userId ? await requestedChatRefusal(ctx, thread, userId, now) : "not_private";

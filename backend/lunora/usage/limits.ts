@@ -8,7 +8,7 @@ import { getUser } from "../auth/lib/better-auth-queries";
 import type { DailyLimitKind } from "../chat/lib/daily-limit";
 import { dailyLimitKeyOf, dailyLimitTierOf } from "../chat/lib/daily-limit";
 import { authQuery } from "../lib/crpc";
-import { createRatelimit, RATE_LIMIT_CONFIGS } from "../lib/rate-limiter";
+import { readLimitState } from "../lib/limit-state";
 
 /** `Suggestion` is left out: the app spends it on its own follow-up suggestions, never on something a person asks for. */
 const KINDS = [
@@ -53,11 +53,9 @@ export const getDailyLimits = authQuery
                     return undefined;
                 }
 
-                const { rate } = RATE_LIMIT_CONFIGS[key];
-                const { remaining, reset } = await createRatelimit(key, ctx.db as never, "closed", () => ctx.now).getRemaining(userId);
-                const left = Math.floor(remaining);
+                const { left, ...state } = await readLimitState(ctx, key, userId);
 
-                return { kind: name, limit: rate, remaining: left, ...(left < rate && { resetsAt: reset }) };
+                return { kind: name, remaining: left, ...state };
             }),
         );
 

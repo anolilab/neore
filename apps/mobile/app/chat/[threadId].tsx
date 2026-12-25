@@ -86,6 +86,7 @@ import {
     withoutUnsentRows,
 } from "@/chat/unsent-send";
 import { useIsAppActive } from "@/chat/use-app-active";
+import { useDraftSource } from "@/chat/use-draft-source";
 import { useMarkViewed } from "@/chat/use-mark-viewed";
 import { useReplyConfirmation } from "@/chat/use-reply-confirmation";
 import { useStopReply } from "@/chat/use-stop-reply";
@@ -805,6 +806,7 @@ const Chat = () => {
         }
     };
     const isChatRefused = useIsChatRefused(returnedPrompts, chatKey);
+    const savedDraft = useDraftSource({ cache, chatKey, isRefused, isUnsaved: unsavedParameter !== undefined || share !== undefined, threadId });
     const readableThreadId = status === "signed-in" && hasToken ? threadId : undefined;
     const stopping = useStopReply({ announce: announceWhenShown, getClient, threadId: readableThreadId });
 
@@ -1545,6 +1547,7 @@ const Chat = () => {
                     isShown={isFocused}
                     onSend={sendComposed}
                     safeBottom={safeBottom}
+                    savedDraft={savedDraft}
                     sendReason={sendReason}
                     stop={stopping.isRunning ? { control: cancelControl, isStopping: stopping.isStopping, onStop: () => settleQuietly(stopping.stop()) } : undefined}
                     suggestion={suggestion}

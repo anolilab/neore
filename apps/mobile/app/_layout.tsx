@@ -8,6 +8,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { Pressable, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
+import { AppLockGate } from "@/app-lock/app-lock-gate";
 import { AuthProvider } from "@/auth/auth-context";
 import { useAuth } from "@/auth/auth-state";
 import { canClaimLaunchReopen } from "@/chat/launch-reopen";
@@ -205,10 +206,12 @@ const RootLayout = () => {
             {/* eslint-disable-next-line react/style-prop-object -- expo-status-bar takes "auto" as a string, not a style object */}
             <StatusBar style="auto" />
             <CrashReportingStartup />
-            <SplashGate />
-            <OfflineProvider>
-                <SignInGate />
-            </OfflineProvider>
+            <AppLockGate>
+                <SplashGate />
+                <OfflineProvider>
+                    <SignInGate />
+                </OfflineProvider>
+            </AppLockGate>
         </AuthProvider>
         </GestureHandlerRootView>
     );

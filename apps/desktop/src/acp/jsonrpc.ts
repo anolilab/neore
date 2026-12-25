@@ -32,7 +32,10 @@ export class JsonRpcConnection {
 
     private nextId = 1;
 
-    private partial = "";
+    /** The pieces of the line that has no end yet, joined once when it ends: a line read in many chunks is never rescanned or copied per chunk. */
+    private partial: string[] = [];
+
+    private partialLength = 0;
 
     private closed: Error | undefined;
 
@@ -86,7 +89,8 @@ export class JsonRpcConnection {
 
         this.closed = reason;
         // Nothing the agent sends from now on is read, so a runaway line cannot keep growing in memory.
-        this.partial = "";
+        this.partial = [];
+        this.partialLength = 0;
         this.stopReading();
 
         for (const waiter of this.pending.values()) {
@@ -101,27 +105,51 @@ export class JsonRpcConnection {
             return;
         }
 
-        this.partial += chunk;
+        let start = 0;
+        let newline = chunk.indexOf("\n");
 
-        if (this.partial.length > MAX_LINE_BYTES) {
-            this.close(new Error("the agent sent a message that is too large"));
+        // Only the new chunk is searched: what an unfinished line already holds was searched when it came.
+        while (newline !== -1 && this.closed === undefined) {
+            const piece = chunk.slice(start, newline);
 
-            return;
-        }
+            if (this.partialLength + piece.length > MAX_LINE_BYTES) {
+                this.close(new Error("the agent sent a message that is too large"));
 
-        let newline = this.partial.indexOf("\n");
+                return;
+            }
 
-        while (newline !== -1) {
-            const line = this.partial.slice(0, newline).trim();
+            const line = (this.partial.length === 0 ? piece : [...this.partial, piece].join("")).trim();
 
-            this.partial = this.partial.slice(newline + 1);
+            this.partial = [];
+            this.partialLength = 0;
+            start = newline + 1;
 
             if (line !== "") {
                 this.onLine(line);
             }
 
-            newline = this.partial.indexOf("\n");
+            newline = chunk.indexOf("\n", start);
         }
+
+        if (this.closed !== undefined) {
+            return;
+        }
+
+        const tail = start === 0 ? chunk : chunk.slice(start);
+
+        if (tail === "") {
+            return;
+        }
+
+        this.partialLength += tail.length;
+
+        if (this.partialLength > MAX_LINE_BYTES) {
+            this.close(new Error("the agent sent a message that is too large"));
+
+            return;
+        }
+
+        this.partial.push(tail);
     }
 
     private onLine(line: string): void {

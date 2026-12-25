@@ -66,6 +66,20 @@ New chats created inside a project inherit its defaults: model, reasoning effort
 and enabled tools. These are starting points, not locks — you can change any of
 them within an individual chat without affecting the project.
 
+## Repositories and their default branch
+
+Under **Repositories** a project lists the Git repositories it works in. Each
+can have a **default branch**, for a team that starts its work from `develop`
+while the repository's own default is `main`. It is used when
+
+- a coding agent in the cloud runs in that repository,
+- a chat on your computer starts in its own worktree: it starts from that
+  branch if the folder has it (nothing is fetched), and from the folder's last
+  commit otherwise,
+- you open a pull request from a chat: it goes into that branch.
+
+Leave the branch empty to follow the repository's own default.
+
 ## Organising chats
 
 **Move an existing chat in:** open a chat's menu and choose **Move to

@@ -26,6 +26,9 @@ const harness = vi.hoisted(() => {
     };
 });
 
+// eslint-disable-next-line no-restricted-syntax -- the lock asks through a native module; nothing leaves the app here
+vi.mock(import("@/app-lock/phone-lock"), () => ({ appLock: { handOff: async <T,>(work: () => Promise<T>) => await work() } } as never));
+
 // eslint-disable-next-line no-restricted-syntax -- react-native cannot load in Node
 vi.mock(import("react-native"), () => ({
     AccessibilityInfo: { announceForAccessibility: () => {} },

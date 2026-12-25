@@ -226,6 +226,10 @@ The rules are summarized in `packages/device-core/AGENTS.md` (and, for Neore's o
   APPROVED folder in `folderPath` (where the worktree is made beside); the agent runs in the worktree only, whose folder is `acp_session_root`'s
   answer after `acp_worktree_register`. An older build reads the named keys of a start and drops the rest, so it would start in the approved
   folder: the backend therefore never signs the key for a computer below `MIN_WORKTREE_PROTOCOL` (6, the `BACKEND_PROTOCOL_VERSION` that ships it).
+  A NEW worktree may also carry `startBranches: [{ branch, repository }]` (protocol 14, `MIN_START_BRANCH_PROTOCOL`): the default branches of the
+  project's repositories. The backend does not know which repository the folder is, so the desktop compares the addresses with the folder's
+  `origin` (`worktree.ts#projectStartOf`), fetches nothing, and starts from the folder's own commit when none fits or the branch is not there:
+  a setting of the project never stops a start. It is refused beside `branch`, `baseBranch` and `handoff`.
   The desktop's one choice of a start's folder is `startFolderOf` (`apps/desktop/src/acp/worktree-start.ts`): no worktree asked, the approved
   folder; asked, the worktree, made or found again from the thread's branch, and a failure starts no agent. The one start that asks for a worktree
   and runs in the approved folder is a folder that is no repository with a commit: the session then opens without a branch and the backend
@@ -466,7 +470,22 @@ server, a Gradle daemon or the `ProxyCommand` under a shared ssh connection; and
 Not found: on Linux a program that left the tree and also dropped its environment, wrote over it for its title (`nginx`) or may not
 be looked into; on macOS one of the system's own programs that detached itself within the moment the thread was not scheduled, and any
 program known by its mark alone once the program responsible for this one has quit (a `neore-host` or a development build that
-outlives its terminal); a process of another user (`sudo`); and anything after a crash of the app or the host itself, which leaves nobody to look.
+outlives its terminal); a process of another user (`sudo`); and, after a crash of the app or the host itself, whatever left the
+agent's group, since nobody is there to look.
+
+**After a crash or a `kill -9` of the app or the host** the agent and its group end by a lifeline, as its terminals do
+(`shell::LIFELINE_WATCHDOG`): the agent is started through `/bin/sh`, which leaves a subshell in the group that reads descriptor 3, a pipe
+only the app (or the host) holds the other end of, and then `exec`s the agent (same pid, descriptor closed). At end-of-file the group gets
+`SIGTERM` and two seconds later `SIGKILL`, the grace a stop gives. The desktop's is `LIFELINE` in `acp/process.ts`, the host's in
+`agent_host.rs`; on Windows the agent's own job does it. Without `/bin/sh` there is none.
+
+## The `PATH` an agent gets
+
+An app started from the Dock and a host started by `sshd` have a short `PATH` (`/usr/bin:/bin:…`), so an agent found neither its own runtime
+nor the person's tools. Every agent gets the login shell's `PATH` (`login_path.rs`, read once): Neore's own in its policy, any other in its
+environment (`login_path::extend_path`, on a computer and on a server), the shell's entries first and then the ones the app had. Relative
+entries and ones inside the agent's folder are left out, so a repository cannot answer for `node` or for the agent itself. A `PATH` the
+person set for the agent, or for all agents, is the last word. The list of variables an agent is given (`BUILT_ENV_NAMES`) did not grow.
 
 ## The `search` and `find_files` tools
 

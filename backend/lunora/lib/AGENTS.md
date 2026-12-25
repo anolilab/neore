@@ -83,3 +83,7 @@
   `@neore/ai/utils/secret-redaction`, re-exported at `lib/secret-redaction.ts`) is the one detector, shared with the web composer, for provider keys, JWTs, `Bearer` values, private key blocks,
   `password:`-style values and long random strings. Reuse it for any text the backend
   keeps or forwards; add a shape there (with a keep-case test), never a local copy.
+
+- **Feature flags** — new code reads a flag through `ctx.flags` (`lunora/flags.ts`, `@lunora/flags`; `ctx.flags.boolean("key", false)`), which asks PostHog for the
+  signed-in user's id through `lib/posthog-flag-provider.ts` and resolves with the default on any failure. `lib/feature-flag.ts` (`isFeatureFlagEnabled`,
+  `readFeatureFlag`) is for code with no `ctx` (a queue job, a sweep) and for the handlers that already call it (handoff, connector tools), which are not moved yet; both share one request (`lookUpFlag`). Never add a second PostHog caller.

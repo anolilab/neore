@@ -7,7 +7,7 @@ import { TransportError } from "@lunora/client";
 import { describe, expect, it, vi } from "vitest";
 
 import type { HostPermissionClient, PendingHostRequest } from "./host-permission-answer";
-import { answerHostPermission, HOST_ANSWER_UNKNOWN, HOST_COMMAND, HOST_REQUEST_GONE, HOST_UNREACHABLE, HostPermissionError, PENDING_READ_TIMEOUT_MS } from "./host-permission-answer";
+import { answerHostPermission, HOST_ANSWER_UNKNOWN, HOST_COMMAND, HOST_PLAN, HOST_REQUEST_GONE, HOST_UNREACHABLE, HostPermissionError, PENDING_READ_TIMEOUT_MS } from "./host-permission-answer";
 
 const ALLOW = { kind: "allow_once", optionId: "allow-1" };
 const REJECT = { kind: "reject_once", optionId: "reject-1" };
@@ -88,6 +88,21 @@ describe("answerHostPermission", () => {
         await answerHostPermission(edit, { decision: "approve", requestId: "req-1", threadId: "thread-1" });
 
         expect(edit.answer).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ["its plan", { plan: "1. Delete everything", toolKind: "switch_mode" }],
+        ["the kind alone, from an older computer", { toolKind: "switch_mode" }],
+    ])("refuses an Approve for a request that proposes a plan (%s), and still declines it on Deny", async (_case, extra) => {
+        const client = clientWith([{ ...extra, options: [REJECT, ALLOW], requestId: "req-1" }]);
+        const failure = await failureOf(async () => await answerHostPermission(client, { decision: "approve", requestId: "req-1", threadId: "thread-1" }));
+
+        expect(failure).toMatchObject({ code: HOST_PLAN });
+        expect(client.answer).not.toHaveBeenCalled();
+
+        await answerHostPermission(client, { decision: "deny", requestId: "req-1", threadId: "thread-1" });
+
+        expect(client.answer).toHaveBeenCalledTimes(1);
     });
 
     it("still approves a request that names only a target, the alert's stated limit", async () => {

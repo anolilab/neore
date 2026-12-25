@@ -140,7 +140,7 @@ export const readHostTranscript = async (ctx: Pick<QueryCtx, "db">, streamId: Id
 /**
  * Saves the reply through the agent write surface, so branches apply: a regenerate points the thread at the
  * prompt first and fails the earlier pending step, which makes the new reply the prompt's SIBLING
- * (the rule `saveLocalTurnHandler` follows). Returns what the agent said, whether or not there was a row to save.
+ * (the rule `saveLocalTurnHandler` follows). Returns what the agent said, whether or not there was a row to save, and the row if one was.
  */
 const saveHostReply = async (
     ctx: MutationCtx,
@@ -149,7 +149,7 @@ const saveHostReply = async (
     error: string | undefined,
     changes: HostChanges | undefined,
     usageLimit: HostUsageLimit | undefined,
-): Promise<string> => {
+): Promise<{ replyId?: string; text: string }> => {
     const threadId = stream.threadId as Id<"threads">;
     const thread = await ctx.db.get("threads", threadId);
     // What the agent wrote is read first: the worker run waiting on this turn is told it, whether or not there is a row to save.
@@ -157,13 +157,13 @@ const saveHostReply = async (
 
     // The thread was deleted while the turn ran: a reply saved now would outlive its cleanup.
     if (!thread || thread.deleted) {
-        return hostResultText(transcript, false);
+        return { text: hostResultText(transcript, false) };
     }
 
     // The prompt the reply answers is gone (a deleted message): saving would assert, and the reaper would
     // fail the whole shard tick on it.
     if (stream.messageId && !(await ctx.db.get("messages", stream.messageId as Id<"messages">))) {
-        return hostResultText(transcript, false);
+        return { text: hostResultText(transcript, false) };
     }
 
     const session = await sessionOfThread(ctx, threadId);
@@ -171,7 +171,7 @@ const saveHostReply = async (
     const reply = buildHostReply({ agentKey: session?.agentKey ?? "host", changes, error, questions, reason, transcript, usageLimit });
 
     if (!reply) {
-        return hostResultText(transcript, false);
+        return { text: hostResultText(transcript, false) };
     }
 
     const promptMessageId = stream.messageId as Id<"messages">;
@@ -181,9 +181,9 @@ const saveHostReply = async (
         await patchThread(ctx.db, threadId, { activeLeafMessageId: promptMessageId });
     }
 
-    await addMessagesHandler(ctx, { failPendingSteps: regenerate, messages: [reply], promptMessageId, threadId, userId: stream.userId });
+    const { messages } = await addMessagesHandler(ctx, { failPendingSteps: regenerate, messages: [reply], promptMessageId, threadId, userId: stream.userId });
 
-    return hostResultText(transcript, true);
+    return { replyId: messages[0]?._id, text: hostResultText(transcript, true) };
 };
 
 const STATUS_OF: Record<HostReplyReason, "done" | "error" | "timeout"> = {
@@ -248,12 +248,15 @@ export const endHostTurn = async (
         return false;
     }
 
-    const text = await saveHostReply(ctx, stream, end.reason, end.error, end.changes, end.usageLimit);
+    const { replyId, text } = await saveHostReply(ctx, stream, end.reason, end.error, end.changes, end.usageLimit);
 
     await withdrawPermissionAnswers(ctx, stream, now);
     await withdrawQuestionAnswers(ctx, stream, now);
 
-    if (!(await endHostStream(ctx, stream, { reason: end.reason, status: STATUS_OF[end.reason] }, now))) {
+    // Only a timeout can be taken back (`revive.ts`): the computer may have slept, and its next post continues the turn.
+    const kept = end.reason === "timeout" ? replyId : undefined;
+
+    if (!(await endHostStream(ctx, stream, { reason: end.reason, ...(kept !== undefined && { replyId: kept }), status: STATUS_OF[end.reason] }, now))) {
         return false;
     }
 

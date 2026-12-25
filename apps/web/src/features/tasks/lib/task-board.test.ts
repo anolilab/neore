@@ -243,6 +243,9 @@ describe("task form", () => {
         expect(presetForCron("")).toBe("none");
         expect(presetForCron("0 9 * * 1")).toBe("weekly");
         expect(presetForCron("15 3 * * *")).toBe("custom");
+        // Any choice of days or hours the fields can show, not only the one they start with.
+        expect(presetForCron("30 7 1,15 * *")).toBe("monthly");
+        expect(presetForCron("0 22-23,0-6 * * *")).toBe("window");
         expect(looksLikeCron("15 3 * * *")).toBe(true);
         expect(looksLikeCron("1-5/2 * * * *")).toBe(false);
     });

@@ -1054,6 +1054,21 @@ const answerRequests = (action: () => Promise<unknown>) =>
         }
     });
 
+/** The agent's plan as it was written: Markdown is not drawn, so nothing in it can hide. */
+const planBlock = (text: string): HTMLElement => {
+    const block = document.createElement("section");
+    const title = document.createElement("h3");
+    const plan = document.createElement("pre");
+
+    title.textContent = "Proposed plan";
+    block.setAttribute("aria-label", "Proposed plan");
+    plan.tabIndex = 0;
+    plan.textContent = text;
+    block.append(title, plan);
+
+    return block;
+};
+
 const requestLine = (request: PermissionView): HTMLElement => {
     const box = document.createElement("div");
     const line = document.createElement("div");
@@ -1069,8 +1084,9 @@ const requestLine = (request: PermissionView): HTMLElement => {
     full.tabIndex = 0;
     full.textContent = request.command === null ? request.details : `${request.command}\n\n${request.details}`;
     details.append(summary, full);
-    // The command is what the person is allowing: it is shown without a click, not folded behind the summary.
-    details.open = request.command !== null;
+    // The command is what the person is allowing: it is shown without a click, not folded behind the summary. So is a plan, in a block of its
+    // own; a request to leave the plan mode that brought none has nothing else to show than its details.
+    details.open = request.command !== null || (request.toolKind === "switch_mode" && request.plan === null);
     actions.className = "row";
 
     // Allow once stays on offer here: the person may know what the agent is doing. The card must not look like it told them.
@@ -1086,7 +1102,12 @@ const requestLine = (request: PermissionView): HTMLElement => {
     }
 
     actions.append(button("Deny", `Deny: ${request.tool}`, () => answerRequests(() => globalThis.neoreDevice.acpPermissionDecline(request.id))));
-    box.append(line, ...(request.detailsComplete ? [] : [unsaid]), details, actions);
+
+    if (request.options.length === 0 && !request.detailsComplete && (request.plan !== null || request.toolKind === "switch_mode")) {
+        unsaid.textContent = "The plan was too long to show whole, so it cannot be allowed. Ask the agent for a shorter one.";
+    }
+
+    box.append(line, ...(request.detailsComplete ? [] : [unsaid]), ...(request.plan === null ? [] : [planBlock(request.plan)]), details, actions);
 
     return box;
 };

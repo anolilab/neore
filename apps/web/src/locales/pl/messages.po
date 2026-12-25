@@ -1249,6 +1249,14 @@ msgstr "{count, plural, one {Użyto # źródła, przełącz, aby pokazać} few {
 msgid "{count, plural, one {Used # source} other {Used # sources}}"
 msgstr "{count, plural, one {Użyto # źródła} few {Użyto # źródeł} many {Użyto # źródeł} other {Użyto # źródła}}"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "{count} can start now"
+msgstr "Można teraz uruchomić: {count}"
+
+#: src/features/canvas/components/preview-quote-bar.tsx
+msgid "{count} characters"
+msgstr "Liczba znaków: {count}"
+
 #: src/features/chat/thread/composer-length-notice.tsx
 msgid "{count} characters now."
 msgstr "Teraz znaków: {count}."
@@ -2052,6 +2060,10 @@ msgstr "{requestCount} żąd."
 #: src/features/develop/components/pull-request-view.tsx
 msgid "{requestNoun} views"
 msgstr "Widoki: {requestNoun}"
+
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "{rest} of {total} left"
+msgstr "Pozostało {rest} z {total}"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "{restored, plural, one {# file restored} other {# files restored}}"
@@ -3041,6 +3053,10 @@ msgstr "Login może wskazywać maksymalnie {MAX_TEAMMATES} botów."
 msgid "A maintainer hid this comment."
 msgstr "Opiekun repozytorium ukrył ten komentarz."
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "A menu or a list of choices is open"
+msgstr "Otwarte jest menu lub lista opcji"
+
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx
 msgid "A message arrives from a chat app, a dot travels down to the agent, and the reply appears in the same chat."
 msgstr "Wiadomość przychodzi z aplikacji czatu, kropka przesuwa się w dół do agenta, a odpowiedź pojawia się w tym samym czacie."
@@ -3085,6 +3101,10 @@ msgstr "Nadchodzi moment"
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "a month"
 msgstr "miesięcznie"
+
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "A month that does not have a chosen day is skipped for that day."
+msgstr "Miesiąc, który nie ma wybranego dnia, jest dla tego dnia pomijany."
 
 #: src/features/chat/thread/create-agent-details.tsx
 msgid "A new agent is waiting for the chat owner to approve."
@@ -5379,6 +5399,10 @@ msgstr "inny model"
 msgid "Another move was already under way."
 msgstr "Inne przenoszenie było już w toku."
 
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Another of your servers has the same address, so coding agents can use neither. Remove one of them first."
+msgstr "Inny z Twoich serwerów ma ten sam adres, więc agenci programistyczni nie mogą używać żadnego z nich. Najpierw usuń jeden z nich."
+
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Another repository"
@@ -5720,6 +5744,7 @@ msgstr "Zatwierdzenia w Neore: narzędzie ustawione na Pytaj zatrzymuje się prz
 #: src/features/auth/components/device-approval.tsx
 #: src/features/chat/thread-list/components/review-approval.tsx
 #: src/features/chat/thread/tool-approval-view.tsx
+#: src/features/develop/components/approve-action.tsx
 #: src/features/develop/components/review-panel.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
@@ -5786,6 +5811,10 @@ msgstr "Zatwierdzone i nie jest wersją roboczą. Ochrona gałęzi nie jest spra
 msgid "Approved automatically — low risk"
 msgstr "Zatwierdzono automatycznie — niskie ryzyko"
 
+#: src/features/develop/components/approve-action.tsx
+msgid "Approved by you"
+msgstr "Zatwierdzone przez Ciebie"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "approved hosts"
 msgstr "zatwierdzone hosty"
@@ -5802,6 +5831,7 @@ msgstr "Zatwierdzone konfiguracje repozytoriów"
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/chat/thread-list/components/review-approval.tsx
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/develop/components/approve-action.tsx
 msgid "Approving…"
 msgstr "Zatwierdzanie…"
 
@@ -6621,6 +6651,7 @@ msgstr "automatyzacja"
 msgid "Automation"
 msgstr "Automatyzacja"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/skills/components/skill-builder-connector-status.tsx
 msgid "Available"
 msgstr "Dostępne"
@@ -7410,6 +7441,10 @@ msgstr "Przeglądarka"
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Browser action failed"
 msgstr "Akcja przeglądarki nie powiodła się"
+
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Browser actions"
+msgstr "Działania w przeglądarce"
 
 #: src/features/marketing/data/tutorials.ts
 msgid "Browser automation"
@@ -8419,6 +8454,14 @@ msgstr "Czat jest teraz prywatny"
 msgid "Chat made public"
 msgstr "Czat jest teraz publiczny"
 
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Chat marked as read"
+msgstr "Czat oznaczony jako przeczytany"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Chat marked as unread"
+msgstr "Czat oznaczony jako nieprzeczytany"
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Chat mode ceiling"
 msgstr "Górny limit trybu czatu"
@@ -9019,6 +9062,10 @@ msgstr "Claude Code lub OpenAI Codex zmienia kod twojej strony. Widzisz każdą 
 msgid "Claude Code or OpenAI Codex works in a folder on your computer, or in a cloud sandbox. On your computer, other agents that speak ACP work too. You read every changed line, and can open a pull request from it."
 msgstr "Claude Code lub OpenAI Codex pracuje w folderze na twoim komputerze albo w piaskownicy w chmurze. Na twoim komputerze działają też inni agenci, którzy obsługują ACP. Czytasz każdą zmienioną linię i możesz otworzyć z tego pull request."
 
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Claude Code, Codex and other agents in the desktop app can call its tools. Your sign-in stays with Neore. Anything that is not read-only asks you first. New chats pick up a change."
+msgstr "Claude Code, Codex i inni agenci w aplikacji na komputer mogą wywoływać jego narzędzia. Twoje logowanie zostaje w Neore. Wszystko, co nie jest tylko do odczytu, najpierw pyta Cię o zgodę. Zmiana działa w nowych czatach."
+
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"
 msgstr "Claude Code, w chmurze"
@@ -9370,6 +9417,7 @@ msgstr "Zamknij dokument otwarty w innym czacie, aby zobaczyć ten."
 
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/reply-file-link.tsx
 msgid "Close the open document to view this file in the panel."
 msgstr "Zamknij otwarty dokument, aby zobaczyć ten plik w panelu."
 
@@ -9496,6 +9544,10 @@ msgstr "przegląd kodu"
 msgid "Code review panel"
 msgstr "Panel przeglądu kodu"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Code runs"
+msgstr "Uruchomienia kodu"
+
 #: src/features/canvas/canvas-panel.tsx
 msgid "Code view"
 msgstr "Widok kodu"
@@ -9537,6 +9589,7 @@ msgstr "Przebieg agenta kodującego nie został zatwierdzony."
 msgid "Coding agent runs"
 msgstr "Uruchomienia agenta kodowania"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/marketing/components/landing-footer.tsx
 msgid "Coding agents"
 msgstr "Agenci programistyczni"
@@ -9572,8 +9625,12 @@ msgid "Coding tasks requiring Mistral's specialized development-focused model"
 msgstr "Zadania programistyczne wymagające wyspecjalizowanego modelu Mistral nastawionego na rozwój oprogramowania"
 
 #: src/features/projects/components/project-repositories.tsx
-msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
-msgstr "Uruchomienia agentów kodujących w tym projekcie oferują te repozytoria, z domyślnym wybranym z góry."
+#~ msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
+#~ msgstr "Uruchomienia agentów kodujących w tym projekcie oferują te repozytoria, z domyślnym wybranym z góry."
+
+#: src/features/projects/components/project-repositories.tsx
+msgid "Coding-agent runs in this project offer these repositories, with the default preselected. New worktrees and pull requests start from and go into a repository's default branch."
+msgstr "Uruchomienia agentów kodujących w tym projekcie oferują te repozytoria, z domyślnym wybranym z góry. Nowe worktree zaczynają się od domyślnej gałęzi repozytorium, a pull requesty do niej trafiają."
 
 #: src/lib/model-descriptions.ts
 msgid "Coding-specialized model from Alibaba"
@@ -10297,6 +10354,10 @@ msgstr "Skonfigurowano"
 #: src/components/model-picker/model-picker.tsx
 msgid "Confirm"
 msgstr "Potwierdź"
+
+#: src/features/develop/components/approve-action.tsx
+msgid "Confirm approval"
+msgstr "Potwierdź zatwierdzenie"
 
 #: src/features/settings/components/chat/chat-action-confirm-settings.tsx
 msgid "Confirm before archiving a chat"
@@ -11035,6 +11096,10 @@ msgstr "Skopiowano do Twoich czatów"
 msgid "Copied!"
 msgstr "Skopiowano!"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "copy"
+msgstr "kopiuj"
+
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-context-menu.tsx
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx
@@ -11435,6 +11500,10 @@ msgstr "Nie udało się skompresować rozmowy. Spróbuj ponownie."
 msgid "Could not confirm that {0} was started again. Check on {hostLabel} before you try again."
 msgstr "Nie udało się potwierdzić, że {0} zostało uruchomione ponownie. Sprawdź w {hostLabel}, zanim spróbujesz ponownie."
 
+#: src/features/develop/components/approve-action.tsx
+msgid "Could not confirm that the approval was posted. Check on {hostLabel} before you try again."
+msgstr "Nie udało się potwierdzić, że zatwierdzenie zostało opublikowane. Sprawdź na {hostLabel}, zanim spróbujesz ponownie."
+
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Could not confirm that the bot's tools were saved. Check them and try again."
 msgstr "Nie udało się potwierdzić, że narzędzia bota zostały zapisane. Sprawdź je i spróbuj ponownie."
@@ -11765,6 +11834,14 @@ msgstr "Nie udało się wyszukać projektu z {shown}. Czat zaczyna się poza pro
 #: src/features/projects/components/project-repo-picker.tsx
 msgid "Could not look up this repository's project."
 msgstr "Nie udało się pobrać projektu tego repozytorium."
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Could not mark the chat as read. Please try again."
+msgstr "Nie udało się oznaczyć czatu jako przeczytanego. Spróbuj ponownie."
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Could not mark the chat as unread. Please try again."
+msgstr "Nie udało się oznaczyć czatu jako nieprzeczytanego. Spróbuj ponownie."
 
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Could not move the page"
@@ -12550,6 +12627,7 @@ msgid "Creators who want to both generate and edit images with a single frontier
 msgstr "Dla twórców, którzy chcą zarówno generować, jak i edytować obrazy jednym modelem czołowej jakości"
 
 #: src/features/chat/thread/message-cost-badge.tsx
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "Credits"
 msgstr "Kredyty"
@@ -12966,6 +13044,10 @@ msgstr "Data i godzina"
 msgid "Day"
 msgstr "Dzień"
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Day {day}"
+msgstr "Dzień {day}"
+
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Day {monthDay} of every month at {time} ({zone})"
 msgstr "{monthDay}. dnia każdego miesiąca o {time} ({zone})"
@@ -12978,6 +13060,10 @@ msgstr "{monthDay}. dnia miesięcy, które go mają, o {time} ({zone})"
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "days"
 msgstr "dni"
+
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Days of the month"
+msgstr "Dni miesiąca"
 
 #: src/features/chat/group/group-mode.ts
 msgid "Debate"
@@ -13060,6 +13146,10 @@ msgstr "Głębokie wnioskowanie do złożonych problemów analitycznych"
 #: src/features/marketing/data/models-data.ts
 msgid "Deep reasoning tasks with Kimi K2.5's transparent thinking capability"
 msgstr "Zadania głębokiego wnioskowania z przejrzystym myśleniem Kimi K2.5"
+
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Deep research"
+msgstr "Pogłębione badanie"
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Deep research and higher limits"
@@ -16263,6 +16353,18 @@ msgstr "Co godzinę"
 msgid "Every hour at minute {minute}"
 msgstr "Co godzinę, w {minute}. minucie"
 
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Every hour from {from} to {to} ({zone})"
+msgstr "Co godzinę od {from} do {to} ({zone})"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Every hour from {from} to {to} on weekdays ({zone})"
+msgstr "Co godzinę od {from} do {to} w dni robocze ({zone})"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Every hour in a time window"
+msgstr "Co godzinę w przedziale czasu"
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Every maker’s models"
 msgstr "Modele wszystkich twórców"
@@ -16974,6 +17076,10 @@ msgstr "Nie udało się anulować zadania"
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Failed to change tag color"
 msgstr "Nie udało się zmienić koloru tagu"
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Failed to change what coding agents can use"
+msgstr "Nie udało się zmienić tego, czego mogą używać agenci programistyczni"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Failed to clear filter rules"
@@ -18494,6 +18600,10 @@ msgstr "Wyszukiwanie, czytanie i porównywanie źródeł."
 msgid "Fine-tune CFG scale, sampler, scheduler, and seed"
 msgstr "Dostrój skalę CFG, sampler, harmonogram i seed"
 
+#: src/features/develop/components/approve-action.tsx
+msgid "Finish review"
+msgstr "Dokończ recenzję"
+
 #. placeholder {0}: pending.name
 #: src/features/skills/components/skill-builder-setup.tsx
 msgid "Finish setting up \"{0}\""
@@ -18534,6 +18644,10 @@ msgstr "Uruchamia się, gdy trafi do niego wiadomość od sub-agenta, modelu lub
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "First of each month at 9 AM"
 msgstr "Pierwszego dnia każdego miesiąca o 9:00"
+
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "First run"
+msgstr "Pierwsze uruchomienie"
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "First slide"
@@ -19729,6 +19843,14 @@ msgstr "Przejdź do slajdu {slideNumber}"
 msgid "Go to step {0}"
 msgstr "Przejdź do kroku {0}"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Go to the next prompt"
+msgstr "Przejdź do następnego promptu"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Go to the previous prompt"
+msgstr "Przejdź do poprzedniego promptu"
+
 #: src/features/chat/requests/request-card.tsx
 msgid "Go to the request"
 msgstr "Przejdź do prośby"
@@ -20722,6 +20844,10 @@ msgstr "Godzina"
 msgid "Hour of the day"
 msgstr "Godzina"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+msgid "Hourly from 9 AM to 5 PM on weekdays"
+msgstr "Co godzinę od 9 do 17 w dni robocze"
+
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "hours"
 msgstr "godziny"
@@ -21144,6 +21270,7 @@ msgstr "Obraz na obraz"
 msgid "images"
 msgstr "obrazy"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/marketing/components/models-page.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-links.ts
@@ -22346,8 +22473,12 @@ msgid "It runs this once. Next time, it asks again."
 msgstr "Uruchomi to tylko tym razem. Następnym razem znów zapyta."
 
 #: src/features/chat/host/host-worktree.tsx
-msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
-msgstr "Zaczyna od ostatniego commita folderu. Niezatwierdzone zmiany w folderze i pliki ignorowane przez repozytorium nie są w nim zawarte."
+msgid "It starts from the default branch the project sets for this repository, if the folder has that branch, and from the folder's last commit otherwise. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+msgstr "Zaczyna się od domyślnej gałęzi, którą projekt ustawia dla tego repozytorium, jeśli folder ma tę gałąź, a w przeciwnym razie od ostatniego commita folderu. Nie zawiera niezatwierdzonych zmian w folderze ani plików ignorowanych przez repozytorium."
+
+#: src/features/chat/host/host-worktree.tsx
+#~ msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+#~ msgstr "Zaczyna od ostatniego commita folderu. Niezatwierdzone zmiany w folderze i pliki ignorowane przez repozytorium nie są w nim zawarte."
 
 #: src/features/develop/components/start-on-computer-dialog.tsx
 msgid "It starts now, from the folder {folderLabel}. It is asked to change the code, run the tests, push a branch and open a {requestNoun}."
@@ -23012,6 +23143,7 @@ msgstr "Ostatnia wiadomość: {lastMessageAt}"
 msgid "Last month"
 msgstr "Ostatni miesiąc"
 
+#: src/features/tasks/components/schedule-fields.tsx
 #: src/features/tasks/components/task-run-notice.tsx
 msgid "Last run"
 msgstr "Ostatnie uruchomienie"
@@ -23506,6 +23638,7 @@ msgstr "Ogranicz umiejętności"
 msgid "Limit tools"
 msgstr "Ogranicz narzędzia"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/tasks/components/task-scope-fields.tsx
 msgid "Limits"
@@ -24898,6 +25031,11 @@ msgstr "Zarządzany Postgres z migracjami schematu i kopiami zapasowymi"
 msgid "Manual Edit"
 msgstr "Ręczna edycja"
 
+#. placeholder {0}: baseName(path)
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Many files are named {0}. Search for it in the Files tab."
+msgstr "Wiele plików nosi nazwę {0}. Wyszukaj go na karcie Pliki."
+
 #: src/routes/(public)/index.tsx
 msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
 msgstr "Wiele modeli w jednym czacie. Zadaj pytanie, twórz obrazy i wideo albo zmieniaj kod i wybierz model, który to zrobi. Start jest bezpłatny."
@@ -24922,9 +25060,25 @@ msgstr "Oznacz wszystkie jako przeczytane"
 msgid "Mark as favorite"
 msgstr "Oznacz jako ulubiony"
 
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Mark as read"
+msgstr "Oznacz jako przeczytany"
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Mark as unread"
+msgstr "Oznacz jako nieprzeczytany"
+
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Mark done"
 msgstr "Oznacz jako gotowe"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Mark open chat as unread or read"
+msgstr "Oznacz otwarty czat jako nieprzeczytany lub przeczytany"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Mark Open Chat as Unread or Read"
+msgstr "Oznacz otwarty czat jako nieprzeczytany lub przeczytany"
 
 #: src/features/workflow/components/nodes/object-editor-node.tsx
 msgid "Mark the area to edit in white"
@@ -24933,6 +25087,10 @@ msgstr "Zaznacz na biało obszar do edycji"
 #: src/features/workflow/components/nodes/object-editor-node.tsx
 msgid "Mark the object to remove in white"
 msgstr "Zaznacz na biało obiekt do usunięcia"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Mark the open chat as unread, or as read when it is unread. Not bound by default."
+msgstr "Oznacza otwarty czat jako nieprzeczytany, a nieprzeczytany jako przeczytany. Domyślnie nieprzypisane."
 
 #: src/features/workflow/components/nodes/output-node.tsx
 msgid "Markdown"
@@ -25566,9 +25724,17 @@ msgstr "Messages API (/v1/messages) — Anthropic i usługi, które go odwzorowu
 msgid "Messages from {sourceName}"
 msgstr "Wiadomości z {sourceName}"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Messages in the background"
+msgstr "Wiadomości w tle"
+
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Messages sent to your bot will create new chats tagged with \"telegram\". The AI will auto-respond on Telegram."
 msgstr "Wiadomości wysłane do twojego bota utworzą nowe czaty z tagiem „telegram”. AI będzie automatycznie odpowiadać w Telegramie."
+
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Messages to workers"
+msgstr "Wiadomości do workerów"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Messages will interrupt the agent's turn"
@@ -26303,6 +26469,10 @@ msgstr "Przesuń {name} w górę"
 msgid "Move down"
 msgstr "Przesuń w dół"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Move down in an open menu or list. Arrow Down and Control+N always work. Not bound by default."
+msgstr "Przechodzi w dół w otwartym menu lub na liście. Strzałka w dół i Control+N działają zawsze. Domyślnie nieprzypisane."
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move down one page"
 msgstr "Przejdź o stronę w dół"
@@ -26386,6 +26556,10 @@ msgstr "Przenieś do projektu"
 #: src/features/pages/components/page-tree-item.tsx
 msgid "Move up"
 msgstr "Przesuń w górę"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Move up in an open menu or list. Arrow Up and Control+P always work. Not bound by default."
+msgstr "Przechodzi w górę w otwartym menu lub na liście. Strzałka w górę i Control+P działają zawsze. Domyślnie nieprzypisane."
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move up one page"
@@ -26482,6 +26656,7 @@ msgstr "Mumbaj, Kalkuta"
 msgid "Music"
 msgstr "Muzyka"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Music clips"
 msgstr "Klipy muzyczne"
@@ -27266,6 +27441,14 @@ msgstr "Następny obraz"
 msgid "Next item"
 msgstr "Następny element"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Next item in a menu"
+msgstr "Następny element w menu"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Next Item in Menus"
+msgstr "Następny element w menu"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
@@ -27285,6 +27468,10 @@ msgstr "Następna strona"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "next prompt"
 msgstr "następny prompt"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Next Prompt"
+msgstr "Następny prompt"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "next question"
@@ -28475,6 +28662,10 @@ msgstr "Nie zatwierdzono na tym komputerze."
 msgid "Not attached:"
 msgstr "Nie dołączono:"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Not available"
+msgstr "Niedostępne"
+
 #: src/features/chat/host/host-guidance.tsx
 msgid "Not available for this chat."
 msgstr "Niedostępne w tym czacie."
@@ -28482,6 +28673,10 @@ msgstr "Niedostępne w tym czacie."
 #: src/features/tasks/components/task-unavailable-tools.tsx
 msgid "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
 msgstr "Niedostępne w tym uruchomieniu: {list}. Te narzędzia mogą wysyłać lub płacić, więc wymagają Twojej zgody, a nie było nikogo, kto mógłby ją dać."
+
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Not available now"
+msgstr "Obecnie niedostępne"
 
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Not before {when}"
@@ -28492,6 +28687,10 @@ msgstr "Nie wcześniej niż {when}"
 #: src/features/develop/components/pull-request-labels-action.tsx
 msgid "Not changed"
 msgstr "Bez zmian"
+
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Not charged"
+msgstr "Bez opłat"
 
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "Not checked"
@@ -28761,6 +28960,10 @@ msgstr "Nie ma czego zatrzymywać: to uruchomienie już się zakończyło."
 #: src/features/chat/collections/collection-dialogs.tsx
 msgid "Nothing was archived. Try again."
 msgstr "Nic nie zostało zarchiwizowane. Spróbuj ponownie."
+
+#: src/features/develop/components/approve-action.tsx
+msgid "Nothing was posted. Try again in a moment."
+msgstr "Nic nie zostało opublikowane. Spróbuj ponownie za chwilę."
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Nothing. The import is in the free plan, which has 20 messages a day. Pro has 1,000 and every model, for $20 a month."
@@ -29066,6 +29269,14 @@ msgstr "{0}"
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "On by default"
 msgstr "Domyślnie włączone"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "On days {days} of the month at {time} ({zone})"
+msgstr "W dniach {days} miesiąca o {time} ({zone})"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "On days of the month"
+msgstr "W wybrane dni miesiąca"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "On disk, but in no saved state"
@@ -29516,9 +29727,17 @@ msgstr "Otwórz {filename}"
 msgid "Open {modelName} in full chat"
 msgstr "Otwórz {modelName} w pełnym czacie"
 
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Open {place}"
+msgstr "Otwórz {place}"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Open a {requestNoun} with the change (needs the repository's host connected)"
 msgstr "Otwórz {requestNoun} ze zmianą (host repozytorium musi być połączony)"
+
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "Open a page outside this chat?"
+msgstr "Otworzyć stronę poza tym czatem?"
 
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open a revert of this {requestNoun}?"
@@ -29669,6 +29888,10 @@ msgstr "Otwórz w {0}"
 #: src/features/develop/components/readiness-card.tsx
 msgid "Open on {hostLabel}"
 msgstr "Otwórz w {hostLabel}"
+
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "Open page"
+msgstr "Otwórz stronę"
 
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "Open PDF"
@@ -31410,6 +31633,10 @@ msgstr "Pika Labs 2.2 — generowanie nastawione na narrację"
 msgid "Pika Labs 2.2 — narrative-focused video model with strong storytelling and motion control"
 msgstr "Pika Labs 2.2 — model wideo nastawiony na narrację, z mocnym storytellingiem i sterowaniem ruchem"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "pin"
+msgstr "przypnij"
+
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/group-header.tsx
@@ -31984,6 +32211,10 @@ msgstr "Naciśnij klawisze..."
 msgid "Press Shift+Enter to send"
 msgstr "Naciśnij Shift+Enter, aby wysłać"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Press that in the page once more in a few seconds. Right after you type, answers from a page are held back."
+msgstr "Naciśnij to na stronie ponownie za kilka sekund. Tuż po pisaniu odpowiedzi ze strony są wstrzymywane."
+
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "Prev Close"
 msgstr "Poprz. zamknięcie"
@@ -32052,6 +32283,10 @@ msgid "Preview of port {port} on your computer"
 msgstr "Podgląd portu {port} na twoim komputerze"
 
 #: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Preview stopped"
+msgstr "Podgląd zatrzymany"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Preview width"
 msgstr "Szerokość podglądu"
 
@@ -32093,6 +32328,14 @@ msgstr "Poprzedni obraz"
 msgid "Previous item"
 msgstr "Poprzedni element"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Previous item in a menu"
+msgstr "Poprzedni element w menu"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Previous Item in Menus"
+msgstr "Poprzedni element w menu"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
@@ -32112,6 +32355,10 @@ msgstr "Poprzedni Opus do długotrwałego programowania i pracy z wiedzą"
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Previous page"
 msgstr "Poprzednia strona"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Previous Prompt"
+msgstr "Poprzedni prompt"
 
 #: ../../packages/ui/src/components/carousel.tsx
 #: ../../packages/ui/src/components/file-renderers/pptx-preview.tsx
@@ -32998,6 +33245,10 @@ msgstr "Szybkie i przystępne codzienne generowanie wideo z rodziny Seedance 1.5
 msgid "Quick, affordable video generation using Alibaba's Wan model at a fast, lower-quality tier"
 msgstr "Szybkie i przystępne generowanie wideo modelem Wan od Alibaba w szybszej wersji o niższej jakości"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "quote"
+msgstr "cytuj"
+
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "Quote"
@@ -33007,6 +33258,7 @@ msgstr "Cytat"
 msgid "Quote Card"
 msgstr "Karta z cytatem"
 
+#: src/features/canvas/components/preview-quote-bar.tsx
 #: src/features/chat/files/file-quote-bar.tsx
 msgid "Quote in message"
 msgstr "Zacytuj w wiadomości"
@@ -34668,6 +34920,7 @@ msgstr "Resetuj powiększenie"
 msgid "Reset zoom (100%)"
 msgstr "Zresetuj powiększenie (100%)"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "Resets {at}"
 msgstr "Odnowienie: {at}"
@@ -35392,6 +35645,7 @@ msgstr "Uruchom „{0}”"
 msgid "Run a skill, or a model with a system prompt, on each case."
 msgstr "Uruchom umiejętność lub model z promptem systemowym na każdym przypadku."
 
+#: src/features/canvas/components/canvas-code-preview.tsx
 #: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/tasks/components/task-card.tsx
 msgid "Run again"
@@ -36146,6 +36400,14 @@ msgstr "Przewiń o stronę kolumn w lewo"
 msgid "Scroll right one page of columns"
 msgstr "Przewiń o stronę kolumn w prawo"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Scroll the open chat to your next prompt. Not bound by default."
+msgstr "Przewija otwarty czat do Twojego następnego promptu. Domyślnie nieprzypisane."
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Scroll the open chat to your previous prompt. Not bound by default."
+msgstr "Przewija otwarty czat do Twojego poprzedniego promptu. Domyślnie nieprzypisane."
+
 #: src/features/chat/thread/thread.tsx
 msgid "Scroll to bottom"
 msgstr "Przewiń na dół"
@@ -36844,6 +37106,14 @@ msgstr "Wybrana referencja"
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Selecting or moving through the chat list"
 msgstr "Podczas zaznaczania lub poruszania się po liście czatów"
+
+#: src/features/settings/components/account/selection-toolbar-setting.tsx
+msgid "Selecting text in a message shows a small toolbar to pin, quote or copy it. Turn this off to select text without it. Saved in this browser only."
+msgstr "Zaznaczenie tekstu w wiadomości pokazuje mały pasek do przypięcia, zacytowania lub skopiowania go. Wyłącz, aby zaznaczać tekst bez niego. Zapisywane tylko w tej przeglądarce."
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "selection"
+msgstr "zaznaczenie"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Selection"
@@ -37650,6 +37920,11 @@ msgstr "Pokazuje w aplikacji komunikat, gdy odpowiedź w czacie zostanie zakońc
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Show a message in the app when a chat waits for your answer or your approval."
 msgstr "Pokazuje w aplikacji komunikat, gdy czat czeka na Twoją odpowiedź lub zatwierdzenie."
+
+#: src/features/settings/components/account/selection-toolbar-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Show actions for selected text"
+msgstr "Pokazuj działania dla zaznaczonego tekstu"
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
@@ -39699,6 +39974,10 @@ msgstr "Zakończ podszywanie"
 msgid "Stop listening"
 msgstr "Zatrzymaj nasłuchiwanie"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Stop preview"
+msgstr "Zatrzymaj podgląd"
+
 #: src/features/chat/thread/read-aloud-action.tsx
 msgid "Stop reading"
 msgstr "Zatrzymaj czytanie"
@@ -40167,6 +40446,7 @@ msgid "Sub-agent was not approved."
 msgstr "Podagent nie został zatwierdzony."
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Sub-agents"
 msgstr "Podagenci"
@@ -40900,6 +41180,10 @@ msgstr "Zadanie dodano do kolejki na kolejny przebieg"
 msgid "Task rejected"
 msgstr "Odrzucono zadanie"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Task rounds"
+msgstr "Rundy zadań"
+
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Task runs"
 msgstr "Uruchomienia zadań"
@@ -41271,6 +41555,7 @@ msgstr "Model do generowania tekstu"
 msgid "Text generation with streaming support"
 msgstr "Generowanie tekstu z obsługą strumieniowania"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "Text messages"
 msgstr "Wiadomości tekstowe"
@@ -41869,6 +42154,10 @@ msgstr "Własne ustawienia agenta na tym komputerze"
 msgid "The agent's plan"
 msgstr "Plan agenta"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "The agent's plan did not come with this request. You can decline it here; to allow it, answer on your computer."
+msgstr "Plan agenta nie dotarł z tą prośbą. Tutaj możesz ją odrzucić; aby zezwolić, odpowiedz na komputerze."
+
 #: src/features/chat/thread/host-activity.tsx
 msgid "The agent's tool calls"
 msgstr "Wywołania narzędzi agenta"
@@ -41897,6 +42186,10 @@ msgstr "Odpowiedź nie zgadza się z tym, co wysłano. Sprawdź listę serwerów
 #: src/features/marketing/search-pages/compare-page.tsx
 msgid "The answers stand side by side. Ask the next question to all of them, or open one in full."
 msgstr "Odpowiedzi stoją obok siebie. Zadaj wszystkim kolejne pytanie albo otwórz jedną w całości."
+
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "The app of {serverName} wants to open this page in a new tab. Open it only if you expected that."
+msgstr "Aplikacja {serverName} chce otworzyć tę stronę w nowej karcie. Otwórz ją tylko, jeśli tego oczekujesz."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "The app on that computer is out of date; update it, then try again."
@@ -43064,6 +43357,10 @@ msgstr "Nowe zapytanie jest zindeksowane. Bez dodatkowego obiegu."
 msgid "The note you are writing is not saved. Closing drops it."
 msgstr "Pisana notatka nie jest zapisana. Zamknięcie ją usunie."
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "The numbers are left out because other people can read this chat."
+msgstr "Liczby pominięto, ponieważ inne osoby mogą czytać ten czat."
+
 #: src/features/auth/components/device-code-parts.tsx
 msgid "The operating system keychain"
 msgstr "Pęk kluczy systemu operacyjnego"
@@ -43685,6 +43982,14 @@ msgstr "Cała odpowiedź, dokładnie"
 msgid "The whole policy as one document, to keep in a file or copy to another organization. Nothing changes until you save the policy."
 msgstr "Całe zasady jako jeden dokument, do przechowania w pliku lub skopiowania do innej organizacji. Nic się nie zmieni, dopóki nie zapiszesz zasad."
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "The window goes past midnight into the next day."
+msgstr "Przedział przechodzi przez północ na następny dzień."
+
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "The window goes past midnight. \"Weekdays\" is about the day each run falls on: it runs on Monday from midnight, and stops on Friday at midnight."
+msgstr "Przedział przechodzi przez północ. „Dni robocze” dotyczą dnia każdego uruchomienia: w poniedziałek działa od północy, a w piątek kończy się o północy."
+
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is busy. Your message runs after the earlier ones."
 msgstr "Worker jest zajęty. Twoja wiadomość zostanie wykonana po wcześniejszych."
@@ -44031,6 +44336,14 @@ msgstr "Ta odpowiedź jest za długa."
 #: src/features/chat/host/host-question-card.tsx
 msgid "This answer is too short or too long."
 msgstr "Ta odpowiedź jest za krótka lub za długa."
+
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "This app could not be loaded."
+msgstr "Nie udało się załadować tej aplikacji."
+
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "This app tried to load another page, so it was closed."
+msgstr "Ta aplikacja próbowała załadować inną stronę, więc została zamknięta."
 
 #: src/features/chat/thread/paused-banner.tsx
 msgid "This bot is paused. Nothing new starts for it until you resume."
@@ -45009,6 +45322,14 @@ msgstr "Nie udało się wczytać tej strony"
 msgid "This page is not available"
 msgstr "Ta strona jest niedostępna"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "This page is slow to respond. Stop it if it holds up your computer."
+msgstr "Ta strona reaguje powoli. Zatrzymaj ją, jeśli spowalnia komputer."
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "This page kept sending messages to the app, so its preview was stopped."
+msgstr "Ta strona ciągle wysyłała wiadomości do aplikacji, więc jej podgląd został zatrzymany."
+
 #: src/features/develop/components/merge-panel.tsx
 #: src/features/develop/components/stack-merge.tsx
 msgid "This page may be out of date, so nothing was merged. Reload it and try again."
@@ -45017,6 +45338,10 @@ msgstr "Ta strona może być nieaktualna, więc nic nie zostało scalone. Załad
 #: src/features/develop/components/new-comment-card.tsx
 msgid "This page may be out of date, so the comment was not added. Reload it and try again."
 msgstr "Ta strona może być nieaktualna, więc komentarz nie został dodany. Załaduj ją ponownie i spróbuj jeszcze raz."
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "This page stopped responding, so its preview was stopped."
+msgstr "Ta strona przestała odpowiadać, więc jej podgląd został zatrzymany."
 
 #: src/features/skills/components/skill-list.tsx
 msgid "This permanently deletes the skill and its history. Anyone who installed it loses access."
@@ -45187,6 +45512,10 @@ msgstr "Ten sekret nie jest już dostępny."
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "This selection is too large to import at once. Import fewer files at a time."
 msgstr "Ten wybór jest zbyt duży, aby zaimportować go naraz. Importuj mniej plików naraz."
+
+#: src/features/canvas/components/preview-quote-bar.tsx
+msgid "This selection is too long to quote. Select less text."
+msgstr "To zaznaczenie jest zbyt długie, aby je zacytować. Zaznacz mniej tekstu."
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This server already has its maximum of shared folders. Share a parent folder or remove one in the desktop app."
@@ -45470,6 +45799,10 @@ msgstr "Wideo na TikTok"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Tilt-Shift"
 msgstr "Tilt-Shift"
+
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Time"
+msgstr "Godzina"
 
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "Time to wait"
@@ -45874,6 +46207,10 @@ msgstr "Klucze dostawców narzędzi"
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Tool results of 64 KB or more, in chats idle at least {0} days"
 msgstr "Wyniki narzędzi o rozmiarze co najmniej 64 KB w czatach bezczynnych od co najmniej {0} dni"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "toolbar"
+msgstr "pasek narzędzi"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
@@ -46803,6 +47140,7 @@ msgstr "nieznany"
 
 #: src/features/admin/components/user-sessions-dialog.tsx
 #: src/features/auth/components/team/team-member-cell.tsx
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "Unknown"
 msgstr "Nieznany"
@@ -46818,6 +47156,10 @@ msgstr "Nieznany model"
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Unknown user"
 msgstr "Nieznany użytkownik"
+
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Unlimited"
+msgstr "Bez limitu"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Unlimited requests"
@@ -47490,6 +47832,10 @@ msgstr "Używaj w nowych czatach"
 msgid "Use in Chat"
 msgstr "Użyj w czacie"
 
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Use in coding agents on my computers"
+msgstr "Używaj w agentach programistycznych na moich komputerach"
+
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Use in composer"
 msgstr "Użyj w polu tekstowym"
@@ -47587,6 +47933,10 @@ msgstr "Używana do dat i godzin, z którymi pracuje asystent, oraz do harmonogr
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "Used in this chat"
 msgstr "Używane w tym czacie"
+
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Used up"
+msgstr "Wykorzystano"
 
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "user"
@@ -48092,6 +48442,7 @@ msgid "video understanding"
 msgstr "rozumienie wideo"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "Videos"
 msgstr "Wideo"
@@ -48785,6 +49136,10 @@ msgstr "W dni robocze o 09:00"
 msgid "Weekdays at 8 AM"
 msgstr "Dni robocze o 8:00"
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "Weekdays only"
+msgstr "Tylko w dni robocze"
+
 #: src/features/admin/components/admin-dashboard-stats.tsx
 msgid "Weekly Growth"
 msgstr "Tygodniowy przyrost"
@@ -49261,6 +49616,10 @@ msgstr "Nie udało się sprawdzić, czy przeglądarka jest nadal otwarta."
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Whether this check is still open could not be checked."
 msgstr "Nie udało się sprawdzić, czy ta weryfikacja jest nadal otwarta."
+
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Which file?"
+msgstr "Który plik?"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Which model for what"
@@ -50041,6 +50400,10 @@ msgstr "Otrzymasz powiadomienie, gdy uruchomienie się zakończy, wymaga przegl�
 msgid "You handed the browser back to the agent."
 msgstr "Oddano przeglądarkę agentowi."
 
+#: src/features/develop/components/approve-action.tsx
+msgid "You have a review of this change under way. Finish or discard it first. Nothing was posted."
+msgstr "Masz rozpoczętą recenzję tej zmiany. Najpierw ją dokończ lub odrzuć. Nic nie zostało opublikowane."
+
 #: src/features/projects/lib/team-note-messages.ts
 msgid "You have as many suggestions waiting as you can. Withdraw one first."
 msgstr "Masz maksymalną liczbę oczekujących propozycji. Najpierw wycofaj jedną."
@@ -50169,6 +50532,10 @@ msgstr "Widzisz, ile czatów zostałoby usuniętych, nigdy czyje są ani jak si�
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "You signed in with"
 msgstr "Zalogowano się przez"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "You stopped this preview."
+msgstr "Ten podgląd został przez Ciebie zatrzymany."
 
 #: src/features/develop/components/review-panel.tsx
 msgid "You were signed in to another account when you confirmed this review. Nothing was posted."
@@ -50700,6 +51067,10 @@ msgid "Your own Anthropic key. Required to delegate work to Claude Code."
 msgstr "Twój własny klucz Anthropic. Wymagany do delegowania pracy do Claude Code."
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Your own chat is open"
+msgstr "Otwarty jest Twój czat"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Your own chat is open, not typing in a field"
 msgstr "Otwarty jest Twój czat, gdy nie piszesz w polu"
 
@@ -50838,6 +51209,10 @@ msgstr ""
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Your side question"
 msgstr "Twoje pytanie poboczne"
+
+#: src/features/develop/components/approve-action.tsx
+msgid "Your sign-in changed before the approval was sent. Nothing was posted."
+msgstr "Twoje logowanie zmieniło się przed wysłaniem zatwierdzenia. Nic nie zostało opublikowane."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your sign-in to {host} has expired. Connect it again in Settings."

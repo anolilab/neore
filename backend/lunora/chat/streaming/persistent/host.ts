@@ -39,6 +39,8 @@ export const createHostStream = async (
         /** The guidance the turn's prompt carried and the stamp it was read under: the session records them at the turn's first agent event. */
         context?: { digest: string; stamp: string };
         hostState: HostState;
+        /** An admin acting as the person began the turn. */
+        impersonated?: boolean;
         messageId: string;
         regenerate?: boolean;
         threadId: Id<"threads">;
@@ -47,7 +49,7 @@ export const createHostStream = async (
     },
     now: number,
 ): Promise<Id<"persistentStreams">> => {
-    const { carriesHandoff, carriesRestoreNotice, context, hostState, messageId, regenerate, threadId, turnId, userId } = stream;
+    const { carriesHandoff, carriesRestoreNotice, context, hostState, impersonated, messageId, regenerate, threadId, turnId, userId } = stream;
     const expiresAt = now + HOST_STREAM_IDLE_MS;
     const runSeq = await takeThreadRunSeq(ctx.db, threadId as Id<"threads">);
     const streamId = await ctx.db.insert("persistentStreams", {
@@ -62,6 +64,7 @@ export const createHostStream = async (
         threadId,
         userId,
         ...(regenerate && { hostRegenerate: true }),
+        ...(impersonated && { hostImpersonated: true }),
         ...(carriesHandoff && { carriesHandoff: true }),
         ...(carriesRestoreNotice && { carriesRestoreNotice: true }),
         ...(context && { contextDigest: context.digest, contextStamp: context.stamp }),
@@ -212,7 +215,7 @@ const hostRunOutcome = (end: { reason: EndReason; status: "done" | "error" | "ti
 export const endHostStream = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,
     stream: Stream,
-    end: { reason: EndReason; status: "done" | "error" | "timeout" },
+    end: { reason: EndReason; replyId?: string; status: "done" | "error" | "timeout" },
     now: number,
 ): Promise<boolean> => {
     if (!isLiveStream(stream)) {
@@ -220,6 +223,8 @@ export const endHostStream = async (
     }
 
     await patchRow(ctx.db, "persistentStreams", stream, {
+        // Kept for a turn the reaper timed out only: that reply is what a revival takes back.
+        ...(end.replyId !== undefined && { hostReplyId: end.replyId }),
         hostEndReason: end.reason,
         hostState: "ended",
         status: end.status,
@@ -239,7 +244,10 @@ export const endHostStream = async (
 
     if (outcome !== undefined) {
         // The scheduler goes along, so a failed wake for the event's expiry is retried (`wakeForExpiry`, `public-api/events-log.ts`).
-        await recordRunEnd({ db: ctx.db, now, scheduler: ctx.scheduler }, { outcome, streamId: stream._id, threadId: stream.threadId });
+        await recordRunEnd(
+            { db: ctx.db, now, scheduler: ctx.scheduler },
+            { outcome, streamId: stream._id, threadId: stream.threadId, ...(stream.hostRevivedAt !== undefined && { resumed: true }) },
+        );
     }
 
     return true;

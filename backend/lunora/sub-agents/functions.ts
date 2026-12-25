@@ -63,9 +63,10 @@ import { patchById } from "../lib/patch";
 import { currentShard, ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterOnShard, runAfterWithRetry } from "../lib/shard-scheduler";
 import { systemDb } from "../lib/rls/scope";
-import { createRatelimit } from "../lib/rate-limiter";
+import { readLimitState } from "../lib/limit-state";
+import { createRatelimit, type RateLimitKey } from "../lib/rate-limiter";
 import { notifyQuietly } from "../notifications/notify";
-import { chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount } from "../tasks/account";
+import { chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount, roundQuotaKeys } from "../tasks/account";
 import { isTaskModelAllowed } from "../tasks/logic";
 import { threadGateOutcome, throwUnlessGranted } from "../chat/lib/thread-gate";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
@@ -116,6 +117,7 @@ import {
     SUB_AGENT_TASK_MAX,
     SUB_WORKER_QUIET_MS,
     subAgentCapProblem,
+    subAgentRoom,
     truncateResult,
     WORKER_CLIENT_ID_MAX,
     WORKER_NAME_MAX,
@@ -159,7 +161,7 @@ export interface CreateSubAgentRunArgs {
 }
 
 /** The depth of `threadId`: 0 for a user's own thread, the run's depth for a sub-agent's thread. */
-const threadDepth = async (ctx: Pick<MutationCtx, "db">, threadId: string): Promise<number> => {
+const threadDepth = async (ctx: Pick<QueryCtx, "db">, threadId: string): Promise<number> => {
     const run = await ctx.db
         .query("subAgentRuns")
         .withIndex("by_childThreadId", (q) => q.eq("childThreadId", threadId))
@@ -171,7 +173,7 @@ const threadDepth = async (ctx: Pick<MutationCtx, "db">, threadId: string): Prom
 /** Enough rows to see the cap is reached; never the whole history. */
 const SUB_AGENT_MAX_SCAN = 10;
 
-const countChildren = async (ctx: Pick<MutationCtx, "db">, parentThreadId: string, statuses: ReadonlyArray<RunDoc["status"]>): Promise<number> => {
+const countChildren = async (ctx: Pick<QueryCtx, "db">, parentThreadId: string, statuses: ReadonlyArray<RunDoc["status"]>): Promise<number> => {
     let count = 0;
 
     for (const status of statuses) {
@@ -195,32 +197,13 @@ interface CommonAdmission {
 }
 
 /**
- * The checks every run shares, in order: the task, the skill, the allowlist, an account that may
- * run background work (not anonymous, not being deleted) and a parent thread its caller owns.
+ * Who may delegate from a conversation: an account that may run background work (not anonymous, not being deleted) and owns the
+ * conversation. It charges nothing; the admission and the read of what is left (`readDelegationRoom`) both ask it.
  */
-const admitCommon = async (
-    ctx: MutationCtx,
-    args: Pick<CreateSubAgentRunArgs, "parentThreadId" | "skillSlug" | "task" | "toolAllowlist" | "userId">,
-): Promise<CommonAdmission | { error: string }> => {
-    // Hidden characters can carry instructions nobody reads; the worker's prompt never has them. Every dispatch (a person's, a lead's tool call) passes here.
-    const task = stripHiddenText(args.task).text.trim();
-
-    if (task.length === 0 || task.length > SUB_AGENT_TASK_MAX) {
-        return { error: `The task must be between 1 and ${String(SUB_AGENT_TASK_MAX)} characters` };
-    }
-
-    const skillSlug = args.skillSlug?.trim() || undefined;
-
-    if (skillSlug !== undefined && skillSlug.length > SUB_AGENT_SKILL_SLUG_MAX) {
-        return { error: "Invalid skill" };
-    }
-
-    const allowlist = normalizeToolAllowlist(args.toolAllowlist);
-
-    if ("error" in allowlist) {
-        return allowlist;
-    }
-
+const admitDelegator = async (
+    ctx: QueryCtx,
+    args: Pick<CreateSubAgentRunArgs, "parentThreadId" | "userId">,
+): Promise<Pick<CommonAdmission, "account" | "parent"> | { error: string }> => {
     const account = await loadTaskAccount(ctx, args.userId);
 
     if (!account) {
@@ -248,7 +231,36 @@ const admitCommon = async (
         return { error: "This chat is being deleted." };
     }
 
-    return { account, allowlist: allowlist.tools, parent, skillSlug, task };
+    return { account, parent };
+};
+
+/** The checks every run shares, in order: the task, the skill, the allowlist and who delegates ({@link admitDelegator}). */
+const admitCommon = async (
+    ctx: MutationCtx,
+    args: Pick<CreateSubAgentRunArgs, "parentThreadId" | "skillSlug" | "task" | "toolAllowlist" | "userId">,
+): Promise<CommonAdmission | { error: string }> => {
+    // Hidden characters can carry instructions nobody reads; the worker's prompt never has them. Every dispatch (a person's, a lead's tool call) passes here.
+    const task = stripHiddenText(args.task).text.trim();
+
+    if (task.length === 0 || task.length > SUB_AGENT_TASK_MAX) {
+        return { error: `The task must be between 1 and ${String(SUB_AGENT_TASK_MAX)} characters` };
+    }
+
+    const skillSlug = args.skillSlug?.trim() || undefined;
+
+    if (skillSlug !== undefined && skillSlug.length > SUB_AGENT_SKILL_SLUG_MAX) {
+        return { error: "Invalid skill" };
+    }
+
+    const allowlist = normalizeToolAllowlist(args.toolAllowlist);
+
+    if ("error" in allowlist) {
+        return allowlist;
+    }
+
+    const delegator = await admitDelegator(ctx, args);
+
+    return "error" in delegator ? delegator : { ...delegator, allowlist: allowlist.tools, skillSlug, task };
 };
 
 /**
@@ -268,6 +280,68 @@ const chainHasWaitingRun = async (ctx: Pick<QueryCtx, "db">, key: string | undef
     return waiting !== null;
 };
 
+const TOO_MANY_STARTS_MESSAGE = "You have started too many sub-agents recently. Try again later.";
+
+/** The hourly limit on starting sub-agents. */
+const startLimitKey = (account: CommonAdmission["account"]): RateLimitKey => `subAgents/run:${account.tier}`;
+
+/** What a one-shot run is refused for before anything is charged: the fan-out, depth and chain caps, then the membership. */
+const oneShotCaps = async (ctx: QueryCtx, parent: Doc<"threads">, args: Pick<CreateSubAgentRunArgs, "chainSource" | "organizationId" | "userId">) => {
+    const parentDepth = await threadDepth(ctx, parent._id);
+    // Every child ever started from the lead counts, a worker once however many runs it had.
+    const counts = {
+        activeChildren: await countChildren(ctx, parent._id, ["queued", "running", "awaiting"]),
+        parentDepth,
+        ...(parentDepth > 0 && { totalChildren: await lifetimeChildren(ctx, parent._id) }),
+    };
+    // The organization the run is stamped with: the lead chat's, or the one a temporary lead chat was started in, else the caller's.
+    const organizationId = parent.organizationId ?? parent.capOrganizationId ?? args.organizationId;
+    const problem =
+        subAgentCapProblem(counts) ??
+        chainWaitProblem(args.chainSource, await chainHasWaitingRun(ctx, args.chainSource)) ??
+        (await membershipRefusal(ctx, organizationId, args.userId)) ??
+        undefined;
+
+    return { counts, organizationId, problem };
+};
+
+/**
+ * How many sub-agents a run in this conversation may start now, by the checks of {@link admitSubAgentRun} and with nothing charged.
+ * `refusal` is what the admission would answer when that is none.
+ */
+export const readDelegationRoom = async (
+    ctx: QueryCtx,
+    args: Pick<CreateSubAgentRunArgs, "chainSource" | "organizationId" | "parentThreadId" | "userId">,
+): Promise<{ active?: number; canStart: number; refusal?: string }> => {
+    const delegator = await admitDelegator(ctx, args);
+
+    if ("error" in delegator) {
+        return { canStart: 0, refusal: delegator.error };
+    }
+
+    const { account, parent } = delegator;
+    const { counts, problem } = await oneShotCaps(ctx, parent, args);
+    const active = counts.activeChildren;
+
+    if (problem) {
+        return { active, canStart: 0, refusal: problem };
+    }
+
+    // Each start takes one unit of every one of these.
+    const starts = await readLimitState(ctx, startLimitKey(account), args.userId);
+    const rounds = await Promise.all(roundQuotaKeys(account).map(async (key) => await readLimitState(ctx, key, args.userId)));
+
+    if (starts.left < 1) {
+        return { active, canStart: 0, refusal: TOO_MANY_STARTS_MESSAGE };
+    }
+
+    const roundsLeft = Math.min(...rounds.map(({ left }) => left));
+
+    return roundsLeft < 1
+        ? { active, canStart: 0, refusal: DAILY_LIMIT_MESSAGE }
+        : { active, canStart: Math.min(subAgentRoom(counts), starts.left, roundsLeft) };
+};
+
 /**
  * Every admission check, charging the rate limit and quotas last; returns the
  * row to insert. A refusal is `{ error }` — for the model to read — rather than
@@ -284,36 +358,16 @@ export const admitSubAgentRun = async (
     }
 
     const { account, allowlist, parent, skillSlug, task } = common;
-    const depth = (await threadDepth(ctx, parent._id)) + 1;
-    // Every child ever started from the lead counts, a worker once however many runs it had.
-    const capProblem = subAgentCapProblem({
-        activeChildren: await countChildren(ctx, parent._id, ["queued", "running", "awaiting"]),
-        parentDepth: depth - 1,
-        ...(depth > 1 && { totalChildren: await lifetimeChildren(ctx, parent._id) }),
-    });
+    const { counts, organizationId, problem } = await oneShotCaps(ctx, parent, args);
 
-    if (capProblem) {
-        return { error: capProblem };
+    if (problem) {
+        return { error: problem };
     }
 
-    const chainProblem = chainWaitProblem(args.chainSource, await chainHasWaitingRun(ctx, args.chainSource));
-
-    if (chainProblem) {
-        return { error: chainProblem };
-    }
-
-    // The organization the run is stamped with: the lead chat's, or the one a temporary lead chat was started in, else the caller's.
-    const organizationId = parent.organizationId ?? parent.capOrganizationId ?? args.organizationId;
-    const leftOrganization = await membershipRefusal(ctx, organizationId, args.userId);
-
-    if (leftOrganization) {
-        return { error: leftOrganization };
-    }
-
-    const { ok } = await createRatelimit(`subAgents/run:${account.tier}`, ctx.db as never).limit(args.userId);
+    const { ok } = await createRatelimit(startLimitKey(account), ctx.db as never).limit(args.userId);
 
     if (!ok) {
-        return { error: "You have started too many sub-agents recently. Try again later." };
+        return { error: TOO_MANY_STARTS_MESSAGE };
     }
 
     if (!(await chargeRound(ctx, args.userId, account))) {
@@ -327,7 +381,7 @@ export const admitSubAgentRun = async (
             ...(args.chainSource !== undefined && { chainSource: args.chainSource }),
             ...(args.chainTaskRunId !== undefined && { chainTaskRunId: args.chainTaskRunId }),
             createdAt: now,
-            depth,
+            depth: counts.parentDepth + 1,
             dispatchedBy: args.dispatchedBy ?? "lead",
             ...(args.impersonated && { impersonated: true as const }),
             organizationId,
@@ -481,7 +535,7 @@ const isHostInLeadScope = async (ctx: MutationCtx, run: Pick<RunDoc, "parentThre
  * `LEFT_ORGANIZATION_MESSAGE` when the owner is no longer a member of the run's organization, else `null`. Checked before
  * anything is charged: such a run would fail when it starts (`runHeadlessAgent` refuses it), so it must not cost a round.
  */
-const membershipRefusal = async (ctx: MutationCtx, organizationId: string | null | undefined, userId: string): Promise<string | null> =>
+const membershipRefusal = async (ctx: QueryCtx, organizationId: string | null | undefined, userId: string): Promise<string | null> =>
     organizationId && !(await getMemberByOrganizationAndUser(ctx, organizationId, userId, "primary")) ? LEFT_ORGANIZATION_MESSAGE : null;
 
 /**
@@ -573,7 +627,7 @@ export const retryHostRunStart = internalMutation
 /** Lifetime runs of a lead read to count its distinct children; the depth cap keeps real counts tiny. */
 const SUB_AGENT_LIFETIME_SCAN = 200;
 
-const lifetimeChildren = async (ctx: Pick<MutationCtx, "db">, parentThreadId: string): Promise<number> => {
+const lifetimeChildren = async (ctx: Pick<QueryCtx, "db">, parentThreadId: string): Promise<number> => {
     const runs: RunDoc[] = [];
 
     for (const status of ["queued", "running", "awaiting", "succeeded", "failed", "cancelled"] as const) {
@@ -671,7 +725,7 @@ const DISPATCHES_COUNTED = 200;
  * while the user has at most {@link DISPATCHES_COUNTED} runs an hour: the `subAgents/run` rate limit (10 an hour
  * on free, 60 on premium) is what guarantees that. Raise that limit past the window and this undercounts, and the cap with it.
  */
-const dispatchesInLastHour = async (ctx: Pick<MutationCtx, "db">, userId: string, parentThreadId: string, now: number): Promise<number> => {
+export const dispatchesInLastHour = async (ctx: Pick<QueryCtx, "db">, userId: string, parentThreadId: string, now: number): Promise<number> => {
     const recent = await ctx.db
         .query("subAgentRuns")
         .withIndex("by_user_and_createdAt", (q) => q.eq("userId", userId).gte("createdAt", now - HOUR_MS))
@@ -865,10 +919,10 @@ export const admitWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): Pro
         return await refuse({ error: TOO_MANY_HOST_STARTS, kind: "limit" });
     }
 
-    const { ok } = await createRatelimit(`subAgents/run:${account.tier}`, ctx.db as never).limit(args.userId);
+    const { ok } = await createRatelimit(startLimitKey(account), ctx.db as never).limit(args.userId);
 
     if (!ok) {
-        return await refuse({ error: "You have started too many sub-agents recently. Try again later.", kind: "limit" });
+        return await refuse({ error: TOO_MANY_STARTS_MESSAGE, kind: "limit" });
     }
 
     const startSpent = startLimit ? await startLimit.limit(args.userId) : null;

@@ -27,6 +27,12 @@ export interface DraftSecrets {
     clear: () => void;
     /** The box holds `text` now: what was decided about words that are gone is forgotten, and everything once it is empty. */
     follow: (text: string) => void;
+
+    /**
+     * `text` as it may be written to disk: a token in place of every secret in it, a typed one and one the person chose to send as typed
+     * included, and no value kept. `undefined` for a text too long to be read for secrets, which is not written at all.
+     */
+    forStorage: (text: string) => string | undefined;
     /** `text` with a token in place of each secret in it that the person has not decided about; the values stay here. */
     hold: (text: string) => string;
     /** What a change of the message box may put in the draft: a secret that came in with a paste is held before the draft has it. */
@@ -115,6 +121,13 @@ export const createDraftSecrets = (random: Random): DraftSecrets => {
             } else if (secretTokenIds(text).length === 0) {
                 settled = settled.filter(({ line }) => text.includes(line));
             }
+        },
+        forStorage: (text) => {
+            if (text.length > MAX_SECRET_SCAN_CHARS) {
+                return undefined;
+            }
+
+            return holdSecrets(text, { random, takenIds: Object.keys(values) }).text;
         },
         hold: (text) => holdPart(text, ""),
         holdChange: (next, previous) => {

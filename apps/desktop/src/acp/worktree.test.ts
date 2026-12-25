@@ -279,6 +279,101 @@ describe(createWorktree, () => {
         expect(git(first.path, "rev-parse", "HEAD").trim()).toBe(tip);
     });
 
+    describe("with the project's own branch to start from", () => {
+        const START = [
+            { branch: "main", repository: "https://github.com/acme/other" },
+            { branch: "develop", repository: "https://github.com/Acme/app.git" },
+        ];
+
+        /** A repository whose `main` is checked out, with a commit of its own on `develop`. */
+        const withDevelop = async (): Promise<{ develop: string; fixture: Fixture; main: string }> => {
+            const fixture = await makeRepo();
+
+            git(fixture.folder, "remote", "add", "origin", "git@github.com:acme/app.git");
+            git(fixture.folder, "checkout", "-q", "-b", "develop");
+            git(fixture.folder, "commit", "-q", "--allow-empty", "-m", "on develop");
+
+            const develop = git(fixture.folder, "rev-parse", "HEAD").trim();
+
+            git(fixture.folder, "checkout", "-q", "main");
+
+            return { develop, fixture, main: git(fixture.folder, "rev-parse", "HEAD").trim() };
+        };
+
+        it("starts there, whichever way the folder spells its remote, and leaves the branch alone", async () => {
+            const { develop, fixture } = await withDevelop();
+            const made = await created(fixture, { startBranches: START });
+
+            expect(made.base).toBe(develop);
+            expect(made.branch).toBe(`neore/${ID}`);
+            expect(git(fixture.folder, "rev-parse", "develop").trim()).toBe(develop);
+        });
+
+        it("takes what was fetched last when the local branch only trails it, and the local branch when it has work of its own", async () => {
+            const { develop, fixture, main } = await withDevelop();
+
+            git(fixture.folder, "update-ref", "refs/remotes/origin/develop", develop);
+            git(fixture.folder, "update-ref", "refs/heads/develop", main);
+
+            const first = await created(fixture, { startBranches: START });
+
+            expect(first.base).toBe(develop);
+
+            git(fixture.folder, "update-ref", "refs/remotes/origin/develop", main);
+            git(fixture.folder, "update-ref", "refs/heads/develop", develop);
+
+            await expect(created(fixture, { container: first.container, id: OTHER_ID, live: 1, startBranches: START })).resolves.toMatchObject({ base: develop });
+        });
+
+        it("starts from the folder's own commit when the branch's files are not here, as in a clone that fetches them when needed", async () => {
+            const { fixture, main } = await withDevelop();
+
+            // The commit and its tree stay known and one file's content is gone: what git can list and cannot check out.
+            git(fixture.folder, "checkout", "-q", "develop");
+            await writeFile(path.join(fixture.folder, "only-here.txt"), "x\n");
+            git(fixture.folder, "add", "-A");
+            git(fixture.folder, "commit", "-q", "-m", "a file of its own");
+
+            const blob = git(fixture.folder, "rev-parse", "HEAD:only-here.txt").trim();
+
+            git(fixture.folder, "checkout", "-q", "main");
+            await rm(path.join(fixture.folder, ".git", "objects", blob.slice(0, 2), blob.slice(2)), { force: true });
+
+            const made = await created(fixture, { startBranches: START });
+
+            expect(made.base).toBe(main);
+            expect(made.branch).toBe(`neore/${ID}`);
+            expect(git(made.path, "status", "--porcelain")).toBe("");
+        });
+
+        it("goes on from the folder's own commit when a step of the look fails, and stops when the start was stopped", async () => {
+            const { fixture, main } = await withDevelop();
+            const failing =
+                (message: string): Git =>
+                async (args, options) => {
+                    if (args.includes("remote.origin.url")) {
+                        throw new Error(message);
+                    }
+
+                    return await runGitCommand(args, options);
+                };
+
+            await expect(created(fixture, { startBranches: START }, { ...roomy, git: failing(TIMED_OUT) })).resolves.toMatchObject({ base: main });
+            await expect(create(fixture, { id: OTHER_ID, startBranches: START }, { ...roomy, git: failing(CANCELLED) })).rejects.toMatchObject(refused("cancelled"));
+        });
+
+        it("starts from the folder's own commit without the branch, for another repository, and with no remote", async () => {
+            const { fixture, main } = await withDevelop();
+
+            await expect(created(fixture, { startBranches: [{ branch: "gone", repository: "https://github.com/acme/app" }] })).resolves.toMatchObject({ base: main });
+
+            const other = await makeRepo();
+            const head = git(other.folder, "rev-parse", "HEAD").trim();
+
+            await expect(created(other, { startBranches: START })).resolves.toMatchObject({ base: head });
+        });
+    });
+
     it("refuses a base branch that does not exist or is not a branch name, and makes nothing", async () => {
         const fixture = await makeRepo();
 

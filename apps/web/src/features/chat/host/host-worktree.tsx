@@ -100,7 +100,7 @@ export const HostWorktreeView: FC<{ ended?: boolean; worktree: HostWorktreeInfo 
                 </PopoverHeader>
                 {state === "active" && (
                     <p className="text-muted-foreground">
-                        {t`It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it.`}
+                        {t`It starts from the default branch the project sets for this repository, if the folder has that branch, and from the folder's last commit otherwise. Changes in the folder that are not committed, and files the repository ignores, are not in it.`}
                     </p>
                 )}
                 {state === "failed" && reason === WORKTREES_OFF_REASON && (

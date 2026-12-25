@@ -1,5 +1,6 @@
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 
+import { writeFileAtomic } from "../atomic-file";
 import { worktreeKey } from "./worktree-locks";
 
 /** The keys the file holds: only strings of a sane length. */
@@ -96,11 +97,8 @@ export class WorktreeKeeps {
     }
 
     private async save(): Promise<void> {
-        const next = `${this.file}.tmp`;
-
         try {
-            await writeFile(next, JSON.stringify({ keeps: [...this.keys].toSorted((a, b) => a.localeCompare(b)) }), { mode: 0o600 });
-            await rename(next, this.file);
+            await writeFileAtomic(this.file, JSON.stringify({ keeps: [...this.keys].toSorted((a, b) => a.localeCompare(b)) }), { mode: 0o600 });
         } catch (error) {
             // The choice holds until the app quits; the next one that can be written writes it all.
             this.log(`[neore-desktop] the kept worktrees could not be saved: ${error instanceof Error ? error.message : String(error)}`);

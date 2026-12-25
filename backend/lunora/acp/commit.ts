@@ -29,6 +29,7 @@ import { hostNameOf, pullRequestAccessOf, serversOf } from "../source-control/ho
 import { openHost } from "../source-control/open-host";
 import { createBoundRequester } from "../source-control/origin-fetch";
 import { recordOpenedPullRequestWithRetry } from "../source-control/pr-link-retry";
+import { projectStartBranches, readableProject } from "../projects/functions";
 import { repoOfUrl } from "../source-control/repo-url";
 import { openPullRequestForCommit } from "./lib/commit-pr";
 import { ACP_CLEARED } from "./lib/constants";
@@ -325,7 +326,7 @@ export const cancelHostCommit = authMutation
 /** What the action below needs from the commit's call row, read in a query because an action has no database. */
 export const readCommitForPullRequest = internalQuery
     .input({ callId: v.string(), threadId: v.id("threads"), userId: v.string() })
-    .output(v.union(v.null(), v.object({ branch: v.string(), repository: v.string() })))
+    .output(v.union(v.null(), v.object({ baseBranch: v.optional(v.string()), branch: v.string(), repository: v.string() })))
     .query(async ({ args, ctx }) => {
         const callId = ctx.db.normalizeId("deviceCalls", args.callId);
         const call = callId
@@ -345,7 +346,13 @@ export const readCommitForPullRequest = internalQuery
             return null;
         }
 
-        return { branch: detail.branch, repository: detail.repository };
+        // The branch the project's work starts from in this repository is the one it goes back to.
+        const repo = repoOfUrl(detail.repository)?.toLowerCase();
+        const project = thread.projectId ? await readableProject(ctx, thread.projectId, args.userId, { primary: true }) : null;
+        const listed = project === null ? [] : await projectStartBranches(ctx, project._id);
+        const baseBranch = repo === undefined ? undefined : listed.find((entry) => repoOfUrl(entry.repository)?.toLowerCase() === repo)?.branch;
+
+        return { branch: detail.branch, repository: detail.repository, ...(baseBranch !== undefined && baseBranch !== detail.branch && { baseBranch }) };
     });
 
 /** The message for an older web client, which shows it as it comes; a newer one words `problem` and `host` itself. */
@@ -421,9 +428,16 @@ export const openCommitPullRequest = authAction
         const { accessToken } = token;
         const request = createBoundRequester({ authorization: driver.authorization, headers: driver.headers, origin: driver.apiOrigin, token: accessToken });
         const result = await openPullRequestForCommit(
-            { body: args.body, branch: commit.branch, repository: repo, title: args.title },
+            {
+                body: args.body,
+                branch: commit.branch,
+                repository: repo,
+                title: args.title,
+                ...(commit.baseBranch !== undefined && { baseBranch: commit.baseBranch }),
+            },
             {
                 api: pullRequestApiFromDriver(driver, accessToken),
+                branchSha: async (branch) => await driver.getBranchSha(request, repo, branch),
                 defaultBranch: async () => await driver.getDefaultBranch(request, repo),
                 secrets: [accessToken],
             },

@@ -27582,6 +27582,12 @@
             }
           ]
         },
+        "hostImpersonated": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "hostPendingPermissions": {
           "kind": "array",
           "nullable": false,
@@ -27628,6 +27634,18 @@
         },
         "hostRegenerate": {
           "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "hostReplyId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "hostRevivedAt": {
+          "kind": "number",
           "nullable": false,
           "optional": true,
           "unique": false
@@ -39376,6 +39394,12 @@
     "threadPurgeMarks": {
       "commitOrdered": false,
       "fields": {
+        "claimedUntil": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "purgedAt": {
           "kind": "number",
           "nullable": false,
@@ -44380,6 +44404,18 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "codingAgentServers": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          }
         },
         "composerAutocompleteEnabled": {
           "kind": "boolean",

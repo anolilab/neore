@@ -5,7 +5,7 @@ import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx as MutationContext, type QueryCtx as QueryContext } from "../_generated/server";
 import { query } from "../lib/crpc";
-import { markThreadPurged } from "./grant-revision";
+import { claimThreadPurge, markThreadPurged, releaseThreadPurgeClaim } from "./grant-revision";
 import { getAuthUserIdentity } from "../auth";
 import { deleteHumanChecksOfThread } from "../browser/gdpr";
 import { ERASE_DRAIN_ROWS, eraseThreadPinsAndRoutesBatch } from "../chat/gdpr";
@@ -556,9 +556,9 @@ export const markThreadDeleting = internalMutation
 export const _deletePageForThreadId = internalMutation
     .input(deleteThreadArgs)
     .output(v.from(v.object(deleteThreadReturns)))
-    .mutation(async ({ args, ctx }) => await deletePageForThreadIdHandler(ctx, args));
+    .mutation(async ({ args, ctx }) => await orUndoDeleteStart(ctx, args.threadId, async () => await deletePageForThreadIdHandler(ctx, args)));
 
-/** What a purge page spent of the invocation's global budget before the caller's own global work: the organization share's revoke. */
+/** What a purge page spent of the invocation's global budget before the caller's own global work: its claim and the organization share's revoke. */
 interface PageUsage {
     shareStatements: number;
 }
@@ -597,171 +597,220 @@ export const deleteAllForThreadIdAsync = internalMutation
             ),
         }),
     )
-    .mutation(async ({ args, ctx }) => {
-        if (args.pluginInstallId !== undefined && args.cursor === undefined && !args.messagesDone) {
-            const group = await ctx.db.get("threads", args.threadId);
+    .mutation(async ({ args, ctx }) => await orUndoDeleteStart(ctx, args.threadId, async () => await deleteThreadPass(ctx, args)));
 
-            if (!group || group.pluginInstallId !== args.pluginInstallId) {
+/** What {@link deleteAllForThreadIdAsync} takes: the page, and a plugin uninstall's or update's conditions for its first one. */
+type DeletePassArgs = DeleteThreadArgs & {
+    detachSkills?: boolean;
+    expectedGroupFingerprint?: string;
+    pluginGeneration?: number;
+    pluginInstallId?: string;
+};
+
+interface DeletePassReturns {
+    isDone: boolean;
+    kept?: boolean;
+    next?: { cursor?: string; deltaCursor?: string; messagesDone: boolean; pinsDone: boolean; streamOrder?: number; streamsDone: boolean };
+}
+
+/** One pass of a chat's delete ({@link deleteAllForThreadIdAsync}): a page of its messages, its streams and its pins, then what is found by the chat alone. */
+async function deleteThreadPass(ctx: MutationContext, args: DeletePassArgs): Promise<DeletePassReturns> {
+    if (args.pluginInstallId !== undefined && args.cursor === undefined && !args.messagesDone) {
+        const group = await ctx.db.get("threads", args.threadId);
+
+        if (!group || group.pluginInstallId !== args.pluginInstallId) {
+            return { isDone: true, kept: true };
+        }
+
+        const message = await ctx.db
+            .query("messages")
+            .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", args.threadId))
+            .first();
+
+        // A pin keeps the group as a message does: its deletion would need a second page after the thread row has gone.
+        const pin = message
+            ? undefined
+            : await ctx.db
+                  .query("threadPins")
+                  .withIndex("by_thread", (q) => q.eq("threadId", args.threadId))
+                  .first();
+
+        let fenced = false;
+
+        if (args.pluginGeneration !== undefined) {
+            const install = await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { _id: args.pluginInstallId as Id<"pluginInstalls"> } });
+
+            // Before any write, the keeping of a busy group included (it clears the marker and detaches skills): a caller that lost the
+            // install writes nothing, and the action that took it over decides this group.
+            if (!install || install.generation !== args.pluginGeneration || leaseLapsed(install)) {
                 return { isDone: true, kept: true };
             }
 
-            const message = await ctx.db
-                .query("messages")
-                .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", args.threadId))
-                .first();
+            // A plugin update also keeps a group that gained a private share since it judged the group.
+            fenced =
+                !message &&
+                !pin &&
+                args.expectedGroupFingerprint !== undefined &&
+                (groupFingerprint(group) !== args.expectedGroupFingerprint || (await threadSharedPrivately(ctx, args.threadId, group)));
 
-            // A pin keeps the group as a message does: its deletion would need a second page after the thread row has gone.
-            const pin = message
-                ? undefined
-                : await ctx.db
-                      .query("threadPins")
-                      .withIndex("by_thread", (q) => q.eq("threadId", args.threadId))
-                      .first();
-
-            let fenced = false;
-
-            if (args.pluginGeneration !== undefined) {
-                const install = await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { _id: args.pluginInstallId as Id<"pluginInstalls"> } });
-
-                // Before any write, the keeping of a busy group included (it clears the marker and detaches skills): a caller that lost the
-                // install writes nothing, and the action that took it over decides this group.
-                if (!install || install.generation !== args.pluginGeneration || leaseLapsed(install)) {
-                    return { isDone: true, kept: true };
-                }
-
-                // A plugin update also keeps a group that gained a private share since it judged the group.
-                fenced =
-                    !message &&
-                    !pin &&
-                    args.expectedGroupFingerprint !== undefined &&
-                    (groupFingerprint(group) !== args.expectedGroupFingerprint || (await threadSharedPrivately(ctx, args.threadId, group)));
-
-                // An uninstall (no fingerprint) keeps a chat the owner customized between its claim and this delete.
-                fenced ||= !message && !pin && args.expectedGroupFingerprint === undefined && (await threadOwnerCustomized(ctx, args.threadId, group));
-            }
-
-            if (message || pin || fenced) {
-                // Loaded lazily, as the sub-agent module above: the group and the plugin skills it names are detached together.
-                if (args.detachSkills === false) {
-                    await ctx.db.patch("threads", args.threadId, { pluginInstallId: "", pluginMarker: "" });
-                } else {
-                    const { detachKeptGroup } = await import("../plugins/uninstall");
-
-                    await detachKeptGroup(ctx, args.threadId, args.pluginInstallId);
-                }
-
-                return { isDone: true, kept: true };
-            }
+            // An uninstall (no fingerprint) keeps a chat the owner customized between its claim and this delete.
+            fenced ||= !message && !pin && args.expectedGroupFingerprint === undefined && (await threadOwnerCustomized(ctx, args.threadId, group));
         }
 
-        let messagesResult: { cursor: null | string | undefined; isDone: boolean } = {
-            cursor: args.cursor,
-            isDone: args.messagesDone ?? false,
-        };
+        if (message || pin || fenced) {
+            // Loaded lazily, as the sub-agent module above: the group and the plugin skills it names are detached together.
+            if (args.detachSkills === false) {
+                await ctx.db.patch("threads", args.threadId, { pluginInstallId: "", pluginMarker: "" });
+            } else {
+                const { detachKeptGroup } = await import("../plugins/uninstall");
 
-        const usage: PageUsage = { shareStatements: 0 };
+                await detachKeptGroup(ctx, args.threadId, args.pluginInstallId);
+            }
 
-        if (!args.messagesDone) {
-            messagesResult = await deletePageForThreadIdHandler(ctx, args, usage);
+            return { isDone: true, kept: true };
         }
+    }
 
-        let streamResult = {
+    let messagesResult: { cursor: null | string | undefined; isDone: boolean } = {
+        cursor: args.cursor,
+        isDone: args.messagesDone ?? false,
+    };
+
+    const usage: PageUsage = { shareStatements: 0 };
+
+    if (!args.messagesDone) {
+        messagesResult = await deletePageForThreadIdHandler(ctx, args, usage);
+    }
+
+    let streamResult = {
+        deltaCursor: args.deltaCursor,
+        isDone: args.streamsDone ?? false,
+        streamOrder: args.streamOrder,
+    };
+
+    if (!args.streamsDone) {
+        streamResult = await deleteStreamsPageForThreadId(ctx, {
             deltaCursor: args.deltaCursor,
-            isDone: args.streamsDone ?? false,
             streamOrder: args.streamOrder,
-        };
+            threadId: args.threadId,
+        });
+    }
 
-        if (!args.streamsDone) {
-            streamResult = await deleteStreamsPageForThreadId(ctx, {
-                deltaCursor: args.deltaCursor,
-                streamOrder: args.streamOrder,
+    const messagesAndStreamsDone = messagesResult.isDone && streamResult.isDone;
+    // Every deletion of a thread, single, bulk or hard, comes through here: its pins and the routes to it go too (`chat/gdpr.ts`).
+    // One batch per pass, after the messages and streams, so a heavily pinned thread never empties in one transaction.
+    let pinsDone = args.pinsDone ?? false;
+
+    if (messagesAndStreamsDone && !pinsDone) {
+        // The first page ended the chat's organization share first; the pin routes take the rest of this call's global budget (a
+        // delete counts two statements, so the rows the share spent come off the drain's), and later calls drain what is left.
+        const { hasMore } = await eraseThreadPinsAndRoutesBatch(ctx, args.threadId, { rows: ERASE_DRAIN_ROWS - Math.ceil(usage.shareStatements / 2) });
+
+        pinsDone = !hasMore;
+    }
+
+    const isDone = messagesAndStreamsDone && pinsDone;
+
+    if (isDone) {
+        // The thread is fully gone, so its expiry marker goes with it. Until now the
+        // cron leases the marker (`deleteExpiredTemporaryChats`), so it is still here
+        // only while a chain is running or has died.
+        const markers = await ctx.db
+            .query("temporaryThreads")
+            .withIndex("by_thread", (q) => q.eq("threadId", args.threadId))
+            .collect();
+
+        await Promise.all(markers.map((marker) => ctx.db.delete("temporaryThreads", marker._id)));
+
+        // The passcode row of a deleted locked chat goes with it (the hash has no other use).
+        const passcode = await readPasscodeRow(ctx.db, args.threadId);
+
+        if (passcode) {
+            await ctx.db.delete("threadPasscodes", passcode._id);
+        }
+
+        await deleteThreadSummaries(ctx, args.threadId);
+        await deleteRetentionRow(ctx, args.threadId);
+
+        // Its saved send claims hold its thread and message ids: they must not outlive it, but each claim stays as a "gone" record.
+        if (await tombstoneStartClaimsOfThread(ctx, args.threadId)) {
+            await runAfterWithRetry(ctx.scheduler, 0, internal.chat.start_claim.tombstoneStartClaims, { threadId: args.threadId }, CLEANUP_RETRY);
+        }
+
+        // A chat deleted for good without passing the trash keeps no grant either, nor any grant's revision.
+        // The purge's first page ended the organization share (and set `deletingAt`, which sharing refuses), so the grants'
+        // revoke does not end it again: that would spend global statements this page has already planned for the pin routes.
+        await revokeThreadGrants(ctx, args.threadId, { purge: true, shareEnded: true });
+    } else if (args.pluginInstallId === undefined || messagesResult.isDone) {
+        // A plugin caller that drives the pages itself hands the rest to this chain once the thread row is gone: its leftovers (streams,
+        // pins, the isDone cleanup) are found by nothing else, and a caller that died after this page would never come back to them.
+        // It reports done: what is left no longer belongs to the plugin, and it continues without `pluginInstallId`.
+        // Retried without a cap, as the other cleanups are: once the thread row is gone nothing else would find what is left.
+        await runAfterWithRetry(
+            ctx.scheduler,
+            0,
+            internal.agent.threads.deleteAllForThreadIdAsync,
+            {
+                cursor: messagesResult.cursor,
+                deltaCursor: streamResult.deltaCursor,
+                messagesDone: messagesResult.isDone,
+                pinsDone,
+                streamOrder: streamResult.streamOrder,
+                streamsDone: streamResult.isDone,
                 threadId: args.threadId,
-            });
-        }
+            },
+            CLEANUP_RETRY,
+        );
 
-        const messagesAndStreamsDone = messagesResult.isDone && streamResult.isDone;
-        // Every deletion of a thread, single, bulk or hard, comes through here: its pins and the routes to it go too (`chat/gdpr.ts`).
-        // One batch per pass, after the messages and streams, so a heavily pinned thread never empties in one transaction.
-        let pinsDone = args.pinsDone ?? false;
+        return { isDone: args.pluginInstallId !== undefined };
+    } else {
+        return {
+            isDone,
+            next: {
+                cursor: messagesResult.cursor ?? undefined,
+                deltaCursor: streamResult.deltaCursor ?? undefined,
+                messagesDone: messagesResult.isDone,
+                pinsDone,
+                streamOrder: streamResult.streamOrder ?? undefined,
+                streamsDone: streamResult.isDone,
+            },
+        };
+    }
 
-        if (messagesAndStreamsDone && !pinsDone) {
-            // The first page ended the chat's organization share first; the pin routes take the rest of this call's global budget (a
-            // delete counts two statements, so the rows the share spent come off the drain's), and later calls drain what is left.
-            const { hasMore } = await eraseThreadPinsAndRoutesBatch(ctx, args.threadId, { rows: ERASE_DRAIN_ROWS - Math.ceil(usage.shareStatements / 2) });
+    return { isDone };
+}
 
-            pinsDone = !hasMore;
-        }
+/**
+ * Runs a pass of a chat's delete, and takes back that the delete began when the pass fails and none before it had committed. The claim is a
+ * `.global()` row, which outlives the rolled back pass. The stamp is taken back as well, because a caller that catches the failure of a nested
+ * call and commits keeps what the call wrote: a chat left with the stamp and no delete running would be closed to everyone it is shared with.
+ */
+const orUndoDeleteStart = async <T>(context: MutationContext, threadId: Id<"threads">, pass: () => Promise<T>): Promise<T> => {
+    const before = await context.db.get("threads", threadId);
 
-        const isDone = messagesAndStreamsDone && pinsDone;
+    try {
+        return await pass();
+    } catch (error) {
+        if (before !== null && before.deletingAt === undefined) {
+            try {
+                const thread = await context.db.get("threads", threadId);
 
-        if (isDone) {
-            // The thread is fully gone, so its expiry marker goes with it. Until now the
-            // cron leases the marker (`deleteExpiredTemporaryChats`), so it is still here
-            // only while a chain is running or has died.
-            const markers = await ctx.db
-                .query("temporaryThreads")
-                .withIndex("by_thread", (q) => q.eq("threadId", args.threadId))
-                .collect();
+                // A chat whose row went before the pass failed is not live again: its claim stays, and lapses.
+                if (thread !== null) {
+                    if (thread.deletingAt !== undefined) {
+                        await patchRow(context.db, "threads", thread, { deletingAt: undefined });
+                    }
 
-            await Promise.all(markers.map((marker) => ctx.db.delete("temporaryThreads", marker._id)));
-
-            // The passcode row of a deleted locked chat goes with it (the hash has no other use).
-            const passcode = await readPasscodeRow(ctx.db, args.threadId);
-
-            if (passcode) {
-                await ctx.db.delete("threadPasscodes", passcode._id);
+                    await releaseThreadPurgeClaim(context, threadId);
+                }
+            } catch {
+                // The database is what failed: the claim lapses by itself.
             }
-
-            await deleteThreadSummaries(ctx, args.threadId);
-            await deleteRetentionRow(ctx, args.threadId);
-
-            // Its saved send claims hold its thread and message ids: they must not outlive it, but each claim stays as a "gone" record.
-            if (await tombstoneStartClaimsOfThread(ctx, args.threadId)) {
-                await runAfterWithRetry(ctx.scheduler, 0, internal.chat.start_claim.tombstoneStartClaims, { threadId: args.threadId }, CLEANUP_RETRY);
-            }
-
-            // A chat deleted for good without passing the trash keeps no grant either, nor any grant's revision.
-            // The purge's first page ended the organization share (and set `deletingAt`, which sharing refuses), so the grants'
-            // revoke does not end it again: that would spend global statements this page has already planned for the pin routes.
-            await revokeThreadGrants(ctx, args.threadId, { purge: true, shareEnded: true });
-        } else if (args.pluginInstallId === undefined || messagesResult.isDone) {
-            // A plugin caller that drives the pages itself hands the rest to this chain once the thread row is gone: its leftovers (streams,
-            // pins, the isDone cleanup) are found by nothing else, and a caller that died after this page would never come back to them.
-            // It reports done: what is left no longer belongs to the plugin, and it continues without `pluginInstallId`.
-            // Retried without a cap, as the other cleanups are: once the thread row is gone nothing else would find what is left.
-            await runAfterWithRetry(
-                ctx.scheduler,
-                0,
-                internal.agent.threads.deleteAllForThreadIdAsync,
-                {
-                    cursor: messagesResult.cursor,
-                    deltaCursor: streamResult.deltaCursor,
-                    messagesDone: messagesResult.isDone,
-                    pinsDone,
-                    streamOrder: streamResult.streamOrder,
-                    streamsDone: streamResult.isDone,
-                    threadId: args.threadId,
-                },
-                CLEANUP_RETRY,
-            );
-
-            return { isDone: args.pluginInstallId !== undefined };
-        } else {
-            return {
-                isDone,
-                next: {
-                    cursor: messagesResult.cursor ?? undefined,
-                    deltaCursor: streamResult.deltaCursor ?? undefined,
-                    messagesDone: messagesResult.isDone,
-                    pinsDone,
-                    streamOrder: streamResult.streamOrder ?? undefined,
-                    streamsDone: streamResult.isDone,
-                },
-            };
         }
 
-        return { isDone };
-    });
+        throw error;
+    }
+};
 
 async function deletePageForThreadIdHandler(context: MutationContext, args: DeleteThreadArgs, usage?: PageUsage): Promise<DeleteThreadReturns> {
     // A coding agent's live turn and session end before the first page of messages goes: the ingest keeps taking
@@ -780,12 +829,15 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
             throw new LunoraError("CONFLICT", "A pull request watch is waking this chat. Try again in a moment.");
         }
 
+        let claimStatements = 0;
+
         if (host) {
+            // Before the thread is marked: an invite redeemed on another shard finds the claim from the moment the deletion can be seen.
+            claimStatements = await claimThreadPurge(context, args.threadId);
             // The thread is going from here on, whatever page the delete is on: no sub-agent's result posts into it.
             await context.db.patch("threads", args.threadId, { deletingAt: context.now });
-            // The purge mark goes down with the first page, not the last: an invite redeemed on the invitee's shard cannot read this
-            // thread's `deletingAt`, so the global mark is what refuses a grant written while the pages run. It is written by a job
-            // this page schedules, which runs only if the page commits: a page that throws leaves the chat live and unmarked.
+            // The claim above becomes the purge mark by a job this page schedules, which runs only if the page commits: a page that
+            // throws leaves the chat live, and its claim is released or lapses.
             await runAfterWithRetry(context.scheduler, 0, internal.agent.threads.markThreadDeleting, { threadId: args.threadId }, CLEANUP_RETRY);
             await endHostThread(context, host, context.now);
 
@@ -809,7 +861,7 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
         const spent = (await revokeOrgShare(context, args.threadId)) + (await endShareCard(context, args.threadId));
 
         if (usage !== undefined) {
-            usage.shareStatements = spent;
+            usage.shareStatements = spent + claimStatements;
         }
     }
 
@@ -917,9 +969,11 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
  * `deleteAllForThreadIdAsync` goes on from it in the scheduled chain every other delete uses.
  */
 export const beginThreadDelete = async (ctx: MutationContext, threadId: Id<"threads">): Promise<void> => {
-    const { cursor, isDone } = await deletePageForThreadIdHandler(ctx, { limit: 1, threadId });
+    await orUndoDeleteStart(ctx, threadId, async () => {
+        const { cursor, isDone } = await deletePageForThreadIdHandler(ctx, { limit: 1, threadId });
 
-    await runAfterWithRetry(ctx.scheduler, 0, internal.agent.threads.deleteAllForThreadIdAsync, { cursor, messagesDone: isDone, threadId }, CLEANUP_RETRY);
+        await runAfterWithRetry(ctx.scheduler, 0, internal.agent.threads.deleteAllForThreadIdAsync, { cursor, messagesDone: isDone, threadId }, CLEANUP_RETRY);
+    });
 };
 
 // Thread pinning functions
@@ -1121,7 +1175,7 @@ export const getThreadByPublicToken = internalQuery
             .withIndex("by_publicAccessToken", (q) => q.eq("publicAccessToken", args.publicAccessToken))
             .first();
 
-        if (!thread || !thread.isPublic || thread.deleted || isThreadLocked(thread)) {
+        if (!thread || !thread.isPublic || thread.deleted || thread.deletingAt !== undefined || isThreadLocked(thread)) {
             return null;
         }
 

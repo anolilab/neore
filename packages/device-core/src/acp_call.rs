@@ -1333,6 +1333,40 @@ mod tests {
     }
 
     #[test]
+    fn a_new_worktree_may_be_told_which_branch_each_repository_of_the_project_starts_from() {
+        let (state, _dir, _) = state_with("worktree-start-branches", with_worktrees_on);
+        let develop = json!({ "branch": "develop", "repository": "https://github.com/acme/app" });
+        let prepared = state
+            .acp_prepare(&call(
+                "acp_start",
+                start_with_worktree(json!({ "id": "11111111", "startBranches": [develop] })),
+            ))
+            .unwrap();
+
+        assert!(matches!(
+            prepared.command,
+            Some(AcpCommand::Start { worktree: Some(ref worktree), .. })
+                if worktree.start_branches.len() == 1 && worktree.start_branches[0].branch == "develop"
+        ));
+
+        for bad in [
+            json!({ "id": "11111111", "startBranches": "develop" }),
+            json!({ "id": "11111111", "startBranches": [{ "branch": "-x", "repository": "https://github.com/acme/app" }] }),
+            json!({ "id": "11111111", "startBranches": [{ "branch": "develop" }] }),
+            json!({ "id": "11111111", "startBranches": [{ "branch": "develop", "path": "/tmp", "repository": "https://github.com/acme/app" }] }),
+            json!({ "id": "11111111", "startBranches": vec![develop.clone(); 21] }),
+            // The thread's own branch holds its work: nothing else may be named beside it.
+            json!({ "id": "11111111", "branch": "neore/11111111", "startBranches": [develop] }),
+        ] {
+            assert_eq!(
+                start_refusal(&state, start_with_worktree(bad.clone())).as_deref(),
+                Some(crate::acp_worktree::START_INVALID),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
     fn a_new_worktree_may_start_from_a_handoff_named_by_an_id_and_two_hashes_only() {
         let (state, _dir, _) = state_with("worktree-handoff", with_worktrees_on);
         let handoff =
@@ -2353,6 +2387,7 @@ mod tests {
                 details_complete: true,
                 folder: "neore".into(),
                 local_only: false,
+                plan: None,
                 options: vec![OfferedOption {
                     kind: "allow_once".into(),
                     name: "Yes".into(),
@@ -2480,6 +2515,7 @@ mod tests {
             details_complete: true,
             folder: "neore".into(),
             local_only: false,
+            plan: None,
             options: options
                 .iter()
                 .map(|(kind, option_id)| OfferedOption {

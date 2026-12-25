@@ -161,6 +161,9 @@ const stable = vi.hoisted(() => {
     };
 });
 
+// eslint-disable-next-line no-restricted-syntax -- the lock asks through a native module; nothing leaves the app here
+vi.mock(import("@/app-lock/phone-lock"), () => ({ appLock: { handOff: async <T,>(work: () => Promise<T>) => await work() } } as never));
+
 // The native primitives as plain DOM elements: `Text` records what it rendered.
 // eslint-disable-next-line no-restricted-syntax -- react-native cannot load in Node; the screen imports it directly
 vi.mock(import("react-native"), () => ({
@@ -414,7 +417,7 @@ vi.mock(import("@/voice/use-dictation"), () => ({
 } as never));
 
 // eslint-disable-next-line no-restricted-syntax -- see above
-vi.mock(import("@/voice/voice-button"), () => ({ VoiceButton: () => null, VoiceStatus: () => null } as never));
+vi.mock(import("@/voice/voice-button"), () => ({ VoiceBar: () => null, VoiceButton: () => null } as never));
 
 const rendered = (text: string): number => harness.textRenders.filter((entry) => entry === text).length;
 

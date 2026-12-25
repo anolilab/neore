@@ -47,6 +47,7 @@ export type UserSettingsPatch = Partial<
         | "chatFailedToastEnabled"
         | "chatFinishedToastEnabled"
         | "chatInputToastEnabled"
+        | "codingAgentServers"
         | "dailyBriefEnabled"
         | "dailyBriefOfferDismissedAt"
         | "projectRunnerDefaults"
