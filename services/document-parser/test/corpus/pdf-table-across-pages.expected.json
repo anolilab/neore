@@ -1,0 +1,8 @@
+{
+    "mustContain": ["Widget A", "Widget H", "Widget I", "Widget P"],
+    "mustNotContain": [],
+    "minSimilarity": 0.99,
+    "pages": 2,
+    "tables": 2,
+    "note": "xberg gives one table per page. When the two are joined (plan 042 upstream item), tables becomes 1: re-record."
+}

@@ -9,6 +9,8 @@
 //! `SERVICE_DOCUMENT_PARSER` service binding is the only way in, and there is no
 //! auth here.
 
+#[cfg(test)]
+mod accuracy;
 mod diagrams;
 #[cfg(feature = "native")]
 pub mod native;

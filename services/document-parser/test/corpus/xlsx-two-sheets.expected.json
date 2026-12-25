@@ -1,0 +1,6 @@
+{
+    "mustContain": ["## Birds", "Heron", "## Habitat", "South"],
+    "mustNotContain": [],
+    "minSimilarity": 0.99,
+    "tables": 2
+}

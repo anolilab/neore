@@ -1,0 +1,7 @@
+{
+    "mustContain": ["Chapter one describes the survey method.", "Chapter three discusses the findings."],
+    "mustNotContain": ["Riverbank Survey - Page"],
+    "minSimilarity": 0.99,
+    "pages": 3,
+    "tables": 0
+}

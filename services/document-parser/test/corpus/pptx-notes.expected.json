@@ -1,0 +1,8 @@
+{
+    "mustContain": ["Launch plan", "Ship the beta in March.", "Risks"],
+    "mustNotContain": [],
+    "minSimilarity": 0.99,
+    "pages": 2,
+    "tables": 0,
+    "note": "KNOWN GAP: speaker notes (Mention the pilot customers.) are not in today's output. Once they are, add them to mustContain and re-record."
+}
