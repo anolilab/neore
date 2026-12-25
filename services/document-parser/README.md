@@ -234,7 +234,7 @@ grows the wasm), so `src/bin/server.rs` compiles `lib.rs` as a module, and `src/
 cd services/document-parser
 cargo build --locked --profile native --no-default-features --features native --bin server
 docker build -t neore-document-parser .                          # about 180 MB
-docker build --build-arg OCR=1 -t neore-document-parser:ocr .    # adds Tesseract (eng, deu) and images, about 360 MB
+docker build --build-arg OCR=1 -t neore-document-parser:ocr .    # adds Tesseract (eng, deu), the page-orientation model and images
 docker run --rm -p 18080:8080 neore-document-parser
 ```
 
@@ -396,15 +396,18 @@ What is set, and where it comes from (`ocr_config` in `src/lib.rs`):
   words are counted and not dropped). A word under 60 is doubtful. More than 5% of a page's words doubtful makes the
   page `degraded` (`doubtful_words`; `mostly_doubtful` when more than half are) and adds one `ocr-confidence`
   warning to the slice; a mean confidence under 60 is `degraded` too (`low_confidence`).
-- **Rotation: not retried.** xberg 1.5.5's own recovery of a low-confidence page
-  (`extractors/pdf/ocr/orientation_retry.rs`) is compiled only with its `auto-rotate` feature (an ONNX
-  classifier that downloads its model), and this build has neither, so a page turned a quarter is read as noise: it
-  comes out `degraded` with `mostly_doubtful`, which is how a caller finds it. Tesseract's own orientation detection
-  (`psm: 1`, with `osd.traineddata`, which the image has) does recover such a page, but as a setting for every page it
-  was slower (1.4 against 0.9 s a page) and made one degraded scan worse (68% against 93%), so it is not on. A retry of
-  only the `mostly_doubtful` pages (a second read with `force_ocr_pages` and `psm: 1`, keeping the better page) would
-  avoid that cost. It is possible and not built: a plain-text response is one string from xberg, so the second read's
-  page would have to be spliced into it. A caller that sees `mostly_doubtful` can turn the file and send it again.
+- **Rotation: 90, 180 and 270 degrees are straightened, offline.** `auto_rotate: true` turns on xberg's
+  `auto-rotate-tract` classifier (the `ocr` feature enables it, `native` and the Worker do not): a pinned PP-LCNet
+  model on tract, a pure-Rust runtime with no ONNX runtime library, sorts each page as turned 0, 90, 180 or 270
+  degrees and straightens it before Tesseract reads it. The model file (`v2/classifiers/PP-LCNet_x1_0_doc_ori.onnx`,
+  6.8 MB, from xberg's model repository at a pinned revision) is downloaded while `Dockerfile.ocr` builds, checked
+  against its SHA-256, and kept in `/opt/xberg-models` (`HF_HOME`); the image runs with `HF_HUB_OFFLINE=1`, so nothing
+  is fetched at run time. `HF_HOME`, `HF_HUB_CACHE` and the two offline variables are among what the child process
+  keeps of the environment. With the offline switch on and the file missing or the wrong size, the server **refuses to
+  start** (`src/native/orientation.rs`), so a turned page is never left unstraightened without a word; with the switch
+  off it logs that the model is downloaded on first use. Slight skew (a degree or two) is not this model's job and is
+  left to Tesseract. Tesseract's own orientation detection (`psm: 1`) is not on: as a setting for every page it was
+  slower (1.4 against 0.9 s a page) and made one degraded scan worse (68% against 93%).
 - **Cancel.** xberg's `cancel_token` is honoured between pages (a test cancels 300 ms into a 3-page PDF and gets
   `Cancelled`; the page in hand finishes first), and the server kills the child as soon as the client leaves or the
   job is deleted, so a cancel never waits for a slice. What a slice timeout (`extraction_timeout_secs`) loses is the
@@ -413,7 +416,6 @@ What is set, and where it comes from (`ocr_config` in `src/lib.rs`):
   Cutting a slice with qpdf cost 22 ms from a 1,000-page file. A 2,000-page job is 200 slices, and
   `services/document-jobs` keeps 200 small entries.
 
-Where xberg has no setting, the part is skipped (the rotation retry above).
 
 ### Page outcomes
 
@@ -452,7 +454,7 @@ and `max_archive_depth: 0`. The deck reread budget (`MAX_REREAD_BYTES` in `src/s
 Each slice is read in a child process of the same binary (`server --extract-slice`), under
 `RLIMIT_AS` and `RLIMIT_CPU`, and qpdf runs under the same two, `RLIMIT_FSIZE` (no file past a job's
 2 GiB) and a wall time of 300 s a call (`DOC_PARSER_QPDF_TIMEOUT_SECS`). Both start with an empty
-environment but `PATH`, `TESSDATA_PREFIX`, `OMP_THREAD_LIMIT` and `DOC_PARSER_OCR_LANGUAGES` (and the child gets `TMPDIR`, its job's directory), and the child gets its arguments as
+environment but `PATH`, `TESSDATA_PREFIX`, `OMP_THREAD_LIMIT`, `DOC_PARSER_OCR_LANGUAGES` and the Hugging Face cache variables (`HF_HOME`, `HF_HUB_CACHE`, `HF_HUB_OFFLINE`) (and the child gets `TMPDIR`, its job's directory), and the child gets its arguments as
 one JSON line on stdin, not on a command line other processes can read. qpdf copies a slice's streams
 as they are (`--stream-data=preserve`): the same slice, a quarter of the time. A crash or an exhausted limit gives an
 `error` event for that job and does not touch the server. The child cancels itself (xberg's
@@ -477,7 +479,7 @@ slice, not per job. The two functions are one-way and off by default: the Worker
 cargo test --locked                                            # the Worker's build, as before
 cargo test --locked --no-default-features --features native   # the same unit tests on tokio, plus tests/native_server.rs (also `pnpm test:native`)
 cargo clippy --locked --all-targets -- -D warnings             # and with --no-default-features --features native
-TESSDATA_PREFIX=<dir with eng, deu, osd> cargo test --locked --no-default-features --features native,ocr   # the OCR build; its OCR tests skip, saying so, without the data
+TESSDATA_PREFIX=<dir with eng, deu, osd> HF_HOME=<cache with the orientation model> HF_HUB_OFFLINE=1 cargo test --locked --no-default-features --features native,ocr   # the OCR build; its OCR tests skip, saying so, without the data (the rotation tests also without the model)
 ```
 
 The OCR tests (`src/native/ocr_tests.rs`) read the German scans in `test/fixtures/` (`bash scripts/make-scan-fixtures.sh`

@@ -231,6 +231,9 @@ fn ocr_config(config: &mut ExtractionConfig) {
             min_confidence: 0.0,
             build_hierarchy: false,
         }),
+        // A page turned 90, 180 or 270 degrees is classified (offline, with the model the image carries)
+        // and straightened before it is read. `None` would only retry a low-confidence page.
+        auto_rotate: Some(true),
         ..xberg::OcrConfig::default()
     });
     // Pages are rendered at 216 DPI (xberg's default is 150); the pictures of a document are not
