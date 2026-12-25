@@ -45,6 +45,7 @@ const remote = await import("./remote");
 const { hostPermissionPushNames } = await import("../notifications/phone-content");
 const { hashPasscode, mintUnlockProof, newPasscodeEpoch } = await import("../lib/thread-lock");
 const { reapExpiredHostStreams } = await import("./lib/reap");
+const { QUESTION_WAIT_MS } = await import("./lib/question-limits");
 const { inputWithoutContext } = await import("../devices/lib/state");
 
 registerModule(registry, "acp_calls", await import("./calls"));
@@ -201,6 +202,22 @@ describe("a form question", () => {
         ]);
         expect(saved[0].fields).toBeUndefined();
         expect(await firstAnswerCall()).toMatchObject({ input: "" });
+    });
+
+    it("says when the computer stops waiting, from the wait the computer had left when it posted", async () => {
+        const { list, post } = await setup();
+
+        await post([ASK, { ...ASK, requestId: "q2", waitLeftMs: 60_000 }]);
+
+        const [whole, late] = await list();
+        const chunks = await rows("persistentChunks", {});
+        const { _creationTime: asked } = chunks.find((chunk) => (chunk.event as any)?.requestId === "q1") as any;
+
+        expect(whole?.expiresAt).toBe(asked + QUESTION_WAIT_MS);
+        expect(whole?.now).toBeGreaterThanOrEqual(asked);
+        // Asked beside the first, with a minute left of its half hour.
+        expect(late?.expiresAt).toBeLessThan(asked + 120_000);
+        await expect(post([{ ...ASK, requestId: "q3", waitLeftMs: QUESTION_WAIT_MS + 1 }])).rejects.toThrow();
     });
 
     it("queues a decline with no answers", async () => {

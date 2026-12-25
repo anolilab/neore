@@ -4916,6 +4916,10 @@ msgstr "Odpowiedź gotowa"
 msgid "Answer sent — continuing"
 msgstr "Odpowiedź wysłana — kontynuowanie"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Answer soon: expires in {time}"
+msgstr "Odpowiedz wkrótce: wygasa za {time}"
+
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Answer the supplier"
 msgstr "Odpowiedzieć dostawcy"
@@ -15489,6 +15493,10 @@ msgstr "Wygasa {expires}"
 msgid "Expires in {remainingTime}"
 msgstr "Wygasa za {remainingTime}"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Expires in {time}"
+msgstr "Wygasa za {time}"
+
 #. placeholder {0}: formatDate(exportStatus.expiresAt, i18n.locale)
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Expires on {0}"
@@ -21854,6 +21862,14 @@ msgstr "Typ obiektywu"
 msgid "Less"
 msgstr "Mniej"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than 5 minutes left to answer."
+msgstr "Zostało mniej niż 5 minut na odpowiedź."
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than a minute left to answer."
+msgstr "Została mniej niż minuta na odpowiedź."
+
 #. placeholder {0}: target?.name ?? ""
 #: src/features/develop/components/held-runs.tsx
 msgid "Let {0} run?"
@@ -24545,6 +24561,10 @@ msgstr "W wątku podagenta czekają kolejne prośby."
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "More steps = higher quality, longer generation"
 msgstr "Więcej kroków = wyższa jakość, dłuższe generowanie"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "More than 5 minutes left to answer."
+msgstr "Zostało ponad 5 minut na odpowiedź."
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "More than one of your MCP servers is named {serverName}. Rename one in Settings first, or decline."
@@ -40822,6 +40842,10 @@ msgstr "Tekst jest za długi. Limit to {bodyLimit} bajtów."
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
 msgstr "Do tego czasu wątek znika z Twojej aktywnej listy. Zatwierdzenie, pytanie lub nieudane uruchomienie przywraca go wcześniej."
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "The time to answer is up. You can still send, but the agent may have moved on."
+msgstr "Czas na odpowiedź minął. Możesz jeszcze wysłać, ale agent mógł już pójść dalej."
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "The title could not be saved. Try again."
