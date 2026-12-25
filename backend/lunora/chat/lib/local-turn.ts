@@ -2,14 +2,19 @@
  * Pure helpers for persisting a turn the user's BROWSER ran against a
  * `local-browser` endpoint (Ollama / LM Studio on loopback). The server never
  * saw the generation, so everything here treats the reply as the client's
- * claim: text only, bounded, no usage (so nothing is billed), and marked
- * `provider: "local-browser"` so a reader can tell it apart from a run we made.
+ * claim: text only, bounded, and marked `provider: "local-browser"` so a reader
+ * can tell it apart from a run we made. The token counts and times it reports are
+ * kept for display under `providerMetadata.neore`, never in the row's `usage`:
+ * that column feeds the usage rollups and compaction, which read our own runs.
  *
  * The procedure is `chat/local-models.ts:saveLocalTurn`.
  */
 import { parseCustomModelId } from "@neore/ai/models";
 
+import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx as MutationContext, QueryCtx as QueryContext } from "../../_generated/server";
+import { type NotTypedMarks, userTextContent } from "../../lib/not-typed-text";
+import { toStorageRef } from "../../lib/storage-ref";
 import { isLocalBrowserProvider, type StoredCustomProvider } from "./custom-providers";
 
 /** The `provider` stamped on every assistant row a local turn saves. */
@@ -90,6 +95,23 @@ export const loadCustomProviders = async (
     return raw && typeof raw === "object" ? (raw as Record<string, StoredCustomProvider>) : {};
 };
 
+/** What the browser measured and the local server counted for one reply. Shown, never booked. */
+export interface LocalTurnUsage {
+    cachedInputTokens?: number;
+    completionTokens?: number;
+    durationMs?: number;
+    promptTokens?: number;
+    reasoningTokens?: number;
+    ttftMs?: number;
+}
+
+/** An image the prompt carries: a stored chat file the caller may attach. */
+export interface LocalPromptImage {
+    fileId: Id<"chatFiles">;
+    mediaType: string;
+    storageId: string;
+}
+
 export interface LocalTurnInput {
     error?: string;
     modelId: string;
@@ -97,12 +119,31 @@ export interface LocalTurnInput {
     prompt: string;
     reasoning?: string;
     reply: string;
+    usage?: LocalTurnUsage;
 }
 
+/** `content` with a prompt's images after its text, as a hosted prompt stores them (`agent/client/files.ts#getFile`). */
+export const withPromptImages = <PART extends { text: string; type: "text" }>(content: PART[] | string, images: ReadonlyArray<LocalPromptImage>) => {
+    if (images.length === 0) {
+        return content;
+    }
+
+    const texts = typeof content === "string" ? [{ text: content, type: "text" as const }] : content;
+
+    return [
+        // A prompt of images alone has no text part.
+        ...texts.filter((part) => part.text.trim() !== ""),
+        ...images.map(({ mediaType, storageId }) => {
+            return { image: toStorageRef(storageId), mediaType, type: "image" as const };
+        }),
+    ];
+};
+
 /** The user row of a local turn. */
-export const buildLocalPromptMessage = (prompt: string) => {
+export const buildLocalPromptMessage = (prompt: string, notTyped: NotTypedMarks = {}, images: ReadonlyArray<LocalPromptImage> = []) => {
     return {
-        message: { content: prompt, role: "user" as const },
+        ...(images.length > 0 && { fileIds: images.map((image) => image.fileId) }),
+        message: { content: withPromptImages(userTextContent(prompt, notTyped), images), role: "user" as const },
         status: "success" as const,
     };
 };
@@ -134,7 +175,7 @@ export const buildLocalReplyMessage = (input: LocalTurnInput) => {
         // proxies a call, and the per-message cost the UI shows is read
         // from gateway-written metadata (`neoreGateway`) this row never
         // gets. Set server-side, never from client input.
-        providerMetadata: { neore: { billed: false, runtime: LOCAL_BROWSER_PROVIDER } },
+        providerMetadata: { neore: { billed: false, runtime: LOCAL_BROWSER_PROVIDER, ...(input.usage && { usage: input.usage }) } },
         ...(reasoning && { reasoning }),
         status: failed ? ("failed" as const) : ("success" as const),
     };

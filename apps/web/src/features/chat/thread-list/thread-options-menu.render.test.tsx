@@ -66,6 +66,18 @@ vi.mock("@tanstack/react-router", () => {
     };
 });
 
+const title = vi.hoisted(() => {
+    return { isLocal: false, regenerate: vi.fn() };
+});
+
+vi.mock("./use-regenerate-title", () => {
+    return {
+        default: () => {
+            return { isLocal: title.isLocal, isPending: false, regenerate: title.regenerate };
+        },
+    };
+});
+
 vi.mock("../split/use-open-chat", () => {
     return { useOpenChatClick: () => sideChat.openChat };
 });
@@ -117,10 +129,10 @@ class ResizeObserverStub {
     }
 }
 
-const renderMenu = (onOpenInSplitView?: () => void, isLocked = false) =>
+const renderMenu = (onOpenInSplitView?: () => void, { isHostRun = false, isLocked = false } = {}) =>
     render(
         <ThreadOptionsMenu
-            isHostRun={false}
+            isHostRun={isHostRun}
             isLocked={isLocked}
             label="Quarterly plan"
             onOpenChange={() => {}}
@@ -171,10 +183,26 @@ describe("ThreadOptionsMenu", () => {
         const writeText = vi.fn(async () => {});
 
         vi.stubGlobal("navigator", { clipboard: { writeText }, userAgent: "" });
-        renderMenu(undefined, true);
+        renderMenu(undefined, { isLocked: true });
         fireEvent.click(screen.getByRole("menuitem", { name: "Copy chat link" }));
 
         await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${globalThis.location.origin}/chat/t1`));
+    });
+
+    it("regenerates the title of a chat on a computer only for a person whose local model writes titles", () => {
+        const item = { name: "Regenerate title" };
+
+        title.isLocal = false;
+        renderMenu(undefined, { isHostRun: true }).unmount();
+        expect(screen.queryByRole("menuitem", item)).toBeNull();
+
+        title.isLocal = true;
+        renderMenu(undefined, { isHostRun: true, isLocked: true }).unmount();
+        expect(screen.queryByRole("menuitem", item)).toBeNull();
+
+        renderMenu(undefined, { isHostRun: true });
+        fireEvent.click(screen.getByRole("menuitem", item));
+        expect(title.regenerate).toHaveBeenCalledTimes(1);
     });
 
     describe("side chat", () => {

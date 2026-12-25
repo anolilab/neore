@@ -4,13 +4,14 @@ import { useUnlockProof } from "@neore/client-runtime";
 import cn from "@neore/ui/utils/cn";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
-import { Brain, CircleDot, Coins, FolderKanban, GitPullRequest, Monitor, ShieldCheck, Sparkles, Target } from "lucide-react";
+import { BookOpen, Brain, CircleDot, Coins, FolderKanban, GitPullRequest, Monitor, ShieldCheck, Sparkles, Target } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useRef, useState } from "react";
 
 import { formatTokenCount } from "@/components/model-picker/utilities";
 import useThreadUsage from "@/features/chat/core/hooks/use-thread-usage";
 import { useThreadGoal } from "@/features/chat/goal/use-thread-goal";
+import HostGuidance from "@/features/chat/host/host-guidance";
 import ThreadIssues from "@/features/chat/sidebar/thread-issues";
 import { useShownPermissionMode } from "@/features/chat/thread/composer-permission-mode";
 import ThreadPullRequests from "@/features/develop/components/thread-pull-requests";
@@ -99,6 +100,13 @@ const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ 
                             </>
                         )}
                     </span>
+                </Row>
+            )}
+
+            {/* What the agent on that computer is told of the owner's account; theirs alone, like the computer. */}
+            {hostSession && access?.isOwner === true && (
+                <Row icon={BookOpen} label={t`Told to the agent`}>
+                    <HostGuidance key={threadId} threadId={threadId} />
                 </Row>
             )}
 

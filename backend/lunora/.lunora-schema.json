@@ -24,6 +24,7 @@
     "add-teammate-steer-fields",
     "add-tool-kind-permission-chunks",
     "add-usage-limit-persistent-chunks",
+    "add-wait-left-persistent-chunks",
     "add-worktree-persistent-chunks",
     "backfill-approval-organization",
     "backfill-approval-reply-key",
@@ -25417,6 +25418,13 @@
                   "optional": false,
                   "unique": false,
                   "refined": true
+                },
+                "waitLeftMs": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "refined": true
                 }
               }
             },
@@ -26037,6 +26045,28 @@
           "nullable": false,
           "optional": false,
           "unique": false
+        },
+        "toolPhase": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"running\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"writing\""
+            }
+          ]
         },
         "toolProgress": {
           "kind": "object",
@@ -34361,6 +34391,13 @@
           "optional": true,
           "unique": false
         },
+        "impersonated": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "loopExitedAt": {
           "kind": "number",
           "nullable": false,
@@ -39806,6 +39843,13 @@
           "optional": true,
           "unique": false
         },
+        "preview": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "refined": true
+        },
         "reminderSentAt": {
           "kind": "number",
           "nullable": false,
@@ -42333,6 +42377,12 @@
           "optional": true,
           "unique": false
         },
+        "askBeforeOtherModel": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "autoArchiveAfterDays": {
           "kind": "number",
           "nullable": false,
@@ -42359,6 +42409,12 @@
         },
         "autoReadReplies": {
           "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "backgroundModel": {
+          "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false

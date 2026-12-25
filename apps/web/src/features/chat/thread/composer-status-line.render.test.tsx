@@ -15,6 +15,7 @@ const env = vi.hoisted(() => {
         cachedPin: undefined as { maxRounds: number; text: string } | undefined,
         impersonating: false,
         local: false,
+        localWait: undefined as { position: number } | { serverDown: string } | undefined,
         ownerId: "owner-1",
         permission: "supervised",
         runStartedBy: undefined as string | undefined,
@@ -85,7 +86,12 @@ vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
 vi.mock("@/features/chat/core/context/chat-context", () => {
     return {
         useChatIsStreaming: () => {
-            return { isLocalModel: env.local, sseStreamState: env.runStartedBy === undefined ? undefined : "s1", startedBy: env.runStartedBy };
+            return {
+                isLocalModel: env.local,
+                localWait: env.localWait,
+                sseStreamState: env.runStartedBy === undefined ? undefined : "s1",
+                startedBy: env.runStartedBy,
+            };
         },
         useChatThread: () => {
             return { thread: { userId: env.ownerId }, threadId: THREAD_ID };
@@ -128,6 +134,7 @@ beforeEach(() => {
     env.cachedPin = undefined;
     env.impersonating = false;
     env.local = false;
+    env.localWait = undefined;
     env.permission = "supervised";
     env.runStartedBy = undefined;
     env.viewerId = "owner-1";
@@ -137,6 +144,17 @@ beforeEach(() => {
 });
 
 describe(ComposerStatusLine, () => {
+    it.each([
+        [{ position: 2 }, "place 2 in line"],
+        [{ serverDown: "GPU box" }, "Waiting for GPU box to come back"],
+    ])("announces what a local reply waits for: %j", (wait, text) => {
+        env.local = true;
+        env.localWait = wait;
+        render(<ComposerStatusLine researchDepth="balanced" searchMode="chat" textMode />);
+
+        expect(screen.getByRole("status").textContent).toContain(text);
+    });
+
     it("shows the goal chip for the chat's pinned goal, which the next send runs", () => {
         env.cachedPin = { maxRounds: 3, text: "Ship it" };
         renderLine();

@@ -30,7 +30,6 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useMediaMatch } from "rooks";
 
 import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
-import ComposerAskAside from "@/features/chat/aside/composer-ask-aside";
 import BrowserLiveView from "@/features/chat/browser-live-view/browser-live-view";
 import CompactionChip from "@/features/chat/compaction/compaction-chip";
 import { CinemaPanel } from "@/features/chat/components/cinema-studio";
@@ -52,7 +51,7 @@ import { useModelStore } from "@/features/chat/core/stores/model-store";
 import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { markPrefilledDraft } from "@/features/chat/core/utils/draft-origin";
 import { getValidThreadId } from "@/features/chat/core/utils/thread-id";
-import ComposerGoal, { PhonePinnedGoal } from "@/features/chat/goal/composer-goal";
+import ComposerGoal from "@/features/chat/goal/composer-goal";
 import HostComposer from "@/features/chat/host/host-composer";
 import PromptImprovementPanel from "@/features/chat/prompt-improvement/components/prompt-improvement-panel";
 import { improverForMode } from "@/features/chat/prompt-improvement/lib/improver-mode";
@@ -64,20 +63,18 @@ import { useCRPC } from "@/lib/lunora/crpc";
 
 import { ComposerBase } from "./composer-base";
 import ComposerContext from "./composer-context";
-import ComposerContextCount from "./composer-context-count";
 import ComposerFollowupSuggestions from "./composer-followup-suggestions";
 import type { ComposerInputRef } from "./composer-input";
 import ComposerInput from "./composer-input";
-import ComposerLanguageSelector from "./composer-language-selector";
 import ComposerMCPSelector from "./composer-mcp-selector";
 import ComposerModelSelector from "./composer-model-selector";
 import ComposerThreadPermissionMode, { usePermissionModeSaving } from "./composer-permission-mode";
-import ComposerPhoneOverflow from "./composer-phone-overflow";
 import ComposerReferencesButton from "./composer-references-button";
 import ComposerResearchDepth from "./composer-research-depth";
 import ComposerSearchMode from "./composer-search-mode";
 import ComposerSearchSuggestions from "./composer-search-suggestions";
 import ComposerStatusLine from "./composer-status-line";
+import ComposerTrailingControls from "./composer-trailing-controls";
 import { clampAspectRatio } from "./image-aspect-ratios";
 import ThreadWelcomeSuggestions from "./thread-welcome-suggestions";
 
@@ -292,7 +289,7 @@ const Composer: FC<ComposerProps> = ({
 }) => {
     const crpc = useCRPC();
     const queryClient = useQueryClient();
-    // Phones fold the toolbar's rarely used controls into one button (below Tailwind's `sm`, as the toolbar's touch sizing; the header's overflow has its own pixel query).
+    // A phone also folds the context meter into the toolbar's options button (below Tailwind's `sm`, as the toolbar's touch sizing; the header's overflow has its own pixel query).
     const isPhone = useMediaMatch(PHONE_QUERY);
     const modeHints = useModeHints();
     const [isDrawOpen, setIsDrawOpen] = useState(false);
@@ -778,7 +775,7 @@ const Composer: FC<ComposerProps> = ({
                                 )}
                             </AnimatePresence>
                             {/* Run until done - a goal needs an account and a text message */}
-                            {composerMode === "text" && !isAnonymous && <ComposerGoal disabled={isSSEStreaming} hidePin={isPhone} threadId={validThreadId} />}
+                            {composerMode === "text" && !isAnonymous && <ComposerGoal disabled={isSSEStreaming} />}
                             {/* MCP server selector - only for text mode */}
                             <AnimatePresence initial={animateEntrance} mode="popLayout">
                                 {composerMode === "text" && (
@@ -809,22 +806,14 @@ const Composer: FC<ComposerProps> = ({
                             </AnimatePresence>
                             <div className="grow" />
                             {composerMode === "text" && validThreadId && !minimal && !compact && <CompactionChip key={validThreadId} />}
-                            {isPhone ? (
-                                <ComposerPhoneOverflow>
-                                    {composerMode === "text" && !isAnonymous && validThreadId && (
-                                        <PhonePinnedGoal disabled={isSSEStreaming} threadId={validThreadId} />
-                                    )}
-                                    {composerMode === "text" && validThreadId && !minimal && <ComposerAskAside />}
-                                    <ComposerContextCount className="px-2" />
-                                    <ComposerLanguageSelector />
-                                </ComposerPhoneOverflow>
-                            ) : (
-                                <>
-                                    {composerMode === "text" && validThreadId && !minimal && <ComposerAskAside />}
-                                    <ComposerContextCount className="px-2" />
-                                    <ComposerLanguageSelector />
-                                </>
-                            )}
+                            <ComposerTrailingControls
+                                disabled={isSSEStreaming}
+                                isAnonymous={isAnonymous}
+                                isPhone={isPhone}
+                                minimal={minimal}
+                                textMode={composerMode === "text"}
+                                threadId={validThreadId}
+                            />
                         </>
                     }
                     compact={compact}
