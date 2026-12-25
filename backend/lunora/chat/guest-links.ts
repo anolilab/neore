@@ -738,6 +738,7 @@ export const holdGuestMessage = internalMutation
         if (
             !thread ||
             thread.deleted === true ||
+            thread.deletingAt !== undefined ||
             thread.isTemporary === true ||
             thread.status === "archived" ||
             thread.runner === "host" ||

@@ -855,7 +855,7 @@ describe("a turn", () => {
 
         const events = backend.chunks.get("t1") ?? [];
 
-        expect(events.map((event) => event.kind)).toEqual(["turn_start", "tool", "tool", "tool_output", "tool"]);
+        expect(events.map((event) => event.kind)).toEqual(["turn_start", "tool", "tool", "tool_output"]);
         expect(events[2]).toEqual({ id: "c1", kind: "tool", status: "completed", title: "Run", toolKind: "execute" });
 
         const printed = events.find((event) => event.kind === "tool_output");
@@ -863,6 +863,32 @@ describe("a turn", () => {
         expect(printed).toMatchObject({ exit: { code: 2, signal: "S".repeat(32) }, id: "c1" });
         expect(printed && "output" in printed ? printed.output : "").toHaveLength(2000);
         expect(printed && "output" in printed ? printed.output.endsWith("END") : false).toBe(true);
+    });
+
+    it("posts a call's state once while only its output moves, and again when the state changes, also back to an earlier one", async () => {
+        const host = poster();
+        const report = (status: string, output: string) => host.tool("s1", "t1", { id: "c1", kind: "execute", output, status, title: "Run" });
+
+        await open(host);
+        host.turnStarted("s1", "t1", "go");
+
+        for (let step = 0; step < 50; step += 1) {
+            report("in_progress", `line ${String(step)}`);
+            host.text("s1", "t1", `${String(step)} `);
+        }
+
+        report("completed", "done");
+        report("in_progress", "again");
+        report("in_progress", "again");
+        await settle(POST_INTERVAL_MS);
+
+        const events = backend.chunks.get("t1") ?? [];
+        const states = events.filter((event) => event.kind === "tool").map((event) => (event as { status: string }).status);
+
+        expect(states).toEqual(["in_progress", "completed", "in_progress"]);
+        // The last output of the call is never lost, and the text stays in the order it was said.
+        expect(events.findLast((event) => event.kind === "tool_output")).toMatchObject({ output: "again" });
+        expect(backend.texts("t1")).toBe(Array.from({ length: 50 }, (_, step) => `${String(step)} `).join(""));
     });
 
     it("keeps two calls whose ids share their first 128 characters as two calls, each with its own output", async () => {
@@ -1110,6 +1136,25 @@ describe("a turn", () => {
         const [ping] = backend.posts.slice(before);
 
         expect(ping?.post).toMatchObject({ events: [], firstSeq: 1, turnId: "t1" });
+    });
+
+    it("posts at once when the computer wakes, before the keepalive timer, so a turn the backend timed out is taken up again", async () => {
+        const host = poster();
+
+        await open(host);
+        host.turnStarted("s1", "t1", "go");
+        await settle(POST_INTERVAL_MS);
+
+        const before = backend.posts.length;
+
+        host.wake();
+        await settle();
+
+        expect(backend.posts.slice(before).map(({ post }) => post)).toMatchObject([{ events: [], firstSeq: 1, turnId: "t1" }]);
+
+        // The keepalive that was waiting is replaced, not doubled.
+        await settle(KEEPALIVE_MS - 1);
+        expect(backend.posts).toHaveLength(before + 1);
     });
 
     it("carries a permission request with the agent's options only, and its resolution", async () => {

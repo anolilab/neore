@@ -1,3 +1,5 @@
+import ownValue from "@/lib/own-value";
+
 /**
  * Turning local files — a picked folder, or the pages of a Notion export —
  * into the batches `knowledge_documents.addDocuments` takes. Pure apart from
@@ -80,7 +82,7 @@ const extensionOf = (name: string): string => {
 
 /** A file's MIME type by extension; the browser's own `type` is often empty for `.md`. */
 export const documentMimeType = (name: string, browserType?: string): string | undefined =>
-    MIME_BY_EXTENSION[extensionOf(name)] ?? (browserType?.startsWith("text/") ? browserType : undefined);
+    ownValue(MIME_BY_EXTENSION, extensionOf(name)) ?? (browserType?.startsWith("text/") ? browserType : undefined);
 
 export const isTextMimeType = (mimeType: string): boolean => TEXT_MIME_PREFIXES.some((prefix) => mimeType.startsWith(prefix));
 

@@ -8,9 +8,9 @@ import { isSecretName } from "./process";
 const MIN_VALUE_CHARS = 6;
 
 const SHAPES: ReadonlyArray<RegExp> = [
-    // Keys that say what they are: `sk-...`, `nk_...`, `ghp_...`, `xoxb-...`, `AKIA...`, `AIza...`, `glpat-...`.
+    // Keys that say what they are: `sk-...`, `nk_...`, `ghp_...`, `xoxb-...`, `AKIA...`, `AIza...`, `AQ....`, `glpat-...`.
     /\b(?:sk|pk|rk|nk|gk|gh[oprsu]|github_pat|glpat|npm|xox[abeoprs]|hf|whsec)[-_][\w-]{8,}/iu,
-    /\b(?:AKIA|ASIA)[0-9A-Z]{12,}|\bAIza[\w-]{20,}/u,
+    /\b(?:AKIA|ASIA)[0-9A-Z]{12,}|\bAIza[\w-]{20,}|(?<![\w.])AQ\.[\w-]{30,}/u,
     /-----BEGIN [A-Z ]{0,40}PRIVATE KEY/u,
     /\beyJ[\w-]{8,}\.[\w-]{8,}/u,
     // `password = ...`, `api_key: ...`, `Authorization: Bearer ...`.

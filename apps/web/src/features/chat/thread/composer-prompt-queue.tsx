@@ -67,6 +67,7 @@ import { isSendStarting, subscribeSendStarting } from "@/features/chat/core/util
 import { isForkAttempt } from "@/features/chat/fork/fork-logic";
 import { holdsComposerOf, restoreLiveComposerFor } from "@/features/chat/split/pane-state";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
+import isImeKey from "@/lib/is-ime-key";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
 
@@ -804,7 +805,7 @@ const QueueChip: FC<{
                     }}
                     onKeyDown={(event) => {
                         // Keys that finish an IME composition (Escape, Enter) belong to the input method, not the editor.
-                        if (event.nativeEvent.isComposing) {
+                        if (isImeKey(event.nativeEvent)) {
                             return;
                         }
 

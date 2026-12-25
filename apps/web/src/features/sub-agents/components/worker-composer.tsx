@@ -26,6 +26,7 @@ import { beginDirectSend, refuseDirectSend, returnDirectSend, settleDirectSend, 
 import { useKeptBoxDraft } from "@/features/chat/split/use-kept-box-draft";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
 import { isHeldSendAndNextKeyRepeat } from "@/features/keyboard/lib/send-and-next-binding";
+import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
@@ -142,14 +143,23 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
 
         settleDirectSend(workerId, id);
 
-        // What joined the draft while the send ran (a fix prompt from the header) stays; the sent text goes.
-        // A draft edited during the send is the sent message, so it goes rather than wait to go out twice; the
-        // fix prompts that arrived meanwhile were not sent, so they stay, unless the person deleted them.
+        // What joined the draft while the send ran (a fix prompt from the header, words typed after the message) stays; the sent text
+        // goes. A draft edited inside the sent text keeps its edit, as the coding-agent box does: the person's words are never deleted
+        // by the success of a send they did not make; only the fix prompts that arrived meanwhile are told apart from it.
         const typed = draft.current.trimStart();
-        const rest = typed.startsWith(typedNow) ? typed.slice(typedNow.length).trimStart() : prefills.filter((prefill) => typed.includes(prefill)).join("\n");
+        let rest = draft.current;
 
-        draft.current = rest;
-        setText(rest);
+        if (typed.startsWith(typedNow)) {
+            rest = typed.slice(typedNow.length).trimStart();
+        } else if (prefills.length > 0) {
+            rest = prefills.filter((prefill) => typed.includes(prefill)).join("\n");
+        }
+
+        if (rest !== draft.current) {
+            draft.current = rest;
+            setText(rest);
+        }
+
         changePrompts(promptsRef.current.filter((prompt) => !prompts.includes(prompt)));
     };
 
@@ -161,7 +171,7 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
             return;
         }
 
-        if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) {
+        if (event.key !== "Enter" || event.shiftKey || isImeKey(event.nativeEvent)) {
             return;
         }
 

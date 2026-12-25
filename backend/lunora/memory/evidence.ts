@@ -43,6 +43,7 @@ const SECRET_PATTERNS: ReadonlyArray<RegExp> = [
     /\b(?:ghp|gho|ghu|ghs|ghr|github_pat|glpat|xox[abprs])[\w-]{10,}/iu,
     /\bAKIA[0-9A-Z]{16}\b/u,
     /\bAIza[\w-]{30,}/u,
+    /(?<![\w.])AQ\.[\w-]{30,}/u,
     // JSON Web Tokens.
     /\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/u,
     // PEM blocks.

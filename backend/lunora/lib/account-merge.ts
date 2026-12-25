@@ -3206,7 +3206,7 @@ export const beginMergeRun = internalMutation
         };
     });
 
-/** A caller into a named shard, as `createShardClient(...).call` is. */
+/** A caller into a named shard, as `appShardClient(...).call` is. */
 export type ShardCall = <R>(reference: { __lunoraRef: string }, args: Record<string, unknown>, shardKey: string) => Promise<R>;
 
 /**

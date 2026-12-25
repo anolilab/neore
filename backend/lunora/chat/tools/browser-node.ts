@@ -16,6 +16,7 @@ import { internalAction } from "../../_generated/server";
 import { browserIdOf, NO_PROVIDER_SESSION, rendererCallBudget, rendererCallHold } from "../../browser/live-view-logic";
 import { isServiceBound, serviceFetch } from "../../lib/services";
 import { type ClickTargetLook, purchaseTargetNeedsApproval } from "../lib/purchase-gate";
+import { toolLimitKey } from "./tool-limits";
 import { validateDomain } from "./utilities";
 
 ("use node");
@@ -143,7 +144,7 @@ export const executeBrowserAction = internalAction
                 // renderer refused unrun (`refund`). Not counted either: the human-check ladder's own reads, and a click's approval
                 // read (the click itself is counted once), so a click that needs no approval is not charged for its reads.
                 const isUncounted = args.ladderLook === true || args.approvalLook === true;
-                const rateKey = `browser/action:${args.userTier ?? "free"}`;
+                const rateKey = toolLimitKey("browser/action", args.userTier);
                 const rlResult = isUncounted
                     ? { ok: true }
                     : await ctx.runMutation(internal.lib.rate_limiter_mutations.applyRateLimit, { identifier: userId, key: rateKey });
