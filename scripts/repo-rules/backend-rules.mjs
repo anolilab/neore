@@ -7,7 +7,7 @@ export const isBackend = (path) => /^backend\/lunora\/.*\.tsx?$/u.test(path) && 
 const CONTEXT_TYPES = { GenericMutationCtx: "mutation", GenericQueryCtx: "query", MutationCtx: "mutation", QueryCtx: "query" };
 
 /** Whether the code runs in a query or a mutation: from the builder it is passed to, or from the type of its first parameter. */
-const transactionKind = (parents) => {
+export const transactionKind = (parents) => {
     for (let index = parents.length - 1; index > 0; index -= 1) {
         const owner = parents[index];
 
