@@ -13,6 +13,7 @@
 mod accuracy;
 mod comments;
 mod diagrams;
+mod furniture;
 #[cfg(feature = "native")]
 pub mod native;
 pub mod shape;
@@ -34,6 +35,7 @@ use xberg::{
     PageConfig, SecurityLimits, cancellation::CancellationToken,
 };
 
+use self::furniture::{drop_running_furniture, insert_notes, notes_block, with_notes};
 use self::shape::{
     ContentFormat, ErrorBody, ExtractResponse, ExtractWarning, ExtractedPage, ExtractedTable,
     MAX_TEXT_BYTES, append_comments, append_diagram_text, decode_delimited, decode_text,
@@ -184,20 +186,74 @@ fn config_with(
         config.disable_ocr = true;
     }
 
-    if format == ContentFormat::Markdown {
-        if !is_slides(mime_type) {
-            config.output_format = OutputFormat::Markdown;
-        }
+    if format == ContentFormat::Markdown && !is_slides(mime_type) {
+        config.output_format = OutputFormat::Markdown;
+    }
 
-        if is_paged(mime_type) {
-            config.pages = Some(PageConfig {
-                extract_pages: true,
-                ..PageConfig::default()
-            });
-        }
+    // Pages are read for the paged formats in plain mode too, though a plain response has none:
+    // a slide's speaker notes and a PDF's page-numbered headers are found per page. A plain
+    // response's `content` is xberg's own unless one of them changes it.
+    if is_paged(mime_type) {
+        config.pages = Some(PageConfig {
+            extract_pages: true,
+            ..PageConfig::default()
+        });
     }
 
     config
+}
+
+/// A plain response's text for a paged document: xberg's `content`, with the speaker notes of a
+/// slide under its text, and a PDF's page-numbered running headers and footers cut. Unchanged
+/// when there is nothing to add or cut, so a document without either reads as it always did.
+fn plain_with_page_extras(content: String, pages: Vec<xberg::PageContent>, pdf: bool) -> String {
+    let content = strip_heading_attributes(&content);
+
+    if pdf {
+        let mut texts: Vec<String> = pages.into_iter().map(|page| page.content).collect();
+
+        if !drop_running_furniture(&mut texts) {
+            return content;
+        }
+
+        let kept: Vec<String> = texts
+            .iter()
+            .filter(|text| !text.trim().is_empty())
+            .map(|text| strip_heading_attributes(text))
+            .collect();
+
+        return kept.join("\n\n");
+    }
+
+    let slides: Vec<(String, Option<&str>)> = pages
+        .iter()
+        .map(|page| {
+            (
+                strip_heading_attributes(&page.content),
+                notes_block(page.speaker_notes.as_deref(), &content),
+            )
+        })
+        .collect();
+
+    if slides.iter().all(|(_, notes)| notes.is_none()) {
+        return content;
+    }
+
+    let borrowed: Vec<(&str, Option<&str>)> = slides
+        .iter()
+        .map(|(text, notes)| (text.as_str(), *notes))
+        .collect();
+
+    insert_notes(&content, &borrowed).unwrap_or_else(|| {
+        slides
+            .iter()
+            .map(|(text, notes)| match notes {
+                Some(notes) => with_notes(text, notes),
+                None => text.trim_end().to_owned(),
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    })
 }
 
 /// Whether the content filter does anything for `mime_type` read as `format`.
@@ -609,27 +665,52 @@ pub async fn extract_document_with(
     // their pages are plain too (see `shape::is_slides`). The pages are moved
     // out, not copied: a paged document's text is held once.
     let markdown = format == ContentFormat::Markdown && !is_slides(&mime_type);
-    let paged = format == ContentFormat::Markdown && is_paged(&mime_type);
-    let (mut content, pages): (String, Option<Vec<ExtractedPage>>) = match document.pages.take() {
-        Some(pages) if paged && !pages.is_empty() => (
-            String::new(),
-            Some(
-                pages
-                    .into_iter()
-                    .map(|page| {
-                        let text = if markdown {
-                            page.content
-                        } else {
-                            strip_heading_attributes(&page.content)
-                        };
+    let pdf = mime_type == "application/pdf";
+    let xberg_pages = document
+        .pages
+        .take()
+        .filter(|pages| is_paged(&mime_type) && !pages.is_empty());
+    let (mut content, pages) = match xberg_pages {
+        Some(pages) if format == ContentFormat::Markdown => {
+            let numbers: Vec<u32> = pages.iter().map(|page| page.page_number).collect();
+            let notes: Vec<Option<String>> = pages
+                .iter()
+                .map(|page| page.speaker_notes.clone())
+                .collect();
+            let mut texts: Vec<String> = pages
+                .into_iter()
+                .map(|page| {
+                    if markdown {
+                        page.content
+                    } else {
+                        strip_heading_attributes(&page.content)
+                    }
+                })
+                .collect();
 
-                        ExtractedPage::new(page.page_number, text)
-                    })
-                    .collect(),
-            ),
-        ),
-        _ if markdown => (document.content, None),
-        _ => (strip_heading_attributes(&document.content), None),
+            if pdf {
+                drop_running_furniture(&mut texts);
+            }
+
+            let pages = texts
+                .into_iter()
+                .zip(notes)
+                .zip(numbers)
+                .map(|((text, notes), number)| {
+                    let text = match notes_block(notes.as_deref(), &text) {
+                        Some(notes) => with_notes(&text, notes),
+                        None => text,
+                    };
+
+                    ExtractedPage::new(number, text)
+                })
+                .collect::<Vec<_>>();
+
+            (String::new(), Some(pages))
+        }
+        Some(pages) => (plain_with_page_extras(document.content, pages, pdf), None),
+        None if markdown => (document.content, None),
+        None => (strip_heading_attributes(&document.content), None),
     };
 
     // A DOCX is never paged, so its whole text is in `content`.
@@ -896,7 +977,9 @@ mod tests {
         let plain = config(ContentFormat::Plain, "application/pdf");
 
         assert_eq!(plain.output_format, OutputFormat::Plain);
-        assert!(plain.pages.is_none());
+        // Pages are read in plain mode too (notes, page furniture) but never returned.
+        assert!(plain.pages.is_some());
+        assert!(plain.content_filter.is_none());
     }
 
     #[test]
@@ -1895,8 +1978,11 @@ mod tests {
         for (body, plain, pages) in [
             (
                 noted.finish().unwrap().into_inner(),
-                "  Slide 1\n\n  Slide 2",
-                &["Slide 1", "Slide 2"][..],
+                "  Slide 1\n\nNotes:\nSay hello\n\n  Slide 2\n\nNotes:\nSay hello",
+                &[
+                    "Slide 1\n\nNotes:\nSay hello",
+                    "Slide 2\n\nNotes:\nSay hello",
+                ][..],
             ),
             (
                 fixture("sample.pptx"),
@@ -1921,5 +2007,279 @@ mod tests {
 
             assert_eq!(read, pages);
         }
+    }
+
+    /// A PDF, one page per entry of `pages`; each page's lines are drawn top down.
+    fn pdf_of_lines(pages: &[&[&str]]) -> Vec<u8> {
+        let mut objects = vec![
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+            format!(
+                "<< /Type /Pages /Kids [{}] /Count {} >>",
+                (0..pages.len())
+                    .map(|index| format!("{} 0 R", index * 2 + 4))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                pages.len()
+            ),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
+        ];
+
+        for (index, lines) in pages.iter().enumerate() {
+            let mut stream = String::from("BT /F1 12 Tf 14 TL 50 740 Td\n");
+
+            for line in *lines {
+                stream.push_str(&format!("({line}) Tj T*\n"));
+            }
+
+            stream.push_str("ET");
+            objects.push(format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {} 0 R /Resources << /Font << /F1 3 0 R >> >> >>",
+                index * 2 + 5
+            ));
+            objects.push(format!(
+                "<< /Length {} >>\nstream\n{stream}\nendstream",
+                stream.len()
+            ));
+        }
+
+        let mut out = b"%PDF-1.4\n".to_vec();
+        let mut offsets = Vec::new();
+
+        for (index, object) in objects.iter().enumerate() {
+            offsets.push(out.len());
+            out.extend(format!("{} 0 obj\n{object}\nendobj\n", index + 1).into_bytes());
+        }
+
+        let xref = out.len();
+
+        out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).into_bytes());
+
+        for offset in offsets {
+            out.extend(format!("{offset:010} 00000 n \n").into_bytes());
+        }
+
+        out.extend(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+                objects.len() + 1
+            )
+            .into_bytes(),
+        );
+
+        out
+    }
+
+    /// The text of a response, as the plain and the Markdown pages give it.
+    fn all_text(response: &ExtractResponse) -> String {
+        match &response.pages {
+            Some(pages) => pages
+                .iter()
+                .map(|page| page.content.as_str())
+                .collect::<Vec<_>>()
+                .join("\n\n"),
+            None => response.content.clone(),
+        }
+    }
+
+    fn furniture_texts(pages: &[&[&str]]) -> [String; 2] {
+        let body = pdf_of_lines(pages);
+
+        [ContentFormat::Plain, ContentFormat::Markdown]
+            .map(|format| all_text(&extract_bytes(body.clone(), "application/pdf", format)))
+    }
+
+    #[test]
+    fn drops_page_numbered_headers_and_footers_of_a_pdf() {
+        let pages: Vec<Vec<String>> = (1..=4)
+            .map(|n| {
+                vec![
+                    format!("Report - {n}"),
+                    String::new(),
+                    String::new(),
+                    format!("Body text of page {n} stands alone."),
+                    "More body text follows here.".to_owned(),
+                    String::new(),
+                    String::new(),
+                    format!("Page {n} of 4"),
+                ]
+            })
+            .collect();
+        let refs: Vec<Vec<&str>> = pages
+            .iter()
+            .map(|page| page.iter().map(String::as_str).collect())
+            .collect();
+        let refs: Vec<&[&str]> = refs.iter().map(Vec::as_slice).collect();
+
+        for text in furniture_texts(&refs) {
+            assert!(!text.contains("Report - "), "{text}");
+            assert!(!text.contains(" of 4"), "{text}");
+
+            for n in 1..=4 {
+                assert!(text.contains(&format!("Body text of page {n} stands alone.")));
+            }
+        }
+    }
+
+    #[test]
+    fn keeps_what_repeats_on_too_few_pages_and_documents_without_furniture() {
+        // Page numbers on two of four pages are no running footer.
+        let [plain, _] = furniture_texts(&[
+            &["Alpha text.", "", "", "Page 1 of 4"],
+            &["Beta text.", "", "", "Page 2 of 4"],
+            &["Gamma text."],
+            &["Delta text."],
+        ]);
+
+        assert!(
+            plain.contains("Page 1 of 4") && plain.contains("Page 2 of 4"),
+            "{plain}"
+        );
+
+        let sample = extract_bytes(
+            fixture("sample.pdf"),
+            "application/pdf",
+            ContentFormat::Plain,
+        );
+
+        assert!(sample.content.contains("The capybara sits by the river."));
+    }
+
+    #[test]
+    fn handles_a_two_page_pdf_with_a_page_numbered_header() {
+        let [plain, markdown] = furniture_texts(&[
+            &["Memo 1", "", "", "First page text."],
+            &["Memo 2", "", "", "Second page text."],
+        ]);
+
+        for text in [plain, markdown] {
+            assert!(!text.contains("Memo"), "{text}");
+            assert!(text.contains("First page text.") && text.contains("Second page text."));
+        }
+    }
+
+    #[test]
+    fn keeps_the_first_pages_copy_of_a_title_that_repeats_unchanged() {
+        let [plain, _] = furniture_texts(&[
+            &["Annual Report 2024", "", "", "First page text."],
+            &["Annual Report 2024", "", "", "Second page text."],
+            &["Annual Report 2024", "", "", "Third page text."],
+        ]);
+
+        assert!(plain.contains("First page text."), "{plain}");
+        assert!(plain.contains("Second page text.") && plain.contains("Third page text."));
+        // xberg strips the verbatim repeats; ours never leaves fewer than one copy.
+        assert!(plain.matches("Annual Report 2024").count() >= 1, "{plain}");
+    }
+
+    #[test]
+    fn keeps_table_rows_and_headings_that_repeat_on_every_page() {
+        let [_, markdown] = furniture_texts(&[
+            &["# Heading 1", "| Item | Qty 1 |", "Body one."],
+            &["# Heading 1", "| Item | Qty 1 |", "Body two."],
+            &["# Heading 1", "| Item | Qty 1 |", "Body three."],
+        ]);
+
+        assert!(markdown.matches("Qty 1").count() >= 1, "{markdown}");
+    }
+
+    #[test]
+    fn furniture_rules_in_isolation() {
+        use super::furniture::drop_running_furniture;
+
+        let page = |top: &str, body: &str, bottom: &str| format!("{top}\n\n{body}\n\n{bottom}");
+        let mut pages: Vec<String> = (1..=3)
+            .map(|n| {
+                page(
+                    &format!("Report - {n}"),
+                    &format!("Body {n}."),
+                    &format!("Page {n} of 3"),
+                )
+            })
+            .collect();
+
+        assert!(drop_running_furniture(&mut pages));
+        assert_eq!(pages, ["Body 1.", "Body 2.", "Body 3."]);
+
+        // A table row and a heading are never furniture, however often they repeat.
+        let mut pages: Vec<String> = (1..=3)
+            .map(|n| format!("| Item | Q{n} |\n\n# Section {n}\n\nBody {n}."))
+            .collect();
+        let before = pages.clone();
+
+        assert!(!drop_running_furniture(&mut pages));
+        assert_eq!(pages, before);
+
+        // The title of page 1 stays when it repeats unchanged; its repeats go.
+        let mut pages: Vec<String> = (1..=3)
+            .map(|n| format!("Annual Report 2024\n\nBody {n}."))
+            .collect();
+
+        assert!(drop_running_furniture(&mut pages));
+        assert_eq!(
+            pages,
+            ["Annual Report 2024\n\nBody 1.", "Body 2.", "Body 3."]
+        );
+
+        // A single page has nothing to compare with.
+        let mut pages = vec!["Page 1\n\nBody.".to_owned()];
+
+        assert!(!drop_running_furniture(&mut pages));
+    }
+
+    fn notes_deck() -> Vec<u8> {
+        let first = test_fixtures::notes_part("Mention the pilot customers.");
+        let blank = test_fixtures::notes_part("   ");
+        let package = test_fixtures::deck_with_notes(
+            3,
+            |number| format!("../notesSlides/notesSlide{number}.xml"),
+            &[
+                ("ppt/notesSlides/notesSlide1.xml", &first),
+                ("ppt/notesSlides/notesSlide2.xml", &blank),
+                ("ppt/notesSlides/notesSlide3.xml", &first),
+            ],
+        );
+
+        package.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn puts_speaker_notes_under_their_slide_in_both_formats() {
+        let plain = extract_bytes(notes_deck(), PPTX, ContentFormat::Plain);
+
+        assert!(plain.pages.is_none());
+        assert_eq!(
+            plain.content,
+            "  Slide 1\n\nNotes:\nMention the pilot customers.\n\n  Slide 2\n\n  Slide 3\n\nNotes:\nMention the pilot customers."
+        );
+
+        let markdown = extract_bytes(notes_deck(), PPTX, ContentFormat::Markdown);
+        let read: Vec<&str> = pages_of(&markdown)
+            .iter()
+            .map(|page| page.content.as_str())
+            .collect();
+
+        assert_eq!(
+            read,
+            [
+                "Slide 1\n\nNotes:\nMention the pilot customers.",
+                "Slide 2",
+                "Slide 3\n\nNotes:\nMention the pilot customers."
+            ]
+        );
+    }
+
+    #[test]
+    fn does_not_repeat_notes_the_text_already_holds() {
+        use super::furniture::{insert_notes, notes_block};
+
+        assert_eq!(notes_block(Some("  "), "text"), None);
+        assert_eq!(notes_block(Some("said"), "he said so"), None);
+        assert_eq!(notes_block(Some("said"), "text"), Some("said"));
+        // Slides that do not line up with the text are not guessed at.
+        assert_eq!(insert_notes("one\n\nstray", &[("one", Some("memo"))]), None);
+        assert_eq!(
+            insert_notes("  one\n\n  two", &[("one", Some("memo")), ("two", None)]).as_deref(),
+            Some("  one\n\nNotes:\nmemo\n\n  two")
+        );
     }
 }

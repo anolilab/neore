@@ -526,7 +526,9 @@ fn table_pdf(pages: usize) -> Vec<u8> {
             [format!("pear{page}"), "5".to_owned(), "2.25".to_owned()],
             [format!("plum{page}"), "7".to_owned(), "0.99".to_owned()],
         ];
-        let mut ops = vec![format!("BT /F1 14 Tf 72 740 Td (Table page {page}) Tj ET")];
+        // A letter, not a number: a title that changes only in its digits reads as a running header.
+        let title = char::from(b'A' + u8::try_from(page).unwrap());
+        let mut ops = vec![format!("BT /F1 14 Tf 72 740 Td (Table page {title}) Tj ET")];
 
         for line in 0..=rows.len() {
             let y = y0 - line * row + row - 6;
