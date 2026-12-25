@@ -1948,7 +1948,9 @@ describe("the chat screen of a chat that runs on a computer", () => {
     };
     const content = () => mounted.container?.textContent ?? "";
     const button = (name: string) => [...mounted.container?.querySelectorAll("button") ?? []].find((entry) => entry.textContent === name);
-    const open = async (over: { canReopen?: boolean; lastEndReason?: string; move?: { state: string }; status?: string } = {}) => {
+    const open = async (
+        over: { canReopen?: boolean; lastEndReason?: string; move?: { state: string }; projectUntrusted?: true; signedOut?: "locked" | "sign_in"; status?: string } = {},
+    ) => {
         act(() => {
             mounted.root?.render(createElement(ChatScreen));
         });
@@ -2142,6 +2144,25 @@ describe("the chat screen of a chat that runs on a computer", () => {
         await open({ canReopen: true, status: "ended" });
         type("Fix the build");
         await press("Send", () => expect(posted).toHaveLength(1));
+    });
+
+    it.each([
+        ["the project is not trusted there", { projectUntrusted: true as const }, "trust the project under Coding agents"],
+        ["it is signed out there", { signedOut: "sign_in" as const }, "The agent is signed out."],
+    ])("says why the agent did not start when %s, and still takes the next message", async (_case, over, reason) => {
+        await open({ canReopen: true, status: "ended", ...over });
+
+        expect(content()).toContain(reason);
+        type("Fix the build");
+        await press("Send", () => expect(posted).toHaveLength(1));
+    });
+
+    it("says it at the message box, and once, in a session that takes no message", async () => {
+        await open({ projectUntrusted: true, status: "ended" });
+        type("Fix the build");
+
+        expect(button("Send")?.disabled).toBe(true);
+        expect(content().split("trust the project under Coding agents")).toHaveLength(2);
     });
 
     it("shows nothing of the computer once the chat is refused", async () => {
