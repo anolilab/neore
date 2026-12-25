@@ -378,6 +378,13 @@ jobs:
               shell: "bash"
               run: "pnpm --filter document-parser run build:worker"
 
+            # The corpus inputs must be what the generator makes (the expected files are what the test compares).
+            - name: "Check the accuracy corpus is what its generator makes"
+              shell: "bash"
+              run: |
+                  python3 services/document-parser/scripts/make-corpus.py "${RUNNER_TEMP}/corpus"
+                  diff -r -x '*.expected.*' "${RUNNER_TEMP}/corpus" services/document-parser/test/corpus
+
             - name: "Run the Rust Worker tests (affected)"
               shell: "bash"
               run: 'pnpm exec vis affected test --tag document-parser --base "$VIS_BASE" --head "$VIS_HEAD" --fail-fast'

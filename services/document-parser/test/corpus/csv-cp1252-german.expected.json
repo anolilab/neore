@@ -1,0 +1,6 @@
+{
+    "mustContain": ["Müller", "Köln", "Größe der Straße", "Übergangsregelung für Äpfel", "Fußgängerzone"],
+    "mustNotContain": ["�"],
+    "tables": 1,
+    "note": "Needs enough non-ASCII text for the charset guess: a two-row file of the same kind was read as GBK on 2026-12-25."
+}

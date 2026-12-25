@@ -1,0 +1,70 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+6 0 obj
+<< /Length 313  >>
+stream
+BT /F1 9 Tf 72 760 Td (Riverbank Survey - Page 1) Tj ET
+BT /F2 16 Tf 72 700 Td (Part 1) Tj ET
+BT /F1 11 Tf 72 660 Td (Chapter one describes the survey method.) Tj ET
+BT /F1 11 Tf 72 644 Td (Samples were taken from twelve sites along the river.) Tj ET
+BT /F1 11 Tf 72 628 Td (Every sample was weighed twice.) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 8 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+8 0 obj
+<< /Length 309  >>
+stream
+BT /F1 9 Tf 72 760 Td (Riverbank Survey - Page 2) Tj ET
+BT /F2 16 Tf 72 700 Td (Part 2) Tj ET
+BT /F1 11 Tf 72 660 Td (Chapter two reports the first results.) Tj ET
+BT /F1 11 Tf 72 644 Td (Nine of the twelve sites showed a rise in reed cover.) Tj ET
+BT /F1 11 Tf 72 628 Td (Three sites stayed unchanged.) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 10 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+10 0 obj
+<< /Length 321  >>
+stream
+BT /F1 9 Tf 72 760 Td (Riverbank Survey - Page 3) Tj ET
+BT /F2 16 Tf 72 700 Td (Part 3) Tj ET
+BT /F1 11 Tf 72 660 Td (Chapter three discusses the findings.) Tj ET
+BT /F1 11 Tf 72 644 Td (The rise follows the wetter spring of the survey year.) Tj ET
+BT /F1 11 Tf 72 628 Td (A second survey is planned for next year.) Tj ET
+endstream
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000224 00000 n 
+0000000326 00000 n 
+0000000462 00000 n 
+0000000827 00000 n 
+0000000963 00000 n 
+0000001324 00000 n 
+0000001461 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R >>
+startxref
+1835
+%%EOF

@@ -1,0 +1,5 @@
+{
+    "mustContain": ["Fleet overview", "Aurora", "Borealis", "| Vessel"],
+    "mustNotContain": ["hiddenScript"],
+    "tables": 1
+}

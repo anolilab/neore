@@ -1,0 +1,100 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+6 0 obj
+<< /Length 1047  >>
+stream
+BT /F2 16 Tf 72 720 Td (Price list) Tj ET
+BT /F2 11 Tf 72 680 Td (Item) Tj ET
+BT /F2 11 Tf 220 680 Td (Qty) Tj ET
+BT /F2 11 Tf 300 680 Td (Price) Tj ET
+BT /F1 11 Tf 72 660 Td (Widget A) Tj ET
+BT /F1 11 Tf 220 660 Td (10) Tj ET
+BT /F1 11 Tf 300 660 Td (2.50) Tj ET
+BT /F1 11 Tf 72 640 Td (Widget B) Tj ET
+BT /F1 11 Tf 220 640 Td (15) Tj ET
+BT /F1 11 Tf 300 640 Td (3.50) Tj ET
+BT /F1 11 Tf 72 620 Td (Widget C) Tj ET
+BT /F1 11 Tf 220 620 Td (20) Tj ET
+BT /F1 11 Tf 300 620 Td (4.50) Tj ET
+BT /F1 11 Tf 72 600 Td (Widget D) Tj ET
+BT /F1 11 Tf 220 600 Td (25) Tj ET
+BT /F1 11 Tf 300 600 Td (5.50) Tj ET
+BT /F1 11 Tf 72 580 Td (Widget E) Tj ET
+BT /F1 11 Tf 220 580 Td (30) Tj ET
+BT /F1 11 Tf 300 580 Td (6.50) Tj ET
+BT /F1 11 Tf 72 560 Td (Widget F) Tj ET
+BT /F1 11 Tf 220 560 Td (35) Tj ET
+BT /F1 11 Tf 300 560 Td (7.50) Tj ET
+BT /F1 11 Tf 72 540 Td (Widget G) Tj ET
+BT /F1 11 Tf 220 540 Td (40) Tj ET
+BT /F1 11 Tf 300 540 Td (8.50) Tj ET
+BT /F1 11 Tf 72 520 Td (Widget H) Tj ET
+BT /F1 11 Tf 220 520 Td (45) Tj ET
+BT /F1 11 Tf 300 520 Td (9.50) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 8 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+8 0 obj
+<< /Length 1013  >>
+stream
+BT /F2 11 Tf 72 680 Td (Item) Tj ET
+BT /F2 11 Tf 220 680 Td (Qty) Tj ET
+BT /F2 11 Tf 300 680 Td (Price) Tj ET
+BT /F1 11 Tf 72 660 Td (Widget I) Tj ET
+BT /F1 11 Tf 220 660 Td (50) Tj ET
+BT /F1 11 Tf 300 660 Td (10.50) Tj ET
+BT /F1 11 Tf 72 640 Td (Widget J) Tj ET
+BT /F1 11 Tf 220 640 Td (55) Tj ET
+BT /F1 11 Tf 300 640 Td (11.50) Tj ET
+BT /F1 11 Tf 72 620 Td (Widget K) Tj ET
+BT /F1 11 Tf 220 620 Td (60) Tj ET
+BT /F1 11 Tf 300 620 Td (12.50) Tj ET
+BT /F1 11 Tf 72 600 Td (Widget L) Tj ET
+BT /F1 11 Tf 220 600 Td (65) Tj ET
+BT /F1 11 Tf 300 600 Td (13.50) Tj ET
+BT /F1 11 Tf 72 580 Td (Widget M) Tj ET
+BT /F1 11 Tf 220 580 Td (70) Tj ET
+BT /F1 11 Tf 300 580 Td (14.50) Tj ET
+BT /F1 11 Tf 72 560 Td (Widget N) Tj ET
+BT /F1 11 Tf 220 560 Td (75) Tj ET
+BT /F1 11 Tf 300 560 Td (15.50) Tj ET
+BT /F1 11 Tf 72 540 Td (Widget O) Tj ET
+BT /F1 11 Tf 220 540 Td (80) Tj ET
+BT /F1 11 Tf 300 540 Td (16.50) Tj ET
+BT /F1 11 Tf 72 520 Td (Widget P) Tj ET
+BT /F1 11 Tf 220 520 Td (85) Tj ET
+BT /F1 11 Tf 300 520 Td (17.50) Tj ET
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000218 00000 n 
+0000000320 00000 n 
+0000000456 00000 n 
+0000001556 00000 n 
+0000001692 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+2758
+%%EOF
