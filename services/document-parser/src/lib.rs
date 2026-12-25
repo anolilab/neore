@@ -369,8 +369,10 @@ fn seed_name_interning() {
     });
 }
 
-/// A seed without a randomness source: std's random state (OS-seeded on a host, fixed on wasm32)
-/// mixed with two addresses, which differ per process under ASLR. Weaker, but not a constant.
+/// A seed when no random source answered. std's `RandomState` is seeded by the OS on a host, but on
+/// wasm32 it has fixed keys, so there the result depends only on two addresses and is effectively
+/// the same on every run of one build: not a secret. The `getrandom` call is what protects the
+/// Worker; this only keeps the table working (and logged) if it fails.
 fn weak_seed() -> u64 {
     use std::hash::{BuildHasher, Hasher};
 

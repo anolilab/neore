@@ -188,7 +188,76 @@ impl Set {
 #[cfg(test)]
 mod tests {
     use crate::DefaultAtom;
+    use std::collections::HashSet;
     use std::hash::{BuildHasher, Hasher};
+    use std::time::{Duration, Instant};
+
+    /// The cost of the table against a plain `HashSet<Box<str>>` over the same strings,
+    /// interleaved, best of three. The set is within 1 to 3x; upstream's 4,096 fixed buckets are
+    /// over 50x at this size (chains of 200 that each insert walks). Timings only mean something
+    /// optimised: `cargo test --release` (what `test:rust` runs).
+    #[test]
+    #[cfg_attr(debug_assertions, ignore = "timings need --release")]
+    fn interning_costs_little_more_than_a_hash_set() {
+        const NAMES: usize = 800_000;
+
+        let strings: Vec<String> = (0..NAMES).map(|n| format!("data-name-{n:07}")).collect();
+        let (mut atoms_best, mut set_best) = (Duration::MAX, Duration::MAX);
+
+        for _ in 0..3 {
+            let started = Instant::now();
+            let atoms: Vec<DefaultAtom> = strings
+                .iter()
+                .map(|s| DefaultAtom::from(s.as_str()))
+                .collect();
+            drop(atoms);
+            atoms_best = atoms_best.min(started.elapsed());
+
+            let started = Instant::now();
+            let set: HashSet<Box<str>> = strings.iter().map(|s| Box::from(s.as_str())).collect();
+            drop(set);
+            set_best = set_best.min(started.elapsed());
+        }
+
+        eprintln!("intern {atoms_best:?}, HashSet {set_best:?}");
+        assert!(
+            atoms_best < set_best * 10,
+            "interning took {atoms_best:?}, a HashSet {set_best:?}"
+        );
+    }
+
+    /// The table's hasher is keyed: two seeds give different hashes and different iteration
+    /// orders, and the seed expands to non-trivial words. A table built unkeyed (the seed
+    /// dropped) fails this.
+    #[test]
+    fn the_hasher_is_keyed_by_the_seed() {
+        let (a, b) = (
+            super::SeededState(super::expand(1)),
+            super::SeededState(super::expand(2)),
+        );
+        assert_ne!(super::expand(1), super::expand(2));
+        assert!(super::expand(0).iter().all(|&word| word != 0));
+
+        let hash_of = |state: &super::SeededState| {
+            let mut hasher = state.build_hasher();
+            hasher.write(b"data-name-1");
+            hasher.finish()
+        };
+        assert_ne!(hash_of(&a), hash_of(&b));
+
+        let ordered = |state: super::SeededState| -> Vec<String> {
+            let mut set = HashSet::with_hasher(state);
+            set.extend((0..200).map(|n| format!("data-name-{n}")));
+            set.into_iter().collect()
+        };
+        assert_ne!(ordered(a.clone()), ordered(b));
+        assert_eq!(ordered(a.clone()), ordered(a));
+
+        // And the live table is built under the seed in force, not an unkeyed hasher.
+        let _ = DefaultAtom::from("some-long-dynamic-name");
+        let entries = super::dynamic_set().entries.lock().unwrap();
+        assert_eq!(Some(&entries.hasher().0), super::HASH_SEED.get());
+    }
 
     #[test]
     fn many_distinct_names_stay_linear() {
@@ -216,7 +285,10 @@ mod tests {
         assert!(a.is_dynamic());
         // The same string has the same hash for the life of the process, and inline and static
         // atoms are untouched.
-        assert_eq!(precomputed_hash::PrecomputedHash::precomputed_hash(&a), precomputed_hash::PrecomputedHash::precomputed_hash(&b));
+        assert_eq!(
+            precomputed_hash::PrecomputedHash::precomputed_hash(&a),
+            precomputed_hash::PrecomputedHash::precomputed_hash(&b)
+        );
         assert!(DefaultAtom::from("short").is_inline());
 
         let hash = a.get_hash();

@@ -780,76 +780,23 @@ fn html_custom_elements_with_a_wide_start_tag() {
     );
 }
 
-/// Many distinct names over 7 bytes, which html5ever interns in string_cache's global table. With
-/// upstream's 4,096 fixed buckets N names make chains of N/4096 that every insert walks, so the cost
-/// is quadratic in the names with nothing crafted: 800,000 plain elements (19 MB) took 47.6 s and
-/// 800,000 attributes (12.8 MB) 28.9 s. The vendored table is a growable hash set
-/// (`vendor/string_cache/PATCHES.md`).
+/// 800,000 distinct attribute names over 7 bytes, which html5ever interns in string_cache's global
+/// table. Upstream's 4,096 fixed buckets make chains of N/4096 that every insert walks, so it was
+/// quadratic with nothing crafted: this page (12.8 MB) took 28.9 to 34 s and 800,000 plain
+/// elements 47.6 to 50 s. The vendored table is a growable hash set (`vendor/string_cache/PATCHES.md`).
 ///
-/// These pages are not under the 2 s guard of the other cases: the pipeline itself needs seconds
-/// to read 800,000 elements or attributes (an ordinary page of 800,000 elements takes 11 s in the
-/// attack-test build, in tokenizing, tree building and conversion, none of it in the name table),
-/// and a smaller page does not make chains long enough to tell the tables apart. So each page is
-/// timed against the same page with names of 7 bytes or less (`e000042`, `a000042`): inline
-/// atoms, never in the table, same size and same output. The table may cost at most 6x plus the guard on
-/// top of that; upstream's cost is 10x to 16x.
-const DISTINCT_NAMES: usize = 800_000;
-
-fn assert_names_cost_nothing(name: &str, interned: Vec<u8>, inline: Vec<u8>) -> Outcome {
-    let (expected, baseline) = run("text/html", inline);
-    let (outcome, elapsed) = run("text/html", interned);
-
-    eprintln!(
-        "{name:<34} {elapsed:>10.2?}  (inline names: {baseline:.2?})  {}",
-        outcome_head(&outcome)
-    );
-    assert!(
-        elapsed < baseline * 6 + LIMIT,
-        "{name}: took {elapsed:?}, the same page with inline names {baseline:?}"
-    );
-    if let (Outcome::Read(got), Outcome::Read(want)) = (&outcome, &expected) {
-        assert!(got == want, "{name}: read differently from the inline page");
-    }
-
-    outcome
-}
-
+/// A correctness check, with no time assertion: reading 800,000 attributes takes seconds in the
+/// pipeline alone, and a bound loose enough for a slow runner (60 s) does not separate the old
+/// table (34 s here) from the new. The cost of the table is asserted by its own test, against a
+/// `HashSet` (`vendor/string_cache/src/dynamic_set.rs`, run by `test:rust` in release). The page
+/// must read exactly as the same page with names of 7 bytes or less, which never enter the table.
 #[test]
 #[cfg_attr(debug_assertions, ignore = "timings need --release")]
-fn html_many_distinct_element_names() {
-    let names = |long: bool| -> Vec<u8> {
-        let body: String = (0..DISTINCT_NAMES)
-            .map(|i| {
-                let n = if long {
-                    format!("e-{i:07}")
-                } else {
-                    format!("e{i:06}")
-                };
+fn html_many_distinct_attribute_names_read_as_inline_ones() {
+    const NAMES: usize = 800_000;
 
-                format!("<{n}>t</{n}>")
-            })
-            .collect();
-
-        page(&body)
-    };
-
-    let outcome = assert_names_cost_nothing(
-        "html 800k distinct element names",
-        names(true),
-        names(false),
-    );
-    assert!(
-        matches!(&outcome, Outcome::Read(text) if text.contains("Intro text") && text.contains("Outro text")),
-        "{}",
-        outcome_head(&outcome)
-    );
-}
-
-#[test]
-#[cfg_attr(debug_assertions, ignore = "timings need --release")]
-fn html_many_distinct_attribute_names() {
-    let attrs = |long: bool, from: usize, to: usize| -> String {
-        (from..to)
+    let page_of = |long: bool| {
+        let attributes: String = (0..NAMES)
             .map(|i| {
                 if long {
                     format!(r#" data-{i:07}="""#)
@@ -857,43 +804,25 @@ fn html_many_distinct_attribute_names() {
                     format!(r#" a{i:06}="""#)
                 }
             })
-            .collect()
-    };
-    let one_tag = |long: bool| {
-        page(&format!(
-            "<foo-x{}>Custom text</foo-x>",
-            attrs(long, 0, DISTINCT_NAMES)
-        ))
-    };
-    // The same names over 400 tags of 2,000.
-    let many_tags = |long: bool| {
-        page(
-            &(0..400)
-                .map(|tag| {
-                    format!(
-                        "<foo-x{}>Custom text</foo-x>",
-                        attrs(long, tag * 2_000, (tag + 1) * 2_000)
-                    )
-                })
-                .collect::<String>(),
-        )
+            .collect();
+
+        page(&format!("<foo-x{attributes}>Custom text</foo-x>"))
     };
 
-    let outcome = assert_names_cost_nothing(
-        "html 800k distinct attributes",
-        one_tag(true),
-        one_tag(false),
+    let (expected, baseline) = run("text/html", page_of(false));
+    let (outcome, elapsed) = run("text/html", page_of(true));
+
+    eprintln!(
+        "{:<34} {elapsed:>10.2?}  (inline names: {baseline:.2?})",
+        "html 800k distinct attributes"
     );
-    assert!(
-        matches!(&outcome, Outcome::Read(text) if text.contains("Custom text")),
-        "{}",
-        outcome_head(&outcome)
-    );
-    assert_names_cost_nothing(
-        "html 800k attributes, 400 tags",
-        many_tags(true),
-        many_tags(false),
-    );
+    match (&outcome, &expected) {
+        (Outcome::Read(got), Outcome::Read(want)) => {
+            assert!(got == want, "read differently from the inline-name page");
+            assert!(got.contains("Custom text"), "{}", outcome_head(&outcome));
+        }
+        _ => panic!("{}", outcome_head(&outcome)),
+    }
 }
 
 /// The start of a read, for an assertion message (a page of 800,000 elements is long).
