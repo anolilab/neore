@@ -36,7 +36,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                     calls.enable.push(args);
 
                     if (calls.refuseEnable) {
-                        throw Object.assign(new Error("Managed by the organization"), { code: "FORBIDDEN" });
+                        throw new Error("down");
                     }
 
                     return { nextBriefAt: Date.UTC(2026, 10, 18, 6, 12), timeZone: "Europe/Berlin" };
@@ -129,17 +129,15 @@ describe("daily brief offer", () => {
         expect(screen.queryByRole("button", { name: "Turn it on" })).toBeNull();
     });
 
-    it("keeps a refusal readable after the overview withdrew the offer", async () => {
+    it("says a failed write failed, and keeps both answers", async () => {
         calls.refuseEnable = true;
 
-        const { rerender } = mount(true);
-
+        mount(true);
         fireEvent.click(screen.getByRole("button", { name: "Turn it on" }));
-        // An organization lock withdraws the offer while the write is refused.
-        rerender(tree(false));
 
         const alert = await screen.findByRole("alert");
 
-        expect(alert.textContent).toBe("Your organization manages the Daily Brief.");
+        expect(alert.textContent).toBe("Could not turn on the Daily Brief. Try again.");
+        expect(screen.getByRole("button", { name: "Not now" })).toBeTruthy();
     });
 });
