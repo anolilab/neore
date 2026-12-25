@@ -147,6 +147,7 @@ when there are none. `message` is fixed wording per `source`, not the parser's o
 | --- | --- |
 | `400` | Empty request body, or an unknown `format` |
 | `413` | File exceeds 25 MB (`maxBytes` carries the limit) |
+| `413` with `reason: "text_too_large"` | A plain text file exceeds 32 MB once it is converted to UTF-8 (`maxBytes` carries the limit) |
 | `415` | Unsupported format |
 | `422` | Could not parse this document (corrupt, or a presentation over the limits on charts, diagrams and notes) |
 | `422` with `reason: "no_text"` | The document reads but holds no text. `scanned: true` when it is a PDF with pages, which is probably a scan |

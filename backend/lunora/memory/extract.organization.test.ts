@@ -87,6 +87,8 @@ beforeEach(async () => {
 
     threadId = await harness.run(async (ctx: any) => {
         await ctx.db.insert("userSettings", { memoryEnabled: true, timezone: "UTC", userId: USER });
+        // A fact is filed only under an organization the person belongs to.
+        await ctx.db.insert("member", { createdAt: 0, organizationId: "org-a", role: "member", userId: USER });
 
         return await ctx.db.insert("threads", { status: "regular", title: "Vases", updatedAt: Date.now(), userId: USER });
     });

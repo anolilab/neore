@@ -13,17 +13,22 @@ import { embedMemoryFacts } from "./dedup";
 import { regenerateMemoryEmbedding } from "./extract";
 import { reviseExtractedMemory } from "./functions";
 
-const { embedMany, organizationList, registry } = vi.hoisted(() => {
-    return { embedMany: vi.fn(), organizationList: vi.fn(), registry: new Map<string, unknown>() };
+const { embedMany, loadRules, organizationList, registry, RulesUnavailableError } = vi.hoisted(() => {
+    return {
+        embedMany: vi.fn(),
+        loadRules: vi.fn(),
+        organizationList: vi.fn(),
+        registry: new Map<string, unknown>(),
+        RulesUnavailableError: class RulesUnavailable extends Error {},
+    };
 });
 
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../chat/lib/model-filter-rules", () => {
     return {
-        loadModelFilterRules: async () => {
-            return {};
-        },
+        loadModelFilterRules: loadRules,
+        ModelFilterRulesUnavailableError: RulesUnavailableError,
         readOrganizationModelList: organizationList,
     };
 });
@@ -58,6 +63,7 @@ beforeAll(async () => {
 beforeEach(async () => {
     harness = lunoraTest(schema as never);
     embedMany.mockResolvedValue({ embeddings: [[1, 0, 0]] });
+    loadRules.mockResolvedValue({});
     vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -261,6 +267,13 @@ describe("regenerateMemoryEmbedding", () => {
             organizationList.mockResolvedValue(PROVIDERS_WITHOUT_CLOUDFLARE);
             await expect(regenerate(ORG)).resolves.toBeUndefined();
         });
+    });
+
+    it("fails the job for the scheduler to retry when the owner's own model rules cannot be read", async () => {
+        loadRules.mockRejectedValue(new RulesUnavailableError("rules read failed"));
+
+        await expect(regenerate(ORG)).rejects.toThrow("rules read failed");
+        expect(embedMany).not.toHaveBeenCalled();
     });
 
     it("embeds when the organization lists bge-m3 and cloudflare", async () => {

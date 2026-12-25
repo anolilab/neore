@@ -582,12 +582,16 @@ export const backfillMemoryRetiredAt = defineMigration({
     },
 });
 
+/** The shape of a stored id (`public-api/routes.ts#ID_PATTERN`): anything else is no chat, and is never handed to a read. */
+const STORED_ID = /^[\w-]{1,64}$/u;
+
 /**
  * `memories.organizationId` names the organization a memory was learned in; a memory that carries one is used only inside it
  * (`memory/organization-scope.ts`). A row saved before the column has none, so it reads as the person's own and is used everywhere.
- * This places such a row by the chat it was learned in (`threadId`, else the chat of its quote): the chat's organization, or the one
- * a cap placed it in. A row with no chat, a chat that is gone, or a chat in no organization is left as the person's own, as is a
- * chat that was started in an organization and never filed in it, since nothing stored that.
+ * This places such a row by the chat it was learned in (`threadId`, else the chat of its quote; an id that is not an id is skipped):
+ * the chat's organization, or the one a cap placed it in. A row with no chat, a chat that is gone (purged, or on another owner's
+ * shard, which this shard cannot read), or a chat in no organization is left as the person's own, as is a chat that was started in
+ * an organization and never filed in it, since nothing stored that.
  *
  * Idempotent: a row that names its organization, or whose chat names none, is skipped; an unplaced row's chat is read again on a later
  * run. A batch is one read of the rows and one chat read per row that names a chat. There is no `down`: a rollback cannot tell a
@@ -604,9 +608,12 @@ export const backfillMemoryOrganization = defineMigration({
             return undefined;
         }
 
-        const threadId = (document.threadId as string | undefined) ?? (document.evidence as { threadId?: string } | undefined)?.threadId;
+        // The first id that can be one: a malformed id in a row names no chat, and must not fail the shard's whole run.
+        const threadId = [document.threadId, (document.evidence as { threadId?: unknown } | undefined)?.threadId].find(
+            (id): id is string => typeof id === "string" && STORED_ID.test(id),
+        );
 
-        if (typeof threadId !== "string") {
+        if (threadId === undefined) {
             return undefined;
         }
 

@@ -114,14 +114,25 @@ const EMBEDDING_SPACE = PERSONAL_SPACE;
  * Why the embedding model may not see a chat's text: the owner's own rules refuse it, or the chat's organization (`null`: none, no
  * policy read) does not list it. `null` when it may.
  */
-const embeddingRefusal = async (ctx: ActionCtx, userId: string, organizationId: string | null): Promise<"organization" | "rules" | null> => {
+const embeddingRefusal = async (
+    ctx: ActionCtx,
+    userId: string,
+    organizationId: string | null,
+    /** The chat holds vectors: the organization's refusal is asked first, so the owner's own rules refusing too never hides it (those vectors must go). */
+    holdsVectors = false,
+): Promise<"organization" | "rules" | null> => {
     const { embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
+    const organizationAllows = async (): Promise<boolean> => await organizationAllowsEmbeddingsOrThrow(ctx, { organizationId, policyUserId: userId }, userId);
+
+    if (holdsVectors && organizationId !== null && !(await organizationAllows())) {
+        return "organization";
+    }
 
     if (!embeddingModelAllowed(await loadModelFilterRules(ctx, userId, EMBEDDING_SPACE))) {
         return "rules";
     }
 
-    return (await organizationAllowsEmbeddingsOrThrow(ctx, { organizationId, policyUserId: userId }, userId)) ? null : "organization";
+    return (await organizationAllows()) ? null : "organization";
 };
 
 /**
@@ -290,7 +301,7 @@ export const runThreadSearchSync = async (ctx: ActionCtx, args: { changed: Searc
         args.recheck === true &&
         held.length > 0 &&
         state.organizationId !== null &&
-        (await embeddingRefusal(ctx, state.userId, state.organizationId)) === "organization"
+        (await embeddingRefusal(ctx, state.userId, state.organizationId, true)) === "organization"
     ) {
         await dropHeldVectors();
 
@@ -309,7 +320,7 @@ export const runThreadSearchSync = async (ctx: ActionCtx, args: { changed: Searc
 
     // A model the owner's rules refuse embeds nothing. Checked here, before the gateway and the
     // commit, and recorded on the thread so the replies re-sync it at most daily (`searchKindsChanged`).
-    const refusal = texts.length > 0 ? await embeddingRefusal(ctx, state.userId, state.organizationId) : null;
+    const refusal = texts.length > 0 ? await embeddingRefusal(ctx, state.userId, state.organizationId, held.length > 0) : null;
 
     if (refusal !== null) {
         await ctx.runMutation(internal.agent.thread_search.markThreadSearchRefused, { threadId: args.threadId });
