@@ -7,6 +7,7 @@
  */
 import { Trans, useLingui } from "@lingui/react/macro";
 import {
+    Bot,
     Brain,
     Code,
     Columns,
@@ -14,9 +15,11 @@ import {
     Expand,
     File,
     GitBranch,
+    Hourglass,
     Image,
     ListChecks,
     Maximize2,
+    MessageCircleQuestion,
     MessageSquare,
     Mic,
     Monitor,
@@ -39,7 +42,9 @@ import NODE_CONFIGS from "../../types";
 
 const NODE_ICONS: Record<WorkflowNodeType, React.ComponentType<{ className?: string }>> = {
     "advanced-controls": SlidersHorizontal,
+    agent: Bot,
     ai: Brain,
+    ask: MessageCircleQuestion,
     audio: Volume2,
     "background-removal": Scissors,
     branch: GitBranch,
@@ -63,11 +68,14 @@ const NODE_ICONS: Record<WorkflowNodeType, React.ComponentType<{ className?: str
     transcription: Mic,
     upscale: Maximize2,
     video: Video,
+    wait: Hourglass,
 };
 
 /** Suggested node types based on the source node's output type */
 const CONTEXT_SUGGESTIONS: Partial<Record<WorkflowNodeType, WorkflowNodeType[]>> = {
+    agent: ["ask", "branch", "agent", "output"],
     ai: ["text", "image", "code", "output"],
+    ask: ["branch", "agent", "output"],
     audio: ["output", "transcription"],
     "background-removal": ["output", "upscale", "img2img"],
     "character-ref": ["upscale", "output", "background-removal"],
@@ -78,15 +86,16 @@ const CONTEXT_SUGGESTIONS: Partial<Record<WorkflowNodeType, WorkflowNodeType[]>>
     "image-to-video": ["output"],
     img2img: ["upscale", "inpaint", "outpaint", "background-removal", "output"],
     inpaint: ["upscale", "output", "background-removal"],
-    input: ["text", "ai", "code"],
+    input: ["agent", "text", "ai", "code"],
     "object-editor": ["upscale", "output", "background-removal"],
     outpaint: ["upscale", "output", "background-removal"],
     "parallel-compare": ["output"],
     "style-ref": ["upscale", "output", "background-removal"],
-    text: ["ai", "image", "code", "output"],
+    text: ["ai", "agent", "image", "code", "output"],
     transcription: ["ai", "text", "output"],
     upscale: ["output", "background-removal", "img2img"],
     video: ["output"],
+    wait: ["agent", "ai", "ask", "output"],
 };
 
 /** All available nodes (excluding group) */

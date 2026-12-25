@@ -1,8 +1,10 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { MEDIA_DEFAULT_MODELS } from "@neore/ai/models";
+import type { AgentStepData } from "@neore/backend/workflow/agent-step-shape";
 import type { FrameKind } from "@neore/backend/workflow/mentions";
 import type { BranchPredicate } from "@neore/backend/workflow/predicates";
+import type { AskStepData, WaitStepData } from "@neore/backend/workflow/wait-shape";
 import type { Edge, Node, Viewport } from "@xyflow/react";
 
 // Node type identifiers
@@ -30,6 +32,9 @@ export type WorkflowNodeType =
     | "controlnet"
     | "advanced-controls"
     | "input"
+    | "agent"
+    | "ask"
+    | "wait"
     | "group"
     | "comment";
 
@@ -267,6 +272,22 @@ export interface InputNodeData extends BaseNodeData {
     schema?: unknown; // `ObjectSchema` of `@neore/backend/workflow/value-schema`
 }
 
+// Agent node - an unattended agent run with reading tools
+export interface AgentNodeData extends AgentStepData, BaseNodeData {
+    label: string;
+    tools?: string[];
+}
+
+// Ask node - a question the run waits on
+export interface AskNodeData extends AskStepData, BaseNodeData {
+    label: string;
+}
+
+// Wait node - goes on after a while or at a time
+export interface WaitNodeData extends BaseNodeData, WaitStepData {
+    label: string;
+}
+
 // Group node - container for organizing workflow nodes.
 // Reserved for future: color, collapsed state, etc.
 export type GroupNodeData = BaseNodeData;
@@ -302,6 +323,9 @@ export type WorkflowNodeData =
     | OutputNodeData
     | BranchNodeData
     | InputNodeData
+    | AgentNodeData
+    | AskNodeData
+    | WaitNodeData
     | GroupNodeData
     | CommentNodeData;
 
@@ -425,6 +449,26 @@ const NODE_CONFIGS: Record<WorkflowNodeType, NodeConfig> = {
         label: msg`Background Removal`,
         type: "background-removal",
     },
+    agent: {
+        color: "#0ea5e9",
+        defaultData: { label: "Agent", prompt: "" } as AgentNodeData,
+        defaultLabel: msg`Agent`,
+        description: msg`Let an agent work on its own with reading tools`,
+        handles: { inputs: 1, outputs: 1 },
+        icon: "Bot",
+        label: msg`Agent`,
+        type: "agent",
+    },
+    ask: {
+        color: "#eab308",
+        defaultData: { choices: [], label: "Question", question: "" } as AskNodeData,
+        defaultLabel: msg`Question`,
+        description: msg`Ask you and wait for the answer`,
+        handles: { inputs: 1, outputs: 1 },
+        icon: "MessageCircleQuestion",
+        label: msg`Question`,
+        type: "ask",
+    },
     input: {
         color: "#22c55e",
         defaultData: { label: "Inputs", schema: { properties: {}, type: "object" } } as InputNodeData,
@@ -434,6 +478,16 @@ const NODE_CONFIGS: Record<WorkflowNodeType, NodeConfig> = {
         icon: "ListChecks",
         label: msg`Inputs`,
         type: "input",
+    },
+    wait: {
+        color: "#64748b",
+        defaultData: { label: "Wait", minutes: 60, mode: "duration" } as WaitNodeData,
+        defaultLabel: msg`Wait`,
+        description: msg`Go on after a while or at a time`,
+        handles: { inputs: 1, outputs: 1 },
+        icon: "Hourglass",
+        label: msg`Wait`,
+        type: "wait",
     },
     branch: {
         color: "#f97316",

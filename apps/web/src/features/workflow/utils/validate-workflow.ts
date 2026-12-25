@@ -7,8 +7,20 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { branchRuleOf } from "@neore/backend/workflow/predicates";
 import { parseValueSchema } from "@neore/backend/workflow/value-schema";
+import { waitSetupProblem } from "@neore/backend/workflow/wait-shape";
 
-import type { AINodeData, BranchNodeData, CodeNodeData, ImageNodeData, InpaintNodeData, WorkflowEdge, WorkflowNode, WorkflowNodeType } from "../types";
+import type {
+    AgentNodeData,
+    AINodeData,
+    AskNodeData,
+    BranchNodeData,
+    CodeNodeData,
+    ImageNodeData,
+    InpaintNodeData,
+    WorkflowEdge,
+    WorkflowNode,
+    WorkflowNodeType,
+} from "../types";
 
 export interface ValidationError {
     /** Translatable — resolve with `i18n._(error.message)` where it is shown. */
@@ -52,11 +64,31 @@ export function validateNodes(nodes: WorkflowNode[]): ValidationError[] {
         }
 
         switch (node.type as WorkflowNodeType) {
+            case "agent": {
+                if (!(node.data as AgentNodeData).prompt?.trim()) {
+                    errors.push({ message: msg`The agent needs instructions`, nodeId: node.id, nodeLabel: label });
+                }
+
+                break;
+            }
             case "ai": {
                 const data = node.data as AINodeData;
 
                 if (!data.model) {
                     errors.push({ message: msg`AI model must be selected`, nodeId: node.id, nodeLabel: label });
+                }
+
+                break;
+            }
+            case "ask": {
+                if (!(node.data as AskNodeData).question?.trim()) {
+                    errors.push({ message: msg`The question is empty`, nodeId: node.id, nodeLabel: label });
+                } else if (waitSetupProblem("ask", node.data) !== undefined) {
+                    errors.push({
+                        message: msg`Offer at most 10 different answers, and wait at most 30 days for one`,
+                        nodeId: node.id,
+                        nodeLabel: label,
+                    });
                 }
 
                 break;
@@ -105,6 +137,13 @@ export function validateNodes(nodes: WorkflowNode[]): ValidationError[] {
 
                 if (!data.prompt?.trim()) {
                     errors.push({ message: msg`Prompt is required for inpainting`, nodeId: node.id, nodeLabel: label });
+                }
+
+                break;
+            }
+            case "wait": {
+                if (waitSetupProblem("wait", node.data) !== undefined) {
+                    errors.push({ message: msg`Set how long to wait, at most 30 days`, nodeId: node.id, nodeLabel: label });
                 }
 
                 break;
