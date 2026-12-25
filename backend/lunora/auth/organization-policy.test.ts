@@ -20,10 +20,12 @@ const OUTSIDER = "user-outsider";
 const ORG = "org-1";
 const OTHER_ORG = "org-2";
 
-const { sessionFrom, sessions, staleRead } = vi.hoisted(() => {
+const { restricted, sessionFrom, sessions, staleRead } = vi.hoisted(() => {
     const sessionByUser = new Map<string, { id: string; role: string } | null>();
 
     return {
+        // Whether the session is one that is not the person's own (impersonated, a grant).
+        restricted: { current: false },
         sessionFrom: async (context: { auth: { userId?: string | null } }) => {
             const { userId } = context.auth;
 
@@ -45,6 +47,10 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
         getSessionUserForQuery: sessionFrom,
         getSessionUserForQueryLite: sessionFrom,
     };
+});
+
+vi.mock("../chat/lib/new-chat-mode", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../chat/lib/new-chat-mode")>()), callerRestrictsFull: async () => restricted.current };
 });
 
 // The harness runs each mutation in its own transaction, one after another, so it cannot interleave two writers the way
@@ -78,15 +84,15 @@ const as = (userId: string) => harness.withIdentity({ userId } as never);
 
 const seed = async <T>(run: (db: any) => Promise<T>): Promise<T> => (await harness.run(async (ctx: any) => await run(ctx.db))) as T;
 
-const rowsOf = async (organizationId: string): Promise<{ _id: string; document: string; revision: number }[]> =>
+const rowsOf = async (organizationId: string): Promise<{ _id: string; document: string; retentionChangedAt?: number; revision: number }[]> =>
     await seed(async (db) => {
         const { page } = await db.organizationPolicies.findMany({ where: { organizationId } });
 
         return page;
     });
 
-const write = async (userId: string, policy: unknown) =>
-    await as(userId).mutation(setOrganizationPolicy as never, { document: typeof policy === "string" ? policy : JSON.stringify(policy) } as never);
+const write = async (userId: string, policy: unknown, extra: { retentionConfirmed?: boolean } = {}) =>
+    await as(userId).mutation(setOrganizationPolicy as never, { document: typeof policy === "string" ? policy : JSON.stringify(policy), ...extra } as never);
 
 const read = async (userId: string) => await as(userId).query(getOrganizationPolicy as never, {} as never);
 
@@ -102,6 +108,7 @@ beforeEach(() => {
     sessions.clear();
     staleRead.current = undefined;
     staleRead.absent = false;
+    restricted.current = false;
     sessions.set(OWNER, { id: ORG, role: "owner" });
     sessions.set(ADMIN, { id: ORG, role: "admin" });
     sessions.set(MEMBER, { id: ORG, role: "member" });
@@ -359,6 +366,83 @@ describe("setOrganizationPolicy", () => {
         await expect(write(OWNER, { schemaVersion: 2 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
 
         expect(await rowsOf(ORG)).toHaveLength(0);
+    });
+});
+
+describe("retention in the stored policy", () => {
+    const withRetention = (archivedDays: number) => {
+        return { ...POLICY, retention: { archivedDays } };
+    };
+
+    beforeEach(() => {
+        vi.useFakeTimers({ now: 1000, toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    const confirmed = { retentionConfirmed: true };
+
+    const changedAt = async () => {
+        const [row] = await rowsOf(ORG);
+
+        return row?.retentionChangedAt;
+    };
+
+    it("moves the time of the change only when the window changes, so notices sent before a change are void", async () => {
+        await write(OWNER, withRetention(90), confirmed);
+        expect(await changedAt()).toBe(1000);
+        expect(await read(MEMBER)).toMatchObject({ policy: withRetention(90) });
+
+        vi.setSystemTime(2000);
+        await write(OWNER, { ...withRetention(90), permissionCap: "off" });
+        expect(await changedAt()).toBe(1000);
+
+        await write(OWNER, withRetention(30), confirmed);
+        expect(await changedAt()).toBe(2000);
+
+        vi.setSystemTime(3000);
+        await write(OWNER, POLICY);
+        expect(await changedAt()).toBe(3000);
+    });
+
+    it("counts a save over a document that no longer parses as a change", async () => {
+        await write(OWNER, withRetention(90), confirmed);
+
+        const [row] = await rowsOf(ORG);
+
+        await seed(async (db) => await db.patch("organizationPolicies", row!._id, { document: "{" }));
+        vi.setSystemTime(2000);
+        await write(OWNER, withRetention(90), confirmed);
+
+        expect(await changedAt()).toBe(2000);
+    });
+
+    it("is turned on or changed only by a save that says the owner confirmed it, and carried over or taken back by any", async () => {
+        await expect(write(OWNER, withRetention(90))).rejects.toMatchObject({ code: "BAD_REQUEST" });
+        await write(OWNER, withRetention(90), confirmed);
+        await expect(write(OWNER, withRetention(30))).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+        expect(await read(MEMBER)).toMatchObject({ policy: withRetention(90), revision: 1 });
+
+        await expect(write(OWNER, { ...withRetention(90), permissionCap: "off" })).resolves.toEqual({ revision: 2 });
+        await expect(write(OWNER, POLICY)).resolves.toEqual({ revision: 3 });
+    });
+
+    it("is turned on or changed only from the owner's own session, and taken back from any", async () => {
+        restricted.current = true;
+        await expect(write(OWNER, withRetention(90), confirmed)).rejects.toMatchObject(forbidden);
+        expect(await rowsOf(ORG)).toHaveLength(0);
+
+        restricted.current = false;
+        await write(OWNER, withRetention(90), confirmed);
+        restricted.current = true;
+        await expect(write(OWNER, withRetention(30), confirmed)).rejects.toMatchObject(forbidden);
+
+        // The rest of the policy can still be saved, and the deletion turned off.
+        await expect(write(OWNER, { ...withRetention(90), permissionCap: "off" })).resolves.toEqual({ revision: 2 });
+        await expect(write(OWNER, POLICY)).resolves.toEqual({ revision: 3 });
     });
 });
 
