@@ -253,6 +253,12 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
     // under the stored leaf becomes the leaf, which keeps `resolveLeafRow`'s
     // descent at zero steps.
     const threadDocument = await context.db.get("threads", threadId);
+
+    // A run can end after its chat was deleted: a message saved now would be found by nothing, the account's erasure included.
+    if (threadDocument === null) {
+        return throwThreadNotFound();
+    }
+
     let activeLeafId = threadDocument?.activeLeafMessageId ?? undefined;
     // A continuation (tool approval) owns a fresh `order` and saves into it
     // once per step; later saves resume after the rows earlier ones put there.

@@ -46,6 +46,7 @@ import { CARD_TITLE_MAX, ensureShareCard } from "./share-card";
 import { GRANT_PAGE_STATEMENTS } from "./grant-revision";
 import { createThreadInvite as createInvite } from "./sharing";
 import { insertThread } from "./table-writes";
+import { omit } from "../lib/collections";
 import { _deletePageForUserId as deletePageForUserId } from "./users";
 import { enableThreadLock } from "./thread-lock";
 import {
@@ -618,8 +619,8 @@ describe("hard-deleting a chat that is shared and pinned", () => {
                 break;
             }
 
-            // The job carries nulls for what is not set; the mutation takes those absent.
-            args = Object.fromEntries(Object.entries(next.args as Record<string, unknown>).filter(([, value]) => value !== null && value !== undefined));
+            // As the job carries them: an argument the mutation refuses (a null) fails here, as it does on the scheduler.
+            args = next.args as Record<string, unknown>;
         }
 
         expect(calls).toBeGreaterThan(0);
@@ -667,20 +668,7 @@ describe("deleting an account that owns a heavily re-shared and pinned chat", ()
                 break;
             }
 
-            // Nulls stay: `messagesCursor`, `threadInProgress` and `threadsCursor` are required; the optional ones are dropped when unset.
-            const { deltaCursor, messagesCursor, streamOrder, streamsInProgress, threadInProgress, threadsCursor } = result as Record<string, unknown>;
-
-            state = {
-                ...(deltaCursor !== undefined && { deltaCursor }),
-                messagesCursor: messagesCursor ?? null,
-                ...(streamOrder !== undefined && { streamOrder }),
-                ...(streamsInProgress !== undefined && { streamsInProgress }),
-                threadInProgress: threadInProgress ?? null,
-                // The harness answers a last page with no continue cursor, which the chain reads as "pick a thread again": a placeholder
-                // keeps it on the thread in progress, as the production cursor does.
-                threadsCursor: threadsCursor ?? "last-page",
-                userId: OWNER,
-            };
+            state = { ...omit(result as Record<string, unknown>, ["isDone"]), userId: OWNER };
         }
 
         expect(Math.max(...planned)).toBeLessThanOrEqual(50);

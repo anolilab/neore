@@ -20,12 +20,13 @@ import type { WorkflowConfig } from "@lunora/workflow";
 
 import { internal } from "../../_generated/internal";
 import type { Id } from "../../_generated/dataModel";
+import { omit } from "../../lib/collections";
 import { gdprLogger } from "../../lib/logger";
 import { ROOT_SHARD_KEY } from "../../lib/shard-context";
 import { onUserShard } from "../../lib/workflow-shard";
 import { stepDedupId } from "./dedup-id";
 import { SWEEP_ROUTES_PER_STEP, SWEEP_STEP_MS, type SweepResume } from "../owner-sweep";
-import { DELETION_CONFIRMATION_CLAIM_TTL_MS, DELETION_CONFIRMATION_EMAIL_SCOPE, POSTHOG_FAILED_MESSAGE } from "../constants";
+import { CHATS_LEFT_MESSAGE, DELETION_CONFIRMATION_CLAIM_TTL_MS, DELETION_CONFIRMATION_EMAIL_SCOPE, POSTHOG_FAILED_MESSAGE } from "../constants";
 
 export interface DeletionParams {
     requestId: Id<"gdprRequests">;
@@ -38,6 +39,23 @@ const MAX_USAGE_PURGE_ROUNDS = 120;
 
 /** Upper bound on batches per drained step — a guard against a row that never stops matching. */
 const MAX_DRAIN_ROUNDS = 10_000;
+
+/**
+ * Pages of the walk over the person's chats one durable step takes, and the most steps. A chat takes at least three pages, so one step for the
+ * whole walk could pass its time limit on a large account; a replay goes on from the last finished step. The steps leave room for the rest of
+ * the erasure within a run's 1,024 (`MAX_HOST_ERASURE_STEPS`).
+ */
+const THREAD_WALK_PAGES_PER_STEP = 200;
+const MAX_THREAD_WALK_STEPS = 600;
+
+/** Where the walk stands between two pages (`agent/users.ts#_deletePageForUserId`). */
+interface ThreadWalk {
+    isDone: boolean;
+    messagesCursor: string | null;
+    streamsInProgress?: boolean;
+    threadInProgress: Id<"threads"> | null;
+    threadsCursor: string | null;
+}
 
 /**
  * Workflow steps the account's callback hosts and revocations may take, one batch of 100 of each per step: 10,000 of each. A step is
@@ -540,17 +558,36 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
             requestId: args.requestId,
         });
 
-        await context.step.do(
-            "delete-all-for-user-id-async",
-            async () =>
-                await context.run(
-                    internal.agent.users.deleteAllForUserIdAsync,
-                    {
-                        userId: args.userId,
-                    },
-                    { dedupId: stepDedupId(scope, "delete-all-for-user-id-async") },
-                ),
-        );
+        // Driven here to its end, not left to a chain of jobs: the word that the erasure is complete needs the chats gone. A walk that keeps
+        // failing does not hold back what else is erased; it fails the request before that word is given.
+        let walkFailure: unknown;
+        const walkThreads = async (step: number, from: ThreadWalk): Promise<ThreadWalk> =>
+            await context.step.do(`delete-user-threads-${String(step)}`, async () => {
+                let at = from;
+
+                for (let page = 0; page < THREAD_WALK_PAGES_PER_STEP && !at.isDone; page += 1) {
+                    at = (await context.run(
+                        internal.agent.users._deletePageForUserId,
+                        { ...omit(at, ["isDone"]), userId: args.userId },
+                        { dedupId: stepDedupId(scope, "delete-user-threads", step * THREAD_WALK_PAGES_PER_STEP + page) },
+                    )) as ThreadWalk;
+                }
+
+                return at;
+            });
+        let walk: ThreadWalk = { isDone: false, messagesCursor: null, threadInProgress: null, threadsCursor: null };
+
+        try {
+            for (let step = 0; step < MAX_THREAD_WALK_STEPS && !walk.isDone; step += 1) {
+                walk = await walkThreads(step, walk);
+            }
+
+            if (!walk.isDone) {
+                throw new Error(`delete-user-threads: still had chats after ${String(MAX_THREAD_WALK_STEPS)} steps`);
+            }
+        } catch (error) {
+            walkFailure = error;
+        }
 
         // --- Phase 3: Delete remaining user-owned data ---
 
@@ -1304,9 +1341,12 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
             // re-run is safe (every step is idempotent) and ends in `completed` once PostHog works,
             // as does the scheduled retry. Both `failed` writes are conditional (`fromStatus`): a retry
             // or a re-run may have completed the request meanwhile, and that must not be reversed.
+            // With chats left as well, that is what the request says, and no retry may complete it (`recordPostHogRetrySuccess`).
+            const failedMessage = walkFailure === undefined ? POSTHOG_FAILED_MESSAGE : CHATS_LEFT_MESSAGE;
+
             try {
                 await context.run(internal.gdpr.functions.updateRequestProgress, {
-                    errorMessage: POSTHOG_FAILED_MESSAGE,
+                    errorMessage: failedMessage,
                     fromStatus: ["processing", "failed"],
                     requestId: args.requestId,
                     status: "failed",
@@ -1368,17 +1408,21 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
             // Minimise after the failure audit, as on the success path. A retry (queued, or one that
             // completed the request meanwhile) still needs the address for the confirmation email, and
             // clears it when its confirmation is settled or its chain ends: this request keeps it until
-            // then. Without a retry nothing ever would, so the address goes now. Its own failure must not replace the PostHog error the instance
+            // then. Without a retry nothing ever would, so the address goes now, unless chats are left: the re-run confirms to it. Its own failure must not replace the PostHog error the instance
             // reports; a re-run minimises again (the step is idempotent).
             try {
                 await context.step.do(
                     "minimise-gdpr-records-posthog-failed",
-                    async () => await context.run(steps.minimiseGdprRecords, { userId: args.userId, ...(isEmailKept && { retainEmailOf: args.requestId }) }),
+                    async () =>
+                        await context.run(steps.minimiseGdprRecords, {
+                            userId: args.userId,
+                            ...((isEmailKept || walkFailure !== undefined) && { retainEmailOf: args.requestId }),
+                        }),
                 );
                 // Minimisation clears every request's free-text `errorMessage`. This one is a fixed,
                 // non-personal string, so put it back: the user's status must still say what failed.
                 await context.run(internal.gdpr.functions.updateRequestProgress, {
-                    errorMessage: POSTHOG_FAILED_MESSAGE,
+                    errorMessage: failedMessage,
                     fromStatus: ["processing", "failed"],
                     requestId: args.requestId,
                     status: "failed",
@@ -1388,6 +1432,62 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
             }
 
             throw error;
+        }
+
+        if (walkFailure !== undefined) {
+            // Chats are left. The person can no longer sign in to ask again, so an operator must see a failed request and a failed instance. A
+            // re-run as a NEW instance is safe (every step is idempotent) and walks the chats again (`gdpr/README.md`).
+            const markFailed = async () =>
+                await context.run(internal.gdpr.functions.updateRequestProgress, {
+                    errorMessage: CHATS_LEFT_MESSAGE,
+                    fromStatus: ["processing", "failed"],
+                    requestId: args.requestId,
+                    status: "failed",
+                });
+
+            try {
+                await markFailed();
+            } catch {
+                // Best-effort, like the two below: none may skip the next one or replace the failure the instance reports.
+            }
+
+            try {
+                await context.step.do(
+                    "log-audit-chats-left",
+                    async () =>
+                        await context.run(
+                            internal.gdpr.functions.logAudit,
+                            {
+                                action: "deletion_failed",
+                                details: JSON.stringify({ requestId: args.requestId }),
+                                performedBy: "system",
+                                userId: args.userId,
+                            },
+                            { dedupId: stepDedupId(scope, "log-audit-chats-left") },
+                        ),
+                );
+            } catch {
+                // Best-effort, as above.
+            }
+
+            try {
+                // The re-run confirms to this request's address; every other record is minimised now, as when the analytics erasure fails.
+                await context.step.do(
+                    "minimise-gdpr-records-chats-left",
+                    async () =>
+                        await context.run(
+                            steps.minimiseGdprRecords,
+                            { retainEmailOf: args.requestId, userId: args.userId },
+                            { dedupId: stepDedupId(scope, "minimise-gdpr-records-chats-left") },
+                        ),
+                );
+                // Minimisation clears the message, which holds nothing personal and says what an operator has to do.
+                await markFailed();
+            } catch {
+                // Best-effort, as above.
+            }
+
+            throw walkFailure;
         }
 
         // Only the transition from an open request is this run's: a scheduled retry that completed the
