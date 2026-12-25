@@ -618,20 +618,28 @@ export const getThreadDocument = internalQuery
         };
     });
 
-/** Rows of the chat's file links read to find a document with text. */
-const DOCUMENT_PROBE_LIMIT = 100;
+/** Files of the chat read, newest first, to find one with text: the turn's own attachment is among the latest. */
+const DOCUMENT_PROBE_LIMIT = 50;
 
 /**
- * Whether the chat holds a document with extracted text: when `readDocument` is offered. Reads the chat's file links (a chat whose links
- * are not indexed yet falls back to its latest messages), at most {@link DOCUMENT_PROBE_LIMIT} files.
+ * Whether `readDocument` may be offered for the chat: it is not locked (a run holds no unlock proof, and the tool's reads refuse a locked
+ * chat's file without one) and it holds a document with extracted text. Reads the chat's newest file links (a chat whose links are not indexed
+ * yet falls back to its latest messages) and stops at the first file with text, at most {@link DOCUMENT_PROBE_LIMIT} files.
  */
 export const threadHasDocumentText = internalQuery
     .input({ threadId: v.id("threads") })
     .output(v.boolean())
     .query(async ({ args, ctx }) => {
+        const thread = await systemDb(ctx).get("threads", args.threadId);
+
+        if (!thread || isThreadLocked(thread)) {
+            return false;
+        }
+
         const links = await ctx.db
             .query("chatFileThreads")
             .withIndex("by_threadId", (q) => q.eq("threadId", args.threadId))
+            .order("desc")
             .take(DOCUMENT_PROBE_LIMIT);
         let fileIds: Id<"chatFiles">[] = links.map((link) => link.fileId);
 
@@ -640,7 +648,7 @@ export const threadHasDocumentText = internalQuery
                 .query("messages")
                 .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", args.threadId))
                 .order("desc")
-                .take(200);
+                .take(100);
 
             fileIds = [...new Set(messages.flatMap((message) => message.fileIds ?? []))].slice(0, DOCUMENT_PROBE_LIMIT);
         }
