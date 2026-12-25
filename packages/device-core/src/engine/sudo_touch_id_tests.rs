@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use zeroize::Zeroizing;
 
+use super::super::sudo_touch_id::Why;
 use super::*;
 use crate::store::{self, Pairing, Settings};
 use crate::test_dir::TestDir;
@@ -300,7 +301,7 @@ fn is_saved_when_ticked_and_accepted_and_released_with_a_finger_for_the_command_
     assert!(mac.view().saved);
     settled(&answer.password, false);
     mac.assert_nothing_is_left();
-    assert!(mac.view().note.unwrap().contains("sudo did not accept it"));
+    assert!(mac.view().note.unwrap().contains("sudo failed with it"));
 }
 
 #[test]
@@ -705,6 +706,25 @@ fn the_settings_are_read_while_the_keychain_and_the_sensor_wait_for_the_person()
 }
 
 #[test]
+fn a_typo_in_one_chat_does_not_end_what_another_just_saved() {
+    let mac = mac("two-chats");
+    let first = mac.ask(|state, prompt| typed(state, prompt, true)).unwrap();
+    let second = mac.ask(|state, prompt| typed(state, prompt, true)).unwrap();
+    let second = second.settled.unwrap();
+
+    first.settled.unwrap()(PASSWORD, true);
+    second("a typo", false);
+    assert!(mac.view().saved);
+
+    // Nor does a second one to save take its place, or spoil it when that fails.
+    *mac.sensor.keychain.lock().unwrap() = Err("it is locked".into());
+    second(PASSWORD, true);
+    *mac.sensor.keychain.lock().unwrap() = Ok(());
+    assert!(mac.view().saved && mac.view().note.is_none());
+    assert!(mac.item().is_some() && mac.has_marker());
+}
+
+#[test]
 fn a_chat_that_kept_the_old_password_does_not_end_the_new_one() {
     let mac = mac("old-copy");
     let old = mac.ask(|state, prompt| typed(state, prompt, true)).unwrap();
@@ -752,6 +772,11 @@ fn is_switched_on_only_after_sudo_itself_and_under_the_pairing_the_person_read()
     );
     set(on.clone()).unwrap();
     assert!(mac.view().allowed);
+
+    // Nor in a build or on a Mac that can never use it.
+    set(serde_json::json!({ "sudoTouchId": false })).unwrap();
+    *mac.sensor.fingers.lock().unwrap() = Readiness::Missing("It is not signed.".into());
+    assert_eq!(set(on.clone()).unwrap_err(), "It is not signed.");
 
     // Without the sensor there is neither a view nor a switch.
     let plain = DeviceState::new(&mac.dir, Box::new(|_| {}));

@@ -69,6 +69,8 @@ SecKeychainDelete(keychain)
 try FileManager.default.removeItem(at: folder)
 
 check(!isSealedApp(), "a program without a team is not a sealed app")
+check(isStartedPlainly(["/Applications/Neore.app/Contents/MacOS/Neore", "neore://chat"]), "a link is no switch")
+check(!isStartedPlainly(["Neore", "neore://chat", "--remote-debugging-port=9222"]) && !isStartedPlainly(["Neore", "-x"]), "a switch is one")
 check(code(of: TKError(.canceledByUser)) == .cancelled && code(of: TKError(.communicationError)) == .notNow, "what passes keeps the record")
 check(code(of: TKError(.corruptedData)) == .unusable && code(of: CryptoKitError.authenticationFailure) == .unusable, "what lasts does not")
 

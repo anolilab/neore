@@ -64,8 +64,8 @@ pub struct Given {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum By {
-    /// Released with a finger ([`TouchId::Release`]).
-    Finger,
+    /// Released with a finger ([`TouchId::Release`]). `record`: which saved one it is.
+    Finger { record: u64 },
     /// `save`: once `sudo` accepted it, it is saved for Touch ID ([`TouchId::Save`]).
     Typing { save: bool },
 }

@@ -60,7 +60,7 @@ impl Why {
             Self::Fingers => "deleted: the fingerprints changed",
             Self::Forgotten => "deleted: forgotten by the person",
             Self::Pairing => "deleted: the pairing changed",
-            Self::Refused => "deleted: sudo did not accept it",
+            Self::Refused => "deleted: sudo failed with it",
             Self::SwitchedOff => "deleted: the switch went off",
             Self::Unusable => "deleted: it could not be read",
         }
@@ -71,7 +71,7 @@ impl Why {
             Self::Fingers => {
                 Some("The saved password was deleted because the fingerprints of this Mac changed.")
             }
-            Self::Refused => Some("The saved password was deleted because sudo did not accept it."),
+            Self::Refused => Some("The saved password was deleted because sudo failed with it."),
             Self::Unusable => {
                 Some("The saved password was deleted because it could not be read any more.")
             }
@@ -80,8 +80,20 @@ impl Why {
     }
 }
 
-/// How long whoever has a password deleted waits for the keychain. It is not used any more from the start.
-const DELETE_WAIT: Duration = Duration::from_secs(1);
+/// How long anybody waits for the keychain, which can put a question before the person. The work goes on after that.
+const KEYCHAIN_WAIT: Duration = Duration::from_secs(1);
+
+/// Does what asks the keychain, and goes on without it when that takes longer.
+pub(super) fn beside(task: impl FnOnce() + Send + 'static) {
+    let (done, finished) = channel();
+
+    thread::spawn(move || {
+        task();
+        let _ = done.send(());
+    });
+
+    let _ = finished.recv_timeout(KEYCHAIN_WAIT);
+}
 
 /// What the settings show.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -106,7 +118,7 @@ struct State {
     allowed: bool,
     /// The paired device id, or nothing.
     device: String,
-    /// Moves with every deletion, so that what was asked before one saves and releases nothing after it.
+    /// Moves with every save and every deletion, so that what was asked before one saves, releases and deletes nothing after it.
     epoch: u64,
     note: Option<String>,
     /// Which fingerprints the saved password belongs to.
@@ -239,14 +251,9 @@ impl Vault {
         let _ = fs::remove_file(&self.marker);
         drop(state);
 
-        let (vault, (done, deleted)) = (Arc::clone(self), channel());
+        let vault = Arc::clone(self);
 
-        thread::spawn(move || {
-            vault.delete_item(had, why);
-            let _ = done.send(());
-        });
-
-        let _ = deleted.recv_timeout(DELETE_WAIT);
+        beside(move || vault.delete_item(had, why));
     }
 
     fn delete_item(&self, had: bool, why: Why) {
@@ -313,6 +320,14 @@ impl Vault {
         }
     }
 
+    /// Why this Mac or this build can never do it.
+    pub(super) fn missing(&self) -> Option<String> {
+        match self.sensor.readiness() {
+            Readiness::Missing(reason) => Some(reason),
+            Readiness::Ready { .. } | Readiness::NoFingers | Readiness::NotNow(_) => None,
+        }
+    }
+
     pub(super) fn view(self: &Arc<Self>) -> TouchIdView {
         let unavailable = self.look();
         let state = self.lock();
@@ -358,8 +373,11 @@ impl Vault {
         state.allowed = now;
         state.device = device;
 
-        if let Some(why) = why {
-            self.delete(state, why);
+        match why {
+            Some(why) if state.saved.is_some() => self.delete(state, why),
+            // One that is being saved now belongs to what was before.
+            Some(_) => state.epoch += 1,
+            None => {}
         }
     }
 
@@ -367,58 +385,62 @@ impl Vault {
         self.delete(self.lock(), why);
     }
 
-    /// `sudo` refused the password that was asked for under `epoch`. One saved since is another one.
-    pub(super) fn refused(self: &Arc<Self>, epoch: u64) {
+    /// `sudo` failed with the password that was saved as `record`. Another one saved since stays.
+    pub(super) fn refused(self: &Arc<Self>, record: u64) {
         let state = self.lock();
 
-        if state.epoch == epoch {
+        if state.epoch == record {
             self.delete(state, Why::Refused);
         }
     }
 
-    /// Saves `password`, which `sudo` just accepted, unless anything was switched off or deleted since `epoch`.
-    pub(super) fn save(&self, password: &str, epoch: u64) {
+    /// Saves `password`, which `sudo` just accepted, unless anything was saved, switched off or deleted since `epoch`. Its number for
+    /// [`Self::refused`].
+    pub(super) fn save(&self, password: &str, epoch: u64) -> Option<u64> {
         let _writing = self.writing.lock().unwrap();
         let device = {
             let state = self.lock();
 
             if !state.allowed || state.epoch != epoch {
-                return;
+                return None;
             }
 
             state.device.clone()
         };
         let sealed = self.seal(password, &device);
         let mut state = self.lock();
-        let saved = sealed.and_then(|fingers| {
-            // Before the marker nothing uses the item, and whoever moved the epoch waits to delete it.
-            if state.epoch == epoch {
-                write_marker(
-                    &self.marker,
-                    &Marker {
-                        fingers: fingers.clone(),
-                    },
-                )
-                .map_err(|error| error.to_string())?;
-                state.saved = Some(fingers);
-            }
 
-            Ok(())
-        });
+        if state.epoch == epoch {
+            // Before the marker nothing uses the item.
+            let saved = sealed.and_then(|fingers| {
+                let marker = Marker { fingers };
 
-        match saved {
-            Ok(()) if state.saved.is_some() => {
-                state.note = None;
-                self.record("saved");
-            }
-            Ok(()) => {}
-            Err(error) => {
-                state.note = Some(format!("The password was not saved: {error}."));
-                drop(state);
-                let _ = fs::remove_file(&self.marker);
-                let _ = self.sensor.forget(&self.account);
+                write_marker(&self.marker, &marker).map_err(|error| error.to_string())?;
+
+                Ok(marker.fingers)
+            });
+
+            match saved {
+                Ok(fingers) => {
+                    state.epoch += 1;
+                    state.note = None;
+                    state.saved = Some(fingers);
+                    self.record("saved");
+
+                    return Some(state.epoch);
+                }
+                Err(error) => {
+                    state.note = Some(format!("The password was not saved: {error}."));
+                    let _ = fs::remove_file(&self.marker);
+                }
             }
         }
+
+        drop(state);
+
+        let _ = self.sensor.forget(&self.account);
+
+        None
     }
 
     /// The password into the keychain. Which fingerprints it belongs to.
@@ -436,12 +458,13 @@ impl Vault {
         Ok(self.fingers(device, &fingers))
     }
 
-    /// Asks for a finger and gives the saved password for it, as long as something is `waiting`.
+    /// Asks for a finger and gives the saved password for it, as long as something is `waiting`, with its number for
+    /// [`Self::refused`].
     pub(super) fn release(
         self: &Arc<Self>,
         reason: &str,
         waiting: &(dyn Fn() -> bool + Sync),
-    ) -> Result<Zeroizing<String>, Held> {
+    ) -> Result<(Zeroizing<String>, u64), Held> {
         let Ok(_one) = self.sensing.try_lock() else {
             return Err(Held::NotNow("Touch ID is asked already.".into()));
         };
@@ -488,7 +511,7 @@ impl Vault {
         match opened
             .map(|bytes| std::str::from_utf8(&bytes).map(|text| Zeroizing::new(text.to_owned())))
         {
-            Ok(Ok(password)) => Ok(password),
+            Ok(Ok(password)) => Ok((password, epoch)),
             Ok(Err(_)) | Err(Held::Unusable) => {
                 self.delete(state, Why::Unusable);
 

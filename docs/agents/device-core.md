@@ -1049,9 +1049,10 @@ its button in a page, its port on the loopback and its sending of passwords to o
   no entitlement that lets foreign libraries in (`touch_id.swift#isSealedApp`); the switch then says why it stays off. An agent runs as the
   same user. It can start an app without the hardened runtime with a library of its own (`DYLD_INSERT_LIBRARIES`), read the item as
   that app, and ask for the finger itself with no command on show. macOS builds are not signed yet (`.github/workflows/desktop.yml`),
-  so **nobody can switch this on before they are**. Do not loosen this for a development build.
-- **The place.** One item in the login keychain (service `dev.neore.sudo`, account: a hash of the data folder), which does not sync. The
-  keychain gives an item's data only to the app that made it, so another program of the same user needs the person's consent there and
+  so **nobody can switch this on before they are**. Do not loosen this for a development build. Nor when the app was started with any switch: with `--remote-debugging-port` a program can
+  rewrite the command on show in the real, signed app (`isStartedPlainly`). The packaged app's fuses close Node's own doors (`after-pack.cjs`).
+- **The place.** One item in the login keychain (service `dev.neore.sudo`, account: a hash of the data folder), which does not sync. It
+  is opened by its place, since any program can make a keychain of its own the default. The keychain gives an item's data only to the app that made it, so another program of the same user needs the person's consent there and
   a finger after it. An item is only ever added, never written into: one that somebody planted would keep its own list of programs.
   Deleting does not read it, since reading can ask the person.
 - **The marker.** `sudo-touch-id.json` beside `device.json` says that a saved password may be used and holds a hash that stands for the
@@ -1062,7 +1063,7 @@ its button in a page, its port on the loopback and its sending of passwords to o
   What was asked under an older epoch neither saves, releases nor deletes. An item the keychain does not delete is told to the person, is not
   used, and is tried again at the next start. A cancel, a wrong finger, a lockout, a closed lid or an Enclave that does not answer deletes nothing.
 - **No lock over a question.** macOS can put a dialog of its own before the person in any keychain call, and the app's own thread reads the
-  settings. So `state` is never held while the sensor or the keychain is asked, and whoever deletes waits a second at most.
+  settings. So `state` is never held while the sensor or the keychain is asked, and whoever saves or deletes waits a second at most.
 - **Other fingerprints** are noticed when the settings or a question are shown, and at the latest by the key, which then does not work.
 - **The key and signing.** A key the keychain itself holds needs an entitlement and so a provisioning profile, which this app has not.
   CryptoKit's wrapped key needs neither: it was tried with an ad-hoc signature, with and without the hardened runtime and

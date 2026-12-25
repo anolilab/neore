@@ -22,6 +22,7 @@ enum Code: Int32 {
     case missing = 5
     case unusable = 6
     case unsigned = 7
+    case withSwitches = 8
 }
 
 struct Refused: Error {
@@ -87,8 +88,16 @@ func isSealedApp() -> Bool {
     ].contains { entitlements[$0] as? Bool == true }
 }
 
-/// The process does not change its signature.
+/// Whether the app was started like a person starts it. A switch on its command line can give the window to others, however well the app is
+/// signed: with `--remote-debugging-port`, a program could show another command than the one the finger is for. The app never starts itself
+/// with one, so none is let through and there is no list to forget one on.
+func isStartedPlainly(_ arguments: [String]) -> Bool {
+    !arguments.dropFirst().contains { $0.hasPrefix("-") }
+}
+
+/// Neither changes while the process runs.
 let sealedApp = isSealedApp()
+let startedPlainly = isStartedPlainly(CommandLine.arguments)
 
 /// Takes only a finger that is set up now: no password in its place, no watch, and no finger added later.
 func onlyTheseFingers() throws -> SecAccessControl {
@@ -160,6 +169,7 @@ func copy(_ data: Data, to out: UnsafeMutableRawPointer, room: Int, length: Unsa
 public func readiness(out: UnsafeMutableRawPointer, room: Int, length: UnsafeMutablePointer<Int>) -> Int32 {
     guard SecureEnclave.isAvailable else { return Code.missing.rawValue }
     guard sealedApp else { return Code.unsigned.rawValue }
+    guard startedPlainly else { return Code.withSwitches.rawValue }
 
     let context = LAContext()
     var error: NSError?
@@ -242,34 +252,43 @@ public func openWithTouchId(
     }
 }
 
-/// The one item an account has in the login keychain, or in `keychain` for the tests. That keychain is not synced.
-func item(_ account: String, in keychain: SecKeychain?) -> [CFString: Any] {
-    var query: [CFString: Any] = [
+/// The login keychain, which is not synced. By its place and not as the default one: any program can make a keychain it has the password of
+/// the default.
+func loginKeychain() -> SecKeychain? {
+    guard let person = getpwuid(geteuid()), let home = person.pointee.pw_dir else { return nil }
+
+    var keychain: SecKeychain?
+    var status = SecKeychainStatus()
+
+    guard
+        SecKeychainOpen(String(cString: home) + "/Library/Keychains/login.keychain-db", &keychain) == errSecSuccess,
+        SecKeychainGetStatus(keychain, &status) == errSecSuccess
+    else { return nil }
+
+    return keychain
+}
+
+/// The one item an account has in `keychain`.
+func item(_ account: String, in keychain: SecKeychain) -> [CFString: Any] {
+    [
         kSecClass: kSecClassGenericPassword, kSecAttrService: "dev.neore.sudo", kSecAttrAccount: account,
+        kSecMatchSearchList: [keychain],
     ]
-
-    if let keychain {
-        query[kSecMatchSearchList] = [keychain]
-    }
-
-    return query
 }
 
 /// Only ever makes a new item: one that is there keeps the list of programs that may read it, whoever put it there.
-func keep(_ sealed: Data, account: String, in keychain: SecKeychain? = nil) -> OSStatus {
-    var made = item(account, in: nil)
+func keep(_ sealed: Data, account: String, in keychain: SecKeychain) -> OSStatus {
+    var made = item(account, in: keychain)
 
+    made[kSecMatchSearchList] = nil
+    made[kSecUseKeychain] = keychain
     made[kSecAttrLabel] = "Neore sudo password"
     made[kSecValueData] = sealed
-
-    if let keychain {
-        made[kSecUseKeychain] = keychain
-    }
 
     return SecItemAdd(made as CFDictionary, nil)
 }
 
-func kept(account: String, in keychain: SecKeychain? = nil) -> (OSStatus, Data?) {
+func kept(account: String, in keychain: SecKeychain) -> (OSStatus, Data?) {
     var query = item(account, in: keychain)
     var found: CFTypeRef?
 
@@ -281,7 +300,7 @@ func kept(account: String, in keychain: SecKeychain? = nil) -> (OSStatus, Data?)
 }
 
 /// Deletes without reading, which would need the consent of the item's list of programs, and looks whether it is gone.
-func forget(account: String, in keychain: SecKeychain? = nil) -> OSStatus {
+func forget(account: String, in keychain: SecKeychain) -> OSStatus {
     let deleted = SecItemDelete(item(account, in: keychain) as CFDictionary)
 
     guard deleted == errSecSuccess || deleted == errSecItemNotFound else { return deleted }
@@ -297,14 +316,18 @@ func text(_ bytes: UnsafeRawPointer, _ length: Int) -> String {
 
 @_cdecl("neore_touch_id_keep")
 public func keepRecord(account: UnsafeRawPointer, accountLength: Int, sealed: UnsafeRawPointer, sealedLength: Int) -> Int32 {
-    keep(Data(bytes: sealed, count: sealedLength), account: text(account, accountLength))
+    guard let keychain = loginKeychain() else { return errSecNoSuchKeychain }
+
+    return keep(Data(bytes: sealed, count: sealedLength), account: text(account, accountLength), in: keychain)
 }
 
 @_cdecl("neore_touch_id_kept")
 public func keptRecord(
     account: UnsafeRawPointer, accountLength: Int, out: UnsafeMutableRawPointer, room: Int, length: UnsafeMutablePointer<Int>
 ) -> Int32 {
-    let (status, record) = kept(account: text(account, accountLength))
+    guard let keychain = loginKeychain() else { return errSecNoSuchKeychain }
+
+    let (status, record) = kept(account: text(account, accountLength), in: keychain)
 
     guard status == errSecSuccess else { return status }
     guard let record, copy(record, to: out, room: room, length: length) else { return errSecDecode }
@@ -314,7 +337,10 @@ public func keptRecord(
 
 @_cdecl("neore_touch_id_forget")
 public func forgetRecord(account: UnsafeRawPointer, accountLength: Int) -> Int32 {
-    forget(account: text(account, accountLength))
+    // Without that keychain nothing was ever put into it.
+    guard let keychain = loginKeychain() else { return errSecSuccess }
+
+    return forget(account: text(account, accountLength), in: keychain)
 }
 
 /// What a status of the keychain means, in the person's language.

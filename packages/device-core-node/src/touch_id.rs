@@ -14,6 +14,7 @@ const NOT_NOW: i32 = 3;
 const NO_FINGERS: i32 = 4;
 const MISSING: i32 = 5;
 const UNSIGNED: i32 = 7;
+const WITH_SWITCHES: i32 = 8;
 
 /// `errSecItemNotFound`.
 const NO_ITEM: i32 = -25300;
@@ -28,6 +29,7 @@ const LOCKED: &str =
     "Touch ID is locked after too many tries. Unlock this Mac with its password to use it again.";
 const RESTS: &str = "Touch ID cannot be used at the moment, for example because the lid is closed.";
 
+const STARTED_WITH_SWITCHES: &str = "Touch ID is off because Neore was started with extra options, which can let another program use its window. Quit it and open it as usual.";
 const UNSIGNED_BUILD: &str = "Touch ID works only in a signed build of Neore, and this one is not. Another program could pose as it and ask for your finger.";
 
 extern "C" {
@@ -130,6 +132,7 @@ impl Sensor for TouchId {
             NO_FINGERS => Readiness::NoFingers,
             MISSING => Readiness::Missing("This Mac has no Touch ID.".into()),
             UNSIGNED => Readiness::Missing(UNSIGNED_BUILD.into()),
+            WITH_SWITCHES => Readiness::Missing(STARTED_WITH_SWITCHES.into()),
             _ => Readiness::NotNow(RESTS.into()),
         }
     }

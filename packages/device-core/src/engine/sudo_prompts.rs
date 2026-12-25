@@ -6,9 +6,11 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
+#[cfg(unix)]
+use zeroize::Zeroizing;
 
 #[cfg(unix)]
-use super::sudo_touch_id::{TouchIdView, Vault, Why};
+use super::sudo_touch_id::{beside, TouchIdView, Vault};
 #[cfg(unix)]
 use super::{now_ms, Event, SharedSink, PAIRING_WAIT};
 use super::{DeviceState, SettingsUpdate};
@@ -104,19 +106,33 @@ fn ask_person(
             });
         },
     )?;
-    let by_finger = by == By::Finger;
+    let by_finger = matches!(by, By::Finger { .. });
     let save = touch_id == Some(TouchId::Save) && by == By::Typing { save: true };
+    // The saved password this answer stands for, once there is one.
+    let record = Arc::new(Mutex::new(match by {
+        By::Finger { record } => Some(record),
+        By::Typing { .. } => None,
+    }));
     let settled = vault.filter(|_| save || by_finger).map(|vault| -> Settled {
         let (vault, sink) = (Arc::clone(vault), Arc::clone(sink));
 
         Arc::new(move |password, accepted| {
-            if !accepted {
-                vault.refused(epoch);
-            } else if save {
-                vault.save(password, epoch);
-            }
+            let (vault, sink, record) =
+                (Arc::clone(&vault), Arc::clone(&sink), Arc::clone(&record));
+            let password = Zeroizing::new(password.to_owned());
 
-            sink(Event::Changed);
+            // The command does not wait for a question of the keychain.
+            beside(move || {
+                let mut record = record.lock().unwrap();
+
+                match *record {
+                    None if accepted && save => *record = vault.save(&password, epoch),
+                    Some(record) if !accepted => vault.refused(record),
+                    None | Some(_) => return,
+                }
+
+                sink(Event::Changed);
+            });
         })
     });
 
@@ -149,13 +165,13 @@ impl DeviceState {
     }
 
     /// Why the switch for Touch ID cannot go on. `None` when it can.
-    pub(super) fn sudo_touch_id_refused(&self) -> Option<&'static str> {
+    pub(super) fn sudo_touch_id_refused(&self) -> Option<String> {
         #[cfg(unix)]
-        if self.sudo.vault.is_some() {
-            return None;
+        if let Some(vault) = &self.sudo.vault {
+            return vault.missing();
         }
 
-        Some("Touch ID for sudo works only in the Neore app on a Mac")
+        Some("Touch ID for sudo works only in the Neore app on a Mac".into())
     }
 
     /// Asks for a finger for the question the window shows, and answers it with the saved password. The question stays where it
@@ -194,11 +210,11 @@ impl DeviceState {
             &format!("run the command shown in its window with sudo, for {agent}"),
             &|| self.prompts.current().is_some_and(|prompt| shown(&prompt)),
         ) {
-            Ok(secret) => {
+            Ok((secret, record)) => {
                 self.prompts.answer_secret(
                     id,
                     Given {
-                        by: By::Finger,
+                        by: By::Finger { record },
                         keep,
                         secret,
                     },

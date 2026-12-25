@@ -856,6 +856,10 @@ impl DeviceState {
         let mut wipe: Vec<String> = Vec::new();
         let unpair = update.unpair;
 
+        let touch_id_refused = (update.sudo_touch_id == Some(true))
+            .then(|| self.sudo_touch_id_refused())
+            .flatten();
+
         if let Some(end) = sudo_prompts::SudoEnd::of(&update) {
             self.end_saved_sudo(end);
         }
@@ -980,8 +984,8 @@ impl DeviceState {
 
             if let Some(allowed) = update.sudo_touch_id {
                 if allowed {
-                    if let Some(reason) = self.sudo_touch_id_refused() {
-                        return Err(reason.into());
+                    if let Some(reason) = touch_id_refused {
+                        return Err(reason);
                     }
 
                     if !settings.sudo_prompts {
