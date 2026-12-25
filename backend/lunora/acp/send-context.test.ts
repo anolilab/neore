@@ -51,6 +51,7 @@ const { ruleFilesRevision } = await import("../projects/rule-files");
 const scope = await import("../devices/lib/scope");
 const calls = await import("./calls");
 const send = await import("./send");
+const hostContext = await import("./host-context");
 const switchModule = await import("./switch");
 const skillFunctions = await import("../skills/functions");
 const projectFunctions = await import("../projects/functions");
@@ -1762,5 +1763,70 @@ describe("setting a skill to run automatically", () => {
         await as(ownerId).mutation(skillFunctions.setSkillAutoRun as never, { autoRun: false, skillId } as never);
 
         expect(await token()).toBe(created);
+    });
+});
+
+describe("what the owner sees of it", () => {
+    const preview = async (threadId: string, userId = ownerId) =>
+        (await as(userId).query(hostContext.previewHostContext as never, { threadId } as never)) as Row | null;
+
+    it("lists names and sizes, never the text, and follows what the agent holds", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await expect(preview(threadId)).resolves.toEqual({ entries: [], omitted: [], state: "empty" });
+
+        const skillId = await ownSkill();
+        const pending = await preview(threadId);
+
+        expect(pending).toEqual({ entries: [{ bytes: expect.any(Number), kind: "skill", name: "/review" }], omitted: [], state: "pending" });
+        expect(JSON.stringify(pending)).not.toContain("Read the diff");
+        // Looking changes nothing: the next send still carries it.
+        await sendText(threadId);
+        expect(await lastContext()).toContain("## Skill: /review");
+        await deliverTurn(device, threadId);
+        await expect(preview(threadId)).resolves.toMatchObject({ deliveredAt: expect.any(Number), state: "current" });
+
+        await enableSkill(skillId, false);
+        await expect(preview(threadId)).resolves.toMatchObject({ entries: [], state: "pending" });
+        await sendText(threadId);
+        await deliverTurn(device, threadId);
+        await expect(preview(threadId)).resolves.toMatchObject({ entries: [], state: "withdrawn" });
+    });
+
+    it("names what was left out and why", async () => {
+        const threadId = await hostThread(await pairedDevice(ownerId));
+
+        await ownSkill({ instructions: "x".repeat(70_000), name: "Huge", slug: "huge" });
+        await ownSkill();
+        await expect(preview(threadId)).resolves.toMatchObject({
+            entries: [{ name: "/review" }],
+            omitted: [{ kind: "skill", name: "/huge", reason: "size" }],
+            state: "pending",
+        });
+    });
+
+    it("says when the computer shares nothing, or may not work on this project", async () => {
+        await ownSkill();
+
+        const off = await hostThread(await pairedDevice(ownerId, { acpContext: false, protocol: 4 }));
+
+        await expect(preview(off)).resolves.toEqual({ entries: [], omitted: [], state: "off" });
+
+        const limited = await pairedDevice(ownerId);
+        const threadId = await hostThread(limited, "host-s2");
+        const project = await newProject();
+
+        await run(async (ctx) => await ctx.db.patch("devices", limited.deviceId as never, { projectIds: [project] } as never));
+        await expect(preview(threadId)).resolves.toEqual({ entries: [], omitted: [], state: "other_projects" });
+    });
+
+    it("answers nothing for another person's chat, a deleted one and a locked one", async () => {
+        const threadId = await hostThread(await pairedDevice(ownerId));
+
+        await ownSkill();
+        await expect(preview(threadId, await insertUser())).resolves.toBeNull();
+        await fileUnder(threadId, { lockedAt: 1, passcodeHash: "x" });
+        await expect(preview(threadId)).resolves.toBeNull();
     });
 });

@@ -6,7 +6,7 @@ import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { organizationPolicyFixtures } from "@/storybook/fixtures/organization-policy";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunoraAnswered, lunoraHandlers } from "@/storybook/lunora";
-import { exitAnimationEnded, pressable, transitionsEnded } from "@/storybook/play";
+import { animationsEnded, exitAnimationEnded, pressable } from "@/storybook/play";
 
 import OrganizationPolicyCard from "./organization-policy-card";
 
@@ -50,6 +50,11 @@ const loaded = async (canvasElement: HTMLElement) => {
     await lunoraAnswered(api.auth.organization_policy.getOrganizationPolicy);
 
     return within(canvasElement);
+};
+
+/** The toast is looked up on every poll: it can be drawn again while it fades in, which leaves the node found first detached. */
+const savedToastShown = async () => {
+    await waitFor(async () => await expect(screen.getByText("Organization policy saved")).toBeVisible(), WAIT);
 };
 
 /** An owner of an organization that has set no policy: every row is "not managed" and there is nothing to save yet. */
@@ -135,7 +140,7 @@ export const WarnsBeforeSaving: Story = {
 
         const dialog = await screen.findByRole("alertdialog");
 
-        await transitionsEnded(dialog);
+        await animationsEnded(dialog);
         await expect(within(dialog).getByText(/Search results are not reranked/u)).toBeVisible();
         await expect(within(dialog).getByRole("button", { name: "Save anyway" })).toBeVisible();
     },
@@ -182,7 +187,7 @@ export const ServerRefusesTheDocument: Story = {
 
         const dialog = await screen.findByRole("alertdialog");
 
-        await transitionsEnded(dialog);
+        await animationsEnded(dialog);
         await userEvent.click(within(dialog).getByRole("button", { name: "Save anyway" }));
 
         const alert = await canvas.findByRole("alert");
@@ -219,7 +224,7 @@ export const NoUsableChatModel: Story = {
 
         const dialog = await screen.findByRole("alertdialog");
 
-        await transitionsEnded(dialog);
+        await animationsEnded(dialog);
         await expect(within(dialog).getByText(/No chat model would be usable/u)).toBeVisible();
     },
 };
@@ -252,7 +257,7 @@ export const UnknownModelId: Story = {
 
         const dialog = await screen.findByRole("alertdialog");
 
-        await transitionsEnded(dialog);
+        await animationsEnded(dialog);
         await expect(within(dialog).getByText(/Not a known model: gpt-9-imaginary/u)).toBeVisible();
     },
 };
@@ -275,15 +280,12 @@ export const UnreadableStoredPolicy: Story = {
         // Replacing what cannot be read is always asked, and a policy that sets something does not claim "no limits".
         const dialog = await screen.findByRole("alertdialog");
 
-        await transitionsEnded(dialog);
+        await animationsEnded(dialog);
         await expect(within(dialog).getByText(/This replaces the whole stored policy/u)).toBeVisible();
         await expect(within(dialog).queryByText(/sets no limits/u)).toBeNull();
         await userEvent.click(within(dialog).getByRole("button", { name: "Save anyway" }));
 
-        const toast = await screen.findByText("Organization policy saved", {}, WAIT);
-
-        await transitionsEnded(toast);
-        await waitFor(async () => await expect(toast).toBeVisible(), WAIT);
+        await savedToastShown();
         await waitFor(() => expect(canvas.queryByText("The stored policy cannot be read")).toBeNull(), WAIT);
     },
 };
@@ -300,7 +302,7 @@ export const ReplacingAnUnreadablePolicyWithNoLimits: Story = {
 
         const dialog = await screen.findByRole("alertdialog");
 
-        await transitionsEnded(dialog);
+        await animationsEnded(dialog);
         await expect(within(dialog).getByText(/This replaces the whole stored policy/u)).toBeVisible();
         await expect(within(dialog).getByText(/members will have no limits/u)).toBeVisible();
 
@@ -349,10 +351,7 @@ export const SavesAChange: Story = {
         await userEvent.click(await screen.findByRole("option", { name: "Off: no tool calls" }));
         await userEvent.click(await pressable(canvas, "Save policy"));
 
-        const toast = await screen.findByText("Organization policy saved", {}, WAIT);
-
-        await transitionsEnded(toast);
-        await waitFor(async () => await expect(toast).toBeVisible(), WAIT);
+        await savedToastShown();
         await waitFor(() => expect(canvas.getByRole("button", { name: "Save policy" })).toBeDisabled());
     },
 };
@@ -551,9 +550,7 @@ export const FormIsLockedWhileSaving: Story = {
         await expect(canvas.getByRole("switch", { name: "Allowed models" })).toHaveAttribute("aria-disabled", "true");
         await expect(canvas.getByRole("textbox", { name: "Allowed model ids, one per line" })).toHaveAttribute("readonly");
 
-        const toast = await screen.findByText("Organization policy saved", {}, WAIT);
-
-        await transitionsEnded(toast);
+        await savedToastShown();
         await waitFor(() => expect(canvas.getByRole("combobox", { name: "Tool permission cap" })).toBeEnabled(), WAIT);
     },
 };

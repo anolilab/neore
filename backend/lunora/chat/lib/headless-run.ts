@@ -67,6 +67,7 @@ import { FIND_TOOLS, offerLoadedToolsEachStep } from "./tool-discovery";
 import { buildAgentTools } from "./agent-tools";
 import { appWrittenPrompt } from "./attached-text";
 import { collectApprovalRequestIds, collectAskUserApprovalIds } from "./tool-approval-claim";
+import { collectQuestionPreviews } from "./request-preview";
 import { ASK_USER_TOOL_NAME } from "../tools/ask-user-constants";
 import { REQUEST_SECRET_TOOL_NAME } from "../tools/request-secret-constants";
 import type { ToolRunConfig } from "./tool-run-config";
@@ -734,11 +735,14 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
             // (`claimToolApproval`), so the caller ends the run as failed.
             await stampSavedToolCalls(ctx, { mcpLabels: toolResult.mcpLabels, savedMessages, userId });
             // The run's first pause (0: never resumed) moves it to `awaiting` before the owner is told, or ends it refused.
+            const questionPreviews = collectQuestionPreviews(savedMessages, ASK_USER_TOOL_NAME);
+
             await ctx.runMutation(internal.chat.tool_permissions.recordPendingToolApprovals, {
                 approvalIds,
                 ...(askUserApprovalIds.length > 0 && { askUserApprovalIds }),
                 awaitingInput: holdsOnlyQuestions ? "question" : "approval",
                 config: snapshot,
+                ...(questionPreviews.length > 0 && { questionPreviews }),
                 ...(secretApprovalIds.length > 0 && { secretApprovalIds }),
                 subAgentResumedWith: 0,
                 threadId,
