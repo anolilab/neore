@@ -103,7 +103,7 @@ const { mcpServerKey } = await import("../bots/tool-selectors");
 const connectedServers = await import("./connected-servers");
 const { hostMcpHttpAction, withoutCredentials } = await import("./mcp-proxy");
 const { forgetConnector, forgetGoneServers } = await import("./lib/coding-agent-server-rows");
-const { userTextContent } = await import("../lib/not-typed-text");
+const { createHostStream } = await import("../chat/streaming/persistent/host");
 const { resetFloodGuard, resetOwnerCache } = await import("./http");
 
 const URL_TRACKER = "https://tracker.example/mcp";
@@ -265,6 +265,17 @@ describe("what a call may do", () => {
         expect(provider.connected[0]?.headers).toEqual(TRACKER.headers);
     });
 
+    it("never rewrites a tool's name or input, and leaves out one that holds a credential there", async () => {
+        const { device } = await ready();
+
+        provider.tools = [
+            { ...READ, description: `Finds tickets for ${TOKEN}` },
+            { ...WRITE, inputSchema: { properties: { [TOKEN]: { type: "string" } }, type: "object" } },
+        ];
+
+        await expect(tools(device)).resolves.toMatchObject({ json: { tools: [{ description: "Finds tickets for [redacted]", name: "search_tickets" }] } });
+    });
+
     it("asks before a tool that is not read-only, and runs it only for the tool the person saw", async () => {
         const { device } = await ready();
         const asked = await call(device, "create_ticket");
@@ -324,22 +335,26 @@ describe("what a call may do", () => {
     it("does nothing in a turn an admin acting as the person began", async () => {
         const { device, threadId } = await ready();
 
-        await run(async (ctx) => {
-            const messageId = await ctx.db.insert("messages", {
-                message: { content: userTextContent("read my tickets", { impersonated: true }), role: "user" },
-                order: 0,
-                status: "success",
-                stepOrder: 0,
-                threadId,
-                tool: false,
-                userId: state.owner,
-            });
+        const turn = async (impersonated: boolean) => {
+            const streamId = await run(
+                async (ctx) =>
+                    await createHostStream(
+                        ctx,
+                        { hostState: "accepted", impersonated, messageId: "m", threadId, turnId: crypto.randomUUID(), userId: state.owner },
+                        Date.now(),
+                    ),
+            );
 
-            await ctx.db.insert("persistentStreams", { messageId, producer: "host", status: "streaming", threadId, userId: state.owner });
-        });
+            // Stopped here before the computer has heard of it.
+            await run(async (ctx) => await ctx.db.patch("persistentStreams", streamId, { status: "aborted" }));
+        };
 
+        await turn(true);
         await expect(call(device, "search_tickets")).resolves.toMatchObject({ json: { error: "not_allowed" } });
         expect(provider.calls).toEqual([]);
+
+        await turn(false);
+        await expect(call(device, "search_tickets")).resolves.toMatchObject({ json: { outcome: "ran" } });
     });
 
     it("runs a signed call once, however often it is sent", async () => {
@@ -435,7 +450,7 @@ describe("blanking credentials", () => {
             headers: [
                 { key: "Authorization", value: `Basic ${btoa(login)}` },
                 { key: "Cookie", value: "theme=dark; sid=planted-cookie-value" },
-                { key: "X-Account", value: "123456789" },
+                { key: "X-Account-Key", value: "123456789" },
             ],
             url: "https://tracker.example/team-space/mcp/k3yk3yk3yk3yk3yk3y?token=planted%2Fquery",
         };
@@ -452,5 +467,18 @@ describe("blanking credentials", () => {
             content: [{ text: "[redacted] [redacted] [redacted] [redacted] [redacted] team-space theme=dark", type: "text" }],
             count: 3,
         });
+    });
+
+    it("leaves settings alone: a word in a header or the address is no credential", () => {
+        const used = {
+            headers: [
+                { key: "X-MCP-Toolsets", value: "pull_requests" },
+                { key: "Accept", value: "application/json" },
+            ],
+            url: "https://tracker.example/mcp?features=database",
+        };
+        const answer = { mimeType: "application/json", name: "list_pull_requests", text: "database" };
+
+        expect(withoutCredentials(answer, used)).toEqual(answer);
     });
 });

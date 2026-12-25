@@ -59,6 +59,9 @@ const MAX_QUEUED_PROMPTS = 8;
 /** What the backend is told of a prompt it queued that the usage limit kept from running. */
 const NOT_SENT_AT_LIMIT = "Not sent: the agent reached its usage limit.";
 const MAX_PROMPT_LENGTH = 100_000;
+
+/** The longest command the core shows whole (`MAX_TEXT * 4` in `device-core/src/acp_permission.rs`). */
+const MAX_SHOWN_INPUT_BYTES = 4000;
 /** After a cancel, how long the agent has to answer its prompt before the process is ended. */
 const DEFAULT_CANCEL_GRACE_MS = 5000;
 
@@ -2451,7 +2454,9 @@ export class AgentSession {
                 this.withdraw({ requestId: id });
             }, { once: true });
 
-            const outcome = await this.decide(params, { agentRequestId: id, withdrawn: taken });
+            // The core cuts a longer one, and lets nobody allow a cut command from another device: said from the start, so none is offered there.
+            const isLong = Buffer.byteLength(command) > MAX_SHOWN_INPUT_BYTES;
+            const outcome = await this.decide(params, { agentRequestId: id, withdrawn: taken }, false, isLong);
 
             return outcome.outcome === "selected" && outcome.optionId === "allow" ? "allowed" : "declined";
         });
@@ -2599,7 +2604,7 @@ export class AgentSession {
      * Asks the person about one request and says how it ended, to the backend too. `terminal`: a command to run here, never
      * approved in a batch, and allowed from another device only once.
      */
-    private async decide(params: Record<string, unknown>, asked: AgentRequest, terminal = false): Promise<PermissionOutcome> {
+    private async decide(params: Record<string, unknown>, asked: AgentRequest, terminal = false, localOnly = terminal): Promise<PermissionOutcome> {
         // Only while a turn the user started is running: a request between turns has nothing to authorize.
         if (this.cancelRequested || this.status !== "busy" || this.current === undefined) {
             return { outcome: "cancelled" };
@@ -2609,7 +2614,7 @@ export class AgentSession {
         const request = {
             agentLabel: this.options.agentLabel,
             folder: this.options.folder,
-            localOnly: terminal,
+            localOnly,
             params: this.knownCalls.complete(params),
             // The id the backend and the phone know this request by, so a remote answer can find it here.
             requestId,

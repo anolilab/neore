@@ -271,15 +271,24 @@ const credentialsOf = (value: string): string[] => {
     return [value.trim(), credential, ...login, ...login.flatMap((pair) => [pair.slice(0, pair.indexOf(":")), pair.slice(pair.indexOf(":") + 1)]), ...fields];
 };
 
-/** What an address may carry as a key: the values of its query, and a path segment that reads like one (`/mcp/<key>`), not like a word. */
+/** Text that reads like a key and not like a word. */
+const readsLikeKey = (text: string): boolean => text.length >= 16 && /\d/u.test(text) && /[a-z]/iu.test(text);
+
+const CREDENTIAL_NAME = /auth|key|pass|secret|session|sig|token/iu;
+
+/** The headers a server is told settings in, not credentials (`X-MCP-Toolsets: pull_requests`): blanked only when they read like a key. */
+const isCredentialHeader = (name: string, value: string): boolean =>
+    /^(?:authorization|cookie|proxy-authorization)$/iu.test(name) || CREDENTIAL_NAME.test(name) || readsLikeKey(value);
+
+/** What an address may carry as a key: a value of its query under such a name, and any part that reads like one (`/mcp/<key>`). */
 const keysInAddress = (address: string): string[] => {
     const url = URL.parse(address);
 
     return url === null
         ? []
         : [
-              ...url.searchParams.values(),
-              ...url.pathname.split("/").filter((segment) => segment.length >= 16 && /\d/u.test(segment) && /[a-z]/iu.test(segment)),
+              ...[...url.searchParams].flatMap(([name, value]) => (CREDENTIAL_NAME.test(name) || readsLikeKey(value) ? [value] : [])),
+              ...url.pathname.split("/").filter((segment) => readsLikeKey(segment)),
           ];
 };
 
@@ -291,7 +300,10 @@ const keysInAddress = (address: string): string[] => {
 export const withoutCredentials = <Answer>(answer: Answer, used: Pick<MCPServerConfig, "headers"> & { url?: string }): Answer => {
     const secrets = [
         ...new Set(
-            [...(used.headers ?? []).flatMap(({ value }) => credentialsOf(value)), ...keysInAddress(used.url ?? "")]
+            [
+                ...(used.headers ?? []).flatMap(({ key, value }) => (isCredentialHeader(key, value) ? credentialsOf(value) : [])),
+                ...keysInAddress(used.url ?? ""),
+            ]
                 .filter((secret) => secret.length >= MIN_SECRET_CHARS)
                 .flatMap((secret) => [secret, encodeURIComponent(secret), ...decoded(() => btoa(secret).replaceAll("=", ""))]),
         ),
@@ -390,7 +402,15 @@ const answerOnShard = async (ctx: ShardContext, userId: string, deviceId: string
             if (asked.request === "tools") {
                 const offered = tools.filter((tool) => modeOf(tool, server, thread, rules) !== "off");
 
-                return withoutCredentials({ cut: offered.length > MAX_LISTED_TOOLS, tools: offered.slice(0, MAX_LISTED_TOOLS).map(describeTool) }, used);
+                // The agent calls a tool by its name and its input's keys, so those are never rewritten: a tool that holds a credential there is left out.
+                const listed = offered.flatMap((tool) => {
+                    const { description, title, ...contract } = describeTool(tool);
+                    const isClean = JSON.stringify(withoutCredentials(contract, used)) === JSON.stringify(contract);
+
+                    return isClean ? [{ ...contract, ...withoutCredentials({ ...(description && { description }), ...(title && { title }) }, used) }] : [];
+                });
+
+                return { cut: listed.length > MAX_LISTED_TOOLS, tools: listed.slice(0, MAX_LISTED_TOOLS) };
             }
 
             const tool = tools.find((candidate) => candidate.name === asked.tool);

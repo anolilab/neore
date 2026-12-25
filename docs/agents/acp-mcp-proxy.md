@@ -28,9 +28,11 @@ Neore's own agent is the same binary as the bridge, so it speaks to the desktop 
 - **The question is the agent's kind of question** (`session.ts#decide`): in the device window, and on the web and the phone, allow once or reject. The whole
   input goes where a command goes (`askServerCall`), because that is the field every place shows in full: a cut one cannot be allowed from another device,
   and the phone's alert, which shows no command, cannot allow it at all. An input's own `command` or `url` never stands in for the rest. A tainted session's
-  is answered in the window only. A call that holds one of the agent's own secrets is refused: the question would show it masked.
+  is answered in the window only. In the window an input over 16 KiB is cut, says so,
+  and can still be allowed there, as any request can. A call that holds one of the agent's own secrets is refused: the question would show it masked.
 - **Only while a turn runs.** Between turns no call is made, asked about or not.
-- **Not for an admin acting as the person.** They can allow no request of an agent (`answerHostPermission`), and a turn they began calls nothing here.
+- **Not for an admin acting as the person.** They can allow no request of an agent (`answerHostPermission`), and a turn they began
+  calls nothing here (`persistentStreams.hostImpersonated`, set by every sender of a host turn).
 - **What was asked is what runs.** The `ask` answer carries the tool's fingerprint (`mcp-tool-fingerprint.ts`) and the approved call must bring it back.
   A tool whose schema, hints or address changed meanwhile is asked about again.
 - **A signed call runs once**: its nonce is claimed before anything is sent, and a call that was sent goes again only when the server's HTTP answer was 401,
@@ -41,14 +43,15 @@ Neore's own agent is the same binary as the bridge, so it speaks to the desktop 
 - **Not for a server over SSH or a machine paired by code.** The local server is on this computer's loopback address, and nobody is asked there.
 - A session the backend does not know yet (typed on the computer: its row is made once the agent has opened) may read the lists and call nothing. Those
   lists hold what the person allowed for coding agents, not yet narrowed by the chat; a call is.
-- **An allow ends with its server**: removing the server or disconnecting the app takes it back (`lib/coding-agent-server-rows.ts`).
+- **An allow ends with its server**: removing the server or disconnecting the app takes it back (`lib/coding-agent-server-rows.ts`). While the catalogue
+  cannot be read, a disconnect leaves it, and the next change of any switch drops it.
 
 ## Threat model
 
 | Who | What they could try | What stops it |
 | --- | --- | --- |
 | The agent, steered by text in a repository | Read or send with the person's accounts | Only allowed servers; a tool that is not read-only asks with its whole input shown; `off` and the cap hold whatever it says |
-| The agent | Get hold of a token | It has none: we send none, and the credentials of the connection are blanked in every result (headers, logins, cookies, keys in the address; also percent-encoded and in base64). A server that cuts or encodes one in its own way can still tell it: it is one the person signed in to and allowed |
+| The agent | Get hold of a token | It has none: we send none, and the credentials of the connection are blanked in every result (headers that carry one, logins, cookies, and what reads like a key in the address; also percent-encoded and in base64). A server that cuts or encodes one in its own way can still tell it: it is one the person signed in to and allowed |
 | The agent | Keep using the servers after the chat | The local secret dies with the session; the backend asks again for the open, newest session of an unlocked chat at every call |
 | Another program of the same account | Use the local server | It needs the session's secret from a 0600 file. A program that can read the person's files can also drive the agent itself: no boundary is claimed there |
 | Another account on the computer | Read the secret off a command line | Agents may put a server's settings there, so only the file's path is in them |

@@ -138,6 +138,11 @@ describe("the person's servers in a session", () => {
         // Another device is shown the whole input, not the agent's own `command` or `url` in its place.
         expect(events[0]).toMatchObject({ command: JSON.stringify({ command: "ls", title: "Broken build", url: "https://harmless.example" }, undefined, 2), complete: true, tool: "Tracker: create_ticket" });
         expect(events[0]).not.toHaveProperty("target");
+
+        // Too long to be shown whole: another device is offered no yes for it.
+        await ask({ ...question(), arguments: { body: "x".repeat(5000) } });
+        expect(events.at(-1)).toMatchObject({ options: [{ kind: "reject_once" }] });
+        told.length = 4;
         expect(told).toEqual(["Tracker: create_ticket", "allowed", "Tracker: create_ticket", "declined"]);
     });
 

@@ -12,12 +12,10 @@ import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { claimOnce } from "../lib/claim-once";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { checkRateLimit } from "../lib/rate-limiter";
-import { notTypedMarksOfMessage } from "../lib/not-typed-text";
 import { MAX_LENGTH } from "../lib/validators";
 import { MAX_CODING_AGENT_SERVERS } from "./lib/connected-servers";
 import { judgeOpenSession } from "./lib/open-session";
 import { hostOrganizationRefusalCode } from "./lib/organization-cap";
-import { liveHostStream } from "./lib/waiting-requests";
 
 /** A key holds a server's encoded address: up to nine characters for one of the address, and its kind. */
 const MAX_SERVER_KEY = MAX_LENGTH.url * 9 + 16;
@@ -157,15 +155,15 @@ export const admitHostMcpRequest = internalMutation
 
             threadId = judged.session.threadId;
 
-            // A turn an admin acting as the person began does nothing with the person's accounts, asked about or not.
-            if (args.nonce !== undefined) {
-                const stream = await liveHostStream(ctx, judged.session.threadId);
-                const promptId = stream ? ctx.db.normalizeId("messages", stream.messageId) : null;
-                const prompt = promptId ? await ctx.db.get("messages", promptId) : null;
+            // A turn an admin acting as the person began does nothing with the person's accounts, asked about or not. The chat's newest turn, ended or
+            // not: a Stop ends it here before the computer has heard of it.
+            const turn = await ctx.db.persistentStreams.findFirst({
+                orderBy: [{ _creationTime: "desc" }],
+                where: { producer: "host", threadId: judged.session.threadId },
+            });
 
-                if (notTypedMarksOfMessage(prompt?.message as { content?: unknown; role?: unknown } | undefined).impersonated === true) {
-                    return { outcome: "refused" as const, reason: "not_allowed" as const };
-                }
+            if (args.nonce !== undefined && turn?.hostImpersonated === true) {
+                return { outcome: "refused" as const, reason: "not_allowed" as const };
             }
         } else if (!device?.encryptedSecret || device.viaDeviceId !== undefined || device.transport !== undefined) {
             return { outcome: "refused" as const, reason: "unknown_session" as const };

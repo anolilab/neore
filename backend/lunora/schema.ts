@@ -3220,6 +3220,8 @@ export const schema = defineSchema({
         hostRegenerate: v.optional(v.boolean()),
         hostState: v.optional(vHostState),
         hostTurnId: v.optional(v.string()),
+        // An admin acting as the person began this host turn: it calls nothing with the person's accounts (`acp/connected-servers.ts`).
+        hostImpersonated: v.optional(v.boolean()),
         // How many times the run was resumed after its worker died (`interrupted.ts`); capped, the next one fails the run.
         interruptions: v.optional(v.number()),
         messageId: v.string(),

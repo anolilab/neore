@@ -40,7 +40,9 @@ const createSDKClient = async (config: MCPServerConfig) => {
         transport = new StreamableHTTPClientTransport(url, headers ? { requestInit: { headers } } : undefined);
     }
 
-    const client = new Client({ name: "anole-chat-mcp-proxy", version: "1.0.0" });
+    // The client's own checker of a tool's output schema makes code from it, which a Worker does not run: every server with one would fail.
+    const { CfWorkerJsonSchemaValidator } = await import("@modelcontextprotocol/sdk/validation/cfworker");
+    const client = new Client({ name: "anole-chat-mcp-proxy", version: "1.0.0" }, { jsonSchemaValidator: new CfWorkerJsonSchemaValidator() });
 
     const connectTimeout = new Promise<never>((_resolve, reject) => {
         setTimeout(() => reject(new Error("MCP server connection timed out")), CONNECT_TIMEOUT_MS);
