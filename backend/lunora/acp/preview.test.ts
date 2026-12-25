@@ -65,7 +65,7 @@ const { endSessionRow } = await import("./lib/sessions");
 
 const KEY = "k".repeat(40);
 const DOMAIN = "previews.example";
-const OWNER_HASH = /^[\da-f]{64}$/u;
+const HEX_64 = /^[\da-f]{64}$/u;
 const CLOSE_JOB = "acp_preview:closeAtRelay";
 
 interface Device {
@@ -145,7 +145,7 @@ describe("the computer begins a share", () => {
 
         // The relay learns the device's id, a hash and a time: no name, no account, no port.
         expect(caller.orders).toEqual([
-            { body: { device: device.deviceId, owner: expect.stringMatching(OWNER_HASH), share, until: answer.json.until }, path: "/open" },
+            { body: { device: device.deviceId, owner: expect.stringMatching(HEX_64), share, until: answer.json.until }, path: "/open" },
         ]);
         expect(JSON.stringify(caller.orders)).not.toContain(state.owner);
     });
@@ -369,6 +369,77 @@ describe("the share goes on", () => {
         await expect(close()).resolves.toBeNull();
     });
 });
+
+/* eslint-disable sonarjs/no-hardcoded-ip -- which addresses are taken is what is under test */
+describe("the owner's computers find each other directly", () => {
+    const PLACES = [
+        { address: "192.168.1.4", port: 40_000 },
+        { address: "100.101.102.103", port: 40_000 },
+        { address: "fd7a:115c:a1e0::1", port: 40_000 },
+    ];
+    const openDirect = async (threadId: unknown, direct?: boolean) =>
+        (await as(state.owner).mutation(preview.openPreviewView as never, { direct, threadId } as never)) as Row;
+
+    it("with a key of the share's own, and where the computer said it listens", async () => {
+        const { answer, device, previewId, share, threadId } = await shared();
+        const beat = { op: "beat", previewId, sessionId: "s1" };
+
+        expect(answer.json.direct).toMatch(HEX_64);
+        // Before the computer has said where, there is nothing to tell.
+        await expect(openDirect(threadId, true)).resolves.not.toHaveProperty("direct");
+
+        await expect(post(device, { ...beat, places: PLACES })).resolves.toMatchObject({ json: { continue: true } });
+        await expect(openDirect(threadId, true)).resolves.toMatchObject({ direct: { key: answer.json.direct, places: PLACES } });
+        // A beat that says nothing changes nothing; one that says "nowhere" does, and so does a new connection.
+        await post(device, beat);
+        await expect(previewOf("s1")).resolves.toMatchObject({ places: PLACES, share });
+        await post(device, { ...beat, connectId: nextId(), op: "connect", places: PLACES.slice(0, 1) });
+        await expect(previewOf("s1")).resolves.toMatchObject({ places: PLACES.slice(0, 1) });
+        await post(device, { ...beat, places: [] });
+        await expect(openDirect(threadId, true)).resolves.not.toHaveProperty("direct");
+
+        const other = await shared("s2");
+
+        expect(other.answer.json.direct).not.toBe(answer.json.direct);
+    });
+
+    it("and nobody is told the key or an address who did not ask to go directly, nor by the card's own reads", async () => {
+        const { answer, device, previewId, threadId } = await shared();
+
+        await post(device, { op: "beat", places: PLACES, previewId, sessionId: "s1" });
+
+        const told = JSON.stringify([await openDirect(threadId), await openDirect(threadId, false), await view(state.owner, threadId as string)]);
+
+        expect(told).not.toContain(answer.json.direct as string);
+        expect(told).not.toContain("192.168.1.4");
+        // The key is worked out whenever it is needed, and never written down.
+        expect(JSON.stringify(await session("s1"))).not.toContain(answer.json.direct as string);
+        await expect(as(state.other).mutation(preview.openPreviewView as never, { direct: true, threadId } as never)).rejects.toThrow("not found");
+    });
+
+    it.each([
+        ["an address on the internet", [{ address: "8.8.8.8", port: 40_000 }]],
+        ["the viewer's own computer", [{ address: "127.0.0.1", port: 40_000 }]],
+        ["the address cloud machines are configured from", [{ address: "169.254.169.254", port: 40_000 }]],
+        ["just past a private range", [{ address: "172.32.0.1", port: 40_000 }]],
+        ["an address written another way", [{ address: "010.0.0.1", port: 40_000 }]],
+        ["a part of an address that is too large", [{ address: "10.0.0.256", port: 40_000 }]],
+        ["an address on the internet, the longer kind", [{ address: "2a02::1", port: 40_000 }]],
+        ["a name", [{ address: "host.example", port: 40_000 }]],
+        ["more than an address", [{ address: "fd7a:115c::1]/x", port: 40_000 }]],
+        ["a port of the system", [{ address: "10.0.0.1", port: 22 }]],
+        ["a port that is none", [{ address: "10.0.0.1", port: "40000" }]],
+        ["more places than a computer has", [...PLACES, ...PLACES, ...PLACES]],
+        ["no list", "10.0.0.1"],
+        ["nothing in the list", [null]],
+    ])("but a computer cannot say %s", async (_name, places) => {
+        const { device, previewId } = await shared();
+
+        await expect(post(device, { op: "beat", places, previewId, sessionId: "s1" })).resolves.toMatchObject({ status: 400 });
+        await expect(previewOf("s1")).resolves.not.toHaveProperty("places");
+    });
+});
+/* eslint-enable sonarjs/no-hardcoded-ip */
 
 describe("who may look", () => {
     it("the owner, with a ticket the app posts to the share's own host", async () => {

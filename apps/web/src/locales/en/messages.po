@@ -29070,6 +29070,10 @@ msgstr "Open home"
 msgid "Open in a new tab"
 msgstr "Open in a new tab"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Open in a window"
+msgstr "Open in a window"
+
 #: src/features/slides/components/presentation-slide-card.tsx
 #: src/features/slides/components/presentation-viewer.tsx
 msgid "Open in full screen"

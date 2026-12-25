@@ -262,6 +262,20 @@
                 </label>
                 <p id="sign-in-remote-error" class="error" hidden></p>
 
+                <div id="preview-direct-section" hidden>
+                    <h2 id="preview-direct-heading">Shared previews</h2>
+                    <p id="preview-direct-help" class="muted">
+                        When you share a server with your other devices, another computer of yours that is on the same network, or on the same Tailscale or NetBird network, can open the page
+                        straight from this one. While you share, this computer then listens on its private addresses, and answers only a computer that has the key of that share. Everything else goes
+                        through Neore's relay, and so does all of it when this is off.
+                    </p>
+                    <label class="check touch">
+                        <input type="checkbox" id="preview-direct" aria-describedby="preview-direct-help" />
+                        Connect directly to my other computers when they are reachable
+                    </label>
+                    <p id="preview-direct-error" class="error" role="alert"></p>
+                </div>
+
                 <h2 id="hosts-heading">Servers over SSH</h2>
                 <p class="muted">
                     Servers this computer speaks for. Add one from Settings → Devices in the Neore app. The server holds no secret of yours:
