@@ -33283,6 +33283,10 @@ msgstr "Exécutez votre workflow pour voir l’historique d’exécution ici."
 msgid "Running"
 msgstr "En cours"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running {toolName}"
+msgstr "Exécution de {toolName}"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Running code..."
 msgstr "Exécution du code..."
@@ -33297,6 +33301,10 @@ msgstr "En cours sur {device}…"
 #: src/features/workflow/components/nodes/base-node.tsx
 msgid "Running..."
 msgstr "Exécution..."
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running…"
+msgstr "En cours d’exécution…"
 
 #. placeholder {0}: String(runs.length)
 #: src/features/evals/components/dataset-panel.tsx
@@ -46355,6 +46363,10 @@ msgstr "Écrivez, ou tapez « / » pour les commandes…"
 msgid "Writing"
 msgstr "Rédaction"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing a call to {toolName}"
+msgstr "Rédaction d’un appel à {toolName}"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing or changing code, configuration or scripts."
 msgstr "Écrire ou modifier du code, de la configuration ou des scripts."
@@ -46362,6 +46374,14 @@ msgstr "Écrire ou modifier du code, de la configuration ou des scripts."
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing tests and checking that a change works."
 msgstr "Écrire des tests et vérifier qu’une modification fonctionne."
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call…"
+msgstr "Rédaction de l’appel…"
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call… {written} characters"
+msgstr "Rédaction de l’appel… {written} caractères"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Writing the guide…"

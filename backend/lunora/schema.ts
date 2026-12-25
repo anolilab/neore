@@ -3034,7 +3034,9 @@ export const schema = defineSchema({
         speaker: v.optional(v.object({ name: v.string(), skillId: v.string() })),
         streamId: v.id("persistentStreams"),
         text: v.string(),
-        // A long MCP tool call's latest progress report (`chat/lib/mcp-progress.ts`), or `ended` once the
+        // `toolProgress.phase` of the report below, kept beside it: a new key inside a stored object reads as a breaking change.
+        toolPhase: v.optional(v.union(v.literal("running"), v.literal("writing"))),
+        // A tool call's latest progress report (`chat/lib/mcp-progress.ts`), or `ended` once the
         // call is over. The chunk carries no text: the placeholder keeps the newest per `toolCallId`.
         toolProgress: v.optional(
             v.object({
