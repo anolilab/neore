@@ -101,7 +101,9 @@ export const fileOfHref = (href: string): FileReference | undefined => {
         return undefined;
     }
 
-    return EXTENSION.test(nameOf(reference.path)) || BARE_NAMES.has(nameOf(reference.path)) || nameOf(reference.path).startsWith(".") ? reference : undefined;
+    const name = nameOf(reference.path);
+
+    return EXTENSION.test(name) || BARE_NAMES.has(name) || name.startsWith(".") ? reference : undefined;
 };
 
 /** A path without the `./` in front, which a listing of the folder never has. */
