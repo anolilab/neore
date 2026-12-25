@@ -344,6 +344,25 @@ impl Drop for Job {
 unsafe impl Send for Job {}
 unsafe impl Sync for Job {}
 
+/// Fills `bytes` from the system's random number generator.
+pub(crate) fn fill_random(bytes: &mut [u8]) -> std::io::Result<()> {
+    // SAFETY: a buffer of the length given and the system's preferred generator (no algorithm handle).
+    let status = unsafe {
+        BCryptGenRandom(
+            ptr::null_mut(),
+            bytes.as_mut_ptr(),
+            bytes.len() as u32,
+            BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+        )
+    };
+
+    if status == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!("{status:#X}")))
+    }
+}
+
 /// A named, manual-reset event that only the user and SYSTEM can open, with a name nobody can guess. A PowerShell run signals
 /// it when its shell is up and about to run the command (the wrapper of [`crate::powershell::script`] finds the name in an
 /// environment variable): the command's timeout is counted from the signal.
@@ -355,21 +374,8 @@ impl StartEvent {
     pub fn new() -> Result<(StartEvent, String), String> {
         let mut random = [0u8; 16];
 
-        // SAFETY: a buffer of 16 bytes and the system's preferred generator (no algorithm handle).
-        let status = unsafe {
-            BCryptGenRandom(
-                ptr::null_mut(),
-                random.as_mut_ptr(),
-                random.len() as u32,
-                BCRYPT_USE_SYSTEM_PREFERRED_RNG,
-            )
-        };
-
-        if status != 0 {
-            return Err(format!(
-                "no random number for the start event ({status:#X})"
-            ));
-        }
+        fill_random(&mut random)
+            .map_err(|error| format!("no random number for the start event ({error})"))?;
 
         let name = format!(
             "Local\\neore-shell-{}",
