@@ -1,6 +1,7 @@
 import { MODEL_LOOKUP } from "@neore/ai/models";
 import { readAgentSwitch, switchAgentName } from "@neore/backend/agent/agent-switch-shape";
 import { contextResetOf } from "@neore/backend/agent/context-reset-shape";
+import { ownTurnOf } from "@neore/backend/agent/own-turn-shape";
 import type { Doc } from "@neore/backend/dataModel";
 
 import { buildDocx, DOCX_MIME_TYPE } from "./docx";
@@ -97,13 +98,19 @@ export const CONTEXT_RESET_NOTE = "New context: the messages above were not sent
 
 /**
  * The line a divider row stands for: an agent switch ("Switched from X to Y"), the start of a task run that was sent
- * none of the earlier turns, or a `/clear`. `undefined` for any other row.
+ * none of the earlier turns, a `/clear`, or a turn a coding agent began itself. `undefined` for any other row.
  */
 const switchNote = (message: Message): string | undefined => {
     const reset = contextResetOf(message);
 
     if (reset) {
         return reset.reason === "clear" ? CONTEXT_RESET_NOTE : "New task run · earlier messages were not sent to the model";
+    }
+
+    const ownTurn = ownTurnOf(message);
+
+    if (ownTurn) {
+        return `${ownTurn.agentLabel} continued on its own`;
     }
 
     const part = readAgentSwitch(message);

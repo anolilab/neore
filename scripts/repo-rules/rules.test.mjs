@@ -35,6 +35,19 @@ const cases = {
         ],
         path: "packages/a/src/b.ts",
     },
+    "date-now-in-transaction": {
+        bad: [
+            `export const touch = internalMutation.mutation(async ({ ctx }) => { await ctx.db.patch("a", id, { updatedAt: Date.now() }); });`,
+            `export const read = authQuery.query(async ({ ctx }) => ctx.db.a.findMany({ where: { expiresAt: { gt: new Date().getTime() } } }));`,
+            `const settle = async (ctx: MutationCtx) => { await ctx.db.patch("a", id, { leaseUntil: Date.now() + LEASE_MS }); };`,
+        ],
+        good: [
+            `export const touch = internalMutation.mutation(async ({ ctx }) => { await ctx.db.patch("a", id, { updatedAt: ctx.now }); });`,
+            `export const run = internalAction.action(async ({ ctx }) => { const started = Date.now(); await ctx.runMutation(internal.a.b, { started }); });`,
+            `const stamp = () => Date.now();`,
+        ],
+        path: "backend/lunora/a/b.ts",
+    },
     "desktop-fetch-follows-redirects": {
         bad: [`await fetch(url, { body, method: "PATCH" });`, `await fetch(url);`],
         good: [`await fetch(url, { body, redirect: "error" });`, `await fetch(url, init);`],
@@ -117,6 +130,15 @@ const cases = {
         good: [`# Chat\n\n- short\n\n\`\`\`\n${"x".repeat(3000)}\n\`\`\`\n\n| a |\n| ${"y".repeat(2000)} |`],
         path: "backend/lunora/chat/AGENTS.md",
     },
+    "loose-timestamp-bound": {
+        bad: [
+            `expect(row.deletingAt).toBeGreaterThan(0);`,
+            `expect(stream?.beatAt).toBeGreaterThanOrEqual(1);`,
+            `expect(body.issuedAt).toBeGreaterThanOrEqual(before);`,
+        ],
+        good: [`expect(row.deletingAt).toBe(NOW);`, `expect(result.recheckInMs).toBeGreaterThan(0);`, `expect(rows.length).toBeGreaterThan(0);`],
+        path: "backend/lunora/a/b.test.ts",
+    },
     "missing-rate-limit-tier": {
         bad: [[{ "backend/lunora/lib/rate-limiter.ts": `const LIMITS = {\n    "a/b:free": 1,\n};` }]],
         good: [[{ "backend/lunora/lib/rate-limiter.ts": `const LIMITS = {\n    "a/b:free": 1,\n    "a/b:premium": 2,\n    "admin/c": 3,\n};` }]],
@@ -162,6 +184,21 @@ const cases = {
         good: ["fn run(child: Child) { let output = wait_within(child, PATIENCE)?; }\n#[cfg(test)]\nmod tests { fn t(c: Child) { c.wait_with_output(); } }"],
         path: "packages/device-core/src/ssh.rs",
     },
+    "slice-splits-surrogate-pair": {
+        bad: [
+            `const title = row.title.slice(0, MAX_TITLE_CHARS);`,
+            `const body = issue.body.substring(0, BODY_MAX_CHARS);`,
+            `const label = typeof value === "string" ? value.slice(0, SECRET_LABEL_MAX) : "";`,
+        ],
+        good: [
+            `const title = cutText(row.title, MAX_TITLE_CHARS);`,
+            `const first = rows.slice(0, MAX_PREVIEW_ROWS);`,
+            `const ids = threadIds.slice(0, MAX_NAME_CHARS_PER_PAGE);`,
+            `const head = digest.slice(0, 8);`,
+            `const names = detail.labels.slice(0, LABELS_MAX).map((label) => label.name);`,
+        ],
+        path: "backend/lunora/a/b.ts",
+    },
     "test-accepts-any-rejection": {
         bad: [`await expect(run()).rejects.toThrow();`, `const result = await run().then(() => "ok", () => "refused");`],
         good: [
@@ -170,6 +207,14 @@ const cases = {
             `await run().then(() => "ok", (error) => error.code);`,
         ],
         path: "packages/a/src/b.test.ts",
+    },
+    "test-timeout-override": {
+        bad: [
+            `it("reads a large chat", async () => { await run(); }, 30_000);`,
+            `it("reads a large chat", { timeout: 60_000 }, async () => { await run(); });`,
+        ],
+        good: [`it("reads a large chat", async () => { await run(); });`, `describe("a", () => { it("b", () => {}); });`],
+        path: "backend/lunora/a/b.test.ts",
     },
     "unlisted-claim-scope": {
         bad: [
@@ -198,6 +243,30 @@ const cases = {
             `q.output(v.object({ token: v.string() }));`,
         ],
         path: "backend/lunora/a/b.ts",
+    },
+    "unpinned-base-image": {
+        bad: [`FROM node:22-slim\nRUN true\n`, `FROM --platform=linux/amd64 rust:1-bookworm AS build\nFROM debian:bookworm-slim\n`],
+        good: [`FROM node:22-slim@sha256:0123456789abcdef AS base\nFROM base AS app\nFROM scratch\n`, `ARG IMAGE\nFROM \${IMAGE}\n`],
+        path: "services/a/Dockerfile",
+    },
+    "unpinned-pip-install": {
+        bad: [`jobs:\n  x:\n    steps:\n      - run: pip install ruff\n`, `run: python3 -m pip install --quiet psutil ziglang\n`],
+        good: [`run: pip install ruff==0.8.4\n`, `run: python3 -m pip install --require-hashes -r requirements.txt\n`, `run: pip install .\n`],
+        path: ".github/workflows/a.yml",
+    },
+    "unrestored-stub": {
+        bad: [
+            `it("a", () => { vi.useFakeTimers(); run(); vi.useRealTimers(); });`,
+            `it("a", () => { URL.createObjectURL = () => "blob:a"; run(); });`,
+            `it("a", () => { globalThis.fetch = mock; run(); });`,
+        ],
+        good: [
+            `afterEach(() => { vi.useRealTimers(); }); it("a", () => { vi.useFakeTimers(); run(); });`,
+            `it("a", () => { vi.useFakeTimers(); try { run(); } finally { vi.useRealTimers(); } });`,
+            `const original = URL.createObjectURL; URL.createObjectURL = () => "blob:a"; afterEach(() => { URL.createObjectURL = original; });`,
+            `afterEach(() => { vi.unstubAllGlobals(); }); it("a", () => { vi.stubGlobal("fetch", mock); });`,
+        ],
+        path: "backend/lunora/a/b.test.ts",
     },
     "unserialized-settings-switch": {
         bad: ["const a = <Switch onCheckedChange={(on) => updateUserSettings.mutate({ on })} />;"],

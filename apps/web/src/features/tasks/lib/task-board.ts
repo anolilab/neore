@@ -14,6 +14,7 @@ import type { TimeZoneMode } from "@/features/time-zone/lib/zones";
 import { isKnownTimeZone } from "@/features/time-zone/lib/zones";
 
 import { parseSchedule } from "./schedule-text";
+import { isValidWait } from "./wait-after-run";
 
 export type TaskBoard = ReturnOf<ApiTypes["tasks"]["functions"]["getTaskBoard"]>;
 
@@ -113,7 +114,13 @@ export interface TaskFormValues {
     timezone: string;
     timezoneMode: TimeZoneMode;
     title: string;
+    /** Repeats this long after each run, in place of `cronExpression`; `NaN` while what is typed is no number. */
+    waitAfterRunMinutes: number | undefined;
 }
+
+/** Whether a saved task runs again by itself: on a schedule, or a set time after each run. */
+export const isRepeating = (task: Pick<BoardTask, "cronExpression" | "waitAfterRunMinutes">): boolean =>
+    Boolean(task.cronExpression) || Boolean(task.waitAfterRunMinutes);
 
 /** The first line of a text, as the title of the task it describes. */
 export const titleFromText = (text: string): string => (text.trim().split("\n", 1)[0] ?? "").slice(0, TITLE_MAX);
@@ -149,6 +156,7 @@ export const getTaskFormDefaults = (
         timezone: task?.timezone ?? unsetZone,
         timezoneMode: task?.timezoneMode ?? "fixed",
         title: task?.title ?? "",
+        waitAfterRunMinutes: task?.waitAfterRunMinutes ?? undefined,
         ...prefill,
     };
 };
@@ -163,7 +171,8 @@ export type TaskFormErrorKey =
     | "criteriaTooLong"
     | "repoInvalid"
     | "repoRequired"
-    | "timezoneUnknown";
+    | "timezoneUnknown"
+    | "waitInvalid";
 
 // https:// URL or GitHub `owner/repo`; the backend validates the rest.
 const REPO_RE = /^(?:https:\/\/\S+|[\w.-]+\/[\w.-]+)$/u;
@@ -180,9 +189,9 @@ export const looksLikeCron = (expression: string): boolean => {
     return fields.length === 5 && fields.every((field) => field.split(",").every((part) => CRON_PART_RE.test(part)));
 };
 
-/** Whether the form's check is one the task can have: a coding agent has a shell, which no text of a page or a chat may reach, and only a schedule has slots to look at. */
-export const takesCheck = (values: Pick<TaskFormValues, "assignee" | "cronExpression">): boolean =>
-    values.assignee === "chat" && values.cronExpression.trim() !== "";
+/** Whether the form's check is one the task can have: a coding agent has a shell, which no text of a page or a chat may reach, and only a task that repeats has a time to look at. */
+export const takesCheck = (values: Pick<TaskFormValues, "assignee" | "cronExpression" | "waitAfterRunMinutes">): boolean =>
+    values.assignee === "chat" && (values.cronExpression.trim() !== "" || values.waitAfterRunMinutes !== undefined);
 
 export const validateTaskForm = (values: TaskFormValues): Partial<Record<keyof TaskFormValues, TaskFormErrorKey>> => {
     const errors: Partial<Record<keyof TaskFormValues, TaskFormErrorKey>> = {};
@@ -211,6 +220,10 @@ export const validateTaskForm = (values: TaskFormValues): Partial<Record<keyof T
 
     if (values.cronExpression.trim() && values.timezoneMode === "fixed" && !isKnownTimeZone(values.timezone.trim())) {
         errors.timezone = "timezoneUnknown";
+    }
+
+    if (values.waitAfterRunMinutes !== undefined && !isValidWait(values.waitAfterRunMinutes)) {
+        errors.waitAfterRunMinutes = "waitInvalid";
     }
 
     if (takesCheck(values) && precheckIsIncomplete(values.precheck)) {
@@ -301,6 +314,8 @@ export const toTaskPayload = (values: TaskFormValues, { effortApplies = true, sa
         successCriteria: values.successCriteria.trim() || undefined,
         ...zonePayload(values, saved),
         title: values.title.trim(),
+        // `null` removes the wait; a payload without it would leave the saved one in force.
+        waitAfterRunMinutes: values.waitAfterRunMinutes ?? null,
     };
 };
 
@@ -335,10 +350,10 @@ export const selectableRelatives = (tasks: ReadonlyArray<BoardTask>, taskId: Id<
 
 // ─── Schedule presets ────────────────────────────────────────────────────────
 
-export type SchedulePresetKey = "custom" | "daily" | "hourly" | "monthly" | "none" | "weekdays" | "weekly" | "window";
+export type SchedulePresetKey = "afterRun" | "custom" | "daily" | "hourly" | "monthly" | "none" | "weekdays" | "weekly" | "window";
 
 /** Presets in the trigger schedule format (5-field), in the zone the form shows beside them. */
-export const SCHEDULE_PRESETS: ReadonlyArray<{ cron: string; key: Exclude<SchedulePresetKey, "custom" | "none"> }> = [
+export const SCHEDULE_PRESETS: ReadonlyArray<{ cron: string; key: Exclude<SchedulePresetKey, "afterRun" | "custom" | "none"> }> = [
     { cron: "0 * * * *", key: "hourly" },
     { cron: "0 9 * * *", key: "daily" },
     { cron: "0 9 * * 1-5", key: "weekdays" },
@@ -347,6 +362,9 @@ export const SCHEDULE_PRESETS: ReadonlyArray<{ cron: string; key: Exclude<Schedu
     { cron: "0 9 1 * *", key: "monthly" },
     { cron: "0 9-17 * * 1-5", key: "window" },
 ];
+
+/** The form's Repeat choices, in order: the one with no clock last, before the expression. */
+export const REPEAT_CHOICES: ReadonlyArray<SchedulePresetKey> = ["none", ...SCHEDULE_PRESETS.map((entry) => entry.key), "afterRun", "custom"];
 
 export const presetForCron = (cron: string): SchedulePresetKey => {
     const trimmed = cron.trim();

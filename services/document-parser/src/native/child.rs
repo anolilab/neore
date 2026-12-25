@@ -268,17 +268,7 @@ pub fn run() -> ExitCode {
 
     match result {
         Ok(mut response) => {
-            let (from, to) = args.range.unwrap_or_else(|| {
-                let last = response
-                    .pages
-                    .iter()
-                    .flatten()
-                    .map(|page| page.page_number)
-                    .max()
-                    .unwrap_or(1);
-
-                (1, last)
-            });
+            let (from, to) = args.range.unwrap_or_else(|| whole_range(&response));
             let empty = !has_text(&response);
 
             response.offset_pages(from - 1);
@@ -318,6 +308,25 @@ pub fn run() -> ExitCode {
             )
         }
     }
+}
+
+/// The pages a whole-document read covers: the last page xberg returned, or the frames of an
+/// image, which has no `pages` in the response but has an outcome for each frame (a 3-frame TIFF
+/// is three pages, and the runner keeps problems only in `[from, to]`).
+fn whole_range(response: &ExtractResponse) -> (u32, u32) {
+    let last = response
+        .pages
+        .iter()
+        .flatten()
+        .map(|page| page.page_number)
+        .max()
+        .unwrap_or(1);
+    let frames = response
+        .page_outcomes
+        .as_ref()
+        .map_or(0, |outcomes| outcomes.total());
+
+    (1, last.max(frames))
 }
 
 #[cfg(test)]
@@ -361,5 +370,29 @@ mod tests {
         assert_eq!(ChildArgs::from_line(&line).unwrap().range, None);
         assert!(ChildArgs::from_line("{}").is_none());
         assert!(ChildArgs::from_line(&line.replace("markdown", "html")).is_none());
+    }
+
+    #[test]
+    fn a_whole_read_of_a_three_frame_image_covers_three_pages() {
+        let mut response = ExtractResponse {
+            content: String::new(),
+            pages: None,
+            mime_type: "image/tiff".to_owned(),
+            tables: Vec::new(),
+            metadata: serde_json::json!({}),
+            warnings: Vec::new(),
+            page_outcomes: None,
+        };
+
+        assert_eq!(whole_range(&response), (1, 1));
+
+        response.page_outcomes = Some(Default::default());
+
+        if let Some(outcomes) = response.page_outcomes.as_mut() {
+            outcomes.succeeded = 1;
+            outcomes.degraded = 2;
+        }
+
+        assert_eq!(whole_range(&response), (1, 3));
     }
 }

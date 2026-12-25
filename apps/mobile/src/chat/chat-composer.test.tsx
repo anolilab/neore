@@ -80,6 +80,7 @@ vi.mock(import("../voice/use-dictation"), () => {
                 release: async () => {},
                 retry: async () => {},
                 start: async () => {},
+                willGoOnAway: true,
             };
         },
     };

@@ -412,6 +412,30 @@ describe("chat end to end against a fake API", () => {
         expect(await run([...create, "--cron", "0 9 * * *", "--check-model"], context)).toBe(EXIT.usage);
     });
 
+    it.each([
+        ["90m", 90],
+        ["2h", 120],
+        ["1d", 1440],
+        ["45", 45],
+    ])("creates a task that waits %s after each run", async (time, minutes) => {
+        await writeConfig({ apiKey: "nk_1", apiUrl: "https://api.test" }, join(directory, "config.json"));
+
+        const bodies: unknown[] = [];
+        const context = contextWith((async (_url: string, init: RequestInit) => {
+            bodies.push(JSON.parse(String(init.body)));
+
+            return Response.json({ id: "t1" }, { status: 201 });
+        }) as unknown as typeof fetch);
+        const create = ["tasks", "create", "--title", "News", "--instructions", "Read it", "--wait-after-run"];
+
+        expect(await run([...create, time], context)).toBe(EXIT.ok);
+        expect(bodies).toEqual([{ instructions: "Read it", title: "News", waitAfterRunMinutes: minutes }]);
+        expect(await run([...create, "soon"], context)).toBe(EXIT.usage);
+        expect(await run([...create, time, "--cron", "0 9 * * *"], context)).toBe(EXIT.usage);
+        expect(await run([...create, time, "--timezone", "UTC"], context)).toBe(EXIT.usage);
+        expect(await run(["tasks", "ls", "--wait-after-run", time], context)).toBe(EXIT.usage);
+    });
+
     describe("thread start and send", () => {
         const completed = (status: string, text = "Hello"): Response => Response.json({ messageId: "m1", reasoning: "", status, text, threadId: "th1" });
 

@@ -38,6 +38,10 @@ import {
     findDependencyCycle,
     isTaskModelAllowed,
     isValidTaskEffort,
+    isValidWaitAfterRun,
+    isWaitNotStarted,
+    MAX_WAIT_AFTER_RUN_MINUTES,
+    MIN_WAIT_AFTER_RUN_MINUTES,
     MAX_DEPENDENCIES,
     MAX_GOALS_PER_USER,
     MAX_RECURRING_TASKS_PER_USER,
@@ -52,6 +56,7 @@ import {
     TASK_SCHEDULE_MAX,
     TASK_TITLE_MAX,
     validateParent,
+    waitEndsAt,
 } from "./logic";
 import { hasStandingUnreadable, normalizeCheckSources } from "../lib/check-first";
 import { assertNewThreadsWatchable, assertWatcherCapacity } from "../triggers/events";
@@ -62,7 +67,7 @@ import { committedCheck, editedCheck, RELEASED_CHECK } from "./check-state";
 import type { TaskScope } from "./scope";
 import { normalizeTaskScope } from "./scope";
 import { requireTaskAccount } from "./account";
-import { loadUserTasks, promoteDependents, queueCycle, startTask, statusMap } from "./internal";
+import { loadUserTasks, nextWait, promoteDependents, queueCycle, startTask, statusMap } from "./internal";
 import {
     vGoalStatus,
     vTaskRunDestination,
@@ -139,6 +144,7 @@ const vTaskBoard = v.object({
             lastSkipReason: v.union(vTaskSkipReason, v.null()),
             maxRepairRounds: v.number(),
             model: v.union(v.string(), v.null()),
+            // `null` for a task that waits after each run (`waitAfterRunMinutes`) while its run is not over: the wait has not begun.
             nextRunAt: v.union(v.number(), v.null()),
             parentTaskId: v.union(v.id("tasks"), v.null()),
             // "Check first" (`tasks/precheck.ts`): the sources and the model gate. What the looks left behind is never returned, except
@@ -160,6 +166,7 @@ const vTaskBoard = v.object({
             timezoneMode: v.union(vTimeZoneMode, v.null()),
             title: v.string(),
             updatedAt: v.number(),
+            waitAfterRunMinutes: v.union(v.number(), v.null()),
         }),
     ),
 });
@@ -279,7 +286,31 @@ export interface TaskDefinitionInput {
     timezone?: string;
     timezoneMode?: TimeZoneMode;
     title: string;
+    /** Repeats this many minutes after each run ends, in place of `cronExpression`. `null` removes it; absent keeps the task's own, unless a cron is given. */
+    waitAfterRunMinutes?: number | null;
 }
+
+/** The wait after each run a save ends up with. A client that does not know the field must not end the task's schedule, so absent keeps it. */
+const resolveWaitAfterRun = (input: TaskDefinitionInput, cronExpression: string | undefined, current: Doc<"tasks"> | undefined): number | undefined => {
+    const wait = input.waitAfterRunMinutes ?? undefined;
+
+    if (wait === undefined) {
+        return input.waitAfterRunMinutes === null || cronExpression ? undefined : current?.waitAfterRunMinutes;
+    }
+
+    if (cronExpression) {
+        throw new LunoraError("BAD_REQUEST", "A task repeats on a schedule or a set time after each run, not both");
+    }
+
+    if (!isValidWaitAfterRun(wait)) {
+        throw new LunoraError(
+            "BAD_REQUEST",
+            `The wait after a run must be a whole number of minutes from ${String(MIN_WAIT_AFTER_RUN_MINUTES)} to ${String(MAX_WAIT_AFTER_RUN_MINUTES)}`,
+        );
+    }
+
+    return wait;
+};
 
 /**
  * A coding-agent assignee, validated and with its repository normalised — or
@@ -402,10 +433,12 @@ const resolveDefinition = async (
     }
 
     if (!cronExpression && (input.timezone !== undefined || input.timezoneMode !== undefined)) {
-        throw new LunoraError("BAD_REQUEST", "Only a task that repeats has a time zone");
+        throw new LunoraError("BAD_REQUEST", "Only a task that repeats on a schedule has a time zone");
     }
 
     const current = tasks.find((task) => task._id === taskId);
+    const waitAfterRunMinutes = resolveWaitAfterRun(input, cronExpression, current);
+    const recurring = cronExpression !== undefined || waitAfterRunMinutes !== undefined;
     const zone = cronExpression ? await resolveScheduleZone(ctx, userId, input, current, cronExpression !== current?.cronExpression) : {};
     const title = requiredText(input.title, TASK_TITLE_MAX, "Title");
     const instructions = requiredText(input.instructions, TASK_INSTRUCTIONS_MAX, "Instructions");
@@ -424,7 +457,7 @@ const resolveDefinition = async (
 
     const byId = new Map(tasks.map((task) => [task._id as string, task]));
 
-    if (cronExpression && tasks.filter((task) => task.recurring && task._id !== taskId).length >= MAX_RECURRING_TASKS_PER_USER) {
+    if (recurring && tasks.filter((task) => task.recurring && task._id !== taskId).length >= MAX_RECURRING_TASKS_PER_USER) {
         throw new LunoraError("BAD_REQUEST", `You can have at most ${String(MAX_RECURRING_TASKS_PER_USER)} recurring tasks`);
     }
 
@@ -477,7 +510,7 @@ const resolveDefinition = async (
 
     const codingAgent = resolveCodingAgent(input);
 
-    const precheck = await resolvePrecheck(ctx, userId, input, current, cronExpression !== undefined);
+    const precheck = await resolvePrecheck(ctx, userId, input, current, recurring);
 
     // A coding agent works a repository and opens no thread: a project or a run destination would do nothing.
     if (codingAgent && (input.projectId || (input.runDestination && input.runDestination !== "new_thread"))) {
@@ -548,7 +581,7 @@ const resolveDefinition = async (
         precheck,
         projectId,
         reasoningEffort: input.reasoningEffort,
-        recurring: cronExpression !== undefined,
+        recurring,
         // Kept for a one-off task too, so clearing and re-adding a schedule keeps the choice; only a recurring run reads it.
         runDestination: input.runDestination,
         scope,
@@ -557,7 +590,17 @@ const resolveDefinition = async (
         timezone: zone.timezone,
         timezoneMode: zone.timezoneMode,
         title,
+        waitAfterRunMinutes,
     };
+};
+
+/** The first start of a schedule set at `now`: the cron's next slot, or the end of one wait. `undefined` when the task does not repeat. */
+const firstStart = (schedule: Pick<Doc<"tasks">, "cronExpression" | "timezone" | "waitAfterRunMinutes">, now: number): number | undefined => {
+    if (schedule.cronExpression) {
+        return nextRecurrenceAt(schedule.cronExpression, now, schedule.timezone);
+    }
+
+    return schedule.waitAfterRunMinutes === undefined ? undefined : waitEndsAt(schedule.waitAfterRunMinutes, now);
 };
 
 /**
@@ -583,7 +626,7 @@ export const insertTask = async (
     }
 
     const definition = await resolveDefinition(ctx, { organizationId, userId }, input, tasks);
-    const nextRunAt = definition.cronExpression ? nextRecurrenceAt(definition.cronExpression, now, definition.timezone) : undefined;
+    const nextRunAt = firstStart(definition, now);
     const taskId = await ctx.db.insert("tasks", {
         ...definition,
         attemptCount: 0,
@@ -654,7 +697,7 @@ export const getTaskBoard = authQuery
                     lastSkipReason: task.lastSkipReason ?? null,
                     maxRepairRounds: task.maxRepairRounds,
                     model: task.model ?? null,
-                    nextRunAt: task.nextRunAt ?? null,
+                    nextRunAt: isWaitNotStarted(task) ? null : (task.nextRunAt ?? null),
                     parentTaskId: task.parentTaskId ?? null,
                     precheck: task.precheck ?? null,
                     precheckLookedAt: task.precheckLookedAt ?? null,
@@ -673,6 +716,7 @@ export const getTaskBoard = authQuery
                     timezoneMode: task.timezoneMode ?? null,
                     title: task.title,
                     updatedAt: task.updatedAt,
+                    waitAfterRunMinutes: task.waitAfterRunMinutes ?? null,
                 };
             }),
         };
@@ -847,6 +891,8 @@ export const createTask = authMutation
         timezone: v.optional(v.string().max(MAX_LENGTH.short)),
         timezoneMode: v.optional(vTimeZoneMode),
         title: v.string().max(MAX_LENGTH.long),
+        // In place of `cronExpression`: repeats this many minutes after each run ends. Absent keeps the task's own; `null` removes it.
+        waitAfterRunMinutes: v.optional(v.union(v.number(), v.null())),
     })
     .output(v.object({ taskId: v.id("tasks") }))
     .mutation(async ({ args, ctx }) => {
@@ -883,6 +929,8 @@ export const updateTask = authMutation
         timezone: v.optional(v.string().max(MAX_LENGTH.short)),
         timezoneMode: v.optional(vTimeZoneMode),
         title: v.string().max(MAX_LENGTH.long),
+        // In place of `cronExpression`: repeats this many minutes after each run ends. Absent keeps the task's own; `null` removes it.
+        waitAfterRunMinutes: v.optional(v.union(v.number(), v.null())),
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
@@ -900,23 +948,20 @@ export const updateTask = authMutation
         const skillOrganizationId = membership ? (task.organizationId ?? undefined) : undefined;
         const definition = await resolveDefinition(ctx, { organizationId: skillOrganizationId, userId }, args, tasks, args.taskId);
         const { now } = ctx;
-        let nextRunAt: number | undefined;
 
         // Giving a task the assistant made its schedule back puts it in force again, which takes one of the person's places for them.
         if (task.createdBy === "agent" && task.recurring !== true && definition.recurring === true) {
             await assertAgentFollowUpPlace(ctx, userId);
         }
 
-        // The cron and the zone it is read in, together: another zone is another schedule.
+        // The cron and the zone it is read in, together: another zone is another schedule. The wait after a run has no zone.
         const sameSchedule =
-            definition.cronExpression !== undefined &&
+            definition.recurring &&
             definition.cronExpression === task.cronExpression &&
+            definition.waitAfterRunMinutes === task.waitAfterRunMinutes &&
             resolveTimeZone(definition.timezone) === resolveTimeZone(task.timezone);
-
-        if (definition.cronExpression) {
-            // Keep the pending firing unless the schedule itself changed.
-            nextRunAt = sameSchedule && task.nextRunAt ? task.nextRunAt : nextRecurrenceAt(definition.cronExpression, now, definition.timezone);
-        }
+        // Keep the pending firing unless the schedule itself changed.
+        const nextRunAt = sameSchedule && task.nextRunAt ? task.nextRunAt : firstStart(definition, now);
 
         // What the model gate judges against and what a run given a change was asked: another one is judged, and looked at, afresh.
         const isPurposeChanged = (["goalId", "instructions", "model", "projectId", "skillId", "successCriteria", "title"] as const).some(
@@ -953,6 +998,7 @@ export const updateTask = authMutation
             timezoneMode: definition.timezoneMode,
             title: definition.title,
             updatedAt: now,
+            waitAfterRunMinutes: definition.waitAfterRunMinutes,
         });
 
         // An edit restarts the stuck clock, so an idle shard must wake for the new check.
@@ -967,7 +1013,7 @@ export const updateTask = authMutation
             await queueCycle(ctx, task, "dependency", now);
         }
 
-        ctx.log.event("tasks.update_task", { recurring: Boolean(definition.cronExpression), taskId: args.taskId });
+        ctx.log.event("tasks.update_task", { recurring: definition.recurring, taskId: args.taskId });
 
         return null;
     });
@@ -1075,7 +1121,13 @@ export const cancelTask = authMutation
             throw new LunoraError("CONFLICT", "Only a queued, blocked or running task can be cancelled");
         }
 
-        await patchById(ctx.db, "tasks", task._id, { ...RELEASED_CHECK, activeCycle: undefined, status: "todo", updatedAt: ctx.now });
+        await patchById(ctx.db, "tasks", task._id, {
+            ...RELEASED_CHECK,
+            ...(await nextWait(ctx, task, ctx.now)),
+            activeCycle: undefined,
+            status: "todo",
+            updatedAt: ctx.now,
+        });
 
         ctx.log.event("tasks.cancel_task", { taskId: task._id });
 
@@ -1122,6 +1174,8 @@ export const reviewTask = authMutation
         if (args.decision === "approve") {
             await patchById(ctx.db, "tasks", task._id, {
                 ...committedCheck(task, now),
+                // The person's decision ends the run they were asked about, so the wait counts from it.
+                ...(await nextWait(ctx, task, now)),
                 lastError: undefined,
                 reviewNote: undefined,
                 status: "done",
@@ -1137,6 +1191,7 @@ export const reviewTask = authMutation
         if (args.decision === "reject") {
             await patchById(ctx.db, "tasks", task._id, {
                 ...RELEASED_CHECK,
+                ...(await nextWait(ctx, task, now)),
                 lastError: "Rejected in review",
                 status: "failed",
                 stuckCheckAt: firstStuckCheckAt(now),

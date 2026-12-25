@@ -18,7 +18,7 @@ import {
 } from "@neore/ai/organization-policy";
 
 import type { Flags, ParsedCommand } from "./args";
-import { checkFlags, effortFlag, limitFlag, requireArgument, scopeFlags, UsageError } from "./args";
+import { checkFlags, effortFlag, limitFlag, requireArgument, scopeFlags, UsageError, waitAfterRunFlag } from "./args";
 import { ApiError, hintFor, NeoreClient, stripTrailingSlashes } from "./client";
 import type { CodeHost } from "./code/process";
 import { deleteConfig, insecurePermissions, readConfig, resolveCredentials, writeConfig } from "./config";
@@ -749,16 +749,33 @@ interface Task {
     timezone: string | null;
     timezoneMode: "fixed" | "follow" | null;
     title: string;
+    waitAfterRunMinutes?: number | null;
 }
 
-/** A task's cron with the zone it is read in. */
-const scheduleOf = ({ cronExpression, timezone, timezoneMode }: Task): string => {
+/** Minutes in the largest unit that divides them: `45m`, `2h`, `1d`. */
+const formatMinutes = (minutes: number): string => {
+    if (minutes % (24 * 60) === 0) {
+        return `${String(minutes / (24 * 60))}d`;
+    }
+
+    return minutes % 60 === 0 ? `${String(minutes / 60)}h` : `${String(minutes)}m`;
+};
+
+/** A task's cron with the zone it is read in, or its wait after each run. */
+const scheduleOf = ({ cronExpression, timezone, timezoneMode, waitAfterRunMinutes }: Task): string => {
+    if (waitAfterRunMinutes) {
+        return `${formatMinutes(waitAfterRunMinutes)} after each run`;
+    }
+
     if (!cronExpression) {
         return "-";
     }
 
     return `${cronExpression} (${timezone ?? "UTC"}${timezoneMode === "follow" ? ", follows you" : ""})`;
 };
+
+/** The next start, when there is one: a task that waits after each run has none until its run is over. */
+const nextOf = ({ nextRunAt }: Task): string => (nextRunAt === null ? "" : `, next ${formatDate(nextRunAt)}`);
 
 export const tasksList = async (context: Context, { flags }: ParsedCommand): Promise<void> => {
     const page = await list<Task>(await clientFor(context, flags), "/tasks", flags);
@@ -799,6 +816,7 @@ export const tasksCreate = async (context: Context, { args, flags }: ParsedComma
             successCriteria: flags.criteria,
             ...(flags.timezone === "follow" ? { timezoneMode: "follow" } : { timezone: flags.timezone }),
             title: title.trim(),
+            waitAfterRunMinutes: waitAfterRunFlag(flags),
         },
     });
 
@@ -835,6 +853,7 @@ export const tasksStatus = async (context: Context, { args, flags }: ParsedComma
     const lines = [
         `${task.title}  (${task.status})`,
         task.cronExpression ? `schedule  ${scheduleOf(task)}, next ${formatDate(task.nextRunAt)}` : undefined,
+        task.waitAfterRunMinutes ? `schedule  ${scheduleOf(task)}${nextOf(task)}` : undefined,
         task.precheckLookedAt ? `looked    ${formatDate(task.precheckLookedAt)}` : undefined,
         task.lastSkippedAt && task.lastSkipReason ? `skipped   ${formatDate(task.lastSkippedAt)}: ${task.lastSkipReason.replaceAll("_", " ")}` : undefined,
         task.lastRunThreadId ? `thread    ${task.lastRunThreadId}` : undefined,

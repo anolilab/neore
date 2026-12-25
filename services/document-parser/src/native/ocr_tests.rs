@@ -366,9 +366,12 @@ fn a_scanned_pdf_gets_an_outcome_per_page_and_the_turned_page_is_degraded() {
             outcomes
                 .pages
                 .iter()
-                .map(|listed| (listed.page, listed.reason))
+                .map(|listed| (listed.page, serde_json::to_value(listed.outcome).unwrap()))
                 .collect::<Vec<_>>(),
-            [(2, "blank"), (3, "mostly_doubtful")],
+            [
+                (2, serde_json::json!("empty")),
+                (3, serde_json::json!("degraded"))
+            ],
             "{format:?}"
         );
         assert!(
