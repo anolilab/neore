@@ -22,7 +22,7 @@ export class Turn implements TurnState {
 
     public truncated = false;
 
-    /** A prompt arrived while this turn of the agent's own ran: what it still asks the person is asked again in the prompt's turn. */
+    /** Another turn took this one of the agent's own over, a prompt's or a next one: what it still asks and runs goes on there. */
     public isHandedOver = false;
 
     /** `scrub` runs over the agent's text when the window reads it, so a value split across two chunks is still caught. */

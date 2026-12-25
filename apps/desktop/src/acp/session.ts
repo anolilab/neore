@@ -456,8 +456,11 @@ export class AgentSession {
     /** The turns the agent began itself since the last prompt. */
     private ownTurnsInARow = 0;
 
-    /** The agent's own turn a prompt has just taken over: its calls still open go on in the prompt's turn. */
+    /** The agent's own turn that another has just taken over: its calls still open go on in that one. */
     private takenOver: Turn | undefined;
+
+    /** The calls that went on in the turn that took theirs over: a terminal one shows only now goes along too. */
+    private readonly adoptedCalls = new Set<string>();
 
     /** What the agent did while one turn was ending and the next had not begun: applied to the next one, or to a turn of its own. */
     private readonly heldActs: Record<string, unknown>[] = [];
@@ -908,6 +911,10 @@ export class AgentSession {
 
             // Between two turns there is none to stop, but the agent is to rest all the same: what it did or asked meanwhile begins no turn.
             if (this.status === "busy") {
+                if (this.heldActs.length > 0 || this.turnWaiters.length > 0) {
+                    this.connection.notify(METHOD.cancel, { sessionId: this.agentSessionId });
+                }
+
                 this.quietUntil = Date.now() + this.cancelGraceMs;
                 this.resumeHeld();
             }
@@ -1542,6 +1549,7 @@ export class AgentSession {
             this.tellLinkedServer(turn, link);
         }
 
+        this.adoptOpenCalls(turn);
         this.resumeHeld();
         this.options.onChange();
 
@@ -1575,7 +1583,7 @@ export class AgentSession {
         return this.openRequests.size > 0 || turn.tools.some((tool) => tool.status === "pending" || tool.status === "in_progress");
     }
 
-    /** `handOver`: a prompt takes over, and what the agent still asks goes on in that prompt's turn. */
+    /** `handOver`: another turn follows at once, and what the agent still asks and runs goes on in it. */
     private finishOwnTurn(turn: Turn, handOver: boolean): void {
         const failure = this.options.link?.failure;
 
@@ -1585,7 +1593,7 @@ export class AgentSession {
 
         this.finishTurn(turn, failure === undefined ? "end_turn" : "failed", failure);
 
-        // Set last: the end above frees the session, which forgets a turn that no prompt came to take over.
+        // Set last: the end above frees the session, which forgets a turn that nothing came to take over.
         if (turn.isHandedOver) {
             this.takenOver = turn;
         }
@@ -1617,7 +1625,10 @@ export class AgentSession {
         this.watchOwnTurn();
     }
 
-    /** The calls still open in the turn a prompt took over are reported in the prompt's: the other one takes nothing more, and their results would be lost. */
+    /**
+     * The calls still open in the turn that `turn` took over are reported here from now on, since the other one takes nothing more, and a Stop of `turn` ends
+     * the commands they show.
+     */
     private adoptOpenCalls(turn: Turn): void {
         const from = this.takenOver;
 
@@ -1633,15 +1644,36 @@ export class AgentSession {
             from.tools.splice(from.tools.indexOf(tool), 1);
             turn.tools.push(tool);
             this.toolOwner.set(tool.id, turn);
+            this.adoptedCalls.add(tool.id);
+            this.moveAdoptedTerminal(tool.id);
             this.observeTool(tool);
+        }
+    }
+
+    private moveAdoptedTerminal(toolId: string): void {
+        const terminalId = this.toolTerminal.get(toolId);
+        const owner = this.toolOwner.get(toolId);
+
+        if (terminalId !== undefined && owner !== undefined && this.adoptedCalls.has(toolId)) {
+            this.terminals?.moveToTurn(terminalId, owner.id);
         }
     }
 
     private forgetOldOwnTurns(): void {
         const own = this.turns.filter((turn) => turn.own);
+        const [oldest] = own;
 
-        if (own.length >= MAX_KEPT_OWN_TURNS && own[0] !== undefined) {
-            this.turns.splice(this.turns.indexOf(own[0]), 1);
+        if (oldest === undefined || own.length < MAX_KEPT_OWN_TURNS) {
+            return;
+        }
+
+        this.turns.splice(this.turns.indexOf(oldest), 1);
+
+        // Its calls would keep it, and all it said, for the length of the session.
+        for (const { id } of oldest.tools) {
+            this.tools.delete(id);
+            this.toolOwner.delete(id);
+            this.adoptedCalls.delete(id);
         }
     }
 
@@ -2001,8 +2033,8 @@ export class AgentSession {
         this.status = "idle";
 
         if (next === undefined) {
-            this.takenOver = undefined;
             this.resumeHeld();
+            this.takenOver = undefined;
             this.options.onChange();
         } else {
             this.run(next.prompt, next.turnId, next.onTurn, next.handoff, next.context);
@@ -2095,7 +2127,7 @@ export class AgentSession {
      */
     private forgetToolOutput(turn: Turn): void {
         for (const [toolId, owner] of this.toolOwner) {
-            // One that a prompt took over keeps what its open calls printed: they go on in the prompt's turn.
+            // One that another took over keeps what its open calls printed: they go on in the other.
             const goesOn = turn.isHandedOver && turn.tools.some(({ id, status }) => id === toolId && (status === "pending" || status === "in_progress"));
 
             if (owner !== turn || goesOn) {
@@ -2555,7 +2587,7 @@ export class AgentSession {
 
         // One that never comes to rest goes on in another turn, before it is too long to keep or the backend ends it.
         if (isNew && this.current?.own === true && !this.isWaiting() && (this.current.truncated || Date.now() - this.ownTurnAt >= MAX_OWN_TURN_MS)) {
-            this.finishOwnTurn(this.current, false);
+            this.finishOwnTurn(this.current, true);
         }
 
         if (this.current !== undefined || !(isNew || (this.heldActs.length > 0 && isChunk(update)))) {
@@ -2687,6 +2719,7 @@ export class AgentSession {
 
         if (terminalId !== undefined) {
             this.toolTerminal.set(id, terminalId);
+            this.moveAdoptedTerminal(id);
         } else if (content !== undefined) {
             this.toolTerminal.delete(id);
         }
@@ -2721,8 +2754,11 @@ export class AgentSession {
             return { created: false, tool: known };
         }
 
+        // A late report of a call that was forgotten with its turn (`forgetOldOwnTurns`) is not a new one.
+        const isForgotten = known === undefined && this.calls.has(agentId) && update.sessionUpdate === "tool_call_update";
+
         // An update for a call we never saw starts one; it belongs to the turn it arrived in.
-        if (turn === undefined) {
+        if (turn === undefined || isForgotten) {
             return undefined;
         }
 

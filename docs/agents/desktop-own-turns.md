@@ -17,10 +17,11 @@ anyone seeing it.
   update announces), 10 minutes while a call is open. It does not run out while the person is asked. Too short a time costs a second divider, never words.
 - **An agent that never comes to rest** (a watcher that prints a line now and then) must not fill the chat: from the 21st own turn in a row on, 2 minutes of quiet
   end one, so its work gathers in fewer. One that lasts an hour, or is too long to keep whole, goes on in another, because the backend would stop the agent at its
-  own bound. The window keeps the last 50.
+  own bound; its open calls go with it. The window keeps the last 50. The cost: a message queued on the web behind such an agent can wait up to that hour, unless the
+  person stops it or sends the message now.
 - **A prompt takes over at once.** The agent gets it as it does between turns, so nobody waits for a quiet time. What the agent was still asking is told as
   cancelled in its own turn and asked again in the prompt's (`Turn.isHandedOver`, the loops in `decide` and `onElicitation`): the agent hears one answer, the person's.
-  A call still open goes on in the prompt's turn too (`adoptOpenCalls`), since its own takes no more reports. From the web, a message waits in the composer's queue until the turn ends, as behind any turn.
+  A call still open goes on in the prompt's turn too (`adoptOpenCalls`), since its own takes no more reports, and a Stop there ends its command. From the web, a message waits in the composer's queue until the turn ends, as behind any turn.
 - **While one turn is ending and the next has not begun** (its changed files are still read, a queued prompt is judged again) acts and requests are held
   and go to whichever turn follows.
 - **A Stop** sends `session/cancel` and ends the turn here. There is no prompt whose answer would show that the agent stopped, so the grace timer, which ends the

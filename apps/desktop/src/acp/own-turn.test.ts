@@ -209,13 +209,21 @@ describe("an agent that never comes to rest", () => {
         await speak("still watching");
 
         expect(told.filter((event) => event === "own turn" || event.startsWith("end"))).toEqual(["own turn", "end end_turn", "own turn"]);
-        expect(session.snapshot().turns.at(-1)?.text).toBe("still watching");
+        expect(session.snapshot().turns.at(-1)).toMatchObject({ text: "still watching", tools: [{ id: "t1" }] });
+
+        // The call that ran all along is reported in the turn that goes on, and keeps that one open.
+        await tick(TIMES.afterText * 2);
+        expect(statusOf(session)).toBe("busy");
+        await update({ sessionUpdate: "tool_call_update", status: "completed", toolCallId: "t1" });
+        expect(told.at(-1)).toBe("tool t1 completed");
     });
 
     it("keeps the last of its own turns and every turn of the person's", async () => {
-        const { firstTurn, session, speak } = await setup();
+        const { firstTurn, session, speak, update } = await setup();
 
         await firstTurn();
+        await update({ sessionUpdate: "tool_call", status: "in_progress", title: "Serve", toolCallId: "t1" });
+        await tick(TIMES.whileWorking);
 
         for (let line = 0; line < MAX_KEPT_OWN_TURNS + 5; line += 1) {
             // eslint-disable-next-line no-await-in-loop -- one line after the other
@@ -229,6 +237,10 @@ describe("an agent that never comes to rest", () => {
         expect(turns).toHaveLength(MAX_KEPT_OWN_TURNS + 1);
         expect(turns[0]?.user).toBe("go");
         expect(turns[1]?.text).toBe("line 5");
+
+        // A call of a turn that was forgotten reports late: it is not taken for a new one.
+        await update({ sessionUpdate: "tool_call_update", status: "completed", toolCallId: "t1" });
+        expect(session.snapshot().turns.flatMap(({ tools }) => tools)).toEqual([]);
     });
 });
 
@@ -556,13 +568,16 @@ describe("while one turn is ending and the next has not begun", () => {
     });
 
     it("begins no turn from it after a Stop", async () => {
-        const { answerOf, endPrompt, release, request, session, speak, told } = await withHeldEnd();
+        const { agent, answerOf, endPrompt, release, request, session, speak, told } = await withHeldEnd();
 
         await endPrompt();
         await speak("One more thing.");
         await request(9);
         session.cancel();
         await release();
+
+        // The agent is told: it was at work although no turn ran.
+        expect(agent.written.some((frame) => frame.method === "session/cancel")).toBe(true);
 
         expect(statusOf(session)).toBe("idle");
         expect(told).not.toContain("own turn");
