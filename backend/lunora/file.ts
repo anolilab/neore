@@ -137,18 +137,14 @@ export const startReadingAgain = async (
     now: number,
 ): Promise<boolean> => {
     // From `failed`, or from a `pending` that has gone stale (it is shown as failed): the write names the state it read.
-    const { applied } = await ctx.db.patchIf(
-        "chatFiles",
-        file._id as Id<"chatFiles">,
-        {
-            patch: { extractionPendingAt: now, extractionStatus: "pending" },
-            where: {
-                discardingAt: null,
-                extractionStatus: file.extractionStatus === "pending" ? "pending" : "failed",
-                ...(file.extractionStatus === "pending" && { extractionPendingAt: file.extractionPendingAt }),
-            },
-        } as never,
-    );
+    const patch = { extractionPendingAt: now, extractionStatus: "pending" as const };
+    const { applied } =
+        file.extractionStatus === "pending" && file.extractionPendingAt !== undefined
+            ? await ctx.db.patchIf("chatFiles", file._id as Id<"chatFiles">, {
+                  patch,
+                  where: { discardingAt: null, extractionPendingAt: file.extractionPendingAt, extractionStatus: "pending" },
+              })
+            : await ctx.db.patchIf("chatFiles", file._id as Id<"chatFiles">, { patch, where: { discardingAt: null, extractionStatus: "failed" } });
 
     if (!applied) {
         return false;
