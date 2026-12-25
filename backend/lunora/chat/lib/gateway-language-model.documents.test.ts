@@ -5,7 +5,7 @@
 import type { LanguageModelV3CallOptions } from "@ai-sdk/provider";
 import { describe, expect, it } from "vitest";
 
-import { withoutUnreadableDocuments, withProviderToolNames } from "./gateway-language-model";
+import { GatewayLanguageModel, withoutUnreadableDocuments, withProviderToolNames } from "./gateway-language-model";
 
 const options = {
     prompt: [
@@ -54,5 +54,38 @@ describe(withProviderToolNames, () => {
             { content: [{ text: "Listing.", type: "text" }, call("mcp_Files__files_list"), call("webSearch")], role: "assistant" },
             { content: [result("mcp_Files__files_list")], role: "tool" },
         ]);
+    });
+});
+
+describe("a call's images", () => {
+    it("leaves out an image the provider would refuse, on every call the client makes", async () => {
+        const bytes = new Uint8Array(33);
+
+        bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        new DataView(bytes.buffer).setUint32(16, 600);
+        new DataView(bytes.buffer).setUint32(20, 12_000);
+
+        const sent: string[] = [];
+        const model = new GatewayLanguageModel({
+            gateway: async (_path: string, init: { body: string }) => {
+                sent.push(init.body);
+
+                return Response.json({ error: { message: "stop" } }, { status: 400 });
+            },
+            modelApiId: "anthropic/claude-sonnet-5",
+            modelId: "claude-sonnet-5",
+            provider: "openrouter",
+        } as unknown as ConstructorParameters<typeof GatewayLanguageModel>[0]);
+        const prompt = [{ content: [{ data: bytes, mediaType: "image/png", type: "file" }], role: "user" }] as unknown as LanguageModelV3CallOptions["prompt"];
+
+        await model.doGenerate({ prompt }).catch(() => undefined);
+        await model.doStream({ prompt }).catch(() => undefined);
+
+        expect(sent).toHaveLength(2);
+
+        for (const body of sent) {
+            expect(body).toContain("left out");
+            expect(body).not.toContain("uint8array");
+        }
     });
 });
