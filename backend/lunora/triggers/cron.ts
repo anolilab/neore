@@ -286,6 +286,15 @@ export const findNextRecurrenceAt = (cronExpression: string, after: number, time
     return next;
 };
 
+/** Whether an hour field names hours in a row, not single times of day: `*`, a step such as every sixth hour, or `9-17` (`9-9` is one time). */
+const isIntervalHours = (field: string): boolean =>
+    field.startsWith("*") ||
+    field.split(",").some((part) => {
+        const [from, to] = part.split("-", 2);
+
+        return to !== undefined && from !== to;
+    });
+
 /**
  * When the slot a schedule waits on (`pending`, armed in `from`) runs once its person has moved to the zone `to`.
  *
@@ -293,8 +302,8 @@ export const findNextRecurrenceAt = (cronExpression: string, after: number, time
  * instead would run today's 09:00 again after a flight west, and lose it after a flight east. A slot whose time has already passed in
  * the new zone is due at once (`now`), so it runs as one catch-up. A slot that is already due is left for the sweep.
  *
- * A schedule whose hour field is `*` or a step is an interval, not a time of day: it keeps its next firing when that is a slot in the
- * new zone too, else it takes the first slot there.
+ * A schedule whose hour field is `*`, a step or a window of hours is an interval, not a time of day: it keeps its next firing when that is
+ * a slot in the new zone too, else it takes the first slot there. Kept by the clock, a window would lose the hours a flight west adds to it.
  */
 export const movePendingSlot = (cronExpression: string, pending: number, from: string | null | undefined, to: string, now: number): number => {
     const next = findNextCronTime(cronExpression, now, to);
@@ -303,7 +312,7 @@ export const movePendingSlot = (cronExpression: string, pending: number, from: s
         return pending;
     }
 
-    if (cronExpression.trim().split(WHITESPACE_RE)[1]!.startsWith("*")) {
+    if (isIntervalHours(cronExpression.trim().split(WHITESPACE_RE)[1]!)) {
         return findNextCronTime(cronExpression, pending - 60_000, to) === pending ? pending : next;
     }
 
