@@ -179,6 +179,8 @@ const shellProbe: {
     agentBrowser?: Browser["agent"];
     device: boolean;
     dictation?: DictationProbe;
+    /** Shows a recording of the browser panel. Only in an unpackaged build. */
+    openRecording?: (id: unknown) => Promise<void>;
     openTerminal: (folder: string) => Promise<void>;
     /** Whether the Quick Composer window exists: it is created on its first use. */
     quickComposer: boolean;
@@ -1772,6 +1774,7 @@ const start = (): void => {
 
     if (!app.isPackaged) {
         shellProbe.agentBrowser = state.browser.agent;
+        shellProbe.openRecording = state.browser.recordings.open;
     }
 
     registerIpc();

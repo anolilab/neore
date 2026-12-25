@@ -8,6 +8,7 @@ import { internal } from "../../_generated/internal";
 import type { ToolCtx as ToolContext } from "../../agent/client";
 import { createTool } from "../../agent/client";
 import { MAX_LENGTH } from "../../lib/validators";
+import { isOwnersOwnTurn } from "../lib/person-tools";
 import toonEncodeOutput from "./toon-encode";
 
 const MESSAGES: Record<string, string> = {
@@ -21,10 +22,9 @@ const MESSAGES: Record<string, string> = {
 export const linkIssueTool = createTool<{ url: string }, object, ToolContext>({
     description: `Link this chat to an issue, so the person can find the chat by it later. Use it when this chat is working on that issue and it is not linked yet; not for an issue that is only mentioned, and not again for one the person took off the chat. One issue per call.`,
     execute: async (context, { url }) => {
-        const { runTurn, startedBy, threadId, userId } = context;
+        const { threadId, userId } = context;
 
-        // A turn someone other than the owner started, an admin acting as them included, never writes to the owner's chat.
-        if (!userId || !threadId || runTurn?.impersonated === true || (startedBy !== undefined && startedBy !== userId)) {
+        if (!userId || !threadId || !isOwnersOwnTurn(context)) {
             return { message: MESSAGES.not_allowed, status: "not_allowed" };
         }
 

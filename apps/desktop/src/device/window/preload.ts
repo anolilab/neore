@@ -64,6 +64,10 @@ const api: DeviceWindowApi = {
     browserImport: (request) => ipcRenderer.invoke(LOCAL_CHANNEL.browserImport, request),
     browserImportSources: () => ipcRenderer.invoke(LOCAL_CHANNEL.browserImportSources),
     browserProfiles: () => ipcRenderer.invoke(LOCAL_CHANNEL.browserProfiles),
+    browserRecordings: () => ipcRenderer.invoke(LOCAL_CHANNEL.browserRecordings),
+    browserRecordingsDelete: (id) => ipcRenderer.invoke(LOCAL_CHANNEL.browserRecordingsDelete, id),
+    browserRecordingsOpen: (id) => ipcRenderer.invoke(LOCAL_CHANNEL.browserRecordingsOpen, id),
+    browserRecordingsSet: (enabled) => ipcRenderer.invoke(LOCAL_CHANNEL.browserRecordingsSet, enabled),
     browserSet: (enabled) => ipcRenderer.invoke(LOCAL_CHANNEL.browserSet, enabled),
     checkpointsDelete: (folderId: string) => ipcRenderer.invoke(LOCAL_CHANNEL.checkpointsDelete, folderId),
     checkpointsInterrupted: () => ipcRenderer.invoke(LOCAL_CHANNEL.checkpointsInterrupted),
@@ -99,6 +103,13 @@ const api: DeviceWindowApi = {
         ipcRenderer.on(LOCAL_EVENT.acp, listener);
 
         return () => ipcRenderer.removeListener(LOCAL_EVENT.acp, listener);
+    },
+    onBrowserRecordings: (handler) => {
+        const listener = () => handler();
+
+        ipcRenderer.on(LOCAL_EVENT.browserRecordings, listener);
+
+        return () => ipcRenderer.removeListener(LOCAL_EVENT.browserRecordings, listener);
     },
     onChanged: (handler) => {
         const listener = () => handler();

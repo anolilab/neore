@@ -238,6 +238,28 @@ describe("archiveMergedThread", () => {
         expect(await statusOf(threadId)).toBe("active");
     });
 
+    it("keeps a chat marked to stay open after its merge, for good: taking the mark off later archives nothing", async () => {
+        const threadId = await setUp({ autoArchiveMergedChats: true });
+        const mark = async (keepAfterMerge: unknown) => await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { keepAfterMerge }));
+
+        await mark({ by: "agent", keep: true });
+        await seeMerge();
+        expect(await statusOf(threadId)).toBe("active");
+
+        await mark({ by: "owner", keep: false });
+        await seeMerge();
+        expect(await statusOf(threadId)).toBe("active");
+    });
+
+    it("archives a chat whose owner turned the mark off before the merge", async () => {
+        const threadId = await setUp({ autoArchiveMergedChats: true });
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { keepAfterMerge: { by: "owner", keep: false } }));
+        await seeMerge();
+
+        expect(await statusOf(threadId)).toBe("archived");
+    });
+
     it("archives a merge once: a chat reopened after the merge is not archived again by a later read", async () => {
         const threadId = await setUp({ autoArchiveMergedChats: true });
 
