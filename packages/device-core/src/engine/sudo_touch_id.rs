@@ -327,8 +327,9 @@ impl Vault {
 
     /// What the question for a password offers, and the epoch it is asked under.
     pub(super) fn offer(self: &Arc<Self>) -> (Option<TouchId>, u64) {
+        let allowed = self.lock().allowed;
         // Asked only for those who switched it on.
-        let ready = self.lock().allowed && self.look().is_none();
+        let ready = allowed && self.look().is_none();
         let state = self.lock();
         let offered = (ready && state.allowed).then(|| {
             if state.saved.is_some() {
