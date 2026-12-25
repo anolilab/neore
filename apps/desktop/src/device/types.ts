@@ -256,6 +256,7 @@ export interface DeviceCore {
     acpInstallNpm: (request: string) => Promise<string>;
     acpInstallPrune: (agentKey: string) => void;
     acpInstallStage: () => string;
+    acpInstallUv: (request: string) => Promise<string>;
     /** Moving a thread's uncommitted work into a worktree (`acp/move/`): the roots come from the approval by ids, only while the folder's worktrees switch is on, and no link is followed. Each throws a fixed phrase. */
     acpMoveCopyAsync: (folderId: string, worktreeId: string, relativePath: string, expect: string) => Promise<string>;
     acpMoveObserveAsync: (folderId: string, worktreeId: string | undefined, relativePath: string) => Promise<string>;

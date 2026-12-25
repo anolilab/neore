@@ -36,7 +36,6 @@ import ViduText from "@lobehub/icons/es/Vidu/components/Text";
 import XAIText from "@lobehub/icons/es/XAI/components/Text";
 import XiaomiMiMoText from "@lobehub/icons/es/XiaomiMiMo/components/Text";
 import ZAIText from "@lobehub/icons/es/ZAI/components/Text";
-import type { ModelCatalogEntry } from "@neore/ai/models";
 import { IMAGE_CATALOG, TEXT_CATALOG, VIDEO_CATALOG } from "@neore/ai/models";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@neore/ui/components/accordion";
 import { Button } from "@neore/ui/components/button";
@@ -46,6 +45,8 @@ import { ChevronDown } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useId, useState } from "react";
 
+import type { Maker } from "../data/makers";
+import { groupByMaker } from "../data/makers";
 import { BeamLeave } from "../landing-chat/beam";
 import { COLUMN, PAGE_MARGIN } from "../landing-chat/column";
 import { HomeLink } from "../landing-chat/header-parts";
@@ -92,28 +93,9 @@ const PROVIDER_ICONS: Record<string, IconType> = {
     "Z.AI": ZAIText,
 };
 
-/** Where the logo says something else than the catalogue. */
-const LOGO_NAMES: Record<string, string> = { Moonshot: "Kimi", "Moonshot AI": "Kimi" };
-
-interface Maker {
-    models: ModelCatalogEntry[];
-    name: string;
-}
-
 /** Every model maker by name, in four columns that read downwards. */
 const MAKER_COLUMNS: Maker[][] = (() => {
-    const makers = new Map<string, Maker>();
-
-    for (const model of [...TEXT_CATALOG, ...IMAGE_CATALOG, ...VIDEO_CATALOG]) {
-        // The catalogue spells one maker two ways: Z.AI and Z.ai.
-        const key = model.provider.toLowerCase();
-        const maker = makers.get(key) ?? { models: [], name: LOGO_NAMES[model.provider] ?? model.provider };
-
-        maker.models.push(model);
-        makers.set(key, maker);
-    }
-
-    const sorted = [...makers.values()].toSorted((a, b) => a.name.localeCompare(b.name, "en"));
+    const sorted = groupByMaker([...TEXT_CATALOG, ...IMAGE_CATALOG, ...VIDEO_CATALOG]).toSorted((a, b) => a.name.localeCompare(b.name, "en"));
     const height = Math.ceil(sorted.length / 4);
 
     return [0, 1, 2, 3].map((column) => sorted.slice(column * height, (column + 1) * height));
@@ -238,6 +220,11 @@ const LandingFooter: FC<{ slogan?: boolean }> = ({ slogan = true }) => {
                             <li>
                                 <Link className={LINK} hash="features" onClick={() => focusSection("make")} to="/">
                                     {t`Features`}
+                                </Link>
+                            </li>
+                            <li>
+                                <Link className={LINK} to="/coding-agents">
+                                    {t`Coding agents`}
                                 </Link>
                             </li>
                             <li>

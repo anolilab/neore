@@ -244,6 +244,12 @@ export declare class DeviceCore {
    */
   acpInstallNpm(request: string): Promise<string>
   /**
+   * Verifies a downloaded Python wheel against the package index's SHA-256, installs it and its dependencies with uv from
+   * wheels alone, and registers the agent pinned, with the hash of the installed files (`UvInstallRequest`, JSON). Not
+   * reachable through `acp_update`. Validation is in Rust. Asynchronous, as `acpInstallNpm` is.
+   */
+  acpInstallUv(request: string): Promise<string>
+  /**
    * Deletes the installed versions of an agent other than the pinned one. Run it after closing the sessions
    * the install took the approval from.
    */

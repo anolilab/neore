@@ -1,4 +1,13 @@
+import {
+    EMBEDDING_MODEL_ID as SHARED_EMBEDDING_ID,
+    MAX_POLICY_ENTRY_CHARS,
+    RERANK_MODEL_ID as SHARED_RERANK_ID,
+    WORKERS_AI_PROVIDER as SHARED_PROVIDER,
+} from "@neore/ai/organization-policy";
 import { describe, expect, it } from "vitest";
+
+import { EMBEDDING_MODEL_ID, RERANK_MODEL_ID, WORKERS_AI_PROVIDER } from "../../chat/lib/embedding-model-ids";
+import { MAX_LENGTH } from "../../lib/validators";
 
 import {
     MANAGED_SETTINGS,
@@ -334,5 +343,14 @@ describe("permissionCapOf", () => {
     it("caps a policy that can no longer be read at ask, never auto", () => {
         expect(permissionCapOf(readPolicyState("{ not json"))).toBe("ask");
         expect(permissionCapOf(readPolicyState(document({ permissionCap: "superuser" })))).toBe("ask");
+    });
+});
+
+describe("the shared parser's copies of backend constants", () => {
+    it("agrees with the limits and the search model ids the backend enforces", () => {
+        expect(MAX_POLICY_ENTRY_CHARS).toBe(MAX_LENGTH.short);
+        expect(SHARED_EMBEDDING_ID).toBe(EMBEDDING_MODEL_ID);
+        expect(SHARED_RERANK_ID).toBe(RERANK_MODEL_ID);
+        expect(SHARED_PROVIDER).toBe(WORKERS_AI_PROVIDER);
     });
 });

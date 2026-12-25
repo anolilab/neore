@@ -22,7 +22,7 @@ const openPanel = (tab: chrome.tabs.Tab | undefined): void => {
 
     if (sidebar) {
         sidebar.open().catch((error: unknown) => {
-            console.warn("[anole] could not open the sidebar", error);
+            console.warn("[neore] could not open the sidebar", error);
         });
 
         return;
@@ -33,7 +33,7 @@ const openPanel = (tab: chrome.tabs.Tab | undefined): void => {
     }
 
     chrome.sidePanel.open({ windowId: tab.windowId }).catch((error: unknown) => {
-        console.warn("[anole] could not open the side panel", error);
+        console.warn("[neore] could not open the side panel", error);
     });
 };
 
@@ -80,12 +80,12 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
     createMenus();
 
     migrateFromCookieSession({ isFirefox: IS_FIREFOX, reason }).catch((error: unknown) => {
-        console.warn("[anole] could not check the sign-in migration", error);
+        console.warn("[neore] could not check the sign-in migration", error);
     });
 
     // Toolbar click opens the panel (no popup).
     chrome.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true }).catch((error: unknown) => {
-        console.warn("[anole] could not set side panel behaviour", error);
+        console.warn("[neore] could not set side panel behaviour", error);
     });
 });
 
@@ -96,7 +96,7 @@ const firefoxSidebar = firefoxBrowser()?.sidebarAction;
 if (firefoxSidebar) {
     chrome.action.onClicked.addListener(() => {
         firefoxSidebar.toggle().catch((error: unknown) => {
-            console.warn("[anole] could not toggle the sidebar", error);
+            console.warn("[neore] could not toggle the sidebar", error);
         });
     });
 }

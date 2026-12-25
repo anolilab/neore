@@ -240,6 +240,21 @@ the person confirmed). The desktop resolves a version manager's shim to the Node
 it, and refuses npm older than 11.10 (`acp/node-tools.ts#resolveNodeTools`); the installed package must be the pinned name and version, and its program (a JavaScript file, picked
 like `npx` would) must be inside it. The agent is recorded to run `node <program>`.
 
+### Python (`uvx`) agents
+
+`acp_install_uv` installs a downloaded wheel in the same way: its SHA-256 must equal the Python Package Index's before and
+after uv runs, and uv (`uv pip install --target`, by the absolute path the person confirmed) takes wheels only
+(`--only-binary :all:`), so nothing is built and no package code runs at the install. No uv configuration, other index or
+Python download takes part, and a wheel that requires something from an address (`name @ https://…`) is refused. The folder is
+`pypi-<version>-<16 hex of the tree hash>` and holds `packages/` and `launch.py`; the agent is recorded to run
+`python <launch.py>`.
+
+The launcher starts that Python again with `-I -S -B` and runs the script uv generated for the package, the one `uvx` would
+pick. Without the flags, `PYTHONPATH`, the working folder or a package installed beside that Python could stand in for a
+hashed one, and byte code written at a start would change the hashed folder (uv compiles it at the install). A program the
+agent starts itself does not see its packages. The Python binary is neither hashed nor pinned. The desktop finds a Python
+that is on the computer (`uv python find --no-python-downloads`) and never downloads one.
+
 ## Headless host (`neore-host pair | run | unpair`, feature `headless`)
 
 A machine the owner pairs by code, as a device with its own secret (unlike an SSH server, whose secret stays on the

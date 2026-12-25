@@ -743,3 +743,264 @@ describe("thread send --fresh", () => {
         },
     );
 });
+
+describe("policy check", () => {
+    const check = async (argv: string[], files: Record<string, string> = {}, piped: string | null = null) => {
+        const io = ioFor();
+        const calls: string[] = [];
+        const context = {
+            fetch: async () => {
+                calls.push("fetch");
+
+                return Response.json({});
+            },
+            io,
+            readFile: async (path: string) => {
+                const text = files[path];
+
+                if (text === undefined) {
+                    throw new Error("ENOENT");
+                }
+
+                return new TextEncoder().encode(text);
+            },
+            readStdin: async () => piped,
+            stdinIsTTY: piped === null,
+        } as unknown as Context;
+        const code = await run(["policy", "check", ...argv], context);
+
+        return { calls, code, io };
+    };
+
+    const VALID = JSON.stringify({
+        models: { allowed: ["gpt-5", "bge-m3", "bge-reranker-base"] },
+        providers: { allowed: ["openrouter", "cloudflare"] },
+        schemaVersion: 1,
+    });
+
+    it("is listed in the help, which still ends with its exit codes", async () => {
+        const io = ioFor();
+
+        expect(await run(["help"], { io } as unknown as Context)).toBe(EXIT.ok);
+        expect(io.stdout.text()).toContain("policy check <file|->");
+        expect(io.stdout.text()).toContain("Exit codes: 0 ok");
+    });
+
+    it("accepts a valid file offline, with no request and no warning", async () => {
+        const { calls, code, io } = await check(["policy.json"], { "policy.json": VALID });
+
+        expect(code).toBe(EXIT.ok);
+        expect(io.stdout.text()).toContain("valid: the document passes");
+        expect(io.stdout.text()).toContain("A save still needs an owner");
+        expect(io.stdout.text()).not.toContain("warning:");
+        expect(calls).toEqual([]);
+    });
+
+    it("refuses what the server refuses, naming the reason, and exits 1", async () => {
+        const { code, io } = await check(["policy.json"], { "policy.json": JSON.stringify({ providers: { allowed: ["anthropic"] }, schemaVersion: 1 }) });
+
+        expect(code).toBe(EXIT.error);
+        expect(io.stderr.text()).toContain("invalid:");
+        expect(io.stderr.text()).toContain('"openrouter"');
+    });
+
+    it("refuses a typo'd key and bad JSON", async () => {
+        const typo = await check(["a.json"], { "a.json": JSON.stringify({ modles: {}, schemaVersion: 1 }) });
+        const broken = await check(["b.json"], { "b.json": "{ nope" });
+
+        expect([typo.code, broken.code]).toEqual([EXIT.error, EXIT.error]);
+    });
+
+    it("warns, and still exits 0, when the lists leave search on keywords", async () => {
+        const { code, io } = await check(["policy.json"], {
+            "policy.json": JSON.stringify({ models: { allowed: ["gpt-5"] }, providers: { allowed: ["openrouter"] }, schemaVersion: 1 }),
+        });
+
+        expect(code).toBe(EXIT.ok);
+
+        const out = io.stdout.text();
+
+        expect(out).toContain('"bge-m3"');
+        expect(out).toContain('"bge-reranker-base"');
+        expect(out).toContain('"cloudflare"');
+    });
+
+    it("prints a machine-readable answer with --json", async () => {
+        const accepted = await check(["policy.json", "--json"], { "policy.json": JSON.stringify({ models: { allowed: ["gpt-5"] }, schemaVersion: 1 }) });
+
+        expect(JSON.parse(accepted.io.stdout.text())).toMatchObject({
+            ok: true,
+            warnings: [{ code: "embedding-model-missing" }, { code: "rerank-model-missing" }],
+        });
+
+        const refused = await check(["policy.json", "--json"], { "policy.json": "[]" });
+
+        expect(refused.code).toBe(EXIT.error);
+        expect(JSON.parse(refused.io.stdout.text())).toEqual({ error: "The policy must be a JSON object", ok: false });
+    });
+
+    it("reads stdin for `-`, and says so when nothing is piped", async () => {
+        const piped = await check(["-"], {}, VALID);
+
+        expect(piped.code).toBe(EXIT.ok);
+
+        const none = await check(["-"]);
+
+        expect(none.code).toBe(EXIT.usage);
+        expect(none.io.stderr.text()).toContain("Nothing piped");
+    });
+
+    it("is a usage error without a file, for a missing file, and for a bare `policy`", async () => {
+        const bare = await check([]);
+
+        expect(bare.code).toBe(EXIT.usage);
+
+        const missing = await check(["nope.json"]);
+
+        expect(missing.code).toBe(EXIT.usage);
+        expect(missing.io.stderr.text()).toContain("Cannot read nope.json");
+
+        const io = ioFor();
+
+        expect(await run(["policy"], { io } as unknown as Context)).toBe(EXIT.usage);
+        expect(io.stderr.text()).toContain("policy check");
+    });
+});
+
+describe("policy show", () => {
+    const ENTRY = {
+        canEdit: true,
+        organizationId: "org_acme",
+        organizationName: "Acme Research",
+        organizationSlug: "acme-research",
+        policy: {
+            maxThreadMode: "supervised",
+            models: { allowed: ["gpt-5"] },
+            permissionCap: "ask",
+            providers: { allowed: ["openrouter", "cloudflare"] },
+            schemaVersion: 1,
+            settings: { memoryEnabled: { locked: true, value: false } },
+        },
+        revision: 3,
+        role: "owner",
+        unreadable: false,
+        updatedAt: Date.UTC(2026, 10, 4, 12),
+    };
+
+    const show = async (argv: string[], data: unknown[]) => {
+        const urls: string[] = [];
+        const io = ioFor();
+        const context = {
+            fetch: async (url: string) => {
+                urls.push(url);
+
+                return Response.json({ data, nextCursor: null });
+            },
+            io,
+            stdinIsTTY: true,
+        } as unknown as Context;
+        const code = await run(["policy", "show", ...argv, "--api-key", "nk_1", "--api-url", "https://api.test"], context);
+
+        return { code, io, urls };
+    };
+
+    it("prints each organization's policy and what its lists leave out", async () => {
+        const { code, io, urls } = await show([], [ENTRY]);
+        const out = io.stdout.text();
+
+        expect(code).toBe(EXIT.ok);
+        expect(urls).toEqual(["https://api.test/api/v1/policy?limit=100"]);
+        expect(out).toContain("Acme Research (org_acme) - owner, can edit; revision 3");
+        expect(out).toContain("models:        gpt-5");
+        expect(out).toContain("providers:     openrouter, cloudflare");
+        expect(out).toContain("setting memoryEnabled: locked off");
+        expect(out).toContain('"bge-m3"');
+    });
+
+    it("names one organization with --org, and refuses the flag elsewhere", async () => {
+        const { urls } = await show(["--org", "org_acme"], [ENTRY]);
+
+        expect(urls).toEqual(["https://api.test/api/v1/policy?organization=org_acme&limit=100"]);
+
+        const io = ioFor();
+
+        expect(await run(["models", "--org", "x"], { io } as unknown as Context)).toBe(EXIT.usage);
+        expect(io.stderr.text()).toContain("has no --org");
+    });
+
+    it("says so for an organization with no policy, an unreadable one, and no organization", async () => {
+        const none = await show([], [{ ...ENTRY, canEdit: false, policy: null, revision: null, role: "member" }]);
+
+        expect(none.io.stdout.text()).toContain("member; no policy yet");
+        expect(none.io.stdout.text()).toContain("No policy set");
+
+        const broken = await show([], [{ ...ENTRY, policy: null, unreadable: true }]);
+
+        expect(broken.io.stdout.text()).toContain("cannot be read");
+        expect(broken.io.stdout.text()).toContain("Replace it in the app");
+
+        const brokenForMember = await show([], [{ ...ENTRY, canEdit: false, policy: null, role: "member", unreadable: true }]);
+
+        expect(brokenForMember.io.stdout.text()).toContain("An organization owner can replace it in the app");
+        const empty = await show([], []);
+
+        expect(empty.io.stdout.text()).toContain("You belong to no organization");
+    });
+
+    it("follows the pages of organizations, so a long list is not cut", async () => {
+        const urls: string[] = [];
+        const io = ioFor();
+        const context = {
+            fetch: async (url: string) => {
+                urls.push(url);
+
+                const isFirst = !url.includes("cursor=");
+
+                return Response.json(
+                    isFirst
+                        ? { data: [{ ...ENTRY, organizationId: "org_one", organizationName: "One" }], nextCursor: "next-page" }
+                        : { data: [{ ...ENTRY, organizationId: "org_two", organizationName: "Two" }], nextCursor: null },
+                );
+            },
+            io,
+            stdinIsTTY: true,
+        } as unknown as Context;
+
+        expect(await run(["policy", "show", "--api-key", "nk_1", "--api-url", "https://api.test"], context)).toBe(EXIT.ok);
+        expect(urls).toHaveLength(2);
+        expect(urls[1]).toContain("cursor=next-page");
+        expect(io.stdout.text()).toContain("One (org_one)");
+        expect(io.stdout.text()).toContain("Two (org_two)");
+    });
+
+    it("does not stop at a thousand organizations: it follows the cursor to the last page", async () => {
+        const TOTAL = 1250;
+        const io = ioFor();
+        const context = {
+            fetch: async (url: string) => {
+                const start = Number(new URL(url).searchParams.get("cursor") ?? "0");
+                const end = Math.min(start + 100, TOTAL);
+                const data = Array.from({ length: end - start }, (_, index) => {
+                    return { ...ENTRY, organizationId: `org_${String(start + index)}`, organizationName: `Org ${String(start + index)}` };
+                });
+
+                return Response.json({ data, nextCursor: end < TOTAL ? String(end) : null });
+            },
+            io,
+            stdinIsTTY: true,
+        } as unknown as Context;
+
+        expect(await run(["policy", "show", "--json", "--api-key", "nk_1", "--api-url", "https://api.test"], context)).toBe(EXIT.ok);
+
+        const printed = JSON.parse(io.stdout.text()) as { organizationId: string }[];
+
+        expect(printed).toHaveLength(TOTAL);
+        expect(printed.at(-1)?.organizationId).toBe(`org_${String(TOTAL - 1)}`);
+    });
+
+    it("prints the entries as JSON with --json", async () => {
+        const { io } = await show(["--json"], [ENTRY]);
+
+        expect(JSON.parse(io.stdout.text())).toEqual([ENTRY]);
+    });
+});
