@@ -34,6 +34,7 @@ import { dropStoredDrafts } from "@/features/chat/split/composer-drafts";
 import { clearThreadListCache, releaseThreadListWrites } from "@/features/chat/thread-list/lib/thread-list-cache";
 import { useUserPreferences } from "@/features/layout/hooks/use-ui-state";
 import { useReleasePushOnSignOut } from "@/features/notifications/hooks/use-release-push-on-sign-out";
+import { dropTaskHandOff } from "@/features/tasks/lib/task-hand-off";
 import updateLocale, { isSupportedLocale } from "@/functions/update-locale";
 import { resetAnalyticsIdentity } from "@/lib/analytics";
 import type { AuthClient } from "@/lib/auth/client";
@@ -323,6 +324,7 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
                                 clearPromptQueues(departing);
                                 clearClones();
                                 dropStoredDrafts(departing);
+                                dropTaskHandOff();
                                 resetAnalyticsIdentity();
                                 // Only after the session ends: a failed sign-out keeps the badge.
                                 await setNativeBadge(0);
