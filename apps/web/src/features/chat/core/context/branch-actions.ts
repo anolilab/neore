@@ -3,6 +3,7 @@ import { withUnlockProofBody } from "@neore/client-runtime";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 
 import type useLocalModelTurn from "@/features/local-models/hooks/use-local-model-turn";
+import { savedPromptImages } from "@/features/local-models/lib/prompt-images";
 import type { UIMessage } from "@/lib/agent";
 import { trackEvent } from "@/lib/analytics";
 
@@ -126,6 +127,7 @@ const reloadMessageOnce = async (env: ReloadMessageEnv, messageId: string) => {
         await sendLocalTurn({
             branch: { kind: "regenerate", messageId: userMessage.id },
             history: afterLastContextReset(currentMessages.slice(0, userMessageIndex)),
+            images: savedPromptImages(userMessage.parts),
             onNotSaved: (message) => {
                 setHiddenMessageIds(unhiding(messagesToHide));
 
@@ -336,6 +338,8 @@ export const runEditMessage = async (env: EditMessageEnv, messageId: string, raw
         await sendLocalTurn({
             branch: { kind: "edit", messageId },
             history: afterLastContextReset(currentMessages.slice(0, messageIndex)),
+            // The edited prompt keeps the original's images, here and where it is saved.
+            images: savedPromptImages(message.parts),
             onNotSaved: (notSaved) => {
                 setOptimisticMessages(withoutMessage(optimisticId));
                 setHiddenMessageIds(unhiding(messagesToHide));

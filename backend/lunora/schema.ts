@@ -3034,7 +3034,9 @@ export const schema = defineSchema({
         speaker: v.optional(v.object({ name: v.string(), skillId: v.string() })),
         streamId: v.id("persistentStreams"),
         text: v.string(),
-        // A long MCP tool call's latest progress report (`chat/lib/mcp-progress.ts`), or `ended` once the
+        // `toolProgress.phase` of the report below, kept beside it: a new key inside a stored object reads as a breaking change.
+        toolPhase: v.optional(v.union(v.literal("running"), v.literal("writing"))),
+        // A tool call's latest progress report (`chat/lib/mcp-progress.ts`), or `ended` once the
         // call is over. The chunk carries no text: the placeholder keeps the newest per `toolCallId`.
         toolProgress: v.optional(
             v.object({
@@ -4524,6 +4526,8 @@ export const schema = defineSchema({
         // A host run's turn (`persistentStreams.hostTurnId`): the host's `turn_end` finishes the run that sent it,
         // and a turn nobody dispatched (one typed in the desktop window) finishes none.
         hostTurnId: v.optional(v.string()),
+        // An admin acting as the person sent the dispatch, or started the reply that did: a computer is sent no account guidance with it.
+        impersonated: v.optional(v.literal(true)),
         // Set when the loop of a run that was stopped while running is known to be gone (it reported, or the
         // reaper fired): until then it may still write into the worker's thread, so the next message waits.
         loopExitedAt: v.optional(v.number()),
@@ -5478,6 +5482,10 @@ export const schema = defineSchema({
         // The pause the request was asked in: the first request's id, shared by every row of that pause. Absent on rows written before
         // it existed, which the reminder groups by creation time instead.
         pauseId: v.optional(v.string()),
+        // For an `askUser` question only: its first question, cut to 200 characters (`chat/lib/request-preview.ts`), for the sidebar
+        // row (`getWaitingDetails`). Never set for a tool approval, a secret card or a connector sign-in; absent when the text held a
+        // sensitive-term placeholder. Goes with the row.
+        preview: v.optional(v.string().max(200)),
         // When the one reminder push for this pending request went out (`lib/approval-reminder.ts`). Absent until it does.
         reminderSentAt: v.optional(v.number()),
         // The reply the request belongs to: `config.replyKey`, else the stream that answered it (`replyKeyOfStream` resolves the
@@ -5934,6 +5942,8 @@ export const schema = defineSchema({
         aboutMe: v.optional(v.string()),
         // Appearance presets (accepted values: `auth/fields.ts`).
         accentColor: v.optional(v.string()),
+        // Ask before a sub-agent runs on another model than the reply that delegates (`sub-agents/delegation-model.ts`). Absent = on.
+        askBeforeOtherModel: v.optional(v.boolean()),
         // Auto-archive threads idle this many days (`agent/auto-archive.ts`). Absent or 0 = off; 7-365 otherwise.
         autoArchiveAfterDays: v.optional(v.number()),
         // Archive a chat when a pull request it is linked to merges (`agent/auto-archive.ts#archiveMergedThread`). Absent = off.
@@ -5945,6 +5955,8 @@ export const schema = defineSchema({
         autoCompactThreshold: v.optional(v.number()),
         // Opt-in: speak every finished reply aloud (`features/chat/voice-mode`). Absent = off.
         autoReadReplies: v.optional(v.boolean()),
+        // `custom:<endpoint>/<model>`: the person's own local model writes titles, commit and pull request text, on their computer, and no cloud model does. Absent or "" = Neore's.
+        backgroundModel: v.optional(v.string()),
         // The single backup model saved before `backupModels`, read only while that list is absent (`chat/lib/backup-model.ts#storedBackupModels`).
         backupModel: v.optional(v.string()),
         // Models a reply is retried on, in order, when the chosen model fails with an infrastructure error (`chat/lib/backup-model.ts`). Empty = none; absent = `backupModel`.

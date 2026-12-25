@@ -83,6 +83,7 @@ import { loadModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE, readOrgan
 import { defaultModelUnderRules, readsImagesAndCallsTools } from "../lib/utility-model";
 import { injectsSkillText } from "./lib/low-risk-approval";
 import { closeMCPClientsThenSettle } from "./lib/mcp-tools";
+import { createLiveToolCalls } from "./lib/live-tool-calls";
 import { labelMcpToolCalls } from "./lib/mcp-tool-labels";
 import { isStreamStopped, pipeToPersistentChunks, type PipedStream, STOP_POLL_MS, stopWhenStopped, toolProgressSink } from "./lib/persist-stream";
 import { CAP_WRAP_UP_INSTRUCTION, endedOnStepCap } from "./lib/cap-wrap-up";
@@ -1030,7 +1031,11 @@ export const runStreamingAgent = internalAction
                 };
 
                 try {
-                    piped = await pipeToPersistentChunks(ctx, streamId, result.fullStream, { runEpoch, steeredBefore: steering.steeredBefore });
+                    piped = await pipeToPersistentChunks(ctx, streamId, result.fullStream, {
+                        liveCalls: createLiveToolCalls(toolProgressSink(ctx, streamId, runEpoch), { labels: toolResult.mcpLabels }),
+                        runEpoch,
+                        steeredBefore: steering.steeredBefore,
+                    });
                 } catch (error) {
                     // The model call was aborted because a newer run took the stream: nothing of this run's is saved or ended.
                     if (wasReplaced(error)) {

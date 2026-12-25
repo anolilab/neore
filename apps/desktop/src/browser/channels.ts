@@ -10,6 +10,7 @@ export const BROWSER_CHANNEL = {
     find: "neore:browser:find",
     go: "neore:browser:go",
     height: "neore:browser:height",
+    hold: "neore:browser:hold",
     navigate: "neore:browser:navigate",
     newTab: "neore:browser:new-tab",
     openExternally: "neore:browser:open-externally",

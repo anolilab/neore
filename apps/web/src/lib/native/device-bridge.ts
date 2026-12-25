@@ -167,6 +167,48 @@ export const importMcpServersFromComputer = async (request: NativeMcpImportReque
     });
 };
 
+/** A model server of the person's network, as the computer offers it to their chats: no address, no key. */
+export interface NativeInferenceServer {
+    id: string;
+    models: string[];
+    name: string;
+}
+
+export interface NativeInferenceServers {
+    /** The computer's own loopback address the servers are reached through (`http://127.0.0.1:<port>`). */
+    origin: string;
+    servers: NativeInferenceServer[];
+}
+
+const LOOPBACK_ORIGIN = /^http:\/\/127\.0\.0\.1:\d{1,5}$/u;
+
+/** Whether the shell can offer model servers of the person's network. Known synchronously. */
+export const supportsInferenceServers = (): boolean =>
+    hasNativeCapability("inference-servers") && typeof getNative()?.hostLocal?.inferenceServers === "function";
+
+/** The servers the person offers to their chats, in the computer's own window; `undefined` while they offer none, and outside the shell. */
+export const readNativeInferenceServers = async (): Promise<NativeInferenceServers | undefined> => {
+    if (!supportsInferenceServers()) {
+        return undefined;
+    }
+
+    const answer = (await getNative()?.hostLocal?.inferenceServers?.()) as Partial<NativeInferenceServers> | null | undefined;
+
+    // Requests carry the chat's text there: nothing but this computer's own address is believed.
+    if (typeof answer?.origin !== "string" || !LOOPBACK_ORIGIN.test(answer.origin) || !Array.isArray(answer.servers)) {
+        return undefined;
+    }
+
+    return {
+        origin: answer.origin,
+        servers: answer.servers.flatMap((row: Partial<NativeInferenceServer> | null) =>
+            typeof row?.id === "string" && typeof row.name === "string" && Array.isArray(row.models)
+                ? [{ id: row.id, models: row.models.filter((model) => typeof model === "string"), name: row.name }]
+                : [],
+        ),
+    };
+};
+
 /** Whether the shell can show the files of an open thread's folder on this computer. Known synchronously, so a control can show or hide. */
 export const supportsHostFiles = (): boolean => hasNativeCapability("host-files") && typeof getNative()?.hostLocal?.hostFiles === "function";
 

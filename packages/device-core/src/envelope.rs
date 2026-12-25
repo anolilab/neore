@@ -94,6 +94,11 @@ pub struct CallEnvelope {
     pub nonce: String,
     #[serde(default)]
     pub tainted_by: Vec<String>,
+    /// The agent that asks, and its name: which browser profile it uses. Absent for the plain assistant, and from an older backend.
+    #[serde(default)]
+    pub agent_id: Option<String>,
+    #[serde(default)]
+    pub agent_name: Option<String>,
     /// The chat the call came from. Every chat call names one; the only calls without one are the global instruction
     /// files, started from a project's settings (`backend/lunora/devices/global-instructions.ts`).
     #[serde(default)]
