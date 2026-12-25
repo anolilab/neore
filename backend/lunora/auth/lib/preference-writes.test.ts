@@ -185,14 +185,26 @@ describe("the savers check the lock before they write", () => {
         expect(writes).toEqual(["patch aiUserPreferences", "insert aiUserPreferences"]);
     });
 
-    it("saveUserSettings refuses a locked dailyBriefEnabled and writes nothing", async () => {
-        const { db, writes } = fakeDatabase(lockAll(["dailyBriefEnabled"]));
-
-        await expect(saveUserSettings(db, { _id: "s1" as never }, "user_1", { dailyBriefEnabled: true }, "org_1")).rejects.toMatchObject({
-            code: "FORBIDDEN",
+    it("saveUserSettings writes dailyBriefEnabled under a stored policy that still locks it, and that policy keeps its other locks", async () => {
+        const stored = JSON.stringify({
+            schemaVersion: 1,
+            settings: { dailyBriefEnabled: { locked: true, value: false }, memoryEnabled: { locked: true, value: false } },
         });
-        await expect(saveUserSettings(db, null, "user_1", { dailyBriefEnabled: false }, "org_1")).rejects.toMatchObject({ code: "FORBIDDEN" });
-        expect(writes).toEqual([]);
+        const { db, writes } = fakeDatabase(stored);
+
+        await saveUserSettings(db, { _id: "s1" as never }, "user_1", { dailyBriefEnabled: true }, "org_1");
+        await saveUserSettings(db, null, "user_1", { dailyBriefEnabled: false }, "org_1");
+        expect(writes).toEqual(["patch userSettings", "insert userSettings"]);
+
+        await expect(assertSettingsWritable(db, "org_1", { memoryEnabled: true })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    });
+
+    it("saveUserSettings writes dailyBriefEnabled when the stored policy cannot be read", async () => {
+        const { db, writes } = fakeDatabase("{ not json");
+
+        await saveUserSettings(db, null, "user_1", { dailyBriefEnabled: true }, "org_1");
+
+        expect(writes).toEqual(["insert userSettings"]);
     });
 
     it("saveUserSettings writes taskEmailEnabled under a policy that locks every managed key, reading nothing", async () => {
