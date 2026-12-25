@@ -5151,6 +5151,10 @@ msgstr "Regioni consentite"
 msgid "Allowed tools"
 msgstr "Strumenti consentiti"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Allowing it means, in the agent's words: {allowName}"
+msgstr "Consentirlo significa, con le parole dell’agente: {allowName}"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "allowlist"
 msgstr "lista consentita"
@@ -44679,6 +44683,10 @@ msgstr "Questo agente non può duplicare una sessione."
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "Questo agente non può riprendere la propria sessione, quindi la conversazione è stata passata"
+
+#: src/features/chat/host/host-permission-card.tsx
+msgid "This agent offers no safe way to accept the plan once. You can only decline it."
+msgstr "Questo agente non offre un modo sicuro di accettare il piano una volta. Puoi solo rifiutarlo."
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "This answer is required."

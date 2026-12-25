@@ -66,6 +66,10 @@
             "types": "./dist/utils/index.d.ts",
             "default": "./dist/utils/index.js"
         },
+        "./utils/permission-options": {
+            "types": "./dist/utils/permission-options.d.ts",
+            "default": "./dist/utils/permission-options.js"
+        },
         "./utils/secret-redaction": {
             "types": "./dist/utils/secret-redaction.d.ts",
             "default": "./dist/utils/secret-redaction.js"

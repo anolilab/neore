@@ -3,7 +3,8 @@
 //! The main process registers each `session/request_permission` here and waits for the outcome; the window lists
 //! what is waiting and answers it. Rust is the one place that decides what an answer may be, whoever sends it:
 //! the agent's own option id, of the kind "allow once" or "reject once", for a request that is still waiting.
-//! An "always" option is refused, so an agent can never be told that a choice is remembered.
+//! An "always" option is refused, so an agent can never be told that a choice is remembered. An option that ends the agent's
+//! permission checks is dropped before anyone can answer with it, whatever its kind (`acp_options.rs`).
 //!
 //! These requests are kept apart from the device prompts (`approval.rs`): a device tool call (`shell_run`,
 //! `fs_write`, anything tainted) is decided one call at a time and never joins a batch.
@@ -20,6 +21,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::acp_options::{answerable, is_plan_like};
 use crate::actions::cap_utf8;
 
 /// How long a request waits for an answer before the agent is told it was cancelled.
@@ -168,22 +170,6 @@ pub struct AcpPermissions {
     /// Locked after `queue` when both are needed, never before it.
     queue: Mutex<Vec<Pending>>,
     tainted: Mutex<TaintedSessions>,
-}
-
-/// The options as offered, or none at all when two share an id: the answer names an option by its id, so the
-/// button the user pressed could be a different option from the one the agent receives. With none, a request
-/// can only be declined or cancelled.
-fn distinct_options(options: Vec<OfferedOption>) -> Vec<OfferedOption> {
-    let mut seen = HashSet::new();
-
-    if options
-        .iter()
-        .all(|option| seen.insert(option.option_id.as_str()))
-    {
-        options
-    } else {
-        Vec::new()
-    }
 }
 
 fn allow_option(request: &PermissionRequest) -> Option<&OfferedOption> {
@@ -348,6 +334,11 @@ impl AcpPermissions {
                 .plan
                 .as_ref()
                 .is_some_and(|text| text.len() > MAX_PLAN);
+        let is_plan = is_plan_like(
+            &request.tool_kind,
+            request.command.is_some(),
+            request.plan.is_some(),
+        );
         let request = PermissionRequest {
             agent_label: limited(request.agent_label, MAX_TEXT),
             command: request.command.map(|text| limited(text, MAX_TEXT * 4)),
@@ -357,8 +348,8 @@ impl AcpPermissions {
             details: limited(request.details, MAX_DETAILS),
             folder: limited(request.folder, MAX_TEXT),
             local_only: request.local_only,
-            // Checked on everything the agent sent, then cut: an id repeated past the cap would otherwise hide.
-            options: distinct_options(request.options)
+            // Checked on everything the agent sent, before anything is left out or cut: an id repeated past the cap would otherwise hide.
+            options: answerable(request.options, is_plan)
                 .into_iter()
                 .take(MAX_OPTIONS)
                 .collect(),
@@ -695,6 +686,97 @@ mod tests {
         Outcome::Selected {
             option_id: option_id.into(),
         }
+    }
+
+    fn plan(options: Vec<OfferedOption>) -> PermissionRequest {
+        PermissionRequest {
+            command: None,
+            options,
+            plan: Some("1. Do it".into()),
+            tool_kind: SWITCH_MODE.into(),
+            ..request("s1", "plan")
+        }
+    }
+
+    #[test]
+    fn a_plan_is_never_accepted_with_an_option_that_bypasses_permissions_whatever_the_order() {
+        let bypass = option("plan_bypass", ALLOW_ONCE);
+        let edits = option("plan_accept_edits", ALLOW_ONCE);
+        let by_hand = option("yes", ALLOW_ONCE);
+        let reject = option("no", REJECT_ONCE);
+
+        for options in [
+            vec![
+                bypass.clone(),
+                edits.clone(),
+                by_hand.clone(),
+                reject.clone(),
+            ],
+            vec![reject, by_hand, bypass, edits],
+        ] {
+            let permissions = Arc::new(AcpPermissions::default());
+            let (id, waiting) = queue(&permissions, plan(options));
+
+            assert!(permissions.answer(id, "plan_bypass").is_err());
+            assert!(permissions
+                .answer_remote("s1", "req-plan", "plan_bypass")
+                .is_err());
+
+            let view = permissions.view();
+            let listed: Vec<_> = view[0]
+                .options
+                .iter()
+                .map(|option| option.option_id.as_str())
+                .collect();
+
+            // Still waiting, and what allows least is what a client takes first.
+            assert_eq!(listed, ["yes", "plan_accept_edits"]);
+
+            permissions
+                .answer_remote("s1", "req-plan", "yes")
+                .expect("the narrow option is an answer");
+            assert_eq!(waiting.join().unwrap(), selected("yes"));
+        }
+    }
+
+    #[test]
+    fn a_plan_whose_only_allow_bypasses_permissions_can_only_be_declined() {
+        let permissions = Arc::new(AcpPermissions::default());
+        let named = OfferedOption {
+            name: "Yes, and bypass permissions".into(),
+            ..option("yes", ALLOW_ONCE)
+        };
+        let (id, waiting) = queue(&permissions, plan(vec![named, option("no", REJECT_ONCE)]));
+
+        assert!(permissions.view()[0].options.is_empty());
+        assert!(permissions.answer(id, "yes").is_err());
+        assert!(permissions.answer_remote("s1", "req-plan", "yes").is_err());
+
+        permissions.decline_remote("s1", "req-plan").unwrap();
+        assert_eq!(waiting.join().unwrap(), selected("no"));
+    }
+
+    #[test]
+    fn a_batch_never_gives_an_option_that_bypasses_permissions() {
+        let permissions = Arc::new(AcpPermissions::default());
+        let mut first = request("s1", "one");
+        let mut second = request("s1", "two");
+
+        first.options = vec![
+            option("bypassPermissions", ALLOW_ONCE),
+            option("ok", ALLOW_ONCE),
+        ];
+        second.options = vec![option("bypassPermissions", ALLOW_ONCE)];
+
+        let (one, waits) = queue(&permissions, first);
+        let (two, refused) = queue(&permissions, second);
+
+        assert!(permissions.answer_batch(&[one, two]).is_err());
+        permissions.answer_batch(&[one]).unwrap();
+        assert_eq!(waits.join().unwrap(), selected("ok"));
+
+        permissions.decline(two).unwrap();
+        assert_eq!(refused.join().unwrap(), Outcome::Cancelled);
     }
 
     #[test]

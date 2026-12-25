@@ -3,8 +3,10 @@ import { pickByLocale } from "@/notifications/approval-category";
 
 const en = {
     allow: "Allow once",
+    allowMeans: "Allowing it means, in the agent's words: {option}",
     asks: "The agent asks for permission:",
     busy: "Your computer is busy. Try again in a moment.",
+    bypassOnly: "This agent offers no safe way to accept the plan once. You can only decline it.",
     commandMissing: "The agent did not say which command it wants to run. You can decline here; to allow it, answer on your computer.",
     decline: "Decline",
     failed: "Could not send your answer. Try again.",
@@ -27,8 +29,10 @@ export type HostPermissionText = typeof en;
 
 const de: HostPermissionText = {
     allow: "Einmal erlauben",
+    allowMeans: "Erlauben bedeutet, in den Worten des Agenten: {option}",
     asks: "Der Agent bittet um Erlaubnis:",
     busy: "Dein Computer ist beschäftigt. Versuche es gleich noch einmal.",
+    bypassOnly: "Dieser Agent bietet keinen sicheren Weg, den Plan einmal anzunehmen. Du kannst ihn nur ablehnen.",
     commandMissing: "Der Agent hat nicht angegeben, welchen Befehl er ausführen will. Hier kannst du ablehnen; zum Erlauben antworte auf deinem Computer.",
     decline: "Ablehnen",
     failed: "Deine Antwort konnte nicht gesendet werden. Versuche es noch einmal.",
@@ -49,8 +53,10 @@ const de: HostPermissionText = {
 
 const es: HostPermissionText = {
     allow: "Permitir una vez",
+    allowMeans: "Permitirlo significa, en palabras del agente: {option}",
     asks: "El agente pide permiso:",
     busy: "Tu ordenador está ocupado. Inténtalo de nuevo en un momento.",
+    bypassOnly: "Este agente no ofrece una forma segura de aceptar el plan una vez. Solo puedes rechazarlo.",
     commandMissing: "El agente no indicó qué comando quiere ejecutar. Aquí puedes rechazarlo; para permitirlo, responde en tu ordenador.",
     decline: "Rechazar",
     failed: "No se pudo enviar tu respuesta. Inténtalo de nuevo.",
@@ -71,8 +77,10 @@ const es: HostPermissionText = {
 
 const fr: HostPermissionText = {
     allow: "Autoriser une fois",
+    allowMeans: "L’autoriser signifie, selon l’agent : {option}",
     asks: "L’agent demande une autorisation :",
     busy: "Votre ordinateur est occupé. Réessayez dans un instant.",
+    bypassOnly: "Cet agent ne propose aucun moyen sûr d’accepter le plan une fois. Vous pouvez seulement le refuser.",
     commandMissing: "L’agent n’a pas indiqué quelle commande il veut exécuter. Vous pouvez refuser ici ; pour autoriser, répondez sur votre ordinateur.",
     decline: "Refuser",
     failed: "Impossible d’envoyer votre réponse. Réessayez.",
@@ -93,8 +101,10 @@ const fr: HostPermissionText = {
 
 const it: HostPermissionText = {
     allow: "Consenti una volta",
+    allowMeans: "Consentirlo significa, con le parole dell’agente: {option}",
     asks: "L’agente chiede il permesso:",
     busy: "Il computer è occupato. Riprova tra un momento.",
+    bypassOnly: "Questo agente non offre un modo sicuro di accettare il piano una volta. Puoi solo rifiutarlo.",
     commandMissing: "L’agente non ha indicato quale comando vuole eseguire. Qui puoi rifiutare; per consentire, rispondi sul computer.",
     decline: "Rifiuta",
     failed: "Impossibile inviare la risposta. Riprova.",
@@ -115,8 +125,10 @@ const it: HostPermissionText = {
 
 const ja: HostPermissionText = {
     allow: "今回だけ許可",
+    allowMeans: "許可した場合の意味（エージェントの表現）：{option}",
     asks: "エージェントが許可を求めています：",
     busy: "コンピューターが処理中です。しばらくしてからもう一度お試しください。",
+    bypassOnly: "このエージェントには、計画を今回だけ安全に承認する方法がありません。拒否のみできます。",
     commandMissing: "エージェントは実行するコマンドを示していません。ここでは拒否のみできます。許可するにはコンピューターで回答してください。",
     decline: "拒否",
     failed: "回答を送信できませんでした。もう一度お試しください。",
@@ -137,8 +149,10 @@ const ja: HostPermissionText = {
 
 const pl: HostPermissionText = {
     allow: "Zezwól raz",
+    allowMeans: "Zezwolenie oznacza, słowami agenta: {option}",
     asks: "Agent prosi o zgodę:",
     busy: "Komputer jest zajęty. Spróbuj ponownie za chwilę.",
+    bypassOnly: "Ten agent nie daje bezpiecznego sposobu jednorazowego przyjęcia planu. Możesz go tylko odrzucić.",
     commandMissing: "Agent nie podał, jakie polecenie chce uruchomić. Tutaj możesz odmówić; aby zezwolić, odpowiedz na komputerze.",
     decline: "Odmów",
     failed: "Nie udało się wysłać odpowiedzi. Spróbuj ponownie.",
@@ -159,8 +173,10 @@ const pl: HostPermissionText = {
 
 const pt: HostPermissionText = {
     allow: "Permitir uma vez",
+    allowMeans: "Permitir significa, nas palavras do agente: {option}",
     asks: "O agente pede permissão:",
     busy: "O computador está ocupado. Tente novamente daqui a pouco.",
+    bypassOnly: "Este agente não oferece uma forma segura de aceitar o plano uma vez. Só pode recusá-lo.",
     commandMissing: "O agente não indicou que comando quer executar. Aqui pode recusar; para permitir, responda no computador.",
     decline: "Recusar",
     failed: "Não foi possível enviar a sua resposta. Tente novamente.",
@@ -181,8 +197,10 @@ const pt: HostPermissionText = {
 
 const zh: HostPermissionText = {
     allow: "允许一次",
+    allowMeans: "允许的含义（代理的原话）：{option}",
     asks: "代理请求许可：",
     busy: "你的电脑正忙。请稍后重试。",
+    bypassOnly: "此代理没有提供一次性安全接受计划的方式。你只能拒绝。",
     commandMissing: "代理没有说明要运行哪条命令。你可以在此拒绝；如要允许，请在电脑上回复。",
     decline: "拒绝",
     failed: "无法发送你的回复。请重试。",
