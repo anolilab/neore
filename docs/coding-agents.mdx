@@ -10,6 +10,10 @@ agent runs in a fresh cloud sandbox on your own Anthropic or OpenAI API key (Set
 repository, makes the change, and reports back with a summary and the diff. From there you can open a pull request.
 A run can take up to 20 minutes.
 
+A public repository is cloned from any `https://` address. For a private one, and to open a pull request, connect the host
+it is on: GitHub, a GitLab server (a merge request is opened there) or an Azure DevOps organization. The run uses your own
+sign-in for that server only, and never puts it in an address, a log or the clone's git configuration.
+
 ## Repository setup: `.neore/setup`
 
 A fresh clone has no dependencies installed. Commit a script at `.neore/setup` and, once you have approved that commit,
@@ -47,7 +51,7 @@ npm run build
   `NEORE_REPO_DIR` and a git `safe.directory` entry for the repository are set. Use `NEORE` to detect the sandbox.
 - **`.git` is read-only.** Setup cannot change the git repository, so `git submodule update --init`, `git lfs pull`
   and `git config` fail there. Reading history works.
-- **No secrets.** Setup runs as a separate, unprivileged user. Your API key and GitHub credentials are not in the
+- **No secrets.** Setup runs as a separate, unprivileged user. Your API key and your sign-in to the repository's host are not in the
   sandbox while it runs, so a script cannot read them. The agent gets the key only after setup has ended. Anything
   setup leaves running is stopped first. If the script tampers with the repository's `.git` directory, the run stops
   before the agent starts.

@@ -92,6 +92,8 @@
         "./source-control/capabilities": "./lunora/source-control/capabilities.ts",
         "./source-control/guide-logic": "./lunora/source-control/guide-logic.ts",
         "./source-control/issue-types": "./lunora/source-control/issue-types.ts",
+        "./source-control/pull-request-url": "./lunora/source-control/pull-request-url.ts",
+        "./source-control/repo-address": "./lunora/source-control/repo-address.ts",
         "./source-control/stack-merge": "./lunora/source-control/stack-merge.ts",
         "./source-control/types": "./lunora/source-control/types.ts",
         "./stored-row": "./lunora/lib/stored-row.ts",

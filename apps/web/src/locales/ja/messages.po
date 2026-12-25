@@ -948,6 +948,12 @@ msgstr "{0} を再開しました。"
 msgid "{0}, {1} participants. Its participants are included as skills."
 msgstr "{0}、参加者 {1} 人。参加者はスキルとして含まれます。"
 
+#. placeholder {0}: LABELS[server.kind]
+#. placeholder {1}: server.login
+#: src/features/settings/connectors/git-servers.tsx
+msgid "{0}, as {1}"
+msgstr "{0}（{1} として）"
+
 #. placeholder {0}: formatTokenCount(usedTokens, i18n.locale)
 #. placeholder {1}: formatTokenCount(contextWindow, i18n.locale)
 #: src/features/chat/thread/context-usage-meter.tsx
@@ -976,9 +982,18 @@ msgstr "{activeCount, plural, other {# 件のメッセンジャーが接続さ�
 msgid "{activeCount} of {0} MCP servers active"
 msgstr "{0} 個中 {activeCount} 個の MCP サーバーが有効"
 
+#: src/features/develop/components/unknown-server.tsx
+msgid "{address} is on a Git server your account has no access token for. Connect it in the settings to read it here."
+msgstr "{address} は、お使いのアカウントにアクセストークンがない Git サーバーにあります。ここで表示するには、設定で接続してください。"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{address}: {reason}"
 msgstr "{address}: {reason}"
+
+#: src/features/develop/components/issue-filters.tsx
+#: src/features/develop/components/watched-repositories.tsx
+msgid "{address}/group/name"
+msgstr "{address}/group/name"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "{agent} has a question"
@@ -1444,10 +1459,18 @@ msgstr "{itemCount, plural, other {# 個の項目}}"
 msgid "{label} added to starred"
 msgstr "{label} をスター付きに追加しました"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "{label} answered unexpectedly. Try again in a moment."
+msgstr "{label} から予期しない応答がありました。しばらくしてからもう一度お試しください。"
+
 #: src/features/develop/components/failure-notice.tsx
 #: src/features/develop/lib/use-review-messages.ts
 msgid "{label} could not be reached or answered unexpectedly. Try again in a moment."
 msgstr "{label} に接続できないか、予期しない応答がありました。しばらくしてからもう一度お試しください。"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "{label} did not accept that token."
+msgstr "{label} はそのトークンを受け付けませんでした。"
 
 #. placeholder {0}: result.reason
 #: src/features/develop/lib/use-review-messages.ts
@@ -1470,6 +1493,10 @@ msgstr "{label} は {retryTime} までこのアカウントのリクエストを
 #: src/features/develop/lib/use-review-messages.ts
 msgid "{label} is limiting requests for this account. Try again in a few minutes."
 msgstr "{label} がこのアカウントのリクエストを制限しています。数分後にもう一度お試しください。"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "{label} is limiting requests. Try again in a few minutes."
+msgstr "{label} がリクエストを制限しています。数分後にもう一度お試しください。"
 
 #: src/features/develop/components/failure-notice.tsx
 msgid "{label} is not connected"
@@ -1495,6 +1522,10 @@ msgstr "{label} がこれを拒否しました。アカウントにアクセス�
 #: src/components/model-picker/model-picker.tsx
 msgid "{label} removed from starred"
 msgstr "{label} をスター付きから削除しました"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "{label} took the token but refuses this account or this address. Ask its administrator."
+msgstr "{label} はトークンを受け付けましたが、このアカウントまたはアドレスを拒否しています。管理者にお問い合わせください。"
 
 #: src/features/chat/thread-list/section-bar.tsx
 msgid "{label}, {count}"
@@ -1919,6 +1950,10 @@ msgstr "{MAX_PARALLEL} 個中 {selectedCount} 個を選択中"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "{server} · until {until}"
 msgstr "{server} · {until} まで"
+
+#: src/features/develop/components/unknown-server.tsx
+msgid "{server} is not connected"
+msgstr "{server} に接続されていません"
 
 #. placeholder {0}: request?.mcpServerHost ?? ""
 #. placeholder {1}: request?.mcpServerHost ?? ""
@@ -2825,6 +2860,10 @@ msgstr "引用符の外のプレースホルダーまたは @メンションは�
 msgid "A project"
 msgstr "プロジェクト"
 
+#: src/features/develop/components/watched-repositories.tsx
+msgid "A project administrator adds this under the project's service hooks, as a web hook for each pull request event. Any user name works; the secret goes in the password field. Without it a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
+msgstr "プロジェクト管理者が、プロジェクトの Service Hooks で各プルリクエストイベント用の Web フックとしてこれを追加します。ユーザー名は何でもかまいません。シークレットはパスワード欄に入力します。設定しない場合、新しいレビュー依頼は次の定期確認まで、最大 30 分待つことになります。シークレットは一度だけ表示されます。"
+
 #: src/features/projects/components/project-repositories.tsx
 msgid "A project can list at most {MAX_REPOSITORIES} repositories."
 msgstr "1 つのプロジェクトに登録できるリポジトリは最大 {MAX_REPOSITORIES} 件です。"
@@ -3233,6 +3272,14 @@ msgstr "アクセス権を削除"
 #: src/features/marketing/data/models-data.ts
 msgid "Access to real-time information from X/Twitter data"
 msgstr "X/Twitter のデータによるリアルタイム情報へのアクセス"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "access token"
+msgstr "アクセストークン"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Access token"
+msgstr "アクセストークン"
 
 #: src/routes/dashboard/settings/connectors/callback.tsx
 msgid "Access was not granted."
@@ -3709,6 +3756,10 @@ msgstr "検索用モデルを追加"
 msgid "Add this as a webhook on the repository (content type JSON). Choose individual events and tick Pull requests and Pull request reviews: without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
 msgstr "これをリポジトリの Webhook として追加してください（コンテンツタイプは JSON）。個別のイベントを選び、Pull requests と Pull request reviews にチェックを入れてください。チェックしないと、新しいレビューリクエストは次のポーリングまで最大 30 分待つことになります。シークレットは一度だけ表示されます。"
 
+#: src/features/develop/components/watched-repositories.tsx
+msgid "Add this under the project's webhooks, with the secret as the secret token, and tick merge request events. Without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
+msgstr "プロジェクトの Webhook にこれを追加し、シークレットをシークレットトークンとして設定して、マージリクエストイベントにチェックを入れてください。設定しない場合、新しいレビュー依頼は次の定期確認まで、最大 30 分待つことになります。シークレットは一度だけ表示されます。"
+
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Add title text"
 msgstr "タイトルテキストを追加"
@@ -3848,6 +3899,7 @@ msgid "Adding…"
 msgstr "追加中…"
 
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/settings/connectors/git-servers.tsx
 msgid "Address"
 msgstr "アドレス"
 
@@ -6231,6 +6283,10 @@ msgstr "戻る"
 msgid "Back online"
 msgstr "オンラインに戻りました"
 
+#: src/features/develop/components/unknown-server.tsx
+msgid "Back to Develop"
+msgstr "Develop に戻る"
+
 #: src/features/canvas/components/canvas-version-history.tsx
 msgid "Back to editor"
 msgstr "エディターに戻る"
@@ -7376,6 +7432,7 @@ msgstr "カナダ"
 #: src/features/settings/components/personalization/memory-item.tsx
 #: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
+#: src/features/settings/connectors/git-servers.tsx
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 #: src/features/skills/components/bundle-export-dialog.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -8047,6 +8104,10 @@ msgstr "画像の安全性を確認しています..."
 #: src/features/auth/components/device-approval.tsx
 msgid "Checking the code…"
 msgstr "コードを確認しています…"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Checking the token…"
+msgstr "トークンを確認しています…"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
@@ -9670,6 +9731,7 @@ msgid "Conflicts with {base}"
 msgstr "{base} とのコンフリクト"
 
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/settings/connectors/git-servers.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 #: src/features/skills/components/skill-builder-setup.tsx
 #: src/routes/auth/extension.tsx
@@ -9701,6 +9763,11 @@ msgstr "Git ホストを接続"
 #: src/features/code/components/git-host-step.tsx
 msgid "Connect a Git host to review pull requests here."
 msgstr "ここでプルリクエストをレビューするには、Git ホストに接続してください。"
+
+#: src/features/develop/components/unknown-server.tsx
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Connect a Git server"
+msgstr "Git サーバーを接続"
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "Connect a LINE Official Account through the Messaging API. Each chat or group becomes its own thread."
@@ -10740,6 +10807,10 @@ msgstr "この {requestNoun} のどのバージョンを編集しているか確
 msgid "Could not connect to the server."
 msgstr "サーバーに接続できませんでした。"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Could not connect. Try again."
+msgstr "接続できませんでした。もう一度お試しください。"
+
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Could not copy automatically. Copy the snapshot link below."
 msgstr "自動でコピーできませんでした。下のスナップショットのリンクをコピーしてください。"
@@ -11132,6 +11203,10 @@ msgstr "OAuth クライアントを削除できませんでした"
 msgid "Could not remove the participant"
 msgstr "参加者を削除できませんでした"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Could not remove the server. Try again."
+msgstr "サーバーを削除できませんでした。もう一度お試しください。"
+
 #: src/features/chat/collections/collection-dialogs.tsx
 #~ msgid "Could not rename the collection. Please try again."
 #~ msgstr "コレクション名を変更できませんでした。もう一度お試しください。"
@@ -11466,6 +11541,14 @@ msgstr "組織内のメンバーを整理する新しいチームを作成しま
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 msgid "Create a permanent account to save your data and access it from any device."
 msgstr "永続的なアカウントを作成して、データを保存し、どのデバイスからでもアクセスできるようにしましょう。"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Create a personal access token for this organization with read and write access to Code and Work Items, and read and execute access to Build."
+msgstr "この組織の個人用アクセストークンを作成し、Code と Work Items に読み取りと書き込み、Build に読み取りと実行の権限を付与してください。"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Create a personal access token with the api scope."
+msgstr "api スコープを持つ個人用アクセストークンを作成してください。"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Create a script for a 5-minute educational video about photosynthesis"
@@ -13117,6 +13200,10 @@ msgstr "すべての回答が合格すべき決定的なチェック。"
 msgid "Deterministic, consistent"
 msgstr "決定的で一貫性がある"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "dev.azure.com/ and the name of your organization."
+msgstr "dev.azure.com/ の後に組織名を続けます。"
+
 #: src/features/develop/components/develop-header.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "Develop"
@@ -14718,6 +14805,10 @@ msgstr "エンドポイントを更新しました"
 msgid "Endpoint URL is required"
 msgstr "エンドポイント URL は必須です"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Ends soon"
+msgstr "まもなく期限切れ"
+
 #: src/features/chat/core/utils/language-utilities.ts
 #: src/features/workflow/components/nodes/transcription-node.tsx
 msgid "English"
@@ -14914,8 +15005,12 @@ msgid "Enter organization slug"
 msgstr "組織のスラッグを入力"
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "Enter pull requests as owner/name#123."
-msgstr "プルリクエストは owner/name#123 の形式で入力してください。"
+msgid "Enter pull requests as owner/name#123, or paste their links."
+msgstr "プルリクエストは owner/name#123 の形式で入力するか、リンクを貼り付けてください。"
+
+#: src/features/develop/components/thread-pull-requests.tsx
+#~ msgid "Enter pull requests as owner/name#123."
+#~ msgstr "プルリクエストは owner/name#123 の形式で入力してください。"
 
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "Enter puts the prompt in the composer. It is not sent."
@@ -18549,10 +18644,19 @@ msgstr "Git がこのチャットのファイルをステージできません�
 msgid "Git did not finish in time."
 msgstr "Git が時間内に完了しませんでした。"
 
+#: src/features/develop/components/develop-header.tsx
+msgid "Git host"
+msgstr "Git ホスト"
+
 #: src/features/chat/header/commit-reasons.ts
 #: src/features/chat/host/worktree-reasons.ts
 msgid "Git is not installed on this computer."
 msgstr "このコンピューターに Git がインストールされていません。"
+
+#: src/features/settings/connectors/git-servers.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Git servers"
+msgstr "Git サーバー"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Git was not found on your computer, so files cannot be restored."
@@ -18592,6 +18696,10 @@ msgstr "GitLab"
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "GitLab secret token (X-Gitlab-Token)"
 msgstr "GitLab シークレットトークン（X-Gitlab-Token）"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "gitlab.com, or the address of your own server."
+msgstr "gitlab.com、またはご自身のサーバーのアドレス。"
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Give a task a time, and find the result in the morning."
@@ -24135,6 +24243,7 @@ msgid "Merge it"
 msgstr "マージ"
 
 #: src/features/develop/lib/use-request-noun.ts
+#: src/features/settings/lib/settings-keywords.ts
 msgid "merge request"
 msgstr "マージリクエスト"
 
@@ -25485,6 +25594,10 @@ msgstr "Neore は文書、スライド、表、音楽も作れます。<0>すべ
 msgid "Neore can make mistakes. Check important information."
 msgstr "Neore は間違えることがあります。重要な情報は確認してください。"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Neore cannot reach a private or local address. The server has to be reachable from the internet."
+msgstr "Neore はプライベートアドレスやローカルアドレスに接続できません。サーバーはインターネットからアクセスできる必要があります。"
+
 #: src/features/connection/components/offline-screen.tsx
 msgid "Neore cannot reach the server. It will keep trying to reconnect."
 msgstr "Neore はサーバーに接続できません。再接続を試み続けます。"
@@ -25500,6 +25613,10 @@ msgstr "Neore Chat チュートリアル"
 #: src/features/chat/host/host-folder-chip.tsx
 msgid "Neore could not open it"
 msgstr "Neore で開けませんでした"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Neore forgets the token, and Develop no longer reads {removingAddress}. The token stays valid there until you revoke it on the server."
+msgstr "Neore はトークンを破棄し、Develop は {removingAddress} を読み込まなくなります。サーバー側で取り消すまで、トークンはそこで有効なままです。"
 
 #: src/routes/(public)/gateway/index.tsx
 msgid "Neore Gateway — Unified LLM API"
@@ -25558,6 +25675,10 @@ msgstr "お使いのコンピュータの Neore が古くなっています。�
 #: src/routes/(public)/use-cases/index.tsx
 msgid "Neore use cases"
 msgstr "Neore のユースケース"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Neore uses the token as you, only on this server: to read your changes, and to write what you ask for. It is stored encrypted and never shown again."
+msgstr "Neore はこのサーバーでのみ、あなたとしてトークンを使用します。あなたの変更を読み取り、依頼された内容を書き込むためです。トークンは暗号化して保存され、二度と表示されません。"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Neore version not reported"
@@ -26020,6 +26141,10 @@ msgctxt "a model's short answer"
 msgid "No"
 msgstr "いいえ"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "No {label} server answered at that address."
+msgstr "そのアドレスでは {label} サーバーからの応答がありませんでした。"
+
 #: src/features/develop/components/failure-notice.tsx
 #: src/features/projects/lib/team-note-messages.ts
 msgid "No access"
@@ -26376,6 +26501,10 @@ msgstr "学習した手順はまだありません。"
 msgid "No lens selected"
 msgstr "レンズが選択されていません"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "No lines changed: the file is empty, or it was only renamed."
+msgstr "変更された行はありません。ファイルが空か、名前が変更されただけです。"
+
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "no longer available"
 msgstr "利用できなくなりました"
@@ -26691,6 +26820,10 @@ msgstr "機密用語はまだありません。"
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "No sent prompts match \"{searched}\"."
 msgstr "\"{searched}\" に一致する送信済みのプロンプトはありません。"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "No server could be reached at that address."
+msgstr "そのアドレスのサーバーに接続できませんでした。"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "No server, connector or computer matches {unknownServer}."
@@ -28022,8 +28155,12 @@ msgid "Open {modelName} in full thread"
 msgstr "{modelName} をスレッド全体で開く"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Open a pull request with the change (GitHub, needs the GitHub connector)"
-msgstr "変更を含むプルリクエストを作成（GitHub、GitHub コネクタが必要）"
+#~ msgid "Open a pull request with the change (GitHub, needs the GitHub connector)"
+#~ msgstr "変更を含むプルリクエストを作成（GitHub、GitHub コネクタが必要）"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Open a pull request with the change (needs the repository's host connected)"
+msgstr "変更を含むプルリクエストを作成（リポジトリのホストの接続が必要）"
 
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open a revert of this {requestNoun}?"
@@ -31191,6 +31328,7 @@ msgid "Pull"
 msgstr "取得"
 
 #: src/features/develop/lib/use-request-noun.ts
+#: src/features/settings/lib/settings-keywords.ts
 msgid "pull request"
 msgstr "プルリクエスト"
 
@@ -32327,6 +32465,7 @@ msgstr "削除"
 #: src/features/settings/components/chat/favorite-models-settings.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
+#: src/features/settings/connectors/git-servers.tsx
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "Remove"
 msgstr "削除"
@@ -32389,6 +32528,10 @@ msgstr "{modelId} をブロックリストから削除"
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Remove {name}"
 msgstr "{name} を削除"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Remove {removingAddress}?"
+msgstr "{removingAddress} を削除しますか？"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Remove {shown}"
@@ -32616,6 +32759,10 @@ msgstr "変数 {0} を削除"
 msgid "Remove voice note"
 msgstr "ボイスメモを削除"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Remove: {address}"
+msgstr "削除: {address}"
+
 #: src/features/chat/host/diff-comments-draft.tsx
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "removed"
@@ -32724,6 +32871,18 @@ msgstr "繰り返し（{cronExpression} UTC）"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Replace"
 msgstr "置換"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Replace the token"
+msgstr "トークンを置き換える"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Replace token"
+msgstr "トークンを置き換え"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Replace token: {address}"
+msgstr "トークンを置き換え: {address}"
 
 #: src/features/projects/components/team-note-entry.tsx
 msgid "Replaced"
@@ -33370,6 +33529,10 @@ msgstr "{what} をレビュー"
 msgid "Review and add"
 msgstr "確認して追加"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Review and merge changes in Develop from GitLab and Azure DevOps. These are connected with an access token instead of a sign-in."
+msgstr "GitLab と Azure DevOps の変更を Develop でレビューしてマージできます。これらはサインインではなくアクセストークンで接続します。"
+
 #: src/features/admin/components/nsfw-review-page.tsx
 msgid "Review and moderate flagged content across chat and vault."
 msgstr "チャットとボールト全体で、フラグが付いたコンテンツを確認・モデレートします。"
@@ -33843,8 +34006,12 @@ msgid "Runs for every message you send here, up to {maxRounds} review rounds eac
 msgstr "ここで送るメッセージごとに実行されます。各メッセージのレビューは最大 {maxRounds} ラウンドで、解除するまで続きます。"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). Private GitHub repositories need the GitHub connector."
-msgstr "ご自身の {keyProvider} API キー（設定 → API キー）を使い、クラウドのサンドボックスで最大 20 分間実行されます。非公開の GitHub リポジトリには GitHub コネクタが必要です。"
+msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). A private repository needs its host connected in Settings."
+msgstr "ご自身の {keyProvider} API キー（設定 → API キー）を使い、クラウドのサンドボックスで最大 20 分間実行されます。非公開リポジトリの場合は、そのホストを設定で接続しておく必要があります。"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+#~ msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). Private GitHub repositories need the GitHub connector."
+#~ msgstr "ご自身の {keyProvider} API キー（設定 → API キー）を使い、クラウドのサンドボックスで最大 20 分間実行されます。非公開の GitHub リポジトリには GitHub コネクタが必要です。"
 
 #. placeholder {0}: dataset.name
 #: src/features/evals/components/dataset-panel.tsx
@@ -35069,6 +35236,10 @@ msgstr "選択モード"
 msgid "Selective focus plane"
 msgstr "選択的なピント面"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "self-hosted"
+msgstr "セルフホスト"
+
 #: src/features/marketing/data/models-data.ts
 msgid "semi-realistic"
 msgstr "セミリアル"
@@ -35423,6 +35594,10 @@ msgstr "このコンピュータのサーバー"
 #: src/features/devices/components/devices-settings.tsx
 msgid "Servers over SSH"
 msgstr "SSH 経由のサーバー"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Service"
+msgstr "サービス"
 
 #: src/features/admin/components/audit-log-card.tsx
 msgid "Session Revocations"
@@ -39477,6 +39652,10 @@ msgstr "リポジトリのアドレスではありません。"
 msgid "That is not a supported repository address."
 msgstr "サポートされていないリポジトリのアドレスです。"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "That is not the address of a server."
+msgstr "サーバーのアドレスではありません。"
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "That key combination cannot be used as a shortcut"
 msgstr "そのキーの組み合わせはショートカットとして使用できません"
@@ -39544,6 +39723,10 @@ msgstr "そのプロジェクトのリポジトリを読み込めなかったた
 msgid "That prompt is no longer available. Pick another."
 msgstr "このプロンプトはもう利用できません。別のものを選んでください。"
 
+#: src/features/develop/components/watched-repositories.tsx
+msgid "That repository is on a server you have not connected. Connect it in the settings first."
+msgstr "そのリポジトリは、接続していないサーバー上にあります。先に設定で接続してください。"
+
 #: src/features/chat/header/commit-reasons.ts
 msgid "That repository's address could not be read here. The branch is pushed."
 msgstr "そのリポジトリのアドレスは、ここでは読み取れませんでした。ブランチはプッシュ済みです。"
@@ -39576,6 +39759,10 @@ msgstr "その提案はもう追加できません。"
 msgid "That suggestion is gone."
 msgstr "その提案は存在しなくなりました。"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "That token has expired. Create a new one."
+msgstr "そのトークンは期限切れです。新しいトークンを作成してください。"
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "That worktree belongs to another thread."
 msgstr "そのワークツリーは別のスレッドのものです。"
@@ -39603,6 +39790,10 @@ msgstr "アクティブな組織が別のタブで切り替えられたため、
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "The address cannot be imported"
 msgstr "このアドレスはインポートできません"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "The address has to start with https://."
+msgstr "アドレスは https:// で始まる必要があります。"
 
 #: src/components/not-found.tsx
 msgid "The address may be old, or have a typo in it."
@@ -41396,6 +41587,10 @@ msgstr "編集中に {hostLabel} でタイトルまたは説明が変更され�
 #: src/features/evals/components/run-dialog.tsx
 msgid "The token budget must be a whole number of tokens."
 msgstr "トークン予算はトークン数の整数で指定してください。"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "The token lacks these permissions: {scopes}."
+msgstr "トークンに次の権限がありません: {scopes}。"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "The Token you entered in the server configuration"
@@ -43390,6 +43585,14 @@ msgstr "トークンコストへの影響"
 msgid "Token count"
 msgstr "トークン数"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "token ends on {ends}"
+msgstr "トークンの有効期限: {ends}"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Token expired"
+msgstr "トークンの期限切れ"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Token usage and cost breakdown per model for the selected period"
 msgstr "選択した期間のモデル別トークン使用量とコストの内訳"
@@ -44178,8 +44381,12 @@ msgid "Type a label's exact name."
 msgstr "ラベルの正確な名前を入力してください。"
 
 #: src/features/develop/components/issue-filters.tsx
-msgid "Type a repository as owner/name."
-msgstr "リポジトリを owner/name の形式で入力してください。"
+msgid "Type a repository as {example}."
+msgstr "リポジトリは {example} の形式で入力してください。"
+
+#: src/features/develop/components/issue-filters.tsx
+#~ msgid "Type a repository as owner/name."
+#~ msgstr "リポジトリを owner/name の形式で入力してください。"
 
 #: src/features/develop/components/issue-filters.tsx
 msgid "Type an exact username."
@@ -47491,6 +47698,10 @@ msgstr "ブラウザーの操作をエージェントに返しました。"
 msgid "You have as many suggestions waiting as you can. Withdraw one first."
 msgstr "保留中の提案が上限に達しています。先にどれかを取り下げてください。"
 
+#: src/features/settings/connectors/git-servers.tsx
+msgid "You have connected as many servers as is allowed. Remove one first."
+msgstr "接続できるサーバー数の上限に達しています。先にどれかを削除してください。"
+
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "You have control. Clear the check in the live view, then hand the browser back."
 msgstr "操作中です。ライブビューで確認を済ませたら、ブラウザーを返してください。"
@@ -47653,6 +47864,10 @@ msgstr "メッセージの上限に達しました。続行するにはサイン
 #: src/lib/errors/index.ts
 msgid "You've reached the rate limit. Please try again in {minutes, plural, one {# minute} other {# minutes}}."
 msgstr "レート制限に達しました。{minutes, plural, other {# 分}}後にもう一度お試しください。"
+
+#: src/features/develop/components/issues-page.tsx
+msgid "Your {hostLabel} account has no repository with issues that this connection can see. A public one works too: type it above as {address}/group/name."
+msgstr "お使いの {hostLabel} アカウントには、この接続で参照できる Issue のあるリポジトリがありません。公開リポジトリも使えます。上の欄に {address}/group/name の形式で入力してください。"
 
 #: src/features/develop/components/issues-page.tsx
 msgid "Your {hostLabel} account has no repository with issues that this connection can see. A public one works too: type it above as owner/name."
@@ -47923,6 +48138,10 @@ msgstr "フィードバックを送信できませんでした。もう一度お
 #: src/features/marketing/data/tutorials.ts
 msgid "Your first chat"
 msgstr "はじめてのチャット"
+
+#: src/features/settings/connectors/git-servers.tsx
+msgid "Your Git servers could not be loaded."
+msgstr "Git サーバーを読み込めませんでした。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your GitHub account cannot read this repository."

@@ -4,11 +4,13 @@
  * Everything here is pure so the escaping can be tested without a sandbox. The
  * rule the whole file follows: **no secret is ever part of a command string.**
  * A command string is logged (our audit log, the sandbox's process table, the
- * provider's own telemetry); an environment variable is not. The GitHub credential
- * therefore travels through {@link gitAuthEnv} and {@link GIT_AUTH_PATH}, and the
+ * provider's own telemetry); an environment variable is not. The git credential
+ * therefore travels through {@link gitAuthExport} and {@link GIT_AUTH_PATH}, and the
  * provider key only through {@link AGENT_KEY_PATH}, written once repository setup
  * has ended. Every argument that carries user text goes through {@link shellQuote}.
  */
+import type { HostDriver } from "../source-control/driver";
+import { repoOfUrl } from "../source-control/repo-url";
 
 export type CodingAgentId = "claude_code" | "codex";
 
@@ -100,15 +102,28 @@ export const shellJoin = (argv: ReadonlyArray<string>): string => argv.map((argu
 export interface ParsedRepo {
     /** Clone URL, normalised; never carries credentials. */
     cloneUrl: string;
-    /** Set for github.com repositories — the only host a connector token or a PR applies to. */
-    github?: { owner: string; repo: string };
     host: string;
-    /** The origin a credential for this repository may be sent to. Never another host's. */
-    origin: string;
+    /** Its address everywhere else in the app (`repo-address.ts`), when it can be on a host a person connects. */
+    repository?: string;
 }
 
-/** The origin a GitHub connector token belongs to: the one place it is ever offered. */
-export const GITHUB_CREDENTIAL_ORIGIN = "https://github.com";
+/** A credential for one server, and what it is for. */
+export interface GitCredential {
+    /** The value of the Basic sign-in. Also a redaction target. */
+    basic: string;
+    followRedirects: boolean;
+    /** The server's address, with the folder it is mounted under: git offers the credential below it and nowhere else. */
+    scope: string;
+    /** The token itself, for the host's API and to redact it. */
+    token: string;
+}
+
+/** A repository as git reaches it. Without a credential, only a public one can be cloned. */
+export interface GitRemote {
+    /** Never carries a credential. */
+    cloneUrl: string;
+    credential?: GitCredential;
+}
 
 const GITHUB_SHORTHAND = /^[\w.-]+\/[\w.-]+$/u;
 
@@ -127,6 +142,26 @@ const withoutTrailingSlashes = (path: string): string => {
 const COMMIT_SHA = /^[0-9a-f]{40}$/u;
 
 const GITHUB_SEGMENT = /^[A-Za-z0-9][\w.-]{0,99}$/u;
+
+const AZURE_HOST = "dev.azure.com";
+
+/**
+ * Azure DevOps puts the organization's name as a user name into the clone address it offers (`https://acme@dev.azure.com/acme/…`).
+ * It is no credential, so it is dropped; any other user name stays, to be refused.
+ */
+const dropAzureUser = (url: URL): void => {
+    const [organization = ""] = url.pathname.slice(1).split("/", 1);
+
+    if (url.host === AZURE_HOST && url.username !== "" && url.username.toLowerCase() === organization.toLowerCase()) {
+        url.username = "";
+    }
+};
+
+const withRepo = (repo: Pick<ParsedRepo, "cloneUrl" | "host">): ParsedRepo => {
+    const address = repoOfUrl(repo.cloneUrl);
+
+    return { ...repo, ...(address !== undefined && { repository: address }) };
+};
 
 /**
  * Validate and normalise a repository URL. HTTPS only (no `ssh://`, `file://`,
@@ -153,8 +188,10 @@ export const parseRepoUrl = (raw: string): ParsedRepo => {
         throw new Error("Only https:// repository URLs are supported");
     }
 
+    dropAzureUser(url);
+
     if (url.username || url.password) {
-        throw new Error("Do not put credentials in the repository URL; connect GitHub in Settings → Connectors instead");
+        throw new Error("Do not put credentials in the repository URL; connect GitHub or your Git server in Settings instead");
     }
 
     if (url.search || url.hash) {
@@ -172,10 +209,13 @@ export const parseRepoUrl = (raw: string): ParsedRepo => {
             throw new Error("GitHub repository URL must look like https://github.com/owner/repo");
         }
 
-        return { cloneUrl: `https://github.com/${owner}/${repo}.git`, github: { owner, repo }, host: "github.com", origin: GITHUB_CREDENTIAL_ORIGIN };
+        return withRepo({ cloneUrl: `https://github.com/${owner}/${repo}.git`, host: "github.com" });
     }
 
-    return { cloneUrl: url.href, host, origin: url.origin };
+    // One repository is one stored URL, with or without a slash at its end.
+    url.pathname = withoutTrailingSlashes(url.pathname);
+
+    return withRepo({ cloneUrl: url.href, host });
 };
 
 const BRANCH = /^[\w./-]{1,200}$/u;
@@ -201,35 +241,45 @@ export const isValidBranchName = (branch: string): boolean =>
 
 // ─── Environment ─────────────────────────────────────────────────────────────
 
-/** The Basic credential git sends for a GitHub token. Also a redaction target. */
-export const githubBasicCredential = (token: string): string => btoa(`x-access-token:${token}`);
+/** Both forms in which a credential could surface in a log. */
+export const secretsOf = ({ credential }: GitRemote): string[] => (credential === undefined ? [] : [credential.token, credential.basic]);
 
-/** The git config key that carries a credential for one origin, and for no other. */
-export const extraheaderKey = (origin: string): string => `http.${origin}/.extraheader`;
-
-/**
- * The credential for `repo`, and only when the token was saved for that repository's own origin. A token connected for
- * github.com is never offered to a clone of another host, even though the same run may have asked for both.
- */
-export const credentialFor = (token: string | undefined, repo: ParsedRepo, savedOrigin = GITHUB_CREDENTIAL_ORIGIN): string | undefined =>
-    token && repo.origin === savedOrigin ? githubBasicCredential(token) : undefined;
+/** The git config key that carries a credential for the addresses below `scope`, and for no other. */
+export const extraheaderKey = (scope: string): string => `http.${scope}/.extraheader`;
 
 /**
- * Git configuration that authenticates the origin the token was saved for without the token ever touching a command
- * line, a remote URL or `.git/config`: `GIT_CONFIG_*` (git >= 2.31) injects one config entry per process. Cleartext
- * `http` never gets it.
+ * `repo` as git reaches it with the token of the person whose run it is. The credential is for the server of `driver`, which has to be
+ * the one the repository's address was opened with (`openHost`); a repository that is not on it, or a host git cannot sign in to, gets
+ * the address alone. Cleartext `http` never gets a credential.
  */
-export const gitAuthEnv = (githubToken: string | undefined, origin = GITHUB_CREDENTIAL_ORIGIN): Record<string, string> => {
-    const env: Record<string, string> = { GIT_TERMINAL_PROMPT: "0" };
+export const gitRemoteOf = (
+    repo: ParsedRepo,
+    { git, normalizeRepository, webOrigin }: Pick<HostDriver, "git" | "normalizeRepository" | "webOrigin">,
+    token: string | undefined,
+): GitRemote => {
+    const address = repo.repository === undefined ? null : normalizeRepository(repo.repository);
 
-    if (githubToken && origin.startsWith("https://")) {
-        env["GIT_CONFIG_COUNT"] = "1";
-        env["GIT_CONFIG_KEY_0"] = extraheaderKey(origin);
-        env["GIT_CONFIG_VALUE_0"] = `AUTHORIZATION: basic ${githubBasicCredential(githubToken)}`;
+    if (!token || git === undefined || address === null) {
+        return { cloneUrl: repo.cloneUrl };
     }
 
-    return env;
+    const cloneUrl = git.cloneUrl(address);
+
+    return webOrigin.startsWith("https://") && cloneUrl.startsWith(`${webOrigin}/`)
+        ? { cloneUrl, credential: { basic: btoa(`${git.user}:${token}`), followRedirects: git.followRedirects, scope: webOrigin, token } }
+        : { cloneUrl: repo.cloneUrl };
 };
+
+/**
+ * The shell words that hand the credential of {@link GIT_AUTH_PATH} to `git` for the server it is for, without the token ever touching
+ * a command line, a remote URL or `.git/config`: `GIT_CONFIG_*` (git >= 2.31) injects config entries per process.
+ */
+const gitAuthExport = ({ followRedirects, scope }: GitCredential): string =>
+    [
+        `export GIT_CONFIG_COUNT=${followRedirects ? "1" : "2"}`,
+        `GIT_CONFIG_KEY_0=${shellQuote(extraheaderKey(scope))} GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(cat ${GIT_AUTH_PATH})"`,
+        ...(followRedirects ? [] : [`GIT_CONFIG_KEY_1=${shellQuote(`http.${scope}/.followRedirects`)} GIT_CONFIG_VALUE_1=false`]),
+    ].join(" ");
 
 /**
  * The run script's environment: nothing of ours and no secret. The user's provider key reaches the agent CLI alone,
@@ -248,7 +298,7 @@ export const agentEnv = (agent: CodingAgentId): Record<string, string> => {
 
 // ─── Commands ────────────────────────────────────────────────────────────────
 
-export const buildCloneCommand = (repo: ParsedRepo, branch?: string): string => {
+export const buildCloneCommand = (repo: Pick<GitRemote, "cloneUrl">, branch?: string): string => {
     if (branch !== undefined && !isValidBranchName(branch)) {
         throw new Error("Invalid branch name");
     }
@@ -387,7 +437,7 @@ export const buildKeyPublishCommand = (): string =>
 
 export const RUN_SCRIPT_PATH = "/tmp/neore-run.sh";
 
-/** The GitHub Basic credential, read and deleted by the clone step before the agent starts. */
+/** The Basic credential of a {@link GitCredential}, read and deleted by the clone step before the agent starts. */
 export const GIT_AUTH_PATH = "/tmp/neore-git-auth";
 
 /** Base commit and branch of the clone, one per line. */
@@ -410,9 +460,9 @@ export const MAX_APPROVAL_REPO_URL = 2048;
  * sensitive, so they are lower-cased; another host's path can be, so it is kept as written.
  */
 export const approvalRepoKey = (repoUrl: string): string => {
-    const { cloneUrl, github } = parseRepoUrl(repoUrl);
+    const { cloneUrl, host } = parseRepoUrl(repoUrl);
 
-    return github ? cloneUrl.toLowerCase() : cloneUrl;
+    return host === "github.com" ? cloneUrl.toLowerCase() : cloneUrl;
 };
 
 /** A git commit id: what an approval names, and what `git rev-parse HEAD` prints in the clone. */
@@ -682,7 +732,7 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
  *
  * No secret is in the script's own environment — a process's initial
  * environment stays readable in `/proc/<pid>/environ` for its whole life. The
- * clone runs in a subshell that reads the GitHub credential from
+ * clone runs in a subshell that reads the git credential from
  * {@link GIT_AUTH_PATH}, deletes it, and exports it only to `git`. The provider
  * key is requested only after repository setup ended ({@link KEY_WANTED_PATH}),
  * read from {@link AGENT_KEY_PATH}, deleted, and exported to the agent alone.
@@ -692,12 +742,13 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
 export const buildRunScript = (input: {
     agent: CodingAgentId;
     branch?: string;
-    repo: ParsedRepo;
+    remote: GitRemote;
     /** Leave out {@link REPO_SETUP_FILE}, e.g. for a run that fixes a failed repository setup. */
     skipRepoSetup?: boolean;
     timeoutSeconds: number;
 }): string => {
     const { envVar, label } = CODING_AGENTS[input.agent];
+    const { credential } = input.remote;
     const budgetSeconds = Math.max(60, Math.floor(input.timeoutSeconds));
 
     return [
@@ -709,8 +760,8 @@ export const buildRunScript = (input: {
         `export PATH=${NPM_PREFIX}/bin:$PATH GIT_TERMINAL_PROMPT=0`,
         `finish() { rm -f ${SPACE_RESERVE_PATH}*; echo "$1" > ${RUN_STATUS_PATH}; exit 0; }`,
         "cd /home/user",
-        `echo ${shellQuote(`$ git clone ${input.repo.cloneUrl}${input.branch ? ` (branch ${input.branch})` : ""}`)}`,
-        `( if [ -s ${GIT_AUTH_PATH} ]; then export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=${shellQuote(extraheaderKey(input.repo.origin))} GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(cat ${GIT_AUTH_PATH})"; fi; rm -f ${GIT_AUTH_PATH}; timeout ${String(CLONE_TIMEOUT_S)} ${buildCloneCommand(input.repo, input.branch)} ) || { rm -f ${GIT_AUTH_PATH}; finish setup-failed:clone; }`,
+        `echo ${shellQuote(`$ git clone ${input.remote.cloneUrl}${input.branch ? ` (branch ${input.branch})` : ""}`)}`,
+        `( ${credential === undefined ? "" : `if [ -s ${GIT_AUTH_PATH} ]; then ${gitAuthExport(credential)}; fi; `}rm -f ${GIT_AUTH_PATH}; timeout ${String(CLONE_TIMEOUT_S)} ${buildCloneCommand(input.remote, input.branch)} ) || { rm -f ${GIT_AUTH_PATH}; finish setup-failed:clone; }`,
         `rm -f ${GIT_AUTH_PATH}`,
         `cd ${REPO_DIR} || finish setup-failed:clone`,
         `{ git rev-parse HEAD && git rev-parse --abbrev-ref HEAD; } > ${BASE_INFO_PATH} || finish setup-failed:rev-parse`,
@@ -855,12 +906,17 @@ export const PR_STATUS_PATH = "/tmp/neore-pr.status";
  * The sandbox holds nothing untrusted beyond the patch: no agent ever ran in
  * it. Still, the credential stays out of the script's own environment — it is
  * read from {@link GIT_AUTH_PATH} into a subshell for exactly the two commands
- * that talk to GitHub (clone, push), hooks are disabled for commit and push,
+ * that talk to the host (clone, push), hooks are disabled for commit and push,
  * and the file is deleted on every exit path.
  */
-export const buildPullRequestScript = (input: { baseBranch: string; branch: string; message: string; person?: CommitAuthor; repo: ParsedRepo }): string => {
-    const withAuth = (command: string): string =>
-        `( export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=${shellQuote(extraheaderKey(input.repo.origin))} GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(cat ${GIT_AUTH_PATH})"; timeout ${String(CLONE_TIMEOUT_S)} ${command} )`;
+export const buildPullRequestScript = (input: {
+    baseBranch: string;
+    branch: string;
+    message: string;
+    person?: CommitAuthor;
+    remote: Required<GitRemote>;
+}): string => {
+    const withAuth = (command: string): string => `( ${gitAuthExport(input.remote.credential)}; timeout ${String(CLONE_TIMEOUT_S)} ${command} )`;
 
     return [
         "#!/bin/bash",
@@ -868,8 +924,8 @@ export const buildPullRequestScript = (input: { baseBranch: string; branch: stri
         "export GIT_TERMINAL_PROMPT=0",
         `finish() { rm -f ${GIT_AUTH_PATH}; echo "$1" > ${PR_STATUS_PATH}; exit 0; }`,
         "cd /home/user",
-        `echo ${shellQuote(`$ git clone ${input.repo.cloneUrl} (branch ${input.baseBranch})`)}`,
-        `${withAuth(buildCloneCommand(input.repo, input.baseBranch))} || finish failed:clone`,
+        `echo ${shellQuote(`$ git clone ${input.remote.cloneUrl} (branch ${input.baseBranch})`)}`,
+        `${withAuth(buildCloneCommand(input.remote, input.baseBranch))} || finish failed:clone`,
         `cd ${REPO_DIR} || finish failed:clone`,
         "echo '$ git apply'",
         `${buildApplyPatchCommand()} || finish failed:apply`,

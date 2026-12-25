@@ -163,10 +163,13 @@ const LabelsFilter = ({
 
 /** The filters over one repository's issues. Each change goes to the address, which is what the list reads. */
 const IssueFilters = ({
+    address,
     onArrowDown,
     onSearchChange,
     search,
 }: {
+    /** The server whose repositories are offered, `null` for the connector's host. */
+    address: string | null;
     onArrowDown: () => void;
     onSearchChange: (next: IssuesSearch, options?: { replace?: boolean }) => void;
     search: IssuesSearch;
@@ -177,8 +180,10 @@ const IssueFilters = ({
     const [repositoriesWanted, setRepositoriesWanted] = useState(false);
     const [moreOpen, setMoreOpen] = useState(false);
     const { repository } = search;
+    const place = address === null ? {} : { host: address };
+    const example = address === null ? t`owner/name` : t`${address}/group/name`;
     const optionsQuery = useIssueFilterOptions(repository, optionsWanted);
-    const repositoriesQuery = useIssueRepositories(repositoriesWanted || repository === undefined);
+    const repositoriesQuery = useIssueRepositories(repositoriesWanted || repository === undefined, address);
     // A list that could not be read leaves the filter usable: a value can still be typed.
     const options = optionsQuery.data;
     const repositories = repositoriesQuery.data?.repositories ?? [];
@@ -202,18 +207,19 @@ const IssueFilters = ({
             <FilterCombobox
                 accepts={(value) => repoOf(value) !== undefined}
                 className="w-full sm:w-64"
-                emptyText={repositoriesQuery.isFetching ? t`Loading…` : t`Type a repository as owner/name.`}
+                emptyText={repositoriesQuery.isFetching ? t`Loading…` : t`Type a repository as ${example}.`}
                 keepsValueWhenEmptied
                 label={t`Repository`}
                 onChange={(next) => {
                     if (next === undefined) {
-                        onSearchChange({});
+                        onSearchChange(place);
 
                         return;
                     }
 
                     // The people and labels of one repository mean nothing in another; "me", the words and the state do.
                     onSearchChange({
+                        ...place,
                         ...((search.assignee === ISSUE_ME || search.assignee === ISSUE_NOBODY) && { assignee: search.assignee }),
                         ...(search.author === ISSUE_ME && { author: search.author }),
                         q: search.q,
@@ -223,7 +229,7 @@ const IssueFilters = ({
                 }}
                 onOpen={() => setRepositoriesWanted(true)}
                 options={repositories}
-                placeholder={t`owner/name`}
+                placeholder={example}
                 startAddon={<BookMarked />}
                 value={repository}
             />

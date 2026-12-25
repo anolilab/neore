@@ -293,6 +293,9 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
         truncated: t`This diff is cut short.`,
     };
 
+    // A patch without a line is the whole answer (an empty file, a rename alone), and there is nothing in it to draw.
+    const hasNoLines = file.patch === "";
+    const patch = hasNoLines ? null : file.patch;
     const viewedEnabled = isHostCapabilityAvailable(context.capabilities, "review.viewedMarks");
     const checkboxId = useId();
     const reviewable = isHostCapabilityAvailable(context.capabilities, "review.lineComments");
@@ -359,7 +362,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                 )}
             </div>
             <div className={cn(open && "border-border/50 border-t bg-[var(--surface-code)]")} hidden={!open} id={panelId}>
-                {open && showDiff && file.patch !== null && reviewable && (
+                {open && showDiff && patch !== null && reviewable && (
                     <ReviewDiff
                         address={context.address}
                         baseBranch={context.baseBranch}
@@ -371,7 +374,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                         hostLabel={context.hostLabel}
                         locked={review.locked}
                         onLinkFocusLost={focusToggle}
-                        patch={file.patch}
+                        patch={patch}
                         patchBase={context.patchBase}
                         patchBaseSha={context.patchBaseSha}
                         patchSha={context.patchSha}
@@ -382,13 +385,13 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                         threads={review.threads}
                     />
                 )}
-                {open && showDiff && file.patch !== null && !reviewable && (
+                {open && showDiff && patch !== null && !reviewable && (
                     <DiffView
                         baseBranch={context.baseBranch}
                         baseSha={context.baseSha}
                         headSha={context.headSha}
                         onLinkFocusLost={focusToggle}
-                        patch={file.patch}
+                        patch={patch}
                         patchBase={context.patchBase}
                         patchBaseSha={context.patchBaseSha}
                         patchSha={context.patchSha}
@@ -398,7 +401,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                     />
                 )}
                 {open &&
-                    !(showDiff && file.patch !== null && reviewable) &&
+                    !(showDiff && patch !== null && reviewable) &&
                     review.threads.map((thread) => (
                         <ReviewThreadCard
                             address={context.address}
@@ -409,7 +412,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                         />
                     ))}
                 {open &&
-                    !(showDiff && file.patch !== null && reviewable) &&
+                    !(showDiff && patch !== null && reviewable) &&
                     review.draftComments.map((comment) => (
                         <DraftComment
                             address={context.address}
@@ -421,6 +424,9 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                         />
                     ))}
                 {open && notes[file.patchState] && <p className="text-muted-foreground px-4 py-3 text-xs">{notes[file.patchState]}</p>}
+                {open && showDiff && hasNoLines && (
+                    <p className="text-muted-foreground px-4 py-3 text-xs">{t`No lines changed: the file is empty, or it was only renamed.`}</p>
+                )}
                 {open && !showDiff && <p className="text-muted-foreground px-4 py-3 text-xs">{t`Diffs are not available from this host.`}</p>}
             </div>
         </li>
