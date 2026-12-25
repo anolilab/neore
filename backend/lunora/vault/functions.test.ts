@@ -33,6 +33,7 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 });
 
 const OWNER = "user-owner";
+const TOO_MANY_IDS = /array length <= 100/u;
 const ROWS = 60;
 
 let harness: ReturnType<typeof lunoraTest>;
