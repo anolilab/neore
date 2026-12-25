@@ -75,6 +75,9 @@ export const MAX_VOICE_NOTE_SECONDS = 120;
 /** What a note of {@link MAX_VOICE_NOTE_SECONDS} weighs at 16 kHz, mono, 16-bit, with room for its header: the server's check of the length. */
 export const MAX_VOICE_NOTE_BYTES = (MAX_VOICE_NOTE_SECONDS + 1) * 32_000;
 
+/** The most characters a note's transcript may hold: well past what is said in the longest note, and no way to send a document. */
+export const MAX_VOICE_TRANSCRIPT_CHARS = 10_000;
+
 /** The most a video chat attachment may weigh. */
 export const MAX_CHAT_VIDEO_BYTES = 100 * MEGABYTE;
 
