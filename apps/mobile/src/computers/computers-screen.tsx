@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { Link, Stack, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, Pressable, ScrollView, Text, View } from "react-native";
 
@@ -6,6 +6,7 @@ import { useAuth } from "@/auth/auth-state";
 import { fill } from "@/chat/collections/text";
 import { useIsAppActive } from "@/chat/use-app-active";
 import { COLORS } from "@/lib/colors";
+import { isAgentSignInRelayOn } from "@/lib/config";
 import { withCatch } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
 import { isDefiniteRefusal } from "@/notifications/host-permission-answer";
@@ -17,6 +18,7 @@ import type { StartResult } from "./agent-starts";
 import { agentStarts } from "./agent-starts";
 import type { Computer, StartChoice } from "./api";
 import { readComputers, startableComputers, startAgent } from "./api";
+import { signInText } from "./sign-in/text";
 import type { ComputersText } from "./text";
 import { computersText } from "./text";
 
@@ -142,6 +144,15 @@ export const ComputersScreen = () => {
             {error === undefined ? null : <Text accessibilityRole="alert" style={{ color: COLORS.error }}>{error}</Text>}
             {startControl.reason === undefined ? null : <Text style={{ fontSize: 12 }}>{startControl.reason}</Text>}
             {notice === undefined ? null : <Text accessibilityLiveRegion="polite">{notice}</Text>}
+            {isAgentSignInRelayOn()
+                ? (
+                <Link asChild href="/computer-sign-in">
+                    <Pressable accessibilityRole="link" style={{ justifyContent: "center", minHeight: 44 }}>
+                        <Text style={{ fontWeight: "600" }}>{signInText().entry}</Text>
+                    </Pressable>
+                </Link>
+                )
+                : null}
             {computers.map((computer) => (
                 <View key={computer.id}>
                     <Text accessibilityRole="header" style={{ fontWeight: "600" }}>

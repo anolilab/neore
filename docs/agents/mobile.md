@@ -122,3 +122,20 @@ to `apps/mobile` unless they start with a top-level folder.
   **Merge** (`merge-rules.ts`, `merge-panel.tsx`, `use-merge.ts`): two presses, the second in a confirmation that names the title and the target branch, is bound to the snapshot it was opened over (a newer read closes it) and takes a press only `CONFIRM_AFTER_MS` after it is shown (Android reports it shown before its fade ends). One call with that snapshot's comparison, never repeated; no answer is `unconfirmed`. `mergeBlock` has no override, and a pull request in a stack is merged on the web only, one whose stack cannot be read only on the host.
   **Files** (`files.tsx`, `review-rules.ts`): a diff is shown only at the comparison on screen; a conversation on no line of it (outdated, cut off) is listed apart, never dropped. Patches and placing come from `@neore/client-runtime`, as on the web.
   **Review** (`use-review.ts`, `review-api.ts`): the draft is the server's row the web edits too, followed live; writes run one at a time, a failed one keeps the typed text, one with no answer is `unconfirmed` and looks in the draft before it adds a comment again, and so does leaving the screen (`unsaved-text.ts`, by account, emptied on sign-out; a summary is also saved on the way out). A comment is written on the commit on screen; a draft comment goes under a line only on that commit's new side, any other is listed apart. Submit stores the typed summary first and posts what is stored, once. A reply, resolving and a viewed mark (`use-host-writes.ts`) are written on the host at once, one call per press; the screen shows them over its last read instead of reading the list again.
+
+## SIGNING A CODING AGENT IN
+
+`src/computers/sign-in/`, route `app/computer-sign-in.tsx`, entered from the computers screen. Same backend as the web (`devices/auth.ts`: `getAgentAuth`,
+`checkAgentAuth`, `startAgentSignIn`, `cancelAgentSignIn`, `signOutAgent`); the pure mapping (which buttons an agent has, whether the computer takes a
+sign-in at all, the https-only link, the fixed refusal and end codes) is `@neore/client-runtime` `agent-sign-in.ts`, and the web imports it too.
+
+- **The switch.** The web gates on the PostHog flag `agent-sign-in-relay`. The phone's PostHog client is opted out with remote flags off (crash reports only,
+  `posthog-client.ts`), and turning flags on would change what the app tells people it sends. So the phone's gate is the build value
+  `EXPO_PUBLIC_AGENT_SIGN_IN_RELAY`; off, the entry is hidden and the route reads nothing. The computer's own switch and the owner-only rule stay the backend's.
+- **No storage.** The answer (with the link and the agent's words while an attempt waits) is a plain read, every 15 s and every 2 s while a sign-in runs,
+  held in the screen's state; it never reaches the offline cache, a draft, a notification or a title. The route is keyed by account.
+- **Link and words.** The host is shown first and the whole address is only in the button's accessibility label; the press checks it again (`openSignInLink`)
+  and opens the system browser. The agent's capped words are shown whole as selectable text with "Copy or share" (the system share sheet: no clipboard module
+  is installed, and a new native module needs a native build). Nothing writes to a login's input.
+- **A method the computer does not allow** (a terminal login, anything off its list) has no button; the row says it is finished in the Neore app on the computer.
+- **Not checked on a device:** a real sign-in round trip, and the system browser and share sheet on a phone.
