@@ -153,12 +153,13 @@ describe("approving from the header", () => {
 
     it("says why nothing was posted, and does not post when the page went stale meanwhile", async () => {
         const user = userEvent.setup();
-        let finish: (value: { status: string }) => void = () => {};
+        const saving: { finish?: (value: { status: string }) => void } = {};
 
         state.setReview.mockImplementationOnce(
             async () =>
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- not in the library this project is typed against
                 await new Promise((resolve) => {
-                    finish = resolve;
+                    saving.finish = resolve;
                 }),
         );
 
@@ -168,9 +169,11 @@ describe("approving from the header", () => {
         await user.click(screen.getByRole("button", { name: "Confirm approval" }));
         await waitFor(() => expect(state.setReview).toHaveBeenCalled());
         rerender(element({ stale: true }));
-        await act(async () => finish({ status: "ok" }));
+        await act(async () => saving.finish?.({ status: "ok" }));
 
-        expect((await screen.findByRole("alert")).textContent).not.toBe("");
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).not.toBe("");
         expect(state.submit).not.toHaveBeenCalled();
     });
 });

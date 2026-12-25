@@ -188,9 +188,7 @@ export type OwnVerdict = "approved" | "changes_requested" | "earlier_approval" |
  */
 export const ownVerdictOf = (reviews: ReadonlyArray<PullRequestReview>, login: string, headSha: string, complete: boolean): OwnVerdict => {
     const latest = reviews.find(
-        (review) =>
-            review.authorLogin.toLowerCase() === login.toLowerCase() &&
-            (review.state === "approved" || review.state === "changes_requested" || review.state === "dismissed"),
+        (review) => review.authorLogin.toLowerCase() === login.toLowerCase() && ["approved", "changes_requested", "dismissed"].includes(review.state),
     );
 
     if (latest === undefined) {

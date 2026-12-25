@@ -6,7 +6,10 @@ import { safeExternalUrl } from "./format";
 import type { useReviewActions } from "./use-review";
 import { useReviewMessages } from "./use-review-messages";
 
-export type ReviewFeedback = { kind: "error"; text: string; unconfirmed?: boolean } | { kind: "info"; text: string } | { kind: "success"; url: string | undefined };
+export type ReviewFeedback =
+    | { kind: "error"; text: string; unconfirmed?: boolean }
+    | { kind: "info"; text: string }
+    | { kind: "success"; url: string | undefined };
 
 type SubmitOutcome = Awaited<ReturnType<ReturnType<typeof useReviewActions>["submit"]["mutateAsync"]>>;
 

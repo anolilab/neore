@@ -5728,6 +5728,7 @@ msgstr "Neore の承認: 「確認」に設定したツールは、実行前に�
 #: src/features/auth/components/device-approval.tsx
 #: src/features/chat/thread-list/components/review-approval.tsx
 #: src/features/chat/thread/tool-approval-view.tsx
+#: src/features/develop/components/approve-action.tsx
 #: src/features/develop/components/review-panel.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
@@ -5794,6 +5795,10 @@ msgstr "承認済みで、ドラフトではありません。ブランチ保護
 msgid "Approved automatically — low risk"
 msgstr "自動承認済み — 低リスク"
 
+#: src/features/develop/components/approve-action.tsx
+msgid "Approved by you"
+msgstr "自分が承認済み"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "approved hosts"
 msgstr "承認済みホスト"
@@ -5810,6 +5815,7 @@ msgstr "承認済みのリポジトリセットアップ"
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/chat/thread-list/components/review-approval.tsx
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/develop/components/approve-action.tsx
 msgid "Approving…"
 msgstr "承認しています…"
 
@@ -8879,7 +8885,7 @@ msgstr "チャットでのメッセージの送信方法を選択します。Cmd
 msgid "Choose how turns are handed out: supervisor (a routing step picks who speaks), round-robin, mention-only, parallel, or debate."
 msgstr "ターンの割り振り方を選びます: スーパーバイザー（ルーティングの手順で発言者を選択）、ラウンドロビン、メンションのみ、並列、またはディベート。"
 
-#: src/features/develop/components/review-panel.tsx
+#: src/features/develop/lib/use-submit-feedback.ts
 msgid "Choose how you review this before you submit it."
 msgstr "送信する前に、このレビューの進め方を選んでください。"
 
@@ -10314,6 +10320,10 @@ msgstr "設定済み"
 msgid "Confirm"
 msgstr "確認"
 
+#: src/features/develop/components/approve-action.tsx
+msgid "Confirm approval"
+msgstr "承認を確定"
+
 #: src/features/settings/components/chat/chat-action-confirm-settings.tsx
 msgid "Confirm before archiving a chat"
 msgstr "チャットをアーカイブする前に確認"
@@ -11459,7 +11469,7 @@ msgstr "{0} が再開されたことを確認できませんでした。もう�
 msgid "Could not confirm that the bot's tools were saved. Check them and try again."
 msgstr "ボットのツールが保存されたか確認できませんでした。内容を確認して、もう一度お試しください。"
 
-#: src/features/develop/components/review-panel.tsx
+#: src/features/develop/lib/use-submit-feedback.ts
 msgid "Could not confirm that the review was submitted. Check on {hostLabel} before you try again. Your review is kept here."
 msgstr "レビューが送信されたことを確認できませんでした。もう一度試す前に {hostLabel} を確認してください。レビューはここに保持されています。"
 
@@ -18522,6 +18532,10 @@ msgstr "情報源を探し、読み、比較します。"
 msgid "Fine-tune CFG scale, sampler, scheduler, and seed"
 msgstr "CFG スケール、サンプラー、スケジューラー、シードを微調整"
 
+#: src/features/develop/components/approve-action.tsx
+msgid "Finish review"
+msgstr "レビューを完了"
+
 #. placeholder {0}: pending.name
 #: src/features/skills/components/skill-builder-setup.tsx
 msgid "Finish setting up \"{0}\""
@@ -20984,7 +20998,7 @@ msgstr "非アクティブの期間（以上）"
 msgid "If any of them, or the base branch, changed before you approve, nothing is merged. Changes made while the merge is still running are not checked, except on the top one."
 msgstr "承認する前にこれらのいずれかまたはベースブランチが変更されていた場合、何もマージされません。マージの実行中に行われた変更は、一番上のものを除いて確認されません。"
 
-#: src/features/develop/components/review-panel.tsx
+#: src/features/develop/lib/use-submit-feedback.ts
 msgid "If it kept the review as pending, submit or delete it there first."
 msgstr "レビューが保留のまま残っている場合は、先にそちらで送信または削除してください。"
 
@@ -43941,7 +43955,7 @@ msgstr "お使いのコンピュータには、ファイルを保存するため
 msgid "There is nothing to compact yet."
 msgstr "圧縮する内容がまだありません。"
 
-#: src/features/develop/components/review-panel.tsx
+#: src/features/develop/lib/use-submit-feedback.ts
 msgid "There is nothing to submit."
 msgstr "送信するものがありません。"
 
@@ -45295,7 +45309,7 @@ msgstr "このリクエストは会話が先に進んだため終了しました
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
 msgstr "このリクエストは長すぎて全体を表示できません。ここで拒否できます。許可するには、お使いのコンピュータで回答してください。"
 
-#: src/features/develop/components/review-panel.tsx
+#: src/features/develop/lib/use-submit-feedback.ts
 msgid "This review is already being submitted, maybe from another device."
 msgstr "このレビューはすでに送信中です。別のデバイスから送信している可能性があります。"
 
@@ -49767,7 +49781,7 @@ msgstr "書き込み"
 msgid "Write a compelling product description for an e-commerce site"
 msgstr "EC サイト向けの魅力的な商品説明を書く"
 
-#: src/features/develop/components/review-panel.tsx
+#: src/features/develop/lib/use-submit-feedback.ts
 msgid "Write a summary, or add a comment, before you submit this review."
 msgstr "このレビューを送信する前に、要約を書くかコメントを追加してください。"
 
@@ -50325,7 +50339,7 @@ msgstr "前回は"
 msgid "You stopped this preview."
 msgstr "このプレビューを停止しました。"
 
-#: src/features/develop/components/review-panel.tsx
+#: src/features/develop/lib/use-submit-feedback.ts
 msgid "You were signed in to another account when you confirmed this review. Nothing was posted."
 msgstr "このレビューを確定したときは別のアカウントでサインインしていました。何も投稿されていません。"
 
@@ -50616,7 +50630,7 @@ msgstr "コンピューターを読み込めませんでした。"
 msgid "Your connected accounts could not be loaded."
 msgstr ""
 
-#: src/features/develop/components/review-panel.tsx
+#: src/features/develop/lib/use-submit-feedback.ts
 msgid "Your connection ended before this review was posted. Nothing was posted."
 msgstr "このレビューが投稿される前に接続が終了しました。何も投稿されていません。"
 
@@ -50927,7 +50941,7 @@ msgstr "レビューを送信中です。完了してからもう一度お試し
 msgid "Your review is being submitted. Wait for it to finish."
 msgstr "レビューを送信中です。完了するまでお待ちください。"
 
-#: src/features/develop/components/review-panel.tsx
+#: src/features/develop/lib/use-submit-feedback.ts
 msgid "Your review is kept."
 msgstr "レビューは保持されています。"
 

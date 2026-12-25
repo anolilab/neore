@@ -81,7 +81,13 @@ const ApproveAction = ({
     const viewer = !standing.isError && standing.data?.status === "ok" ? standing.data.viewer : null;
 
     // `undefined` while the draft loads: whether a review was started is not known yet, so nothing is offered.
-    if (!canApprove || viewer === null || viewer.verdict === "unknown" || draft.data === undefined || viewer.login.toLowerCase() === authorLogin.toLowerCase()) {
+    if (
+        !canApprove ||
+        viewer === null ||
+        viewer.verdict === "unknown" ||
+        draft.data === undefined ||
+        viewer.login.toLowerCase() === authorLogin.toLowerCase()
+    ) {
         return null;
     }
 
@@ -155,6 +161,9 @@ const ApproveAction = ({
         }
     };
 
+    const idleLabel = confirming ? t`Confirm approval` : t`Approve`;
+    const label = approving ? t`Approving…` : idleLabel;
+
     return (
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             {feedback !== null && feedback.kind !== "success" && (
@@ -183,7 +192,7 @@ const ApproveAction = ({
                 >
                     <Check aria-hidden className="size-4" />
                     {/* The label changes under the focus: said aloud, or the second press would be a guess. */}
-                    <span aria-live="polite">{approving ? t`Approving…` : confirming ? t`Confirm approval` : t`Approve`}</span>
+                    <span aria-live="polite">{label}</span>
                 </Button>
             )}
         </div>
