@@ -81,3 +81,42 @@ to `apps/mobile` unless they start with a top-level folder.
 ## FORM QUESTIONS
 
 - **A coding agent's form questions** (`src/chat/host-questions/`) — while the chat's reply is a computer's turn (`useStopReply().isHost`), `getHostQuestions` is followed and each waiting question is a card above the message box. Drafts, errors and send marks live in `useHostQuestions` at the screen, keyed by request id (never in a card), so they outlive the live query and the app going to the background; a card's state goes when its question leaves the list. The rules are the backend's (`@neore/backend/acp/question-draft` over `question-answers`, shared with the web card). The one call is `answerHostQuestion` with `onlineOnly: true`, behind the `approve` write control; a refusal (`secret`, `too_long`, `not_waiting`, `offline`, `outdated`, `busy`) or a thrown error is words under the form and keeps what was typed; a taken answer whose question still waits after 75 s opens again. The phone passes no unlock proof (it has no unlock flow), so a locked chat shows none, and a refusal of the chat clears the cards. The alert for a question is an `ask_user` push: it opens the chat and has no Approve or Deny (it carries no approval or host request id). The saved reply's `hostQuestions` ride on the screen's rows (`toRow`) and are shown read-only; the offline copy does not hold them. No date picker is installed, so a date or date and time is a typed field that says its form (`YYYY-MM-DD`, `YYYY-MM-DD HH:mm`). Words: `host-questions/text.ts`.
+
+## RECEIVING A SHARE
+
+- **Receiving a share** (`src/share-in/`, `app/+native-intent.ts`) — expo-sharing's config plugin adds the iOS share extension and the
+  Android intent filters; a share opens a NEW chat with its text and files at the message box, never an existing chat's, and nothing is sent.
+  `useShareIn` reads the native payload and clears it at once, so it is taken once (iOS keeps it across launches until cleared). It waits in
+  memory (`incoming-shares.ts`) for the account that was signed in, or for the next one to sign in if nobody was; a sign-out drops what an
+  account took, and a share is left with the system while the session is still `loading`. The route names the share by id (`/chat/new?share=`), never by content. The draft carries `draftFrom: "shellLink"`
+  (`draft-store.ts`) until it is sent or emptied, and a returned prompt keeps it: the server binds the `clientMessageId` to it.
+  expo-sharing is patched on Android (`patches/expo-sharing@58.0.25.patch`: the text beside several files, an address that cannot be read),
+  so `package.json` has Android build it from source: without that the patch does nothing.
+  `plugins/with-share-in.ts` names the extension after the app and stops Android from handing a taken share over again (a restored
+  activity, Recents). Changes here need a native build; check them with `expo prebuild --no-install` in a copy outside the repo.
+
+## FILES OF A MESSAGE
+
+- **Files of a message** (`src/chat/attachments/`) — they stay on the phone until Send, which uploads them one at a time through the backend's
+  upload route with the phone's own bearer (`upload-file.ts`; the bytes go from disk through the native uploader) and then starts the chat
+  with their `fileIds`. What goes out is the text as it stood at the press; words dictated meanwhile stay in the box. Cancel, and taking a
+  file out, stop the upload at once and send nothing. One that fails sends nothing and stays to try again; a returned prompt keeps its `files`, and its resend names the
+  same ones. The type rule is the web's (`attachmentContentType` in client-runtime). Types, sizes and the count come from `@neore/backend/upload-file-types` and `document-limits` (`file-rules.ts`), and the share
+  settings in `app.json` are tested against them. A shared file is moved to the app's cache (`share-in/kept-files.ts`) and deleted once it
+  uploaded, was removed, its chat was left or its account signed out; a launch deletes what an earlier run left. A shared photo is made
+  ready first (`photo-plan.ts`, `prepare-photo.ts`): the server takes no HEIC, so one becomes a JPEG, and a heavy JPEG or PNG is made smaller.
+
+## VOICE INPUT
+
+- **Voice input paths** (`src/voice/`) — the cloud by default; "Transcribe on this device" (secure store, read on every
+  press by `createDictationRouter`) switches to the phone's recognizer. There is NO fallback between them: an on-device
+  press that cannot be served shows a message and records nothing, and a setting that cannot be read records nothing.
+  On-device means `requiresOnDeviceRecognition: true`, Android 13+ only (older Android merely prefers offline), and the
+  module's own iOS check (58.2.0 and later set `requiresOnDeviceRecognition` unconditionally and fail up front when the
+  recognizer cannot run on the device), which replaced our pnpm patch. Re-check this on every upgrade of the module. The recognizer is one per app (`createRecognizerLock`): an aborted
+  recognition holds it ("draining") until its `end`, heard by an app-wide listener, so a late end never closes a newer press.
+
+## PULL REQUESTS
+
+- **Pull requests** (`src/pull-requests/`, `app/pull-requests/`) — read from the Git host through the server's actions, on opening, on Refresh and on a reconnect; never polled, never saved to the device. Every read goes through `useHostRead`/`useHostPages`: only the newest read of the account on screen paints, a refusal for access clears what was shown, any other failure keeps it with its age.
+  A pull request and its checks are ONE read (`readSnapshot`), so the checks are those of the commit on screen; a page read at another comparison is refused (`changed`). The host's name (`{host}` in `text.ts`) and what it can do come from the server's capability report; its text is shown as plain text.
