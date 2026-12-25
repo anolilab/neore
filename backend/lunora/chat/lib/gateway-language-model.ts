@@ -24,6 +24,7 @@ import type { CustomProviderFormat } from "@neore/ai/gateway";
 import { GATEWAY_COST_METADATA_KEY } from "../../agent/message-cost.js";
 import { SERVICE_ORIGIN, type ServiceFetch } from "../../lib/services.js";
 import { generateTraceparent } from "../../lib/traceparent.js";
+import { providerToolName } from "./mcp-tool-name";
 import { type ProviderRateLimit, toProviderRateLimit } from "./rate-limit-pause.js";
 import { hearsVoiceNotes, withVoiceNotesFor } from "./voice-note";
 
@@ -275,9 +276,32 @@ export const withoutUnreadableDocuments = (options: LanguageModelV3CallOptions, 
     };
 };
 
+/**
+ * The names of the calls and results in the history as a provider takes them: a call saved before names were cleaned
+ * (`mcp-tool-name.ts`), or one a model made up, would otherwise fail every later request of the chat.
+ */
+export const withProviderToolNames = (prompt: LanguageModelV3CallOptions["prompt"]): LanguageModelV3CallOptions["prompt"] =>
+    prompt.map((message): LanguageModelV3CallOptions["prompt"][number] => {
+        if (message.role === "assistant") {
+            return {
+                ...message,
+                content: message.content.map((part) =>
+                    part.type === "tool-call" || part.type === "tool-result" ? { ...part, toolName: providerToolName(part.toolName) } : part,
+                ),
+            };
+        }
+
+        return message.role === "tool"
+            ? {
+                  ...message,
+                  content: message.content.map((part) => (part.type === "tool-result" ? { ...part, toolName: providerToolName(part.toolName) } : part)),
+              }
+            : message;
+    });
+
 /** The call with only what this model takes. Every gateway call goes through here, a backup's and a custom endpoint's too. */
 const onlyReadable = (options: LanguageModelV3CallOptions, { modelId, provider }: { modelId: string; provider: string }): LanguageModelV3CallOptions =>
-    withoutUnreadableDocuments({ ...options, prompt: withVoiceNotesFor(options.prompt, hearsVoiceNotes(modelId)) }, provider);
+    withoutUnreadableDocuments({ ...options, prompt: withProviderToolNames(withVoiceNotesFor(options.prompt, hearsVoiceNotes(modelId))) }, provider);
 
 export type GatewayError = Error & { fallbackReason?: string; rateLimit?: ProviderRateLimit; statusCode?: number };
 

@@ -1892,6 +1892,9 @@ describe("the reaper", () => {
         expect(JSON.parse(call?.envelope)).toMatchObject({ input: { sessionId: "host-s1", turnId: "t1" }, kind: "call", tool: "acp_cancel" });
         expect(call?.signature).toMatch(HEX_SIGNATURE);
 
+        // Once the computer has taken the stop, what it posts after is dropped (one that never took it continues the turn: "slept past the window").
+        await harness.run(async (ctx: any) => await ctx.db.patch("deviceCalls", call?._id, { claimedAt: Date.now(), status: "claimed" }));
+
         const late = await turn(device, threadId, "t1", 2, [TEXT("late")]);
 
         expect(late).toMatchObject({ json: { ended: true }, status: 200 });
@@ -1945,6 +1948,183 @@ describe("the reaper", () => {
         expect(late).toMatchObject({ json: { ended: true }, status: 200 });
         expect(await streamFor("t1")).toMatchObject({ hostEndReason: "interrupted", hostState: "ended", status: "timeout" });
         expect(await messagesOf(threadId)).toHaveLength(before.length);
+    });
+
+    describe("a computer that slept past the window and posts the same turn again", () => {
+        const reaped = async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            await turn(device, threadId, "t1", 0, [START(), TEXT("working")]);
+            await expire("t1", Date.now() - 1000);
+            await reap();
+
+            return { device, threadId };
+        };
+
+        it("continues the reply with nothing lost or doubled, and undoes what the reaping wrote", async () => {
+            const { device, threadId } = await reaped();
+            const [stopCall] = await cancelCalls();
+
+            expect(await assistantRepliesOf(threadId)).toHaveLength(1);
+            expect(stopCall).toMatchObject({ status: "pending" });
+
+            // The redelivery of what the backend already has is dropped by its `seq`; only the new text counts.
+            const back = await turn(device, threadId, "t1", 1, [TEXT("working"), TEXT(" on")]);
+
+            expect(back).toMatchObject({ json: { ended: false, next: 3 }, status: 200 });
+            expect(await streamFor("t1")).toMatchObject({ hostState: "running", status: "streaming" });
+            expect(await streamField("t1", "hostEndReason")).toBeUndefined();
+            expect(await assistantRepliesOf(threadId)).toHaveLength(0);
+            expect(await row(threadId)).toMatchObject({ status: "running" });
+            await expect(cancelCalls()).resolves.toMatchObject([{ status: "expired" }]);
+            await expect(as(ownerId).query(getHostSession as never, { threadId } as never)).resolves.toMatchObject({ status: "busy" });
+
+            await turn(device, threadId, "t1", 3, [{ kind: "turn_end", reason: "finished" }]);
+
+            const [reply, ...others] = await assistantRepliesOf(threadId);
+
+            expect(others).toHaveLength(0);
+            expect(reply).toMatchObject({ status: "success" });
+            expect(reply?.message.content).toEqual([{ providerMetadata: HOST_TEXT, text: "working on", type: "text" }]);
+            expect(await streamFor("t1")).toMatchObject({ hostEndReason: "finished", hostState: "ended", status: "done" });
+            expect(await row(threadId)).toMatchObject({ status: "active" });
+            await expect(as(ownerId).query(getHostSession as never, { threadId } as never)).resolves.toMatchObject({
+                lastEndReason: "finished",
+                status: "idle",
+            });
+        });
+
+        it("takes a keepalive with nothing in it as that post", async () => {
+            const { device, threadId } = await reaped();
+
+            await expect(turn(device, threadId, "t1", 2, [])).resolves.toMatchObject({ json: { ended: false, next: 2 }, status: 200 });
+            expect(await streamField("t1", "status")).toBe("streaming");
+        });
+
+        it("records the second end in the Events log, where the first said the turn failed", async () => {
+            const { device, threadId } = await reaped();
+
+            await turn(device, threadId, "t1", 2, [{ kind: "turn_end", reason: "finished" }]);
+
+            const events = await pageOf(async (ctx) => await ctx.db.mcpEvents.findMany({ where: { threadId, userId: ownerId } }));
+
+            const run = `run:${String(await streamField("t1", "_id"))}`;
+
+            expect(new Set(events.map((event) => event.eventId))).toEqual(new Set([`${run}:resumed`, run]));
+        });
+
+        it.each([
+            [
+                "a newer turn began in the thread",
+                async (device: Paired, threadId: string) => {
+                    await turn(device, threadId, "t2", 0, [START("again")]);
+                },
+            ],
+            [
+                "the computer already took the stop it was sent",
+                async () => {
+                    await harness.run(async (ctx: any) => {
+                        const { page } = await ctx.db.deviceCalls.findMany({ where: { toolName: "acp_cancel" } });
+
+                        await ctx.db.patch("deviceCalls", page[0]._id, { claimedAt: Date.now(), status: "claimed" });
+                    });
+                },
+            ],
+            [
+                "a pull request guide it was writing was marked failed",
+                async (_device: Paired, threadId: string) => {
+                    await harness.run(
+                        async (ctx: any) =>
+                            await ctx.db.insert("pullRequestGuides", {
+                                createdAt: 1,
+                                generatedAt: 0,
+                                headSha: "a".repeat(40),
+                                hostOrigin: "https://github.com",
+                                instructions: "",
+                                leftOut: 0,
+                                number: 1,
+                                proposals: [],
+                                repository: "acme/app",
+                                source: "host",
+                                status: "failed",
+                                stops: [],
+                                summary: "",
+                                threadId,
+                                updatedAt: 1,
+                                userId: ownerId,
+                            }),
+                    );
+                },
+            ],
+            [
+                "the lead of a worker was told that its run failed",
+                async (device: Paired, threadId: string) => {
+                    await harness.run(
+                        async (ctx: any) =>
+                            await ctx.db.insert("subAgentRuns", {
+                                childThreadId: threadId,
+                                createdAt: 1,
+                                depth: 1,
+                                hostTurnId: "t1",
+                                mode: "worker",
+                                name: "Coder",
+                                parentThreadId: threadId,
+                                runner: { deviceId: device.deviceId, kind: "host" },
+                                status: "failed",
+                                task: "t",
+                                updatedAt: 1,
+                                userId: ownerId,
+                            }),
+                    );
+                },
+            ],
+            [
+                "the chat was locked meanwhile",
+                async (_device: Paired, threadId: string) => {
+                    await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { lockedAt: Date.now() }));
+                },
+            ],
+        ])("is not taken up when %s", async (_name, prepare) => {
+            const { device, threadId } = await reaped();
+
+            await prepare(device, threadId);
+
+            const streamId = String(await streamField("t1", "_id"));
+            const before = await chunksOf(streamId);
+            const late = await turn(device, threadId, "t1", 2, [TEXT("late")]);
+
+            expect(late).toMatchObject({ json: { ended: true }, status: 200 });
+            expect(await streamFor("t1")).toMatchObject({ hostEndReason: "timeout", status: "timeout" });
+            await expect(chunksOf(streamId)).resolves.toHaveLength(before.length);
+            expect(await assistantRepliesOf(threadId)).toHaveLength(1);
+        });
+
+        it("is not taken up once the turn is older than the cap", async () => {
+            const { device, threadId } = await reaped();
+
+            vi.useFakeTimers({ toFake: ["Date"] });
+            vi.setSystemTime(Date.now() + HOST_TURN_MAX_MS + 1000);
+
+            try {
+                await expect(turn(device, threadId, "t1", 2, [TEXT("late")])).resolves.toMatchObject({ json: { ended: true } });
+            } finally {
+                vi.useRealTimers();
+            }
+
+            expect(await streamField("t1", "status")).toBe("timeout");
+        });
+
+        it("is not taken up after Stop: a stopped turn stays stopped", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            await turn(device, threadId, "t1", 0, [START(), TEXT("working")]);
+            await harness.run(async (ctx: any) => await ctx.runMutation(library.stopActiveForThread, { threadId }));
+
+            await expect(turn(device, threadId, "t1", 2, [TEXT("late")])).resolves.toMatchObject({ json: { ended: true } });
+            expect(await streamField("t1", "hostEndReason")).toBe("stopped");
+        });
     });
 
     it("keeps an agent's children with the reply, once each, however often the host posts them", async () => {

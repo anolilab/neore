@@ -8,6 +8,7 @@ import { useId } from "react";
 import { RequestButton } from "@/features/chat/requests/request-control";
 import HostMarkdown from "@/features/develop/components/host-markdown";
 
+import { hidesText } from "./plan-hides-text";
 import QuotePlanButton from "./quote-plan-button";
 
 /** A request a coding agent waits on, as the backend lists it (`acp/validators.ts#vPendingPermission`). */
@@ -18,6 +19,8 @@ export interface PendingRequest {
     options: { kind: string; name: string; optionId: string }[];
     /** The plan the agent proposes, as Markdown, when it asks to leave its plan mode. */
     plan?: string;
+    /** The request asks to leave the agent's plan mode, and its plan did not come with it: no allow is offered here. */
+    planMissing?: boolean;
     requestId: string;
     /** The session was restored or forked from an earlier agent session, which the computer cannot vouch for: no allow is offered here, only on the computer. */
     restored?: boolean;
@@ -64,7 +67,11 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
                         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrolling region has to take the focus to be scrolled by keyboard
                         tabIndex={0}
                     >
-                        <HostMarkdown text={request.plan} />
+                        {hidesText(request.plan) ? (
+                            <pre className="font-sans text-sm/relaxed wrap-anywhere whitespace-pre-wrap">{request.plan}</pre>
+                        ) : (
+                            <HostMarkdown text={request.plan} />
+                        )}
                     </div>
                 </div>
             )}
@@ -72,6 +79,11 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAn
             {request.incomplete === true && (
                 <p className="mt-1 text-xs text-amber-800 dark:text-amber-300" role="note">
                     {t`This request was too long to show whole. You can decline it here; to allow it, answer on your computer.`}
+                </p>
+            )}
+            {request.planMissing === true && (
+                <p className="mt-1 text-xs text-amber-800 dark:text-amber-300" role="note">
+                    {t`The agent's plan did not come with this request. You can decline it here; to allow it, answer on your computer.`}
                 </p>
             )}
             {request.tainted === true && (

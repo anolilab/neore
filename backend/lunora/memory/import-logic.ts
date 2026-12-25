@@ -99,6 +99,8 @@ export const LINE_BREAK_RE = /\r\n?|[\n\v\f\u{2028}\u{2029}]/u;
 const SENSITIVE_RES: ReadonlyArray<RegExp> = [
     /\b(?:sk|pk|rk)[-_][\w-]{16,}/,
     /\bAKIA[0-9A-Z]{16}\b/,
+    /\bAIza[\w-]{35}/,
+    /(?<![\w.])AQ\.[\w-]{30,}/,
     /\bgh[opsur]_\w{20,}/,
     /\bxox[abpr]-[\w-]{10,}/,
     // Without the dashes: the line cleaning reads a leading "-----" as a bullet.

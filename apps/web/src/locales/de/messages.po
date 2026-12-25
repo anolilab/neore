@@ -29520,6 +29520,10 @@ msgstr "{modelName} im vollständigen Chat öffnen"
 msgid "Open a {requestNoun} with the change (needs the repository's host connected)"
 msgstr "Einen {requestNoun} mit der Änderung öffnen (der Host des Repositorys muss verbunden sein)"
 
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "Open a page outside this chat?"
+msgstr "Eine Seite außerhalb dieses Chats öffnen?"
+
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open a revert of this {requestNoun}?"
 msgstr "Einen Revert dieses {requestNoun} öffnen?"
@@ -29669,6 +29673,10 @@ msgstr "Auf {0} öffnen"
 #: src/features/develop/components/readiness-card.tsx
 msgid "Open on {hostLabel}"
 msgstr "Auf {hostLabel} öffnen"
+
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "Open page"
+msgstr "Seite öffnen"
 
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "Open PDF"
@@ -41869,6 +41877,10 @@ msgstr "Die eigenen Einstellungen des Agenten auf diesem Computer"
 msgid "The agent's plan"
 msgstr "Der Plan des Agenten"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "The agent's plan did not come with this request. You can decline it here; to allow it, answer on your computer."
+msgstr "Der Plan des Agenten wurde mit dieser Anfrage nicht mitgeschickt. Hier kannst du sie ablehnen; zum Erlauben antworte auf deinem Computer."
+
 #: src/features/chat/thread/host-activity.tsx
 msgid "The agent's tool calls"
 msgstr "Die Tool-Aufrufe des Agenten"
@@ -41897,6 +41909,10 @@ msgstr "Die Antwort passt nicht zu dem, was gesendet wurde. Prüfe die Serverlis
 #: src/features/marketing/search-pages/compare-page.tsx
 msgid "The answers stand side by side. Ask the next question to all of them, or open one in full."
 msgstr "Die Antworten stehen nebeneinander. Stell allen die nächste Frage oder öffne eine ganz."
+
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "The app of {serverName} wants to open this page in a new tab. Open it only if you expected that."
+msgstr "Die App von {serverName} möchte diese Seite in einem neuen Tab öffnen. Öffne sie nur, wenn du das erwartet hast."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "The app on that computer is out of date; update it, then try again."
@@ -44031,6 +44047,14 @@ msgstr "Diese Antwort ist zu lang."
 #: src/features/chat/host/host-question-card.tsx
 msgid "This answer is too short or too long."
 msgstr "Diese Antwort ist zu kurz oder zu lang."
+
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "This app could not be loaded."
+msgstr "Diese App konnte nicht geladen werden."
+
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "This app tried to load another page, so it was closed."
+msgstr "Diese App wollte eine andere Seite laden und wurde deshalb geschlossen."
 
 #: src/features/chat/thread/paused-banner.tsx
 msgid "This bot is paused. Nothing new starts for it until you resume."

@@ -3,6 +3,7 @@
  * points to is loaded only when a paste needs it.
  */
 import { reportCaughtError } from "@/lib/analytics/track";
+import ownValue from "@/lib/own-value";
 
 /**
  * Leave the paste to the editor, insert `text` as typed (`markdown` when the plan wrote Markdown into it), or convert
@@ -454,7 +455,7 @@ const vscodeLanguage = (data: string): string | undefined => {
     try {
         const { mode } = JSON.parse(data) as { mode?: unknown };
 
-        return typeof mode === "string" ? (VSCODE_LANGUAGES[mode] ?? mode.replaceAll(LANGUAGE_UNSAFE, "").slice(0, 30)) : "";
+        return typeof mode === "string" ? (ownValue(VSCODE_LANGUAGES, mode) ?? mode.replaceAll(LANGUAGE_UNSAFE, "").slice(0, 30)) : "";
     } catch {
         return undefined;
     }

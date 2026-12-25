@@ -2,6 +2,7 @@ import { MAX_ATTACHED_FILES } from "@neore/backend/document-limits";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, Linking } from "react-native";
 
+import { appLock } from "@/app-lock/phone-lock";
 import { fill } from "@/chat/collections/text";
 import { withCatch, withFinally } from "@/lib/guarded";
 import { settleQuietly } from "@/offline/quietly";
@@ -41,7 +42,7 @@ const addFrom = async (source: FileSource, attachments: AttachmentList, isOpen: 
         return;
     }
 
-    const picked = await pickFiles(source, MAX_ATTACHED_FILES - taken);
+    const picked = await appLock.handOff(async () => await pickFiles(source, MAX_ATTACHED_FILES - taken));
 
     if (picked.kind === "denied") {
         showCameraDenied(picked.canAskAgain);

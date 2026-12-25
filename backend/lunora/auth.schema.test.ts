@@ -99,7 +99,15 @@ describe("schema.ts covers every better-auth table", () => {
  */
 describe("the options .auth() receives are owned by schema.ts", () => {
     const options = resolveAuthOptions(
-        buildAuthConfig({ AUTH_SECRET: "test-secret-not-the-default-0123456789", DB: {} as never, SHARD: {} as never }) as BetterAuthOptions,
+        buildAuthConfig({
+            AUTH_SECRET: "test-secret-not-the-default-0123456789",
+            DB: {} as never,
+            SHARD: {
+                jurisdiction: () => {
+                    return {};
+                },
+            } as never,
+        }) as BetterAuthOptions,
     );
 
     it("leaves nothing for better-auth's migrator to create or alter", () => {

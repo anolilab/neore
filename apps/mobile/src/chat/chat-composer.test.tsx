@@ -55,7 +55,11 @@ vi.mock(import("react-native-external-keyboard"), () => ({
 }) as never);
 
 const dictation = vi.hoisted(() => {
-    return { onText: undefined as ((text: string) => void) | undefined };
+    return {
+        finish: vi.fn(async () => {}),
+        onText: undefined as ((text: string) => void) | undefined,
+        phase: "idle" as "idle" | "recording",
+    };
 });
 
 // eslint-disable-next-line no-restricted-syntax -- the recorder and the speech recognizer are native modules that cannot load in Node
@@ -64,14 +68,26 @@ vi.mock(import("../voice/use-dictation"), () => {
         useDictation: ({ onText }: { onText: (text: string) => void }) => {
             dictation.onText = onText;
 
-            return { error: undefined, finish: async () => {}, phase: "idle" as const, start: async () => {} };
+            return {
+                discard: async () => {},
+                error: undefined,
+                finish: dictation.finish,
+                isHandsFree: false,
+                phase: dictation.phase,
+                progress: () => {
+                    return { isPaused: false, limitSeconds: 600, seconds: 0 };
+                },
+                release: async () => {},
+                retry: async () => {},
+                start: async () => {},
+            };
         },
     };
 });
 
 // eslint-disable-next-line no-restricted-syntax -- see above: the voice controls only matter on a device
 vi.mock(import("../voice/voice-button"), () => {
-    return { VoiceButton: () => <span />, VoiceStatus: () => <span /> };
+    return { VoiceBar: () => <span />, VoiceButton: () => <span /> };
 });
 
 /** Commits of the message list. It is no memo, so it renders exactly when the screen around it does. */
@@ -210,6 +226,21 @@ describe(ChatComposer, () => {
 
         expect(messageBox().value).toBe("given back");
         expect(renders.list).toBe(1);
+    });
+
+    it("ends a running recording on a hardware Enter, and sends nothing", () => {
+        const onSend = vi.fn();
+
+        dictation.phase = "recording";
+        mount(onSend);
+        typeInto(messageBox(), "Note:");
+        submitEditing();
+        typeInto(messageBox(), "Note:\n");
+        dictation.phase = "idle";
+
+        expect(dictation.finish).toHaveBeenCalledOnce();
+        expect(onSend).not.toHaveBeenCalled();
+        expect(messageBox().value).toBe("Note:");
     });
 
     it("offers the camera, photos and files behind one button, and closes them on a choice", () => {

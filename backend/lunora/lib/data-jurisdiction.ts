@@ -17,6 +17,12 @@ export type DataJurisdiction = "default" | "eu";
 
 const DATA_JURISDICTIONS: ReadonlyArray<DataJurisdiction> = ["default", "eu"];
 
+/**
+ * The jurisdiction of the shards, for a client written by hand (`app-shard-client.ts`). The same word as the schema's: the same shard key names
+ * another, empty object in another jurisdiction or in none.
+ */
+export const SHARD_JURISDICTION = "eu";
+
 export const DATA_JURISDICTION_ENV = "DATA_JURISDICTION";
 
 export const resolveDataJurisdiction = (stage: string, env: Record<string, string | undefined> = process.env): DataJurisdiction => {

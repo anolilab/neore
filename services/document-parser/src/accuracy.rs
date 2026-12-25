@@ -26,6 +26,8 @@ const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.
 const CASES: &[(&str, &str)] = &[
     ("pdf-two-columns.pdf", PDF),
     ("pdf-running-headers.pdf", PDF),
+    ("pdf-alternating-headers.pdf", PDF),
+    ("pdf-cover-pages.pdf", PDF),
     ("pdf-table-across-pages.pdf", PDF),
     ("pdf-scanned.pdf", PDF),
     ("docx-footnote-comment.docx", DOCX),

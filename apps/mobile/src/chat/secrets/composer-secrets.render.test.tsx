@@ -70,7 +70,7 @@ vi.mock(import("../../voice/use-dictation"), () => {
 });
 
 // eslint-disable-next-line no-restricted-syntax -- see above
-vi.mock(import("../../voice/voice-button"), () => ({ VoiceButton: () => null, VoiceStatus: () => null } as never));
+vi.mock(import("../../voice/voice-button"), () => ({ VoiceBar: () => null, VoiceButton: () => null } as never));
 
 const words = secretText("en");
 

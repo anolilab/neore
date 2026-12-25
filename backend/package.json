@@ -46,6 +46,7 @@
         "./chat/goals": "./lunora/chat/goals/shared.ts",
         "./chat/held-steer": "./lunora/chat/lib/held-steer.ts",
         "./chat/low-risk-trust": "./lunora/chat/lib/low-risk-trust.ts",
+        "./chat/mcp-tool-name": "./lunora/chat/lib/mcp-tool-name.ts",
         "./chat/media-run-stamp": "./lunora/chat/lib/media-run-stamp.ts",
         "./chat/permission-mode": "./lunora/chat/lib/thread-permission-mode.ts",
         "./chat/owner-guard-codes": "./lunora/chat/lib/owner-guard-codes.ts",

@@ -65,6 +65,7 @@ import type { Dictation, DictationProbe } from "./dictation/index.js";
 import { createDictation } from "./dictation/index.js";
 import type { DroppedFile } from "./dropped-files.js";
 import { queueDroppedFiles, readDroppedFiles } from "./dropped-files.js";
+import { surviveGpuCrashes } from "./gpu-crashes.js";
 import { loginItemMenuState } from "./login-item.js";
 import { createMenuDelivery } from "./menu-delivery.js";
 import { createShellNotifier } from "./notifier.js";
@@ -217,6 +218,8 @@ Object.assign(globalThis, { neoreShell: shellProbe });
 const log = (message: string): void => {
     process.stderr.write(`[neore-desktop] ${message}\n`);
 };
+
+surviveGpuCrashes(app, log);
 
 /**
  * Every system notification goes through here: a click shows the main window, and opens the path the page named
@@ -1677,6 +1680,7 @@ const registerIpc = (): void => {
                 openSignInLink(url);
             }
         },
+        power: powerMonitor,
         quotas,
         simulators: state.simulators,
         terminal: state.terminals,

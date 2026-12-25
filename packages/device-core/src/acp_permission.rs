@@ -31,6 +31,10 @@ const MAX_BATCH: usize = 50;
 const MAX_WAITING_PER_SESSION: usize = 16;
 const MAX_TEXT: usize = 1000;
 const MAX_DETAILS: usize = 16 * 1024;
+/// A plan longer than this is cut, and a cut plan is never allowed, not even in the window.
+const MAX_PLAN: usize = 256 * 1024;
+/// ACP's kind of a request to leave the agent's plan mode.
+const SWITCH_MODE: &str = "switch_mode";
 /// Tainted sessions remembered. An id is at most 128 bytes, so this is well under a megabyte. Once it is full every
 /// session counts as tainted, rather than one being forgotten: the mark is sticky, so the safe overflow is "all".
 const MAX_TAINTED_SESSIONS: usize = 4096;
@@ -62,6 +66,9 @@ pub struct PermissionRequest {
     #[serde(default)]
     pub local_only: bool,
     pub options: Vec<OfferedOption>,
+    /// The plan the agent proposes, for a request to leave its plan mode. `details` leaves its text out.
+    #[serde(default)]
+    pub plan: Option<String>,
     /// The id the backend and the phone know this request by (`permission_request` in the turn post). A remote
     /// answer names it; the numeric id below is this window's own.
     #[serde(default)]
@@ -110,8 +117,10 @@ pub struct PendingView {
     pub details_complete: bool,
     pub folder: String,
     pub id: u64,
-    /// The agent's allow-once options. "Always" options are not listed, and a reject is the window's own button.
+    /// The agent's allow-once options. "Always" options are not listed, and a reject is the window's own button. Empty for
+    /// a plan that was cut.
     pub options: Vec<OfferedOption>,
+    pub plan: Option<String>,
     pub session_id: String,
     pub target: Option<String>,
     pub tool: String,
@@ -184,6 +193,16 @@ fn allow_option(request: &PermissionRequest) -> Option<&OfferedOption> {
         .find(|option| option.kind == ALLOW_ONCE)
 }
 
+/// Whether the request asks the person to accept a plan. An agent may send the kind alone, with no plan to be found.
+fn proposes_plan(request: &PermissionRequest) -> bool {
+    request.plan.is_some() || request.tool_kind == SWITCH_MODE
+}
+
+/// A plan nobody can read whole, here or anywhere else, is never allowed.
+fn is_unread_plan(request: &PermissionRequest) -> bool {
+    proposes_plan(request) && !request.details_complete
+}
+
 /// What a "no" is for this request: the agent's own reject-once option, or a cancel if it offered none.
 fn decline_outcome(request: &PermissionRequest) -> Outcome {
     request
@@ -199,6 +218,7 @@ fn decline_outcome(request: &PermissionRequest) -> Outcome {
 fn is_batchable(request: &PermissionRequest, tainted: &TaintedSessions) -> bool {
     request.details_complete
         && !request.local_only
+        && !proposes_plan(request)
         && allow_option(request).is_some()
         && !tainted.contains(&request.session_id)
 }
@@ -234,6 +254,9 @@ fn answer_at(queue: &mut Vec<Pending>, index: usize, option_id: &str) -> Result<
         .ok_or("the agent did not offer that option")?;
 
     let decision = match option.kind.as_str() {
+        ALLOW_ONCE if is_unread_plan(&queue[index].request) => {
+            return Err(DETAILS_INCOMPLETE.into());
+        }
         ALLOW_ONCE => "once",
         REJECT_ONCE => "deny",
         kind if kind.ends_with("_always") => {
@@ -320,7 +343,11 @@ impl AcpPermissions {
             || request
                 .target
                 .as_ref()
-                .is_some_and(|text| text.len() > MAX_TEXT);
+                .is_some_and(|text| text.len() > MAX_TEXT)
+            || request
+                .plan
+                .as_ref()
+                .is_some_and(|text| text.len() > MAX_PLAN);
         let request = PermissionRequest {
             agent_label: limited(request.agent_label, MAX_TEXT),
             command: request.command.map(|text| limited(text, MAX_TEXT * 4)),
@@ -335,6 +362,7 @@ impl AcpPermissions {
                 .into_iter()
                 .take(MAX_OPTIONS)
                 .collect(),
+            plan: request.plan.map(|text| limited(text, MAX_PLAN)),
             request_id: limited(request.request_id, MAX_TEXT),
             session_id: request.session_id,
             target: request.target.map(|text| limited(text, MAX_TEXT)),
@@ -402,9 +430,10 @@ impl AcpPermissions {
                     options: request
                         .options
                         .iter()
-                        .filter(|option| option.kind == ALLOW_ONCE)
+                        .filter(|option| option.kind == ALLOW_ONCE && !is_unread_plan(request))
                         .cloned()
                         .collect(),
+                    plan: request.plan.clone(),
                     session_id: request.session_id.clone(),
                     target: request.target.clone(),
                     tool: request.tool.clone(),
@@ -446,11 +475,18 @@ impl AcpPermissions {
             .iter()
             .any(|option| option.option_id == option_id && option.kind == ALLOW_ONCE);
 
-        if allows && !queue[index].request.details_complete {
+        let request = &queue[index].request;
+
+        // Another device shows a plan and not the details, so a plan that was not found is one it could not show.
+        let is_plan_missing = proposes_plan(request)
+            && request
+                .plan
+                .as_ref()
+                .is_none_or(|text| text.trim().is_empty());
+
+        if allows && (!request.details_complete || is_plan_missing) {
             return Err(DETAILS_INCOMPLETE.into());
         }
-
-        let request = &queue[index].request;
 
         if allows
             && request.local_only
@@ -630,6 +666,7 @@ mod tests {
                 option("always", "allow_always"),
                 option("reject", REJECT_ONCE),
             ],
+            plan: None,
             request_id: format!("req-{tool}"),
             session_id: session.into(),
             target: Some("/work/a.txt".into()),
@@ -1281,5 +1318,71 @@ mod tests {
             serde_json::to_string(&Outcome::Cancelled).unwrap(),
             r#"{"outcome":"cancelled"}"#
         );
+    }
+
+    fn plan_request(plan: Option<String>) -> PermissionRequest {
+        PermissionRequest {
+            command: None,
+            plan,
+            tool_kind: SWITCH_MODE.into(),
+            ..request("s", "Ready to code?")
+        }
+    }
+
+    #[test]
+    fn a_plan_is_shown_whole_and_allowed_alone() {
+        let permissions = AcpPermissions::default();
+        let plan = "p".repeat(100 * 1024);
+        let _first = permissions
+            .enqueue(plan_request(Some(plan.clone())))
+            .unwrap_or_else(|_| panic!("queued"));
+        let view = permissions.view();
+
+        assert_eq!(view[0].plan.as_deref(), Some(plan.as_str()));
+        assert!(view[0].details_complete && !view[0].batchable);
+        assert_eq!(view[0].options.len(), 1);
+        assert!(permissions
+            .answer_remote("s", "req-Ready to code?", "allow")
+            .is_ok());
+    }
+
+    #[test]
+    fn a_plan_that_was_cut_is_allowed_nowhere() {
+        let permissions = AcpPermissions::default();
+        let _waiting = permissions
+            .enqueue(plan_request(Some("p".repeat(MAX_PLAN + 1))))
+            .unwrap_or_else(|_| panic!("queued"));
+        let view = permissions.view();
+
+        assert!(!view[0].details_complete && view[0].options.is_empty());
+        assert_eq!(
+            permissions.answer(view[0].id, "allow").unwrap_err(),
+            DETAILS_INCOMPLETE
+        );
+        assert_eq!(
+            permissions
+                .answer_remote("s", "req-Ready to code?", "allow")
+                .unwrap_err(),
+            DETAILS_INCOMPLETE
+        );
+        assert!(permissions.decline(view[0].id).is_ok());
+    }
+
+    #[test]
+    fn a_plan_that_did_not_come_is_allowed_only_in_the_window_which_shows_the_details() {
+        let permissions = AcpPermissions::default();
+        let _waiting = permissions
+            .enqueue(plan_request(None))
+            .unwrap_or_else(|_| panic!("queued"));
+
+        assert_eq!(
+            permissions
+                .answer_remote("s", "req-Ready to code?", "allow")
+                .unwrap_err(),
+            DETAILS_INCOMPLETE
+        );
+        assert!(permissions
+            .answer(permissions.view()[0].id, "allow")
+            .is_ok());
     }
 }

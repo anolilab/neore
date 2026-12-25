@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { writeFileAtomicSync } from "../atomic-file";
 import { DEFAULT_PANEL_WIDTH, MIN_PANEL_WIDTH } from "./layout.js";
 import { isProfileId } from "./profile.js";
 
@@ -64,11 +65,9 @@ export const createSettingsStore = (file: string): SettingsStore => {
         get: () => current,
         update: (update) => {
             const next = { ...current, ...update };
-            const temporary = `${file}.${String(process.pid)}.tmp`;
 
             mkdirSync(path.dirname(file), { mode: 0o700, recursive: true });
-            writeFileSync(temporary, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
-            renameSync(temporary, file);
+            writeFileAtomicSync(file, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
             current = next;
 
             return current;

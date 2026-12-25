@@ -499,7 +499,7 @@ const ComposerInputArea = ({
                         {/* Unmounted while a voice note is recorded: that ends a dictation, and its shortcut cannot open the microphone again. */}
                         {!recordingBar && (
                             <Suspense fallback={null}>
-                                <ComposerVoiceInput compact={compact} disabled={disabled} hidden={!isEmpty || isUploading} />
+                                <ComposerVoiceInput compact={compact} disabled={disabled} hidden={!isEmpty || isUploading} threadId={currentThreadId} />
                             </Suspense>
                         )}
                         {(canSend || isUploading) && (

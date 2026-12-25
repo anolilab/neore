@@ -56,6 +56,8 @@ export interface PermissionView {
     id: number;
     /** The agent's own allow-once options; no "always" option is ever listed. */
     options: { kind: string; name: string; optionId: string }[];
+    /** The plan the agent proposes when it asks to leave its plan mode. No allow-once option is listed for one that was cut. */
+    plan: string | null;
     sessionId: string;
     target: string | null;
     tool: string;
