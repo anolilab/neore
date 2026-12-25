@@ -2757,6 +2757,17 @@ export const schema = defineSchema({
         .index("organizationId", ["organizationId"])
         .triggers((t) => auditTriggersFor(t, "organizationPolicies", AUDIT_TABLES["organizationPolicies"]!)),
 
+    // The exclusive admission for an organization's FIRST policy row (`auth/organization-policy.ts#setOrganizationPolicy`). The policy
+    // index is not unique, and the create claim lives on the writer's own shard, so two owners on different shards could both read no
+    // row and both insert. A global table gives one exclusive admission: this unique key, whose second insert the database refuses. A
+    // new table, so it adds no constraint to rows already at rest.
+    organizationPolicyCreations: defineTable({
+        createdAt: v.number(),
+        organizationId: v.string(),
+    })
+        .global()
+        .index("organizationId", ["organizationId"], { unique: true }),
+
     // The outbox for opt-in task-outcome mail (`notifications/task-email.ts`): written
     // in `notify()`'s own transaction, one row per inbox row, sent by the housekeeping
     // sweep. Sent rows are pruned after 7 days; failed ones (attempt cap) likewise.

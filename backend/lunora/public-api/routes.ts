@@ -41,6 +41,8 @@ import {
     zMemorySearchQuerySchema,
     zMessageSchema,
     zModelSchema,
+    zOrganizationPolicyEntrySchema,
+    zOrganizationPolicyQuerySchema,
     zPage,
     zSearchQuerySchema,
     zSkillSchema,
@@ -633,6 +635,39 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         scopes: [["models", "read"]],
         summary: "List available models",
         tag: "Models",
+    },
+    {
+        description:
+            "The policy of each organization the key's owner belongs to (or of one, with `organization`): which models and providers are allowed, the tool permission cap, the chat mode ceiling and the managed settings. Any member may read it; only an owner can change it, in the app. A key has no active organization, so the organizations are named here. Needs `models:read`, as the policy decides which models run.",
+        handler: async ({ ctx, identity, query }) => {
+            const { organization } = query;
+
+            if (organization !== undefined && !ID_PATTERN.test(organization)) {
+                throw new PublicApiError("invalid_request", "`organization` is not a valid id.");
+            }
+
+            const page = await ctx.runQuery(internal.auth.organization_policy.listMemberOrganizationPoliciesQuery, {
+                cursor: decodeNativeCursor(query["cursor"]),
+                limit: parseLimit(query["limit"]),
+                userId: identity.userId,
+                ...(organization !== undefined && { organizationId: organization }),
+            });
+
+            // An organization the key's owner is not a member of answers as one that does not exist.
+            if (organization !== undefined && page.entries.length === 0) {
+                throw new PublicApiError("not_found", "Organization not found.");
+            }
+
+            return { data: { data: page.entries, nextCursor: encodeNativeCursor(page.continueCursor, page.isDone) } };
+        },
+        method: "get",
+        operationId: "getOrganizationPolicy",
+        path: "/policy",
+        query: zOrganizationPolicyQuerySchema,
+        response: zPage(zOrganizationPolicyEntrySchema),
+        scopes: [["models", "read"]],
+        summary: "Read organization policies",
+        tag: "Organizations",
     },
     {
         body: zChatRequestSchema,

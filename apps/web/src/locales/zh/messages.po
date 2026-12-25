@@ -727,11 +727,6 @@ msgstr "每百万 token：输入 {0}，输出 {1}"
 msgid "{0} is offline. Open the desktop app on it to continue."
 msgstr "{0} 已离线。请在该电脑上打开桌面应用以继续。"
 
-#. placeholder {0}: model.name
-#: src/features/marketing/components/model-detail-page.tsx
-#~ msgid "{0} is one of {totalModels}+ AI models available on Neore — all in one workspace, one subscription. No tab-switching. No managing six accounts."
-#~ msgstr "{0} 是 Neore 上 {totalModels}+ 个 AI 模型之一——全部集中在一个工作区、一份订阅中。无需切换标签页，也无需管理六个账号。"
-
 #. placeholder {0}: missingField.label
 #: src/features/settings/components/chat/mcp-settings.tsx
 msgid "{0} is required"
@@ -761,16 +756,6 @@ msgstr "{0} 条记忆"
 #: src/features/marketing/components/models-page.tsx
 msgid "{0} models"
 msgstr "{0} 个模型"
-
-#. placeholder {0}: IMAGE_CATALOG.length
-#. placeholder {0}: TEXT_CATALOG.length
-#. placeholder {0}: VIDEO_CATALOG.length
-#. placeholder {1}: IMAGE_PROVIDERS.length
-#. placeholder {1}: TEXT_PROVIDERS.length
-#. placeholder {1}: VIDEO_PROVIDERS.length
-#: src/features/marketing/components/models-page.tsx
-#~ msgid "{0} models across {1} providers"
-#~ msgstr "{1} 家提供商的 {0} 个模型"
 
 #. placeholder {0}: more.length
 #: src/features/marketing/components/models-page.tsx
@@ -962,13 +947,6 @@ msgstr "{0}/{1} {usedTokens, plural, one {已使用 token} other {已使用 toke
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
 msgid "{0}% of spend"
 msgstr "占支出的 {0}%"
-
-#. placeholder {0}: TEXT_CATALOG.length
-#. placeholder {1}: IMAGE_CATALOG.length
-#. placeholder {2}: VIDEO_CATALOG.length
-#: src/features/marketing/components/models-page.tsx
-#~ msgid "{0}+ text models, {1}+ image models, and {2}+ video models — from Claude and GPT-5 to Flux and Veo — all included in one plan. Switch between any of them mid-conversation."
-#~ msgstr "{0}+ 个文本模型、{1}+ 个图像模型和 {2}+ 个视频模型——从 Claude、GPT-5 到 Flux、Veo——全部包含在一个套餐中。可在对话中随时切换。"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "{action}: {displayTitle}"
@@ -1312,10 +1290,6 @@ msgstr "{hiddenColumns, plural, other {另有 # 列未显示。}}"
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
 msgstr "{hiddenRemoved, plural, other {已从你的消息中移除 # 个不可见字符。}}"
-
-#: src/features/settings/components/chat/mcp-settings.tsx
-#~ msgid "{host} does not register apps automatically, so this server cannot be signed in to yet"
-#~ msgstr "{host} 不会自动注册应用，因此暂时无法登录此服务器"
 
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
@@ -1746,6 +1720,10 @@ msgstr "{prefixed}，已选择"
 msgid "{project}: {spendShare} of spend"
 msgstr "{project}：支出的 {spendShare}"
 
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "{provider} API key"
+msgstr "{provider} API 密钥"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "{providerId} API key removed"
 msgstr "{providerId} API 密钥已移除"
@@ -1766,7 +1744,7 @@ msgstr "{providerName} · 你自己的 API 密钥"
 msgid "{providerName} · your own Bedrock account ({region})"
 msgstr "{providerName} · 你自己的 Bedrock 账号（{region}）"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "{providerName} API key"
 msgstr "{providerName} API 密钥"
 
@@ -2099,17 +2077,9 @@ msgstr "<0>Webhook</0>——接收来自外部服务（Stripe、GitHub、Zapier�
 msgid "~{approxTokenCount} tokens"
 msgstr "约 {approxTokenCount} 个 token"
 
-#: src/components/error-boundaries/global-error-boundary-provider.tsx
-#~ msgid "⚠️ You're currently offline. Some features may not work properly."
-#~ msgstr "⚠️ 你当前处于离线状态，部分功能可能无法正常使用。"
-
 #: src/features/evals/components/run-dialog.tsx
 msgid "$0.01 to $25."
 msgstr "$0.01 到 $25。"
-
-#: src/features/marketing/components/model-detail-page.tsx
-#~ msgid "$20/mo replaces ChatGPT + Midjourney + Runway + more. Free to start — no credit card required."
-#~ msgstr "$20/月，替代 ChatGPT + Midjourney + Runway 等。免费开始——无需信用卡。"
 
 #: src/features/chat/thread/widgets/currency-widget.tsx
 msgid "1 {from} in other currencies"
@@ -2164,10 +2134,6 @@ msgstr "10 秒"
 msgid "10,000 to 5,000,000. Applies to cases that report no cost — your own API keys or custom endpoints without pricing."
 msgstr "10,000 到 5,000,000。适用于不报告费用的用例——你自己的 API 密钥或未设定价格的自定义端点。"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "10+ models — compare and pick the best"
-#~ msgstr "10+ 个模型——对比并挑选最佳"
-
 #: src/features/marketing/data/models-data.ts
 msgid "1080p"
 msgstr "1080p"
@@ -2199,10 +2165,6 @@ msgstr "2. 将此提示发送给它"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "2. Servers from your computer"
 msgstr "2. 来自你电脑的服务器"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "20 free messages a day to start. No credit card required. Upgrade when you're ready, cancel anytime."
-#~ msgstr "起步每天 20 条免费消息，无需信用卡。准备好后再升级，随时可取消。"
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "20 messages a day"
@@ -2274,21 +2236,9 @@ msgstr "3. 结果"
 msgid "30 days"
 msgstr "30 天"
 
-#: src/features/marketing/components/landing-footer.tsx
-#~ msgid "30+ AI models for chat, images, video, documents, and code. One workspace, one subscription — free to start."
-#~ msgstr "30+ 个 AI 模型，支持聊天、图像、视频、文档和代码。一个工作区，一份订阅——免费开始。"
-
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "30+ Models, One Thread"
 msgstr "30+ 个模型，一个对话"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "30+ models, one workspace, one price. Free to start — no credit card required."
-#~ msgstr "30+ 个模型，一个工作区，一个价格。免费开始——无需信用卡。"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "30+ models. Images, video, code, and documents. 20 free messages a day — no credit card, cancel anytime."
-#~ msgstr "30+ 个模型。图像、视频、代码和文档。每天 20 条免费消息——无需信用卡，随时可取消。"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "300 DPI"
@@ -2528,10 +2478,6 @@ msgstr "已删除的聊天无法与你的组织共享。"
 msgid "A description is at most {0} characters."
 msgstr "描述最多 {0} 个字符。"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "A document editor that thinks with you."
-#~ msgstr "与你一起思考的文档编辑器。"
-
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "A few questions first"
 msgstr "先回答几个问题"
@@ -2601,7 +2547,7 @@ msgstr "访客的消息只能通过托管模型发送。请选择一个模型后
 msgid "A guide for this {requestNoun} is already being written."
 msgstr "此{requestNoun}的指南已在撰写中。"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "A header on an MCP server"
 msgstr "MCP 服务器的请求头"
 
@@ -2661,6 +2607,10 @@ msgstr "你在这里发送的消息会进入队列，并在你继续该回复后
 msgid "a mode is changed on the computer, not from here"
 msgstr "模式在电脑上更改，而非在此处"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "A model list must include <0>{EMBEDDING_MODEL_ID}</0> and <1>{RERANK_MODEL_ID}</1>, and a provider list must include <2>{WORKERS_AI_PROVIDER}</2>, or memory and knowledge search falls back to keywords. Claude models come through the <3>{CLAUDE_PROVIDER}</3> provider."
+msgstr "模型列表必须包含 <0>{EMBEDDING_MODEL_ID}</0> 和 <1>{RERANK_MODEL_ID}</1>，提供商列表必须包含 <2>{WORKERS_AI_PROVIDER}</2>，否则记忆和知识搜索会退回到关键词搜索。Claude 模型通过 <3>{CLAUDE_PROVIDER}</3> 提供商使用。"
+
 #: src/features/evals/components/run-dialog.tsx
 msgid "A model with a system prompt"
 msgstr "带系统提示词的模型"
@@ -2668,10 +2618,6 @@ msgstr "带系统提示词的模型"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A model's answer to your own message counts as a reply. In a thread you are chatting in, the wait after it fires is what keeps this to one run per wait."
 msgstr "模型对你自己消息的回答也算作回复。在你正聊天的对话中，触发后的等待时间可确保每次等待只运行一次。"
-
-#: src/routes/(public)/index.tsx
-#~ msgid "A modern AI chat application supporting Claude, GPT, Gemini and more with document canvas, deep research, and workflow tools."
-#~ msgstr "一款现代 AI 聊天应用，支持 Claude、GPT、Gemini 等，并提供文档画布、深度研究和工作流工具。"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A moment arrives"
@@ -2834,6 +2780,10 @@ msgstr "运行的对话会归入此项目。将任务移到其他项目会新建
 msgid "A sandbox the bot keeps between chats. Paused when idle, not billed while paused."
 msgstr "机器人在多次聊天之间保留的沙盒。空闲时暂停，暂停期间不计费。"
 
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "A saved secret is stored encrypted in your settings and used from your next message. The message carries a short note, never the secret."
+msgstr "保存的密钥会加密存储在您的设置中，并从下一条消息开始使用。消息中只包含一条简短说明，绝不包含密钥。"
+
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "a seat, a month"
 msgstr "每席位 / 月"
@@ -2862,6 +2812,7 @@ msgstr "之后添加的服务器或应用会被排除在外，直到你在此处
 msgid "A shared or temporary chat cannot start a side chat."
 msgstr "共享或临时聊天无法开启侧边聊天。"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/notifications/components/notification-settings.tsx
 msgid "A short summary each morning of what finished, what is running and what needs you. It counts toward your daily usage."
 msgstr "每天早上简要汇总已完成、正在运行和需要你处理的事项。计入每日用量。"
@@ -3011,10 +2962,6 @@ msgstr "A-Z"
 msgid "A4 Flyer"
 msgstr "A4 传单"
 
-#: src/features/marketing/components/gateway-footer.tsx
-#~ msgid "About"
-#~ msgstr "关于"
-
 #. placeholder {0}: entry.name
 #: src/features/settings/connectors/connector-card.tsx
 msgid "About {0}"
@@ -3068,14 +3015,6 @@ msgstr "接受“{title}”"
 msgid "Accept invitation"
 msgstr "接受邀请"
 
-#: src/features/auth/components/organization/accept-invitation-card.tsx
-#~ msgid "Accept Invitation"
-#~ msgstr "接受邀请"
-
-#: src/routes/(public)/invite/$inviteToken.tsx
-#~ msgid "Accept Invite"
-#~ msgstr "接受邀请"
-
 #: src/features/auth/components/organization/user-invitations-card.tsx
 msgid "Accept or reject invitations to join organizations"
 msgstr "接受或拒绝加入组织的邀请"
@@ -3118,10 +3057,6 @@ msgstr "{name} 的访问权限"
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Access key ID"
 msgstr "访问密钥 ID"
-
-#: src/features/marketing/components/model-detail-page.tsx
-#~ msgid "Access on Neore"
-#~ msgstr "在 Neore 上使用"
 
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Access removed"
@@ -3277,6 +3212,10 @@ msgstr "添加 {0}"
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Add {shapeLabel}"
 msgstr "添加{shapeLabel}"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Add {WORKERS_AI_PROVIDER}"
+msgstr "添加 {WORKERS_AI_PROVIDER}"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Add a backup model"
@@ -3592,6 +3531,10 @@ msgstr "添加团队成员"
 msgid "Add Text"
 msgstr "添加文本"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Add the search models"
+msgstr "添加搜索模型"
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Add this as a webhook on the repository (content type JSON). Choose individual events and tick Pull requests and Pull request reviews: without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
 msgstr "将其作为 webhook 添加到仓库（内容类型 JSON）。选择单个事件并勾选 Pull requests 和 Pull request reviews：否则新的审查请求要等到下一次轮询，最长 30 分钟。密钥仅显示一次。"
@@ -3833,10 +3776,6 @@ msgstr "为最难的 AI 任务提供高级扩展思考"
 msgid "Advanced features"
 msgstr "高级功能"
 
-#: src/features/marketing/components/tutorials-page.tsx
-#~ msgid "Advanced Features"
-#~ msgstr "高级功能"
-
 #: src/features/marketing/data/models-data.ts
 msgid "Advanced handling of multiple reference images"
 msgstr "高级多参考图处理"
@@ -3853,10 +3792,6 @@ msgstr "高级多文件推理与生成"
 msgid "Advanced multimodal analysis capabilities"
 msgstr "先进的多模态分析能力"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Advanced multimodal reasoning"
-#~ msgstr "先进的多模态推理"
-
 #: src/features/marketing/data/models-data.ts
 msgid "Advanced photorealism from Black Forest Labs"
 msgstr "来自 Black Forest Labs 的先进照片级真实感"
@@ -3872,14 +3807,6 @@ msgstr "支持原生 4K 输出的高级推理 Kling 视频模型"
 #: src/features/marketing/data/models-data.ts
 msgid "Advanced reasoning with improved output quality"
 msgstr "先进推理，输出质量更高"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Advanced video AI"
-#~ msgstr "先进的视频 AI"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Advanced video generation"
-#~ msgstr "先进的视频生成"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Advanced vision and multi-step reasoning"
@@ -4065,14 +3992,6 @@ msgstr "AI 评估指标、实验与 LLM 质量分析"
 msgid "AI Generate"
 msgstr "AI 生成"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "AI image generation"
-#~ msgstr "AI 图像生成"
-
-#: src/features/marketing/components/tutorials-page.tsx
-#~ msgid "AI Memory System"
-#~ msgstr "AI 记忆系统"
-
 #: src/features/workflow/types/index.ts
 msgid "AI Model"
 msgstr "AI 模型"
@@ -4105,18 +4024,6 @@ msgstr "AI 文本、图像和视频生成模型"
 #: src/features/canvas/components/canvas-ai-diff-banner.tsx
 msgid "AI updated this document"
 msgstr "AI 更新了此文档"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "AI video creation"
-#~ msgstr "AI 视频创作"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "AI video editing"
-#~ msgstr "AI 视频编辑"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "AI video generation"
-#~ msgstr "AI 视频生成"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "AI-assisted bug triage with full recording context"
@@ -4379,10 +4286,6 @@ msgstr "所有 MCP 服务器已启用"
 msgid "All models"
 msgstr "所有模型"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "All models & tools"
-#~ msgstr "全部模型和工具"
-
 #: src/features/auth/components/team/team-settings-dialog.tsx
 msgid "All models allowed (Enterprise)"
 msgstr "允许所有模型（企业版）"
@@ -4395,10 +4298,6 @@ msgstr "所有模型已禁用"
 msgid "All models enabled"
 msgstr "已启用所有模型"
 
-#: src/features/marketing/components/models-page.tsx
-#~ msgid "All models. <0>One workspace.</0>"
-#~ msgstr "所有模型。<0>一个工作区。</0>"
-
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
 msgid "All my images"
 msgstr "我的所有图片"
@@ -4406,10 +4305,6 @@ msgstr "我的所有图片"
 #: src/features/workflow/components/canvas/connection-drop-menu.tsx
 msgid "All nodes"
 msgstr "所有节点"
-
-#: src/features/marketing/landing-chat/models-answer.tsx
-#~ msgid "All of these. Pick one for each chat, and switch when you want a second opinion. Set the filter to images or video, and the same chat makes those too. <0>Read about each model</0>"
-#~ msgstr "以下全部。为每个聊天选择一个，想听听另一种意见时可以切换。将筛选设为图片或视频，同一个聊天也能生成它们。<0>了解每个模型</0>"
 
 #: src/features/auth/components/team/team-switcher.tsx
 msgid "All Organization"
@@ -4499,10 +4394,6 @@ msgstr "允许来自 {server} 的“{tool}”吗？"
 msgid "Allow \"{tool}\"?"
 msgstr "允许“{tool}”吗？"
 
-#: src/features/marketing/landing-chat/approval-answer.tsx
-#~ msgid "Allow \"{TOOL}\"?"
-#~ msgstr "允许 \"{TOOL}\"？"
-
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Allow \"delete_files\" from the drafts server?"
 msgstr "允许草稿服务器的“delete_files”吗？"
@@ -4532,6 +4423,18 @@ msgstr "允许的 AI 模型"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Allowed for a limited time"
 msgstr "限时允许"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Allowed model ids, one per line"
+msgstr "允许的模型 ID，每行一个"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Allowed models"
+msgstr "允许的模型"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Allowed providers"
+msgstr "允许的提供商"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -4809,10 +4712,6 @@ msgstr "需要一致角色设计和生动动作的动漫及风格化动画项目
 msgid "Annual"
 msgstr "按年"
 
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Annual billing"
-#~ msgstr "按年计费"
-
 #: src/features/admin/components/admin-dashboard-stats.tsx
 #: src/features/admin/components/user-cell.tsx
 #: src/features/admin/components/users-management-card.tsx
@@ -4854,6 +4753,10 @@ msgstr "已有另一次移动正在进行。"
 #: src/features/chat/move/move-copy.ts
 msgid "Another repository"
 msgstr "另一个仓库"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Another secret here already goes to that place."
+msgstr "此处的另一个密钥已使用该位置。"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Another session of this folder is running. Stop it, then try again."
@@ -5047,11 +4950,6 @@ msgstr "API 密钥"
 msgid "API keys can't be created while impersonating."
 msgstr "模拟用户期间无法创建 API 密钥。"
 
-#: src/features/marketing/components/gateway-footer.tsx
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "API Reference"
-#~ msgstr "API 参考"
-
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "API version"
 msgstr "API 版本"
@@ -5087,10 +4985,6 @@ msgstr "外观"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "AppID from Basic configuration of your Official Account"
 msgstr "公众号“基本配置”中的 AppID"
-
-#: src/components/error-boundaries/global-error-boundary-provider.tsx
-#~ msgid "Application Error"
-#~ msgstr "应用错误"
 
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
@@ -5514,10 +5408,6 @@ msgid "Arrow Up"
 msgstr "上方向键"
 
 #: src/features/marketing/components/landing-footer.tsx
-#~ msgid "Artificial Intelligence"
-#~ msgstr "人工智能"
-
-#: src/features/marketing/components/landing-footer.tsx
 msgid "Artificial intelligence + human creativity"
 msgstr "人工智能 + 人类创造力"
 
@@ -5585,10 +5475,6 @@ msgstr "向所有模型提问任何问题..."
 msgid "Ask anything to start a new chat…"
 msgstr "输入任何问题来开始新对话…"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Ask GPT-5, Claude, and Gemini the same question. Run the same prompt across FLUX, Imagen, and Stable Diffusion. Pick the winner — not the default."
-#~ msgstr "向 GPT-5、Claude 和 Gemini 提出同一个问题。在 FLUX、Imagen 和 Stable Diffusion 上运行同一个提示词。选出最优的——而不是默认的。"
-
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "Ask me again"
 msgstr "再问我一次"
@@ -5616,6 +5502,10 @@ msgstr "在聊天中提出"
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Ask your other assistant to list what it remembers, paste its answer, and choose which facts to keep. The pasted text is only read as a list of facts."
 msgstr "请你的其他助手列出它记住的内容，粘贴其回答，并选择要保留的事实。粘贴的文本仅会被当作事实列表读取。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Ask: a person approves each tool call"
+msgstr "询问：每次工具调用都由人批准"
 
 #: src/features/chat/host/host-clone.tsx
 msgid "Asking your computer to stop the clone…"
@@ -5940,6 +5830,14 @@ msgstr "自动保存"
 msgid "Auto: runs without asking. Ask: pauses for your Approve / Deny. Off: the assistant never sees the tool. Automations (triggers, messenger bots, workflows) cannot ask, so \"Ask\" tools are unavailable there. MCP tools default to Ask unless the server marks them read-only."
 msgstr "自动：无需询问直接运行。询问：暂停等待你批准/拒绝。关闭：助手完全看不到该工具。自动化（触发器、消息机器人、工作流）无法询问，因此“询问”类工具在那里不可用。MCP 工具默认为“询问”，除非服务器将其标记为只读。"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Auto: tools may run without asking"
+msgstr "自动：工具无需询问即可运行"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Auto: up to automatic approvals"
+msgstr "自动：最高到自动批准"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Autocomplete disabled"
 msgstr "自动补全已停用"
@@ -5955,10 +5853,6 @@ msgstr "输入时自动补全"
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Automate agent execution on schedules, webhooks or events"
 msgstr "按计划、webhook 或事件自动执行智能体"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Automated multi-step analysis with cited sources"
-#~ msgstr "自动化多步骤分析，附带引用来源"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "automatic"
@@ -6014,10 +5908,6 @@ msgstr "可用"
 #: src/features/code/components/host-details.tsx
 msgid "Available in the desktop app soon"
 msgstr "桌面应用即将支持"
-
-#: src/features/marketing/components/model-detail-page.tsx
-#~ msgid "Available on Neore — free to start, no credit card required."
-#~ msgstr "已在 Neore 上提供——免费开始，无需信用卡。"
 
 #: src/features/chat/thread/sandbox-files.tsx
 msgid "Available once the reply is saved"
@@ -6322,10 +6212,6 @@ msgstr "白俄罗斯语（白俄罗斯）"
 msgid "Belgium"
 msgstr "比利时"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Benefits"
-#~ msgstr "优势"
-
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Bengali"
 msgstr "孟加拉语"
@@ -6345,10 +6231,6 @@ msgstr "在任意网页旁"
 #: src/features/marketing/data/models-data.ts
 msgid "Best balance of speed and capability in the 4.6 generation"
 msgstr "4.6 代中速度与能力的最佳平衡"
-
-#: src/features/marketing/components/model-detail-page.tsx
-#~ msgid "Best for"
-#~ msgstr "最适合"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Best prompt understanding in the Imagen family"
@@ -6739,10 +6621,6 @@ msgstr "为 Telegram、Slack、Discord、WhatsApp、LINE、Feishu/Lark、Microso
 msgid "Bring your own keys"
 msgstr "使用自己的密钥"
 
-#: src/features/marketing/components/tutorials-page.tsx
-#~ msgid "Bring Your Own Keys (BYOK)"
-#~ msgstr "自带密钥（BYOK）"
-
 #: src/features/settings/components/personalization/retired-memories.tsx
 msgid "Bringing back…"
 msgstr "正在恢复…"
@@ -6776,10 +6654,6 @@ msgstr "浏览器操作失败"
 #: src/features/marketing/data/tutorials.ts
 msgid "Browser automation"
 msgstr "浏览器自动化"
-
-#: src/features/marketing/components/tutorials-page.tsx
-#~ msgid "Browser Automation"
-#~ msgstr "浏览器自动化"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Browser click settings updated"
@@ -6864,14 +6738,6 @@ msgstr "生成草稿"
 msgid "Build with AI"
 msgstr "用 AI 构建"
 
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Built for <0>production.</0>"
-#~ msgstr "专为<0>生产环境</0>打造。"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Built for <0>real workflows.</0>"
-#~ msgstr "专为<0>真实工作流</0>打造。"
-
 #: src/features/marketing/data/models-data.ts
 msgid "Built for expert developers and complex systems"
 msgstr "专为资深开发者和复杂系统打造"
@@ -6929,11 +6795,6 @@ msgstr "名片"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "By {name}"
 msgstr "操作人：{name}"
-
-#. placeholder {0}: model.provider
-#: src/features/marketing/components/model-detail-page.tsx
-#~ msgid "by <0>{0}</0>"
-#~ msgstr "来自 <0>{0}</0>"
 
 #: src/features/pages/components/page-version-panel.tsx
 msgid "by a collaborator"
@@ -7114,10 +6975,6 @@ msgstr "可评论"
 msgid "Can edit"
 msgstr "可编辑"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Can I generate images and videos?"
-#~ msgstr "我可以生成图片和视频吗？"
-
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "Can I use my own API keys?"
@@ -7203,6 +7060,7 @@ msgstr "加拿大"
 #: src/features/chat/thread/edit-composer.tsx
 #: src/features/chat/thread/fork-branch-dialog.tsx
 #: src/features/chat/thread/generation-model-menu.tsx
+#: src/features/chat/thread/review-secrets-dialog.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 #: src/features/develop/components/comment-composer.tsx
@@ -7347,25 +7205,9 @@ msgstr "Canny 边缘"
 msgid "Canvas"
 msgstr "画布"
 
-#: src/features/marketing/components/tutorials-page.tsx
-#~ msgid "Canvas & Artifacts"
-#~ msgstr "画布与工件"
-
 #: src/features/marketing/data/tutorials.ts
 msgid "Canvas and artifacts"
 msgstr "画布与工件"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Canvas editor"
-#~ msgstr "画布编辑器"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Canvas Editor"
-#~ msgstr "画布编辑器"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Canvas opens a side-by-side editor next to your chat. Write long-form documents, edit code, and refine content with AI assistance. Changes are versioned so you can always go back."
-#~ msgstr "画布会在聊天旁打开并排编辑器。撰写长篇文档、编辑代码，并借助 AI 完善内容。所有更改都有版本记录，随时可以回退。"
 
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Capabilities"
@@ -7627,10 +7469,6 @@ msgstr "角色一致性"
 msgid "Character Consistency"
 msgstr "角色一致性"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Character performance"
-#~ msgstr "角色表演"
-
 #: src/features/workflow/templates/index.ts
 #: src/features/workflow/types/index.ts
 msgid "Character Reference"
@@ -7665,10 +7503,6 @@ msgstr "聊天"
 msgid "Chat"
 msgstr "聊天"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Chat · Images · Video · Audio · Documents"
-#~ msgstr "聊天 · 图像 · 视频 · 音频 · 文档"
-
 #: src/features/chat/header/chat-header.tsx
 #: src/features/chat/header/thread-download-button.tsx
 msgid "Chat actions"
@@ -7698,10 +7532,6 @@ msgstr "聊天已完成"
 msgid "Chat import"
 msgstr "聊天导入"
 
-#: src/features/marketing/components/tutorials-page.tsx
-#~ msgid "Chat Import"
-#~ msgstr "聊天导入"
-
 #: src/features/notifications/lib/notification-labels.ts
 msgid "Chat import failed"
 msgstr "对话导入失败"
@@ -7717,6 +7547,10 @@ msgstr "聊天锁定"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Chat lock: locked"
 msgstr "聊天锁定：已锁定"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Chat mode ceiling"
+msgstr "聊天模式上限"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "chat model"
@@ -7762,10 +7596,6 @@ msgstr "在 Discord 频道中与 AI 机器人聊天。每个频道对应一个�
 msgid "Chat with the AI from a Feishu or Lark custom app bot, in direct messages or groups."
 msgstr "通过 Feishu 或 Lark 自建应用机器人与 AI 聊天，支持私聊和群聊。"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Chat, create, <0>and build.</0>"
-#~ msgstr "聊天、创作，<0>动手构建。</0>"
-
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Chat, every Monday"
 msgstr "聊天，每周一"
@@ -7781,14 +7611,6 @@ msgstr "对话：{title}"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "chatgpt"
 msgstr "chatgpt"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "ChatGPT ($20), Midjourney ($10–30), Runway ($15), Claude ($20) — that's $85+/month. Neore gives you all of them for $20."
-#~ msgstr "ChatGPT（$20）、Midjourney（$10–30）、Runway（$15）、Claude（$20）——每月合计 $85+。Neore 只需 $20 就能全部拥有。"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "ChatGPT gives you one model family. Neore gives you 30+ models from 12 providers — chat, image generation, video creation, a canvas editor, code execution, and deep research. Same $20/month, but you get GPT-5 plus Claude, Gemini, FLUX, Runway, and 25 more."
-#~ msgstr "ChatGPT 只提供一个模型系列。Neore 提供来自 12 家提供商的 30+ 个模型——聊天、图像生成、视频创作、画布编辑器、代码执行和深度研究。同样每月 $20，你却能同时获得 GPT-5 以及 Claude、Gemini、FLUX、Runway 等 25 个以上模型。"
 
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
 #: src/features/sharing-history/components/history-filters.tsx
@@ -7859,6 +7681,7 @@ msgstr "检查项 {0} 类型"
 msgid "Check {0} value"
 msgstr "检查项 {0} 值"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/develop/components/stack-merge.tsx
 msgid "Check again"
 msgstr "再次检查"
@@ -8002,7 +7825,7 @@ msgstr "选择云端模型…"
 msgid "Choose a day that is not in the future."
 msgstr "请选择不晚于今天的日期。"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "Choose a destination"
 msgstr "选择目标位置"
 
@@ -8018,7 +7841,7 @@ msgstr "为助手交给子代理的每类工作选择模型。设置了模型的
 msgid "Choose a project"
 msgstr "选择项目"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "Choose a server"
 msgstr "选择服务器"
 
@@ -8133,10 +7956,6 @@ msgstr "电影感"
 msgid "Cinematic (ultra-wide)"
 msgstr "电影感（超宽）"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Cinematic AI video"
-#~ msgstr "电影级 AI 视频"
-
 #: src/features/marketing/data/models-data.ts
 msgid "Cinematic depth and visual flair"
 msgstr "电影般的纵深与视觉风格"
@@ -8152,10 +7971,6 @@ msgstr "动态改进的电影级质量"
 #: src/features/marketing/data/models-data.ts
 msgid "Cinematic texture and material quality"
 msgstr "电影级的纹理与材质质量"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Cinematic video AI"
-#~ msgstr "电影级视频 AI"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Cinematic video creation where precise, controlled camera movements are essential to the storytelling"
@@ -8665,10 +8480,6 @@ msgstr "代码块"
 msgid "Code block."
 msgstr "代码块。"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Code execution"
-#~ msgstr "代码执行"
-
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Code execution and sandbox files"
 msgstr "代码执行和沙盒文件"
@@ -8710,10 +8521,6 @@ msgstr "代码审查"
 #: src/features/marketing/use-cases/visuals/group-chats-visual.tsx
 msgid "Code review panel"
 msgstr "代码审查小组"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Code Sandbox"
-#~ msgstr "代码沙箱"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Code view"
@@ -8809,10 +8616,6 @@ msgstr "Cohere 支持思考的高级指令 LLM"
 #: src/features/marketing/data/models-data.ts
 msgid "Cohere's most capable command model"
 msgstr "Cohere 能力最强的 Command 模型"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Collaborate with shared AI workflows."
-#~ msgstr "通过共享的 AI 工作流协作。"
 
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 #: ../../packages/ui/src/components/sidebar.tsx
@@ -9200,14 +9003,6 @@ msgstr "比较"
 msgid "Compare {name}"
 msgstr "比较 {name}"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Compare before you commit"
-#~ msgstr "先对比，再决定"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Compare concepts across FLUX, Runway, and Stable Diffusion. Pick the best style, not the only option."
-#~ msgstr "在 FLUX、Runway 和 Stable Diffusion 之间对比创意。选择最佳风格，而不是唯一选项。"
-
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Compare how different AI models explain quantum computing to a beginner."
 msgstr "比较不同 AI 模型如何向初学者解释量子计算。"
@@ -9286,10 +9081,6 @@ msgstr "正在完成连接..."
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Completion Tokens"
 msgstr "补全 token"
-
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Completions · Embeddings · Images · Audio · Video"
-#~ msgstr "补全 · 嵌入 · 图像 · 音频 · 视频"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Complex compositions that require handling multiple reference images and high-intelligence scene generation"
@@ -9600,17 +9391,9 @@ msgstr "连接一个图像节点作为输入"
 msgid "Connect and add"
 msgstr "连接并添加"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Connect any external tool or API"
-#~ msgstr "连接任意外部工具或 API"
-
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Connect any OpenAI- or Anthropic-compatible server — Ollama, LM Studio, vLLM or a hosted proxy. Its models appear in the chat model picker."
 msgstr "连接任意兼容 OpenAI 或 Anthropic 的服务器——Ollama、LM Studio、vLLM 或托管代理。其模型会出现在聊天模型选择器中。"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Connect APIs, databases, and custom services through integrations. Your workspace grows with your needs."
-#~ msgstr "通过集成连接 API、数据库和自定义服务。你的工作区随需求一起成长。"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Connect Discord"
@@ -9881,10 +9664,6 @@ msgstr "如对你的数据权利有疑问，请联系我们的数据保护官"
 msgid "Contact sales"
 msgstr "联系销售"
 
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Contact support"
-#~ msgstr "联系支持"
-
 #: src/features/workflow/types/index.ts
 msgid "Container for organizing workflow nodes"
 msgstr "用于组织工作流节点的容器"
@@ -9906,10 +9685,6 @@ msgstr "仅包含机密信息，无法恢复"
 #: src/features/prompts/components/prompt-list-view.tsx
 msgid "Content"
 msgstr "内容"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Content Creation"
-#~ msgstr "内容创作"
 
 #: src/features/workflow/templates/index.ts
 msgid "Content Image"
@@ -9959,10 +9734,6 @@ msgstr "上下文精确率"
 msgid "Context recall"
 msgstr "上下文召回率"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Context that never resets"
-#~ msgstr "永不重置的上下文"
-
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/chat/thread/context-usage-meter.tsx
 msgid "Context Usage"
@@ -9980,23 +9751,25 @@ msgstr "上下文窗口已满。请开始新的对话以继续。"
 msgid "Context-aware edits that preserve the original"
 msgstr "保留原图的上下文感知编辑"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Context-aware generation"
-#~ msgstr "上下文感知生成"
-
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx
 #: src/features/auth/components/device-code-parts.tsx
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/review-secrets-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "Continue"
 msgstr "继续"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Continue and send"
+msgstr "继续并发送"
 
 #: src/features/chat/thread/composer-stub.tsx
 msgid "Continue in this chat"
 msgstr "在此聊天中继续"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Continue interrupted replies"
 msgstr "继续被中断的回复"
@@ -10168,10 +9941,6 @@ msgstr "转换为正式账户"
 #: src/features/chat/thread/composer-long-text-prompt.tsx
 msgid "Convert to attachment for better readability?"
 msgstr "转换为附件以便阅读？"
-
-#: src/features/auth/components/auth/convert-anonymous-account.tsx
-#~ msgid "Convert to Full Account"
-#~ msgstr "转换为正式账号"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Convert to permanent"
@@ -11406,10 +11175,6 @@ msgstr "创建访客链接"
 msgid "Create Images and Videos"
 msgstr "创建图像和视频"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Create images with FLUX, Imagen, and Stable Diffusion. Generate videos with Runway, Luma, and Kling. Compare outputs across providers — pick the best result, not the only result."
-#~ msgstr "使用 FLUX、Imagen 和 Stable Diffusion 生成图像，使用 Runway、Luma 和 Kling 生成视频。跨提供商对比输出——选择最佳结果，而不是唯一结果。"
-
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Create Invite"
 msgstr "创建邀请"
@@ -11562,14 +11327,6 @@ msgstr "创意"
 #: src/features/marketing/data/models-data.ts
 msgid "creative direction"
 msgstr "创意指导"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Creative Direction"
-#~ msgstr "创意指导"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Creative video AI"
-#~ msgstr "创意视频 AI"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Creators who need a highly versatile model that handles diverse creative tasks across styles and subjects"
@@ -11741,10 +11498,6 @@ msgstr "自定义（cron）"
 msgid "Custom deployment for your org."
 msgstr "为你的组织提供定制部署。"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Custom deployment for your organization."
-#~ msgstr "为你的组织提供定制部署。"
-
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Custom endpoints"
 msgstr "自定义端点"
@@ -11757,10 +11510,6 @@ msgstr "自定义端点"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "custom instructions"
 msgstr "自定义指令"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Custom instructions"
-#~ msgstr "自定义指令"
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -11865,6 +11614,7 @@ msgstr "捷克语（捷克）"
 msgid "Czech Republic"
 msgstr "捷克"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/home/components/daily-brief-offer.tsx
 #: src/features/notifications/components/notification-settings.tsx
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
@@ -11938,10 +11688,6 @@ msgstr "仪表盘"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Data"
 msgstr "数据"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Data & Analysis"
-#~ msgstr "数据与分析"
 
 #: src/features/settings/components/privacy/data-access.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -12032,10 +11778,6 @@ msgstr "辩论轮数"
 msgid "Debates for {0} rounds."
 msgstr "辩论 {0} 轮。"
 
-#: src/features/chat/thread/composer.tsx
-#~ msgid "Debug an error or review my code..."
-#~ msgstr "调试错误或审查我的代码..."
-
 #: src/features/projects/components/team-note-form.tsx
 msgid "Decided on"
 msgstr "决定日期"
@@ -12105,10 +11847,6 @@ msgstr "针对复杂分析问题的深度推理"
 msgid "Deep reasoning tasks with Kimi K2.5's transparent thinking capability"
 msgstr "借助 Kimi K2.5 透明思考能力的深度推理任务"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Deep Research"
-#~ msgstr "深度研究"
-
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Deep research and higher limits"
 msgstr "深度研究和更高的限额"
@@ -12132,10 +11870,6 @@ msgstr "深度工作"
 #: src/features/marketing/data/tutorials.ts
 msgid "Deep Work mode"
 msgstr "深度工作模式"
-
-#: src/features/marketing/components/tutorials-page.tsx
-#~ msgid "Deep Work Mode"
-#~ msgstr "深度工作模式"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 msgid "Deep work progress"
@@ -12790,10 +12524,6 @@ msgstr "深度"
 msgid "Depth Map"
 msgstr "深度图"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Depth-aware generation"
-#~ msgstr "深度感知生成"
-
 #: src/features/canvas/canvas-panel.tsx
 msgid "Desaturate"
 msgstr "去饱和"
@@ -13011,14 +12741,6 @@ msgstr "开发者门户软件目录与工作流自动化"
 #: src/features/marketing/data/models-data.ts
 msgid "developer tools"
 msgstr "开发者工具"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Developer-friendly image AI"
-#~ msgstr "对开发者友好的图像 AI"
-
-#: src/features/marketing/components/gateway-footer.tsx
-#~ msgid "Developers"
-#~ msgstr "开发者"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Developers tracking the latest OpenAI improvements for frontier-quality reasoning"
@@ -13557,10 +13279,6 @@ msgstr "下载 Markdown"
 msgid "Download memories (Markdown)"
 msgstr "下载记忆（Markdown）"
 
-#: src/features/download/components/download-page.tsx
-#~ msgid "Download Neore for desktop"
-#~ msgstr "下载 Neore 桌面版"
-
 #: src/features/canvas/pdf-preview-panel.tsx
 #: src/features/chat/header/thread-download-button.tsx
 msgid "Download PDF"
@@ -13611,17 +13329,9 @@ msgstr "草稿"
 msgid "Draft a cover letter for a software engineering position"
 msgstr "为软件工程师职位起草一封求职信"
 
-#: src/features/chat/thread/composer.tsx
-#~ msgid "Draft an email, report, or essay..."
-#~ msgstr "起草邮件、报告或文章..."
-
 #: src/features/skills/components/skill-generate-panel.tsx
 msgid "Draft ready — review the fields below before saving."
 msgstr "草稿已就绪——保存前请检查下方字段。"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Draft, edit, and refine long-form content in a side-by-side canvas. AI handles the first draft — you shape the final version."
-#~ msgstr "在并排画布中起草、编辑和润色长篇内容。AI 负责初稿——你来打磨定稿。"
 
 #: src/features/develop/components/inbox-list.tsx
 msgid "Drafts"
@@ -13957,10 +13667,6 @@ msgstr "边缘检测"
 #: src/features/canvas/canvas-panel.tsx
 msgid "Edge Detection"
 msgstr "边缘检测"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Edge-guided generation"
-#~ msgstr "边缘引导生成"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 #: src/features/canvas/canvas-panel.tsx
@@ -14474,6 +14180,7 @@ msgstr "启用后续建议"
 msgid "Enable for Next Chat"
 msgstr "为下一个聊天启用"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "Enable memory"
 msgstr "启用记忆"
@@ -14635,10 +14342,6 @@ msgstr "增强后的图像"
 #: src/features/marketing/data/models-data.ts
 msgid "Enhanced photorealism over Flux 1.x"
 msgstr "照片级真实感优于 Flux 1.x"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Enhanced video AI"
-#~ msgstr "增强型视频 AI"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Enhanced vision and reasoning"
@@ -14875,10 +14578,6 @@ msgstr "输入你的邮箱"
 msgid "Enter your email address"
 msgstr "输入你的邮箱地址"
 
-#: src/features/auth/components/auth/auth-card.tsx
-#~ msgid "Enter your email below to login to your account"
-#~ msgstr "在下方输入邮箱以登录你的账号"
-
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 msgid "Enter your email or username"
 msgstr "输入你的邮箱或用户名"
@@ -14898,10 +14597,6 @@ msgstr "输入邮箱以重置密码"
 #: src/features/auth/components/settings/account/update-name-card.tsx
 msgid "Enter your full name or display name"
 msgstr "输入你的全名或显示名称"
-
-#: src/features/auth/components/auth/auth-card.tsx
-#~ msgid "Enter your information to create an account"
-#~ msgstr "输入你的信息以创建账号"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Enter your location"
@@ -14978,10 +14673,6 @@ msgstr "需要 OpenAI 最高端、能力最强模型的企业部署"
 msgid "Enterprise tasks requiring Cohere's advanced command-following model"
 msgstr "需要 Cohere 先进指令遵循模型的企业任务"
 
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Enterprise-grade infrastructure that scales with your application."
-#~ msgstr "企业级基础设施，随你的应用一同扩展。"
-
 #: src/features/marketing/data/models-data.ts
 msgid "Enterprise-grade quality with chain-of-thought"
 msgstr "企业级品质，支持思维链"
@@ -15048,10 +14739,6 @@ msgstr "错误率%"
 msgid "Error"
 msgstr "错误"
 
-#: src/components/error-component.tsx
-#~ msgid "Error details:"
-#~ msgstr "错误详情："
-
 #: src/components/error-boundaries/global-error-boundary-provider.tsx
 msgid "Error ID: <0>{displayErrorId}</0>"
 msgstr "错误 ID：<0>{displayErrorId}</0>"
@@ -15075,10 +14762,6 @@ msgstr "{routeName} 出错"
 #: src/routes/admin/gateway/index.tsx
 msgid "Error Rate"
 msgstr "错误率"
-
-#: src/components/error-component.tsx
-#~ msgid "Error trace:"
-#~ msgstr "错误追踪："
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Error:"
@@ -15214,10 +14897,6 @@ msgstr "每小时"
 msgid "Every hour at minute {minute}"
 msgstr "每小时，第 {minute} 分钟"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Every leading AI model. One conversation."
-#~ msgstr "所有领先 AI 模型，一场对话。"
-
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Every member can change what this skill tells the assistant, without review."
 msgstr "任何成员都可以在未经审核的情况下修改此技能给助手的指示。"
@@ -15230,33 +14909,17 @@ msgstr "所有成员都可以阅读此聊天，但不能修改。"
 msgid "Every model"
 msgstr "所有模型"
 
-#: src/features/marketing/components/gateway-footer.tsx
-#~ msgid "Every Model"
-#~ msgstr "所有模型"
-
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Every model and tool"
 msgstr "所有模型和工具"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Every model and tool, 1,000 messages a day."
-#~ msgstr "所有模型和工具，每天 1,000 条消息。"
 
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Every model returns to its default on or off setting."
 msgstr "每个模型都会恢复为其默认的开启或关闭设置。"
 
-#: src/features/marketing/components/models-page.tsx
-#~ msgid "Every model. <0>One subscription.</0>"
-#~ msgstr "所有模型。<0>一份订阅。</0>"
-
 #: src/features/chat/group/group-mode.ts
 msgid "Every participant answers on its own, without seeing the others; a synthesizer can merge the answers."
 msgstr "每位参与者独立回答，互不可见；汇总者可以合并这些回答。"
-
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Every provider. <0>One SDK.</0>"
-#~ msgstr "所有提供商。<0>一个 SDK。</0>"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Every provider. One SDK."
@@ -15302,10 +14965,6 @@ msgstr "所有人"
 msgid "Everyone answers"
 msgstr "所有人回答"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Everything built <0>in.</0>"
-#~ msgstr "所有功能，<0>尽在其中。</0>"
-
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Everything in Pro"
@@ -15319,14 +14978,6 @@ msgstr "包含团队版的全部功能"
 #: src/features/chat/thread/paused-banner.tsx
 msgid "Everything is paused. Nothing new starts until you resume."
 msgstr "所有内容已暂停。继续之前不会开始任何新任务。"
-
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Everything you need to know about Neore Gateway."
-#~ msgstr "关于 Neore Gateway 你需要了解的一切。"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Everything you need to know about Neore."
-#~ msgstr "关于 Neore 你需要了解的一切。"
 
 #: src/features/evals/components/case-fields.tsx
 msgid "Exact match"
@@ -15623,10 +15274,6 @@ msgstr "过期时间：{expiresAt}"
 msgid "Expiring soon"
 msgstr "即将过期"
 
-#: src/features/chat/thread/composer.tsx
-#~ msgid "Explain a concept in simple terms..."
-#~ msgstr "用简单的话解释一个概念..."
-
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Explain the causes and effects of climate change"
 msgstr "解释气候变化的成因和影响"
@@ -15634,10 +15281,6 @@ msgstr "解释气候变化的成因和影响"
 #: src/routes/(public)/models/index.tsx
 msgid "Explore all {modelCount}+ AI models on Neore — {textModelNames}, image generation, video generation, and more. One subscription, every model."
 msgstr "探索 Neore 上的全部 {modelCount}+ 个 AI 模型 — {textModelNames}、图像生成、视频生成等。一个订阅，所有模型。"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Explore alternate ideas without losing context"
-#~ msgstr "探索不同思路而不丢失上下文"
 
 #: src/features/marketing/data/tutorials.ts
 msgid "Explore search modes, deep research, web search, academic search, and how to get the best results from each."
@@ -16680,12 +16323,6 @@ msgstr "回退"
 msgid "False"
 msgstr "假"
 
-#: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/gateway-navbar.tsx
-#: src/features/marketing/components/model-detail-page.tsx
-#~ msgid "FAQ"
-#~ msgstr "常见问题"
-
 #: src/features/marketing/data/models-data.ts
 msgid "fast"
 msgstr "快速"
@@ -16696,10 +16333,6 @@ msgstr "快速"
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Fast"
 msgstr "快速"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Fast and affordable AI"
-#~ msgstr "快速且实惠的 AI"
 
 #: src/lib/model-descriptions.ts
 msgid "Fast and cheap model. Up to 12 seconds"
@@ -16736,10 +16369,6 @@ msgstr "生成快速，输出质量高"
 #: src/features/marketing/data/models-data.ts
 msgid "Fast generation with professional-quality output"
 msgstr "生成快速，输出专业品质"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Fast image generation"
-#~ msgstr "快速图像生成"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fast inference at minimal cost"
@@ -16813,10 +16442,6 @@ msgstr "为高并发任务快速响应"
 msgid "Fast Seedance 2.0 iterations when speed matters more than maximum quality"
 msgstr "速度比极致质量更重要时的快速 Seedance 2.0 迭代"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Fast video generation"
-#~ msgstr "快速视频生成"
-
 #: src/features/marketing/data/models-data.ts
 msgid "Fast vision reasoning from Z.AI's latest flash model generation"
 msgstr "来自 Z.AI 最新 Flash 模型的快速视觉推理"
@@ -16884,10 +16509,6 @@ msgstr "拥有 100 万 token 上下文的快速、低成本 Claude 模型"
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Fast, low-cost models"
 msgstr "快速、低成本的模型"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Fast, low-cost models. 20 messages a day."
-#~ msgstr "快速、低成本的模型。每天 20 条消息。"
 
 #: src/lib/model-descriptions.ts
 msgid "Fast, lower-quality model from Alibaba"
@@ -17848,10 +17469,6 @@ msgid "Free accounts can create up to 5 skills. Upgrade to Pro for unlimited ski
 msgstr "免费账号最多可创建 5 个技能。升级到 Pro 可无限创建技能。"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Free tier included. No credit card required."
-#~ msgstr "包含免费版。无需信用卡。"
-
-#: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Free tier to start. Scale as you grow. Provider costs passed through at cost — you only pay for the gateway."
 msgstr "从免费版开始，随业务增长扩展。提供商费用按成本转嫁——你只需为网关付费。"
 
@@ -17885,10 +17502,6 @@ msgstr "法语（加拿大）"
 msgid "French (Switzerland)"
 msgstr "法语（瑞士）"
 
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Frequently asked <0>questions</0>."
-#~ msgstr "常见<0>问题</0>。"
-
 #: src/features/marketing/use-cases/visuals/routines-visual.tsx
 msgid "Fri"
 msgstr "周五"
@@ -17900,10 +17513,6 @@ msgstr "来自"
 #: src/features/chat/thread/parent-chat-breadcrumb.tsx
 msgid "From {title}"
 msgstr "来自 {title}"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "From prompt to production-ready visuals."
-#~ msgstr "从提示词到可直接投产的视觉作品。"
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "From then on, its requests can be allowed only on your computer, not from the web or the phone."
@@ -18204,10 +17813,6 @@ msgstr "根据文本提示词生成图像并放大 4 倍"
 msgid "Generate an image of a cozy reading nook with warm lighting and plants."
 msgstr "生成一张温馨阅读角的图像，带有暖色灯光和绿植。"
 
-#: src/features/chat/thread/composer.tsx
-#~ msgid "Generate an image or video..."
-#~ msgstr "生成图像或视频..."
-
 #: src/features/workflow/components/nodes/video-model-options.tsx
 msgid "Generate audio"
 msgstr "生成音频"
@@ -18259,11 +17864,6 @@ msgstr "根据文本或图像生成视频"
 #: src/features/chat/thread/message-item.tsx
 msgid "Generate voice"
 msgstr "生成语音"
-
-#. placeholder {0}: model.name
-#: src/features/marketing/components/model-detail-page.tsx
-#~ msgid "Generate with <0>{0}</0>"
-#~ msgstr "使用 <0>{0}</0> 生成"
 
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx
 msgid "Generate Workflow with AI"
@@ -18384,10 +17984,6 @@ msgstr "每天早上收到一份简短摘要：已完成的、需要你处理的
 msgid "Get a system notification when a task finishes or something needs your approval, even with the app closed."
 msgstr "任务完成或有事项需要你批准时收到系统通知，即使应用已关闭。"
 
-#: src/features/marketing/components/navbar-menu.tsx
-#~ msgid "Get Access"
-#~ msgstr "获取访问权限"
-
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Get an email with a link to the result when a task or trigger run finishes with one."
 msgstr "当任务或触发器运行完成并有结果时，通过邮件获取结果链接。"
@@ -18395,14 +17991,6 @@ msgstr "当任务或触发器运行完成并有结果时，通过邮件获取结
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Get API key"
 msgstr "获取 API 密钥"
-
-#: src/features/marketing/components/gateway-footer.tsx
-#~ msgid "Get API Key"
-#~ msgstr "获取 API 密钥"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Get cited, multi-step analysis in minutes. Deep Research reads sources so you don't have to."
-#~ msgstr "几分钟内获得带引用的多步骤分析。深度研究替你阅读资料来源。"
 
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Get notified or block requests when usage thresholds are reached"
@@ -18412,27 +18000,9 @@ msgstr "在用量达到阈值时收到通知或阻止请求"
 msgid "Get started"
 msgstr "开始使用"
 
-#: src/features/marketing/components/gateway-footer.tsx
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Get Started"
-#~ msgstr "开始使用"
-
-#: src/features/marketing/components/model-detail-page.tsx
-#: src/features/marketing/components/models-page.tsx
-#~ msgid "Get started free"
-#~ msgstr "免费开始"
-
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Get your API key"
-#~ msgstr "获取你的 API 密钥"
-
 #: src/features/marketing/data/tutorials.ts
 msgid "Getting started"
 msgstr "入门指南"
-
-#: src/features/marketing/components/tutorials-page.tsx
-#~ msgid "Getting Started"
-#~ msgstr "入门指南"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "ghost text"
@@ -18548,14 +18118,6 @@ msgstr "返回"
 msgid "Go Back"
 msgstr "返回"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Go from brief to published content — draft in chat, refine in canvas, generate images — without switching tools."
-#~ msgstr "从需求到发布——在聊天中起草、在画布中润色、生成图片——无需切换工具。"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Go from idea to finished output without switching tools. Text, images, video, and documents — one thread."
-#~ msgstr "从创意到成品，无需切换工具。文本、图像、视频和文档——一个对话搞定。"
-
 #: src/features/marketing/landing-chat/header-parts.tsx
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Go to chat"
@@ -18576,10 +18138,6 @@ msgstr "跳转到被评论的文本： "
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Go to first item"
 msgstr "转到第一项"
-
-#: src/components/error-boundaries/global-error-boundary-provider.tsx
-#~ msgid "Go to Home"
-#~ msgstr "返回首页"
 
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Go to last item"
@@ -18925,10 +18483,6 @@ msgstr "GPT-4o、GPT-4o Mini、o1、o3、DALL-E、Whisper"
 msgid "GPT-5 architecture in a faster, more affordable size"
 msgstr "更快、更实惠尺寸的 GPT-5 架构"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "GPT-5, Claude, Gemini, FLUX, Runway, Luma, and 25 more — one subscription replaces $100+/month in separate tools."
-#~ msgstr "GPT-5、Claude、Gemini、FLUX、Runway、Luma 等 25+ 个模型——一份订阅替代每月 $100+ 的多个独立工具。"
-
 #: src/features/evals/components/dataset-form-dialog.tsx
 msgid "Grade answers with an AI judge"
 msgstr "使用 AI 评委为答案评分"
@@ -19188,7 +18742,7 @@ msgstr "有主项目"
 msgid "HD — sharp & detailed"
 msgstr "高清——清晰细腻"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
 msgid "Header name"
 msgstr "请求头名称"
@@ -19330,7 +18884,7 @@ msgstr "隐藏原始内容"
 msgid "Hide run history"
 msgstr "隐藏运行历史"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Hide the secret"
 msgstr "隐藏密钥"
@@ -19376,10 +18930,6 @@ msgstr "高品质"
 msgid "High quality"
 msgstr "高品质"
 
-#: src/features/marketing/components/model-detail-page.tsx
-#~ msgid "High Quality"
-#~ msgstr "高品质"
-
 #: src/features/marketing/data/models-data.ts
 msgid "High quality from Google's Veo series"
 msgstr "来自 Google Veo 系列的高品质"
@@ -19419,10 +18969,6 @@ msgstr "来自 Google 的高保真视觉"
 #: src/features/marketing/data/models-data.ts
 msgid "High-quality image generation using Google's proven AI capabilities for photorealistic results"
 msgstr "借助 Google 成熟 AI 能力生成照片级真实效果的高品质图像"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "High-quality image synthesis"
-#~ msgstr "高品质图像合成"
 
 #: src/lib/model-descriptions.ts
 msgid "High-quality model with camera control"
@@ -19641,10 +19187,6 @@ msgstr "{0} 与其他{1}模型相比如何？"
 msgid "How does smart routing work?"
 msgstr "智能路由如何工作？"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "How is Neore different from ChatGPT?"
-#~ msgstr "Neore 与 ChatGPT 有何不同？"
-
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "How it works"
@@ -19713,10 +19255,6 @@ msgstr "https://... 或来自输入"
 msgid "Hue Rotate"
 msgstr "色相旋转"
 
-#: src/features/marketing/components/landing-footer.tsx
-#~ msgid "Human Creativity"
-#~ msgstr "人类创造力"
-
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 msgid "Human pose & skeleton"
 msgstr "人体姿态和骨架"
@@ -19741,11 +19279,11 @@ msgstr "我可以让 Codex 在仓库的全新副本上开始。它会重复运�
 msgid "I live in Berlin."
 msgstr "我住在柏林。"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "I saved my {providerName} API key."
 msgstr "我已保存我的 {providerName} API 密钥。"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "I saved the {headerName} header for my {server} MCP server."
 msgstr "我已保存我的 MCP 服务器 {server} 的 {headerName} 请求头。"
 
@@ -19785,10 +19323,6 @@ msgstr "图标 URL（可选）"
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "Idea"
 msgstr "创意"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Idea to finished output, one thread"
-#~ msgstr "从想法到成品，一个对话搞定"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Ideal for simple classification and extraction"
@@ -19905,14 +19439,6 @@ msgstr "无法加载图片 {position}"
 msgid "Image {position} from {senderName}"
 msgstr "来自 {senderName} 的图片 {position}"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Image & Video"
-#~ msgstr "图像与视频"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Image & video generation, small daily limits"
-#~ msgstr "图像和视频生成（每日少量限额）"
-
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Image and video management with transformations"
 msgstr "支持变换的图像和视频管理"
@@ -19936,10 +19462,6 @@ msgstr "图像生成"
 #: src/features/workflow/templates/index.ts
 msgid "image generation"
 msgstr "图像生成"
-
-#: src/features/marketing/components/models-page.tsx
-#~ msgid "Image generation"
-#~ msgstr "图像生成"
 
 #: ../../packages/chat-ui/src/model-picker/utils.ts
 #: src/features/chat/thread/media-gallery-view.tsx
@@ -20007,10 +19529,6 @@ msgstr "图片 URL"
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "Image URL or uploaded image required"
 msgstr "需要图片 URL 或已上传的图片"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Image variation & editing"
-#~ msgstr "图像变体与编辑"
 
 #: src/features/workflow/components/nodes/style-ref-node.tsx
 msgid "Image whose artistic style will be applied"
@@ -20438,6 +19956,10 @@ msgstr "在云端"
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "In the file: {skillCount} of {0} skills, {1} of {2} schedules and webhooks, {3} of {4} group chats."
 msgstr "文件中包含：{skillCount}/{0} 个技能，{1}/{2} 个计划任务和 webhook，{3}/{4} 个群聊。"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "In the message, as it was typed"
+msgstr "按输入原样放入消息"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "In the server settings, turn on \"Enable CORS\"."
@@ -20895,10 +20417,6 @@ msgstr "邀请新成员加入你的组织"
 msgid "Invite accepted"
 msgstr "邀请已接受"
 
-#: src/routes/(public)/invite/$inviteToken.tsx
-#~ msgid "Invite Accepted!"
-#~ msgstr "已接受邀请！"
-
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Invite by link"
 msgstr "通过链接邀请"
@@ -20906,10 +20424,6 @@ msgstr "通过链接邀请"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Invite created"
 msgstr "邀请已创建"
-
-#: src/routes/(public)/invite/$inviteToken.tsx
-#~ msgid "Invite Error"
-#~ msgstr "邀请出错"
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Invite for the summer party"
@@ -21143,10 +20657,6 @@ msgstr "未保存。请再次粘贴并保存。"
 msgid "It will be visible once approved by a moderator"
 msgstr "经审核员批准后即可显示"
 
-#: src/features/marketing/landing-chat/approval-answer.tsx
-#~ msgid "It will not ask about this tool again. You can change that in the settings."
-#~ msgstr "它不会再就此工具询问。你可以在设置中更改。"
-
 #: src/features/chat/host/host-worktree.tsx
 msgid "It works in its own copy of the folder, so another thread in the same repository does not change its files. The branch is kept when the copy is removed."
 msgstr "它在文件夹的独立副本中工作，因此同一仓库中的其他对话不会更改它的文件。删除副本后，分支仍会保留。"
@@ -21368,6 +20878,11 @@ msgstr "保留视频的一部分。保留的部分会在此浏览器中重新编
 msgid "Keep Permanently"
 msgstr "永久保留"
 
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Keep secrets out of the message"
+msgstr "不要让密钥进入消息"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Keep sensitive terms out of image, video, music and speech"
 msgstr ""
@@ -21467,10 +20982,6 @@ msgstr "知识库"
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Knowledge Base"
 msgstr "知识库"
-
-#: src/features/marketing/components/tutorials-page.tsx
-#~ msgid "Knowledge Base & RAG"
-#~ msgstr "知识库与 RAG"
 
 #: src/features/knowledge/components/knowledge-source-group.tsx
 msgid "Knowledge base sources"
@@ -21903,10 +21414,6 @@ msgstr "布局"
 msgid "Leading performance on coding, agents, and office tasks"
 msgstr "在编程、智能体和办公任务上表现领先"
 
-#: src/features/marketing/components/tutorials-page.tsx
-#~ msgid "Learn how to get the most out of Neore Chat. From your first conversation to advanced automation and integrations."
-#~ msgstr "了解如何充分利用 Neore Chat——从第一次对话到高级自动化与集成。"
-
 #: src/features/marketing/data/tutorials.ts
 msgid "Learn how to organize your conversations with tags, projects, pinning, and the sidebar."
 msgstr "了解如何使用标签、项目、置顶和侧边栏整理你的对话。"
@@ -22067,6 +21574,7 @@ msgstr "少"
 msgid "Let a model decide too"
 msgstr ""
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Let a quick check approve low-risk calls"
 msgstr "让快速检查批准低风险调用"
@@ -22147,14 +21655,6 @@ msgstr "使用阿里巴巴小模型及思考能力的轻量推理任务"
 #: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
 msgid "Like General, but also specifies output format, validation rules, and examples."
 msgstr "与“通用”类似，但还会指定输出格式、验证规则和示例。"
-
-#: src/features/appearance/components/appearance-controls.tsx
-#~ msgid "Lime"
-#~ msgstr "青柠"
-
-#: src/features/appearance/components/appearance-controls.tsx
-#~ msgid "Lime (default)"
-#~ msgstr "青柠（默认）"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Limit height of long code blocks"
@@ -22461,6 +21961,10 @@ msgstr "加载新提示词"
 #: src/features/chat/prompt-improvement/components/apply-preset-menu.tsx
 msgid "Load preset"
 msgstr "加载预设"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Load the current policy"
+msgstr "加载当前策略"
 
 #: src/features/chat/thread/chat-error.tsx
 #: src/features/chat/thread/message-item.tsx
@@ -22914,6 +22418,14 @@ msgstr "已锁定的聊天"
 #: src/components/command-palette.tsx
 msgid "Locked chats do not reveal their project, so some may be missing here."
 msgstr "已锁定的聊天不会显示其所属项目，因此这里可能缺少部分聊天。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Locked off"
+msgstr "锁定为关"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Locked on"
+msgstr "锁定为开"
 
 #. placeholder {0}: getModelModeName(anchorMode)
 #: src/components/model-picker/model-picker.tsx
@@ -23502,10 +23014,6 @@ msgstr "Markdown"
 msgid "Market Cap"
 msgstr "市值"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Market Research"
-#~ msgstr "市场调研"
-
 #: src/features/marketing/data/models-data.ts
 msgid "Marketers and designers who need beautiful, aesthetic images with strong typography and text rendering"
 msgstr "适合需要精美图像及出色字体与文字渲染的营销人员和设计师"
@@ -23633,7 +23141,7 @@ msgstr "MCP"
 msgid "MCP Registry"
 msgstr "MCP 注册表"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "MCP server"
 msgstr "MCP 服务器"
@@ -24054,10 +23562,6 @@ msgstr "正在合并…"
 msgid "Message"
 msgstr "消息"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Message Branching"
-#~ msgstr "消息分支"
-
 #: ../../packages/chat-ui/src/chat/composer.tsx
 msgid "Message input"
 msgstr "消息输入"
@@ -24156,10 +23660,6 @@ msgstr "消息机器人密钥"
 #: src/features/marketing/data/tutorials.ts
 msgid "Messenger bots"
 msgstr "即时通讯机器人"
-
-#: src/features/marketing/components/tutorials-page.tsx
-#~ msgid "Messenger Bots"
-#~ msgstr "即时通讯机器人"
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -24734,10 +24234,6 @@ msgstr "子代理的对话中还有更多请求在等待。"
 msgid "More steps = higher quality, longer generation"
 msgstr "步数越多 = 质量越高，生成越慢"
 
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "More than a proxy — an intelligent layer between your app and every LLM provider."
-#~ msgstr "不只是代理——而是介于你的应用与所有 LLM 提供商之间的智能层。"
-
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "More than one of your MCP servers is named {serverName}. Rename one in Settings first, or decline."
 msgstr "你有不止一个 MCP 服务器名为 {serverName}。请先在设置中重命名其中一个，或拒绝。"
@@ -24745,10 +24241,6 @@ msgstr "你有不止一个 MCP 服务器名为 {serverName}。请先在设置中
 #: src/features/marketing/data/models-data.ts
 msgid "Most affordable model in the Claude 4.x family"
 msgstr "Claude 4.x 系列中最实惠的模型"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Most capable language model"
-#~ msgstr "最强大的语言模型"
 
 #: src/routes/(chat)/workflow/gallery.tsx
 msgid "Most Forked"
@@ -24963,10 +24455,6 @@ msgstr "MP4/MOV 视频"
 #: src/features/evals/components/run-comparison.tsx
 msgid "MRR"
 msgstr "MRR"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Multi-Model Chat"
-#~ msgstr "多模型聊天"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 msgid "Multi-select"
@@ -25249,10 +24737,6 @@ msgstr "正在导航到 {target}..."
 msgid "Navigation"
 msgstr "导航"
 
-#: src/features/marketing/components/tutorials-page.tsx
-#~ msgid "Need more help? Check the <0>documentation</0> or reach out in the chat."
-#~ msgstr "需要更多帮助？请查看<0>文档</0>或在聊天中联系我们。"
-
 #: src/features/develop/components/inbox-list.tsx
 msgid "Needs my review"
 msgstr "需要我审查"
@@ -25287,14 +24771,6 @@ msgstr "反向提示词——要排除的内容"
 msgid "Negative Prompt (optional)"
 msgstr "反向提示词（可选）"
 
-#: src/features/marketing/components/gateway-footer.tsx
-#~ msgid "neore"
-#~ msgstr "neore"
-
-#: src/features/marketing/components/gateway-footer.tsx
-#~ msgid "Neore"
-#~ msgstr "Neore"
-
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "Neore - AI Text & Video & Audio & Image & Documents Generation Platform"
@@ -25325,17 +24801,9 @@ msgstr "Neore 可能会出错。请核实重要信息。"
 msgid "Neore cannot reach the server. It will keep trying to reconnect."
 msgstr "Neore 无法连接服务器。它将继续尝试重新连接。"
 
-#: src/features/marketing/components/gateway-footer.tsx
-#~ msgid "Neore Chat"
-#~ msgstr "Neore Chat"
-
 #: src/routes/__root.tsx
 msgid "Neore Chat is a modern AI chat application. Chat with the latest AI models, organise your conversations, and stay productive."
 msgstr "Neore Chat 是一款现代 AI 聊天应用。与最新的 AI 模型聊天，整理你的对话，保持高效。"
-
-#: src/routes/(public)/index.tsx
-#~ msgid "Neore Chat is a modern AI chat application. Chat with the latest models — Claude, GPT, Gemini and more — in one place. Organised conversations, document canvas, and deep research tools."
-#~ msgstr "Neore Chat 是一款现代 AI 聊天应用。在一个地方与最新的模型对话 — Claude、GPT、Gemini 等。井然有序的对话、文档画布和深度研究工具。"
 
 #: src/routes/(public)/tutorials/index.tsx
 msgid "Neore Chat Tutorials"
@@ -25344,10 +24812,6 @@ msgstr "Neore Chat 教程"
 #: src/features/chat/host/host-folder-chip.tsx
 msgid "Neore could not open it"
 msgstr "Neore 无法打开它"
-
-#: src/features/marketing/components/gateway-navbar.tsx
-#~ msgid "Neore Gateway - Unified LLM API"
-#~ msgstr "Neore Gateway - 统一 LLM API"
 
 #: src/routes/(public)/gateway/index.tsx
 msgid "Neore Gateway — Unified LLM API"
@@ -25372,10 +24836,6 @@ msgstr "Neore Gateway 支持 OpenAI（GPT-4o、o1、o3、DALL-E）、Google（Ge
 #: src/features/marketing/landing-chat/site-links.ts
 msgid "Neore in your own code"
 msgstr "在你自己的代码中使用 Neore"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Neore includes 30+ models: GPT-5, Claude, Gemini, and DeepSeek for chat. FLUX, Imagen, Stable Diffusion, and Recraft for images. Runway, Luma, Kling, and Pika for video. Switch between any of them mid-conversation."
-#~ msgstr "Neore 包含 30+ 个模型：聊天有 GPT-5、Claude、Gemini 和 DeepSeek；图像有 FLUX、Imagen、Stable Diffusion 和 Recraft；视频有 Runway、Luma、Kling 和 Pika。可在对话中随时切换。"
 
 #: src/features/download/components/download-page.tsx
 msgid "Neore is installed on this device."
@@ -25802,10 +25262,6 @@ msgstr "下一个版本"
 msgid "next-gen"
 msgstr "新一代"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Next-gen creative AI"
-#~ msgstr "新一代创意 AI"
-
 #: src/lib/model-descriptions.ts
 msgid "Next-gen fast model preview from Google"
 msgstr "Google 新一代快速模型预览版"
@@ -25821,10 +25277,6 @@ msgstr "以经济成本使用新一代 Flux 架构"
 #: src/lib/model-descriptions.ts
 msgid "Next-gen frontier model preview from Google"
 msgstr "Google 新一代前沿模型预览版"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Next-gen image generation"
-#~ msgstr "新一代图像生成"
 
 #: src/lib/model-descriptions.ts
 msgid "Next-gen model with improved dynamics and enhanced style adaptation"
@@ -25948,9 +25400,21 @@ msgstr "没有名为 {unknownBuiltIn} 的内置工具。"
 msgid "No camera selected"
 msgstr "未选择相机"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "No cap"
+msgstr "无上限"
+
 #: src/features/evals/components/dataset-panel.tsx
 msgid "No cases yet. Add one by hand, import a CSV or JSONL file, or save a chat turn with \"Save as eval case\"."
 msgstr "还没有用例。手动添加一个、导入 CSV 或 JSONL 文件，或用“保存为评测用例”保存一轮聊天。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "No ceiling"
+msgstr "无上限"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
+msgstr "将没有可用的聊天模型：列表中没有任何 ID 是允许的提供商的聊天模型，成员将无法聊天。"
 
 #: src/features/home/components/home-page.tsx
 msgid "No chats yet. Start one above."
@@ -26804,6 +26268,10 @@ msgstr "挪威语"
 msgid "Norwegian (Norway)"
 msgstr "挪威语（挪威）"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Not a known model: {unknownIds}. An id that no model has allows nothing."
+msgstr "不是已知模型：{unknownIds}。没有任何模型拥有的 ID 不允许任何内容。"
+
 #: src/features/chat/move/move-copy.ts
 msgid "Not a plain file"
 msgstr "不是普通文件"
@@ -26903,6 +26371,10 @@ msgstr "未关联"
 #: src/features/develop/components/files-tab.tsx
 msgid "Not loaded: the diffs on this page were already large."
 msgstr "未加载：此页面上的差异已经很大。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Not managed"
+msgstr "不管理"
 
 #: src/features/evals/components/run-detail.tsx
 msgid "not measured"
@@ -27126,6 +26598,10 @@ msgstr "刚刚"
 msgid "Now remembered as: {0}"
 msgstr "现在记为：{0}"
 
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Nowhere, leave it out"
+msgstr "不保存，直接去除"
+
 #: src/features/admin/components/nsfw-review-page.tsx
 msgid "NSFW Content Review"
 msgstr "NSFW 内容审核"
@@ -27204,6 +26680,10 @@ msgstr "关"
 msgid "Off"
 msgstr "关闭"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Off by default"
+msgstr "默认关闭"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Off by default. When a chat's context fills this much of the model's window, older messages are condensed for the model before it replies. Your chat itself is never changed. You can also type /compact at any time."
 msgstr "默认关闭。当聊天上下文达到模型窗口的这一比例时，较早的消息会在回复前为模型精简。聊天本身从不改动。你也可以随时输入 /compact。"
@@ -27223,6 +26703,10 @@ msgstr "关闭：编程代理工作时发送的消息会在队列中等待，并
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Off: a message you send while a reply is streaming waits in the queue and goes after it. On: it joins the reply at its next step."
 msgstr "关闭：在回复流式输出时发送的消息会排队，回复结束后再发送。开启：在回复的下一步加入该回复。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Off: no tool calls"
+msgstr "关闭：不允许工具调用"
 
 #: src/features/devices/components/device-scope.tsx
 msgid "Offered only in chats that belong to the projects above. It applies from the next message."
@@ -27333,6 +26817,10 @@ msgstr "本机上的 Ollama 或 LM Studio，由你的浏览器调用。仅支持
 msgid "On {0}"
 msgstr "{0}"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "On by default"
+msgstr "默认开启"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "On disk, but in no saved state"
 msgstr "在磁盘上，但不在任何已保存的状态中"
@@ -27425,25 +26913,9 @@ msgstr "完成验证后，请将其标记为完成。如果你不打算处理，
 msgid "One"
 msgstr "One"
 
-#: src/features/marketing/components/gateway-footer.tsx
-#~ msgid "One API"
-#~ msgstr "一个 API"
-
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "One API endpoint, any model. Switch providers with a single parameter — no SDK changes, no migration headaches. OpenAI-compatible format."
 msgstr "一个 API 端点，任意模型。只需一个参数即可切换提供商——无需更改 SDK，没有迁移烦恼。兼容 OpenAI 格式。"
-
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "One API key, every model, production-ready infrastructure. Free tier included — start building in minutes."
-#~ msgstr "一个 API 密钥，所有模型，生产就绪的基础设施。包含免费版——几分钟即可开始构建。"
-
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "One API key, one SDK, one dashboard. Smart routing handles the rest."
-#~ msgstr "一个 API 密钥，一个 SDK，一个控制台。其余交给智能路由。"
-
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "One API.<0/><1>Every LLM.</1>"
-#~ msgstr "一个 API。<0/><1>所有 LLM。</1>"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "One API.<0/>Every LLM."
@@ -27469,6 +26941,10 @@ msgstr "每行一个模型 ID，或使用你的密钥获取列表。"
 msgid "One model id per line, exactly as the server names it."
 msgstr "每行一个模型 ID，与服务器中的名称完全一致。"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "One model id per line."
+msgstr "每行一个模型 ID。"
+
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "One model or inference-profile id per line, e.g. us.anthropic.claude-sonnet-4-20250514-v1:0. The model must be enabled in this region."
 msgstr "每行一个模型或推理配置文件 ID，例如 us.anthropic.claude-sonnet-4-20250514-v1:0。该模型必须已在此区域启用。"
@@ -27476,18 +26952,6 @@ msgstr "每行一个模型或推理配置文件 ID，例如 us.anthropic.claude-
 #: src/features/evals/components/case-fields.tsx
 msgid "One per line, matched by file name — for files not in your knowledge base yet."
 msgstr "每行一个，按文件名匹配——用于尚未加入知识库的文件。"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "One subscription, not six"
-#~ msgstr "一份订阅，而不是六份"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "One subscription. <0>Every model.</0>"
-#~ msgstr "一份订阅。<0>所有模型。</0>"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "One workspace for 30+ AI models. Chat, generate images, create videos, write documents, and run code — one account, one price."
-#~ msgstr "一个工作区，30+ 个 AI 模型。聊天、生成图像、创作视频、撰写文档、运行代码——一个账号，一个价格。"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "One workspace for chat, images, video, documents, and code. 30+ AI models, one subscription."
@@ -27726,10 +27190,6 @@ msgstr "仅列出你最近的 100 个项目。"
 msgid "Onyx (Deep)"
 msgstr "Onyx（低沉）"
 
-#: src/components/error-component.tsx
-#~ msgid "Oops! Something went wrong"
-#~ msgstr "哎呀！出错了"
-
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Opacity"
 msgstr "不透明度"
@@ -27849,10 +27309,6 @@ msgstr "打开主页"
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "Open Home"
 msgstr "打开主页"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Open image generation"
-#~ msgstr "开放图像生成"
 
 #: src/features/slides/components/presentation-slide-card.tsx
 #: src/features/slides/components/presentation-viewer.tsx
@@ -28027,10 +27483,6 @@ msgstr "打开下载"
 msgid "Open the issue {0} in a new tab"
 msgstr ""
 
-#: src/features/chat/sidebar/thread-issues.tsx
-#~ msgid "Open the issue {reference} in a new tab"
-#~ msgstr "在新标签页中打开 Issue {reference}"
-
 #. placeholder {0}: defaultShortcut("openModelPicker")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the model picker in the composer ({0})"
@@ -28159,10 +27611,6 @@ msgstr "开源的透明度与可复现性"
 msgid "Open-source under permissive license (Apache 2.0)"
 msgstr "以宽松许可证（Apache 2.0）开源"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Open-source video AI"
-#~ msgstr "开源视频 AI"
-
 #: src/features/marketing/data/models-data.ts
 msgid "Open-source with competitive closed-model quality"
 msgstr "开源，质量可与闭源模型媲美"
@@ -28202,10 +27650,6 @@ msgstr "兼容 OpenAI 和 Anthropic 的端点由我们的服务器调用，因�
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "OpenAI-compatible"
 msgstr "兼容 OpenAI 的"
-
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "OpenAI-compatible <0>API.</0>"
-#~ msgstr "兼容 OpenAI 的 <0>API。</0>"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "OpenAI-compatible API"
@@ -28564,10 +28008,6 @@ msgstr "或点击浏览"
 msgid "Or connect a Text node to provide the prompt"
 msgstr "或连接一个文本节点来提供提示词"
 
-#: src/features/auth/components/auth/auth-card.tsx
-#~ msgid "or continue with"
-#~ msgstr "或使用以下方式继续"
-
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "Or fetch from a link"
 msgstr "或通过链接获取"
@@ -28659,6 +28099,14 @@ msgstr "组织名称已更新"
 msgid "Organization only"
 msgstr "仅限组织"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Organization policy"
+msgstr "组织策略"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Organization policy saved"
+msgstr "组织策略已保存"
+
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-slug-card.tsx
 msgid "Organization Slug"
@@ -28692,10 +28140,6 @@ msgstr "组织"
 #: src/features/marketing/data/tutorials.ts
 msgid "Organizing threads"
 msgstr "整理对话"
-
-#: src/features/marketing/components/tutorials-page.tsx
-#~ msgid "Organizing Threads"
-#~ msgstr "整理对话"
 
 #: ../../packages/ui/src/components/image-editor.tsx
 msgid "Original"
@@ -29298,10 +28742,6 @@ msgid "Pausing after the current step"
 msgstr "将在当前步骤后暂停"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Pay for what <0>you use.</0>"
-#~ msgstr "按实际<0>用量付费。</0>"
-
-#: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Pay for what you use"
 msgstr "用多少付多少"
 
@@ -29734,10 +29174,6 @@ msgstr "计划"
 msgid "Plan"
 msgstr "计划"
 
-#: src/features/chat/thread/composer.tsx
-#~ msgid "Plan a project or brainstorm ideas..."
-#~ msgstr "规划项目或头脑风暴..."
-
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
 msgid "Plan my week"
 msgstr "规划我的一周"
@@ -29833,10 +29269,6 @@ msgstr "请输入 <0>{0}</0> 以确认"
 msgid "Please verify your new email address"
 msgstr "请验证你的新邮箱地址"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Plug in your own tools"
-#~ msgstr "接入你自己的工具"
-
 #: src/features/skills/components/skill-item.tsx
 msgid "Plugin"
 msgstr "插件"
@@ -29868,10 +29300,6 @@ msgstr "波兰语（波兰）"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Polished Hollywood look"
 msgstr "精致的好莱坞风格"
-
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Popular"
-#~ msgstr "热门"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Port"
@@ -30353,10 +29781,6 @@ msgstr "印刷"
 msgid "Print Screen"
 msgstr "Print Screen"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Priority responses"
-#~ msgstr "优先响应"
-
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Priority support"
 msgstr "优先支持"
@@ -30397,10 +29821,6 @@ msgstr "私有"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Private"
 msgstr "私有"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Private by default"
-#~ msgstr "默认私密"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 #: src/components/model-picker/model-picker.tsx
@@ -30561,10 +29981,6 @@ msgstr "适合需要最高智能来处理视觉复杂或概念要求高的图像
 msgid "Professional image editors who need precise, prompt-driven photo editing with frontier-quality results"
 msgstr "适合需要精准、提示词驱动、前沿品质照片编辑的专业图像编辑者"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Professional image generation"
-#~ msgstr "专业图像生成"
-
 #: src/features/marketing/data/models-data.ts
 msgid "Professional productions that demand the absolute best AI video available — with audio and reference image support"
 msgstr "追求最顶级 AI 视频的专业制作——支持音频和参考图像"
@@ -30576,10 +29992,6 @@ msgstr "需要 OpenAI 专用编程模型的专业软件开发"
 #: src/features/marketing/data/models-data.ts
 msgid "Professional software engineers who need a specialized coding model at open-source cost"
 msgstr "适合以开源成本获得专用编程模型的专业软件工程师"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Professional video AI"
-#~ msgstr "专业视频 AI"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Professional video creation demanding the latest and most capable model from Hailuo"
@@ -30898,12 +30310,6 @@ msgstr "已更新提供商"
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Provider:"
 msgstr "提供商："
-
-#: src/features/marketing/components/gateway-footer.tsx
-#: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/gateway-navbar.tsx
-#~ msgid "Providers"
-#~ msgstr "提供商"
 
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Pseudo numerical diffusion"
@@ -31433,10 +30839,6 @@ msgstr "重新读取列表"
 msgid "Read the new support tickets and write a summary"
 msgstr "阅读新的支持工单并撰写摘要"
 
-#: src/features/marketing/use-cases/use-cases-index-page.tsx
-#~ msgid "Read the page"
-#~ msgstr "阅读页面"
-
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "read-only"
 msgstr "只读"
@@ -31480,10 +30882,6 @@ msgstr "就绪"
 #: src/features/develop/components/inbox-list.tsx
 msgid "Ready to merge"
 msgstr "可合并"
-
-#: src/features/marketing/use-cases/use-case-page.tsx
-#~ msgid "Ready to try it? Start a chat for free."
-#~ msgstr "准备好试用了吗？免费开始聊天。"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Real clicks for everything"
@@ -31699,10 +31097,6 @@ msgstr "正在录制语音输入"
 msgid "Recover account"
 msgstr "恢复账号"
 
-#: src/features/auth/components/auth/auth-card.tsx
-#~ msgid "Recover Account"
-#~ msgstr "恢复账号"
-
 #: src/lib/model-descriptions.ts
 msgid "Recraft V4 Pro — true visual taste for brand systems and production-ready workflows"
 msgstr "Recraft V4 Pro — 面向品牌系统和生产级工作流的真正视觉品味"
@@ -31735,10 +31129,6 @@ msgstr "Reddit"
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Redirect URI to register"
 msgstr "需要注册的重定向 URI"
-
-#: src/routes/(public)/invite/$inviteToken.tsx
-#~ msgid "Redirecting to the thread..."
-#~ msgstr "正在跳转到对话..."
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
@@ -32028,10 +31418,6 @@ msgstr "使用 Kling 久经验证的上一代技术，为复杂场景提供可�
 #: src/components/sw-update-prompt.tsx
 msgid "Reload"
 msgstr "重新加载"
-
-#: src/components/error-boundaries/global-error-boundary-provider.tsx
-#~ msgid "Reload Application"
-#~ msgstr "重新加载应用"
 
 #: src/features/chat/files/files-notice.tsx
 msgid "Reload in a moment."
@@ -32341,10 +31727,6 @@ msgstr "移除对 {0} 的评论"
 #: src/features/chat/sidebar/thread-issues.tsx
 msgid "Remove the issue {0}"
 msgstr ""
-
-#: src/features/chat/sidebar/thread-issues.tsx
-#~ msgid "Remove the issue {reference}"
-#~ msgstr "移除 Issue {reference}"
 
 #. placeholder {0}: server.name
 #: src/features/settings/components/chat/mcp/server-list.tsx
@@ -32712,17 +32094,9 @@ msgstr "研究"
 msgid "Research a topic"
 msgstr "研究一个主题"
 
-#: src/features/chat/thread/composer.tsx
-#~ msgid "Research a topic in depth..."
-#~ msgstr "深入研究一个主题..."
-
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Research the latest developments in renewable energy storage technology."
 msgstr "研究可再生能源储能技术的最新进展。"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Research, code, create, and connect — without leaving the conversation."
-#~ msgstr "研究、编程、创作、连接——无需离开对话。"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Researchers and early adopters exploring Google's most advanced next-generation AI"
@@ -33098,14 +32472,6 @@ msgstr "正在重试…"
 msgid "Retrying... (Attempt {0})"
 msgstr "正在重试...（第 {0} 次尝试）"
 
-#: src/components/not-found.tsx
-#~ msgid "Return home"
-#~ msgstr "返回首页"
-
-#: src/components/error-component.tsx
-#~ msgid "Return to home"
-#~ msgstr "返回首页"
-
 #: src/features/auth/components/device-approval.tsx
 msgid "Return to the machine: it finishes pairing on its next check and says so in its terminal. Then choose projects for it in Settings, or the assistant won't use it in any chat. You can close this tab."
 msgstr "返回设备：它会在下次检查时完成配对，并在其终端中显示。随后在设置中为其选择项目，否则助手不会在任何聊天中使用它。你可以关闭此标签页。"
@@ -33174,6 +32540,10 @@ msgstr "审阅任务：{0}"
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 msgid "Review the optimized prompt below. You can apply it to update your prompt or reject it to try again."
 msgstr "请审阅下方优化后的提示词。你可以应用它来更新提示词，或拒绝后重试。"
+
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "Review the secret"
+msgstr "查看并处理密钥"
 
 #: src/features/chat/sharing/snapshot-review.tsx
 msgid "Review the snapshot"
@@ -33390,10 +32760,6 @@ msgid "Round each invoice line"
 msgstr "对发票的每一行取整"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Route, track, <0>optimize.</0>"
-#~ msgstr "路由、追踪、<0>优化。</0>"
-
-#: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Route, track, optimize"
 msgstr "路由、跟踪、优化"
 
@@ -33521,10 +32887,6 @@ msgstr "在云端运行一个"
 msgid "Run progress"
 msgstr "运行进度"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Run Python, see charts and images instantly"
-#~ msgstr "运行 Python，即时查看图表和图像"
-
 #: src/features/workflow/components/nodes/video-frames-section.tsx
 msgid "Run the node first to pick a frame"
 msgstr "请先运行该节点再选取帧"
@@ -33625,6 +32987,14 @@ msgstr "在你的电脑上运行"
 msgid "Runs once, then switches itself off. For a repeating time, use a schedule."
 msgstr "运行一次后自动关闭。如需重复的时间，请使用计划任务。"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Runs treat this organization as restricted until an organization owner replaces it."
+msgstr "在组织所有者替换它之前，运行会将此组织视为受限。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Runs treat this organization as restricted until it is replaced. Set the policy below and save to replace it."
+msgstr "在替换之前，运行会将此组织视为受限。请在下方设置策略并保存以替换它。"
+
 #. placeholder {0}: trigger.model
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Runs when a webhook is received, on {0}. You get a new signing secret and URL for it."
@@ -33655,10 +33025,6 @@ msgstr "运行次数：{runCount}"
 #: src/features/marketing/data/models-data.ts
 msgid "Runway flagship"
 msgstr "Runway 旗舰"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Runway, Luma, Kling, and more in one place"
-#~ msgstr "Runway、Luma、Kling 等尽在一处"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Runway's signature film aesthetic"
@@ -33712,10 +33078,6 @@ msgstr "同一对话，每次运行使用全新上下文"
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Sampler"
 msgstr "采样器"
-
-#: src/features/marketing/components/tutorials-page.tsx
-#~ msgid "Sandbox & Code Execution"
-#~ msgstr "沙盒与代码执行"
 
 #: src/features/marketing/data/tutorials.ts
 msgid "Sandbox and code execution"
@@ -33788,6 +33150,10 @@ msgstr "保存提醒"
 msgid "Save and continue"
 msgstr "保存并继续"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Save anyway"
+msgstr "仍然保存"
+
 #: src/features/evals/components/save-eval-case-action.tsx
 msgid "Save as eval case"
 msgstr "保存为评测用例"
@@ -33859,6 +33225,10 @@ msgstr "请先保存或放弃你对规则文件的更改。"
 msgid "Save or undo your change first."
 msgstr "请先保存或撤销你的更改。"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Save policy"
+msgstr "保存策略"
+
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx
 msgid "Save preset"
 msgstr "保存预设"
@@ -33886,6 +33256,10 @@ msgstr "保存技能"
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
 msgid "Save these backup codes in a safe place. You can use them to access your account if you lose your two-factor authentication device."
 msgstr "请将这些备用码保存在安全的地方。如果你丢失了双重验证设备，可以用它们访问你的账号。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Save this policy anyway?"
+msgstr "仍要保存此策略吗？"
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Save tools"
@@ -34455,19 +33829,21 @@ msgstr "正在搜索..."
 msgid "Searching…"
 msgstr "正在搜索…"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "seat/mo"
-#~ msgstr "席位/月"
-
 #: src/features/settings/lib/settings-keywords.ts
 msgid "secret"
 msgstr "密钥"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Secret"
 msgstr "密钥"
+
+#. placeholder {0}: row.id
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Secret {0}"
+msgstr "密钥 {0}"
 
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Secret access key"
@@ -34476,6 +33852,10 @@ msgstr "秘密访问密钥"
 #: src/features/auth/components/device-code-parts.tsx
 msgid "Secret kept in"
 msgstr "密钥保存于"
+
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "Secret no longer held"
+msgstr "密钥已不再保留"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Secret rotated"
@@ -34499,10 +33879,6 @@ msgstr "安全审查员"
 msgid "Security, performance and maintainability reviewers answer side by side; the review lead merges their findings."
 msgstr "安全、性能和可维护性审查者并行作答；审查负责人合并他们的发现。"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "See all features"
-#~ msgstr "查看全部功能"
-
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/marketing/landing-chat/models-list.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
@@ -34512,10 +33888,6 @@ msgstr "查看所有模型"
 #: src/routes/(public)/use-cases/index.tsx
 msgid "See how Neore runs scheduled routines, asks before risky actions, and answers from Telegram, WhatsApp, Slack and Discord."
 msgstr "了解 Neore 如何运行定时例行任务、在有风险的操作前询问，以及如何通过 Telegram、WhatsApp、Slack 和 Discord 回复。"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "See how teams use Neore to replace their entire AI stack."
-#~ msgstr "看看团队如何用 Neore 取代整套 AI 工具。"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "See the downloads"
@@ -35344,10 +34716,6 @@ msgstr "分享页面"
 msgid "Share Thread"
 msgstr "分享对话"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Share threads, branch discussions, and give your whole team access to every model from one plan."
-#~ msgstr "分享对话、分支讨论，并通过一份套餐让整个团队使用所有模型。"
-
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Share with {organizationName}"
 msgstr "与 {organizationName} 共享"
@@ -35417,10 +34785,6 @@ msgstr "共享技能"
 msgid "Shared snapshot"
 msgstr "共享的快照"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Shared threads"
-#~ msgstr "共享对话"
-
 #: src/features/chat/thread-list/thread-participants.tsx
 msgid "Shared with {nameList}"
 msgstr "已与 {nameList} 共享"
@@ -35481,10 +34845,6 @@ msgstr "Shimmer（温暖）"
 #: src/features/marketing/use-cases/visuals/group-chats-visual.tsx
 msgid "Ship after the size check is added."
 msgstr "添加大小检查后再发布。"
-
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Ship AI features <0>faster.</0>"
-#~ msgstr "让 AI 功能<0>更快上线。</0>"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-row-height-menu.tsx
 msgid "Short"
@@ -35678,7 +35038,7 @@ msgstr "显示源码"
 msgid "Show the new version"
 msgstr "显示新版本"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Show the secret"
 msgstr "显示密钥"
@@ -35894,11 +35254,6 @@ msgstr "登录你的账号"
 msgid "Sign in to your account to use it."
 msgstr "登录你的账户即可使用。"
 
-#. placeholder {0}: provider.name
-#: src/features/auth/components/auth/provider-button.tsx
-#~ msgid "Sign in with {0}"
-#~ msgstr "使用 {0} 登录"
-
 #: src/features/auth/components/auth/email-otp-button.tsx
 msgid "Sign in with email code"
 msgstr "使用邮箱验证码登录"
@@ -35935,10 +35290,6 @@ msgstr "注册"
 #: src/routes/auth/sign-up.tsx
 msgid "Sign Up"
 msgstr "注册"
-
-#: src/components/settings/settings-modal.tsx
-#~ msgid "Sign up and subscribe for $8/mo to unlock all features."
-#~ msgstr "注册并以 $8/月订阅，解锁全部功能。"
 
 #: src/components/settings/settings-modal.tsx
 msgid "Sign up and subscribe to unlock all features."
@@ -36039,10 +35390,6 @@ msgstr "Slack 应用 Basic Information 页面中的 Signing secret"
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Simple centered card"
 msgstr "简洁居中卡片"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Simple, transparent <0>pricing</0>."
-#~ msgstr "简单透明的<0>定价</0>。"
 
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Simplify"
@@ -36364,10 +35711,6 @@ msgstr "小"
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Smart routing"
 msgstr "智能路由"
-
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Smart Routing"
-#~ msgstr "智能路由"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Smart routing + fallback"
@@ -36922,10 +36265,6 @@ msgstr "通过已配对电脑连接的 SSH 服务器"
 msgid "SSH server via a paired computer: {viaName}"
 msgstr "通过已配对电脑连接的 SSH 服务器：{viaName}"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "SSO"
-#~ msgstr "SSO"
-
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "SSO & team management"
 msgstr "SSO 与团队管理"
@@ -37044,10 +36383,6 @@ msgstr "开始对话以配置变量。"
 msgid "Start a conversation to pin messages."
 msgstr "开始对话以置顶消息。"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Start a conversation, generate images, write a document in canvas, run code — no tab-switching, no copy-pasting between apps."
-#~ msgstr "开始对话、生成图像、在画布中撰写文档、运行代码——无需切换标签页，也无需在应用间复制粘贴。"
-
 #: src/features/home/components/home-page.tsx
 msgid "Start a new chat"
 msgstr "开始新对话"
@@ -37082,10 +36417,6 @@ msgstr "开始构建"
 msgid "Start chat"
 msgstr "开始对话"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Start chatting free"
-#~ msgstr "免费开始聊天"
-
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Start editing cell"
 msgstr "开始编辑单元格"
@@ -37102,10 +36433,6 @@ msgstr "起始帧"
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Start free trial"
 msgstr "开始免费试用"
-
-#: src/features/marketing/components/models-page.tsx
-#~ msgid "Start free with 20 messages a day — no credit card required."
-#~ msgstr "每天 20 条消息，免费开始使用，无需信用卡。"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Start from a sentence, or from one photo that begins to move. The clip renders while you go on working in the chat."
@@ -37297,10 +36624,6 @@ msgstr "无状态模式"
 msgid "Status"
 msgstr "状态"
 
-#: src/features/marketing/components/gateway-footer.tsx
-#~ msgid "Status Page"
-#~ msgstr "状态页"
-
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Steer — the current reply reads this at its next step"
 msgstr "引导——当前回复会在下一步读取此内容"
@@ -37420,21 +36743,9 @@ msgstr "停止免提模式（Esc）"
 msgid "Stop Impersonating"
 msgstr "停止模拟登录"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Stop juggling subscriptions. One workspace, every model, one price."
-#~ msgstr "别再同时管理多份订阅了。一个工作区，所有模型，一个价格。"
-
 #: src/features/chat/thread/composer-voice-input.tsx
 msgid "Stop listening"
 msgstr "停止聆听"
-
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Stop managing six provider SDKs."
-#~ msgstr "别再管理六个提供商 SDK 了。"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Stop paying for six AI tools."
-#~ msgstr "别再为六款 AI 工具付费了。"
 
 #: src/features/chat/thread/read-aloud-action.tsx
 msgid "Stop reading"
@@ -37855,10 +37166,6 @@ msgstr "风格强度"
 msgid "Style Transfer"
 msgstr "风格迁移"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Style-consistent generation"
-#~ msgstr "风格一致的生成"
-
 #: src/features/marketing/data/models-data.ts
 msgid "Style-consistent video generation guided by reference images to maintain visual coherence"
 msgstr "以参考图像引导、保持视觉连贯的风格一致视频生成"
@@ -37924,10 +37231,6 @@ msgstr "提交正在等待此 {requestNoun} 的最新状态。"
 #: src/features/develop/components/review-panel.tsx
 msgid "Submitting…"
 msgstr "正在提交…"
-
-#: src/components/model-picker/model-picker.tsx
-#~ msgid "Subscribe for $8/mo to unlock all models."
-#~ msgstr "以 $8/月订阅，解锁所有模型。"
 
 #: src/components/model-picker/model-picker.tsx
 msgid "Subscribe to unlock all models."
@@ -38147,6 +37450,7 @@ msgstr "以灰色文字建议如何补全消息；在行尾按右方向键接受
 msgid "Suited for complex tasks: Role / Background / Attention / Skills / Goals / Constraints / Workflow."
 msgstr "适合复杂任务：Role / Background / Attention / Skills / Goals / Constraints / Workflow。"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Summarise long chats"
 msgstr "总结长聊天"
@@ -38158,14 +37462,6 @@ msgstr "总结我今天的笔记"
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Summarise my notes in three bullets."
 msgstr "用三个要点总结我的笔记。"
-
-#: src/features/chat/thread/composer.tsx
-#~ msgid "Summarize a document or URL..."
-#~ msgstr "总结一篇文档或一个 URL..."
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Summarize any webpage in seconds"
-#~ msgstr "几秒钟总结任意网页"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Summarize my email inbox every morning"
@@ -38222,6 +37518,10 @@ msgstr "对复杂视觉概念的理解出众"
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
 msgid "Supervised"
 msgstr "监督模式"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Supervised: a person at every step"
+msgstr "受监督：每一步都有人参与"
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Supported formats: ChatGPT export (conversations.json), Google Gemini (Takeout ZIP), Claude.ai export, a Neore data export (.json), Claude Code or Codex CLI session files (.jsonl)."
@@ -38290,14 +37590,6 @@ msgstr "切换代理"
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Switch AI model"
 msgstr "切换 AI 模型"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Switch between GPT-5, Claude, Gemini, and DeepSeek mid-conversation. Compare answers, pick the best one — no extra tabs, no extra logins."
-#~ msgstr "在对话中随时切换 GPT-5、Claude、Gemini 和 DeepSeek。对比回答，挑选最佳——无需额外标签页，无需额外登录。"
-
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Switch between OpenAI, Google, Anthropic, and more with a single parameter. No SDK changes, no migration."
-#~ msgstr "只需一个参数即可在 OpenAI、Google、Anthropic 等之间切换。无需更改 SDK，无需迁移。"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "switch model"
@@ -38517,10 +37809,6 @@ msgstr "正在截图..."
 msgid "Talk to any model and make images and documents."
 msgstr "与任意模型对话，并创建图像和文档。"
 
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Talk to sales"
-#~ msgstr "联系销售"
-
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "Talk to the AI from Microsoft Teams through an Azure Bot. Each Teams conversation maps to a thread."
 msgstr "通过 Azure Bot 在 Microsoft Teams 中与 AI 对话。每个 Teams 会话对应一个对话。"
@@ -38656,10 +37944,6 @@ msgstr "青色"
 msgid "Team"
 msgstr "团队"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Team Alignment"
-#~ msgstr "团队协同"
-
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "Team bundle"
 msgstr "团队捆绑包"
@@ -38671,10 +37955,6 @@ msgstr "团队已创建"
 #: src/features/auth/components/team/delete-team-dialog.tsx
 msgid "Team deleted successfully"
 msgstr "团队已删除"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Team management"
-#~ msgstr "团队管理"
 
 #: src/features/auth/components/team/team-members-dialog.tsx
 msgid "Team Members"
@@ -38750,10 +38030,6 @@ msgstr "需要 Google 最新旗舰模型及前沿级高级推理的团队"
 #: src/features/marketing/data/models-data.ts
 msgid "Teams who want Z.AI's latest GLM capabilities with improved reasoning"
 msgstr "想要 Z.AI 最新 GLM 能力及更强推理的团队"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Technical Work"
-#~ msgstr "技术工作"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "telegram"
@@ -38936,17 +38212,9 @@ msgstr "文本"
 msgid "Text"
 msgstr "文本"
 
-#: src/features/marketing/components/models-page.tsx
-#~ msgid "Text · Image · Video · AI"
-#~ msgstr "文本 · 图像 · 视频 · AI"
-
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Text & AI"
 msgstr "文本与 AI"
-
-#: src/features/marketing/components/models-page.tsx
-#~ msgid "Text & chat"
-#~ msgstr "文本与聊天"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
@@ -38978,10 +38246,6 @@ msgstr "文字方向已设为 RTL"
 #: src/features/chat/thread/composer-input.tsx
 msgid "Text document"
 msgstr "文本文档"
-
-#: src/features/marketing/components/model-detail-page.tsx
-#~ msgid "Text Generation"
-#~ msgstr "文本生成"
 
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Text generation model"
@@ -39302,6 +38566,10 @@ msgstr "{requestNoun}有了更新的提交。请先重新撰写指南，再添�
 msgid "The 43-character EncodingAESKey (message encryption must be set to safe mode)"
 msgstr "43 位的 EncodingAESKey（消息加解密方式必须设为安全模式）"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "The active organization was changed in another tab, so this policy is not the one for the organization shown here."
+msgstr "活动组织已在另一个标签页中切换，因此此策略不属于这里显示的组织。"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "The address cannot be imported"
 msgstr "无法导入该地址"
@@ -39598,6 +38866,14 @@ msgstr "该分支名称无法由此应用报告。"
 msgid "The branch prefix is not one this app can use."
 msgstr "此应用无法使用该分支前缀。"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "The broadest permission mode a member's chats may use. Under Supervised, nothing acts without a person at each step."
+msgstr "成员的聊天可使用的最宽权限模式。在“受监督”下，每一步都必须有人参与才能执行。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "The broadest tool mode any run in this organization may use."
+msgstr "此组织中任何运行可使用的最宽工具模式。"
+
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "The browser cannot be taken over right now. Ask the agent to look at the page again if it is still needed."
 msgstr "目前无法接管此浏览器。如果仍需要该页面，请让代理重新查看页面。"
@@ -39852,6 +39128,10 @@ msgstr "Cooke Look，绘画感"
 msgid "The cost cap must be a positive number of dollars."
 msgstr "费用上限必须是正数（美元）。"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "The current policy could not be loaded. Your edits are still here; try again."
+msgstr "无法加载当前策略。你的修改仍保留在这里；请重试。"
+
 #: src/features/evals/components/evals-page.tsx
 msgid "The dataset, its cases and every run of it are removed."
 msgstr "数据集、其用例及所有运行记录都将被删除。"
@@ -39880,10 +39160,6 @@ msgstr "桌面应用版本过旧"
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The desktop app on your computer is too old for this. Update it, then try again."
 msgstr "你电脑上的桌面应用版本过旧，无法执行此操作。请更新后重试。"
-
-#: src/features/download/components/download-page.tsx
-#~ msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."
-#~ msgstr "桌面应用支持 macOS、Windows 和 Linux。安装包附在 GitHub 上的桌面版发布中，发布后会在那里显示。"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "The desktop app runs the agents you know in the folders you choose, and shows you what they ask to do. It has no public release yet."
@@ -39924,6 +39200,10 @@ msgstr "无法准备下载。请稍后再试。"
 #: src/features/chat/host/diff-comment-form.tsx
 msgid "The draft is full. Send or remove some comments before adding more."
 msgstr "草稿已满。请先发送或移除一些评论，再添加更多。"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "The draft names a secret this page no longer holds, because it was reloaded. It is left out; paste the secret again if you need it."
+msgstr "草稿中提到的一个密钥因页面重新加载已不再保留。它会被去除；如需使用，请重新粘贴。"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "The edited image is too large to save (>1 MB). Try cropping, downscaling, or applying fewer effects."
@@ -40095,10 +39375,6 @@ msgstr "分叉会在同一台电脑和同一文件夹的新聊天中继续这段
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "The forwarded messages were shortened to fit."
 msgstr "转发的消息已被缩短以适应长度限制。"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "The free plan includes 20 text messages a day on a curated set of fast, low-cost models, image and video generation with small daily limits, canvas, code execution, and thread management. Premium models need Pro or your own API key. Pro and Team raise the limit to 1,000 messages a day on every model."
-#~ msgstr "免费方案包括：在精选的快速、低成本模型上每天 20 条文本消息，带每日少量限额的图像和视频生成、画布、代码执行和对话管理。高级模型需要 Pro 或你自己的 API 密钥。Pro 和 Team 将限额提高到所有模型每天 1,000 条消息。"
 
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx
 msgid "The full system prompt to send to the model..."
@@ -40378,6 +39654,14 @@ msgstr "模型请求使用你设为“询问”的工具。运行将在工具执
 msgid "The model in the link is not available. The chat keeps its model."
 msgstr "链接中的模型不可用。聊天将保留其原有模型。"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "The model list does not include {EMBEDDING_MODEL_ID}, the search embedding model. Memory and knowledge search falls back to keywords."
+msgstr "模型列表未包含搜索的嵌入模型 {EMBEDDING_MODEL_ID}。记忆和知识搜索会退回到关键词搜索。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "The model list does not include {RERANK_MODEL_ID}, the search reranker. Search results are not reranked."
+msgstr "模型列表未包含搜索的重排序模型 {RERANK_MODEL_ID}。搜索结果不会被重新排序。"
+
 #. placeholder {0}: modelIds.length
 #. placeholder {1}: provider.name
 #: src/features/settings/components/chat/custom-providers-settings.tsx
@@ -40461,6 +39745,10 @@ msgstr "新聊天无法打开，因此文件未被附加。请重新拖放。"
 msgid "The new passcode needs {MIN_PASSCODE_LENGTH} characters, typed twice the same."
 msgstr "新口令需要 {MIN_PASSCODE_LENGTH} 个字符，并且两次输入一致。"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "The new policy sets no limits, so members will have no limits."
+msgstr "新策略没有设置任何限制，因此成员将不受任何限制。"
+
 #: src/features/marketing/use-cases/visuals/group-chats-visual.tsx
 msgid "The new query is indexed. No extra round trip."
 msgstr "新查询已建立索引，无需额外往返。"
@@ -40528,13 +39816,25 @@ msgstr "无法下载 PDF。"
 msgid "The picture is a drawn example."
 msgstr "图片为绘制的示例。"
 
-#: src/features/marketing/landing-chat/make-bands.tsx
-#~ msgid "The pictures are drawn examples. Neore also writes documents and makes slides, tables and music. <0>See every tool</0>"
-#~ msgstr "这里的图片是手绘示例。Neore 还能撰写文档，制作幻灯片、表格和音乐。<0>查看所有工具</0>"
-
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr ""
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "The policy changed since you opened it"
+msgstr "自你打开以来，策略已发生变化"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "The policy could not be read."
+msgstr "无法读取策略。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "The policy could not be saved."
+msgstr "无法保存策略。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "The policy was not saved"
+msgstr "策略未保存"
 
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "The preview could not be loaded. Try again."
@@ -40591,6 +39891,10 @@ msgstr "无法加载提供商缓存读数。"
 #: src/features/admin/components/admin-provider-cache-row.tsx
 msgid "The provider cache readings could not be refreshed. The figures below are from {0}."
 msgstr "无法刷新提供商缓存读数。以下数据来自 {0}。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "The provider list does not include {WORKERS_AI_PROVIDER}, which serves {EMBEDDING_MODEL_ID} and {RERANK_MODEL_ID}. Search falls back to keywords."
+msgstr "提供商列表未包含提供 {EMBEDDING_MODEL_ID} 和 {RERANK_MODEL_ID} 的 {WORKERS_AI_PROVIDER}。搜索会退回到关键词搜索。"
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "The pull request could not be opened."
@@ -40757,9 +40061,17 @@ msgstr "无法保存屏幕截图。"
 msgid "The search failed. Try again."
 msgstr "搜索失败，请重试。"
 
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "The secret could not be saved. Try again."
+msgstr "无法保存密钥。请重试。"
+
 #: src/features/chat/thread/attach-secret-dialog.tsx
 msgid "The secret could not be saved. Type it again and retry."
 msgstr "无法保存密钥。请重新输入后再试。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "The server did not accept this policy"
+msgstr "服务器未接受此策略"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "The server lists no models yet — pull or load one first"
@@ -40820,6 +40132,14 @@ msgstr "自你打开此页面以来，堆栈已发生变化，因此没有合并
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "The stopped message has not been run on this agent."
 msgstr "停止的消息尚未在此代理上运行。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "The stored policy cannot be read"
+msgstr "无法读取已保存的策略"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "The stored policy changed after you opened this page. Nothing was overwritten, and a save is refused until you load the current policy. Your edits are still shown here; loading it replaces them."
+msgstr "你打开此页面后，已保存的策略发生了变化。没有任何内容被覆盖，在加载当前策略之前，保存会被拒绝。你的修改仍显示在这里；加载后会被替换。"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "The sub-agent"
@@ -40908,10 +40228,6 @@ msgstr "裁剪后的视频超过 {0} MB。请选择更短的范围。"
 #: src/features/chat/lock/thread-lock-dialog.tsx
 msgid "The two passcodes do not match."
 msgstr "两次输入的口令不一致。"
-
-#: src/features/marketing/components/gateway-footer.tsx
-#~ msgid "The unified LLM gateway for modern AI applications."
-#~ msgstr "面向现代 AI 应用的统一 LLM 网关。"
 
 #: src/features/chat/thread/composer-input.tsx
 msgid "The upload of \"{fileName}\" expired. Please attach it again."
@@ -41766,10 +41082,6 @@ msgstr "无法读取此文件夹"
 msgid "This folder is not a git repository with a commit, so it cannot get a worktree."
 msgstr "此文件夹不是带有提交的 git 仓库，因此无法创建工作树。"
 
-#: src/features/chat/host/host-fork.tsx
-#~ msgid "This fork is still being made. Try again in a moment."
-#~ msgstr "此复刻仍在创建中。请稍后再试。"
-
 #: src/features/develop/components/guide-tab.tsx
 msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."
 msgstr "此指南是针对较早的提交撰写的。此后{requestNoun}已发生变化：请重新撰写，以查看当前的变更。"
@@ -42003,6 +41315,10 @@ msgstr "这需要记忆功能，但它目前已关闭。"
 msgid "This note waits in its own chat. Open that chat to send it."
 msgstr "此消息在其所属的聊天中等待。请打开该聊天以发送。"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "This organization has set no policy: members may use any model, provider and setting."
+msgstr "此组织尚未设置策略：成员可以使用任何模型、提供商和设置。"
+
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "This page changed while you were editing."
 msgstr "你编辑期间此页面发生了变化。"
@@ -42011,10 +41327,6 @@ msgstr "你编辑期间此页面发生了变化。"
 #: src/features/pages/components/public-page-view.tsx
 msgid "This page could not be loaded"
 msgstr "无法加载此页面"
-
-#: src/components/not-found.tsx
-#~ msgid "This page doesn't exist or may have been moved."
-#~ msgstr "此页面不存在或已被移动。"
 
 #: src/features/pages/components/public-page-view.tsx
 msgid "This page is not available"
@@ -42036,16 +41348,6 @@ msgstr "这将永久删除该技能及其历史记录。所有安装了它的人
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
 msgid "This permanently deletes your account and all associated data. It cannot be undone or cancelled."
 msgstr "这将永久删除你的账号及所有相关数据。此操作无法撤销或取消。"
-
-#. placeholder {0}: model.provider
-#. placeholder {1}: model.name
-#: src/features/marketing/components/model-detail-page.tsx
-#~ msgid "This platform is an independent product and is not affiliated with, endorsed by, or officially connected to {0}. We provide access to the {1} model through our own interface and infrastructure. All model names, trademarks, and brand identities are the property of their respective owners."
-#~ msgstr "本平台为独立产品，与 {0} 无任何关联，未获其背书，也无官方联系。我们通过自有界面和基础设施提供对 {1} 模型的访问。所有模型名称、商标和品牌标识均归其各自所有者所有。"
-
-#: src/features/marketing/components/models-page.tsx
-#~ msgid "This platform is an independent product and is not affiliated with, endorsed by, or officially connected to any AI model provider, including but not limited to Google, OpenAI, Anthropic, Meta, or Mistral. We provide access to these models through our own interface and infrastructure. All model names, trademarks, and brand identities are the property of their respective owners."
-#~ msgstr "本平台为独立产品，与任何 AI 模型提供商（包括但不限于 Google、OpenAI、Anthropic、Meta 或 Mistral）无任何关联，未获其背书，也无官方联系。我们通过自有界面和基础设施提供对这些模型的访问。所有模型名称、商标和品牌标识均归其各自所有者所有。"
 
 #: src/features/marketing/components/landing-footer.tsx
 msgid "This platform is an independent product and is not affiliated with, endorsed by, or officially connected to any AI model provider. All model names, trademarks, and brand identities are the property of their respective owners."
@@ -42130,6 +41432,10 @@ msgstr ""
 msgid "This removes the model files from your computer. You can pull it again later."
 msgstr "这会从你的电脑中删除模型文件。你以后可以重新拉取。"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "This replaces the whole stored policy. What it held cannot be shown, so it cannot be compared with the new one."
+msgstr "这会替换整个已保存的策略。它原来的内容无法显示，因此无法与新策略对比。"
+
 #: src/features/chat/thread/run-pause-control.tsx
 msgid "This reply cannot be paused. You can stop it instead."
 msgstr "此回复无法暂停。你可以改为停止它。"
@@ -42179,6 +41485,10 @@ msgstr "此运行已不可用。"
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
 msgstr ""
 
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "This secret has several lines or is too long, so it cannot be saved as a key or a header."
+msgstr "此密钥包含多行或过长，无法保存为密钥或请求头。"
+
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "This selection is too large to import at once. Import fewer files at a time."
 msgstr "所选内容过多，无法一次导入。请减少每次导入的文件数量。"
@@ -42196,6 +41506,7 @@ msgid "This server's address changed. Check the address below and save again."
 msgstr "此服务器的地址已更改。请检查下方地址并重新保存。"
 
 #: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/review-secrets-dialog.tsx
 msgid "This server's address changed. Check the server and try again."
 msgstr "此服务器的地址已更改。请检查服务器后重试。"
 
@@ -42294,6 +41605,14 @@ msgstr "此任务尚未运行。"
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."
 msgstr "此文本仅包含隐藏字符，因此没有可保存的内容。"
+
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "This text is too long to check for secrets, so it was not inserted."
+msgstr "此文本过长，无法检查是否包含密钥，因此未插入。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "This text is too long to check for secrets. Look through the file before you send it."
+msgstr "此文本过长，无法检查是否包含密钥。发送前请先查看文件。"
 
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
 msgid "This thread"
@@ -42467,10 +41786,6 @@ msgstr "对话已删除。"
 msgid "Thread details"
 msgstr "对话详情"
 
-#: src/routes/(public)/invite/$inviteToken.tsx
-#~ msgid "Thread Invite"
-#~ msgstr "对话邀请"
-
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Thread is now permanent"
 msgstr "对话已设为永久"
@@ -42486,10 +41801,6 @@ msgstr "对话已设为私密"
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Thread made public"
 msgstr "对话已设为公开"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Thread management"
-#~ msgstr "对话管理"
 
 #: src/routes/(chat)/chat/index.tsx
 msgid "Thread not found or you don't have access to it"
@@ -42560,10 +41871,6 @@ msgstr "对话将在 {0} 后自动删除"
 #: src/features/chat/thread-list/search-type-switch.tsx
 msgid "Threads"
 msgstr "对话"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Threads keep your full history. Branch ideas, pin important chats, and pick up exactly where you left off."
-#~ msgstr "对话会保留完整历史。分支想法、置顶重要聊天，随时从上次中断的地方继续。"
 
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "Threads working on this {requestNoun}"
@@ -42735,14 +42042,6 @@ msgstr "切换左侧边栏"
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Toggle left sidebar ({0})"
 msgstr "切换左侧边栏（{0}）"
-
-#: src/features/marketing/components/gateway-navbar.tsx
-#~ msgid "Toggle menu"
-#~ msgstr "切换菜单"
-
-#: src/features/marketing/components/gateway-navbar.tsx
-#~ msgid "Toggle Menu"
-#~ msgstr "切换菜单"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Toggle property panel"
@@ -42954,6 +42253,10 @@ msgstr "工具详情"
 msgid "Tool output's share of the stored size"
 msgstr "工具输出占存储大小的比例"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Tool permission cap"
+msgstr "工具权限上限"
+
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Tool Permissions"
 msgstr "工具权限"
@@ -43157,10 +42460,6 @@ msgstr "转换后的图像"
 msgid "Translate"
 msgstr "翻译"
 
-#: src/features/chat/thread/composer.tsx
-#~ msgid "Translate text to another language..."
-#~ msgstr "将文本翻译成其他语言..."
-
 #: src/features/chat/translation/message-translation.tsx
 msgid "Translating…"
 msgstr "正在翻译…"
@@ -43272,10 +42571,6 @@ msgstr "触发器已更新"
 msgid "Triggers"
 msgstr "触发器"
 
-#: src/features/marketing/components/tutorials-page.tsx
-#~ msgid "Triggers & Automation"
-#~ msgstr "触发器与自动化"
-
 #: src/features/marketing/data/tutorials.ts
 msgid "Triggers and automation"
 msgstr "触发器与自动化"
@@ -43314,11 +42609,6 @@ msgstr "信任以自动批准"
 msgid "Trust this device"
 msgstr "信任此设备"
 
-#. placeholder {0}: model.name
-#: src/features/marketing/components/model-detail-page.tsx
-#~ msgid "Try {0}"
-#~ msgstr "试用 {0}"
-
 #: src/routes/(chat)/workflow/gallery.tsx
 msgid "Try adjusting your search terms."
 msgstr "尝试调整搜索词。"
@@ -43327,6 +42617,7 @@ msgstr "尝试调整搜索词。"
 #: src/components/error-component.tsx
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 #: src/features/auth/components/device-approval.tsx
+#: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/browser-live-view/browser-live-view.tsx
@@ -43383,24 +42674,12 @@ msgid "Try another search term"
 msgstr "尝试其他搜索词"
 
 #: src/features/marketing/components/model-detail-page.tsx
-#~ msgid "Try free"
-#~ msgstr "免费试用"
-
-#: src/features/marketing/components/model-detail-page.tsx
 #: src/features/marketing/components/models-page.tsx
 #: src/features/marketing/landing-chat/header-parts.tsx
 #: src/features/marketing/use-cases/use-case-page.tsx
 #: src/features/marketing/use-cases/use-cases-index-page.tsx
 msgid "Try it free"
 msgstr "免费试用"
-
-#: src/features/marketing/components/landing-footer.tsx
-#~ msgid "Try it Now"
-#~ msgstr "立即试用"
-
-#: src/features/marketing/use-cases/use-case-page.tsx
-#~ msgid "Try Neore"
-#~ msgstr "试用 Neore"
 
 #: src/features/chat/files/files-tab.tsx
 msgid "Try part of the name, in order."
@@ -43515,10 +42794,6 @@ msgstr "关闭以下工具："
 #: src/features/settings/lib/settings-keywords.ts
 msgid "tutorial"
 msgstr "教程"
-
-#: src/features/marketing/components/tutorials-page.tsx
-#~ msgid "Tutorial categories"
-#~ msgstr "教程分类"
 
 #: src/features/marketing/components/tutorials-page.tsx
 msgid "Tutorials"
@@ -43774,10 +43049,6 @@ msgstr "未更改"
 msgid "Unchanged"
 msgstr "不变"
 
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Under the Hood"
-#~ msgstr "技术内幕"
-
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "Underline"
@@ -43814,17 +43085,9 @@ msgstr "解冻用例 {0}"
 msgid "Ungroup"
 msgstr "取消分组"
 
-#: src/features/marketing/components/gateway-footer.tsx
-#~ msgid "Unified access to OpenAI, Google, Anthropic, xAI, and more. Smart routing, usage tracking, and cost optimization — built for production."
-#~ msgstr "统一访问 OpenAI、Google、Anthropic、xAI 等。智能路由、用量追踪和成本优化——为生产环境打造。"
-
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Unified access to OpenAI, Google, Anthropic, xAI, Groq, and Mistral through a single endpoint. Smart routing, automatic fallback, real-time usage tracking, and cost optimization — built on Cloudflare Workers."
 msgstr "通过单一端点统一访问 OpenAI、Google、Anthropic、xAI、Groq 和 Mistral。智能路由、自动回退、实时用量追踪和成本优化——基于 Cloudflare Workers 构建。"
-
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Unified API"
-#~ msgstr "统一 API"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Unified API gateway for multiple AI providers"
@@ -44262,10 +43525,6 @@ msgstr "在任意对话中上传图片，或用图像模型生成一张。"
 msgid "Upload Avatar"
 msgstr "上传头像"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Upload CSVs, run Python analysis, and export charts — no Jupyter setup required."
-#~ msgstr "上传 CSV、运行 Python 分析并导出图表——无需配置 Jupyter。"
-
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "Upload documents to your knowledge base and group them into collections. The AI searches them for relevant context and cites the passages it used."
 msgstr "将文档上传到知识库并分组为集合。AI 会从中搜索相关上下文，并引用所用的段落。"
@@ -44374,10 +43633,6 @@ msgstr "URL"
 msgid "URL contains a dangerous protocol (javascript:, data:, vbscript:, or file:)"
 msgstr "URL 包含危险协议（javascript:、data:、vbscript: 或 file:）"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "URL Retrieval"
-#~ msgstr "URL 检索"
-
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Uruguay"
 msgstr "乌拉圭"
@@ -44396,14 +43651,6 @@ msgstr "用量"
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Usage & Cost"
 msgstr "用量与成本"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Usage analytics"
-#~ msgstr "用量分析"
-
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "Usage Analytics"
-#~ msgstr "用量分析"
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Usage analytics and SSO"
@@ -44467,11 +43714,6 @@ msgstr "使用浏览器自动化浏览网站、提取数据、截图并与网页
 #: src/features/marketing/landing-chat/site-header.tsx
 msgid "Use cases"
 msgstr "使用场景"
-
-#: src/features/marketing/components/landing-footer.tsx
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Use Cases"
-#~ msgstr "使用场景"
 
 #: src/routes/(public)/use-cases/index.tsx
 msgid "Use cases — what Neore does"
@@ -44722,10 +43964,6 @@ msgstr "使用身份验证器应用，例如"
 msgid "Using search modes"
 msgstr "使用搜索模式"
 
-#: src/features/marketing/components/tutorials-page.tsx
-#~ msgid "Using Search Modes"
-#~ msgstr "使用搜索模式"
-
 #: src/features/settings/lib/settings-keywords.ts
 msgid "utc"
 msgstr "utc"
@@ -44813,10 +44051,6 @@ msgstr "文件库文件"
 #: src/features/marketing/data/models-data.ts
 msgid "vector"
 msgstr "矢量"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Vector & design AI"
-#~ msgstr "矢量与设计 AI"
 
 #: src/features/marketing/data/models-data.ts
 msgid "vector art"
@@ -45035,10 +44269,6 @@ msgstr "视频附件"
 msgid "Video can be at most {0} MB and audio at most {1} MB."
 msgstr "视频最大 {0} MB，音频最大 {1} MB。"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Video Creation"
-#~ msgstr "视频创作"
-
 #: src/features/marketing/data/models-data.ts
 msgid "Video creators who need expressive motion with flexible visual style adaptation and next-gen quality"
 msgstr "适合需要富有表现力的运动、灵活视觉风格适配和新一代品质的视频创作者"
@@ -45051,10 +44281,6 @@ msgstr "视频描述"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "video generation"
 msgstr "视频生成"
-
-#: src/features/marketing/components/models-page.tsx
-#~ msgid "Video generation"
-#~ msgstr "视频生成"
 
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Video Generation"
@@ -45140,10 +44366,6 @@ msgstr "查看 {what}"
 msgid "View a summary of the personal data we process about you (GDPR Article 15 - Right of Access)"
 msgstr "查看我们处理的你的个人数据摘要（GDPR 第 15 条——访问权）"
 
-#: src/features/marketing/components/landing-footer.tsx
-#~ msgid "View all →"
-#~ msgstr "查看全部 →"
-
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "View and manage active sessions. Revoking sessions will force the user to sign in again."
 msgstr "查看和管理活跃会话。撤销会话将强制用户重新登录。"
@@ -45176,10 +44398,6 @@ msgstr "查看更改"
 #: src/components/error-component.tsx
 msgid "View error details"
 msgstr "查看错误详情"
-
-#: src/features/marketing/components/gateway-landing-page.tsx
-#~ msgid "View full docs"
-#~ msgstr "查看完整文档"
 
 #: src/features/prompts/components/prompt-item.tsx
 #: src/features/prompts/components/prompt-list-view.tsx
@@ -45603,14 +44821,6 @@ msgstr "我们将在一月推出新的账单页面。"
 msgid "We never train on your conversations or on what you create. You can export everything at any time."
 msgstr "我们绝不会用你的对话或你创建的内容进行训练。你可以随时导出全部内容。"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "We never train on your data. GDPR compliant. Full export anytime. Your conversations and creations stay yours."
-#~ msgstr "我们绝不使用你的数据进行训练。符合 GDPR。随时完整导出。你的对话和作品始终属于你。"
-
-#: src/components/error-component.tsx
-#~ msgid "We're sorry, but the website has encountered an unexpected issue"
-#~ msgstr "很抱歉，网站遇到了意外问题"
-
 #: src/features/canvas/components/design-preset-selector.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Web"
@@ -45754,10 +44964,6 @@ msgstr "每周增长"
 msgid "Weight"
 msgstr "粗细"
 
-#: src/features/auth/components/auth/auth-card.tsx
-#~ msgid "Welcome back"
-#~ msgstr "欢迎回来"
-
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Welcome to Neore"
 msgstr "欢迎使用 Neore"
@@ -45845,10 +45051,6 @@ msgstr "这是关于什么的？"
 msgid "What is Neore Gateway?"
 msgstr "什么是 Neore Gateway？"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "What is the Canvas feature?"
-#~ msgstr "什么是画布功能？"
-
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "What is the canvas?"
 msgstr "画布是什么？"
@@ -45861,13 +45063,17 @@ msgstr "评测内容"
 msgid "What it runs on"
 msgstr "用什么运行"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "What members of this organization may use. Only an organization owner can change it."
+msgstr "此组织成员可以使用的内容。只有组织所有者可以更改。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "What members of this organization may use. These limits apply to everyone, you included."
+msgstr "此组织成员可以使用的内容。这些限制适用于所有人，包括你。"
+
 #: src/features/home/components/home-page.tsx
 msgid "What needs you, what's running, and where you left off."
 msgstr "待你处理的事项、正在运行的内容，以及你上次停下的地方。"
-
-#: src/features/marketing/use-cases/use-cases-index-page.tsx
-#~ msgid "What Neore does day to day: work that runs on a schedule, approvals before risky actions, and the chat apps you already use."
-#~ msgstr "Neore 的日常功能：按计划运行的工作、有风险操作前的批准，以及你已在使用的聊天应用。"
 
 #: src/features/chat/sharing/snapshot-review.tsx
 msgid "What readers will see. Secrets are hidden and files are not included."
@@ -45949,10 +45155,6 @@ msgstr "我们存储的内容"
 msgid "What would you like to improve? (optional)"
 msgstr "你想改进什么？（可选）"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "What's included in the free plan?"
-#~ msgstr "免费套餐包含哪些内容？"
-
 #: src/features/changelog/components/changelog-panel.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "What's New"
@@ -46022,6 +45224,14 @@ msgstr "文件匹配时"
 msgid "When needed"
 msgstr "需要时"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "When on, only models from these providers run. Off: every provider is allowed."
+msgstr "开启后，只运行这些提供商的模型。关闭：允许所有提供商。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "When on, only these models run. Off: every model is allowed."
+msgstr "开启后，只运行这些模型。关闭：允许所有模型。"
+
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "When set, only models hosted in these regions will be available."
 msgstr "设置后，只有托管在这些地区的模型可用。"
@@ -46073,7 +45283,7 @@ msgstr "每次运行的去向"
 msgid "Where is the project?"
 msgstr "项目在哪里？"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "Where it goes"
 msgstr "用于何处"
 
@@ -46097,17 +45307,33 @@ msgstr "它们在哪里运行"
 msgid "Where this device is offered"
 msgstr "提供此设备的位置"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Where thoughts<0/><1>become actions.</1>"
-#~ msgstr "让想法<0/><1>化为行动。</1>"
-
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "Where you stay in control"
 msgstr "你始终掌控"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Whether a reply cut off by an update or an outage continues."
+msgstr "因更新或故障中断的回复是否继续。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Whether a short model check may approve low-risk tool calls."
+msgstr "是否允许简短的模型检查批准低风险的工具调用。"
+
 #: src/features/chat/thread/create-agent-details.tsx
 msgid "Whether a tool asks first also depends on your settings and the chat's mode when the agent runs."
 msgstr "工具是否先询问，还取决于智能体运行时你的设置和聊天模式。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Whether chats read and write memory."
+msgstr "聊天是否读取和写入记忆。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Whether long chats that sit idle are summarised."
+msgstr "是否总结长时间闲置的长聊天。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Whether sensitive terms are replaced by placeholders in media prompts."
+msgstr "是否在媒体提示词中用占位符替换敏感术语。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Whether the agent is using a browser could not be checked."
@@ -46120,10 +45346,6 @@ msgstr "无法确认浏览器是否仍处于打开状态。"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Whether this check is still open could not be checked."
 msgstr "无法确认此验证是否仍然开放。"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Which AI models are included?"
-#~ msgstr "包含哪些 AI 模型？"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Which model for what"
@@ -46178,10 +45400,6 @@ msgstr "原因"
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Why {0}"
 msgstr "为什么选择 {0}"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Why <0>Neore.</0>"
-#~ msgstr "为什么选择 <0>Neore。</0>"
 
 #: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
@@ -46422,25 +45640,13 @@ msgstr "提交此审查之前，请写一段摘要或添加一条评论。"
 msgid "Write a video description for a product launch"
 msgstr "为产品发布写一段视频描述"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Write code with AI, run it in the sandbox, and document results — all in one thread."
-#~ msgstr "用 AI 编写代码，在沙盒中运行并记录结果——全部在一个对话中完成。"
-
 #: src/features/develop/components/guide-tab.tsx
 msgid "Write it again"
 msgstr "重新撰写"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Write long-form content alongside chat"
-#~ msgstr "在聊天旁撰写长篇内容"
-
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Write long-form content in a side-by-side canvas editor. Go from chat to finished document without switching tools."
 msgstr "在并排的画布编辑器中撰写长篇内容。从聊天到成稿，无需切换工具。"
-
-#: src/features/chat/thread/composer.tsx
-#~ msgid "Write some code for me..."
-#~ msgstr "帮我写点代码..."
 
 #: src/features/develop/components/comment-composer.tsx
 msgid "Write some text first: the button stays off while the box is empty."
@@ -46609,10 +45815,6 @@ msgstr "是"
 msgid "Yes. Add keys for AI providers, search tools and messenger bots in the settings."
 msgstr "可以。在设置中添加 AI 提供商、搜索工具和即时通讯机器人的密钥。"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Yes. Generate images with 10+ models including FLUX, Imagen 4, and Stable Diffusion. Create videos with Runway, Luma, Kling, Hailuo, and more. All from within a chat thread — compare results across providers instantly."
-#~ msgstr "可以。使用 FLUX、Imagen 4、Stable Diffusion 等 10+ 个模型生成图像，使用 Runway、Luma、Kling、海螺等创作视频。一切都在聊天对话中完成——即时对比不同提供商的结果。"
-
 #: src/features/marketing/landing-chat/schedule-answer.tsx
 msgid "Yes. Give it a task and an hour. The agent starts a new chat then, does the work and leaves the result in your list."
 msgstr "可以。给它一个任务和一个时间。到时智能体会开始一个新聊天，完成工作，并把结果留在你的列表中。"
@@ -46620,10 +45822,6 @@ msgstr "可以。给它一个任务和一个时间。到时智能体会开始一
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Yes. Neore Gateway uses an OpenAI-compatible API format. If your application already uses the OpenAI SDK, you only need to change the base URL and API key. No code changes to your prompts, tools, or streaming logic."
 msgstr "可以。Neore Gateway 使用兼容 OpenAI 的 API 格式。如果你的应用已在使用 OpenAI SDK，只需更改 base URL 和 API 密钥，无需修改提示词、工具或流式处理逻辑的代码。"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Yes. We never train on your conversations or generated content. All data is encrypted, GDPR-compliant, and exportable at any time. You own everything you create."
-#~ msgstr "是的。我们绝不使用你的对话或生成内容进行训练。所有数据均已加密、符合 GDPR，并可随时导出。你创作的一切都归你所有。"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Yes. You can bring your own API keys for any supported provider. Keys are encrypted at rest, never logged, and passed directly to the provider. This lets you use your own billing relationship while still benefiting from routing, analytics, and fallback."
@@ -46871,6 +46069,10 @@ msgstr "你最近发送了大量反馈，请一小时后再试。"
 msgid "You have too many snapshot links. Revoke one first."
 msgstr "你的快照链接太多。请先撤销一个。"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "You have unsaved changes."
+msgstr "你有未保存的更改。"
+
 #: src/features/chat/aside/aside-panel.tsx
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "You have used today's messages. Try again later."
@@ -46945,10 +46147,6 @@ msgstr "你已离线，请检查网络连接。"
 msgid "You're using a guest account."
 msgstr "你正在使用访客账号。"
 
-#: src/routes/(public)/invite/$inviteToken.tsx
-#~ msgid "You've been invited to join a thread. Click the button below to accept."
-#~ msgstr "你已受邀加入一个对话。点击下方按钮接受。"
-
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 msgid "You've been invited to join an organization"
 msgstr "你受邀加入一个组织"
@@ -46969,10 +46167,6 @@ msgstr "你已达到消息上限。请注册以继续。"
 #: src/lib/errors/index.ts
 msgid "You've reached the rate limit. Please try again in {minutes, plural, one {# minute} other {# minutes}}."
 msgstr "你已达到速率限制。请在 {minutes, plural, other {# 分钟}}后重试。"
-
-#: src/routes/(public)/invite/$inviteToken.tsx
-#~ msgid "You've successfully joined the thread. Redirecting..."
-#~ msgstr "你已成功加入对话，正在跳转..."
 
 #: src/features/develop/components/issues-page.tsx
 msgid "Your {hostLabel} account has no repository with issues that this connection can see. A public one works too: type it above as owner/name."
@@ -47001,10 +46195,6 @@ msgstr "你的账户已达 API 密钥数量上限，因此命令行未登录。�
 #: src/features/auth/components/settings/account/delete-account-card.tsx
 msgid "Your account and all associated data are being deleted. This cannot be cancelled."
 msgstr "你的账号及所有相关数据正在被删除，此操作无法取消。"
-
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Your AI workspace <0>starts here.</0>"
-#~ msgstr "你的 AI 工作区<0>从这里开始。</0>"
 
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Your answer"
@@ -47067,10 +46257,6 @@ msgstr "你的浏览器阻止了此网站访问本地网络设备。请在网站
 #: src/features/download/components/download-page.tsx
 msgid "Your browser does not say which processor you have, so choose the matching installer above."
 msgstr "浏览器不会说明你的处理器类型，请在上方选择匹配的安装程序。"
-
-#: src/features/download/components/download-page.tsx
-#~ msgid "Your browser does not say which processor you have, so choose the matching installer below."
-#~ msgstr "你的浏览器无法识别处理器类型，请从下方选择对应的安装包。"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Your browser may take this key combination before Neore sees it, so the shortcut might not run. You can still save it."
@@ -47187,10 +46373,6 @@ msgstr "此审查发布之前，你的连接已结束。没有发布任何内容
 msgid "Your connectors and MCP tools set to \"Auto\""
 msgstr "设为“自动”的连接器和 MCP 工具"
 
-#: src/features/marketing/components/landing-page.tsx
-#~ msgid "Your conversations stay private"
-#~ msgstr "你的对话保持私密"
-
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 msgid "Your current anonymous session will be converted to a permanent account."
 msgstr "你当前的匿名会话将转换为永久账号。"
@@ -47242,10 +46424,6 @@ msgstr "无法发送你的反馈，请重试。"
 #: src/features/marketing/data/tutorials.ts
 msgid "Your first chat"
 msgstr "你的第一次聊天"
-
-#: src/features/marketing/components/tutorials-page.tsx
-#~ msgid "Your First Chat"
-#~ msgstr "你的第一次聊天"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your GitHub account cannot read this repository."

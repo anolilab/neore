@@ -16,9 +16,9 @@ export interface NodeTools {
     npm: string;
 }
 
-const USUAL_DIRS = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"];
+export const USUAL_DIRS = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"];
 
-const isExecutableFile = (file: string): boolean => {
+export const isExecutableFile = (file: string): boolean => {
     try {
         accessSync(file, constants.X_OK);
 
@@ -53,7 +53,7 @@ export type RunTool = (program: string, args: string[]) => Promise<string>;
 
 const execFileAsync = promisify(execFile);
 
-const runTool: RunTool = async (program, args) => {
+export const runTool: RunTool = async (program, args) => {
     const env = { ...process.env };
 
     // Neither reaches the person's node: Electron's own settings, and options that would load code into it.

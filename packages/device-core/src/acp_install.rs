@@ -695,12 +695,20 @@ pub(crate) mod tests_hook {
 
 /// The folder an install lives in under `acp-agents/<key>/`. A binary install is its version; an npm install is
 /// `npm-<version>-<first 16 hex digits of its tree hash>`, so other bytes under the same version never replace a folder
-/// a spawn plan already verified, and no binary version (which starts with a digit) can name the same folder. A recorded hash that is not hex (an edited settings file) names no folder.
+/// a spawn plan already verified, and no binary version (which starts with a digit) can name the same folder. A Python package's
+/// starts with `pypi-`. A recorded hash that is not hex (an edited settings file) names no folder.
 pub(crate) fn install_dir_name(pin: &AcpInstall) -> String {
     match pin.tree_sha256.as_deref() {
         Some(tree) => match tree.get(..16) {
             Some(prefix) if prefix.bytes().all(|b| b.is_ascii_hexdigit()) => {
-                format!("npm-{}-{prefix}", pin.version)
+                let index = match pin.index_integrity.as_deref() {
+                    Some(hash) if hash.starts_with(crate::acp_install_uv::INTEGRITY_PREFIX) => {
+                        "pypi"
+                    }
+                    _ => "npm",
+                };
+
+                format!("{index}-{}-{prefix}", pin.version)
             }
             _ => format!(".{}-invalid", pin.version),
         },
