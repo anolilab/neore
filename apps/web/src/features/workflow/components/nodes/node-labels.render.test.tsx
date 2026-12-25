@@ -61,6 +61,10 @@ vi.mock("@/hooks/use-feature-flagged-models", () => {
     return { default: () => [] };
 });
 // The shell around a node needs the canvas and the collaboration context; only its children are under test.
+vi.mock("./pool-select", () => {
+    return { default: () => null };
+});
+
 vi.mock("./base-node", () => {
     return { default: ({ children }: { children: unknown }) => children };
 });

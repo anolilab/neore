@@ -15,6 +15,7 @@ import type { AgentNodeData } from "../../types";
 import NODE_CONFIGS from "../../types";
 import BaseNode from "./base-node";
 import PlaceholderField from "./placeholder-field";
+import PoolSelect from "./pool-select";
 import ResultTypeSection from "./result-type-section";
 
 const AgentNodeComponent = (props: NodeProps<Node<AgentNodeData>>) => {
@@ -95,6 +96,12 @@ const AgentNodeComponent = (props: NodeProps<Node<AgentNodeData>>) => {
                         updateNode(id, { outputSchema });
                     }}
                     schema={data.outputSchema}
+                />
+                <PoolSelect
+                    onChange={(pool) => {
+                        updateNode(id, { pool });
+                    }}
+                    pool={data.pool}
                 />
             </div>
         </BaseNode>

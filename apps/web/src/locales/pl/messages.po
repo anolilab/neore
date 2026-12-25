@@ -545,7 +545,9 @@ msgid "{0, plural, one {# thread} other {# threads}}, {1}"
 msgstr "{0, plural, one {# wątek} few {# wątki} many {# wątków} other {# wątku}}, {1}"
 
 #. placeholder {0}: stats.estimatedTokens
+#. placeholder {0}: step.usage.totalTokens
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
+#: src/features/workflow/components/run/run-step.tsx
 msgid "{0, plural, one {# token} other {# tokens}}"
 msgstr "{0, plural, one {# token} few {# tokeny} many {# tokenów} other {# tokenu}}"
 
@@ -1816,6 +1818,10 @@ msgstr "{name} — model AI do generowania wideo"
 #~ msgid "{name} — AI Video Generation Model | Neore"
 #~ msgstr "{name} — model AI do generowania wideo | Neore"
 
+#: src/features/workflow/components/nodes/pool-select.tsx
+msgid "{name} ({limit} at once)"
+msgstr "{name} ({limit} naraz)"
+
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 msgid "{name} added to starred"
 msgstr "Dodano {name} do oznaczonych gwiazdką"
@@ -1973,6 +1979,10 @@ msgstr "{overflowCount, plural, one {# użytkownik więcej} few {# użytkownikó
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, one {# strona} few {# strony} many {# stron} other {# strony}}"
+
+#: src/features/workflow/components/nodes/pool-select.tsx
+msgid "{pool} (one at a time)"
+msgstr "{pool} (po jednym)"
 
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "{percent} used"
@@ -3433,6 +3443,14 @@ msgstr "Webhook tylko mówi Neore, by sprawdzić zmiany wcześniej. Odpytywanie 
 msgid "A weekly routine. A playhead moves along the week; each slot shows its run, and the Wednesday run is skipped because the last one was still going."
 msgstr "Rutyna tygodniowa. Wskaźnik przesuwa się po tygodniu; każdy slot pokazuje swoje uruchomienie, a uruchomienie w środę jest pominięte, bo poprzednie wciąż trwa."
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "A workflow runs on its own and tells you when it has ended."
+msgstr "Przepływ pracy działa samodzielnie i informuje, gdy się zakończy."
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "A workflow that is gone"
+msgstr "Przepływ pracy, który już nie istnieje"
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "A worktree folder with this name already exists."
 msgstr "Folder worktree o tej nazwie już istnieje."
@@ -3702,6 +3720,7 @@ msgstr "Aktywność w miesiącu"
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
+#: src/features/workflow/components/shared-limits-dialog.tsx
 msgid "Add"
 msgstr "Dodaj"
 
@@ -3748,6 +3767,10 @@ msgstr "Dodaj model..."
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Add a note"
 msgstr "Dodaj notatkę"
+
+#: src/features/workflow/components/run/question-card.tsx
+msgid "Add a note (optional)"
+msgstr "Dodaj notatkę (opcjonalnie)"
 
 #: src/features/chat/thread/ask-user-questions.tsx
 msgid "Add a note (optional)…"
@@ -5129,6 +5152,10 @@ msgstr "Administrator musi zarejestrować aplikację OAuth dla tego konektora, z
 msgid "An advocate and a skeptic argue for and against over two rounds; a moderator weighs both sides."
 msgstr "Zwolennik i sceptyk przez dwie rundy argumentują za i przeciw; moderator waży obie strony."
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "An agent"
+msgstr "Agenta"
+
 #: src/features/evals/components/run-dialog.tsx
 msgid "An agent (skill)"
 msgstr "Agent (umiejętność)"
@@ -5236,6 +5263,14 @@ msgstr "Obraz w pliku jest uszkodzony."
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "An import is still open on this computer. Finish or close it there, then ask again."
 msgstr "Na tym komputerze nadal jest otwarty import. Zakończ go lub zamknij tam, a potem zapytaj ponownie."
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "An input can hold what the trigger brings: <0>{PAYLOAD_FIELD}</0> is a field of a webhook's JSON body."
+msgstr "Dane wejściowe mogą zawierać to, co przynosi wyzwalacz: <0>{PAYLOAD_FIELD}</0> to pole treści JSON webhooka."
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "An input can hold what the trigger brings: <0>{PAYLOAD_TEXT}</0> is the text that says what happened."
+msgstr "Dane wejściowe mogą zawierać to, co przynosi wyzwalacz: <0>{PAYLOAD_TEXT}</0> to tekst mówiący, co się stało."
 
 #: src/features/devices/components/device-scope.tsx
 msgid "An older project not listed here"
@@ -6701,6 +6736,10 @@ msgstr "Wróć do sekcji ustawień"
 msgid "Back to the list"
 msgstr "Wróć do listy"
 
+#: src/features/workflow/components/run/run-page.tsx
+msgid "Back to the workflow"
+msgstr "Wróć do przepływu pracy"
+
 #: src/routes/(chat)/workflow/gallery.tsx
 msgid "Back to workflows"
 msgstr "Wróć do przepływów pracy"
@@ -7866,6 +7905,7 @@ msgstr "Kanada"
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx
 #: src/features/workflow/components/run-inputs-dialog.tsx
+#: src/features/workflow/components/run/run-step.tsx
 #: src/routes/auth/extension.tsx
 msgid "Cancel"
 msgstr "Anuluj"
@@ -7920,8 +7960,8 @@ msgstr "Anuluj wprowadzanie głosowe"
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/evals/components/run-status.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Cancelled"
 msgstr "Anulowano"
 
@@ -9988,8 +10028,8 @@ msgstr "ukończono"
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/tasks/components/goal-form-dialog.tsx
 #: src/features/tasks/components/goal-list.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Completed"
 msgstr "Ukończono"
 
@@ -10972,7 +11012,12 @@ msgstr "Kopiuj"
 msgid "Copy {0} to clipboard"
 msgstr "Skopiuj {0} do schowka"
 
+#: src/features/workflow/components/run/value-view.tsx
+msgid "Copy {label}"
+msgstr "Kopiuj: {label}"
+
 #: src/components/command-palette.tsx
+
 #: src/features/chat/header/thread-download-button.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Copy as Markdown"
@@ -11378,6 +11423,10 @@ msgstr "Nie udało się potwierdzić, którą wersję tego elementu ({requestNou
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not connect to the server."
 msgstr "Nie udało się połączyć z serwerem."
+
+#: src/features/workflow/components/run/value-view.tsx
+msgid "Could not copy"
+msgstr "Nie udało się skopiować"
 
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Could not connect. Try again."
@@ -13249,11 +13298,12 @@ msgstr "Usunąć „{pendingDeleteTitle}”?"
 
 #. placeholder {0}: bot.name
 #. placeholder {0}: model.name
-#. placeholder {0}: server.name
+#. placeholder {0}: pool.name
 #: src/features/local-models/components/ollama-model-manager.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
 #: src/features/skills/components/skill-item.tsx
+#: src/features/workflow/components/shared-limits-dialog.tsx
 msgid "Delete {0}"
 msgstr "Usuń {0}"
 
@@ -15117,6 +15167,10 @@ msgstr "Edytuj zasady jako JSON"
 msgid "Edit the reply..."
 msgstr "Edytuj odpowiedź..."
 
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Edit the result"
+msgstr "Edytuj wynik"
+
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Edit this {requestNoun}"
 msgstr "Edytuj ten {requestNoun}"
@@ -16844,8 +16898,8 @@ msgstr "niezaliczone"
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Failed"
 msgstr "Niepowodzenie"
 
@@ -19580,6 +19634,10 @@ msgstr "Wróć"
 msgid "Go on after a while or at a time"
 msgstr "Kontynuuj po pewnym czasie lub o określonej porze"
 
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Go on from here in a new run"
+msgstr "Kontynuuj stąd w nowym uruchomieniu"
+
 #: src/features/marketing/landing-chat/hero.tsx
 #: src/routes/(public)/index.tsx
 msgid "Go to bed. It’s done."
@@ -21702,9 +21760,14 @@ msgstr "Tokeny wejściowe"
 msgid "Input:"
 msgstr "Wejście:"
 
+#: src/features/workflow/components/run/run-page.tsx
 #: src/features/workflow/types/index.ts
 msgid "Inputs"
 msgstr "Dane wejściowe"
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "Inputs of the workflow"
+msgstr "Dane wejściowe przepływu pracy"
 
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Insert a saved prompt"
@@ -21837,6 +21900,10 @@ msgstr "Instrukcje dla AI..."
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Instructions must be {INSTRUCTIONS_MAX} characters or less"
 msgstr "Instrukcje mogą mieć maksymalnie {INSTRUCTIONS_MAX} znaków"
+
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Instructions sent"
+msgstr "Wysłane instrukcje"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "integrations"
@@ -23965,6 +24032,7 @@ msgid "Loading roles…"
 msgstr "Wczytywanie ról…"
 
 #: src/features/evals/components/run-detail.tsx
+#: src/features/workflow/components/run/run-page.tsx
 msgid "Loading run…"
 msgstr "Wczytywanie przebiegu…"
 
@@ -24033,6 +24101,10 @@ msgstr "Wczytywanie połączonych {requestNouns}…"
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Loading the preview…"
 msgstr "Wczytywanie podglądu…"
+
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Loading the result…"
+msgstr "Wczytywanie wyniku…"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "Loading the sub-agent's requests…"
@@ -24139,6 +24211,7 @@ msgstr "Wczytywanie..."
 #: src/features/develop/components/issue-view.tsx
 #: src/features/pages/components/public-page-view.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-scope-fields.tsx
@@ -24748,6 +24821,10 @@ msgstr "Zarządzaj uczestnikami"
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Manage Publication"
 msgstr "Zarządzaj publikacją"
+
+#: src/features/workflow/components/nodes/pool-select.tsx
+msgid "Manage shared limits…"
+msgstr "Zarządzaj wspólnymi limitami…"
 
 #: src/features/billing/components/personal-plan-card.tsx
 msgid "Manage subscription"
@@ -26525,6 +26602,10 @@ msgstr "Nazwa może mieć maksymalnie {SKILL_NAME_MAX} znaków"
 msgid "Name must be at most 32 characters"
 msgstr "Nazwa może mieć maksymalnie 32 znaki"
 
+#: src/features/workflow/components/shared-limits-dialog.tsx
+msgid "Name of a new limit"
+msgstr "Nazwa nowego limitu"
+
 #. placeholder {0}: tag.name
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Name of tag {0}"
@@ -28290,6 +28371,7 @@ msgstr "brak"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 #: src/features/chat/thread/ask-user-questions.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
+#: src/features/workflow/components/nodes/pool-select.tsx
 msgid "None"
 msgstr "Brak"
 
@@ -29648,6 +29730,10 @@ msgstr "Otwarte karty"
 msgid "Open terminal"
 msgstr "Otwórz terminal"
 
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Open the agent's chat"
+msgstr "Otwórz czat agenta"
+
 #: src/features/chat/header/direct-commit.tsx
 msgid "Open the {requestNoun}"
 msgstr "Otwórz {requestNoun}"
@@ -29751,6 +29837,10 @@ msgstr "Otwórz ten czat w aplikacji na komputer"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Open this model's chat on its own to take control of its browser."
 msgstr "Otwórz osobno czat tego modelu, aby przejąć kontrolę nad jego przeglądarką."
+
+#: src/features/workflow/components/canvas/execution-history-panel.tsx
+msgid "Open this run"
+msgstr "Otwórz to uruchomienie"
 
 #. placeholder {0}: link.host
 #: src/features/devices/components/agent-sign-in.tsx
@@ -31055,8 +31145,8 @@ msgstr "Pióro"
 
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Pending"
 msgstr "Oczekuje"
 
@@ -32850,6 +32940,8 @@ msgid "Query usage analytics and costs"
 msgstr "Zapytania o analitykę użycia i koszty"
 
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/workflow/components/run/question-card.tsx
+#: src/features/workflow/components/run/run-step.tsx
 #: src/features/workflow/types/index.ts
 msgid "Question"
 msgstr "Pytanie"
@@ -32891,7 +32983,7 @@ msgstr "Dodaj wiadomość do kolejki — zostanie wysłana, gdy bieżąca odpowi
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Queued"
 msgstr "W kolejce"
 
@@ -33900,7 +33992,11 @@ msgstr "Usunięcie"
 #: src/features/settings/components/chat/favorite-models-settings.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+
 #: src/features/settings/connectors/git-servers.tsx
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "Remove"
 msgstr "Usuń"
@@ -33963,6 +34059,7 @@ msgstr "Usuń {modelId} z listy zablokowanych"
 #: src/features/pages/components/page-share-dialog.tsx
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
 msgid "Remove {name}"
 msgstr "Usuń {name}"
 
@@ -34788,6 +34885,7 @@ msgstr "zmień styl"
 #: src/features/evals/components/run-detail.tsx
 #: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/workflow/components/nodes/output-node.tsx
+#: src/features/workflow/components/run/run-step.tsx
 #: src/features/workflow/templates/index.ts
 msgid "Result"
 msgstr "Wynik"
@@ -34799,6 +34897,10 @@ msgstr "Wynik ma stałe pola"
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Result not delivered"
 msgstr "Wynik nie został dostarczony"
+
+#: src/features/workflow/components/run/run-page.tsx
+msgid "Result of the run"
+msgstr "Wynik uruchomienia"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Result per server"
@@ -35362,6 +35464,10 @@ msgstr "Uruchom umiejętność lub model z promptem systemowym na każdym przypa
 msgid "Run again"
 msgstr "Uruchom ponownie"
 
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Run again from here"
+msgstr "Uruchom ponownie stąd"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Run as bot (optional)"
 msgstr "Uruchom jako bot (opcjonalnie)"
@@ -35399,6 +35505,10 @@ msgstr "Historia przebiegów"
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "Run it again"
 msgstr "Uruchom ponownie"
+
+#: src/features/workflow/components/run/run-page.tsx
+msgid "Run not found"
+msgstr "Nie znaleziono uruchomienia"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Run one in the cloud"
@@ -35451,8 +35561,8 @@ msgstr "Uruchom przepływ pracy, aby zobaczyć tutaj historię wykonań."
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-status.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Running"
 msgstr "W toku"
 
@@ -36873,6 +36983,7 @@ msgstr "Wyślij i otwórz następny wątek"
 
 #: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/thread/ask-user-prompt.tsx
+#: src/features/workflow/components/run/question-card.tsx
 msgid "Send answer"
 msgstr "Wyślij odpowiedź"
 
@@ -37436,6 +37547,14 @@ msgstr "Udostępniona rozmowa"
 msgid "Shared folders and local servers…"
 msgstr "Udostępnione foldery i lokalne serwery…"
 
+#: src/features/workflow/components/nodes/pool-select.tsx
+msgid "Shared limit"
+msgstr "Wspólny limit"
+
+#: src/features/workflow/components/shared-limits-dialog.tsx
+msgid "Shared limits"
+msgstr "Wspólne limity"
+
 #: src/routes/(public)/p/$token.tsx
 msgid "Shared page"
 msgstr "Udostępniona strona"
@@ -37575,6 +37694,7 @@ msgstr "Pokazuje w aplikacji komunikat, gdy czat czeka na Twoją odpowiedź lub 
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
+#: src/features/workflow/components/run/value-view.tsx
 msgid "Show all"
 msgstr "Pokaż wszystko"
 
@@ -38313,7 +38433,7 @@ msgstr "Pomiń prezentację"
 #: src/features/evals/components/run-detail.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Skipped"
 msgstr "Pominięto"
 
@@ -39337,6 +39457,10 @@ msgstr "rozpoczęto nowy czat: kontynuowany jest udostępniony publicznym linkie
 msgid "started a new chat: the one it continues was moved, deleted or changed"
 msgstr "rozpoczęto nowy czat: kontynuowany został przeniesiony, usunięty lub zmieniony"
 
+#: src/features/workflow/components/run/run-page.tsx
+msgid "Started from an earlier run"
+msgstr "Rozpoczęto z wcześniejszego uruchomienia"
+
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "Started here"
 msgstr "Rozpoczęto tutaj"
@@ -39393,6 +39517,10 @@ msgstr "Rozpoczęcie pracy czeka na najnowszy stan tego elementu: {requestNoun}.
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "Starting…"
 msgstr "Uruchamianie…"
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "Starts"
+msgstr "Uruchamia"
 
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "Starts a chat."
@@ -39493,8 +39621,18 @@ msgstr "kroki"
 
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
+#: src/features/workflow/components/run/run-page.tsx
 msgid "Steps"
 msgstr "Kroki"
+
+#. placeholder {0}: pool.name
+#: src/features/workflow/components/shared-limits-dialog.tsx
+msgid "Steps at once for {0}"
+msgstr "Kroki naraz dla {0}"
+
+#: src/features/workflow/components/shared-limits-dialog.tsx
+msgid "Steps with the same limit take turns: only so many of them work at once, over all your runs."
+msgstr "Kroki z tym samym limitem działają na zmianę: naraz pracuje tylko tyle, we wszystkich Twoich uruchomieniach."
 
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Still checking your custom endpoint. Your message stays here; send it again in a moment."
@@ -39535,6 +39673,7 @@ msgstr "Akcje giełdowe"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/components/run/run-page.tsx
 msgid "Stop"
 msgstr "Zatrzymaj"
 
@@ -39656,8 +39795,8 @@ msgstr "Zatrzymywanie polecenia w tle…"
 
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Stopping…"
 msgstr "Zatrzymywanie…"
 
@@ -43174,6 +43313,10 @@ msgstr "Nie udało się wczytać plików reguł."
 msgid "The rules folder holds {0, plural, one {# more file} other {# more files}} than this list shows."
 msgstr "Folder reguł zawiera o {0, plural, one {# plik} few {# pliki} many {# plików} other {# pliku}} więcej, niż pokazuje ta lista."
 
+#: src/features/workflow/components/run/run-page.tsx
+msgid "The run could not be loaded"
+msgstr "Nie udało się wczytać uruchomienia"
+
 #: src/features/workflow/components/nodes/output-node.tsx
 msgid "The run fails when its result does not have these fields."
 msgstr "Uruchomienie kończy się błędem, gdy wynik nie ma tych pól."
@@ -43499,6 +43642,10 @@ msgstr "Plik przepływu pracy jest zbyt duży."
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "The workflow has too many nodes."
 msgstr "Przepływ pracy ma zbyt wiele węzłów."
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "The workflow no longer takes the input “{name}”."
+msgstr "Przepływ pracy nie przyjmuje już danych wejściowych „{name}”."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The worktree could not be made."
@@ -44520,6 +44667,7 @@ msgid "This is not a valid branch name."
 msgstr "To nie jest prawidłowa nazwa gałęzi."
 
 #: src/features/workflow/components/nodes/schema-editor.tsx
+#: src/features/workflow/components/run/run-step.tsx
 msgid "This is not valid JSON."
 msgstr "To nie jest poprawny JSON."
 
@@ -44884,6 +45032,10 @@ msgstr "Ta recenzja jest zbyt długa, aby ją zachować: mieści co najwyżej 10
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "This run is no longer available."
 msgstr "Ten przebieg nie jest już dostępny."
+
+#: src/features/workflow/components/run/run-page.tsx
+msgid "This run starts when one of your open runs ends."
+msgstr "To uruchomienie zacznie się, gdy zakończy się jedno z otwartych."
 
 #: src/features/time-zone/components/schedule-zone-field.tsx
 msgid "This schedule never runs."
@@ -46153,6 +46305,7 @@ msgstr "Spróbuj zmienić wyszukiwane hasła."
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/vault/components/site-logins.tsx
+#: src/features/workflow/components/run/run-page.tsx
 msgid "Try again"
 msgstr "Spróbuj ponownie"
 
@@ -48340,6 +48493,7 @@ msgstr "Poczekaj, aż odpowiedź się zakończy, i spróbuj ponownie."
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Waiting"
 msgstr "Oczekuje"
 
@@ -49396,6 +49550,11 @@ msgstr "Kanwa przepływu pracy"
 msgid "Workflow not found"
 msgstr "Nie znaleziono przepływu pracy"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/workflow/components/run/run-page.tsx
+msgid "Workflow run"
+msgstr "Uruchomienie przepływu pracy"
+
 #: src/features/workflow/hooks/use-workflow.ts
 msgid "Workflow run failed"
 msgstr "Uruchomienie przepływu pracy nie powiodło się"
@@ -50172,6 +50331,7 @@ msgid "Your account uses {savedZone}. Schedules that follow your time zone move 
 msgstr "Twoje konto używa strefy {savedZone}. Po zmianie przesuną się harmonogramy zgodne z Twoją strefą czasową."
 
 #: src/features/chat/thread/ask-user-prompt.tsx
+#: src/features/workflow/components/run/question-card.tsx
 msgid "Your answer"
 msgstr "Twoja odpowiedź"
 
@@ -50815,6 +50975,10 @@ msgstr "Twoja niezapisana wersja"
 #: src/features/auth/components/auth/signed-out.tsx
 msgid "Your unsent drafts are gone from this browser. Your chats are safe in your account."
 msgstr "Niewysłane szkice zniknęły z tej przeglądarki. Twoje czaty są bezpieczne na koncie."
+
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Your version of the result"
+msgstr "Twoja wersja wyniku"
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Your watched repositories could not be loaded."
