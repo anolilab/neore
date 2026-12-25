@@ -39,7 +39,7 @@ Available models include:
 - Google: google/gemini-2.5-flash-image (via OpenRouter)
 - More providers supported - check model registry
 Supports aspect ratios: auto, 1:1, 16:9, 9:16, 4:3, 3:4, 2:3, 3:2, 2:1, 1:2, 19.5:9, 9:19.5, 20:9, 9:20, 21:9.
-Use 'auto' to automatically match input image's aspect ratio. Premium users can generate up to 4 images at once.`,
+Use 'auto' to automatically match input image's aspect ratio. Premium users can generate up to 4 images at once. Before several, checkLimits says how many are left today, if you have it.`,
     execute: async (context, input) => {
         const { aspectRatio = "1:1", model = MEDIA_DEFAULT_MODELS.image, numImages: numberImages = 1, prompt } = input;
 

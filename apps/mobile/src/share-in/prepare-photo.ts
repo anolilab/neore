@@ -3,12 +3,12 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 
 import type { LocalFile } from "@/chat/attachments/file-rules";
 
-import { jpegNameOf, photoFormatOf, photoSizeOf } from "./photo-plan";
+import { isSavedAgain, jpegNameOf, photoFormatOf, photoSizeOf } from "./photo-plan";
 
 const QUALITY = 0.85;
 
 /**
- * The photo as it can be sent: an iPhone's HEIC as a JPEG, a heavy one made smaller. Saving it again also drops what the camera
+ * The photo as it can be sent: an iPhone's HEIC as a JPEG, a heavy or very long one made smaller. Saving it again also drops what the camera
  * wrote into it, its place included. A photo that cannot be opened stays as it is, and the file rules judge it.
  */
 export const preparePhoto = async (file: LocalFile): Promise<LocalFile> => {
@@ -20,7 +20,13 @@ export const preparePhoto = async (file: LocalFile): Promise<LocalFile> => {
 
     try {
         const photo = ImageManipulator.manipulate(file.uri);
-        const size = photoSizeOf(await photo.renderAsync());
+        const opened = await photo.renderAsync();
+
+        if (!isSavedAgain(file, opened)) {
+            return file;
+        }
+
+        const size = photoSizeOf(opened);
         const image = await (size ? photo.resize(size) : photo).renderAsync();
         const { uri } = await image.saveAsync({ compress: QUALITY, format: format === "png" ? SaveFormat.PNG : SaveFormat.JPEG });
 

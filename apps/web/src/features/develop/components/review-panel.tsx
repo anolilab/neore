@@ -11,6 +11,7 @@ import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Textarea } from "@neore/ui/components/textarea";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
+import { safeExternalUrl } from "../lib/format";
 import type { Held } from "../lib/held-state";
 import { useHeldState } from "../lib/held-state";
 import { hasQueuedSaves, queueSave, reviewQueueKey, savesOf } from "../lib/review-saves";
@@ -19,8 +20,8 @@ import type { PullRequestAddress } from "../lib/use-develop";
 import { useDevelopGrant, useDevelopUser } from "../lib/use-develop";
 import { useDraftMutations, useReviewActions, useReviewDraft } from "../lib/use-review";
 import { useReviewMessages } from "../lib/use-review-messages";
-import type { ReviewFeedback } from "../lib/use-submit-feedback";
-import { useSubmitFeedback } from "../lib/use-submit-feedback";
+
+type Feedback = { kind: "error"; text: string; unconfirmed?: boolean } | { kind: "success"; url: string | undefined } | { kind: "info"; text: string };
 
 /**
  * The summary the last save of each queue stored: a verdict save names no text of its own (the render it was chosen in may hold a summary
@@ -62,14 +63,13 @@ const ReviewPanel = ({
 }) => {
     const { t } = useLingui();
     const messages = useReviewMessages(hostLabel);
-    const submitFeedback = useSubmitFeedback(hostLabel);
     const summaryId = useId();
     const draft = useReviewDraft(address);
     const mutations = useDraftMutations();
     const actions = useReviewActions(address);
     // What is being typed, or `null` while the box just shows the stored summary (and so follows another device's edits).
     const [typed, setTyped] = useHeldState<string | null>(null, heldSummary);
-    const [feedback, setFeedback] = useState<ReviewFeedback | null>(null);
+    const [feedback, setFeedback] = useState<Feedback | null>(null);
     const [confirmingDiscard, setConfirmingDiscard] = useState(false);
     // Set before the summary is saved, so a second click cannot start another submit while the first is still saving.
     const [submitting, setSubmitting] = useState(false);
@@ -200,13 +200,73 @@ const ReviewPanel = ({
         try {
             const outcome = await actions.submit.mutateAsync({ confirmedBy, expected, grant: confirmedGrant, stillOpen: () => mounted.current });
 
-            const said = submitFeedback.of(outcome);
+            switch (outcome.status) {
+                case "account_changed": {
+                    setFeedback({
+                        kind: "error",
+                        text: `${t`You were signed in to another account when you confirmed this review. Nothing was posted.`} ${t`Your review is kept.`}`,
+                    });
 
-            if (said !== undefined) {
-                setFeedback(said);
+                    break;
+                }
+                case "grant_ended": {
+                    setFeedback({
+                        kind: "error",
+                        text: `${t`Your connection ended before this review was posted. Nothing was posted.`} ${t`Your review is kept.`}`,
+                    });
+
+                    break;
+                }
+                case "in_progress": {
+                    setFeedback({ kind: "info", text: t`This review is already being submitted, maybe from another device.` });
+
+                    break;
+                }
+                case "needs_text": {
+                    setFeedback({ kind: "error", text: t`Write a summary, or add a comment, before you submit this review.` });
+
+                    break;
+                }
+                case "needs_verdict": {
+                    setFeedback({ kind: "error", text: t`Choose how you review this before you submit it.` });
+
+                    break;
+                }
+                case "no_draft": {
+                    setFeedback({ kind: "info", text: t`There is nothing to submit.` });
+
+                    break;
+                }
+                case "ok": {
+                    setFeedback({ kind: "success", url: safeExternalUrl(outcome.reviewUrl) });
+
+                    break;
+                }
+                case "panel_closed": {
+                    // The panel is gone: nothing is shown, and the review stays a draft.
+                    break;
+                }
+                case "unconfirmed": {
+                    // A review the host kept as pending blocks another one until it is submitted or deleted there.
+                    setFeedback({
+                        kind: "error",
+                        unconfirmed: true,
+                        text: `${messages.write(outcome)} ${t`If it kept the review as pending, submit or delete it there first.`} ${t`Your review is kept.`}`,
+                    });
+
+                    break;
+                }
+                default: {
+                    setFeedback({ kind: "error", text: `${messages.write(outcome)} ${t`Your review is kept.`}` });
+                }
             }
         } catch {
-            setFeedback(submitFeedback.lost);
+            // The action may have run to the host before the answer was lost: say so rather than invite a second review.
+            setFeedback({
+                kind: "error",
+                unconfirmed: true,
+                text: t`Could not confirm that the review was submitted. Check on ${hostLabel} before you try again. Your review is kept here.`,
+            });
         }
     };
 

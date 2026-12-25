@@ -219,6 +219,27 @@ describe(createAppLock, () => {
         expect(phone.asked).toStrictEqual(["change", "change"]);
     });
 
+    it("counts leaving the app with the setting's prompt up as an absence", async () => {
+        const lock = await opened(5);
+        const prompt = Promise.withResolvers<AskOutcome>();
+
+        phone.answers = [prompt.promise, "failed"];
+
+        const changing = lock.set({ delay: 60, isOn: true });
+
+        await lock.moved("background");
+        prompt.resolve("failed");
+        await changing;
+
+        expect(lock.get()).toMatchObject({ isCovered: true, status: "open" });
+
+        phone.clock += 6 * MINUTE;
+        await lock.moved("active");
+
+        expect(lock.get().status).toBe("locked");
+        expect(phone.asked).toStrictEqual(["change", "unlock"]);
+    });
+
     it("holds what an alert's button asks for until the app is open", async () => {
         const lock = await opened(5);
         const done = vi.fn();

@@ -1843,6 +1843,7 @@ mod tests {
             details_complete: true,
             folder: "/work".into(),
             local_only: false,
+            plan: None,
             request_id: "r1".into(),
             options: vec![
                 OfferedOption {

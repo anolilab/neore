@@ -102,7 +102,7 @@ describe("share routes of a deleted thread", () => {
         const mine = await publicThread("tok-1");
         const theirs = await publicThread("tok-2", STRANGER);
 
-        await expect(as(OWNER).mutation(deleteThreads as never, { threadIds: [mine, theirs] } as never)).resolves.toMatchObject({ deletedCount: 1 });
+        await expect(as(OWNER).mutation(deleteThreads as never, { threadIds: [mine, mine, theirs] } as never)).resolves.toMatchObject({ deletedCount: 1 });
 
         await expect(routeKeys()).resolves.toEqual([`thread-public:tok-2`, `thread-share:${theirs}`]);
     });

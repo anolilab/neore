@@ -59,6 +59,7 @@ describe(validateNativeProviderKey, () => {
 
     it.each([
         ["google", gemini],
+        ["google", `AQ.${"Ab8R".repeat(12)}Zz`],
         ["mistral", "abcdefghijklmnopqrstuvwxyz012345"],
         ["azure", "0123456789abcdef0123456789abcdef"],
         ["bedrock", `ABSK${"Q".repeat(40)}`],
@@ -71,6 +72,8 @@ describe(validateNativeProviderKey, () => {
     it.each([
         ["google", "sk-proj-not-a-gemini-key-000000000000000"],
         ["google", gemini.slice(0, 20)],
+        ["google", "AQ.short"],
+        ["google", `AQx${"a".repeat(50)}`],
         ["mistral", "sk-ant-api03-short"],
         ["azure", "not a key"],
         ["bedrock", secret],

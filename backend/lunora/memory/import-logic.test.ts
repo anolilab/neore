@@ -382,3 +382,12 @@ describe(buildImportLabelPrompt, () => {
         expect(prompt.match(/<\/?pasted_memories>/gu)).toHaveLength(2);
     });
 });
+
+describe("a Gemini key", () => {
+    it.each([
+        ["of the AQ. format", ["AQ", ".Ab8RN6JxKq3tZpV9mYw2LdCfH7sUeXoB5nIaTg1rQyP4"].join("")],
+        ["of the AIza format", ["AI", "zaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q"].join("")],
+    ])("is a sensitive line, %s", (_label, key) => {
+        expect(looksSensitive(`The Gemini key is ${key} for work`)).toBe(true);
+    });
+});

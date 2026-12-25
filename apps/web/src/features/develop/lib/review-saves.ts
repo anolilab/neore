@@ -1,5 +1,3 @@
-/** The saves of the review draft, shared by every control that writes it: the review panel and the approve button in the header. */
-
 /**
  * The saves of each review draft (account, repository and pull request), one queue for all panels: a panel that is gone (the reviewer
  * opened another pull request and came back) still has saves to run, and they must not run after a save the new panel asked for later.

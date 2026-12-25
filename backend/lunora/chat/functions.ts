@@ -3031,8 +3031,11 @@ export const deleteThreads = authMutation
         threadIds: v.array(v.string().max(MAX_LENGTH.id)),
     })
     .output(v.object({ deletedCount: v.number(), success: v.boolean() }))
-    .mutation(async ({ args: { threadIds }, ctx: context }) => {
+    .mutation(async ({ args, ctx: context }) => {
         refuseImpersonation(context.user.impersonatedBy, "Chats cannot be deleted");
+
+        // Each chat once: of two passes over one chat in this transaction, a failed one would take back the start of the other's delete.
+        const threadIds = [...new Set(args.threadIds)];
 
         if (threadIds.length === 0) {
             return { deletedCount: 0, success: true };

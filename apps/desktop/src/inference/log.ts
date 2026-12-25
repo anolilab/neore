@@ -2,11 +2,12 @@
  * How the requests to a server went: when, who asked, how long it took, and why one failed. Never what was asked or answered.
  * Kept on this computer, the newest {@link MAX_ENTRIES}, for the figures and the advice the window shows.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import type { LocalRefusal } from "@neore/ai/models";
 
+import { writeFileAtomicSync } from "../atomic-file";
 import type { Priority } from "./queue";
 import type { TokenCounts } from "./usage";
 
@@ -142,14 +143,11 @@ export class RequestLog {
     }
 
     #write(): void {
-        const draft = `${this.#file}.tmp`;
-
         this.#timer = undefined;
 
         try {
             mkdirSync(path.dirname(this.#file), { recursive: true });
-            writeFileSync(draft, JSON.stringify(this.#entries), { mode: 0o600 });
-            renameSync(draft, this.#file);
+            writeFileAtomicSync(this.#file, JSON.stringify(this.#entries), { mode: 0o600 });
         } catch (error) {
             // Figures only: a full disk must not fail a request.
             console.warn("[neore-desktop] could not write the inference request log:", (error as Error).message);

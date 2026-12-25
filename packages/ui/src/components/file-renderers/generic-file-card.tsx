@@ -33,8 +33,11 @@ const ICON_MAP: Record<string, FC<{ className?: string }>> = {
 
 const getIconForFile = (mediaType?: string, filename?: string): FC<{ className?: string }> => {
     if (mediaType) {
-        if (ICON_MAP[mediaType]) {
-            return ICON_MAP[mediaType];
+        // Own keys only: a media type or an extension comes from the file, and `constructor` is no icon.
+        const known = Object.hasOwn(ICON_MAP, mediaType) ? ICON_MAP[mediaType] : undefined;
+
+        if (known) {
+            return known;
         }
 
         if (mediaType.startsWith("image/")) {
@@ -79,7 +82,7 @@ const getIconForFile = (mediaType?: string, filename?: string): FC<{ className?:
         zip: FileArchive,
     };
 
-    return extensionMap[extension] ?? File;
+    return (Object.hasOwn(extensionMap, extension) ? extensionMap[extension] : undefined) ?? File;
 };
 
 const GenericFileCard: FC<GenericFileCardProps> = memo(({ className, description, filename, fileSize, mediaType, url }) => {

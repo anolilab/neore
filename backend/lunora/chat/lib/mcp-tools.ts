@@ -18,6 +18,7 @@ import type { ToolProgressSink } from "./mcp-progress";
 import { attachProgressTokens, attachTaskMeta } from "./mcp-progress-transport";
 import type { McpTaskMeta } from "./mcp-task-meta";
 import { fingerprintMcpTool } from "./mcp-tool-fingerprint";
+import { mcpRuntimeToolName } from "./mcp-tool-name";
 import type { ToolAnnotationHints } from "./tool-permissions";
 import { readMcpAnnotations } from "./tool-permissions";
 
@@ -87,26 +88,6 @@ interface MCPToolsResult {
     /** Combined tool set from all connected MCP servers */
     tools: ToolSet;
 }
-
-/**
- * Runtime name the agent sees for an MCP tool: `mcp_<sanitised server>__<tool>`.
- *
- * Sanitising is lossy ("my server" and "my_server" both become `my_server`), so
- * a name already taken gets `_2`, `_3`, … in encounter order — deterministic for
- * the same servers in the same order, which is what a resumed run rebuilds.
- */
-export const mcpRuntimeToolName = (serverName: string, toolName: string, taken: { has: (name: string) => boolean } = new Set()): string => {
-    const base = `mcp_${serverName.replaceAll(/[^a-z0-9]/gi, "_")}__${toolName}`;
-    let name = base;
-    let suffix = 1;
-
-    while (taken.has(name)) {
-        suffix += 1;
-        name = `${base}_${suffix}`;
-    }
-
-    return name;
-};
 
 /**
  * Convert user-configured headers array to a Record.

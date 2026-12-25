@@ -94,6 +94,7 @@ describe("paths and languages", () => {
         expect(joinRel("src/lib", "a.ts")).toBe("src/lib/a.ts");
         expect(languageOf("src/a.TS")).toBe("typescript");
         expect(languageOf(".gitignore")).toBe("text");
+        expect(languageOf("a.constructor")).toBe("text");
         expect(languageOf("Makefile")).toBe("text");
     });
 });

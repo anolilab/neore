@@ -3,13 +3,20 @@ import type { LunoraClient, ReturnOf } from "@lunora/client";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 
-export type SignInClient = Pick<LunoraClient, "mutation" | "query">;
+export type SignInClient = Pick<LunoraClient, "action" | "mutation" | "query">;
 
 /** A computer's agents with their sign-in state and each agent's latest sign-in; `null` for a device that signs nothing in (a server). */
 export type AgentAuth = NonNullable<ReturnOf<typeof api.devices.auth.getAgentAuth>>;
 
 export const readAgentAuth = async (client: SignInClient, deviceId: string): Promise<AgentAuth | null> =>
     await client.query(api.devices.auth.getAgentAuth, { deviceId: deviceId as Id<"devices"> });
+
+/** Whether the server has the sign-in rollout on for this account (the web's PostHog flag, which the phone's own client cannot read). An action: it is sent now or it fails. */
+export const readSignInRelay = async (client: SignInClient): Promise<boolean> => {
+    const { isOn } = await client.action(api.devices.agent_sign_in_flag.getAgentSignInRelay, {});
+
+    return isOn;
+};
 
 // `onlineOnly`: a sign-in held for later would start on a reconnect, long after the person stopped looking.
 const ONLINE_ONLY = { onlineOnly: true } as const;

@@ -195,6 +195,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     } = {};
     /** The gateway's address from this build (`NEORE_GATEWAY_URL`): the only one a token is ever given to; `undefined` when the build has none. Read once. */
     const gatewayUrl = gatewayOrigin();
+
+    options.power?.on("resume", () => state.host?.wake());
     /** The relay's domain from this build (`NEORE_PREVIEW_DOMAIN`); `undefined` when it has none, and no preview is shared then. */
     const previewRelay = previewDomain();
     /** Every site window that has made a trusted relay call and is still open: progress and changes go to each. */
@@ -2564,6 +2566,8 @@ export interface DeviceIpcOptions {
     onStartCleanup?: (cleaned: Promise<void>) => void;
     /** Opens an agent's sign-in link in the system browser, after the person clicked Open. It must take `https` only and log nothing of the link. Absent in tests that do not cover it. */
     openLink?: (url: string) => void;
+    /** Tells when the computer wakes from sleep (Electron's `powerMonitor`): the agents' posts go at once, not after their timers. Absent in tests that do not cover it. */
+    power?: { on: (event: "resume", listener: () => void) => unknown };
     /** Keeps what the agents say is used of their plans (`acp/quota.ts`). Absent in tests that do not cover it. */
     quotas?: AgentQuotas;
     /** The simulator window, opened from the device window. Absent in tests that do not cover it. */

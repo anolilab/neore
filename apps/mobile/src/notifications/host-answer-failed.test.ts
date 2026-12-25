@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import { hostAnswerFailedText } from "./host-answer-failed";
-import { HOST_ANSWER_UNKNOWN, HOST_COMMAND, HOST_REQUEST_GONE } from "./host-permission-answer";
+import { HOST_ANSWER_UNKNOWN, HOST_COMMAND, HOST_PLAN, HOST_REQUEST_GONE } from "./host-permission-answer";
 
 const LOCALES = ["de", "en", "es", "fr", "it", "ja", "pl", "pt", "zh", "zh-Hant", "zh-TW"];
 
@@ -47,8 +47,8 @@ describe("hostAnswerFailedText", () => {
         },
     );
 
-    it.each(LOCALES)("has all four texts in %s, apart from the English ones unless it is English", (locale) => {
-        for (const code of [HOST_REQUEST_GONE, HOST_COMMAND, HOST_ANSWER_UNKNOWN, "FORBIDDEN"]) {
+    it.each(LOCALES)("has all five texts in %s, apart from the English ones unless it is English", (locale) => {
+        for (const code of [HOST_REQUEST_GONE, HOST_COMMAND, HOST_PLAN, HOST_ANSWER_UNKNOWN, "FORBIDDEN"]) {
             const text = hostAnswerFailedText(code, locale);
 
             expect(text.title.length).toBeGreaterThan(0);
