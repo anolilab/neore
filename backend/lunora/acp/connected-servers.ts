@@ -12,10 +12,12 @@ import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { claimOnce } from "../lib/claim-once";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { checkRateLimit } from "../lib/rate-limiter";
+import { notTypedMarksOfMessage } from "../lib/not-typed-text";
 import { MAX_LENGTH } from "../lib/validators";
 import { MAX_CODING_AGENT_SERVERS } from "./lib/connected-servers";
 import { judgeOpenSession } from "./lib/open-session";
 import { hostOrganizationRefusalCode } from "./lib/organization-cap";
+import { liveHostStream } from "./lib/waiting-requests";
 
 /** A key holds a server's encoded address: up to nine characters for one of the address, and its kind. */
 const MAX_SERVER_KEY = MAX_LENGTH.url * 9 + 16;
@@ -33,7 +35,7 @@ export const listCodingAgentServers = authQuery
 /**
  * Allows one server, or takes it back. Refused while impersonating: it decides what the person's own sign-ins may be used for. Allowing takes a server
  * the person has: one of their saved servers by its address, or a connected app by its slug. Keys of saved servers that are gone are dropped with
- * every write, so a server removed and added again is asked about again.
+ * every write, and by the save that removes the server (`forgetGoneServers`), so a server removed and added again is asked about again.
  */
 export const setCodingAgentServer = authMutation
     .use(rateLimit("chat/update"))
@@ -154,6 +156,17 @@ export const admitHostMcpRequest = internalMutation
             }
 
             threadId = judged.session.threadId;
+
+            // A turn an admin acting as the person began does nothing with the person's accounts, asked about or not.
+            if (args.nonce !== undefined) {
+                const stream = await liveHostStream(ctx, judged.session.threadId);
+                const promptId = stream ? ctx.db.normalizeId("messages", stream.messageId) : null;
+                const prompt = promptId ? await ctx.db.get("messages", promptId) : null;
+
+                if (notTypedMarksOfMessage(prompt?.message as { content?: unknown; role?: unknown } | undefined).impersonated === true) {
+                    return { outcome: "refused" as const, reason: "not_allowed" as const };
+                }
+            }
         } else if (!device?.encryptedSecret || device.viaDeviceId !== undefined || device.transport !== undefined) {
             return { outcome: "refused" as const, reason: "unknown_session" as const };
         } else if (await isAccountDeletionUnderway(ctx, device.userId)) {

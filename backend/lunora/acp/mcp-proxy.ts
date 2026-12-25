@@ -1,8 +1,8 @@
 /**
  * `POST /hosts/mcp`: a coding agent on a paired computer uses the MCP servers and connected apps its owner is signed in to (`docs/agents/acp-mcp-proxy.md`).
  *
- * The computer asks for the agent; the backend holds the sign-in, makes the call and answers with the result. No token, header value or address of a
- * server is in any answer. Body `{ payload, signature }`, signed under the `turn` domain like a turn post:
+ * The computer asks for the agent; the backend holds the sign-in, makes the call and answers with the result. We put no token, header value
+ * or server address in an answer, and blank the connection's credentials in what the server says. Body `{ payload, signature }`, signed under the `turn` domain like a turn post:
  *
  *   { v: 1, kind: "turn", check: "mcp", deviceId, issuedAt, sessionId, request: "servers" }
  *   { …, request: "tools", server }
@@ -186,6 +186,26 @@ const botKeeps = async (ctx: ShardContext, userId: string, thread: ThreadAccess,
     return (toolName) => selectionKeeps(chosen.selection, toolName, { server: key, tool: toolName });
 };
 
+/** A call that was sent and failed. Its words are left behind: `retryOnUnauthorized` would read "401" in them and send the call again. */
+class CallFailedError extends Error {}
+
+/** Whether the server's HTTP answer was 401, so the call never reached a tool. A tool's own error (`McpError`) can carry that number too. */
+const isRefusedAtTheDoor = (error: unknown): boolean => {
+    const { code, name } = (typeof error === "object" && error !== null ? error : {}) as { code?: unknown; name?: unknown };
+
+    return name === "UnauthorizedError" || (code === 401 && name !== "McpError");
+};
+
+const callOnce = async (client: SDKClient, { arguments: input, tool }: Extract<HostMcpRequest, { request: "call" }>) => {
+    try {
+        // The SDK's own deadline is shorter than a slow tool takes.
+        return await client.callTool({ arguments: input, name: tool }, undefined, { timeout: CALL_DEADLINE_MS });
+    } catch (error: unknown) {
+        // The status is what `isUnauthorizedError` reads first; the SDK keeps it as `code`, which it does not.
+        throw isRefusedAtTheDoor(error) ? Object.assign(new Error("refused"), { status: 401 }) : new CallFailedError("the call failed");
+    }
+};
+
 /** What decides a tool's mode for this request, read once. */
 interface Rules {
     kept: (toolName: string) => boolean;
@@ -213,28 +233,88 @@ const modeOf = (tool: ListedTool, server: MCPServerConfig, thread: ThreadAccess,
         return "off";
     }
 
-    return resolveToolPermission({ ...descriptorFor(server, tool.name), ...(tool.annotations && { annotations: tool.annotations }) }, rules.overrides, {
+    const descriptor = { ...descriptorFor(server, tool.name), ...(tool.annotations && { annotations: tool.annotations }) };
+    const { [descriptor.key]: chosen, ...others } = rules.overrides;
+    // "Always allow" was said to a chat, where the person writes. For a tool that can change something it does not hold here.
+    const overrides = chosen === "auto" && tool.annotations?.readOnlyHint !== true ? others : rules.overrides;
+
+    return resolveToolPermission(descriptor, overrides, {
         permissionCap: rules.permissionCap,
         threadMode: rules.threadMode,
     });
 };
 
-/**
- * `answer` with every credential of the connection blanked: a server's words can echo a header. The values are looked for as they stand in JSON.
- */
-export const withoutCredentials = <Answer>(answer: Answer, used: Pick<MCPServerConfig, "headers">): Answer => {
-    const secrets = (used.headers ?? [])
-        .flatMap(({ value }) => [value, value.slice(value.indexOf(" ") + 1)])
-        .map((value) => value.trim())
-        .filter((value) => value.length >= MIN_SECRET_CHARS)
-        .toSorted((left, right) => right.length - left.length);
-    let text = JSON.stringify(answer);
-
-    for (const secret of secrets) {
-        text = text.replaceAll(JSON.stringify(secret).slice(1, -1), "[redacted]");
+const decoded = (read: () => string): string[] => {
+    try {
+        return [read()];
+    } catch {
+        return [];
     }
+};
 
-    return JSON.parse(text) as Answer;
+/** The credentials a header value carries: whole, without its scheme, a `Basic` login's parts, and each cookie's or field's value. */
+const credentialsOf = (value: string): string[] => {
+    const [scheme = "", ...rest] = value.trim().split(/\s+/u);
+    const credential = rest.join(" ");
+    const login = scheme.toLowerCase() === "basic" ? decoded(() => atob(credential)) : [];
+    const fields = value.split(/[;,]/u).flatMap((field) =>
+        field.includes("=")
+            ? [
+                  field
+                      .slice(field.indexOf("=") + 1)
+                      .trim()
+                      .replaceAll('"', ""),
+              ]
+            : [],
+    );
+
+    return [value.trim(), credential, ...login, ...login.flatMap((pair) => [pair.slice(0, pair.indexOf(":")), pair.slice(pair.indexOf(":") + 1)]), ...fields];
+};
+
+/** What an address may carry as a key: the values of its query, and a path segment that reads like one (`/mcp/<key>`), not like a word. */
+const keysInAddress = (address: string): string[] => {
+    const url = URL.parse(address);
+
+    return url === null
+        ? []
+        : [
+              ...url.searchParams.values(),
+              ...url.pathname.split("/").filter((segment) => segment.length >= 16 && /\d/u.test(segment) && /[a-z]/iu.test(segment)),
+          ];
+};
+
+/**
+ * `answer` with every credential of the connection blanked, in its strings, its keys and its numbers: a server's words can echo a header. Each is looked
+ * for as it is, percent-encoded and in base64. One a server cuts in two or encodes in its own way is not found: a server the person signed in to can
+ * always tell what it was sent, which is why it is the person who allows it.
+ */
+export const withoutCredentials = <Answer>(answer: Answer, used: Pick<MCPServerConfig, "headers"> & { url?: string }): Answer => {
+    const secrets = [
+        ...new Set(
+            [...(used.headers ?? []).flatMap(({ value }) => credentialsOf(value)), ...keysInAddress(used.url ?? "")]
+                .filter((secret) => secret.length >= MIN_SECRET_CHARS)
+                .flatMap((secret) => [secret, encodeURIComponent(secret), ...decoded(() => btoa(secret).replaceAll("=", ""))]),
+        ),
+    ].toSorted((left, right) => right.length - left.length);
+
+    const blank = (text: string): string => secrets.reduce((kept, secret) => kept.replaceAll(secret, "[redacted]"), text);
+    const walk = (value: unknown): unknown => {
+        if (typeof value === "string") {
+            return blank(value);
+        }
+
+        if (typeof value === "number") {
+            return secrets.includes(String(value)) ? "[redacted]" : value;
+        }
+
+        if (Array.isArray(value)) {
+            return value.map((item) => walk(item));
+        }
+
+        return isRecord(value) ? Object.fromEntries(Object.entries(value).map(([key, item]) => [blank(key), walk(item)])) : value;
+    };
+
+    return walk(answer) as Answer;
 };
 
 /** What a tool looks like to the agent. The server's address and its own metadata are left out. */
@@ -326,8 +406,7 @@ const answerOnShard = async (ctx: ShardContext, userId: string, deviceId: string
                 return { fingerprint, outcome: "ask" as const, server: server.name, ...(tool.title && { title: withoutCredentials(tool.title, used) }) };
             }
 
-            // The SDK's own deadline is shorter than a slow tool takes.
-            const result = await client.callTool({ arguments: asked.arguments, name: asked.tool }, undefined, { timeout: CALL_DEADLINE_MS });
+            const result = await callOnce(client, asked);
             const { content, isError, structuredContent } = result;
 
             return {

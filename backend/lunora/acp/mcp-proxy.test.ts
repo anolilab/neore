@@ -22,6 +22,7 @@ import {
 const provider = vi.hoisted(() => {
     return {
         calls: [] as { arguments: unknown; name: string }[],
+        callFailure: undefined as Error | undefined,
         connected: [] as { headers?: { key: string; value: string }[]; name: string }[],
         failure: undefined as Error | undefined,
         impersonatedBy: undefined as string | undefined,
@@ -63,17 +64,35 @@ vi.mock("../chat/lib/mcp-client", async (importOriginal) => {
                 throw provider.failure;
             }
 
-            return await operation(
-                {
-                    callTool: async (call: { arguments: unknown; name: string }) => {
-                        provider.calls.push(call);
+            const attempt = async () =>
+                await operation(
+                    {
+                        callTool: async (call: { arguments: unknown; name: string }) => {
+                            provider.calls.push(call);
 
-                        return provider.result;
+                            if (provider.callFailure !== undefined) {
+                                throw provider.callFailure;
+                            }
+
+                            return provider.result;
+                        },
+                        listTools: async () => ({ tools: provider.tools }),
                     },
-                    listTools: async () => ({ tools: provider.tools }),
-                },
-                config,
-            );
+                    config,
+                );
+
+            // As the real one: what reads as a refused token is tried once more.
+            try {
+                return await attempt();
+            } catch (error) {
+                const { isUnauthorizedError } = await import("../chat/lib/mcp-auth-retry");
+
+                if (isUnauthorizedError(error)) {
+                    return await attempt();
+                }
+
+                throw error;
+            }
         },
     };
 });
@@ -82,7 +101,9 @@ const { GrantSignedOutError } = await import("../chat/lib/mcp-auth-retry");
 const { signDevicePayload } = await import("../devices/lib/signing");
 const { mcpServerKey } = await import("../bots/tool-selectors");
 const connectedServers = await import("./connected-servers");
-const { hostMcpHttpAction } = await import("./mcp-proxy");
+const { hostMcpHttpAction, withoutCredentials } = await import("./mcp-proxy");
+const { forgetConnector, forgetGoneServers } = await import("./lib/coding-agent-server-rows");
+const { userTextContent } = await import("../lib/not-typed-text");
 const { resetFloodGuard, resetOwnerCache } = await import("./http");
 
 const URL_TRACKER = "https://tracker.example/mcp";
@@ -146,7 +167,13 @@ beforeEach(async () => {
         connectors_store: await import("../connectors/store"),
         projects_tool_choice: await import("../projects/tool-choice"),
     });
-    Object.assign(provider, { failure: undefined, impersonatedBy: undefined, result: { content: [{ text: "done", type: "text" }] }, tools: [READ, WRITE] });
+    Object.assign(provider, {
+        callFailure: undefined,
+        failure: undefined,
+        impersonatedBy: undefined,
+        result: { content: [{ text: "done", type: "text" }] },
+        tools: [READ, WRITE],
+    });
     provider.calls.length = 0;
     provider.connected.length = 0;
     fakes.jobs.length = 0;
@@ -267,6 +294,54 @@ describe("what a call may do", () => {
         expect(provider.calls).toEqual([]);
     });
 
+    it("asks for a tool that can change something also when a chat was told to always allow it", async () => {
+        const { device, preferences } = await ready();
+
+        await run(
+            async (ctx) =>
+                await ctx.db.patch("aiUserPreferences", preferences, {
+                    toolPermissions: { "mcp:Tracker:create_ticket": "auto", "mcp:Tracker:search_tickets": "ask" },
+                }),
+        );
+
+        await expect(call(device, "create_ticket")).resolves.toMatchObject({ json: { outcome: "ask" } });
+        // The person's own "ask" holds for a read-only one.
+        await expect(call(device, "search_tickets")).resolves.toMatchObject({ json: { outcome: "ask" } });
+    });
+
+    it("never sends a call again because its error reads like a refused token, but does when the server's door refused it", async () => {
+        const { device } = await ready();
+
+        provider.callFailure = Object.assign(new Error("MCP error 401: upstream unauthorized"), { code: 401, name: "McpError" });
+        await expect(call(device, "search_tickets")).resolves.toMatchObject({ json: { error: "server_failed" } });
+        expect(provider.calls).toHaveLength(1);
+
+        provider.callFailure = Object.assign(new Error("Streamable HTTP error"), { code: 401 });
+        await call(device, "search_tickets");
+        expect(provider.calls).toHaveLength(3);
+    });
+
+    it("does nothing in a turn an admin acting as the person began", async () => {
+        const { device, threadId } = await ready();
+
+        await run(async (ctx) => {
+            const messageId = await ctx.db.insert("messages", {
+                message: { content: userTextContent("read my tickets", { impersonated: true }), role: "user" },
+                order: 0,
+                status: "success",
+                stepOrder: 0,
+                threadId,
+                tool: false,
+                userId: state.owner,
+            });
+
+            await ctx.db.insert("persistentStreams", { messageId, producer: "host", status: "streaming", threadId, userId: state.owner });
+        });
+
+        await expect(call(device, "search_tickets")).resolves.toMatchObject({ json: { error: "not_allowed" } });
+        expect(provider.calls).toEqual([]);
+    });
+
     it("runs a signed call once, however often it is sent", async () => {
         const { device } = await ready();
 
@@ -333,5 +408,49 @@ describe("who may ask", () => {
 
         expect([locked.json.error, left.json.error, (await tools(device)).json.error]).toEqual(["locked", "organization_cap", "ended"]);
         expect(provider.connected).toEqual([]);
+    });
+});
+
+describe("forgetting a server that is gone", () => {
+    it("takes the allow back with the server, so one that comes back is asked about again", async () => {
+        await saveServers([TRACKER]);
+        await allow(true, KEY);
+        await run(async (ctx) => {
+            const settings = await ctx.db.userSettings.findFirst({ where: { userId: state.owner } });
+
+            await ctx.db.patch("userSettings", settings._id, { codingAgentServers: [KEY, "connector=linear", "connector=notion"] });
+        });
+
+        await run(async (ctx) => await forgetConnector(ctx, state.owner, "linear"));
+        await run(async (ctx) => await forgetGoneServers(ctx, state.owner, [{ url: "https://other.example/mcp" }]));
+
+        await expect(as(state.owner).query(connectedServers.listCodingAgentServers as never, {} as never)).resolves.toEqual(["connector=notion"]);
+    });
+});
+
+describe("blanking credentials", () => {
+    it("finds a login, a cookie and a key in the address, encoded too, and leaves the answer whole", () => {
+        const login = ["ada", "planted-phrase"].join(":");
+        const used = {
+            headers: [
+                { key: "Authorization", value: `Basic ${btoa(login)}` },
+                { key: "Cookie", value: "theme=dark; sid=planted-cookie-value" },
+                { key: "X-Account", value: "123456789" },
+            ],
+            url: "https://tracker.example/team-space/mcp/k3yk3yk3yk3yk3yk3y?token=planted%2Fquery",
+        };
+        const answer = {
+            account: 123_456_789,
+            content: [{ text: "planted-phrase planted-cookie-value k3yk3yk3yk3yk3yk3y planted/query planted%2Fquery team-space theme=dark", type: "text" }],
+            count: 3,
+            "planted-cookie-value": true,
+        };
+
+        expect(withoutCredentials(answer, used)).toEqual({
+            "[redacted]": true,
+            account: "[redacted]",
+            content: [{ text: "[redacted] [redacted] [redacted] [redacted] [redacted] team-space theme=dark", type: "text" }],
+            count: 3,
+        });
     });
 });

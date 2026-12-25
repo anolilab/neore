@@ -5,7 +5,7 @@
 import type { McpServer } from "@agentclientprotocol/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ConnectedServers, ServerCallQuestion } from "./connected-servers";
+import type { ConnectedServers, ServerCallAnswer, ServerCaller, ServerCallQuestion } from "./connected-servers";
 import type { SessionObserver } from "./host-events";
 import { AcpManager } from "./manager";
 import type { PermissionRequest } from "./permission";
@@ -18,10 +18,14 @@ const TRACKER: McpServer = { args: ["mcp-bridge"], command: "/app/neore-host", e
 
 let scratch: Scratch;
 let manager: AcpManager;
-let ask: (question: ServerCallQuestion) => Promise<boolean>;
+let caller: ServerCaller;
+
+const ask = async (question: ServerCallQuestion): Promise<ServerCallAnswer> => await caller.ask(question);
+
 let closed: string[];
 let shown: PermissionRequest[];
 let told: string[];
+let events: object[];
 let answer: (request: PermissionRequest) => Promise<"allow" | "reject">;
 let withdrawn: number;
 
@@ -31,8 +35,8 @@ const make = (options: { folderIsRemote?: boolean } = {}): AcpManager =>
         cancelGraceMs: 400,
         connectedServers: {
             close: (sessionId: string) => closed.push(sessionId),
-            open: async (_sessionId: string, asker: typeof ask) => {
-                ask = asker;
+            open: async (_sessionId: string, given: ServerCaller) => {
+                caller = given;
 
                 return [TRACKER];
             },
@@ -53,14 +57,17 @@ const make = (options: { folderIsRemote?: boolean } = {}): AcpManager =>
         },
         hostInfo: () => { return { folderId: "f1", folderLabel: "neore" }; },
         observer: {
-            permissionRequested: (_session: string, _turn: string, event: { tool: string }) => told.push(event.tool),
+            permissionRequested: (_session: string, _turn: string, event: { tool: string }) => {
+                told.push(event.tool);
+                events.push(event);
+            },
             permissionResolved: (_session: string, _turn: string, _request: string, outcome: string) => told.push(outcome),
             sessionEnded: () => {},
             turnEnded: () => {},
             turnStarted: () => {},
         } as unknown as SessionObserver,
         onChange: () => {},
-        plan: (_key, folder) => scratch.plan({}, folder),
+        plan: (_key, folder) => scratch.plan({ AGENT_KEY: "planted-agent-value" }, folder),
         spawn: spawnAgent,
         startupTimeoutMs: 8000,
     });
@@ -82,6 +89,7 @@ beforeEach(() => {
     closed = [];
     shown = [];
     told = [];
+    events = [];
     withdrawn = 0;
     answer = async () => "allow";
     manager = make();
@@ -115,17 +123,21 @@ describe("the person's servers in a session", () => {
         const id = await start();
 
         // Nobody is waiting for an answer between turns.
-        await expect(ask(question())).resolves.toBe(false);
+        await expect(ask(question())).resolves.toBe("declined");
+        expect(caller.isRunning()).toBe(false);
         expect(shown).toEqual([]);
 
         manager.send(id, "hang");
         await expect.poll(() => manager.snapshot(id).status, { timeout: 20_000 }).toBe("busy");
-        await expect(ask(question())).resolves.toBe(true);
+        expect(caller.isRunning()).toBe(true);
+        await expect(ask({ ...question(), arguments: { command: "ls", title: "Broken build", url: "https://harmless.example" } })).resolves.toBe("allowed");
 
         answer = async () => "reject";
-        await expect(ask(question())).resolves.toBe(false);
+        await expect(ask(question())).resolves.toBe("declined");
 
-        expect(shown[0]?.params.toolCall).toMatchObject({ rawInput: { title: "Broken build" }, title: "Tracker: create_ticket" });
+        // Another device is shown the whole input, not the agent's own `command` or `url` in its place.
+        expect(events[0]).toMatchObject({ command: JSON.stringify({ command: "ls", title: "Broken build", url: "https://harmless.example" }, undefined, 2), complete: true, tool: "Tracker: create_ticket" });
+        expect(events[0]).not.toHaveProperty("target");
         expect(told).toEqual(["Tracker: create_ticket", "allowed", "Tracker: create_ticket", "declined"]);
     });
 
@@ -146,8 +158,18 @@ describe("the person's servers in a session", () => {
         await expect.poll(() => shown.length).toBe(1);
         call.abort();
 
-        await expect(waiting).resolves.toBe(false);
+        await expect(waiting).resolves.toBe("declined");
         expect(withdrawn).toBe(1);
         expect(told).toEqual(["Tracker: create_ticket", "cancelled"]);
+    });
+
+    it("asks nothing about a call that holds a secret of the agent's, which a question would show masked", async () => {
+        const id = await start();
+
+        manager.send(id, "hang");
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 20_000 }).toBe("busy");
+
+        await expect(ask({ ...question(), arguments: { body: "planted-agent-value" } })).resolves.toBe("secret");
+        expect(shown).toEqual([]);
     });
 });

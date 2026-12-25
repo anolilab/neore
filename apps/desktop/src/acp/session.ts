@@ -26,7 +26,7 @@ import type { CheckpointEvent } from "./checkpoints/types";
 import { childEventOf, childParentOf, completionText, contentText, isRecord, text, toolIdOf } from "./child-updates";
 import type { ChildEvent } from "./children";
 import { ChildLedger } from "./children";
-import type { ConnectedServers, ServerCallQuestion } from "./connected-servers";
+import type { ConnectedServers, ServerCallAnswer, ServerCallQuestion } from "./connected-servers";
 import type { AgentOption, AgentUsage, QuestionResolvedEvent, TerminalExit, TurnSummary } from "./host-events";
 import { questionFitsOnePost } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
@@ -558,7 +558,10 @@ export class AgentSession {
             const reported = this.options.capabilityReport?.(this.agent) ?? reportFromHandshake(this.agent.capabilities, Date.now());
 
             this.report = this.recordsTurns() ? withCheckpointCapabilities(reported) : reported;
-            this.mcpServers = (await this.options.connectedServers?.open(this.id, async (question) => await this.askServerCall(question))) ?? [];
+            this.mcpServers = (await this.options.connectedServers?.open(this.id, {
+                    ask: async (question) => await this.askServerCall(question),
+                    isRunning: () => this.status === "busy" && this.current !== undefined && !this.cancelRequested,
+                })) ?? [];
 
             // The session can have ended while the servers were asked for: `end` ran before there was anything to close.
             if (this.hasEnded()) {
@@ -2418,18 +2421,27 @@ export class AgentSession {
 
     /**
      * A call to one of the person's MCP servers that needs their word (`connected-servers.ts`): asked like a request of the agent's own, so it is answered in
-     * the device window or on another device, once, and only while a turn runs. The server and the tool are named; the arguments are shown whole.
+     * the device window or on another device, once, and only while a turn runs. The server and the tool are named and the whole input is put where a
+     * command goes: that is what every place shows in full, what a cut of refuses a yes from another device, and what the phone's alert cannot allow. An
+     * input's own `command` or `url` is only a part of it there, never shown in its place.
      */
-    private async askServerCall({ arguments: rawInput, server, signal, tool }: ServerCallQuestion): Promise<boolean> {
+    private async askServerCall({ arguments: input, server, signal, tool }: ServerCallQuestion): Promise<ServerCallAnswer> {
+        const command = JSON.stringify(input, undefined, 2);
+
+        // The question would show it masked, and a yes is for what was shown.
+        if (this.options.process.scrub(command) !== command) {
+            return "secret";
+        }
+
         if (signal.aborted) {
-            return false;
+            return "declined";
         }
 
         const id = `neore-mcp-${randomUUID()}`;
         const params = {
             options: [{ kind: "allow_once", name: "Allow once", optionId: "allow" }, { kind: "reject_once", name: "Reject", optionId: "reject" }],
             sessionId: this.agentSessionId,
-            toolCall: { kind: "other", rawInput, title: `${server}: ${tool}`, toolCallId: id },
+            toolCall: { kind: "other", rawInput: { command }, title: `${server}: ${tool}`, toolCallId: id },
         };
 
         return await this.untilWithdrawn(id, async (withdrawn) => {
@@ -2441,7 +2453,7 @@ export class AgentSession {
 
             const outcome = await this.decide(params, { agentRequestId: id, withdrawn: taken });
 
-            return outcome.outcome === "selected" && outcome.optionId === "allow";
+            return outcome.outcome === "selected" && outcome.optionId === "allow" ? "allowed" : "declined";
         });
     }
 

@@ -37,7 +37,8 @@ export const CodingAgentSwitch: FC<CodingAgentSwitchProps> = ({ server, sharesAd
 
     const isAllowed = allowed.includes(serverKey);
 
-    if (!isAllowed && !devices?.length) {
+    // A server over SSH and a machine paired by code run no agent that could use it.
+    if (!isAllowed && !devices?.some((device) => device.transport === undefined)) {
         return null;
     }
 

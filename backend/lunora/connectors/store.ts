@@ -6,6 +6,7 @@
  * builder and GDPR deletion — each of which has already established WHO the
  * user is. Secrets arrive and leave encrypted; nothing in this module decrypts.
  */
+import { forgetConnector } from "../acp/lib/coding-agent-server-rows";
 import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
@@ -728,6 +729,14 @@ export const clearConnectorGrant = internalMutation
 
         await queueRevocation({ id: row._id, table: "userConnectors" }, row, revokedTokens === undefined ? [] : [revokedTokens]);
         await patchRow(ctx.db, "userConnectors", row, NO_CREDENTIALS);
+
+        // The catalogue is another database: a read that fails must not keep the person from disconnecting. The allow then goes with their next change of it.
+        // eslint-disable-next-line unicorn/prefer-await -- the failure is the value
+        const definition = await ctx.db.connectorDefinitions.findFirst({ where: { _id: row.connectorDefinitionId } }).catch(() => null);
+
+        if (definition) {
+            await forgetConnector(ctx, userId, definition.slug);
+        }
 
         return true;
     });

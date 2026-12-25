@@ -10,7 +10,7 @@ import path from "node:path";
 import type { McpServerStdio } from "@agentclientprotocol/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import type { ServerCallQuestion } from "./connected-servers";
+import type { ServerCallAnswer, ServerCallQuestion } from "./connected-servers";
 import { ConnectedServers } from "./connected-servers";
 
 type Asked = Record<string, unknown> & { request: string };
@@ -20,6 +20,7 @@ let asked: Asked[];
 let answers: (fields: Asked) => Promise<{ body: unknown; status?: number }> | { body: unknown; status?: number };
 let questions: ServerCallQuestion[];
 let servers: ConnectedServers;
+let isRunning: boolean;
 
 const TRACKER = { id: "connector:tracker", name: "Tracker" };
 
@@ -49,11 +50,14 @@ const environment = (server: McpServerStdio): { file: string; url: string } => {
     return { file: read("NEORE_MCP_BRIDGE_HEADERS_FILE"), url: read("NEORE_MCP_BRIDGE_URL") };
 };
 
-const open = async (answer: (question: ServerCallQuestion) => Promise<boolean> = async () => true, sessionId = "s1") => {
-    const given = (await servers.open(sessionId, async (question) => {
-        questions.push(question);
+const open = async (answer: (question: ServerCallQuestion) => Promise<ServerCallAnswer> = async () => "allowed", sessionId = "s1") => {
+    const given = (await servers.open(sessionId, {
+        ask: async (question) => {
+            questions.push(question);
 
-        return await answer(question);
+            return await answer(question);
+        },
+        isRunning: () => isRunning,
     })) as McpServerStdio[];
     const [first] = given;
     const { file, url } = first === undefined ? { file: "", url: "" } : environment(first);
@@ -86,6 +90,7 @@ beforeEach(() => {
     directory = path.join(mkdtempSync(path.join(tmpdir(), "neore-mcp-")), "secrets");
     asked = [];
     questions = [];
+    isRunning = true;
     answers = ({ request }) => {
         if (request === "servers") {
             return { body: { servers: [TRACKER, { id: "server:Tracker", name: "tracker!" }] } };
@@ -149,6 +154,21 @@ describe("what the agent is given", () => {
 });
 
 describe("who may speak to it", () => {
+    it("keeps its port when a session ends while another opens, and asks for a server's tools once in a while", async () => {
+        const first = await open();
+        const opening = open(undefined, "s2");
+
+        servers.close("s1");
+
+        const second = await opening;
+        const list = { id: 1, jsonrpc: "2.0", method: "tools/list" };
+
+        expect(new URL(second.url).port).toBe(new URL(first.url).port);
+        await post(second.url, second.headers, list);
+        await expect(post(second.url, second.headers, list)).resolves.toMatchObject({ body: { result: { tools: [{}] } }, status: 200 });
+        expect(asked.filter(({ request }) => request === "tools")).toHaveLength(1);
+    });
+
     it("answers only with this session's secret, and not once the session has ended", async () => {
         const mine = await open();
         const other = await open(undefined, "s2");
@@ -198,7 +218,7 @@ describe("a call", () => {
     it("is never sent again when the person says no, and says so to the agent", async () => {
         answers = ({ request }) => { return { body: request === "servers" ? { servers: [TRACKER] } : { fingerprint: "f1", outcome: "ask" } }; };
 
-        const { headers, url } = await open(async () => false);
+        const { headers, url } = await open(async () => "declined");
 
         await expect(post(url, headers, call(1))).resolves.toMatchObject({ body: { result: { content: [{ text: "The person did not allow this call." }], isError: true } } });
         expect(asked.filter(({ request }) => request === "call")).toHaveLength(1);
@@ -209,7 +229,7 @@ describe("a call", () => {
 
         const { headers, url } = await open(async ({ signal }) => await new Promise((resolve) => {
             signal.addEventListener("abort", () => {
-                resolve(false);
+                resolve("declined");
             }, { once: true });
         }));
         const gone = new AbortController();
@@ -231,6 +251,14 @@ describe("a call", () => {
         // The connection of an ended session is closed, or answered with the refusal, whichever is first.
         await ended.catch(() => "closed");
         expect(asked.filter(({ request }) => request === "call")).toHaveLength(3);
+    });
+
+    it("is not made while no turn runs, asked about or not", async () => {
+        const { headers, url } = await open();
+
+        isRunning = false;
+        await expect(post(url, headers, call(1))).resolves.toMatchObject({ body: { result: { isError: true } } });
+        expect(asked.filter(({ request }) => request === "call")).toEqual([]);
     });
 
     it("tells the agent the way out of a dead sign-in, and never another server text", async () => {

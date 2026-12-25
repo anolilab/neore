@@ -30,6 +30,16 @@ export interface ServerCallQuestion {
     tool: string;
 }
 
+/** `secret`: the call holds a value the person set for the agent as a secret, which a question shows only masked. */
+export type ServerCallAnswer = "allowed" | "declined" | "secret";
+
+/** The session whose agent uses the servers. */
+export interface ServerCaller {
+    ask: (question: ServerCallQuestion) => Promise<ServerCallAnswer>;
+    /** Whether a turn the person started runs: outside one no call is made, asked about or not. */
+    isRunning: () => boolean;
+}
+
 export interface ConnectedServersOptions extends SignedPostOptions {
     appVersion: string;
     /** `DeviceCore.mcpBridgeProgram`: the program the agent starts for each server. */
@@ -57,6 +67,12 @@ const MAX_ANSWER_BYTES = 5 * 1024 * 1024;
 /** Calls of one session that run or wait for the person. */
 const MAX_OPEN_CALLS = 8;
 
+/** A server's list is asked for once in this time, however often the agent asks: each time opens a connection to the server. */
+const TOOLS_KEPT_MS = 30_000;
+
+/** Connections of all agents together. */
+const MAX_CONNECTIONS = 128;
+
 /** The versions of the MCP this answers in; the newest is offered to a client that asks for another. */
 const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
 
@@ -80,6 +96,8 @@ const REASONS: Record<string, string> = {
 const UNREACHABLE = "Neore could not be reached. If this was a call, it may have run: check before you repeat it.";
 const DECLINED = "The person did not allow this call.";
 const REFUSED = "This tool is not available to you.";
+const BETWEEN_TURNS = "No turn is running, so nothing was called. Wait for the person's next message.";
+const HOLDS_SECRET = "The call holds a value the person set as a secret for you, so it was not sent. Leave it out.";
 
 interface ListedServer {
     id: string;
@@ -87,11 +105,13 @@ interface ListedServer {
 }
 
 interface OpenSession {
-    ask: (question: ServerCallQuestion) => Promise<boolean>;
     calls: Map<number | string, AbortController>[];
+    caller: ServerCaller;
     file: string;
     secret: Buffer;
     servers: ListedServer[];
+    /** Each server's list as it was last asked for, by its place. */
+    tools: Map<ListedServer, { asked: number; list: Promise<Record<string, unknown>> }>;
 }
 
 const isListedServer = (value: unknown): value is ListedServer => isRecord(value) && typeof value.id === "string" && typeof value.name === "string" && value.name !== "";
@@ -149,7 +169,7 @@ export class ConnectedServers {
      * The servers to open or load the agent's session with, and what answers them until {@link close}. Empty when the person allowed none, when the
      * computer is not paired, or when anything here fails: a session never fails to start because of them.
      */
-    public async open(sessionId: string, ask: OpenSession["ask"]): Promise<McpServer[]> {
+    public async open(sessionId: string, caller: ServerCaller): Promise<McpServer[]> {
         try {
             const servers = await this.listServers(sessionId);
 
@@ -166,7 +186,7 @@ export class ConnectedServers {
             await mkdir(this.options.directory, { mode: 0o700, recursive: true });
             await writeFile(file, JSON.stringify({ Authorization: `Bearer ${secret}` }), { flag: "wx", mode: 0o600 });
 
-            this.sessions.set(sessionId, { ask, calls: servers.map(() => new Map()), file, secret: Buffer.from(secret), servers });
+            this.sessions.set(sessionId, { calls: servers.map(() => new Map()), caller, file, secret: Buffer.from(secret), servers, tools: new Map() });
 
             const names = new Set<string>();
 
@@ -211,17 +231,6 @@ export class ConnectedServers {
         // A file that stays opens nothing, and the next run empties the folder.
         // eslint-disable-next-line unicorn/prefer-await -- nothing waits for it
         rm(session.file, { force: true }).catch(() => {});
-
-        if (this.sessions.size === 0) {
-            const closing = this.http;
-
-            this.http = undefined;
-            // eslint-disable-next-line unicorn/prefer-await -- nothing waits for it
-            closing?.then(({ server }) => {
-                server.close();
-                server.closeAllConnections();
-            }).catch(() => {});
-        }
     }
 
     // ─── the backend ───────────────────────────────────────────────────────
@@ -247,6 +256,16 @@ export class ConnectedServers {
         return status === 200 && Array.isArray(body.servers) ? body.servers.filter(isListedServer) : [];
     }
 
+    private async listTools(sessionId: string, server: ListedServer): Promise<Record<string, unknown>> {
+        const { body, status } = await this.post(sessionId, { request: "tools", server: server.id }, TOOLS_TIMEOUT_MS);
+
+        if (status !== 200 || !Array.isArray(body.tools)) {
+            throw new RpcFailure(INTERNAL_ERROR, ConnectedServers.reasonOf(body));
+        }
+
+        return { tools: body.tools };
+    }
+
     private static reasonOf(body: Record<string, unknown>): string {
         // The way out of a dead sign-in is the backend's own text.
         if (body.error === "signed_out" && typeof body.hint === "string") {
@@ -258,6 +277,7 @@ export class ConnectedServers {
 
     // ─── the agent's side ──────────────────────────────────────────────────
 
+    /** One server for the app's lifetime: a port that was let go could be taken by another program, which an agent would then give its secret to. */
     private async listen(): Promise<{ port: number; server: Server }> {
         this.http ??= new Promise((resolve, reject) => {
             const server = createServer((request, response) => {
@@ -273,7 +293,12 @@ export class ConnectedServers {
 
             // A call waits for the person: only reading the request has a deadline.
             server.timeout = 0;
-            server.once("error", reject);
+            server.maxConnections = MAX_CONNECTIONS;
+            // For good, not once: a later error (no file handles left) must not end the app.
+            server.on("error", (error) => {
+                this.options.log?.("[neore-desktop] the local MCP server had an error");
+                reject(error);
+            });
             server.listen(0, "127.0.0.1", () => {
                 server.unref();
                 resolve({ port: port(), server });
@@ -381,6 +406,10 @@ export class ConnectedServers {
                     throw new RpcFailure(INVALID_PARAMS, "a call needs a tool's name and an object of arguments");
                 }
 
+                if (!session.caller.isRunning()) {
+                    return toolError(BETWEEN_TURNS);
+                }
+
                 if (calls.has(id) || [...session.calls].reduce((open, one) => open + one.size, 0) >= MAX_OPEN_CALLS) {
                     return toolError("Too many calls at once. Wait for one to end.");
                 }
@@ -398,13 +427,18 @@ export class ConnectedServers {
                 }
             }
             case "tools/list": {
-                const { body, status } = await this.post(sessionId, { request: "tools", server: server.id }, TOOLS_TIMEOUT_MS);
+                const known = session.tools.get(server);
+                const now = (this.options.now ?? Date.now)();
 
-                if (status !== 200 || !Array.isArray(body.tools)) {
-                    throw new RpcFailure(INTERNAL_ERROR, ConnectedServers.reasonOf(body));
+                if (known !== undefined && now - known.asked < TOOLS_KEPT_MS) {
+                    return await known.list;
                 }
 
-                return { tools: body.tools };
+                const list = this.listTools(sessionId, server);
+
+                session.tools.set(server, { asked: now, list });
+
+                return await list;
             }
             default: {
                 throw new RpcFailure(METHOD_NOT_FOUND, "method not found");
@@ -443,8 +477,10 @@ export class ConnectedServers {
             }
 
             // eslint-disable-next-line no-await-in-loop -- the person answers one question at a time
-            if (!(await session.ask({ ...call, server: server.name, signal })) || signal.aborted) {
-                return toolError(DECLINED);
+            const answer = await session.caller.ask({ ...call, server: server.name, signal });
+
+            if (answer !== "allowed" || signal.aborted) {
+                return toolError(answer === "secret" ? HOLDS_SECRET : DECLINED);
             }
 
             approved = body.fingerprint;

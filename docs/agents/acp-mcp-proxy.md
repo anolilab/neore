@@ -23,25 +23,32 @@ Neore's own agent is the same binary as the bridge, so it speaks to the desktop 
   another server under the same name is not allowed by itself. Two saved servers at one address, or with one name, are both left out.
 - **It only narrows.** On top of the allow: the chat's project choice, the servers turned off for the chat, a teammate's level on a connection, a bot's
   tools, the person's tool permissions and the organization's cap. A read that fails leaves out, never lets in.
-- **A tool that is not read-only asks**, every time. "Always allow" in the tool settings lifts that for one tool, except for one that sends or pays.
-  `full` mode and time-boxed allows do not: they are for the chat's own model, and an agent on a computer reads files anyone may have written.
-- **The question is the agent's kind of question** (`session.ts#decide`): in the device window, and on the web and the phone, allow once or reject. A
-  tainted session's is answered in the window only, as for any other request. Outside a turn nobody is asked and nothing runs.
+- **A tool that is not read-only asks, every time.** An "Always allow" given in a chat, `full` mode and time-boxed allows do not lift that: they were said to
+  a chat the person writes in, and an agent on a computer reads files anyone may have written. The person's Ask and Off hold for every tool.
+- **The question is the agent's kind of question** (`session.ts#decide`): in the device window, and on the web and the phone, allow once or reject. The whole
+  input goes where a command goes (`askServerCall`), because that is the field every place shows in full: a cut one cannot be allowed from another device,
+  and the phone's alert, which shows no command, cannot allow it at all. An input's own `command` or `url` never stands in for the rest. A tainted session's
+  is answered in the window only. A call that holds one of the agent's own secrets is refused: the question would show it masked.
+- **Only while a turn runs.** Between turns no call is made, asked about or not.
+- **Not for an admin acting as the person.** They can allow no request of an agent (`answerHostPermission`), and a turn they began calls nothing here.
 - **What was asked is what runs.** The `ask` answer carries the tool's fingerprint (`mcp-tool-fingerprint.ts`) and the approved call must bring it back.
   A tool whose schema, hints or address changed meanwhile is asked about again.
-- **A signed call runs once**: its nonce is claimed before anything is sent. The desktop never repeats a call whose answer was lost; it tells the agent
+- **A signed call runs once**: its nonce is claimed before anything is sent, and a call that was sent goes again only when the server's HTTP answer was 401,
+  never because an error's words read like it. The desktop never repeats a call whose answer was lost; it tells the agent
   that the call may have run.
 - **No server's words in an error.** They can hold an address or a credential. A dead sign-in is answered with the app's own "Reconnect …" text.
 - **The list is the account's.** Never add a server from a repository (`.mcp.json`, `.codex/config.toml`) or from the agent's own configuration to it.
 - **Not for a server over SSH or a machine paired by code.** The local server is on this computer's loopback address, and nobody is asked there.
-- A session the backend does not know yet (typed on the computer: its row is made once the agent has opened) may read the lists and call nothing.
+- A session the backend does not know yet (typed on the computer: its row is made once the agent has opened) may read the lists and call nothing. Those
+  lists hold what the person allowed for coding agents, not yet narrowed by the chat; a call is.
+- **An allow ends with its server**: removing the server or disconnecting the app takes it back (`lib/coding-agent-server-rows.ts`).
 
 ## Threat model
 
 | Who | What they could try | What stops it |
 | --- | --- | --- |
 | The agent, steered by text in a repository | Read or send with the person's accounts | Only allowed servers; a tool that is not read-only asks with its whole input shown; `off` and the cap hold whatever it says |
-| The agent | Get hold of a token | It has none: no answer carries a header, and values of the connection's headers are blanked in every result |
+| The agent | Get hold of a token | It has none: we send none, and the credentials of the connection are blanked in every result (headers, logins, cookies, keys in the address; also percent-encoded and in base64). A server that cuts or encodes one in its own way can still tell it: it is one the person signed in to and allowed |
 | The agent | Keep using the servers after the chat | The local secret dies with the session; the backend asks again for the open, newest session of an unlocked chat at every call |
 | Another program of the same account | Use the local server | It needs the session's secret from a 0600 file. A program that can read the person's files can also drive the agent itself: no boundary is claimed there |
 | Another account on the computer | Read the secret off a command line | Agents may put a server's settings there, so only the file's path is in them |
@@ -49,7 +56,8 @@ Neore's own agent is the same binary as the bridge, so it speaks to the desktop 
 | Somebody with a stolen signed post | Run it again | Freshness window and the nonce |
 | The MCP server | Attack the agent with its tool descriptions or results | Same exposure as in a chat, and the person chose the server. Descriptions are cut in Neore's own agent; other agents have their own rules |
 | The MCP server | Change a tool after it was approved | The fingerprint |
-| An admin acting as the person | Allow a server | Refused while impersonating |
+| An admin acting as the person | Allow a server or a call, or have an agent read | Refused: the switch, the answer to a question, and every call of a turn they began |
+| Another account on the computer | Take the port of the local server when it is let go | It is kept for as long as the app runs |
 
 **Left open on purpose.** A read-only tool runs unasked, and "read-only" is its server's own word, as in a chat. Its input can carry text from the
 repository to that server, which is one the person signed in to and allowed. A person who wants to be asked sets the tool to Ask.
