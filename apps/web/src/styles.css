@@ -139,26 +139,24 @@
 
 /* Light mode docs layout */
 #nd-docs-layout {
-    --color-fd-background: #ffffff; /* brand-white */
+    --color-fd-background: #f4f4f2; /* the canvas, as on every other page */
     --color-fd-foreground: #0e0f11; /* brand-ink */
-    --color-fd-muted: #f4f4f2; /* brand-frost */
+    --color-fd-muted: #eaeae7;
     --color-fd-muted-foreground: #5c5d61; /* brand-graphite */
     --color-fd-popover: #ffffff;
     --color-fd-popover-foreground: #0e0f11;
-    --color-fd-card: #f4f4f2;
+    --color-fd-card: #ffffff;
     --color-fd-card-foreground: #0e0f11;
     --color-fd-border: #dcdcd9; /* brand-silver */
     --color-fd-ring: #5c5d61;
     --color-fd-overlay: rgba(0, 0, 0, 0.2);
     --color-fd-primary: #0e0f11; /* brand-ink */
     --color-fd-primary-foreground: #ffffff;
-    --color-fd-secondary: #f4f4f2;
+    --color-fd-secondary: #eaeae7;
     --color-fd-secondary-foreground: #0e0f11;
     --color-fd-accent: color-mix(in srgb, #0e0f11 7%, transparent);
     --color-fd-accent-foreground: #0e0f11;
-    background-color: #ffffff;
-    border-left: 1px solid #dcdcd9;
-    border-right: 1px solid #dcdcd9;
+    background-color: #f4f4f2;
 }
 
 /* Dark mode docs layout */
@@ -181,18 +179,16 @@
     --color-fd-accent: color-mix(in srgb, #f4f4f2 12%, transparent);
     --color-fd-accent-foreground: #f4f4f2;
     background-color: #0e0f11;
-    border-left: 1px solid #26292e;
-    border-right: 1px solid #26292e;
 }
 
 /* Light sidebar */
 #nd-sidebar {
-    background-color: #ffffff !important;
+    background-color: #f4f4f2 !important;
     color: #0e0f11 !important;
     border-color: #dcdcd9 !important;
     --color-fd-accent: color-mix(in srgb, #0e0f11 7%, transparent);
     --color-fd-accent-foreground: #0e0f11;
-    --color-fd-muted: #f4f4f2;
+    --color-fd-muted: #eaeae7;
     --color-fd-muted-foreground: #5c5d61;
 }
 
@@ -213,21 +209,47 @@
     background-color: currentcolor !important;
 }
 
+/* The typography plugin sets its own greys on .prose, which are for white paper only: headings and bold text were dark on dark. */
+#nd-page .prose {
+    --tw-prose-body: var(--color-fd-foreground);
+    --tw-prose-headings: var(--color-fd-foreground);
+    --tw-prose-bold: var(--color-fd-foreground);
+    --tw-prose-code: var(--color-fd-foreground);
+    --tw-prose-quotes: var(--color-fd-foreground);
+    --tw-prose-lead: var(--color-fd-muted-foreground);
+    --tw-prose-counters: var(--color-fd-muted-foreground);
+    --tw-prose-bullets: var(--color-fd-muted-foreground);
+    --tw-prose-captions: var(--color-fd-muted-foreground);
+    --tw-prose-hr: var(--color-fd-border);
+    --tw-prose-quote-borders: var(--color-fd-border);
+    --tw-prose-th-borders: var(--color-fd-border);
+    --tw-prose-td-borders: var(--color-fd-border);
+}
+
 /* Docs prose links: the text colour, told apart by the underline. */
 #nd-page .prose a:not(.not-prose a) {
     color: var(--color-fd-foreground);
     text-decoration-color: currentcolor;
 }
 
-/* The marketing pages have sections that stay white in dark mode. The accent and the focus ring there are the light ones, or they would be white on white. */
-[data-nav-theme="light"],
-[data-header-theme="light"] {
-    --primary: var(--brand-ink);
-    --primary-foreground: var(--brand-white);
-    --primary-label: var(--brand-white);
-    --primary-hover: color-mix(in oklab, var(--primary) 80%, transparent);
-    --primary-text: var(--brand-ink);
-    --ring: var(--brand-ink);
+/* The cookie banner and its dialog, in the app's own colours. Our tokens follow the theme, so one block does for light and dark;
+   the selector is repeated to win over the library's `:root.dark`. */
+:root:root:root,
+:root:root:root .c15t-theme-root {
+    --c15t-font-family: inherit;
+    --c15t-primary: var(--foreground);
+    --c15t-primary-hover: var(--foreground);
+    --c15t-text-on-primary: var(--background);
+    --c15t-surface: var(--popover);
+    --c15t-surface-hover: var(--muted);
+    --c15t-text: var(--foreground);
+    --c15t-text-muted: var(--muted-foreground);
+    --c15t-border: var(--border);
+    --c15t-border-hover: var(--input);
+    /* Off: dimmer than on in both themes, and still 3:1 against the panel. */
+    --c15t-switch-track: color-mix(in oklab, var(--foreground) 48%, var(--background));
+    --c15t-switch-track-active: var(--foreground);
+    --c15t-switch-thumb: var(--background);
 }
 
 /* An area F6 moved focus to (sidebar, thread, panel): the outline shows where focus went. The composer editor sets its own. */

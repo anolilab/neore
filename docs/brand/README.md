@@ -28,4 +28,4 @@ picture. It needs Chromium and ImageMagick.
 `screens/chats.webp` is the Storybook story `pages-chat-sidebar--mixed-rows` at 1100 by 752 px, 2x, in dark mode.
 
 The app uses these colours through `packages/ui/src/global.css`. The rules for the whole product are in
-[`DESIGN.md`](../../DESIGN.md). The app icons still show the old lime.
+[`DESIGN.md`](../../DESIGN.md). The app icon is the logo in paper on ink.

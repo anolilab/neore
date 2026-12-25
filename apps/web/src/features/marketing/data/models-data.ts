@@ -18,13 +18,6 @@ export type MarketingModel = ModelCatalogEntry & {
     tags: MessageDescriptor[];
 };
 
-/** Convert a display name to a URL-safe slug */
-export const toSlug = (name: string): string =>
-    name
-        .toLowerCase()
-        .replaceAll(/[\s.]+/g, "-")
-        .replaceAll(/[^a-z0-9-]/g, "");
-
 type SeoExtras = { bestFor: MessageDescriptor; strengths: [MessageDescriptor, MessageDescriptor, MessageDescriptor]; tags: MessageDescriptor[] };
 
 const SEO_EXTRAS: Record<string, SeoExtras> = {

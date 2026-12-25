@@ -3,13 +3,14 @@ import { setupI18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { LunoraClient } from "@lunora/client";
 import { connectLiveQueries, createQueryClient, createWsTicketMinter } from "@neore/client-runtime";
-import { createRouter as createTanstackRouter, ErrorComponent } from "@tanstack/react-router";
+import { createRouter as createTanstackRouter } from "@tanstack/react-router";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import { getGlobalStartContext } from "@tanstack/react-start";
 import type { ReactNode } from "react";
 
 import DefaultLoading from "@/components/default-loading";
 import GlobalErrorBoundaryProvider from "@/components/error-boundaries/global-error-boundary-provider";
+import ErrorComponent from "@/components/error-component";
 import NotFound from "@/components/not-found";
 import { createIdentityProbeFetch } from "@/lib/auth/shared-session";
 import env from "@/lib/env";

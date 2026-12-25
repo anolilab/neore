@@ -46,7 +46,6 @@ export const sendResetPassword = async ({ to, url }: { to: string; url: string }
 
 export const sendOrganizationInvite = async ({
     acceptUrl,
-    invitationId,
     inviterEmail,
     inviterName,
     organizationName,
@@ -54,7 +53,6 @@ export const sendOrganizationInvite = async ({
     to,
 }: {
     acceptUrl: string;
-    invitationId: string;
     inviterEmail: string;
     inviterName: string;
     organizationName: string;
@@ -66,7 +64,6 @@ export const sendOrganizationInvite = async ({
     await queueEmail({
         react: createElement(OrganizationInviteEmail, {
             acceptUrl,
-            invitationId,
             inviterEmail,
             inviterName,
             organizationName,

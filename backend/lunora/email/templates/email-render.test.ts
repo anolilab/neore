@@ -5,42 +5,41 @@
  * `@react-email/*` packages (see that module's header). A port is only safe if
  * the output does not move, and email HTML fails in ways that are invisible
  * outside a real client — attribute order, CSS property order and the Outlook
- * `mso-*` conditionals all matter. The fixtures were captured from the original
- * packages BEFORE the port, so this test is what proves the swap changed nothing.
+ * `mso-*` conditionals all matter. The first fixtures were captured from the original
+ * packages, which proved the swap; they pin the templates since.
  *
- * A deliberate template change means re-capturing the fixture in the same commit.
+ * A deliberate template change means re-capturing the fixture in the same commit:
+ * `UPDATE_EMAIL_FIXTURES=1 pnpm vitest run lunora/email/templates`.
  *
  * Rendered through `@lunora/mail`'s `renderEmail`, which is what production
  * sends (`../mailer.ts`), so a render change upstream fails here too.
  */
 import { renderEmail } from "@lunora/mail";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import AccountDeletionConfirmed from "./account-deletion-confirmed";
 import DataExportReady from "./data-export-ready";
 import MagicLink from "./magic-link";
 import OrganizationInvite from "./organization-invite";
 import ResetPassword from "./reset-password";
+import TaskOutcome from "./task-outcome";
 import VerifyEmail from "./verify-email";
 import VerifyOTP from "./verify-otp";
 
-const BRAND = { brandLogoUrl: "https://x.test/l.png", brandName: "Neore", brandTagline: "tag" };
-
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each template has its own prop shape
 const CASES: [string, any, Record<string, unknown>][] = [
-    ["verify-otp", VerifyOTP, { ...BRAND, code: "123456" }],
-    ["magic-link", MagicLink, { ...BRAND, url: "https://ex.test/m" }],
-    ["verify-email", VerifyEmail, { ...BRAND, url: "https://ex.test/v" }],
-    ["reset-password", ResetPassword, { ...BRAND, url: "https://ex.test/r" }],
+    ["verify-otp", VerifyOTP, { code: "123456" }],
+    ["magic-link", MagicLink, { url: "https://ex.test/m" }],
+    ["verify-email", VerifyEmail, { url: "https://ex.test/v" }],
+    ["reset-password", ResetPassword, { url: "https://ex.test/r" }],
     [
         "organization-invite",
         OrganizationInvite,
         {
             acceptUrl: "https://ex.test/i",
-            invitationId: "inv_1",
             inviterEmail: "d@ex.test",
             inviterName: "Dana",
             organizationName: "Acme Corp",
@@ -49,14 +48,37 @@ const CASES: [string, any, Record<string, unknown>][] = [
         },
     ],
     ["account-deletion-confirmed", AccountDeletionConfirmed, {}],
+    ["task-outcome", TaskOutcome, { title: "Compare three laptops", url: "https://ex.test/t" }],
     ["data-export-ready", DataExportReady, { downloadUrl: "https://ex.test/d", expiresAt: "2026-12-31" }],
 ];
 
 describe("email templates", () => {
+    beforeAll(() => {
+        vi.stubEnv("SITE_URL", "https://neore.test");
+        vi.stubEnv("DPO_EMAIL", "dpo@neore.test");
+    });
+
+    afterAll(() => {
+        vi.unstubAllEnvs();
+    });
+
     it.each(CASES)("%s renders byte-identically to its fixture", async (name, Component, properties) => {
         const { html } = await renderEmail(createElement(Component, properties));
-        const expected = readFileSync(join(import.meta.dirname, "__fixtures__", `${name}.html`), "utf8");
+        const fixture = join(import.meta.dirname, "__fixtures__", `${name}.html`);
 
-        expect(html).toBe(expected);
+        if (process.env["UPDATE_EMAIL_FIXTURES"]) {
+            writeFileSync(fixture, html);
+        }
+
+        expect(html).toBe(readFileSync(fixture, "utf8"));
+    });
+
+    it.each(CASES)("%s is signed by Neore and leads only to pages we have", async (_name, Component, properties) => {
+        const { html } = await renderEmail(createElement(Component, properties));
+        const ours = [...html.matchAll(/href="https:\/\/neore\.test([^"]*)"/gu)].map((match) => match[1]);
+
+        expect(html).toContain("Sent by Neore.");
+        expect(html).not.toContain("Better Auth");
+        expect(ours).toEqual(["/datenschutz", "/impressum"]);
     });
 });
