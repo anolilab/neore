@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Modal, Pressable, Text, TextInput, View } from "react-native";
 
+import { COLORS } from "../../lib/colors";
 import type { CollectionColor } from "./actions";
 import { COLLECTION_COLORS, COLLECTION_NAME_MAX_LENGTH } from "./actions";
 import { dotColor } from "./header-line";
@@ -23,8 +24,8 @@ export const NameDialog = ({ initial, onCancel, onSave, text, title }: NameDialo
     return (
         <Modal animationType="fade" onRequestClose={onCancel} transparent visible>
             <View style={{ backgroundColor: "rgba(0, 0, 0, 0.4)", flex: 1, justifyContent: "center", padding: 24 }}>
-                <View accessibilityViewIsModal style={{ backgroundColor: "#ffffff", borderRadius: 12, gap: 12, padding: 16 }}>
-                    <Text accessibilityRole="header" style={{ color: "#111827", fontWeight: "600" }}>
+                <View accessibilityViewIsModal style={{ backgroundColor: COLORS.paper, borderRadius: 12, gap: 12, padding: 16 }}>
+                    <Text accessibilityRole="header" style={{ color: COLORS.ink, fontWeight: "600" }}>
                         {title}
                     </Text>
                     <TextInput
@@ -33,10 +34,10 @@ export const NameDialog = ({ initial, onCancel, onSave, text, title }: NameDialo
                         maxLength={COLLECTION_NAME_MAX_LENGTH}
                         onChangeText={setName}
                         placeholder={text.nameLabel}
-                        style={{ borderColor: "#9ca3af", borderRadius: 8, borderWidth: 1, color: "#111827", minHeight: 44, paddingHorizontal: 12 }}
+                        style={{ borderColor: COLORS.edge, borderRadius: 8, borderWidth: 1, color: COLORS.ink, minHeight: 44, paddingHorizontal: 12 }}
                         value={name}
                     />
-                    <Text style={{ color: "#111827" }}>{text.colorLabel}</Text>
+                    <Text style={{ color: COLORS.ink }}>{text.colorLabel}</Text>
                     <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
                         {COLLECTION_COLORS.map((option) => (
                             <Pressable
@@ -50,7 +51,7 @@ export const NameDialog = ({ initial, onCancel, onSave, text, title }: NameDialo
                                 <View
                                     style={{
                                         backgroundColor: dotColor(option),
-                                        borderColor: "#111827",
+                                        borderColor: COLORS.ink,
                                         borderRadius: 14,
                                         borderWidth: option === color ? 3 : 0,
                                         height: 28,
@@ -62,7 +63,7 @@ export const NameDialog = ({ initial, onCancel, onSave, text, title }: NameDialo
                     </View>
                     <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
                         <Pressable accessibilityRole="button" onPress={onCancel} style={{ justifyContent: "center", minHeight: 44, paddingHorizontal: 16 }}>
-                            <Text style={{ color: "#111827" }}>{text.cancel}</Text>
+                            <Text style={{ color: COLORS.ink }}>{text.cancel}</Text>
                         </Pressable>
                         <Pressable
                             accessibilityRole="button"
@@ -71,7 +72,7 @@ export const NameDialog = ({ initial, onCancel, onSave, text, title }: NameDialo
                             onPress={() => onSave({ color, name: trimmed })}
                             style={{ justifyContent: "center", minHeight: 44, opacity: trimmed.length === 0 ? 0.5 : 1, paddingHorizontal: 16 }}
                         >
-                            <Text style={{ color: "#111827", fontWeight: "600" }}>{text.save}</Text>
+                            <Text style={{ color: COLORS.ink, fontWeight: "600" }}>{text.save}</Text>
                         </Pressable>
                     </View>
                 </View>

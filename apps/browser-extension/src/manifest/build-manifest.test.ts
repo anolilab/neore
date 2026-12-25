@@ -10,7 +10,7 @@ const input = (overrides: Partial<ManifestInput> = {}): ManifestInput => {
         description: "Test",
         gatewayUrl: "https://gateway.example.test",
         lunoraUrl: "https://api.example.test:8443",
-        name: "Anole Chat",
+        name: "Neore",
         version: "1.2.3",
         ...overrides,
     };

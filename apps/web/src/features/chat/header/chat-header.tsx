@@ -17,6 +17,7 @@ import { useThreadActions } from "@/features/chat/core/stores/thread-store-hooks
 import GroupParticipantBar from "@/features/chat/group/group-participant-bar";
 import HostWorktree from "@/features/chat/host/host-worktree";
 import ThreadImagesButton from "@/features/chat/image-gallery/thread-images-button";
+import MoveAction from "@/features/chat/move/move-action";
 import CopySharedChatButton from "@/features/chat/sharing/copy-shared-chat-button";
 import ThreadShareButton from "@/features/chat/sharing/thread-share-button";
 import { useThreadContextShown } from "@/features/chat/sidebar/use-thread-context-shown";
@@ -179,6 +180,8 @@ const ChatSiteHeader: FC<{ split?: SplitHeaderSlots; threadId?: string }> = ({ s
             <KBAttachmentButton label={t`Knowledge base`} threadId={actualThreadId} />
             <ThreadDownloadButton label={t`Chat actions`} model={model} threadId={actualThreadId} />
             <ThemeRow />
+            {/* Last, and only once its answer is in: a row that appears later never shifts the ones above it under the pointer. */}
+            {threadData?.runner === "host" && validThreadId && <MoveAction key={validThreadId} threadId={validThreadId} />}
         </>
     );
     // `min-w-0` down to the title, so a long one shortens (its text already truncates) instead of pushing the header's actions off a phone.

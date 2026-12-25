@@ -27,6 +27,7 @@ import { mergeNotTypedMarks, type NotTypedMarks, notTypedMarksOfDraftFrom, notTy
 import { vNotTypedMarks } from "../lib/not-typed-text-validator";
 import { claimedAtOf, claimOnce } from "../lib/claim-once";
 import { checkRateLimit, getUserTier } from "../lib/rate-limiter";
+import { patchRow } from "../lib/patch";
 import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
 import { isWorkerThread } from "../sub-agents/worker-thread";
@@ -34,17 +35,18 @@ import { readCappedBody } from "./http";
 import { liveHostStream } from "./lib/waiting-requests";
 import { isHostRunThread } from "./lib/host-thread";
 import { hostContextForTurn } from "./lib/host-context-send";
+import { activeMove } from "./lib/move-marker";
 import { hasOpenFileWork } from "./lib/open-calls";
 import { RESTORE_NOTICE } from "./lib/restore-notice";
 import { editTargetOf } from "./lib/edit-target";
 import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { awaitingReattach, pendingHandoffOf } from "./lib/pending-handoff";
 import { queueHostTurn } from "./lib/send-turn";
-import { resumableFork, sessionOfThread } from "./lib/sessions";
+import { reopenableSession, sessionOfThread } from "./lib/sessions";
 import { forkStartLapsed, hasUndecidedFork } from "./lib/undecided-fork";
 import { FORK_CLAIM_TTL_MS } from "./lib/constants";
 import { settleForkFallback } from "./lib/fork-fallback";
-import { reopenFailedFork } from "./lib/fork-reopen";
+import { reopenUnopenedSession } from "./lib/session-reopen";
 
 /** How many of a thread's latest streams a retry looks through for its own; a turn is one stream, and a day holds few. */
 const DUPLICATE_SCAN_STREAMS = 50;
@@ -68,6 +70,7 @@ const vSendResult = v.union(
             v.literal("fork_pending"),
             v.literal("left_organization"),
             v.literal("locked"),
+            v.literal("moving"),
             v.literal("not_allowed"),
             v.literal("not_found"),
             v.literal("offline"),
@@ -172,14 +175,20 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
         return { outcome: "session_starting" as const };
     }
 
-    // A fork whose start failed before its agent opened ended still waiting on the agent's report: the chat holds none of the copied
-    // history in any session, so this message opens a fresh one that carries it (`reopenFailedFork`). That waits for the turn guards
-    // below, so a send answered `turn_running` or `rate_limited` queues no start and settles nothing.
-    // A fork whose computer was removed is not resumable and is refused below as ended.
-    const reopens = await resumableFork(ctx, session);
+    // A session that ended before its agent opened - a fork still waiting on the agent's report, or any start (a switch, a clear, a first start) that
+    // was refused, failed or lapsed (`openFailed`) - leaves the chat with no live session, so this message opens a fresh one (`reopenUnopenedSession`).
+    // A fork's chat holds none of the copied history in any session, so its new session carries it. That waits for the turn guards below, so a send
+    // answered `turn_running` or `rate_limited` queues no start and settles nothing. A session whose computer was removed is not reopenable and is
+    // refused below as ended.
+    const reopens = await reopenableSession(ctx, session);
 
     if (!session || (session.status === "ended" && !reopens)) {
         return { outcome: "session_ended" as const };
+    }
+
+    // The chat is being moved into a worktree of its own: a prompt now would be in the session that is about to end. Judged before anything that answers `busy`.
+    if (activeMove(session, now) !== undefined) {
+        return { outcome: "moving" as const };
     }
 
     // A fork's agent has not said yet whether it forked: if it did not, a summary of the copied history goes with the first prompt, and a
@@ -233,9 +242,11 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     }
 
     // Every start refusal is judged here, with no write before it; the guards above already held, so a refused reopen costs only the send's
-    // rate-limit slot, as a refused `queueHostTurn` does.
+    // rate-limit slot, as a refused `queueHostTurn` does. A reopen that is accepted but whose turn `queueHostTurn` then refuses (`busy`) keeps the
+    // new session and its queued start: the failed session's id is in the new session's key, so if that start fails too, a retry of the same request
+    // opens another session instead of being told this one is still starting.
     if (reopens) {
-        const reopened = await reopenFailedFork(ctx, { requestId, session, thread }, now);
+        const reopened = await reopenUnopenedSession(ctx, { requestId, session, thread }, now);
 
         if ("outcome" in reopened) {
             return { outcome: reopened.outcome };
@@ -298,6 +309,16 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
 
     await claimOnce(ctx, "host-send", key, SEND_CLAIM_TTL_MS, userId);
 
+    // The note of a move that did not happen is kept until the next turn.
+    if (session.move?.state === "failed") {
+        // Read again: the turn's own writes touched the row, and removing a field replaces it from what is passed.
+        const fresh = await ctx.db.get("acpSessions", session._id);
+
+        if (fresh) {
+            await patchRow(ctx.db, "acpSessions", fresh, { move: undefined });
+        }
+    }
+
     return { messageId: queued.messageId, outcome: "sent" as const, streamId: queued.streamId as string };
 };
 
@@ -333,6 +354,7 @@ const STATUS: Record<string, number> = {
     fork_pending: 409,
     left_organization: 403,
     locked: 403,
+    moving: 409,
     not_allowed: 403,
     not_found: 404,
     offline: 409,

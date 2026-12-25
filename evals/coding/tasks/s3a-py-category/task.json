@@ -1,0 +1,18 @@
+{
+  "id": "s3a-py-category",
+  "repo": "py-inventory",
+  "prompts": [
+    "Give `Item` a `category` field (a string, default `\"general\"`) after `quantity`.",
+    "Add `Stock.by_category()` returning a dict from category to the list of its items, each list sorted by SKU.",
+    "Make `report.render(stock)` group by category: for each category in alphabetical order a heading line `[category]`, then that category's item lines in the existing format sorted by name.",
+    "Let `parse_line` take an optional fifth column with the category (`A1,Anvil,9,1,tools`); without it the category is `general`."
+  ],
+  "tags": [
+    "py",
+    "s3a"
+  ],
+  "check": "check.py",
+  "timeoutMs": 60000,
+  "minModelCalls": 60,
+  "design": "Four or fewer prompts in ONE session; each prompt builds on the last, so a long context must keep every earlier rule."
+}

@@ -2,6 +2,7 @@ import { memo } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import type { ShownRow } from "./chunk-batcher";
+import { HostQuestionsRecord } from "./host-questions/host-questions-record";
 import { shareableMessageText, shareLabel } from "./share-message";
 
 /**
@@ -15,7 +16,8 @@ export const MessageRowView = memo(({ onShare, row }: { onShare: (text: string) 
 
     return (
         <View style={{ alignSelf: row.role === "user" ? "flex-end" : "flex-start", maxWidth: "85%", padding: 12 }}>
-            <Text selectable>{row.text || (row.role === "assistant" ? "..." : "")}</Text>
+            {row.text === "" && row.hostQuestions !== undefined ? null : <Text selectable>{row.text || (row.role === "assistant" ? "..." : "")}</Text>}
+            {row.hostQuestions === undefined ? null : <HostQuestionsRecord questions={row.hostQuestions} />}
             {shareText !== undefined && (
                 <Pressable
                     accessibilityLabel={shareLabel({ role: row.role, text: shareText })}

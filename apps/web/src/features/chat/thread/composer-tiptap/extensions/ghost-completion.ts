@@ -80,7 +80,7 @@ export const canAcceptGhost = (state: EditorState, ghost: GhostCompletionState |
 const renderGhost = (text: string): HTMLElement => {
     const span = document.createElement("span");
 
-    span.className = "composer-ghost-text pointer-events-none select-none text-muted-foreground/70";
+    span.className = "composer-ghost-text pointer-events-none select-none text-muted-foreground";
     // Visual only: screen readers get one polite announcement from the editor
     // component instead of reading a suggestion that is not the user's text.
     span.setAttribute("aria-hidden", "true");

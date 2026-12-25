@@ -56,6 +56,7 @@ const HostClone: FC<HostCloneProps> = ({ ended, folderLabel, sessionId, threadId
         ended: messages.session_ended,
         invalid: t`That is not a supported repository address.`,
         locked: t`A locked chat cannot clone a repository.`,
+        moving: messages.moving,
         offline: messages.offline,
         outdated: messages.outdated,
         rate_limited: messages.rate_limited,

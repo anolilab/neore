@@ -1,0 +1,13 @@
+{
+  "id": "py-05-discount-bounds",
+  "repo": "py-inventory",
+  "prompts": [
+    "`apply_discount` in inventory/pricing.py must raise `ValueError` for a percent below 0 or above 100, and must round the result to 2 decimal places (`apply_discount(19.99, 15)` is `16.99`)."
+  ],
+  "tags": [
+    "py",
+    "shared"
+  ],
+  "check": "check.py",
+  "timeoutMs": 60000
+}

@@ -835,7 +835,7 @@ describe("endSession", () => {
 
         const alerts = [...page.container.querySelectorAll("[role=alert]")].map((alert) => alert.textContent);
 
-        expect(alerts).toContainEqual(expect.stringMatching(/^Anole needs access/u));
+        expect(alerts).toContainEqual(expect.stringMatching(/^Neore needs access/u));
         expect(alerts).toContainEqual(expect.stringMatching(/^Sign-out did not finish/u));
         await page.unmount();
     });

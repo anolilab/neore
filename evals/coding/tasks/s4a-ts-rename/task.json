@@ -1,0 +1,14 @@
+{
+  "id": "s4a-ts-rename",
+  "repo": "ts-tasks",
+  "prompts": [
+    "Rename the function `formatTask` to `renderTask` in every file of src/ that mentions it. src/index.ts must export `renderTask` and no longer `formatTask`; behaviour stays the same."
+  ],
+  "tags": [
+    "ts",
+    "s4a",
+    "multi-file"
+  ],
+  "check": "check.mjs",
+  "timeoutMs": 60000
+}

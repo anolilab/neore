@@ -112,3 +112,20 @@ describe("answerHostPermissionFromTap", () => {
         ).rejects.toThrow("offline");
     });
 });
+
+describe("a form question's alert", () => {
+    it("carries only the notification and chat ids, so no tap on it is an answer; its default tap opens the chat", async () => {
+        const answer = vi.fn(async () => undefined);
+        const data = { notificationId: "n1", threadId: "thread-1" };
+
+        const results = await Promise.all(
+            ["approve", "deny", "expo.modules.notifications.actions.DEFAULT"].map(async (action) => [
+                await answerApprovalFromTap(tap(action, data), answer),
+                await answerHostPermissionFromTap(tap(action, data), answer),
+            ]),
+        );
+
+        expect(results.flat()).not.toContain(true);
+        expect(answer).not.toHaveBeenCalled();
+    });
+});

@@ -29,7 +29,7 @@ const SECRETS = [
 ];
 
 const host: HostView = {
-    acpAgents: [{ args: ["--token", "sk-live-abcdefghijklmnopqrstuvwxyz"], command: "/Users/ada/bin/agent", envNames: ["API_KEY"], install: null, key: "k", label: "Agent" }],
+    acpAgents: [{ args: ["--token", "sk-live-abcdefghijklmnopqrstuvwxyz"], command: "/Users/ada/bin/agent", envNames: ["API_KEY"], firstParty: false, install: null, key: "k", label: "Agent" }],
     acpConsents: [{ agentKey: "k", folderId: "f", folderLabel: "secret-project", folderPath: "/Users/ada/secret-project" }],
     acpContext: false,
     address: "build.example.com",

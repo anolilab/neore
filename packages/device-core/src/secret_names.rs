@@ -15,7 +15,7 @@ const SECRET_FILES: &[&str] = &[".npmrc", ".netrc", ".pgpass"];
 /// The name as a case-insensitive file system reads it. A plain lower-casing misses spellings those systems fold to ASCII
 /// (`ſ` U+017F is `s`, so `.ſsh` opens `.ssh`); going up to upper case and back down folds them too, and over-folding only
 /// refuses a few more odd names.
-fn folded(name: &str) -> String {
+pub(crate) fn folded(name: &str) -> String {
     name.chars()
         .flat_map(char::to_uppercase)
         .flat_map(char::to_lowercase)
@@ -123,5 +123,20 @@ mod tests {
         assert!(!is_secret_path("src/lib/a.ts"));
         assert!(!is_secret_path("a/.env.example"));
         assert!(!is_secret_path(""));
+    }
+
+    #[test]
+    fn the_shared_table_gives_the_answers_the_desktop_tests_read_it_to_give() {
+        // `apps/desktop/src/acp/testing/move-secret.test.ts` reads the same file: the stand-in the move tests use cannot drift from this rule.
+        let rows: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../tests/common/secret_names.json")).unwrap();
+
+        assert!(!rows.is_empty());
+
+        for row in rows {
+            let path = row["path"].as_str().unwrap();
+
+            assert_eq!(is_secret_path(path), row["secret"] == true, "{path}");
+        }
     }
 }

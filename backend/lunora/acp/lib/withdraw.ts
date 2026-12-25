@@ -52,6 +52,11 @@ export const withdrawPermissionAnswers = async (ctx: MutationCtx, stream: Stream
     await withdraw(ctx, stream, now, "The turn ended", (call) => call.toolName === "acp_permission_answer" && call.threadId === stream.threadId);
 };
 
+/** Form answers still on their way when the turn ends: the question is over, and the person's words must not be delivered after it. */
+export const withdrawQuestionAnswers = async (ctx: MutationCtx, stream: Stream, now: number): Promise<void> => {
+    await withdraw(ctx, stream, now, "The turn ended", (call) => call.toolName === "acp_answer" && call.threadId === stream.threadId);
+};
+
 /**
  * A fork's `acp_start` the computer has not taken does not run once the chat is gone: a host that comes back finds nothing pending to
  * claim, so no agent session is forked for a chat that was deleted (a fork whose answer was lost, taken back after its start was queued).

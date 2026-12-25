@@ -43,7 +43,7 @@ links neither. A plain `cargo build` of it links the keyring.
 | `approval`              | Prompts answered only in the local `device` window; unanswered prompts are denied at their deadline                                                                                                   |
 | `store`                 | Persisted state in one owner-only JSON file; secrets live in the OS keychain (service `dev.neore.device`)                                                                                             |
 | `fs`                    | File access confined to the user's shared folders (canonical roots; `..` and symlinks cannot escape)                                                                                                  |
-| `shell`, `sandbox`      | `shell_run` through the user's shell with a timeout and capped output, inside an OS sandbox (Landlock on Linux, `sandbox-exec` on macOS; Windows has none)                                            |
+| `shell`, `sandbox`      | `shell_run` through the user's shell with a timeout and capped output, inside an OS sandbox (Landlock on Linux, `sandbox-exec` on macOS; on Windows only the first-party agent's tools, `src/winconfine/`)                                            |
 | `mcp`                   | Local MCP servers over stdio, configured only in the local window, started inside the same OS sandbox as `shell_run` (below)                                                                         |
 | `egress`                | The "common dependencies only" network tier: a CONNECT-only filtering proxy on the loopback and the fixed list of hosts it dials (below)                                                             |
 | `ssh`, `install`        | The desktop's side of a server: pinned host keys, passphrase pipes, frame client, `neore-host` upload checked by SHA-256                                                                              |
@@ -77,6 +77,10 @@ cargo fmt  --manifest-path packages/device-core/Cargo.toml -- --check
   remote root and must never touch the real `~/.neore`.
 - `NEORE_REQUIRE_SANDBOX=1` makes the sandboxed vectors fail instead of skip
   when the machine has no sandbox.
+- `tests/winconfine_windows/` (Windows, feature `windows-confinement-tests`, one test thread) runs the agent's confined
+  PowerShell against the real tiers. `NEORE_EXPECT_TIER=container|appcontainer` asserts which tier the machine decides on, and
+  `container` also turns a missing process container into a failure (CI sets it on `windows-11-arm` and `windows-latest`).
+  The pure parts of `src/winconfine/` run on every platform: `cargo test --lib --no-default-features winconfine`.
 - `NEORE_HOST_BIN` points `tests/host_stdio.rs` at a prebuilt `neore-host`
   (CI uses the static musl build), so the same tests run against what ships.
 - On Linux the default build needs `libdbus-1-dev` and `pkg-config` for the
@@ -160,7 +164,8 @@ It is **refused on Linux**, not downgraded: Landlock (ABI 4) filters TCP connect
 the proxy's port would allow that port on every host (a program knows its own `HTTPS_PROXY`), and seccomp
 cannot read a socket address. A per-server network namespace with a socket bridge would fix it and was not
 built. A Linux server or shell command set to this tier fails to start with a message naming the setting; Off
-and On work there. Windows has no sandbox, so no tier is enforced.
+and On work there. Windows enforces Off and On for the first-party agent's tools only (`src/winconfine/`) and refuses this tier
+there too; every other Windows caller has no sandbox, so no tier is enforced.
 
 Limits worth knowing: the proxy checks the name in the handshake and does not open the TLS stream after it, so a
 listed host that also serves other sites could be asked for them with an HTTP `Host` header inside the
@@ -234,6 +239,21 @@ scrubbed environment by the absolute `node` and `npm` the desktop gave (refused 
 the person confirmed). The desktop resolves a version manager's shim to the Node.js binary it runs and the npm next to
 it, and refuses npm older than 11.10 (`acp/node-tools.ts#resolveNodeTools`); the installed package must be the pinned name and version, and its program (a JavaScript file, picked
 like `npx` would) must be inside it. The agent is recorded to run `node <program>`.
+
+### Python (`uvx`) agents
+
+`acp_install_uv` installs a downloaded wheel in the same way: its SHA-256 must equal the Python Package Index's before and
+after uv runs, and uv (`uv pip install --target`, by the absolute path the person confirmed) takes wheels only
+(`--only-binary :all:`), so nothing is built and no package code runs at the install. No uv configuration, other index or
+Python download takes part, and a wheel that requires something from an address (`name @ https://…`) is refused. The folder is
+`pypi-<version>-<16 hex of the tree hash>` and holds `packages/` and `launch.py`; the agent is recorded to run
+`python <launch.py>`.
+
+The launcher starts that Python again with `-I -S -B` and runs the script uv generated for the package, the one `uvx` would
+pick. Without the flags, `PYTHONPATH`, the working folder or a package installed beside that Python could stand in for a
+hashed one, and byte code written at a start would change the hashed folder (uv compiles it at the install). A program the
+agent starts itself does not see its packages. The Python binary is neither hashed nor pinned. The desktop finds a Python
+that is on the computer (`uv python find --no-python-downloads`) and never downloads one.
 
 ## Headless host (`neore-host pair | run | unpair`, feature `headless`)
 

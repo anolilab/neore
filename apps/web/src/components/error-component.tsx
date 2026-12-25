@@ -1,13 +1,13 @@
 import { Trans } from "@lingui/react/macro";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@neore/ui/components/accordion";
-import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert";
-import { Button, buttonVariants } from "@neore/ui/components/button";
+import { Button } from "@neore/ui/components/button";
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
-import { Link, useRouter } from "@tanstack/react-router";
-import { AlertTriangleIcon } from "lucide-react";
+import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-const ErrorComponent = ({ error }: { error: Error }) => {
+import { LinkButton } from "./link-button";
+import { PLAIN_TITLE } from "./plain-page";
+
+const ErrorComponent = ({ error }: { error: unknown }) => {
     const router = useRouter();
     // Narrow the from prop type for better TS performance
     const fromRoute: "/chat/$threadId" | "/dashboard" | "/auth/sign-in" = "/chat/$threadId";
@@ -19,53 +19,37 @@ const ErrorComponent = ({ error }: { error: Error }) => {
     }, [queryClientErrorBoundary]);
 
     return (
-        <div className="mt-8 flex items-center justify-center p-4">
-            <div className="w-full max-w-md">
-                <Alert variant="destructive">
-                    <AlertTriangleIcon className="size-4" />
-                    <AlertTitle>
-                        <Trans>Oops! Something went wrong</Trans>
-                    </AlertTitle>
-                    <AlertDescription>
-                        <Trans>We&apos;re sorry, but the website has encountered an unexpected issue</Trans>
-                    </AlertDescription>
-                </Alert>
-                <div className="mt-4 space-y-4">
-                    <Button
-                        className="w-full"
-                        onClick={() => {
-                            router.invalidate();
-                        }}
-                    >
-                        <Trans>Try again</Trans>
-                    </Button>
-                    {/* A link styled as a button: it navigates, so it keeps link semantics. */}
-                    <Link className={buttonVariants({ className: "w-full", variant: "outline" })} from={fromRoute} to="/">
-                        <Trans>Return to home</Trans>
-                    </Link>
-                    {import.meta.env.DEV ? (
-                        <Accordion className="w-full">
-                            <AccordionItem value="error-details">
-                                <AccordionTrigger>
-                                    <Trans>View error details</Trans>
-                                </AccordionTrigger>
-                                <AccordionContent>
-                                    <div className="bg-muted rounded-md p-4">
-                                        <h3 className="mb-2 font-semibold">
-                                            <Trans>Error details:</Trans>
-                                        </h3>
-                                        <p className="mb-4 text-sm">{error.message}</p>
-                                        <h3 className="mb-2 font-semibold">
-                                            <Trans>Error trace:</Trans>
-                                        </h3>
-                                        <pre className="overflow-x-auto text-xs whitespace-pre-wrap">{error.stack}</pre>
-                                    </div>
-                                </AccordionContent>
-                            </AccordionItem>
-                        </Accordion>
-                    ) : null}
-                </div>
+        <div className="text-foreground mx-auto w-full max-w-3xl px-5 py-16 text-base md:py-28">
+            <div role="alert">
+                <h1 className={PLAIN_TITLE}>
+                    <Trans>This page could not be loaded</Trans>
+                </h1>
+                <p className="text-muted-foreground mt-4 text-lg text-pretty">
+                    <Trans>Something went wrong on our side. Please try again in a moment.</Trans>
+                </p>
             </div>
+            <div className="mt-8 flex flex-wrap gap-3">
+                <Button
+                    onClick={() => {
+                        router.invalidate();
+                    }}
+                    size="xl"
+                >
+                    <Trans>Try again</Trans>
+                </Button>
+                <LinkButton from={fromRoute} size="xl" to="/" variant="outline">
+                    <Trans>Main page</Trans>
+                </LinkButton>
+            </div>
+            {import.meta.env.DEV ? (
+                <details className="mt-10">
+                    <summary className="w-fit cursor-pointer py-2 underline underline-offset-4">
+                        <Trans>View error details</Trans>
+                    </summary>
+                    <p className="mt-2">{error instanceof Error ? error.message : String(error)}</p>
+                    <pre className="mt-4 overflow-x-auto text-sm whitespace-pre-wrap">{error instanceof Error && error.stack}</pre>
+                </details>
+            ) : null}
         </div>
     );
 };

@@ -48,6 +48,7 @@ import { Route as AuthResetPasswordRouteImport } from './routes/auth/reset-passw
 import { Route as AuthSignInRouteImport } from './routes/auth/sign-in'
 import { Route as AuthSignOutRouteImport } from './routes/auth/sign-out'
 import { Route as AuthSignUpRouteImport } from './routes/auth/sign-up'
+import { Route as AuthSignedOutRouteImport } from './routes/auth/signed-out'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DocsIndexRouteImport } from './routes/docs/index'
 import { Route as DocsSplatRouteImport } from './routes/docs/$'
@@ -58,6 +59,7 @@ import { Route as chatChatThreadIdRouteImport } from './routes/(chat)/chat/$thre
 import { Route as chatWorkflowIndexRouteImport } from './routes/(chat)/workflow/index'
 import { Route as chatWorkflowWorkflowIdRouteImport } from './routes/(chat)/workflow/$workflowId'
 import { Route as chatWorkflowGalleryRouteImport } from './routes/(chat)/workflow/gallery'
+import { Route as publicCodingAgentsIndexRouteImport } from './routes/(public)/coding-agents/index'
 import { Route as publicGatewayIndexRouteImport } from './routes/(public)/gateway/index'
 import { Route as publicInviteInviteTokenRouteImport } from './routes/(public)/invite/$inviteToken'
 import { Route as publicModelsIndexRouteImport } from './routes/(public)/models/index'
@@ -276,6 +278,11 @@ const AuthSignUpRoute = AuthSignUpRouteImport.update({
   path: '/sign-up',
   getParentRoute: () => AuthRouteRoute,
 } as any)
+const AuthSignedOutRoute = AuthSignedOutRouteImport.update({
+  id: '/signed-out',
+  path: '/signed-out',
+  getParentRoute: () => AuthRouteRoute,
+} as any)
 const DashboardIndexRoute = DashboardIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -325,6 +332,11 @@ const chatWorkflowGalleryRoute = chatWorkflowGalleryRouteImport.update({
   id: '/gallery',
   path: '/gallery',
   getParentRoute: () => chatWorkflowRouteRoute,
+} as any)
+const publicCodingAgentsIndexRoute = publicCodingAgentsIndexRouteImport.update({
+  id: '/(public)/coding-agents/',
+  path: '/coding-agents/',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const publicGatewayIndexRoute = publicGatewayIndexRouteImport.update({
   id: '/(public)/gateway/',
@@ -488,6 +500,7 @@ export interface FileRoutesByFullPath {
   '/auth/sign-in': typeof AuthSignInRoute
   '/auth/sign-out': typeof AuthSignOutRoute
   '/auth/sign-up': typeof AuthSignUpRoute
+  '/auth/signed-out': typeof AuthSignedOutRoute
   '/docs/$': typeof DocsSplatRoute
   '/oauth/client.json': typeof OauthClientDotjsonRoute
   '/page-manifest/$pageId': typeof PageManifestPageIdRoute
@@ -510,6 +523,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/$': typeof DashboardSettingsSplatRoute
   '/chat/': typeof chatChatIndexRoute
   '/workflow/': typeof chatWorkflowIndexRoute
+  '/coding-agents/': typeof publicCodingAgentsIndexRoute
   '/gateway/': typeof publicGatewayIndexRoute
   '/models/': typeof publicModelsIndexRoute
   '/tutorials/': typeof publicTutorialsIndexRoute
@@ -555,6 +569,7 @@ export interface FileRoutesByTo {
   '/auth/sign-in': typeof AuthSignInRoute
   '/auth/sign-out': typeof AuthSignOutRoute
   '/auth/sign-up': typeof AuthSignUpRoute
+  '/auth/signed-out': typeof AuthSignedOutRoute
   '/docs/$': typeof DocsSplatRoute
   '/oauth/client.json': typeof OauthClientDotjsonRoute
   '/page-manifest/$pageId': typeof PageManifestPageIdRoute
@@ -577,6 +592,7 @@ export interface FileRoutesByTo {
   '/dashboard/settings/$': typeof DashboardSettingsSplatRoute
   '/chat': typeof chatChatIndexRoute
   '/workflow': typeof chatWorkflowIndexRoute
+  '/coding-agents': typeof publicCodingAgentsIndexRoute
   '/gateway': typeof publicGatewayIndexRoute
   '/models': typeof publicModelsIndexRoute
   '/tutorials': typeof publicTutorialsIndexRoute
@@ -630,6 +646,7 @@ export interface FileRoutesById {
   '/auth/sign-in': typeof AuthSignInRoute
   '/auth/sign-out': typeof AuthSignOutRoute
   '/auth/sign-up': typeof AuthSignUpRoute
+  '/auth/signed-out': typeof AuthSignedOutRoute
   '/docs/$': typeof DocsSplatRoute
   '/oauth/client.json': typeof OauthClientDotjsonRoute
   '/page-manifest/$pageId': typeof PageManifestPageIdRoute
@@ -653,6 +670,7 @@ export interface FileRoutesById {
   '/dashboard/settings/$': typeof DashboardSettingsSplatRoute
   '/(chat)/chat/': typeof chatChatIndexRoute
   '/(chat)/workflow/': typeof chatWorkflowIndexRoute
+  '/(public)/coding-agents/': typeof publicCodingAgentsIndexRoute
   '/(public)/gateway/': typeof publicGatewayIndexRoute
   '/(public)/models/': typeof publicModelsIndexRoute
   '/(public)/tutorials/': typeof publicTutorialsIndexRoute
@@ -706,6 +724,7 @@ export interface FileRouteTypes {
     | '/auth/sign-in'
     | '/auth/sign-out'
     | '/auth/sign-up'
+    | '/auth/signed-out'
     | '/docs/$'
     | '/oauth/client.json'
     | '/page-manifest/$pageId'
@@ -728,6 +747,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/$'
     | '/chat/'
     | '/workflow/'
+    | '/coding-agents/'
     | '/gateway/'
     | '/models/'
     | '/tutorials/'
@@ -773,6 +793,7 @@ export interface FileRouteTypes {
     | '/auth/sign-in'
     | '/auth/sign-out'
     | '/auth/sign-up'
+    | '/auth/signed-out'
     | '/docs/$'
     | '/oauth/client.json'
     | '/page-manifest/$pageId'
@@ -795,6 +816,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/$'
     | '/chat'
     | '/workflow'
+    | '/coding-agents'
     | '/gateway'
     | '/models'
     | '/tutorials'
@@ -847,6 +869,7 @@ export interface FileRouteTypes {
     | '/auth/sign-in'
     | '/auth/sign-out'
     | '/auth/sign-up'
+    | '/auth/signed-out'
     | '/docs/$'
     | '/oauth/client.json'
     | '/page-manifest/$pageId'
@@ -870,6 +893,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/$'
     | '/(chat)/chat/'
     | '/(chat)/workflow/'
+    | '/(public)/coding-agents/'
     | '/(public)/gateway/'
     | '/(public)/models/'
     | '/(public)/tutorials/'
@@ -910,6 +934,7 @@ export interface RootRouteChildren {
   publicThreadTokenRoute: typeof publicThreadTokenRoute
   publicUseCasesUseCaseSlugRoute: typeof publicUseCasesUseCaseSlugRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  publicCodingAgentsIndexRoute: typeof publicCodingAgentsIndexRoute
   publicGatewayIndexRoute: typeof publicGatewayIndexRoute
   publicModelsIndexRoute: typeof publicModelsIndexRoute
   publicTutorialsIndexRoute: typeof publicTutorialsIndexRoute
@@ -1191,6 +1216,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthSignUpRouteImport
       parentRoute: typeof AuthRouteRoute
     }
+    '/auth/signed-out': {
+      id: '/auth/signed-out'
+      path: '/signed-out'
+      fullPath: '/auth/signed-out'
+      preLoaderRoute: typeof AuthSignedOutRouteImport
+      parentRoute: typeof AuthRouteRoute
+    }
     '/dashboard/': {
       id: '/dashboard/'
       path: '/'
@@ -1260,6 +1292,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/workflow/gallery'
       preLoaderRoute: typeof chatWorkflowGalleryRouteImport
       parentRoute: typeof chatWorkflowRouteRoute
+    }
+    '/(public)/coding-agents/': {
+      id: '/(public)/coding-agents/'
+      path: '/coding-agents'
+      fullPath: '/coding-agents/'
+      preLoaderRoute: typeof publicCodingAgentsIndexRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/(public)/gateway/': {
       id: '/(public)/gateway/'
@@ -1512,6 +1551,7 @@ interface AuthRouteRouteChildren {
   AuthSignInRoute: typeof AuthSignInRoute
   AuthSignOutRoute: typeof AuthSignOutRoute
   AuthSignUpRoute: typeof AuthSignUpRoute
+  AuthSignedOutRoute: typeof AuthSignedOutRoute
   AuthTwoFactorOtpRoute: typeof AuthTwoFactorOtpRoute
   AuthTwoFactorIndexRoute: typeof AuthTwoFactorIndexRoute
   AuthAcceptInvitationInvitationIdIndexRoute: typeof AuthAcceptInvitationInvitationIdIndexRoute
@@ -1528,6 +1568,7 @@ const AuthRouteRouteChildren: AuthRouteRouteChildren = {
   AuthSignInRoute: AuthSignInRoute,
   AuthSignOutRoute: AuthSignOutRoute,
   AuthSignUpRoute: AuthSignUpRoute,
+  AuthSignedOutRoute: AuthSignedOutRoute,
   AuthTwoFactorOtpRoute: AuthTwoFactorOtpRoute,
   AuthTwoFactorIndexRoute: AuthTwoFactorIndexRoute,
   AuthAcceptInvitationInvitationIdIndexRoute:
@@ -1638,6 +1679,7 @@ const rootRouteChildren: RootRouteChildren = {
   publicThreadTokenRoute: publicThreadTokenRoute,
   publicUseCasesUseCaseSlugRoute: publicUseCasesUseCaseSlugRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  publicCodingAgentsIndexRoute: publicCodingAgentsIndexRoute,
   publicGatewayIndexRoute: publicGatewayIndexRoute,
   publicModelsIndexRoute: publicModelsIndexRoute,
   publicTutorialsIndexRoute: publicTutorialsIndexRoute,

@@ -29,14 +29,154 @@ headless = ["keychain", "dep:ureq", "dep:zeroize"]
 # `neore-host mcp-bridge` (`mcp_bridge.rs`): relays a local MCP server's stdio to one MCP server over HTTP. Keyless, so a
 # host built with it still links no keyring; the addon never turns it on.
 mcp-bridge = ["dep:ureq"]
-# `store::test_keychain`, the in-memory keychain the integration tests install. Off in every build that ships: only
-# this crate's own dev-dependency below turns it on, so `install()` is not in the addon or the host.
+# `neore-host agent` (`agent/`): Neore's own coding agent, ACP over stdio, model calls over HTTPS. Keyless and
+# independent of `keychain`, so a host built with it still links no keyring; the addon never turns it on.
+agent = ["dep:ureq"]
+# What only the tests use: `store::test_keychain` (the in-memory keychain the integration tests install), the agent's
+# `Replay` provider, and `actions::Confinement::pretend_no_sandbox` (plan as on a computer with no sandbox). Off in
+# every build that ships: only this crate's own dev-dependency below turns it on, so none of them is in the addon or
+# the host.
 test-support = []
+# The Windows-only confinement tests (`tests/winconfine_windows.rs`): they start real confined processes, take minutes and
+# share one process-wide session, so the main run leaves them to their own CI steps. They need no agent, so no network stack.
+windows-confinement-tests = []
 
 # The relay of `neore-host mcp-bridge` against a fake MCP server.
 [[test]]
 name = "mcp_bridge"
 required-features = ["mcp-bridge"]
+
+# The agent against a scripted model: in the process (`agent`), with a model that misbehaves (`agent_robustness`), and
+# the `neore-host agent` binary over stdio (`agent_binary`).
+[[test]]
+name = "agent"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_robustness"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_binary"
+required-features = ["agent"]
+
+# The tools of the first-party agent called directly (`agent_tools`, and `agent_guard` for its write guard) and driven
+# over ACP (`agent_session`), and the binary's hardening and secrets (`agent_hardening`).
+[[test]]
+name = "agent_tools"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_guard"
+required-features = ["agent"]
+
+# The `apply_patch` arm: off by default, all or none, confined like the other file tools, shown as a diff.
+[[test]]
+name = "agent_patch"
+required-features = ["agent"]
+
+# `search` and `find_files` of the same arm: bounds, the secret-name rules, links, outside folders, `.gitignore`.
+[[test]]
+name = "agent_search"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_outline_plan"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_process"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_parallel"
+required-features = ["agent"]
+
+# The `s2` arm: notes on tool results after edits and commands.
+[[test]]
+name = "agent_notes"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_parallel_tools"
+required-features = ["agent"]
+
+# The loop guard arm (`s6`): off by default, a warning at the third identical failing step and a stop at the fifth.
+[[test]]
+name = "agent_loop_guard"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_session"
+required-features = ["agent"]
+
+# The `s3a` arm over ACP: a long session against a model that refuses a prompt over its window, and the history sent
+# with no arm.
+[[test]]
+name = "agent_context"
+required-features = ["agent"]
+
+# The result cap of the same arm: a long result as its head, its tail and the path of a file that holds the whole.
+[[test]]
+name = "agent_result_cap"
+
+# Saved sessions: the record, `session/load` in a new process, a cut-off file, the resume counter, the secrets.
+[[test]]
+name = "agent_saved"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_hardening"
+required-features = ["agent"]
+
+# The agent started as its starters start it: `--policy` appended, the keys on the first line (every platform), and
+# behind `neore-host --stdio` on a server (`agent_host_stdio`, Unix).
+[[test]]
+name = "agent_start"
+required-features = ["agent"]
+
+# The gateway as the agent's model route: the minted token on the first line, the gateway's address in the policy.
+[[test]]
+name = "agent_gateway"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_host_stdio"
+required-features = ["agent"]
+
+# The same agent on Windows: its tools' paths, its PowerShell, its process hardening and its process tree.
+[[test]]
+name = "agent_windows_paths"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_windows_shell"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_windows_process"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_windows_speed"
+required-features = ["agent"]
+
+# A start from a person's own launch: flags and the user-level file instead of `--policy`.
+[[test]]
+name = "agent_standalone"
+required-features = ["agent"]
+
+# A second ACP client, written from the protocol's schema, that starts the binary and checks every frame it writes.
+[[test]]
+name = "agent_conformance"
+required-features = ["agent"]
+
+# The confinement of the agent's PowerShell (`winconfine/`): the tier this machine gets, what a confined command can and cannot
+# do, and the recovery of a crashed session.
+[[test]]
+name = "winconfine_windows"
+path = "tests/winconfine_windows/main.rs"
+required-features = ["windows-confinement-tests"]
 
 [dev-dependencies]
 device-core = { path = ".", default-features = false, features = ["test-support"] }
@@ -69,4 +209,25 @@ keyring = { version = "3", features = ["apple-native"], optional = true }
 [target.'cfg(windows)'.dependencies]
 # The pairing secret (`store.rs`) in the Windows credential store.
 keyring = { version = "3", features = ["windows-native"], optional = true }
-windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading"] }
+# Job Objects (`shell.rs`, `agent/winproc.rs`), the agent's own process security descriptor, console stop events and the
+# file handle checks of `fs.rs`; and the confinement of the agent's tools (`winconfine/`): AppContainer profiles, descriptors,
+# the process container's library and the build number in the registry, and the system's own folders from the profile list in the
+# registry and the kernel's Windows folder (`winconfine/win.rs`: never an environment variable, which a process of the same user can set).
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
+    "Win32_Security_Isolation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_ErrorReporting",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Pipes",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+] }

@@ -17,6 +17,7 @@ export default defineModule({
         "memberCredits",
         "organization",
         "organizationPolicies",
+        "organizationPolicyCreations",
         "passkey",
         "rateLimit",
         "session",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { signInMethods } from "./protocol";
+import { signInMethods, terminalLogins } from "./protocol";
 import { capSignInMessage, parseSignInLink } from "./sign-in-link";
 
 /** An address with the given scheme, written so a formatter does not turn an insecure one into a secure one. */
@@ -65,7 +65,7 @@ describe("the methods an agent offers", () => {
                 "nonsense",
                 null,
             ]),
-        ).toStrictEqual([{ id: "device", name: "Device code" }, { id: "a", name: "Agent typed" }]);
+        ).toStrictEqual([{ id: "device", kind: "agent", name: "Device code" }, { id: "a", kind: "agent", name: "Agent typed" }]);
     });
 
     it("caps the list and the length of a name, and takes anything else for none", () => {
@@ -78,5 +78,55 @@ describe("the methods an agent offers", () => {
         expect(kept[0]?.name).toHaveLength(80);
         expect(signInMethods(undefined)).toStrictEqual([]);
         expect(signInMethods({})).toStrictEqual([]);
+    });
+});
+
+describe("the login commands an agent offers", () => {
+    it("keeps a terminal method with its arguments and variables, and nothing else", () => {
+        expect(
+            terminalLogins([
+                { args: ["--cli", "auth", "login"], env: { REGION: "global" }, id: "t", name: "Terminal", type: "terminal" },
+                { id: "bare", name: "Bare", type: "terminal" },
+                { id: "d", name: "Agent", type: "agent" },
+                { id: "e", name: "Env", type: "env_var" },
+                { id: "", name: "No id", type: "terminal" },
+                { id: "t", name: "Again", type: "terminal" },
+            ]),
+        ).toStrictEqual([
+            { args: ["--cli", "auth", "login"], env: { REGION: "global" }, id: "t", name: "Terminal" },
+            { args: [], env: {}, id: "bare", name: "Bare" },
+        ]);
+    });
+
+    it("leaves out a method whole when it names a secret, sets a loader variable, or is out of bounds", () => {
+        const base = { id: "x", name: "X", type: "terminal" };
+
+        expect(terminalLogins([{ ...base, _meta: { "api-key": {} } }])).toStrictEqual([]);
+
+        for (const name of ["LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "NODE_OPTIONS", "PATH", "HOME", "ELECTRON_RUN_AS_NODE", "BASH_ENV", "bad name", "1X"]) {
+            expect(terminalLogins([{ ...base, env: { [name]: "v" } }])).toStrictEqual([]);
+        }
+
+        expect(terminalLogins([{ ...base, env: { A: "a\u{0}b" } }])).toStrictEqual([]);
+        expect(terminalLogins([{ ...base, args: ["a\u{0}b"] }])).toStrictEqual([]);
+        expect(terminalLogins([{ ...base, args: [1] }])).toStrictEqual([]);
+        expect(terminalLogins([{ ...base, args: "login" }])).toStrictEqual([]);
+        expect(terminalLogins([{ ...base, args: "a".repeat(17).split("") }])).toStrictEqual([]);
+        expect(terminalLogins([{ ...base, args: ["a".repeat(257)] }])).toStrictEqual([]);
+        expect(terminalLogins([{ ...base, env: { A: "a".repeat(1025) } }])).toStrictEqual([]);
+        expect(terminalLogins([{ ...base, env: ["A"] }])).toStrictEqual([]);
+    });
+
+    it("does not reuse an id an agent method has, caps the list, and takes anything else for none", () => {
+        expect(terminalLogins([{ id: "device", name: "Same id", type: "terminal" }], new Set(["device"]))).toStrictEqual([]);
+
+        const many = Array.from({ length: 30 }, (_, index) => {
+            return { id: `m${String(index)}`, name: "x".repeat(200), type: "terminal" };
+        });
+
+        expect(terminalLogins(many)).toHaveLength(8);
+        expect(terminalLogins(many)[0]?.name).toHaveLength(80);
+        expect(terminalLogins(undefined)).toStrictEqual([]);
+        expect(terminalLogins({})).toStrictEqual([]);
     });
 });

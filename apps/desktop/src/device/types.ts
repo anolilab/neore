@@ -126,7 +126,7 @@ export interface Download {
 /** A server as the local window lists it (`HostView`). */
 export interface HostView {
     /** The coding agents registered for this server (their commands are paths on it) and the folders each is approved for. */
-    acpAgents: { args: string[]; command: string; envNames: string[]; install: null; key: string; label: string }[];
+    acpAgents: { args: string[]; command: string; envNames: string[]; firstParty: boolean; install: null; key: string; label: string }[];
     acpConsents: { agentKey: string; folderId: string; folderLabel: string; folderPath: string }[];
     /** Whether the backend may hand this server's coding agents a block of account guidance (skills, project rules) with a prompt. */
     acpContext: boolean;
@@ -221,9 +221,17 @@ export interface SettingsView {
     /** Moves with every pairing and unpair: what a confirmation is given under, so it is not applied under another pairing. */
     pairingEpoch: number;
     requireShellSandbox: boolean;
+    /** Windows only (absent elsewhere): an approved folder the sandbox cannot reach, and why. The folder stays approved. */
+    rootNotes?: RootNote[];
     roots: string[];
     sandboxUnavailable: string | null;
     shellNetwork: NetworkTier;
+}
+
+/** What the settings view says about one approved folder the sandbox cannot reach (`rootNotes`). */
+export interface RootNote {
+    note: string;
+    path: string;
 }
 
 /** What the engine emits, parsed from the addon's JSON event strings. */
@@ -248,6 +256,12 @@ export interface DeviceCore {
     acpInstallNpm: (request: string) => Promise<string>;
     acpInstallPrune: (agentKey: string) => void;
     acpInstallStage: () => string;
+    acpInstallUv: (request: string) => Promise<string>;
+    /** Moving a thread's uncommitted work into a worktree (`acp/move/`): the roots come from the approval by ids, only while the folder's worktrees switch is on, and no link is followed. Each throws a fixed phrase. */
+    acpMoveCopyAsync: (folderId: string, worktreeId: string, relativePath: string, expect: string) => Promise<string>;
+    acpMoveObserveAsync: (folderId: string, worktreeId: string | undefined, relativePath: string) => Promise<string>;
+    acpMoveRemove: (folderId: string, worktreeId: string, relativePath: string) => void;
+    acpMoveRemoveEmptyDir: (folderId: string, worktreeId: string, relativePath: string) => void;
     /** Coding agents (ACP): JSON strings, parsed by `acp/`. The spawn plan holds secrets and never leaves the main process. */
     acpPermissionAnswer: (id: number, optionId: string) => void;
     acpPermissionAnswerBatch: (ids: number[]) => number;
@@ -277,9 +291,10 @@ export interface DeviceCore {
     acpSessionRoot: (agentKey: string, folderId: string, worktreeId?: string) => string;
     acpSign: (envelope: string, signature: string, outcome: string) => string;
     acpSignDetail: (envelope: string, signature: string, detail: string) => string;
-    /** The signed result of an `acp_restore`: one closed JSON document (a plan's rows, or a phrase with counts). Throws for anything else. */
+    /** The signed result of an `acp_restore` or an `acp_move`: one closed JSON document (a restore's rows or phrase with counts; a move's plan or `ready`). Throws for anything else. */
     acpSignList: (envelope: string, signature: string, body: string) => string;
-    acpSpawnPlanAsync: (agentKey: string, folder: string | null) => Promise<string>;
+    /** `gatewayToken` and `gatewayUrl`: both or neither, for Neore's own agent on the gateway route; the core refuses them anywhere else. */
+    acpSpawnPlanAsync: (agentKey: string, folder: string | null, gatewayToken?: string | null, gatewayUrl?: string | null) => Promise<string>;
     /** A coding agent's terminals (`acp/terminals.ts`), run by Rust in the shell sandbox; JSON strings. */
     acpTerminalAvailable: (folder: string) => boolean;
     acpTerminalKill: (handle: number) => void;
@@ -293,6 +308,10 @@ export interface DeviceCore {
     acpWorktreeRegister: (request: string) => string;
     /** Forgets a worktree once its folder is gone; `false` when none was registered under that folder and id. */
     acpWorktreeUnregister: (folderId: string, id: string) => boolean;
+    /** Deletes the saved sessions of Neore's own agent on THIS computer that have these ids: how many went; rejects with a fixed phrase, never a path. */
+    agentSessionsForget: (ids: string[]) => Promise<number>;
+    /** Deletes every saved session of Neore's own agent on this computer, whoever opened it: how many went. */
+    agentSessionsForgetAll: () => Promise<number>;
     auditTail: () => string[];
     /** The confined writer of file checkpoints (`checkpoint*`): the folder comes from the approval, never from the caller, and only while its switch is on. Each throws a fixed phrase. */
     checkpointRemove: (folderId: string, worktreeId: string | undefined, relativePath: string, expect: string) => void;
@@ -309,7 +328,9 @@ export interface DeviceCore {
     /** The epoch of the guidance consent for this computer (no id) or the named server, as saved now; a prepared call carries the one it was judged under (`acpPrepare`). */
     guidanceEpoch: (deviceId?: string) => number;
     hostAcpUpdate: (deviceId: string, update: string) => string;
-    hostAgentStart: (deviceId: string, handle: number, agentKey: string, folder: string) => string;
+    /** Checks a server's host binary before Neore's own agent starts there (ssh, off the main thread, never asks the person); rejects with a plain message. Any other agent passes at once. */
+    hostAgentCheckAsync: (deviceId: string, agentKey: string, folder: string) => Promise<string>;
+    hostAgentStart: (deviceId: string, handle: number, agentKey: string, folder: string, gatewayToken?: string | null, gatewayUrl?: string | null) => string;
     hostAgentStop: (handle: number) => void;
     hostAgentWrite: (handle: number, bytes: Buffer) => void;
     hostBrowse: (deviceId: string, path: string, after?: string) => Promise<string>;
@@ -318,7 +339,11 @@ export interface DeviceCore {
     hostDownload: (deviceId: string, path: string, destination: string) => Promise<string>;
     hostFileRead: (deviceId: string, path: string) => Promise<string>;
     hostFilesList: (deviceId: string, path: string, after?: string) => Promise<string>;
+    /** Every saved session on a connected server, whoever opened it (the same rejections). */
+    hostForgetAllSessions: (deviceId: string) => Promise<number>;
     hostForgetKey: (deviceId: string) => void;
+    /** The same for the ids named on a connected server, over its live connection only (never a new one): how many went. Rejects with one word: `unreachable`, `outdated` or `failed`. */
+    hostForgetSessions: (deviceId: string, ids: string[]) => Promise<number>;
     hostMakeDir: (deviceId: string, path: string) => Promise<string>;
     hostPair: (spec: string, deviceId: string, secret: string) => Promise<boolean>;
     hostProbe: (spec: string) => Promise<string>;
