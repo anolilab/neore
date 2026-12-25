@@ -2,6 +2,7 @@ import type { ReturnOf } from "@lunora/react";
 import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { onlineManager } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { useCommandDialogStore } from "@/components/command-dialog-store";
@@ -121,6 +122,53 @@ export const PureBlack: Story = {
     play: async ({ canvas }) => {
         await settle(canvas);
         await expect(getComputedStyle(document.documentElement).getPropertyValue("--background").trim()).toBe("#000000");
+    },
+};
+
+/** The browser's speech recognition: it hears one phrase as soon as it starts. Called with `new`. */
+function createStoryRecognition() {
+    const recognition = {
+        abort: () => recognition.onend?.(),
+        addEventListener: () => {},
+        onend: null as (() => void) | null,
+        onresult: null as ((event: unknown) => void) | null,
+        start: () => {
+            setTimeout(() => recognition.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: "Move the launch to Friday" }, isFinal: false }] }), 0);
+        },
+        stop: () => recognition.onend?.(),
+    };
+
+    return recognition;
+}
+
+/** A voice take running: its words are in the message box, with Stop and, beside it, the button that throws the take away. */
+export const VoiceTake: Story = {
+    beforeEach: () => {
+        const speech = globalThis as { SpeechRecognition?: unknown };
+        const real = speech.SpeechRecognition;
+
+        speech.SpeechRecognition = createStoryRecognition;
+
+        return () => {
+            speech.SpeechRecognition = real;
+            useChatUIStore.getState().clearComposer();
+        };
+    },
+    // No realtime token: the take runs on the browser's own recognition.
+    parameters: { msw: { handlers: { speech: http.post("/api/scribe-token", () => new HttpResponse(null, { status: 404 })) } } },
+    play: async ({ canvas }) => {
+        await settle(canvas);
+        await userEvent.click(await pressable(canvas, "Voice input"));
+
+        const message = canvas.getByRole("textbox", { name: "Message" });
+
+        await waitFor(() => expect(message).toHaveTextContent("Move the launch to Friday"), STATE_WAIT);
+        await userEvent.click(await canvas.findByRole("button", { name: "Cancel voice input" }, STATE_WAIT));
+        await waitFor(() => expect(message).not.toHaveTextContent("Move the launch"));
+
+        // The state the story shows: a new take, still listening.
+        await userEvent.click(await pressable(canvas, "Voice input"));
+        await canvas.findByRole("button", { name: "Stop listening" }, STATE_WAIT);
     },
 };
 

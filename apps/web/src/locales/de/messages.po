@@ -815,6 +815,12 @@ msgstr "{0} von {1} Unterhaltungen importiert"
 msgid "{0} of {1} tasks done"
 msgstr "{0} von {1} Aufgaben erledigt"
 
+#. placeholder {0}: formatNumber(balance.usedCredits, locale)
+#. placeholder {1}: formatNumber(balance.effectiveCredits, locale)
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{0} of {1} used"
+msgstr "{0} von {1} genutzt"
+
 #. placeholder {0}: parallelSelectedIds.size
 #: src/components/model-picker/model-picker.tsx
 msgid "{0} of {MAX_PARALLEL} selected"
@@ -844,6 +850,12 @@ msgstr "{0} von {total, plural, one {# Issue} other {# Issues}}"
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
 msgid "{0} of {total} selected"
 msgstr "{0} von {total} ausgewählt"
+
+#. placeholder {0}: quota.agentLabel
+#. placeholder {1}: quota.place
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{0} on {1}"
+msgstr "{0} auf {1}"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.deviceName
@@ -1712,6 +1724,10 @@ msgstr "{overflowCount, plural, one {# weiterer Benutzer} other {# weitere Benut
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, one {# Seite} other {# Seiten}}"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{percent} used"
+msgstr "{percent} genutzt"
+
 #: ../../packages/ui/src/components/calendar.tsx
 msgid "{prefixed}, selected"
 msgstr "{prefixed}, ausgewählt"
@@ -1873,6 +1889,10 @@ msgstr "{star, plural, one {# Stern} other {# Sterne}}"
 msgid "{stateLabel} Stop hands-free voice mode"
 msgstr "{stateLabel} Freihand-Sprachmodus beenden"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
+msgstr "{subAgents, plural, one {Enthält die Arbeit von # Sub-Agenten.} other {Enthält die Arbeit von # Sub-Agenten.}}"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{success, plural, one {# pull request linked.} other {# pull requests linked.}}"
 msgstr "{success, plural, one {# Pull Request verknüpft.} other {# Pull Requests verknüpft.}}"
@@ -1880,6 +1900,10 @@ msgstr "{success, plural, one {# Pull Request verknüpft.} other {# Pull Request
 #: src/features/devices/components/devices-settings.tsx
 msgid "{text} (gave up after {attempts} attempts)"
 msgstr "{text} (nach {attempts} Versuchen aufgegeben)"
+
+#: src/features/settings/components/chat/usage-tokens.tsx
+msgid "{thinking} thinking"
+msgstr "{thinking} Denken"
 
 #: src/features/code/components/git-host-step.tsx
 msgid "{title} could not be checked."
@@ -1951,9 +1975,17 @@ msgstr "{unpinned, plural, one {# Thread nicht mehr angeheftet.} other {# Thread
 msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}} {failedCount} could not be unpinned."
 msgstr "{unpinned, plural, one {# Thread nicht mehr angeheftet.} other {# Threads nicht mehr angeheftet.}} Bei {failedCount} wurde das Anheften nicht aufgehoben."
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "{unread, plural, one {# sub-agent is not counted: its chat is locked, deleted or ran on a paired computer.} other {# sub-agents are not counted: their chats are locked, deleted or ran on a paired computer.}}"
+msgstr "{unread, plural, one {# Sub-Agent ist nicht mitgezählt: Sein Chat ist gesperrt, gelöscht oder lief auf einem gekoppelten Computer.} other {# Sub-Agenten sind nicht mitgezählt: Ihre Chats sind gesperrt, gelöscht oder liefen auf einem gekoppelten Computer.}}"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{unreadableCount, plural, one {# file could not be read: it is gone from the repository or too large.} other {# files could not be read: they are gone from the repository or too large.}} Not read: {unreadableNames}."
 msgstr "{unreadableCount, plural, one {# Datei konnte nicht gelesen werden: Sie ist nicht mehr im Repository oder zu groß.} other {# Dateien konnten nicht gelesen werden: Sie sind nicht mehr im Repository oder zu groß.}} Nicht gelesen: {unreadableNames}."
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "{used} of {total} used"
+msgstr "{used} von {total} genutzt"
 
 #: src/features/workflow/components/collab/node-lock-indicator.tsx
 msgid "{userName} is editing"
@@ -1966,6 +1998,10 @@ msgstr "{value, plural, one {Nach # Sekunde} other {Nach # Sekunden}}"
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "{wait, plural, one {It is added after # second unless you stop it.} other {It is added after # seconds unless you stop it.}}"
 msgstr "{wait, plural, one {Sie wird nach # Sekunde hinzugefügt, wenn du es nicht verhinderst.} other {Sie wird nach # Sekunden hinzugefügt, wenn du es nicht verhinderst.}}"
+
+#: src/features/chat/requests/request-tray.tsx
+msgid "{waiting, plural, one {# request is waiting for you} other {# requests are waiting for you}}"
+msgstr "{waiting, plural, one {# Anfrage wartet auf dich} other {# Anfragen warten auf dich}}"
 
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
@@ -2076,6 +2112,10 @@ msgstr "<0>Webhook</0> — HTTP-POST-Anfragen von externen Diensten empfangen (S
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "~{approxTokenCount} tokens"
 msgstr "~{approxTokenCount} Tokens"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "≥ marks a total with steps that have no price."
+msgstr "≥ kennzeichnet eine Summe mit Schritten ohne Preis."
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "$0.01 to $25."
@@ -2366,6 +2406,10 @@ msgstr "Ein Chat"
 msgid "A chat in stateless mode cannot be filed."
 msgstr "Ein Chat im zustandslosen Modus kann keiner Sammlung hinzugefügt werden."
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "A chat is open, not a comparison"
+msgstr "Ein Chat ist geöffnet, kein Vergleich"
+
 #: src/features/home/components/home-page.tsx
 msgid "A chat is waiting for your answer"
 msgstr "Ein Chat wartet auf deine Antwort"
@@ -2390,9 +2434,17 @@ msgstr "Eine Chat-Antwort ist fertig"
 msgid "A chat that runs on your computer cannot start a side chat."
 msgstr "Ein Chat, der auf deinem Computer läuft, kann keinen Nebenchat starten."
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "A chat, a side question or the thread list is on the page"
+msgstr "Ein Chat, eine Zwischenfrage oder die Thread-Liste ist sichtbar"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent needs a repository to work on"
 msgstr "Ein Coding-Agent braucht ein Repository, an dem er arbeiten kann"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "A coding agent that reports its plan, such as Claude Code or Codex, shows here after its next reply."
+msgstr "Ein Coding-Agent, der seinen Tarif meldet, etwa Claude Code oder Codex, erscheint hier nach seiner nächsten Antwort."
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A coding-agent chat runs on your computer and cannot be shared."
@@ -2879,6 +2931,10 @@ msgstr "Ein temporärer Chat kann nicht in einen Worktree verschoben werden."
 #: src/features/chat/move/move-copy.ts
 msgid "A temporary chat cannot move."
 msgstr "Ein temporärer Chat kann nicht verschoben werden."
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "A text chat is open, not a comparison"
+msgstr "Ein Textchat ist geöffnet, kein Vergleich"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A thread"
@@ -3898,6 +3954,10 @@ msgstr "Nachdem du die Verbindung hier aktiviert hast, erhältst du eine Webhook
 msgid "After activating the connection here, you'll get a webhook URL to set as the Request URL in your Slack App's Event Subscriptions."
 msgstr "Nachdem du die Verbindung hier aktiviert hast, erhältst du eine Webhook-URL, die du als Request URL in den Event Subscriptions deiner Slack-App einträgst."
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "After moving through the thread list with the arrow keys"
+msgstr "Nach dem Bewegen durch die Thread-Liste mit den Pfeiltasten"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "After outside content"
 msgstr "Nach externem Inhalt"
@@ -4452,6 +4512,10 @@ msgstr "Zulassungsliste"
 msgid "Alloy (Neutral)"
 msgstr "Alloy (Neutral)"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Almost reached"
+msgstr "Fast erreicht"
+
 #: src/features/skills/components/skill-list.tsx
 msgid "Alphabetical"
 msgstr "Alphabetisch"
@@ -4480,6 +4544,7 @@ msgstr "Zusätzlich diese"
 msgid "Also viewing"
 msgstr "Sehen sich das auch an"
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/projects/components/rule-file-suggest-dialog.tsx
@@ -5228,7 +5293,7 @@ msgstr "Einen Chat archivieren, sobald seine verknüpfte Pull-Request zusammenge
 msgid "Archive all"
 msgstr "Alle archivieren"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Archive open thread"
 msgstr "Geöffneten Thread archivieren"
 
@@ -5426,6 +5491,10 @@ msgstr "Künstlerische Qualität für detailreiche Kompositionen"
 msgid "Artists who want Krea's aesthetic quality in an open-source, accessible model"
 msgstr "Künstler, die Kreas ästhetische Qualität in einem zugänglichen Open-Source-Modell wollen"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "As the agent said on {at}"
+msgstr "Laut Agent am {at}"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
 msgid "Asc"
 msgstr "Aufst."
@@ -5454,6 +5523,7 @@ msgid "Ask a quick question…"
 msgstr "Stelle eine kurze Frage…"
 
 #: src/features/chat/aside/composer-ask-aside.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Ask a side question"
 msgstr "Nebenfrage stellen"
 
@@ -5679,6 +5749,7 @@ msgstr "Auckland"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
+#: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
 #: src/features/workflow/components/gallery/gallery-card.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
@@ -7122,6 +7193,10 @@ msgstr "Kanada"
 msgid "Cancel"
 msgstr "Abbrechen"
 
+#: src/features/chat/thread/composer-voice-input.tsx
+msgid "Cancel and remove what was heard"
+msgstr "Abbrechen und das Gehörte entfernen"
+
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 msgid "Cancel deep work"
 msgstr "Deep Work abbrechen"
@@ -7142,7 +7217,7 @@ msgstr "Import abbrechen"
 msgid "Cancel Invitation"
 msgstr "Einladung zurückziehen"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Cancel or close"
 msgstr "Abbrechen oder schließen"
 
@@ -7157,6 +7232,10 @@ msgstr "Auswahl abbrechen"
 #: src/features/chat/host/host-clone.tsx
 msgid "Cancel the clone"
 msgstr "Klonen abbrechen"
+
+#: src/features/chat/thread/composer-voice-input.tsx
+msgid "Cancel voice input"
+msgstr "Spracheingabe abbrechen"
 
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/chat/thread/widgets/flight-widget.tsx
@@ -7488,7 +7567,7 @@ msgstr "Chat"
 #: src/features/chat/split/split-layout-store.ts
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/components/workspace-switch.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
@@ -8337,7 +8416,7 @@ msgstr "Schließen"
 msgid "Close {0}"
 msgstr "{0} schließen"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Close chat tab (split view)"
 msgstr "Chat-Tab schließen (geteilte Ansicht)"
 
@@ -8745,6 +8824,7 @@ msgid "Comfortable (default)"
 msgstr "Komfortabel (Standard)"
 
 #: src/features/devices/components/device-tool-call.tsx
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-builder-review.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
@@ -9152,7 +9232,7 @@ msgstr "Komplexe Vision- und Reasoning-Aufgaben, die das neueste multimodale Mod
 msgid "Complex visual reasoning requiring transparent thinking over visual inputs"
 msgstr "Komplexes visuelles Reasoning, das transparentes Denken über visuelle Eingaben erfordert"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Composer"
 msgstr "Eingabefeld"
 
@@ -10048,7 +10128,7 @@ msgstr "Einladungslink kopieren"
 msgid "Copy it now — it is not shown again."
 msgstr "Kopiere ihn jetzt – er wird nicht noch einmal angezeigt."
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Copy last code block"
 msgstr "Letzten Codeblock kopieren"
 
@@ -10175,6 +10255,7 @@ msgstr "Kernänderung"
 msgid "Corner radius"
 msgstr "Eckenradius"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/thread/message-cost-badge.tsx
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/eval-summary-stats.tsx
@@ -10189,6 +10270,10 @@ msgstr "Kosten"
 #: src/features/chat/thread/message-cost-badge.tsx
 msgid "Cost {display}"
 msgstr "Kosten {display}"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Cost by model"
+msgstr "Kosten nach Modell"
 
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -10540,6 +10625,10 @@ msgstr "Statistiken für diesen Thread konnten nicht geladen werden."
 msgid "Could not load the agent's questions."
 msgstr "Die Fragen des Agenten konnten nicht geladen werden."
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Could not load the cost by model."
+msgstr "Die Kosten nach Modell konnten nicht geladen werden."
+
 #: src/features/chat/sidebar/thread-context.tsx
 msgid "Could not load the linked issues."
 msgstr "Die verknüpften Issues konnten nicht geladen werden."
@@ -10621,6 +10710,10 @@ msgstr "Deine Aktivität konnte nicht geladen werden."
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Could not load your computers."
 msgstr "Deine Computer konnten nicht geladen werden."
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Could not load your limits."
+msgstr "Deine Limits konnten nicht geladen werden."
 
 #: src/features/settings/components/chat/deliver-to-select.tsx
 msgid "Could not load your messenger connections. Try again."
@@ -10718,6 +10811,10 @@ msgstr "Die Datei konnte nicht gelesen werden."
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "Could not read the import's progress."
 msgstr "Der Fortschritt des Imports konnte nicht gelesen werden."
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Could not read the limits of your coding agents."
+msgstr "Die Limits deiner Coding-Agenten konnten nicht gelesen werden."
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Could not read the pasted list"
@@ -11363,8 +11460,14 @@ msgid "Creators who want to both generate and edit images with a single frontier
 msgstr "Creator, die Bilder mit einem einzigen Modell in Spitzenqualität sowohl generieren als auch bearbeiten wollen"
 
 #: src/features/chat/thread/message-cost-badge.tsx
+#: src/features/settings/components/chat/usage-limits.tsx
 msgid "Credits"
 msgstr "Credits"
+
+#. placeholder {0}: organization.name
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Credits from {0}"
+msgstr "Guthaben von {0}"
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Credits per user:"
@@ -11647,6 +11750,14 @@ msgstr "Täglicher Kostentrend"
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Daily inbox summary"
 msgstr "Tägliche Posteingangs-Zusammenfassung"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Daily limits"
+msgstr "Tageslimits"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Daily limits reset once a day, at midnight UTC."
+msgstr "Tageslimits werden einmal am Tag zurückgesetzt, um Mitternacht UTC."
 
 #: src/routes/admin/gateway/index.tsx
 msgid "Daily LLM spend and request volume"
@@ -12238,7 +12349,7 @@ msgstr "Modell löschen?"
 msgid "Delete node"
 msgstr "Node löschen"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Delete open thread"
 msgstr "Geöffneten Thread löschen"
 
@@ -16951,6 +17062,7 @@ msgid "Filter rules updated"
 msgstr "Filterregeln aktualisiert"
 
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Filter shortcuts"
 msgstr "Filter-Tastenkürzel"
 
@@ -17010,7 +17122,7 @@ msgid "Find in table..."
 msgstr "In Tabelle suchen..."
 
 #: src/features/chat/thread/find/thread-find-bar.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Find in thread"
 msgstr "Im Thread suchen"
 
@@ -17120,6 +17232,10 @@ msgstr "Schritt „{step}“ korrigieren"
 #: src/features/develop/lib/fix-prompts.ts
 msgid "Fix the failing checks on pull request {address}. Read each failing check's log, find the cause and fix it on the pull request's branch. Before you push, run the failing tests or builds locally and show that they pass; after you push, confirm the checks are green on the pull request. Tell me which checks you fixed and how you know they pass."
 msgstr "Behebe die fehlgeschlagenen Prüfungen im Pull Request {address}. Lies das Log jeder fehlgeschlagenen Prüfung, finde die Ursache und behebe sie im Branch des Pull Requests. Führe vor dem Push die fehlgeschlagenen Tests oder Builds lokal aus und zeige, dass sie durchlaufen; bestätige nach dem Push, dass die Prüfungen im Pull Request grün sind. Sag mir, welche Prüfungen du behoben hast und woran du erkennst, dass sie durchlaufen."
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Fixed"
+msgstr "Fest"
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 msgid "Flagged for review"
@@ -18137,7 +18253,7 @@ msgstr "Zum Chat"
 msgid "Go to Chat"
 msgstr "Zum Chat"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to chat tab 1 to 9 (split view)"
 msgstr "Zu Chat-Tab 1 bis 9 wechseln (geteilte Ansicht)"
 
@@ -18145,11 +18261,11 @@ msgstr "Zu Chat-Tab 1 bis 9 wechseln (geteilte Ansicht)"
 msgid "Go to commented text: "
 msgstr "Zum kommentierten Text: "
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to first item"
 msgstr "Zum ersten Eintrag"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to last item"
 msgstr "Zum letzten Eintrag"
 
@@ -18211,6 +18327,10 @@ msgstr "Zu Folie {slideNumber}"
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Go to step {0}"
 msgstr "Zu Schritt {0}"
+
+#: src/features/chat/requests/request-card.tsx
+msgid "Go to the request"
+msgstr "Zur Anfrage"
 
 #: src/components/command-palette.tsx
 msgid "Go to Vault"
@@ -19555,6 +19675,7 @@ msgstr "Bilder"
 #: src/features/marketing/components/models-page.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-links.ts
+#: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Images"
 msgstr "Bilder"
@@ -20032,6 +20153,7 @@ msgstr "Tool-Details einbeziehen"
 msgid "Includes audio generation"
 msgstr "Inklusive Audiogenerierung"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/header/thread-stats-dialog.tsx
 msgid "Includes replies billed to your own API key."
 msgstr "Enthält Antworten, die über deinen eigenen API-Schlüssel abgerechnet werden."
@@ -20786,7 +20908,7 @@ msgid "Judge: {0}"
 msgstr "Bewerter: {0}"
 
 #: src/features/chat/thread/thread.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Jump to my last message"
 msgstr "Zu meiner letzten Nachricht springen"
 
@@ -20949,6 +21071,10 @@ msgstr "Tastenkürzel auf Standardwerte zurückgesetzt"
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Keyboard shortcuts updated successfully"
 msgstr "Tastenkürzel erfolgreich aktualisiert"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Keys"
+msgstr "Tasten"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Keys are encrypted at rest using AES-256-GCM with HKDF-derived per-purpose keys. They are never exposed to the client after being saved. All key operations are audit-logged and rate-limited."
@@ -21521,7 +21647,7 @@ msgstr "Leer lassen, um die Eingabe des verbundenen Knotens zu verwenden"
 msgid "Leave Organization"
 msgstr "Organisation verlassen"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Leave selection or navigation"
 msgstr "Auswahl oder Navigation verlassen"
 
@@ -21665,6 +21791,14 @@ msgstr "Wie Allgemein, legt aber zusätzlich Ausgabeformat, Validierungsregeln u
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Limit height of long code blocks"
 msgstr "Höhe langer Codeblöcke begrenzen"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Limit reached"
+msgstr "Limit erreicht"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Limits"
+msgstr "Limits"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Line"
@@ -22222,6 +22356,10 @@ msgstr "Statistiken werden geladen…"
 msgid "Loading tasks…"
 msgstr "Aufgaben werden geladen…"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Loading the cost by model…"
+msgstr "Kosten nach Modell werden geladen…"
+
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Loading the guest link…"
 msgstr "Gastlink wird geladen …"
@@ -22661,7 +22799,7 @@ msgstr "Niedriger = subtile Änderungen, höher = starke Umwandlung"
 msgid "Lower cost than Wan 2.5"
 msgstr "Günstiger als Wan 2.5"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Lower reasoning effort"
 msgstr "Reasoning-Aufwand verringern"
 
@@ -23718,6 +23856,10 @@ msgstr "Mikrofon {shortId}"
 msgid "Microphone access denied. Please allow microphone access in your browser settings."
 msgstr "Mikrofonzugriff verweigert. Bitte erlaube den Mikrofonzugriff in deinen Browsereinstellungen."
 
+#: src/features/chat/thread/dictation/use-voice-input-block.ts
+msgid "Microphone access is blocked. Allow it in your browser settings to use voice input."
+msgstr "Der Mikrofonzugriff ist blockiert. Erlaube ihn in den Browsereinstellungen, um die Spracheingabe zu nutzen."
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Microsoft App ID of your Azure Bot"
 msgstr "Microsoft App ID deines Azure-Bots"
@@ -23940,6 +24082,7 @@ msgid "Mode: {0}"
 msgstr "Modus: {0}"
 
 #: src/features/admin/components/admin-provider-cache-row.tsx
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/host/host-options.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/evals/components/model-comparison.tsx
@@ -24720,7 +24863,7 @@ msgstr "Navigieren → {url}"
 msgid "Navigate between cells"
 msgstr "Zwischen Zellen navigieren"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Navigate threads"
 msgstr "Threads navigieren"
 
@@ -24738,7 +24881,7 @@ msgstr "Navigiere zu {target}..."
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: src/components/command-palette.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 msgid "Navigation"
 msgstr "Navigation"
@@ -24986,7 +25129,7 @@ msgid "New case"
 msgstr "Neuer Testfall"
 
 #: src/components/not-found.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "New chat"
 msgstr "Neuer Chat"
 
@@ -25076,7 +25219,7 @@ msgstr "Neuer Gruppenchat"
 msgid "New high quality model for photorealism and text rendering"
 msgstr "Neues hochwertiges Modell für Fotorealismus und Textdarstellung"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "New line in message"
 msgstr "Neue Zeile in der Nachricht"
 
@@ -25139,7 +25282,7 @@ msgstr "Neue Aufgabe"
 msgid "New task run · earlier messages were not sent to the model"
 msgstr "Neuer Aufgabenlauf · frühere Nachrichten wurden nicht an das Modell gesendet"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "New temporary chat"
 msgstr "Neuer temporärer Chat"
 
@@ -25209,7 +25352,7 @@ msgstr "Nächster Branch"
 msgid "Next chapter"
 msgstr "Nächstes Kapitel"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Next chat tab (split view)"
 msgstr "Nächster Chat-Tab (geteilte Ansicht)"
 
@@ -25221,7 +25364,7 @@ msgstr "nächste Generation"
 msgid "Next image"
 msgstr "Nächstes Bild"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Next item"
 msgstr "Nächstes Element"
 
@@ -26013,6 +26156,7 @@ msgid "No shortcuts found"
 msgstr "Keine Tastenkürzel gefunden"
 
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "No shortcuts match \"{query}\"."
 msgstr "Keine Tastenkürzel passen zu „{query}“."
 
@@ -26445,6 +26589,10 @@ msgstr "Nicht abgesendet"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Not these"
 msgstr "Diese nicht"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Not typing in a field"
+msgstr "Nicht beim Tippen in einem Feld"
 
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/workflow/components/nodes/comment-node.tsx
@@ -27267,7 +27415,7 @@ msgstr "Offene Chats"
 msgid "Open Code"
 msgstr "Code öffnen"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Open command palette"
 msgstr "Befehlspalette öffnen"
 
@@ -27359,7 +27507,7 @@ msgstr "Nachricht öffnen"
 msgid "Open messages"
 msgstr "Nachrichten öffnen"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Open model picker"
 msgstr "Modellauswahl öffnen"
 
@@ -27544,7 +27692,7 @@ msgstr "Öffne diesen Chat in der Desktop-App"
 msgid "Open this model's chat on its own to take control of its browser."
 msgstr "Öffne den Chat dieses Modells einzeln, um seinen Browser zu steuern."
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Open thread"
 msgstr "Thread öffnen"
 
@@ -29192,6 +29340,10 @@ msgstr "Plane meine Woche"
 msgid "Plan two days in Lisbon"
 msgstr "Plane zwei Tage in Lissabon"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Plan usage"
+msgstr "Tarifnutzung"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "planner"
 msgstr "Planer"
@@ -29707,7 +29859,7 @@ msgstr "Vorheriger Branch"
 msgid "Previous chapter"
 msgstr "Vorheriges Kapitel"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Previous chat tab (split view)"
 msgstr "Vorheriger Chat-Tab (geteilte Ansicht)"
 
@@ -29723,7 +29875,7 @@ msgstr "Hochwertiges Modell der vorherigen Generation für komplexe Szenen"
 msgid "Previous image"
 msgstr "Vorheriges Bild"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Previous item"
 msgstr "Vorheriges Element"
 
@@ -30672,7 +30824,7 @@ msgstr "Radius"
 msgid "rag"
 msgstr "rag"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Raise reasoning effort"
 msgstr "Reasoning-Aufwand erhöhen"
 
@@ -31102,7 +31254,7 @@ msgstr "Aufzeichnen"
 msgid "Record {0}"
 msgstr "Aufzeichnen: {0}"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Record audio"
 msgstr "Audio aufnehmen"
 
@@ -32071,6 +32223,10 @@ msgstr "Wird angefragt…"
 msgid "Requests"
 msgstr "Anfragen"
 
+#: src/features/chat/requests/request-tray.tsx
+msgid "Requests waiting for you"
+msgstr "Anfragen, die auf dich warten"
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "required"
 msgstr "erforderlich"
@@ -32184,6 +32340,10 @@ msgstr "Zoom zurücksetzen"
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
 msgid "Reset zoom (100%)"
 msgstr "Zoom zurücksetzen (100 %)"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Resets {at}"
+msgstr "Zurückgesetzt: {at}"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 msgid "Resize {label} column"
@@ -33725,7 +33885,7 @@ msgstr "Suchergebnisse ({0})"
 msgid "Search sent prompts"
 msgstr "Gesendete Prompts durchsuchen"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Search sent prompts (in the composer)"
 msgstr "Gesendete Prompts durchsuchen (im Eingabefeld)"
 
@@ -33783,7 +33943,7 @@ msgid "Search thread titles and summaries"
 msgstr "Thread-Titel und Zusammenfassungen durchsuchen"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Search threads"
 msgstr "Threads suchen"
 
@@ -33958,7 +34118,7 @@ msgstr "Stimme auswählen"
 msgid "Select all"
 msgstr "Alle auswählen"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Select all (in selection mode)"
 msgstr "Alle auswählen (im Auswahlmodus)"
 
@@ -34168,6 +34328,10 @@ msgstr "Ausgewählte Referenz"
 msgid "Selected thread"
 msgstr "Ausgewählter Thread"
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Selecting or moving through the thread list"
+msgstr "Beim Auswählen oder Bewegen in der Thread-Liste"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Selection"
 msgstr "Auswahl"
@@ -34243,7 +34407,7 @@ msgstr "Sende eine Nachricht, um den Agenten erneut zu starten, und lade dann ne
 msgid "Send a new verification link"
 msgstr "Neuen Bestätigungslink senden"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Send and open next thread"
 msgstr "Senden und nächsten Thread öffnen"
 
@@ -34281,7 +34445,7 @@ msgstr "Während des Durchlaufs eines Coding-Agenten senden"
 msgid "Send feedback"
 msgstr "Feedback senden"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Send from any mode"
 msgstr "Aus jedem Modus senden"
 
@@ -34301,7 +34465,7 @@ msgstr "Magic Link senden"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
 #: src/features/chat/thread/composer-input-area.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Send message"
 msgstr "Nachricht senden"
 
@@ -34975,11 +35139,11 @@ msgid "Show installed models in picker"
 msgstr "Installierte Modelle in der Auswahl anzeigen"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Show keyboard shortcuts"
 msgstr "Tastenkürzel anzeigen"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Show keyboard shortcuts (outside text fields)"
 msgstr "Tastenkürzel anzeigen (außerhalb von Textfeldern)"
 
@@ -36224,6 +36388,10 @@ msgstr "Geteilte Ansicht aktiviert"
 msgid "Split view is full. Close a chat first."
 msgstr "Die geteilte Ansicht ist voll. Schließe zuerst einen Chat."
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Split view is on, not typing in a field"
+msgstr "Geteilte Ansicht ist an, nicht beim Tippen in einem Feld"
+
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Spotify"
 msgstr "Spotify"
@@ -37226,6 +37394,7 @@ msgstr "Sub-Agent-Rollen"
 msgid "Sub-agent was not approved."
 msgstr "Der Sub-Agent wurde nicht genehmigt."
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Sub-agents"
 msgstr "Sub-Agenten"
@@ -38272,6 +38441,10 @@ msgstr "Modell zur Textgenerierung"
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Text generation with streaming support"
 msgstr "Textgenerierung mit Streaming-Unterstützung"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Text messages"
+msgstr "Textnachrichten"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Text only: no web search, tools, or file and image input."
@@ -39652,6 +39825,18 @@ msgstr "Die MCP Registry ist gerade nicht verfügbar. Stattdessen werden beliebt
 msgid "The member list could not be loaded."
 msgstr "Die Mitgliederliste konnte nicht geladen werden."
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "The message box is on the page"
+msgstr "Das Nachrichtenfeld ist sichtbar"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "The message box is on the page and the model has reasoning effort"
+msgstr "Das Nachrichtenfeld ist sichtbar und das Modell hat einen Denkaufwand"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "The message box is on the page, not typing in a field"
+msgstr "Das Nachrichtenfeld ist sichtbar, nicht beim Tippen in einem Feld"
+
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "The message could not be sent. Check your connection and try again."
 msgstr "Die Nachricht konnte nicht gesendet werden. Prüfe deine Verbindung und versuche es erneut."
@@ -40210,6 +40395,14 @@ msgstr "Der Text ist zu lang. Das Limit beträgt {bodyLimit} Byte."
 msgid "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
 msgstr "Der Thread verschwindet bis dahin aus deiner aktiven Liste. Eine Genehmigung, eine Frage oder eine fehlgeschlagene Ausführung holt ihn früher zurück."
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "The thread list is in selection mode, not typing in a field"
+msgstr "Die Thread-Liste ist im Auswahlmodus, nicht beim Tippen in einem Feld"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "The thread list is on the page, not typing in a field"
+msgstr "Die Thread-Liste ist sichtbar, nicht beim Tippen in einem Feld"
+
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "The title could not be saved. Try again."
 msgstr "Der Titel konnte nicht gespeichert werden. Versuche es erneut."
@@ -40461,6 +40654,14 @@ msgstr "Denkmodus auf DeepSeeks neuestem Chat-Modell"
 msgid "Thinking mode on Google's fast Flash model"
 msgstr "Denkmodus auf Googles schnellem Flash-Modell"
 
+#: src/features/settings/components/chat/usage-settings.tsx
+msgid "Thinking Tokens"
+msgstr "Denk-Tokens"
+
+#: src/features/settings/components/chat/usage-settings.tsx
+msgid "Thinking tokens are part of the completion tokens. They count only replies whose model reports them."
+msgstr "Denk-Tokens sind Teil der Antwort-Tokens. Gezählt werden nur Antworten, deren Modell sie meldet."
+
 #: src/features/marketing/data/models-data.ts
 msgid "Thinking-enabled 80B MoE architecture"
 msgstr "80B-MoE-Architektur mit Denkmodus"
@@ -40607,6 +40808,10 @@ msgstr "Dieser Branch wurde inzwischen geändert. Prüfe ihn und speichere erneu
 msgid "This browser cannot receive push notifications here."
 msgstr "Dieser Browser kann hier keine Push-Benachrichtigungen empfangen."
 
+#: src/features/chat/thread/dictation/use-voice-input-block.ts
+msgid "This browser does not support voice input."
+msgstr "Dieser Browser unterstützt keine Spracheingabe."
+
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "This bundle came from someone else"
 msgstr "Dieses Bundle stammt von jemand anderem"
@@ -40704,6 +40909,10 @@ msgstr "Dieser Chat konnte nicht verschoben werden und bleibt im Projektordner. 
 msgid "This chat could not move and stays in the project folder. The worktree it made is still there, on {branch}."
 msgstr "Dieser Chat konnte nicht verschoben werden und bleibt im Projektordner. Der erstellte Worktree ist noch auf {branch} vorhanden."
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "This chat did more work than is counted here."
+msgstr "Dieser Chat hat mehr Arbeit erledigt, als hier gezählt wird."
+
 #: src/features/chat/compaction/compaction-chip.tsx
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "Dieser Chat war inaktiv, daher ist der Cache des Modells abgelaufen. Komprimiere die älteren Nachrichten, damit die nächste Antwort günstiger wird. Dein Chat bleibt unverändert."
@@ -40784,6 +40993,10 @@ msgstr "Dieser Chat läuft jetzt in einem anderen Ordner oder auf einem anderen 
 #: src/features/chat/move/move-dialog.tsx
 msgid "This chat now works in its own worktree."
 msgstr "Dieser Chat arbeitet jetzt in einem eigenen Worktree."
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+#~ msgid "This chat started more sub-agents than are counted here."
+#~ msgstr "Dieser Chat hat mehr Sub-Agenten gestartet, als hier gezählt werden."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "This chat was locked or removed before the computer took the commit."
@@ -41812,7 +42025,7 @@ msgstr "Thread-Details"
 msgid "Thread is now permanent"
 msgstr "Thread ist jetzt dauerhaft"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Thread list"
 msgstr "Thread-Liste"
 
@@ -42056,7 +42269,7 @@ msgstr "Elementpalette umschalten"
 msgid "Toggle interactivity"
 msgstr "Interaktivität umschalten"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Toggle left sidebar"
 msgstr "Linke Seitenleiste umschalten"
 
@@ -42069,7 +42282,7 @@ msgstr "Linke Seitenleiste umschalten ({0})"
 msgid "Toggle property panel"
 msgstr "Eigenschaftenbereich umschalten"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Toggle right sidebar"
 msgstr "Rechte Seitenleiste umschalten"
 
@@ -42116,6 +42329,7 @@ msgstr "Token-Anzahl"
 msgid "Token usage and cost breakdown per model for the selected period"
 msgstr "Token-Nutzung und Kostenaufschlüsselung pro Modell für den gewählten Zeitraum"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/projects/components/project-usage-summary.tsx
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
@@ -42386,6 +42600,10 @@ msgstr "Text-zu-Video-Qualität auf Spitzenniveau"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Toronto"
 msgstr "Toronto"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Total"
+msgstr "Gesamt"
 
 #: ../../packages/ui/src/components/ai-elements/context.tsx
 msgid "Total cost"
@@ -42930,6 +43148,14 @@ msgstr "Nachricht eingeben..."
 msgid "Typeface for the whole interface. Code blocks always stay monospace."
 msgstr "Schriftart für die gesamte Oberfläche. Codeblöcke bleiben immer monospace."
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Typing in the message box"
+msgstr "Beim Tippen im Nachrichtenfeld"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Typing in the message box of a chat, while the send setting leaves the key free"
+msgstr "Beim Tippen im Nachrichtenfeld eines Chats, solange die Sendeeinstellung die Taste freilässt"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Typing text..."
 msgstr "Text wird eingegeben..."
@@ -43157,6 +43383,10 @@ msgstr "Unbekannt"
 #: src/features/auth/components/settings/security/session-cell.tsx
 msgid "Unknown Device"
 msgstr "Unbekanntes Gerät"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Unknown model"
+msgstr "Unbekanntes Modell"
 
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Unknown user"
@@ -44351,6 +44581,7 @@ msgid "video understanding"
 msgstr "Videoverständnis"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
+#: src/features/settings/components/chat/usage-limits.tsx
 msgid "Videos"
 msgstr "Videos"
 
@@ -44626,6 +44857,10 @@ msgstr "Sprachtaste"
 msgid "Voice input"
 msgstr "Spracheingabe"
 
+#: src/features/chat/thread/composer-voice-input.tsx
+msgid "Voice input cancelled"
+msgstr "Spracheingabe abgebrochen"
+
 #: ../../packages/ui/src/components/elevenlabs/voice-button.tsx
 msgid "Voice input complete"
 msgstr "Spracheingabe abgeschlossen"
@@ -44633,6 +44868,10 @@ msgstr "Spracheingabe abgeschlossen"
 #: ../../packages/ui/src/components/elevenlabs/voice-button.tsx
 msgid "Voice input failed"
 msgstr "Spracheingabe fehlgeschlagen"
+
+#: src/features/chat/thread/dictation/use-voice-input-block.ts
+msgid "Voice input is off while the message box is locked."
+msgstr "Die Spracheingabe ist aus, solange das Nachrichtenfeld gesperrt ist."
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Voice must be {SKILL_VOICE_MAX} characters or less"
@@ -44755,6 +44994,10 @@ msgstr "wartet auf dich"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Waiting for you"
 msgstr "Wartet auf dich"
+
+#: src/features/chat/requests/request-card.tsx
+msgid "Waiting for you above the message box."
+msgstr "Wartet über dem Nachrichtenfeld auf dich."
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Waiting for you in the Computer window. Answer there; this stops waiting if you close it here."
@@ -45073,6 +45316,10 @@ msgstr "Was ist im kostenlosen Tarif enthalten?"
 msgid "What is it about?"
 msgstr "Worum geht es?"
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "What is left of your limits, and when each one resets"
+msgstr "Was von deinen Limits übrig ist und wann sie zurückgesetzt werden"
+
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "What is Neore Gateway?"
 msgstr "Was ist Neore Gateway?"
@@ -45215,6 +45462,7 @@ msgid "WhatsApp Verify Token"
 msgstr "WhatsApp Verify Token"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "When"
 msgstr "Wann"
 
@@ -45292,6 +45540,11 @@ msgstr "Wann nutzen"
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "When to use: {0}"
 msgstr "Wann nutzen: {0}"
+
+#. placeholder {0}: row.when
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "When: {0}"
+msgstr "Wann: {0}"
 
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Where a sub-agent or side chat opens"
@@ -45514,6 +45767,10 @@ msgstr "Diesen Vorschlag zurücknehmen?"
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Withdrawn"
 msgstr "Zurückgezogen"
+
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Within the limit"
+msgstr "Innerhalb des Limits"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Without one, your SSH agent and default keys are used. Passwords are not supported yet."
@@ -46222,6 +46479,10 @@ msgstr "Dein Konto hat bereits die maximale Anzahl an API-Schlüsseln, daher wur
 msgid "Your account and all associated data are being deleted. This cannot be cancelled."
 msgstr "Dein Konto und alle zugehörigen Daten werden gelöscht. Das kann nicht abgebrochen werden."
 
+#: src/features/settings/components/chat/usage-limits.tsx
+msgid "Your account has no daily limits."
+msgstr "Dein Konto hat keine Tageslimits."
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Your answer"
 msgstr "Deine Antwort"
@@ -46576,6 +46837,10 @@ msgstr "Dein eigenes"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Your own Anthropic key. Required to delegate work to Claude Code."
 msgstr "Dein eigener Anthropic-Schlüssel. Erforderlich, um Arbeit an Claude Code zu delegieren."
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Your own chat is open, not typing in a field"
+msgstr "Dein eigener Chat ist geöffnet, nicht beim Tippen in einem Feld"
 
 #: src/features/vault/components/site-logins.tsx
 msgid "Your own chats can always use it. A bot's chats can use it only when you tick that bot here. Shared, public, group and messenger chats never can."

@@ -59,6 +59,8 @@ export interface ScribeCallbacks {
 }
 
 export interface ScribeSession {
+    /** Releases the microphone and the socket at once and reports nothing more: the take is thrown away. */
+    cancel: () => void;
     /** Finalises the current utterance, then releases the microphone and socket. */
     stop: () => Promise<void>;
 }
@@ -317,6 +319,7 @@ export const startScribeSession = async ({
     });
 
     return {
+        cancel: release,
         stop: async () => {
             if (released) {
                 return;

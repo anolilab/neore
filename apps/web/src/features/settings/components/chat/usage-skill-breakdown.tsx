@@ -10,6 +10,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 import { BACKFILL_REFETCH_MS, useRefetchAfterBackfill } from "../../hooks/use-usage-backfill";
 import { keepAcrossDayTurn, useUsageToday } from "../../hooks/use-usage-today";
 import { formatUsd, periodStart } from "../../lib/usage-activity";
+import { UsageTokens } from "./usage-tokens";
 
 /** The `skillKey` the backend files plain-assistant replies under; mirrors DEFAULT_SKILL_KEY in the backend's activity logic. */
 const DEFAULT_SKILL_KEY = "__assistant__";
@@ -23,8 +24,6 @@ interface UsageSkillBreakdownProps {
     /** The usage page's selected window, in days. */
     days: number;
 }
-
-const formatTokens = (count: number, locale: string): string => new Intl.NumberFormat(locale, { maximumFractionDigits: 1, notation: "compact" }).format(count);
 
 /** Replies, tokens and spend per skill (or group-chat agent) over the page's selected window. */
 const UsageSkillBreakdown: FC<UsageSkillBreakdownProps> = ({ backfilling, days }) => {
@@ -98,7 +97,9 @@ const UsageSkillBreakdown: FC<UsageSkillBreakdownProps> = ({ backfilling, days }
                                     <TableRow key={skill.skillKey}>
                                         <TableCell className="font-medium">{skillLabel(skill)}</TableCell>
                                         <TableCell className="text-right tabular-nums">{skill.replies.toLocaleString(locale)}</TableCell>
-                                        <TableCell className="text-right tabular-nums">{formatTokens(skill.tokens, locale)}</TableCell>
+                                        <TableCell className="text-right tabular-nums">
+                                            <UsageTokens reasoningTokens={skill.reasoningTokens} tokens={skill.tokens} />
+                                        </TableCell>
                                         <TableCell className="text-right tabular-nums">{formatUsd(skill.costMicrodollars, locale)}</TableCell>
                                         <TableCell>
                                             <div
