@@ -190,6 +190,20 @@ const cases = {
         good: ["fn run(child: Child) { let output = wait_within(child, PATIENCE)?; }\n#[cfg(test)]\nmod tests { fn t(c: Child) { c.wait_with_output(); } }"],
         path: "packages/device-core/src/ssh.rs",
     },
+    "small-icon-button-without-coarse-area": {
+        bad: [
+            `const a = <Button aria-label="Edit" onClick={edit} size="icon-sm" variant="ghost" />;`,
+            `const a = <Button className="size-6 shrink-0" size="icon-xs" />;`,
+            `const a = <Button className={cn("opacity-0", open && "bg-accent")} size="icon-sm" />;`,
+        ],
+        good: [
+            `const a = <Button className="pointer-coarse:size-11" size="icon-sm" />;`,
+            `const a = <Button className={cn("any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11", open && "bg-accent")} size="icon-xs" />;`,
+            `const a = <Button className={TOUCH_TARGET} size="icon-sm" />;`,
+            `const a = <Button size="icon" />; const b = <button size="icon-sm" />;`,
+        ],
+        path: "apps/web/src/a.tsx",
+    },
     "test-accepts-any-rejection": {
         bad: [`await expect(run()).rejects.toThrow();`, `const result = await run().then(() => "ok", () => "refused");`],
         good: [

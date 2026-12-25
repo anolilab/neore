@@ -15,7 +15,7 @@ import {
     rawControlCharacter,
     realDelayInTest,
 } from "./general-rules.mjs";
-import { enterWithoutCompositionCheck, leadingImportantModifier, numberShownWithToFixed } from "./web-rules.mjs";
+import { enterWithoutCompositionCheck, leadingImportantModifier, numberShownWithToFixed, smallIconButtonWithoutCoarseArea } from "./web-rules.mjs";
 
 /** Every rule of this repository. A new one needs a case in `rules.test.mjs`; `check.mjs --update` records what it finds today. */
 export default [
@@ -43,6 +43,7 @@ export default [
     rawControlCharacter,
     realDelayInTest,
     rustWaitWithoutDeadline,
+    smallIconButtonWithoutCoarseArea,
     unlistedClaimScope,
     unmaskedToken,
     unserializedSettingsSwitch,
