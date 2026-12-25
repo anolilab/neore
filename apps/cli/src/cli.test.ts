@@ -342,6 +342,51 @@ describe("chat end to end against a fake API", () => {
         expect(seen).toEqual(["POST /api/v1/chat Bearer nk_1", "POST /api/v1/chat/stream Bearer nk_1"]);
     });
 
+    it("creates a task with the zone of its schedule, or one that follows the person", async () => {
+        await writeConfig({ apiKey: "nk_1", apiUrl: "https://api.test" }, join(directory, "config.json"));
+
+        const bodies: unknown[] = [];
+        const context = contextWith((async (_url: string, init: RequestInit) => {
+            bodies.push(JSON.parse(String(init.body)));
+
+            return Response.json({ id: "t1" }, { status: 201 });
+        }) as unknown as typeof fetch);
+        const create = ["tasks", "create", "--title", "News", "--instructions", "Read it"];
+
+        expect(await run([...create, "--cron", "0 9 * * *", "--timezone", "Europe/Berlin"], context)).toBe(EXIT.ok);
+        expect(await run([...create, "--cron", "0 9 * * *", "--timezone", "follow"], context)).toBe(EXIT.ok);
+        expect(bodies).toEqual([
+            { cronExpression: "0 9 * * *", instructions: "Read it", timezone: "Europe/Berlin", title: "News" },
+            { cronExpression: "0 9 * * *", instructions: "Read it", timezoneMode: "follow", title: "News" },
+        ]);
+
+        expect(await run([...create, "--timezone", "Europe/Berlin"], context)).toBe(EXIT.usage);
+        expect(await run([...create, "--cron", "0 9 * * *", "--timezone", ""], context)).toBe(EXIT.usage);
+        expect(await run(["tasks", "ls", "--timezone", "follow"], context)).toBe(EXIT.usage);
+    });
+
+    it("creates a task limited to the tools, files and skills it names, where an empty list allows none", async () => {
+        await writeConfig({ apiKey: "nk_1", apiUrl: "https://api.test" }, join(directory, "config.json"));
+
+        const bodies: { scope?: unknown }[] = [];
+        const context = contextWith((async (_url: string, init: RequestInit) => {
+            bodies.push(JSON.parse(String(init.body)) as { scope?: unknown });
+
+            return Response.json({ id: "t1" }, { status: 201 });
+        }) as unknown as typeof fetch);
+        const create = ["tasks", "create", "--title", "News", "--instructions", "Read it"];
+
+        expect(await run([...create, "--tools", "webSearch, connector=gmail:*", "--files", "f1", "--skills", ""], context)).toBe(EXIT.ok);
+        expect(await run([...create, "--rule-files", "tone,prices"], context)).toBe(EXIT.ok);
+        expect(await run(create, context)).toBe(EXIT.ok);
+        expect(bodies.map((body) => body.scope)).toEqual([
+            { files: { collectionIds: [], fileIds: ["f1"], ruleFileIds: [] }, skillIds: [], tools: ["webSearch", "connector=gmail:*"] },
+            { files: { collectionIds: [], fileIds: [], ruleFileIds: ["tone", "prices"] } },
+            undefined,
+        ]);
+        expect(await run(["tasks", "ls", "--rule-files", "tone"], context)).toBe(EXIT.usage);
+    });
+
     describe("thread start and send", () => {
         const completed = (status: string, text = "Hello"): Response => Response.json({ messageId: "m1", reasoning: "", status, text, threadId: "th1" });
 
@@ -947,8 +992,10 @@ describe("policy show", () => {
             models: { allowed: ["gpt-5"] },
             permissionCap: "ask",
             providers: { allowed: ["openrouter", "cloudflare"] },
+            retention: { archivedDays: 90 },
             schemaVersion: 1,
             settings: { memoryEnabled: { locked: true, value: false } },
+            telemetry: "off",
         },
         revision: 3,
         role: "owner",
@@ -982,7 +1029,9 @@ describe("policy show", () => {
         expect(out).toContain("Acme Research (org_acme) - owner, can edit; revision 3");
         expect(out).toContain("models:        gpt-5");
         expect(out).toContain("providers:     openrouter, cloudflare");
+        expect(out).toContain("retention:     archived chats are deleted after 90 days");
         expect(out).toContain("setting memoryEnabled: locked off");
+        expect(out).toContain("telemetry:     off for every member");
         expect(out).toContain('"bge-m3"');
     });
 

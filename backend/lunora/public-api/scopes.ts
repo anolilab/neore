@@ -12,7 +12,7 @@
  * job that only posts) from exfiltrating anything.
  */
 
-export const API_RESOURCES = ["chat", "threads", "skills", "tasks", "knowledge", "memories", "models", "triggers", "workflows"] as const;
+export const API_RESOURCES = ["chat", "threads", "skills", "tasks", "knowledge", "memories", "models", "triggers", "usage", "workflows"] as const;
 
 export type ApiResource = (typeof API_RESOURCES)[number];
 
@@ -26,8 +26,9 @@ export type ApiScopes = Partial<Record<ApiResource, ApiAction[]>>;
 /**
  * The resources a key created without scopes can read. Spelled out rather than
  * derived from `API_RESOURCES`: a new resource would otherwise be granted to every
- * key a client that predates scopes mints, and `triggers` and `workflows`
- * start paid runs, so they are granted only when a key asks for them by name.
+ * key a client that predates scopes mints. `triggers` and `workflows` start paid
+ * runs, and `usage` tells what the account spends and on which projects, so they
+ * are granted only when a key asks for them by name.
  */
 const DEFAULT_READ_RESOURCES = ["chat", "threads", "skills", "tasks", "knowledge", "memories", "models"] as const satisfies ReadonlyArray<ApiResource>;
 
@@ -37,6 +38,9 @@ const DEFAULT_READ_RESOURCES = ["chat", "threads", "skills", "tasks", "knowledge
  * minted by a client that predates scopes must not be able to delete data.
  */
 export const DEFAULT_API_SCOPES: ApiScopes = Object.fromEntries(DEFAULT_READ_RESOURCES.map((resource) => [resource, ["read"]])) as ApiScopes;
+
+/** What `neore login --device` gives the CLI: the defaults, and the account's own usage. Read-only, as its approval page says. */
+export const CLI_DEVICE_SCOPES: ApiScopes = { ...DEFAULT_API_SCOPES, usage: ["read"] };
 
 const isResource = (value: string): value is ApiResource => (API_RESOURCES as ReadonlyArray<string>).includes(value);
 

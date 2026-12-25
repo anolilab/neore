@@ -57,6 +57,7 @@ import rootBeforeLoad from "@/lib/root-before-load";
 import { jsonLd, seo } from "@/lib/seo";
 import { bearerReferrerMeta } from "@/lib/snapshot-link";
 import { PostHogBearerPageGuard, PostHogConsentSync } from "@/providers/analytics-provider";
+import MeasurementConsentRecord from "@/providers/measurement-consent-record";
 import type { AppContext } from "@/router";
 import appCss from "@/styles.css?url";
 
@@ -89,6 +90,7 @@ const NativeBridge = lazyShellChunk(async () => await import("@/lib/native/nativ
  * the window is back online, so the screen is there for the next outage.
  */
 const OfflineScreen = lazyShellChunk(async () => await import("@/features/connection/components/offline-screen"));
+const TravelZonePrompt = lazy(() => import("@/features/time-zone/components/travel-zone-prompt"));
 const ChangelogCard = lazy(() => import("@/features/changelog/components/changelog-card"));
 const ChangelogPanel = lazy(() => import("@/features/changelog/components/changelog-panel"));
 
@@ -520,6 +522,7 @@ const RootComponent = () => {
                                             <ThemeProvider attribute="class" defaultTheme="system" enableSystem nonce={context.nonce}>
                                                 <ConsentProvider options={{ consentCategories: CONSENT_CATEGORIES, mode: CONSENT_MODE, nonce: context.nonce }}>
                                                     <PostHogConsentSync />
+                                                    <MeasurementConsentRecord />
                                                     <PostHogBearerPageGuard />
                                                     <Suspense fallback={null}>
                                                         <ImpersonationBannerGate />
@@ -542,6 +545,9 @@ const RootComponent = () => {
                                                     <LoginPromptHost />
                                                     <Suspense fallback={null}>
                                                         <SwUpdatePrompt />
+                                                    </Suspense>
+                                                    <Suspense fallback={null}>
+                                                        <TravelZonePrompt />
                                                     </Suspense>
                                                     <Toaster />
                                                     {isNative && (

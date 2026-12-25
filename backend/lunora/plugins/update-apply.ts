@@ -21,7 +21,6 @@ import {
     assertBotRoutineOptions,
     assertCronExpression,
     assertCustomModelRunnable,
-    assertTimeZone,
     assertWebhookTemplateFits,
     checkedEventSource,
     cleanPromptField,
@@ -36,6 +35,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { patchRow } from "../lib/patch";
+import { assertTimeZone } from "../lib/schedule-zone";
 import { MAX_LENGTH } from "../lib/validators";
 import { groupRowHash, normalizeGroupTitle, skillRowHash, triggerRowHash } from "./entry-hash";
 import { skillVisibility } from "../skills/access";
@@ -560,6 +560,7 @@ export const updateTriggerChild = internalMutation
             searchMode: fields.searchMode,
             systemPrompt,
             timezone,
+            timezoneMode: undefined,
             updatedAt: ctx.now,
             webhookSignatureScheme,
             // A changed schedule must not keep the due time of the old one: undefined removes it, and enabling recomputes it. An unchanged schedule keeps it.
