@@ -64,7 +64,9 @@ pub fn trim_headers(content: String) -> String {
         while let Some((paragraph, tail)) = split_paragraph(rest) {
             let head = paragraph.lines().next().unwrap_or_default();
 
-            if !head.starts_with("**") || header_name(head).is_none() {
+            // Any `**Name**:` paragraph is the block: a value's extra line (`**Time**: 10am`
+            // from an encoded newline) must not end it before the BCC after it.
+            if !head.starts_with("**") || !head.contains("**:") {
                 break;
             }
 
@@ -197,6 +199,18 @@ mod tests {
         assert_eq!(
             trim_headers(markdown.to_owned()),
             "**Subject**: Agenda\n\n**From**: a@x.org\n\nbody\n"
+        );
+    }
+
+    #[test]
+    fn a_markdown_subject_with_an_encoded_newline_leaves_no_bcc_or_message_id() {
+        let text = "**Subject**: Agenda\n\n**Time**: 10am\n\n**From**: a@x.org\n\n**BCC**: d@x.org\n\n**Message-ID**: m\n\n**Date**: Tue\n\nbody\n";
+        let out = trim_headers(text.to_owned());
+
+        assert!(!out.contains("BCC") && !out.contains("Message-ID") && !out.contains("Time"));
+        assert_eq!(
+            out,
+            "**Subject**: Agenda\n\n**From**: a@x.org\n\n**Date**: Tue\n\nbody\n"
         );
     }
 

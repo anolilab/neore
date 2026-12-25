@@ -111,6 +111,18 @@ fn squash(text: &str) -> String {
 /// the text, so the scans of a presentation of many odd lines are bounded.
 const MERGE_SCAN_BUDGET: usize = 64 * 1024 * 1024;
 
+/// Whether `needle` is in `hay`, a scan charged to `budget`; past it the answer is no.
+fn within_budget(hay: &str, needle: &str, budget: &mut usize) -> bool {
+    match budget.checked_sub(hay.len()) {
+        Some(left) => {
+            *budget = left;
+
+            hay.contains(needle)
+        }
+        None => false,
+    }
+}
+
 /// xberg's text for the presentation, completed with `slides` when it lost slide text. xberg 1.5.5
 /// reads a LibreOffice-made ODP as `page1`, `page2` markers and, at best, the speaker notes: the
 /// text of a `draw:custom-shape` is not read. When every line of the slides is in xberg's text it
@@ -170,6 +182,9 @@ pub fn merge(xberg: &str, slides: &OdpText, max_bytes: usize) -> Option<(String,
     }
 
     let names: HashSet<String> = slides.names.iter().map(|name| squash(name)).collect();
+    // The slides' lines run together: xberg may write as one line (a table row) what they hold
+    // as several, and that line is not a note.
+    let known = squash(&ours.join(""));
     let mut seen: HashSet<&str> = HashSet::new();
     let mut notes: Vec<&str> = Vec::new();
 
@@ -183,6 +198,7 @@ pub fn merge(xberg: &str, slides: &OdpText, max_bytes: usize) -> Option<(String,
             && !marker
             && !names.contains(bare)
             && !our_bare.contains(bare)
+            && !within_budget(&known, bare, &mut budget)
             && seen.insert(line)
         {
             notes.push(line);
@@ -655,6 +671,19 @@ mod tests {
 
         assert!(cut);
         assert_eq!(text, "\u{e9}\u{e9}");
+    }
+
+    #[test]
+    fn a_table_row_xberg_writes_as_one_line_is_not_repeated_as_a_note() {
+        let slides = collect_slides(
+            &content(
+                "<draw:page><draw:custom-shape><text:p>alpha one</text:p><text:p>beta two</text:p><text:p>gamma three</text:p><text:p>delta four</text:p></draw:custom-shape></draw:page>",
+            ),
+            10,
+        );
+        let (text, _) = merge("page1\n\nalpha one beta two gamma three\n", &slides, MAX).unwrap();
+
+        assert_eq!(text, "alpha one\nbeta two\ngamma three\ndelta four");
     }
 
     #[test]

@@ -365,10 +365,19 @@ fn check_tiff(body: &[u8]) -> Result<(), ExtractFailure> {
                 continue;
             }
 
+            // The value is read by its field type (SHORT, LONG or BYTE; a big-endian entry keeps
+            // a SHORT or BYTE in its first bytes).
+            let value = match u16_at(at + 2).ok_or_else(unreadable)? {
+                1 => u32::from(*body.get(at + 8).ok_or_else(unreadable)?),
+                3 => u32::from(u16_at(at + 8).ok_or_else(unreadable)?),
+                4 => u32_at(at + 8).ok_or_else(unreadable)?,
+                _ => return Err(unreadable()),
+            };
+
             // Compression 6 (old JPEG) and 7 (JPEG): the decoder sizes a strip by the JPEG's own
             // header, not by the directory's, so a 1x1 frame can hold a 16384 x 16384 JPEG.
             if tag == 259 {
-                if matches!(u16_at(at + 8), Some(6 | 7)) {
+                if matches!(value, 6 | 7) {
                     return Err(ExtractFailure::input(
                         422,
                         "unsupported_image",
@@ -379,13 +388,6 @@ fn check_tiff(body: &[u8]) -> Result<(), ExtractFailure> {
 
                 continue;
             }
-
-            // SHORT or LONG, one value.
-            let value = match u16_at(at + 2).ok_or_else(unreadable)? {
-                3 => u32::from(u16_at(at + 8).ok_or_else(unreadable)?),
-                4 => u32_at(at + 8).ok_or_else(unreadable)?,
-                _ => return Err(unreadable()),
-            };
 
             if tag == 256 {
                 width = Some(value);
@@ -680,6 +682,57 @@ mod tests {
 
         for mime in ["application/octet-stream", "image/bmp"] {
             assert_eq!(reason(check(&bmp, mime)), "unsupported_format", "{mime}");
+        }
+    }
+
+    /// A big-endian one-frame TIFF whose `Compression` entry has the field type `kind` (1 BYTE,
+    /// 3 SHORT, 4 LONG) and the value `compression`, left-justified in its four bytes as TIFF says.
+    #[cfg(feature = "ocr")]
+    fn tiff_big_endian(kind: u16, compression: u16) -> Vec<u8> {
+        let mut out = b"MM\0*".to_vec();
+
+        out.extend(8u32.to_be_bytes());
+        out.extend(3u16.to_be_bytes());
+
+        for (tag, kind, value) in [
+            (256u16, 4u16, 1u32.to_be_bytes()),
+            (257, 4, 1u32.to_be_bytes()),
+        ] {
+            out.extend(tag.to_be_bytes());
+            out.extend(kind.to_be_bytes());
+            out.extend(1u32.to_be_bytes());
+            out.extend(value);
+        }
+
+        out.extend(259u16.to_be_bytes());
+        out.extend(kind.to_be_bytes());
+        out.extend(1u32.to_be_bytes());
+        out.extend(match kind {
+            1 => [compression as u8, 0, 0, 0],
+            3 => [(compression >> 8) as u8, compression as u8, 0, 0],
+            _ => u32::from(compression).to_be_bytes(),
+        });
+        out.extend(0u32.to_be_bytes());
+        out
+    }
+
+    #[cfg(feature = "ocr")]
+    #[test]
+    fn a_big_endian_tiff_with_jpeg_compression_is_refused_whatever_the_field_type() {
+        for kind in [1, 3, 4] {
+            for compression in [6, 7] {
+                assert_eq!(
+                    reason(check(&tiff_big_endian(kind, compression), "image/tiff")),
+                    "unsupported_image",
+                    "type {kind}, compression {compression}"
+                );
+            }
+
+            assert_eq!(
+                reason(check(&tiff_big_endian(kind, 5), "image/tiff")),
+                "ok image/tiff",
+                "type {kind}"
+            );
         }
     }
 }
