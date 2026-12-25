@@ -760,6 +760,8 @@ export const vThreadDocFields = {
     keepAfterMerge: v.optional(v.object({ by: v.union(v.literal("agent"), v.literal("owner")), keep: v.boolean() })),
     // Written with the status write that ends a successful run, never by a client.
     lastReplyAt: v.optional(v.number()),
+    // Written only by `agent/table-writes.ts#patchThread`, with the write that ends a run. Internal: `publicThread` omits it.
+    lastRunFailedAt: v.optional(v.number()),
     // Written only by `agent/messages.ts#addMessagesHandler`, never by a client.
     lastUserMessageAt: v.optional(v.number()),
     // Written only by `chat/thread-state.ts#markThreadViewed`, which checks the caller owns the thread.

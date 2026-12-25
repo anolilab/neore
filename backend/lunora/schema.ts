@@ -2432,6 +2432,8 @@ export const schema = defineSchema({
         refreshAttemptedAt: v.optional(v.number()),
         // Until when one caller holds the right to exchange this grant's refresh token, so a run and the background refresh never both spend it (`connectors/store.ts#claimRefreshLease`).
         refreshLeaseUntil: v.optional(v.number()),
+        // The refreshes in a row the provider refused, and when the first was: after a day of them the grant is over (`connectors/lib/refresh-timing.ts#isRefusedForGood`).
+        refreshRefusals: v.optional(v.object({ count: v.number(), since: v.number() })),
         scopes: v.array(v.string()),
         serverName: v.string(),
         serverUrl: v.string(),
@@ -5401,6 +5403,9 @@ export const schema = defineSchema({
         lastCompressionStartedAt: v.optional(v.number()),
         // When the last run finished successfully; written with the status write that ends it.
         lastReplyAt: v.optional(v.number()),
+        // When the last run failed; removed once a run starts, or ends without failing. A chat whose last run failed is not archived for
+        // a merge (`agent/auto-archive.ts`). Written only by `agent/table-writes.ts#patchThread`, with the write that records the end.
+        lastRunFailedAt: v.optional(v.number()),
         // When the user last saved a reply in the thread (not the prompt a routine run opens it with).
         // Written by `agent/messages.ts#addMessagesHandler`; the routines' quiet check reads it.
         lastUserMessageAt: v.optional(v.number()),
@@ -6102,6 +6107,8 @@ export const schema = defineSchema({
         refreshAttemptedAt: v.optional(v.number()),
         // Until when one caller holds the right to exchange this grant's refresh token, so a run and the background refresh never both spend it (`connectors/store.ts#claimRefreshLease`).
         refreshLeaseUntil: v.optional(v.number()),
+        // The refreshes in a row the provider refused, and when the first was: after a day of them the grant is over (`connectors/lib/refresh-timing.ts#isRefusedForGood`).
+        refreshRefusals: v.optional(v.object({ count: v.number(), since: v.number() })),
         scopes: v.array(v.string()),
         status: v.union(v.literal("connected"), v.literal("disconnected"), v.literal("expired"), v.literal("error")),
         tokenExpiresAt: v.optional(v.number()),
