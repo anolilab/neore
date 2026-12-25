@@ -14,6 +14,13 @@ import type { Request, Step, TOOLS } from "./tools";
 import { ACT, OPEN, READ, requestOf } from "./tools";
 import { shown } from "./words";
 
+/** One thing the agent would do. Only quoted words are ever cut in `text`, so what follows from it is always in sight. */
+export interface Line {
+    text: string;
+    /** With every word whole, when `text` leaves some out. */
+    whole?: string;
+}
+
 /** A question for the person. */
 export interface Question {
     /** The page it is about. Empty for one that is still to be opened, which `lines` names. */
@@ -26,7 +33,7 @@ export interface Question {
     host: string;
     id: string;
     /** What it would do, one line each. */
-    lines: string[];
+    lines: Line[];
     /** The chat has read text the person did not write. */
     tainted: boolean;
     thread: string;
@@ -110,7 +117,15 @@ const MAX_SHOWN_ADDRESS = 500;
 
 const KINDS: Readonly<Record<string, string>> = { listbox: "the list", textbox: "the text field" };
 
-const nameOf = ({ name, role }: PageElement): string => `${KINDS[role] ?? `the ${role}`} “${name === "" ? "(no name)" : shown(name)}”`;
+/** How much of a quoted text stands on a card before the person asks for all of it. */
+const MAX_QUOTE = 160;
+
+/** Words in quotes: whole, or cut in the middle, so that neither end can hide behind the length. */
+const quoteOf = (words: string, isWhole: boolean): string => {
+    const all = shown(words);
+
+    return isWhole || all.length <= MAX_QUOTE ? `“${all}”` : `“${all.slice(0, MAX_QUOTE - 50)} … ${all.slice(-40)}” (${String(all.length)} characters)`;
+};
 
 const shownAddress = (address: string): string => {
     const whole = shown(address);
@@ -125,23 +140,7 @@ const linkOf = (address: string): string => {
     return `, which leads to ${shownAddress(address)}${target?.username ? ` (the site ${target.hostname})` : ""}`;
 };
 
-const typeLineOf = (step: Step & { do: "type" }, element: PageElement, beside: string): string => {
-    if (step.submit && !element.submits) {
-        throw new Refusal("That field has no form to send. Type without `submit`, read the page again and use its button.");
-    }
-
-    const field = `${nameOf(element)}${beside}`;
-    const place = element.sendsTo === "" ? "" : ` to ${shown(element.sendsTo)}`;
-    const send = step.submit ? `, then send the form${place}` : "";
-
-    if (!element.filled) {
-        return `Type “${shown(step.text)}” into ${field}${send}`;
-    }
-
-    return step.text === "" ? `Delete everything in ${field}${send}` : `Replace everything in ${field} with “${shown(step.text)}”${send}`;
-};
-
-const lineOf = (step: Step, element: PageElement | undefined): string => {
+const plainLineOf = (step: Step, element: PageElement | undefined, isWhole: boolean): string => {
     if (step.do === "back") {
         return "Go back to the page before";
     }
@@ -154,21 +153,45 @@ const lineOf = (step: Step, element: PageElement | undefined): string => {
         throw new Refusal(`There is no element ${String(step.ref)} on this page that can be used. Read the page again.`);
     }
 
-    // Which row, which dialog: two buttons of one name are told apart by what stands around them.
-    const beside = element.near === "" ? "" : ` (next to “${shown(element.near)}”)`;
+    const quote = (words: string) => quoteOf(words, isWhole);
+    // Which row, which dialog: two buttons of one name are told apart by what stands around them, or by their number.
+    const which = [
+        ...(element.place === "" ? [] : [`number ${element.place} of that name`]),
+        ...(element.near === "" ? [] : [`next to ${quote(element.near)}`]),
+    ].join(", ");
+    const target = `${KINDS[element.role] ?? `the ${element.role}`} ${element.name === "" ? "without a name" : quote(element.name)}${which === "" ? "" : ` (${which})`}`;
 
     if (step.do === "select") {
-        return `Choose “${shown(step.option)}” in ${nameOf(element)}${beside}`;
+        return `Choose ${quote(step.option)} in ${target}`;
     }
 
-    if (step.do === "type") {
-        return typeLineOf(step, element, beside);
+    const sends = element.sendsTo === "" ? "" : `Send a form to ${shown(element.sendsTo)}: `;
+
+    if (step.do === "click") {
+        const state = element.detail === "" ? "" : `, which is ${element.detail} now`;
+
+        return `${element.submits ? "" : sends}Click ${target}${element.role === "link" && element.detail !== "" ? linkOf(element.detail) : state}`;
     }
 
-    const sends = element.sendsTo !== "" && !element.submits ? `, which sends the form to ${shown(element.sendsTo)}` : "";
-    const state = element.detail === "" ? "" : `, which is ${element.detail} now`;
+    if (step.submit && !element.submits) {
+        throw new Refusal("That field has no form to send. Type without `submit`, read the page again and use its button.");
+    }
 
-    return `Click ${nameOf(element)}${beside}${element.role === "link" && element.detail !== "" ? linkOf(element.detail) : state}${sends}`;
+    const before = step.submit ? sends : "";
+    const after = step.submit ? ", then send the form" : "";
+
+    if (!element.filled) {
+        return `${before}Type ${quote(step.text)} into ${target}${after}`;
+    }
+
+    return step.text === "" ? `${before}Delete everything in ${target}${after}` : `${before}Replace everything in ${target} with ${quote(step.text)}${after}`;
+};
+
+const lineOf = (step: Step, element: PageElement | undefined): Line => {
+    const cut = plainLineOf(step, element, false);
+    const whole = plainLineOf(step, element, true);
+
+    return cut === whole ? { text: cut } : { text: cut, whole };
 };
 
 /** What an element is after a step of ours was done on it, so that the next step on it is held to that and not to what it was before. */
@@ -286,7 +309,7 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
     const decide = async (
         call: Running,
         site: { address: string; host: string; mode: SiteMode | undefined },
-        lines: string[],
+        lines: Line[],
         mustAsk: boolean,
     ): Promise<"once" | "rule"> => {
         if (!mustAsk && !call.tainted && site.mode === "read") {
@@ -338,7 +361,7 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
         const decision = await decide(
             call,
             { address: "", host: site.host, mode: await ports.modeOf(site.host) },
-            [`Open ${shown(site.url.href)} and read the page`],
+            [{ text: `Open ${shown(site.url.href)} and read the page` }],
             false,
         );
 
@@ -370,7 +393,7 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
 
     const read = async (call: Running): Promise<{ decision: string; output: string }> => {
         const page = await currentPage(call);
-        const decision = await decide(call, { ...page, address: page.url.href }, ["Read the page"], false);
+        const decision = await decide(call, { ...page, address: page.url.href }, [{ text: "Read the page" }], false);
 
         await begin(call);
 
@@ -405,7 +428,7 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
 
         const elements = new Map(references.map((ref, index) => [ref, looked.elements[index] ?? undefined]));
         const lines = steps.map((step) => lineOf(step, "ref" in step ? elements.get(step.ref) : undefined));
-        const decision = await decide(call, { ...page, address: page.url.href }, [...lines, "Read the page afterwards"], true);
+        const decision = await decide(call, { ...page, address: page.url.href }, [...lines, { text: "Read the page afterwards" }], true);
 
         await begin(call);
 
@@ -429,6 +452,14 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
             }
 
             if (step.do === "back") {
+                // Back from the page on the card, and from no other. Nothing is looked at: only whether it is still that one.
+                const still = await ports.inPage(now, { do: "look", document, refs: [] }, call.over);
+
+                if (!still.ok) {
+                    problem = REASONS.changed;
+                    break;
+                }
+
                 await ports.goBack(now, call.over);
             } else {
                 const expect = "ref" in step ? elements.get(step.ref) : undefined;

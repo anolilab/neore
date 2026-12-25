@@ -32,25 +32,28 @@ page. The question for every rule is what a fully hostile agent could do.
 2. **Some sites are never allowed**: Neore itself (an agent there could approve its own calls), sign-in pages of identity providers, password managers and
    the browsers' extension stores. The list is in code, matched with every subdomain, and is checked before each step, not only at the start.
 3. **Every action asks, every time**, with the words of what it does made from the page as it is then: what is clicked, what is typed, where. No "always".
-   The words name what follows from it: which row or dialog the element is in, that typing replaces what a field holds, and the host a form goes to when it
-   is another one. The answer is good for that page (its address and its document) and those elements with the words around them: if any changed, nothing is
-   done. A yes counts only once the last step was on screen.
+   The words name what follows from it: that typing replaces what a field holds, and first of all the host a form goes to when it is another one. Only quoted
+   words are ever cut, in the middle, with all of them one click away. The element is told from others of its name by the words of its own row, with the
+   heading above it, and by its number among them when those do not tell it either. The answer is good for that page (its address and its document) and those
+   elements with the words around them, and for what the page's fields and boxes held: if any changed while the person was asked, nothing is done. A yes
+   counts only once the last step was on screen.
 4. **Opening and reading ask unless the site is allowed for reading.** Even then they ask when the chat has read anything the person did not write
    (`taintedBy`, signed by the backend): an address can carry a secret out or press a button (`/logout?confirm=1`). Only what the person typed in the chat
-   counts as theirs (`computeUnattendedTaint`): an attached document or a prompt filled in from a link does not, and a chat started in the extension's own
-   panel always asks. **A yes is for one site.** When the page goes on to another allowed one, by a redirect, by itself or after a step, that one is not
+   counts as theirs (`computeUnattendedTaint`): an attached document or a prompt filled in from a link does not. Nor does what the run's prompt and tools
+   bring: knowledge, memories, project text, team notes, skills, stored instructions and the tools of an MCP server or a connector each make it ask
+   (`promptTaint` in `chat/lib/device-tools.ts`, by the allowlist of saved logins). A chat started in the extension's own panel always asks. **A yes is for one site.** When the page goes on to another allowed one, by a redirect, by itself or after a step, that one is not
    read: the agent has to ask for it, and its own mode decides.
 5. **Only the agent's own tab.** One tab per chat, opened by the extension; while an agent works the side panel says so and shows the tab. A tab the person opened is never listed, read or driven.
-   A link that opens another tab is opened in the agent's own, a form that does is not sent, and a tab the page opens meanwhile is closed.
+   A link that opens another tab is opened in the agent's own, a form that does is not sent, and a tab the page opens while the agent does something in it is closed.
 6. **A page that leaves the allowed site is not read and not acted on.** The site is judged from the browser's own address of the tab, before and after.
-7. **What is never read:** what any field holds (also when it stands inside its own label), an element that is not drawn, has no size or lies outside the
-   page, a frame of another page, cookies, storage, requests. Fields for passwords, codes, keys and cards are not offered at all and cannot be typed into, told
+7. **What is never read:** what any field holds (also when it stands inside its own label), an element that is not drawn, is cut or scaled to nothing or
+   lies outside the page, a frame of another page, cookies, storage, requests. Fields for passwords, codes, keys and cards are not offered at all and cannot be typed into, told
    by any of their labels in the languages the app has; a file field cannot be set.
 8. **No new power for the page.** The script runs in the extension's isolated world, only for the length of a call. The page gets no message channel, no
-   identifier and no way to answer a question. The person's click on “Allow” is over before the page hears of anything, or it would count as a click in the
+   identifier and no way to answer a question. The person's click on “Allow” is over before the extension touches the page, to open or read it too, or it would count as a click in the
    page and let it open windows. What it says is shown as text, cut, without control or direction characters, in quotes.
 9. **Only while the side panel is open.** The person sees the question, the tab and a Stop, on the question itself too. With a panel in each of two
-   windows, one of them does the work (a lock), and the other says so. Closed, the browser is offline to agents within
+   windows, one of them does the work and asks (a lock); the other shows that an agent is at work and has a Stop too. Closed, the browser is offline to agents within
    the heartbeat's window, nothing more is taken, and a call that was open runs out unanswered.
 10. **Stop is final, and so is the end of a call.** Stop in the panel ends what runs, refuses what waits, and keeps the browser offline to agents until the
     person resumes it. A call that is over in the chat, by its time or by Stop there, does nothing more: the backend is asked right before the first thing

@@ -18,6 +18,7 @@ import { jsonSchema, tool } from "ai";
 import { internal } from "../../_generated/internal";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
+import type { ToolCtx } from "../../agent/client/create-tool";
 import {
     DEVICE_CLAIM_WINDOW_MS,
     DEVICE_POLL_INITIAL_MS,
@@ -30,7 +31,9 @@ import type { DeviceManifestTool } from "../../devices/lib/manifest";
 import { capUtf8 } from "../../devices/lib/signing";
 import { parseSimulatorOutput } from "../../devices/lib/simulator-output";
 import { computeTaint, computeUnattendedTaint, mergeTaint } from "../../devices/lib/taint";
+import type { DeviceTaintSource } from "../../devices/lib/taint";
 import { toolsLogger } from "../../lib/logger";
+import { SAFE_SYSTEM_CONTEXT } from "../../vault/site-login-turn";
 import { type ScreenshotFields, screenshotModelOutput } from "../tools/screenshot-output";
 import toonEncodeOutput from "../tools/toon-encode";
 import { sleep } from "../tools/utilities";
@@ -200,6 +203,24 @@ export const awaitDeviceCall = async (
 };
 
 /**
+ * What a run's prompt and tools bring that no message shows: knowledge, memories, project text, team notes, skills, stored instructions, and the
+ * descriptions of MCP servers and connectors. The person's own browser may open a page unasked, so there each of them counts as read, by the allowlist a
+ * saved login is held to. A run that recorded nothing counts too.
+ */
+const promptTaint = (ctx: Pick<ToolCtx, "runToolSources" | "runTurn">, hasLocalServers: boolean): DeviceTaintSource[] => {
+    const { runToolSources, runTurn } = ctx;
+    const isOwnText =
+        runTurn !== undefined &&
+        runTurn.systemContext.includes("instructions") &&
+        runTurn.systemContext.every((kind) => SAFE_SYSTEM_CONTEXT.has(kind)) &&
+        runToolSources !== undefined &&
+        runToolSources.every((source) => source === "builtin" || source === "device") &&
+        !hasLocalServers;
+
+    return isOwnText ? [] : ["knowledge"];
+};
+
+/**
  * The device tools an interactive run in `threadId` gets — none when the
  * thread is not eligible or no device is online. A machine nobody sits at is
  * offered only when `impersonated` is known to be `false`.
@@ -221,6 +242,8 @@ export const buildDeviceTools = async (ctx: DeviceCtx, options: { impersonated?:
     // Asked only for a person who paired one: the flag is a call to another service.
     const hasOwnBrowser = context.devices.some((device) => device.ownBrowser) && (await isOwnBrowserOn(userId));
     const devices = context.devices.filter((device) => !device.ownBrowser || hasOwnBrowser);
+    // A local MCP server of a computer describes its tools itself.
+    const hasLocalServers = devices.some((device) => (device.tools as DeviceManifestTool[]).some((manifestTool) => manifestTool.kind === "mcp"));
 
     for (const device of devices) {
         for (const manifestTool of device.tools as DeviceManifestTool[]) {
@@ -244,6 +267,8 @@ export const buildDeviceTools = async (ctx: DeviceCtx, options: { impersonated?:
                         // The person's own browser opens and reads some sites unasked, so there too only what they typed is their asking.
                         taintedBy: mergeTaint(
                             context.taintedBy,
+                            // Read at the call: the run records both once its context has loaded, after the tools are built.
+                            device.ownBrowser ? promptTaint(ctx as Pick<ToolCtx, "runToolSources" | "runTurn">, hasLocalServers) : undefined,
                             device.unattended || device.ownBrowser ? computeUnattendedTaint(messages) : computeTaint(messages),
                         ),
                         toolCallId,

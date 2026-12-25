@@ -95,24 +95,6 @@ export const pageOf = async (thread: string): Promise<AgentPage | { refused: str
         : { refused: "The page left the sites the user allowed, so it was not read. Open a page of an allowed site." };
 };
 
-/** Opens the address in the chat's tab, behind the one the person is in. */
-export const openIn = async (thread: string, url: URL, aborted: AbortSignal): Promise<void> => {
-    const known = await findTab(thread);
-    const tab = known?.id === undefined ? await chrome.tabs.create({ active: false, url: url.href }) : await chrome.tabs.update(known.id, { url: url.href });
-
-    if (tab?.id === undefined) {
-        throw new Error("no tab");
-    }
-
-    await saveTab(thread, tab.id);
-    await settle(tab.id, aborted);
-};
-
-export const goBack = async (page: AgentPage, aborted: AbortSignal): Promise<void> => {
-    await chrome.tabs.goBack(page.tab);
-    await settle(page.tab, aborted);
-};
-
 /**
  * A click in the panel, “Allow” among them, would count as the person's click in the page for a few seconds, and let it open windows. It is over before the
  * page hears of anything.
@@ -123,8 +105,8 @@ const outlastClick = async (aborted: AbortSignal): Promise<void> => {
     }
 };
 
-/** Closes what the agent's page opens. Returns the end of it. */
-const closeOpened = (tab: number): (() => void) => {
+/** Does something with the agent's tab, and closes what its page opens meanwhile. */
+const guarded = async <T>(tab: number, work: () => Promise<T>): Promise<T> => {
     const close = ({ id, openerTabId }: chrome.tabs.Tab) => {
         if (openerTabId === tab && id !== undefined) {
             void chrome.tabs.remove(id);
@@ -133,14 +115,51 @@ const closeOpened = (tab: number): (() => void) => {
 
     chrome.tabs.onCreated.addListener(close);
 
-    return () => {
+    try {
+        return await work();
+    } finally {
         chrome.tabs.onCreated.removeListener(close);
-    };
+    }
+};
+
+/** Opens the address in the chat's tab, behind the one the person is in. */
+export const openIn = async (thread: string, url: URL, aborted: AbortSignal): Promise<void> => {
+    await outlastClick(aborted);
+
+    if (aborted.aborted) {
+        return;
+    }
+
+    const known = await findTab(thread);
+    const tab = known?.id === undefined ? await chrome.tabs.create({ active: false, url: url.href }) : await chrome.tabs.update(known.id, { url: url.href });
+    const id = tab?.id;
+
+    if (id === undefined) {
+        throw new Error("no tab");
+    }
+
+    await saveTab(thread, id);
+    await guarded(id, async () => {
+        await settle(id, aborted);
+    });
+};
+
+export const goBack = async (page: AgentPage, aborted: AbortSignal): Promise<void> => {
+    await guarded(page.tab, async () => {
+        await chrome.tabs.goBack(page.tab);
+        await settle(page.tab, aborted);
+    });
 };
 
 /** Runs one command in the page's main frame, in the extension's own world. */
 export const inPage = async (page: AgentPage, command: PageCommand, aborted: AbortSignal): Promise<PageAnswer> => {
-    const run = async (): Promise<PageAnswer> => {
+    await outlastClick(aborted);
+
+    if (aborted.aborted) {
+        return { ok: false, reason: "stale" };
+    }
+
+    return await guarded(page.tab, async () => {
         const [answer] = await chrome.scripting.executeScript({
             args: [command],
             func: pageAgent,
@@ -148,30 +167,39 @@ export const inPage = async (page: AgentPage, command: PageCommand, aborted: Abo
             world: "ISOLATED",
         });
 
+        if (command.do === "step") {
+            await settle(page.tab, aborted);
+        }
+
         return (answer?.result as PageAnswer | undefined) ?? { ok: false, reason: "stale" };
+    });
+};
+
+/** The chat an agent works for right now, for the panels of the other windows. */
+const WORKING_KEY = "neore.agentWorking";
+
+export const tellWorking = async (thread: string | undefined): Promise<void> => {
+    await (thread === undefined ? chrome.storage.session.remove(WORKING_KEY) : chrome.storage.session.set({ [WORKING_KEY]: thread }));
+};
+
+export const onWorking = (listener: (thread: string | undefined) => void): (() => void) => {
+    const read = async () => {
+        const stored = await chrome.storage.session.get(WORKING_KEY);
+
+        listener(stored[WORKING_KEY] as string | undefined);
+    };
+    const changed = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+        if (area === "session" && Object.hasOwn(changes, WORKING_KEY)) {
+            void read();
+        }
     };
 
-    if (command.do !== "step") {
-        return await run();
-    }
+    void read();
+    chrome.storage.onChanged.addListener(changed);
 
-    await outlastClick(aborted);
-
-    if (aborted.aborted) {
-        return { ok: false, reason: "stale" };
-    }
-
-    const stopClosing = closeOpened(page.tab);
-
-    try {
-        const answer = await run();
-
-        await settle(page.tab, aborted);
-
-        return answer;
-    } finally {
-        stopClosing();
-    }
+    return () => {
+        chrome.storage.onChanged.removeListener(changed);
+    };
 };
 
 export const showTab = async (thread: string): Promise<void> => {

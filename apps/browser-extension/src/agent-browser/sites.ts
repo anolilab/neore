@@ -49,6 +49,7 @@ const NEVER = [
     "duosecurity.com",
     "onelogin.com",
     "login.yahoo.com",
+    "login.salesforce.com",
     // Vaults
     ...["ca", "com", "eu"].map((ending) => `1password.${ending}`),
     "bitwarden.com",

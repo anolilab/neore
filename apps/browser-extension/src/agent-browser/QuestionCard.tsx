@@ -1,7 +1,7 @@
 import { GlobeIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
-import type { Answer } from "./agent";
+import type { Answer, Line } from "./agent";
 import type { OpenQuestion } from "./questions";
 import { SETTLE_MS } from "./questions";
 import { releaseUnused } from "./store";
@@ -19,20 +19,20 @@ const button = "rounded-md px-3 py-1.5 text-sm font-medium focus-visible:ring-2 
 const quietButton =
     "rounded px-1.5 py-0.5 text-xs font-medium underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none";
 
-/** A longer line is shown cut, with all of it one click away: what comes after it must not be pushed out of sight. */
-const MAX_LINE_CHARS = 300;
-
-function Line({ text }: { text: string }) {
+/** What stands in a line is cut only inside its quotes (`agent.ts`), and all of it is one click away. */
+function StepLine({ line }: { line: Line }) {
     const [isWhole, setIsWhole] = useState(false);
-    const isCut = text.length > MAX_LINE_CHARS && !isWhole;
 
     return (
         <li className="break-words whitespace-pre-wrap">
-            {isCut ? `${text.slice(0, MAX_LINE_CHARS)}… ` : text}
-            {isCut && (
-                <button className={quietButton} onClick={() => setIsWhole(true)} type="button">
-                    {`Show all ${String(text.length)} characters`}
-                </button>
+            {isWhole ? line.whole : line.text}
+            {line.whole !== undefined && !isWhole && (
+                <>
+                    {" "}
+                    <button className={quietButton} onClick={() => setIsWhole(true)} type="button">
+                        Show all of it
+                    </button>
+                </>
             )}
         </li>
     );
@@ -146,7 +146,7 @@ export function QuestionCard({ onAnswer, onStop, open }: QuestionCardProps) {
             >
                 {lines.map((line, index) => (
                     // eslint-disable-next-line react-x/no-array-index-key -- the lines of one question never change, and two can be alike
-                    <Line key={index} text={line} />
+                    <StepLine key={index} line={line} />
                 ))}
             </ol>
             {!hasSeenEnd && (

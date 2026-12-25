@@ -16,7 +16,7 @@ import type { OpenQuestion } from "./questions";
 import { createQuestions } from "./questions";
 import type { AgentBrowserState } from "./store";
 import { forgetAll, modeOf, onStateChanged, readLeft, readState, releaseUnused, saveLeft, savePairing, saveSite, setPaused } from "./store";
-import { goBack, inPage, openIn, pageOf } from "./tab";
+import { goBack, inPage, onWorking, openIn, pageOf, tellWorking } from "./tab";
 import { TOOLS } from "./tools";
 
 type DeviceId = Parameters<typeof lunora.mutation<typeof api.devices.functions.heartbeatDevice>>[1]["deviceId"];
@@ -95,6 +95,7 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
     const [available, setAvailable] = useState<boolean>();
     const [isPaired, setIsPaired] = useState(false);
     const [isHolder, setIsHolder] = useState(false);
+    const [workingElsewhere, setWorkingElsewhere] = useState<string>();
     /** The calls taken and not answered yet, oldest first. */
     const [taken, setTaken] = useState<{ callId: string; thread: string }[]>([]);
     const question = useSyncExternalStore(questions.subscribe, questions.current);
@@ -199,8 +200,15 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
         const left = new AbortController();
         const hold = async () => {
             setIsHolder(true);
-            // What the browser granted to a question of a panel that was closed before it was answered.
-            await releaseUnused();
+
+            try {
+                await tellWorking(undefined);
+                // What the browser granted to a question of a panel that was closed before it was answered.
+                await releaseUnused();
+            } catch {
+                // This panel keeps the work all the same: a lock given up here would let a second one take it.
+            }
+
             await new Promise<void>((resolve) => {
                 left.signal.addEventListener("abort", () => resolve());
 
@@ -345,6 +353,18 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
         }
     }, [pending]);
 
+    const working = taken[0]?.thread;
+
+    useEffect(() => {
+        if (isHolder) {
+            // Shown in the other windows only.
+
+            tellWorking(working).catch(() => {});
+        }
+    }, [isHolder, working]);
+
+    useEffect(() => onWorking(setWorkingElsewhere), []);
+
     // Live too, while there is work: Stop in the chat ends a call there, and its question and its next step with it.
     const watched = useQuery(
         api.devices.functions.listDeviceCalls,
@@ -367,5 +387,5 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
         void setPaused(true);
     }, []);
 
-    return { available, isElsewhere: isOn && !isHolder, question, state, stop, working: taken[0]?.thread };
+    return { available, isElsewhere: isOn && !isHolder, question, state, stop, working: isHolder ? working : workingElsewhere };
 };

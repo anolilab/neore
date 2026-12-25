@@ -181,6 +181,50 @@ describe("buildDeviceTools", () => {
         expect(offered).toContain('own browser "Chrome on macOS", where they are signed in, on sites they allow there');
     });
 
+    it("counts for the person's own browser what the prompt and the tools bring, and only there", async () => {
+        const [laptop] = context.devices;
+        const answer = [{ createdAt: 0, deadline: Number.MAX_SAFE_INTEGER, output: "body", status: "completed" }];
+        const browser = { ...laptop, ownBrowser: true, unattended: false };
+        const withLocalServer = { ...laptop, deviceId: "dev000004", ownBrowser: false, tools: [{ ...laptop!.tools[0]!, kind: "mcp" }], unattended: false };
+        const taintOf = async (run: { runToolSources?: string[]; runTurn?: { systemContext: string[] } }, devices: object[] = [browser]) => {
+            const { created, ctx } = fakeCtx(answer, { context: { ...context, devices } });
+            const { tools } = await buildDeviceTools(ctx as never, { impersonated: false, threadId: "t", userId: "u" });
+
+            // As the run does: once its context has loaded, after the tools were built.
+            Object.assign(ctx, run);
+            await (Object.values(tools)[0] as { execute: (input: unknown, options: unknown) => Promise<unknown> }).execute(
+                {},
+                { messages: [{ content: "read it", role: "user" }], toolCallId: "1" },
+            );
+
+            return (created[0] as { taintedBy: string[] }).taintedBy;
+        };
+        const own = { runToolSources: ["builtin", "device"], runTurn: { systemContext: ["instructions", "personalization"] } };
+
+        flag.isOn = true;
+        await expect(taintOf(own)).resolves.toEqual([]);
+
+        for (const kind of [
+            "knowledge",
+            "memories",
+            "project",
+            "team-notes",
+            "skills",
+            "thread-instructions",
+            "learned-procedures",
+            "personalization-impersonated",
+        ]) {
+            await expect(taintOf({ ...own, runTurn: { systemContext: ["instructions", kind] } }), kind).resolves.toEqual(["knowledge"]);
+        }
+
+        await expect(taintOf({ ...own, runToolSources: ["builtin", "mcp"] })).resolves.toEqual(["knowledge"]);
+        await expect(taintOf({ ...own, runToolSources: undefined })).resolves.toEqual(["knowledge"]);
+        await expect(taintOf({ ...own, runTurn: undefined })).resolves.toEqual(["knowledge"]);
+        await expect(taintOf(own, [browser, withLocalServer])).resolves.toEqual(["knowledge"]);
+        // A computer asks its person for what writes or runs something, whatever was read.
+        await expect(taintOf({}, [{ ...laptop, ownBrowser: false, unattended: false }])).resolves.toEqual([]);
+    });
+
     it("passes on who started the run, and judges a machine nobody sits at and the person's own browser by what the owner typed", async () => {
         const [laptop] = context.devices;
         const answer = [{ createdAt: 0, deadline: Number.MAX_SAFE_INTEGER, output: "body", status: "completed" }];
@@ -191,7 +235,8 @@ describe("buildDeviceTools", () => {
         for (const [place, taintedBy] of [
             [{ ownBrowser: false, unattended: false }, []],
             [{ ownBrowser: false, unattended: true }, ["files"]],
-            [{ ownBrowser: true, unattended: false }, ["files"]],
+            // Nothing says what this run's prompt holds either.
+            [{ ownBrowser: true, unattended: false }, ["knowledge", "files"]],
         ] as const) {
             const { created, ctx } = fakeCtx(answer, { context: { ...context, devices: [{ ...laptop, ...place }] } });
             const { tools } = await buildDeviceTools(ctx as never, { impersonated: false, threadId: "t", userId: "u" });

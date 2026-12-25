@@ -106,7 +106,7 @@ describe("pairing the person's own browser", () => {
         state.impersonatedBy = "admin";
         await expect(as(owner).action(ownBrowser.getOwnBrowserAccess as never, {} as never)).resolves.toEqual({ available: false });
         await expect(pair()).rejects.toThrow("while impersonating");
-        await expect(run(async (ctx) => (await ctx.db.devices.findMany({ limit: 10 })).page)).resolves.toEqual([]);
+        await expect(run(async (ctx) => await ctx.db.devices.findFirst({}))).resolves.toBeNull();
     });
 
     it("makes a device of its own kind that can hold the three browser tools and nothing else, whatever it signs", async () => {

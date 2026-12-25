@@ -6,7 +6,7 @@ import type { PageElement, PageStep } from "./page-agent";
 import { pageAgent } from "./page-agent";
 
 const element = (fields: Partial<PageElement>): PageElement => {
-    return { detail: "", filled: false, name: "", near: "", role: "button", sendsTo: "", submits: false, ...fields };
+    return { detail: "", filled: false, name: "", near: "", place: "", role: "button", sendsTo: "", submits: false, ...fields };
 };
 
 const click = (ref: number): PageStep => {
@@ -237,8 +237,8 @@ describe("what a question can be worded with", () => {
         document.body.innerHTML = `<table><tr><td>Ada<i style="font-size:0">VALUE-2</i></td><td>Lunch on Friday</td><td><button>Archive</button><button>Mute</button></td></tr></table>
             <div role="dialog"><p>Send 10 to Ada</p><label>Note <input value="VALUE-1"></label><footer><button>Back</button><button>Confirm</button></footer></div>`;
 
-        expect(lookAt("Archive")?.near).toBe("Ada Lunch on Friday");
-        expect(lookAt("Confirm")?.near).toBe("Send 10 to Ada Note");
+        expect(lookAt("Archive")?.near).toBe("Ada Lunch on Friday … Mute");
+        expect(lookAt("Confirm")?.near).toBe("Send 10 to Ada Note Back");
     });
 
     it("does nothing once the row, the sum or the address is another", () => {
@@ -263,6 +263,73 @@ describe("what a question can be worded with", () => {
         history.pushState(null, "", "/");
         expect(pageAgent({ do: "look", document: id, refs: [1] })).toEqual({ ok: false, reason: "stale" });
         expect(clicked).not.toHaveBeenCalled();
+    });
+
+    it("tells one row from the next by a button, an image or a heading in it, and by its number when nothing does", () => {
+        const row = (name: string) => `<li>${name}<button>Delete</button></li>`;
+        const nears = (html: string) => {
+            document.body.innerHTML = html;
+
+            const { document: id, text } = read();
+
+            return Array.from(text.matchAll(/\[(\d+)\] button "Delete"/gu), ([, ref]) => {
+                const found = look(id, Number(ref));
+
+                return [found?.near, found?.place];
+            });
+        };
+
+        expect(nears(`<ul>${row("<button>Mail from Ada</button>")}${row("<button>Mail from Bo</button>")}</ul>`)).toEqual([
+            ["Mail from Ada", ""],
+            ["Mail from Bo", ""],
+        ]);
+        expect(nears(`<ul>${row("<img alt='Ada'>")}${row("<img alt='Bo'>")}</ul>`)).toEqual([
+            ["Ada", ""],
+            ["Bo", ""],
+        ]);
+        expect(nears(`<section><h3>Ada</h3>${row("10:42")}</section><section><h3>Bo</h3>${row("10:42")}</section>`)).toEqual([
+            ["Ada 10:42", ""],
+            ["Bo 10:42", ""],
+        ]);
+        expect(nears(`<h2>Inbox</h2>${row("<img>")}${row("<img>")}`)).toEqual([
+            ["Inbox", "1 of 2"],
+            ["Inbox", "2 of 2"],
+        ]);
+        // A flat list has no row: the others are its borders.
+        expect(nears("<div>Ada <button>Delete</button> Bo <button>Delete</button></div>")).toEqual([
+            ["Ada … Bo", ""],
+            ["Bo", ""],
+        ]);
+    });
+
+    it("does nothing once a field holds something else or another box is ticked, and says of what it holds nothing", () => {
+        document.body.innerHTML = '<label>Amount <input id="amount" value="10"></label><input type="checkbox" aria-label="Row 2"><button>Pay now</button>';
+
+        const amount = document.querySelector<HTMLInputElement>("#amount")!;
+        const box = document.querySelector<HTMLInputElement>("[type=checkbox]")!;
+
+        expect(
+            doTo("Pay now", click, () => {
+                amount.value = "9999";
+            }),
+        ).toEqual({ ok: false, reason: "changed" });
+        expect(
+            doTo("Pay now", click, () => {
+                box.checked = true;
+            }),
+        ).toEqual({ ok: false, reason: "changed" });
+        expect(doTo("Pay now", click)).toEqual({ ok: true });
+        expect(JSON.stringify(lookAt("Pay now"))).not.toContain("9999");
+    });
+
+    it("lets time pass", () => {
+        document.body.innerHTML = "<div><p>Mail from Ada, <time>34 seconds ago</time></p><button>Archive</button></div>";
+
+        expect(
+            doTo("Archive", click, () => {
+                document.querySelector("time")!.textContent = "2 minutes ago";
+            }),
+        ).toEqual({ ok: true });
     });
 
     it("says where a form goes when that is another host, and what holds text", () => {
@@ -332,6 +399,13 @@ describe("what a question can be worded with", () => {
         "Recovery code",
         "Seed phrase",
         "PIN",
+        "Security answer",
+        "Passkey",
+        "Expiry date",
+        "Gültig bis",
+        "Prüfnummer",
+        "Zugangsnummer",
+        "Chave de acesso",
     ])("offers no field called %s", (label) => {
         document.body.innerHTML = `<input aria-label="${label}"><input aria-label="Enter here" placeholder="${label}"><p>${label}</p><input>
             <div role="textbox" aria-label="${label}"></div>`;
@@ -347,6 +421,15 @@ describe("what a question can be worded with", () => {
             expect(read().text).toContain(`textbox "${label}"`);
         },
     );
+
+    it("believes a label over the name a page has for the field, and a label for a code over everything", () => {
+        document.body.innerHTML = '<input aria-label="Postal code" name="code"><input aria-label="Verification code" name="country-code"><input name="code">';
+
+        const { text } = read();
+
+        expect(text).toContain('textbox "Postal code"');
+        expect(text.match(/a field for a secret, not shown/gu)).toHaveLength(2);
+    });
 
     it("chooses an option by its whole name, and none of two that are alike", () => {
         const long = "Keep my account exactly as it is today, with all of its content and ";

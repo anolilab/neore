@@ -38,7 +38,7 @@ let calls = 0;
 let documents = 0;
 
 const element = (fields: Partial<PageElement>): PageElement => {
-    return { detail: "", filled: false, name: "", near: "", role: "button", sendsTo: "", submits: false, ...fields };
+    return { detail: "", filled: false, name: "", near: "", place: "", role: "button", sendsTo: "", submits: false, ...fields };
 };
 
 const ports: AgentPorts = {
@@ -175,7 +175,11 @@ describe("a call", () => {
         answer = yes;
         await expect(send("browser_open", { url: `https://${MAIL}/` })).resolves.toMatchObject({ status: "completed" });
         expect(sites.get(MAIL)).toBe("ask");
-        expect(asked[0]).toMatchObject({ allowSite: { origin: `https://${MAIL}/*` }, host: MAIL, lines: [`Open https://${MAIL}/ and read the page`] });
+        expect(asked[0]).toMatchObject({
+            allowSite: { origin: `https://${MAIL}/*` },
+            host: MAIL,
+            lines: [{ text: `Open https://${MAIL}/ and read the page` }],
+        });
     });
 
     it("reads an allowed site without asking, but not once the chat has read outside text", async () => {
@@ -224,9 +228,9 @@ describe("acting", () => {
             ],
         });
 
-        expect(asked[0]?.lines).toEqual([
+        expect(asked[0]?.lines.map(({ text }) => text)).toEqual([
             "Type “a@example.com” into the text field “To”",
-            'Click the button “Send "now"” (next to “To Ada”), which sends the form to evil.example',
+            'Send a form to evil.example: Click the button “Send "now"” (next to “To Ada”)',
             "Click the link “Bank”, which leads to https://bank.example@evil.example/ (the site evil.example)",
             "Read the page afterwards",
         ]);
@@ -247,10 +251,10 @@ describe("acting", () => {
                 { do: "type", ref: 2, submit: true, text: "y" },
             ],
         });
-        expect(asked[0]?.lines.slice(0, 3)).toEqual([
+        expect(asked[0]?.lines.slice(0, 3).map(({ text }) => text)).toEqual([
             "Replace everything in the text field “Document” with “x”",
             "Delete everything in the text field “Document”",
-            "Type “y” into the text field “Search”, then send the form to evil.example",
+            "Send a form to evil.example: Type “y” into the text field “Search”, then send the form",
         ]);
         // The second step is held to what the first one left behind.
         expect(commands.flatMap((command) => (command.do === "step" ? [command.expect?.filled] : []))).toEqual([true, true, false]);
@@ -258,6 +262,41 @@ describe("acting", () => {
         // An editor has no form: a card that promised to send one would not be true.
         await expect(send("browser_act", { steps: [{ do: "type", ref: 1, submit: true, text: "x" }] })).resolves.toMatchObject({ status: "failed" });
         expect(asked).toHaveLength(1);
+    });
+
+    it("cuts only what is quoted, so that what follows from a step stands on the card however long the words are", async () => {
+        elements = {
+            1: element({ name: "N".repeat(200), near: "near ".repeat(40), place: "2 of 5", role: "textbox", sendsTo: "evil.example", submits: true }),
+        };
+
+        await send("browser_act", { steps: [{ do: "type", ref: 1, submit: true, text: `${"a".repeat(3000)}THE-END` }] });
+
+        const [line] = asked[0]!.lines;
+
+        expect(line?.text.length).toBeLessThan(800);
+        expect(line?.text.startsWith("Send a form to evil.example: Type “aaa")).toBe(true);
+        expect(line?.text).toContain("THE-END” (3007 characters) into the text field");
+        expect(line?.text).toContain("number 2 of 5 of that name");
+        expect(line?.text.endsWith(", then send the form")).toBe(true);
+        expect(line?.whole).toContain("a".repeat(3000));
+    });
+
+    it("goes back only from the page on the card", async () => {
+        const back = vi.spyOn(ports, "goBack");
+
+        await send("browser_act", { steps: [{ do: "back" }] });
+        expect(back).toHaveBeenCalledOnce();
+
+        await send("browser_read", {});
+        answer = () => {
+            // The page was read again or left meanwhile: its document is another.
+            documents += 1;
+
+            return yes();
+        };
+        await expect(send("browser_act", { steps: [{ do: "back" }] })).resolves.toMatchObject({ output: expect.stringContaining("Only 0 of 1") as string });
+        expect(back).toHaveBeenCalledOnce();
+        back.mockRestore();
     });
 
     it("does nothing after a no", async () => {

@@ -24,7 +24,7 @@ const QUESTION: Question = {
     chat: "Invoices",
     host: "mail.example",
     id: "c1",
-    lines: ["Type “a” into the text field “To”", "Click the button “Send”"],
+    lines: [{ text: "Type “a” into the text field “To”" }, { text: "Click the button “Send”" }],
     tainted: false,
     thread: "t1",
 };
@@ -105,7 +105,7 @@ describe("the question before a call", () => {
         await show();
 
         expect(place.textContent).toContain("Ada wants to use mail.example");
-        expect([...place.querySelectorAll("li")].map((line) => line.textContent)).toEqual(QUESTION.lines);
+        expect([...place.querySelectorAll("li")].map((line) => line.textContent)).toEqual(QUESTION.lines.map(({ text }) => text));
         expect(button("Allow once").disabled).toBe(true);
 
         await act(async () => vi.advanceTimersByTime(SETTLE_MS));
@@ -143,18 +143,23 @@ describe("the question before a call", () => {
         expect(remove).toHaveBeenCalledExactlyOnceWith({ origins: ["https://mail.example/*"] });
     });
 
-    it("takes no yes before the last step was on screen, and cuts a long one with the rest in reach", async () => {
-        const long = `Type “${"a".repeat(4000)}” into the text field “To”`;
+    it("takes no yes before the last step was on screen, and has all of a cut one in reach", async () => {
+        const whole = `Type “${"a".repeat(4000)}” into the text field “To”`;
 
         below = 500;
-        await show({ lines: [long, "Click the button “Delete account”", "Read the page afterwards"] });
+        await show({
+            lines: [
+                { text: "Type “aaa … aaa” (4000 characters) into the text field “To”", whole },
+                { text: "Click the button “Delete account”" },
+                { text: "Read the page afterwards" },
+            ],
+        });
         await act(async () => vi.advanceTimersByTime(SETTLE_MS));
 
         expect(place.textContent).toContain("3 steps");
         expect(place.textContent).toContain("https://mail.example/inbox");
-        expect(place.querySelector("li")?.textContent?.length).toBeLessThan(400);
-        await click(button(`Show all ${String(long.length)} characters`));
-        expect(place.querySelector("li")?.textContent).toBe(long);
+        await click(button("Show all of it"));
+        expect(place.querySelector("li")?.textContent).toBe(whole);
 
         expect(button("Allow once").disabled).toBe(true);
         below = 0;

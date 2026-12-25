@@ -4,7 +4,7 @@ import type { Question } from "./agent";
 import { createQuestions, SETTLE_MS } from "./questions";
 
 const question = (id: string): Question => {
-    return { address: "", agent: "Ada", chat: "", host: "mail.example", id, lines: ["Click"], tainted: false, thread: "t1" };
+    return { address: "", agent: "Ada", chat: "", host: "mail.example", id, lines: [{ text: "Click" }], tainted: false, thread: "t1" };
 };
 
 const yes = { allowed: true } as const;

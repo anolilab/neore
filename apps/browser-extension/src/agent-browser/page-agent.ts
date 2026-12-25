@@ -16,6 +16,8 @@ export interface PageElement {
     name: string;
     /** The words around it, which tell one row's “Archive” from the next one's. Empty for a link to another address. */
     near: string;
+    /** `2 of 5`, when not even the words around it tell it from others of its name. */
+    place: string;
     role: string;
     /** Where its form goes, when that is not this page's own host. */
     sendsTo: string;
@@ -48,6 +50,8 @@ export function pageAgent(command: PageCommand): PageAnswer {
         address: string;
         elements: Map<number, Element>;
         id: string;
+        /** What the fields held when the person was asked, until the first step. It stays in this world: nobody is told. */
+        state?: string;
     }
 
     const world = globalThis as typeof globalThis & { neoreAgentPage?: Kept };
@@ -156,6 +160,15 @@ export function pageAgent(command: PageCommand): PageAnswer {
         }
 
         const box = element.getBoundingClientRect();
+
+        if (
+            (box.width === 0 && box.height === 0 && element instanceof HTMLElement && element.offsetWidth > 0) ||
+            /^(?:inset\((?:[5-9]\d|100)(?:\.\d+)?%|(?:circle|ellipse)\(0)/.test(style.clipPath) ||
+            /^rect\(0(?:px)?,? 0(?:px)?,? 0(?:px)?,? 0(?:px)?\)$/.test(style.clip)
+        ) {
+            return true;
+        }
+
         const cuts = (overflow: string) => overflow === "hidden" || overflow === "clip";
 
         if ((box.width <= 1 && cuts(style.overflowX)) || (box.height <= 1 && cuts(style.overflowY))) {
@@ -174,7 +187,11 @@ export function pageAgent(command: PageCommand): PageAnswer {
         const style = getComputedStyle(element);
         const isClear = style.color === "transparent" || /^rgba\(.*,\s*0\)$|\/\s*0\)$/.test(style.color);
 
-        return ["0", "0px"].includes(style.fontSize) || (isClear && !style.getPropertyValue("-webkit-background-clip").includes("text"));
+        return (
+            ["0", "0px"].includes(style.fontSize) ||
+            Number(style.textIndent.replace("px", "")) < -500 ||
+            (isClear && !style.getPropertyValue("-webkit-background-clip").includes("text"))
+        );
     };
 
     /** What is drawn inside a node: its shadow tree, and in it the page's own nodes where a slot shows them. */
@@ -217,6 +234,12 @@ export function pageAgent(command: PageCommand): PageAnswer {
 
             if (instead !== undefined) {
                 words.push(instead);
+
+                return;
+            }
+
+            if (node instanceof HTMLImageElement) {
+                words.push(` ${isVisible(node) ? node.alt : ""} `);
 
                 return;
             }
@@ -269,39 +292,108 @@ export function pageAgent(command: PageCommand): PageAnswer {
         return element.assignedSlot ?? element.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
     };
 
-    /**
-     * The words nearest to an element: of the smallest thing around it that says more than its own name, without the other buttons and fields there. The
-     * end of what stands before it, and the start of what stands after.
-     */
-    const nearOf = (element: Element, name: string): string => {
-        const place = "\u{0}";
+    /** What a control is called: its label, else its own words. */
+    const nameOf = (element: Element, own?: string): string => {
+        const spoken =
+            own ??
+            childrenOf(element)
+                .map((child) => wordsOf(child))
+                .join("");
 
-        for (let around = parentOf(element); around !== null && around !== document.documentElement; around = parentOf(around)) {
-            const [before = "", after = ""] = wordsOf(around, (node) => {
-                if (node === element) {
-                    return place;
-                }
+        return clean(labelOf(element), 200) || clean(spoken, 200) || clean(element.querySelector(":scope svg title")?.textContent, 200);
+    };
 
-                const role = roleOf(node);
+    /** The heading an element stands under: the last one before it, in the smallest thing around it that has one. */
+    const headingOf = (element: Element): string => {
+        for (let around = parentOf(element); around !== null; around = parentOf(around)) {
+            const before = [...around.querySelectorAll(":scope h1, :scope h2, :scope h3, :scope h4, :scope h5, :scope h6, :scope [role=heading]")].filter(
+                (heading) =>
+                    // eslint-disable-next-line no-bitwise -- the answer is a set of bits
+                    (heading.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 &&
+                    !heading.contains(element) &&
+                    // One of another section or row is not above this element, only before it.
+                    heading
+                        .closest("article, aside, dialog, fieldset, form, li, section, tr, [role=dialog], [role=listitem], [role=row]")
+                        ?.contains(element) !== false &&
+                    isVisible(heading),
+            );
+            const text = clean(before.length === 0 ? "" : wordsOf(before.at(-1)!), 80);
 
-                // Nor what nobody sees: the person would be told it stands there.
-                return (role === undefined || role === "link") && !isOutOfSight(node) && !hasUnseenText(node) ? undefined : " ";
-            })
-                .split(place)
-                .map((part) => part.replaceAll(/\s+/g, " ").trim());
-
-            if ((before !== "" || after !== "") && (name === "" || (before !== name && after !== name))) {
-                // Loose on the page, only the closest words say something of it.
-                const reach = around === document.body ? 80 : 160;
-                const start = before.length > reach ? `…${before.slice(-reach)}` : before;
-                const room = start === "" ? reach : 60;
-                const end = after.length > room ? `${after.slice(0, room)}…` : after;
-
-                return [start, end].filter((part) => part !== "").join(" … ");
+            if (text !== "") {
+                return text;
             }
         }
 
         return "";
+    };
+
+    /** The words before and after an element in something around it. `others` are of the same name: what stands beyond them is theirs. */
+    const wordsAround = (around: Element, element: Element, others: ReadonlySet<Element>, withControls: boolean): [string, string] => {
+        const place = "\u{0}";
+        const border = "\u{1}";
+        const [before = "", after = ""] = wordsOf(around, (node) => {
+            if (node === element) {
+                return place;
+            }
+
+            if (others.has(node)) {
+                return border;
+            }
+
+            // Not what nobody sees: the person would be told it stands there.
+            if (isOutOfSight(node) || hasUnseenText(node)) {
+                return " ";
+            }
+
+            const role = roleOf(node);
+
+            if (role === undefined || role === "link") {
+                return undefined;
+            }
+
+            return withControls && !isField(node) && !isEditor(node) && !["combobox", "searchbox", "textbox"].includes(role) ? ` ${nameOf(node)} ` : " ";
+        }).split(place);
+
+        return [before.split(border).at(-1) ?? "", after.split(border, 1)[0] ?? ""].map((part) => part.replaceAll(/\s+/g, " ").trim()) as [string, string];
+    };
+
+    /**
+     * The words that tell an element from others, as the person sees them: of its own row when others have its name, else of the smallest thing around it that
+     * says more than it does itself; with the heading above. Never what a field holds.
+     */
+    const nearOf = (element: Element, name: string, others: ReadonlySet<Element> = new Set()): string => {
+        let around = parentOf(element);
+
+        if (others.size > 0) {
+            // The row: the largest thing around it with none of the others in it. In a flat list there is none, and the others are the borders.
+            const holdsOther = (outer: Element) => [...others].some((other) => outer.contains(other));
+
+            for (let outer = around; outer !== null && !holdsOther(outer); outer = parentOf(outer)) {
+                around = outer;
+            }
+        } else {
+            for (; around !== null && around !== document.documentElement; around = parentOf(around)) {
+                const [before, after] = wordsAround(around, element, others, false);
+
+                if ((before !== "" || after !== "") && (name === "" || (before !== name && after !== name))) {
+                    break;
+                }
+            }
+        }
+
+        if (around === null || around === document.documentElement) {
+            return "";
+        }
+
+        const [before, after] = wordsAround(around, element, others, true);
+        // Loose on the page, only the closest words say something of it.
+        const reach = around === document.body ? 80 : 160;
+        const start = before.length > reach ? `…${before.slice(-reach)}` : before;
+        const room = start === "" ? reach : 60;
+        const end = after.length > room ? `${after.slice(0, room)}…` : after;
+        const heading = headingOf(element);
+
+        return [start.includes(heading) || end.includes(heading) ? "" : heading, start, end].filter((part) => part !== "").join(" … ");
     };
 
     /** A field for a password, a code or a card, and one for a file: never offered, never typed into. Any doubt counts. */
@@ -334,22 +426,17 @@ export function pageAgent(command: PageCommand): PageAnswer {
             ),
         ];
         const hasLabel = labels.some((label) => clean(label, 10) !== "");
-        const hints = [
-            field?.getAttribute("autocomplete"),
-            element.getAttribute("name"),
-            element.id,
-            (element as HTMLElement).dataset.testid,
-            ...labels,
-            // A field nobody labelled is what the words beside it say.
-            hasLabel ? "" : nearOf(element, ""),
-        ]
-            .map((hint) =>
-                clean(hint, 300)
-                    .replaceAll(/([a-z\d])([A-Z])/g, "$1 $2")
-                    .replaceAll(/[_\-.:[\]]+/g, " ")
-                    .toLowerCase(),
-            )
-            .join(" | ");
+        const plain = (hint: string | null | undefined): string =>
+            clean(hint, 300)
+                .replaceAll(/([a-z\d])([A-Z])/g, "$1 $2")
+                .replaceAll(/[_\-.:[\]]+/g, " ")
+                .toLowerCase();
+        // A field nobody labelled is what the words beside it say.
+        const spoken = [...labels, hasLabel ? "" : nearOf(element, "")].map((label) => plain(label));
+        const technical = [field?.getAttribute("autocomplete"), element.getAttribute("name"), element.id, (element as HTMLElement).dataset.testid].map((hint) =>
+            plain(hint),
+        );
+        const hints = [...spoken, ...technical].join(" | ");
 
         const words = [
             // Passwords
@@ -398,6 +485,10 @@ export function pageAgent(command: PageCommand): PageAnswer {
             "回復",
             "リカバリ",
             "恢复",
+            "security answer",
+            "security question",
+            "sicherheitsfrage",
+            "sicherheitsantwort",
             // Keys
             "seed phrase",
             "mnemonic",
@@ -411,6 +502,15 @@ export function pageAgent(command: PageCommand): PageAnswer {
             "private key",
             "access key",
             "ssh key",
+            "passkey",
+            "zugangsnummer",
+            "zugangsdaten",
+            "zugangscode",
+            "chave de acesso",
+            "clave de acceso",
+            "clé d'accès",
+            "chiave di accesso",
+            "klucz",
             "license key",
             "security key",
             "clé api",
@@ -445,6 +545,18 @@ export function pageAgent(command: PageCommand): PageAnswer {
             "security number",
             "prüfziffer",
             "prüfnummer",
+            "expiry",
+            "expiration",
+            "valid until",
+            "valid thru",
+            "gültig bis",
+            "ablaufdatum",
+            "caducidad",
+            "validade",
+            "scadenza",
+            "data ważności",
+            "有効期限",
+            "有效期",
         ];
         const wholeWords = [
             /\b(?:pass|passe|pwd|psw|otp|2fa|mfa|totp|token|pin|tan|cvc|cvv|cv2|csc|iban|ssn)\b/,
@@ -480,10 +592,13 @@ export function pageAgent(command: PageCommand): PageAnswer {
             "gutschein",
             "voucher",
         ];
-        const has = (list: string[]) => list.some((word) => hints.includes(word));
-        const isCode = (has(codes) || /\bkod(?:u|em)?\b/.test(hints)) && !has(otherCodes) && !/\b(?:cap|pays|plz)\b/.test(hints);
+        const has = (hint: string, list: string[]) => list.some((word) => hint.includes(word));
+        const isOtherCode = (hint: string) => has(hint, otherCodes) || /\b(?:cap|pays|plz)\b/.test(hint);
+        const saysCode = (hint: string) => (has(hint, codes) || /\bkod(?:u|em)?\b/.test(hint)) && !isOtherCode(hint);
+        // What the page calls it inside, `code`, is explained by a label that says “Postal code”, never the other way round.
+        const isCode = spoken.some((hint) => saysCode(hint)) || (spoken.every((hint) => !isOtherCode(hint)) && technical.some((hint) => saysCode(hint)));
 
-        return isCode || has(words) || wholeWords.some((word) => word.test(hints));
+        return isCode || has(hints, words) || wholeWords.some((word) => word.test(hints));
     };
 
     const roleOf = (element: Element): string | undefined => {
@@ -558,7 +673,7 @@ export function pageAgent(command: PageCommand): PageAnswer {
         }
     };
 
-    const describe = (element: Element, withNear = true): PageElement | null => {
+    const describe = (element: Element): PageElement | null => {
         const role = roleOf(element);
 
         if (role === undefined || !element.isConnected || isSecret(element) || (isField(element) && element.matches(":disabled"))) {
@@ -568,16 +683,9 @@ export function pageAgent(command: PageCommand): PageAnswer {
         const isButtonInput = element instanceof HTMLInputElement && role === "button";
         const isText = ["combobox", "listbox", "searchbox", "textbox"].includes(role);
         // What a field holds is the person's: only its label names it. A button's value is its caption.
-        const spoken = isText
-            ? ""
-            : childrenOf(element)
-                  .map((child) => wordsOf(child))
-                  .join("");
-        const own = isButtonInput ? element.value || element.alt : spoken;
-        const image = element.querySelector(":scope img[alt], :scope svg title");
-        const name = clean(labelOf(element), 200) || clean(own, 200) || clean(image instanceof HTMLImageElement ? image.alt : image?.textContent, 200);
+        const caption = isButtonInput ? element.value || element.alt : undefined;
+        const name = nameOf(element, isText ? "" : caption);
         const isLink = element instanceof HTMLAnchorElement;
-        const leadsAway = isLink && /^https?:$/.test(element.protocol) && element.href.split("#", 1)[0] !== location.href.split("#", 1)[0];
         let detail = "";
 
         if (isLink) {
@@ -596,7 +704,8 @@ export function pageAgent(command: PageCommand): PageAnswer {
                 role === "textbox" &&
                 (isTyped ? element.value !== "" : isEditor(element) && ((element.textContent ?? "").trim() !== "" || element.querySelector("img") !== null)),
             name,
-            near: withNear && !leadsAway ? nearOf(element, name) : "",
+            near: "",
+            place: "",
             role,
             sendsTo: destinationOf(element),
             // Enter in a text area is a new line, and an editor's is the page's own.
@@ -604,6 +713,64 @@ export function pageAgent(command: PageCommand): PageAnswer {
                 role === "textbox" &&
                 ((element instanceof HTMLInputElement && element.type !== "button") || (element instanceof HTMLTextAreaElement && element.form !== null)),
         };
+    };
+
+    /** The element as a question words it: with what tells it from the others the agent was shown. */
+    const describeInPlace = (element: Element, all: Iterable<Element>): PageElement | null => {
+        const found = describe(element);
+
+        if (found === null) {
+            return null;
+        }
+
+        // A link to another address is told by that.
+        if (element instanceof HTMLAnchorElement && /^https?:$/.test(element.protocol) && element.href.split("#", 1)[0] !== location.href.split("#", 1)[0]) {
+            return found;
+        }
+
+        const alike = [...all].filter((one) => {
+            const isShown = one.isConnected && isVisible(one);
+            const other = isShown ? describe(one) : null;
+
+            return other !== null && other.role === found.role && other.name === found.name;
+        });
+        const others = new Set(alike.filter((one) => one !== element));
+        const near = nearOf(element, found.name, others);
+        // A few are looked at: past that, its number tells it in any case.
+        const isTold =
+            near !== "" &&
+            alike.length <= 60 &&
+            alike.every((one) => one === element || nearOf(one, found.name, new Set(alike.filter((other) => other !== one))) !== near);
+
+        return { ...found, near, place: others.size === 0 || isTold ? "" : `${String(alike.indexOf(element) + 1)} of ${String(alike.length)}` };
+    };
+
+    /** What the page's fields hold and what is ticked: a click on “Pay now” does with them what they say. Only compared, here. */
+    const stateOf = (): string => {
+        const states: string[] = [];
+        const collect = (root: Document | ShadowRoot): void => {
+            for (const element of root.querySelectorAll("*")) {
+                if (element instanceof HTMLInputElement && ["checkbox", "radio"].includes(element.type)) {
+                    states.push(String(element.checked));
+                } else if (element instanceof HTMLSelectElement) {
+                    states.push([...element.selectedOptions].map((option) => `${String(option.index)}:${option.label}`).join(","));
+                } else if (isField(element)) {
+                    states.push(element.value);
+                } else if (isEditor(element) && element.parentElement?.isContentEditable !== true) {
+                    states.push(element.textContent ?? "");
+                } else if (element.hasAttribute("aria-checked")) {
+                    states.push(element.getAttribute("aria-checked") ?? "");
+                }
+
+                if (element.shadowRoot !== null) {
+                    collect(element.shadowRoot);
+                }
+            }
+        };
+
+        collect(document);
+
+        return JSON.stringify(states);
     };
 
     if (command.do === "read") {
@@ -641,7 +808,7 @@ export function pageAgent(command: PageCommand): PageAnswer {
             const role = roleOf(node);
 
             if (role !== undefined) {
-                const element = describe(node, false);
+                const element = describe(node);
 
                 flush();
 
@@ -737,17 +904,26 @@ export function pageAgent(command: PageCommand): PageAnswer {
     }
 
     if (command.do === "look") {
+        kept.state = stateOf();
+
         return {
             elements: command.refs.map((ref) => {
                 const element = kept.elements.get(ref);
 
-                return element === undefined || !isVisible(element) ? null : describe(element);
+                return element === undefined || !isVisible(element) ? null : describeInPlace(element, kept.elements.values());
             }),
             ok: true,
         };
     }
 
-    const { expect, step } = command;
+    const { step } = command;
+
+    // What a field holds or a box says can change while the person reads the question. After the first step it changes by the steps themselves.
+    if (kept.state !== undefined && kept.state !== stateOf()) {
+        return { ok: false, reason: "changed" };
+    }
+
+    kept.state = undefined;
 
     if (step.do === "scroll") {
         globalThis.scrollBy({ behavior: "instant", top: (step.direction === "down" ? 1 : -1) * innerHeight * 0.8 });
@@ -755,14 +931,96 @@ export function pageAgent(command: PageCommand): PageAnswer {
         return { ok: true };
     }
 
+    /** Words without how long ago something was, which moves by itself. */
+    const steady = (words: string): string => {
+        const units = new Set([
+            "d",
+            "day",
+            "days",
+            "dia",
+            "día",
+            "dias",
+            "días",
+            "dni",
+            "dzień",
+            "giorni",
+            "giorno",
+            "godzin",
+            "godzinę",
+            "godziny",
+            "h",
+            "heure",
+            "heures",
+            "hora",
+            "horas",
+            "hour",
+            "hours",
+            "hr",
+            "hrs",
+            "jour",
+            "jours",
+            "m",
+            "min",
+            "mins",
+            "minut",
+            "minute",
+            "minutę",
+            "minuten",
+            "minutes",
+            "minuti",
+            "minuto",
+            "minutos",
+            "minuty",
+            "ora",
+            "ore",
+            "s",
+            "sec",
+            "second",
+            "seconde",
+            "secondes",
+            "secondi",
+            "seconds",
+            "secs",
+            "segundo",
+            "segundos",
+            "sekund",
+            "sekunde",
+            "sekundę",
+            "sekunden",
+            "sekundy",
+            "std",
+            "stunde",
+            "stunden",
+            "tag",
+            "tage",
+            "tagen",
+            "分",
+            "分前",
+            "分钟",
+            "分钟前",
+            "天前",
+            "小时",
+            "小时前",
+            "日前",
+            "時間",
+            "時間前",
+            "秒",
+            "秒前",
+        ]);
+
+        return words.replaceAll(/(?<!\d)\d+ ?(\p{L}+)/gu, (all, unit: string) => (units.has(unit.toLowerCase()) ? "" : all)).replaceAll(/\s+/g, " ");
+    };
+
+    const { expect } = command;
     const element = kept.elements.get(step.ref);
-    const now = element === undefined || !isVisible(element) ? null : describe(element);
+    const now = element === undefined || !isVisible(element) ? null : describeInPlace(element, kept.elements.values());
 
     if (
         element === undefined ||
         now === null ||
         expect === undefined ||
-        (["detail", "filled", "name", "near", "role", "sendsTo", "submits"] as const).some((part) => now[part] !== expect[part])
+        (["detail", "filled", "name", "place", "role", "sendsTo", "submits"] as const).some((part) => now[part] !== expect[part]) ||
+        steady(now.near) !== steady(expect.near)
     ) {
         return { ok: false, reason: "changed" };
     }
