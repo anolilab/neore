@@ -33,6 +33,7 @@ import {
     deepResearchTool,
     delegateToCodingAgentTool,
     delegateToSubAgentTool,
+    changeLabelsAndReviewersTool,
     editPullRequestTool,
     fileOperationsTool,
     findPlaceTool,
@@ -43,6 +44,7 @@ import {
     readPullRequestTool,
     replyToReviewCommentTool,
     rerunFailedChecksTool,
+    resolveReviewThreadTool,
     unwatchPullRequestTool,
     watchPullRequestTool,
     imageEditingTool,
@@ -171,7 +173,9 @@ export const PULL_REQUEST_TOOLS: ReadonlyArray<string> = [
     ToolName.ReadFailingChecks,
     ToolName.ReplyToReviewComment,
     ToolName.RerunFailedChecks,
+    ToolName.ResolveReviewThread,
     ToolName.EditPullRequest,
+    ToolName.ChangeLabelsAndReviewers,
     ToolName.MergePullRequest,
     ToolName.WatchPullRequest,
     ToolName.UnwatchPullRequest,
@@ -402,6 +406,7 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
     [ToolName.Browser]: browserTool,
     // Design Tools
     [ToolName.CanvasAI]: canvasAITool,
+    [ToolName.ChangeLabelsAndReviewers]: changeLabelsAndReviewersTool,
     // Code Execution Tools
     [ToolName.CodeExecution]: codeExecutionTool,
     [ToolName.CodeSearch]: codeSearchTool,
@@ -410,14 +415,14 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
     [ToolName.CoinDataByContract]: coinDataByContractTool,
     [ToolName.CoinOhlc]: coinOhlcTool,
     [ToolName.CompanySearch]: companySearchTool,
+
     [ToolName.CreateAgent]: createAgentTool,
 
     [ToolName.CreateDesign]: createDesignTool,
-
     // Document/Artifact Tools
     [ToolName.CreateDocument]: createDocumentTool,
-    [ToolName.CreatePresentation]: createPresentationTool,
 
+    [ToolName.CreatePresentation]: createPresentationTool,
     [ToolName.CurrencyConverter]: currencyConverterTool,
     [ToolName.DateTime]: datetimeTool,
     [ToolName.DeepfakeDetection]: deepfakeDetectionTool,
@@ -475,6 +480,7 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
     [ToolName.RequestSecret]: requestSecretTool,
 
     [ToolName.RerunFailedChecks]: rerunFailedChecksTool,
+    [ToolName.ResolveReviewThread]: resolveReviewThreadTool,
     // Content Tools
     [ToolName.Retrieve]: retrieveTool,
     [ToolName.SaveSecretAsProviderKey]: saveSecretAsProviderKeyTool,
@@ -588,7 +594,9 @@ const TOOLS_BY_CATEGORY = {
         ToolName.ReadFailingChecks,
         ToolName.ReplyToReviewComment,
         ToolName.RerunFailedChecks,
+        ToolName.ResolveReviewThread,
         ToolName.EditPullRequest,
+        ToolName.ChangeLabelsAndReviewers,
         ToolName.MergePullRequest,
         ToolName.WatchPullRequest,
         ToolName.UnwatchPullRequest,

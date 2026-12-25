@@ -6,6 +6,7 @@ import { GitCommitHorizontal } from "lucide-react";
 import type { FC } from "react";
 
 import { prefillComposer, useComposerTakesPrefill } from "@/features/chat/thread/composer-prefill";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 
 import { buildCommitPrompt } from "./commit-prompt";
 
@@ -15,6 +16,7 @@ import { buildCommitPrompt } from "./commit-prompt";
  */
 const CommitButton: FC<{ threadId: string }> = ({ threadId }) => {
     const { i18n, t } = useLingui();
+    const { requestNoun } = useRequestWords();
     const composerTakesPrompt = useComposerTakesPrefill(threadId);
 
     if (!composerTakesPrompt) {
@@ -23,10 +25,10 @@ const CommitButton: FC<{ threadId: string }> = ({ threadId }) => {
 
     return (
         <Button
-            aria-label={t`Commit and open a pull request`}
+            aria-label={t`Commit and open a ${requestNoun}`}
             className="text-muted-foreground h-7 shrink-0 gap-1 px-2 text-xs"
             onClick={() => {
-                prefillComposer(threadId, buildCommitPrompt(i18n));
+                prefillComposer(threadId, buildCommitPrompt(i18n, requestNoun));
             }}
             size="sm"
             variant="ghost"

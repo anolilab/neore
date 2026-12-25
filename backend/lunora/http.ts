@@ -257,6 +257,14 @@ app.post("/source-control/webhook/:watchId", async (c) => {
     return await routeWatchWebhook(c.var.lunora, c.req.raw, c.req.param("watchId"));
 });
 
+// An image or video uploaded with a pull request on a Git host (no session: the signed ticket names the account, the pull request and
+// its end). Read with the person's own token on their shard (`source-control/media.ts`).
+app.get("/source-control/media/:ticket", async (c) => {
+    const { serveMedia } = await import("./source-control/media");
+
+    return await serveMedia(c.var.lunora, c.req.raw, c.req.param("ticket"));
+});
+
 // The hand back of a page that closes while its person controls the agent's browser: a beacon, so no session. The
 // body is the claim's signed release token, which names the shard (`browser/release-http.ts`).
 app.post("/browser/release", httpAction(lazy(async () => await import("./browser/release-http"), "releaseControlHttpAction")));
@@ -278,6 +286,10 @@ app.post("/hosts/service", httpAction(lazy(async () => await import("./devices/s
 // an ingest post; the token is in the answer once, never in a call, the page or a record). `acp/gateway-token-http.ts`.
 app.post("/hosts/gateway-token", httpAction(lazy(async () => await import("./acp/gateway-token-http"), "hostGatewayMintHttpAction")));
 app.post("/hosts/gateway-token/revoke", httpAction(lazy(async () => await import("./acp/gateway-token-http"), "hostGatewayRevokeHttpAction")));
+
+// The same computer shares a dev server with its owner's other devices, keeps the share going and ends it (signed under a domain of its own).
+// `acp/preview-http.ts`.
+app.post("/hosts/preview", httpAction(lazy(async () => await import("./acp/preview-http"), "hostPreviewHttpAction")));
 
 // A message into a coding-agent thread from the web or the phone: the owner's bearer, on their own shard
 // (a host thread is never shared, so it always lives there). `acp/send.ts`.

@@ -221,6 +221,16 @@ export const vMoveMarker = v.object({
     worktreeId: v.string().max(8),
 });
 
+/** A dev server shared with its owner's other devices (`lib/preview.ts`). */
+export const vPreviewShare = v.object({
+    openedAt: v.number(),
+    port: v.number(),
+    // The computer's name for the share, and the relay's.
+    previewId: v.string().max(64),
+    seenAt: v.number(),
+    share: v.string().max(26),
+});
+
 const CHECKPOINT_ID = /^ckpt_[0-9a-f]{40}$/u;
 
 /**

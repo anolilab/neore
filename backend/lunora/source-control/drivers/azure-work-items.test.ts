@@ -218,6 +218,22 @@ describe("one work item", () => {
         expect(sent.at(-1)?.query).toMatchObject({ continuationToken: "next+page=" });
     });
 
+    it("gives its newest comments, oldest first", async () => {
+        const { request, sent } = organization({
+            [`${WIT}/workitems/12`]: item(12),
+            [COMMENTS]: comments({
+                comments: [
+                    { createdBy: ADA, id: 9, text: "last" },
+                    { createdBy: ADA, id: 7, text: "before" },
+                ],
+            }),
+        });
+        const newest = await issues.listNewestComments?.(request, ref);
+
+        expect(newest?.map(({ id }) => id)).toEqual(["7", "9"]);
+        expect(sent.at(-1)?.query).toMatchObject({ $top: "100", order: "desc" });
+    });
+
     it("keeps Markdown as it was written, and shows a text whose character codes are nonsense", async () => {
         const { request } = organization({
             ...states,

@@ -20,6 +20,8 @@ import { BODY_MAX_CHARS, clampPage, toMs } from "./shared";
 
 const ISSUE_PAGE_SIZE = 30;
 const COMMENT_PAGE_SIZE = 30;
+/** Asked for in one page; the host names no maximum, and may give fewer. */
+const NEWEST_COMMENTS = 100;
 const COMMENT_MAX_CHARS = 20_000;
 /** Ids one search lists, as many as another host's search ever does. */
 const SEARCH_RESULT_LIMIT = 1000;
@@ -287,13 +289,23 @@ export const createWorkItemReader = (context: AzureContext): IssueReader => {
         };
     };
 
-    const readComments = async (request: HostRequest, project: string, number: number, after: string | null): Promise<CursorPage<IssueComment>> => {
+    const readComments = async (
+        request: HostRequest,
+        project: string,
+        number: number,
+        after: string | null,
+        newestFirst = false,
+    ): Promise<CursorPage<IssueComment>> => {
         if (after !== null && !CURSOR.test(after)) {
             throw new HostApiError("Not a place in the comments", 404);
         }
 
         const page = await context.read(request, `${context.projectPath(project)}/wit/workItems/${String(number)}/comments`, commentsSchema, {
-            query: { $top: COMMENT_PAGE_SIZE, order: "asc", ...(after !== null && { continuationToken: after }) },
+            query: {
+                $top: newestFirst ? NEWEST_COMMENTS : COMMENT_PAGE_SIZE,
+                order: newestFirst ? "desc" : "asc",
+                ...(after !== null && { continuationToken: after }),
+            },
             version: COMMENTS_VERSION,
         });
         const endCursor = page.continuationToken ?? null;
@@ -465,6 +477,12 @@ export const createWorkItemReader = (context: AzureContext): IssueReader => {
         },
         listFilterOptions,
         listIssues,
+        listNewestComments: async (request, ref) => {
+            const { project } = await readWorkItem(request, ref);
+            const { items } = await readComments(request, project, ref.number, null, true);
+
+            return items.toReversed();
+        },
         listRepositories: async (request) => {
             const { rows } = await context.listAcross(
                 request,

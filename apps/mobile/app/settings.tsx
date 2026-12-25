@@ -6,7 +6,7 @@ import { SwipeSettings } from "@/chat/swipe/swipe-settings";
 import { swipeSetting, useSwipeActions } from "@/chat/swipe/use-swipe-actions";
 import { loadConfig } from "@/lib/config";
 import { crashReportStore } from "@/lib/crash-report-store";
-import { changeCrashReports, crashReportsOn, UnsavedOptOutError } from "@/lib/crash-reporting";
+import { changeCrashReports, crashReportsBlocked, crashReportsOn, UnsavedOptOutError } from "@/lib/crash-reporting";
 import { withFinally } from "@/lib/guarded";
 import { installMarker } from "@/lib/install-marker";
 import { readOnDeviceDictation, writeOnDeviceDictation } from "@/voice/dictation-setting";
@@ -20,6 +20,7 @@ const SETTING_READ_FAILED_MESSAGE = "This setting could not be read. Switch it t
 
 const SettingsScreen = () => {
     const [isEnabled, setIsEnabled] = useState(false);
+    const [isBlocked, setIsBlocked] = useState(false);
     const [isLoaded, setIsLoaded] = useState(false);
     const [failure, setFailure] = useState<string | null>(null);
     // One change at a time: the switch is held until the change in progress has settled.
@@ -97,9 +98,11 @@ const SettingsScreen = () => {
 
         const load = async () => {
             const value = await crashReportsOn();
+            const isHeldBack = await crashReportsBlocked();
 
             if (isActive) {
                 setIsEnabled(value);
+                setIsBlocked(isHeldBack);
                 setIsLoaded(true);
             }
         };
@@ -235,7 +238,7 @@ const SettingsScreen = () => {
                 <Text style={{ flex: 1 }}>Send crash reports</Text>
                 <Switch
                     accessibilityLabel="Send crash reports"
-                    disabled={!isConfigured || !isLoaded || isChanging}
+                    disabled={!isConfigured || !isLoaded || isChanging || isBlocked}
                     onValueChange={(isOn) => {
                         change(isOn);
                     }}
@@ -248,6 +251,7 @@ const SettingsScreen = () => {
                 chat or the message of the error.
             </Text>
             {isConfigured ? null : <Text style={{ fontSize: 13 }}>Crash reports are not set up in this build.</Text>}
+            {isConfigured && isBlocked ? <Text style={{ fontSize: 13 }}>Reports are held back: an organization you belong to turned them off, or this could not be checked yet.</Text> : null}
             {failure
                 ? (
                 <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: COLORS.error, fontSize: 13 }}>

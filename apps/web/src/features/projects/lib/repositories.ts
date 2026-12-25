@@ -38,6 +38,13 @@ export const repoLabel = (url: string): string => {
     }
 };
 
+/** What a person calls the host of a repository: `GitHub`, or the server's own name. */
+export const repoHostName = (url: string): string => {
+    const host = URL.canParse(url) ? new URL(url).host : url;
+
+    return host === "github.com" ? "GitHub" : host;
+};
+
 /** Labels for a list, each `repoLabel` unless two entries share one: those show their full URL. */
 export const repoLabels = (urls: ReadonlyArray<string>): string[] => {
     const labels = urls.map((url) => repoLabel(url));

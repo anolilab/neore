@@ -6,7 +6,44 @@
 
 /// Hosts a clone may name. A short list, not "any https host": the call is signed by the backend, but a clone fetches
 /// and writes whatever the address serves, so the computer keeps its own idea of where that may come from.
-const HOSTS: [&str; 4] = ["bitbucket.org", "codeberg.org", "github.com", "gitlab.com"];
+///
+/// The backend (`backend/lunora/acp/lib/clone-repo.ts`) and the desktop's push (`apps/desktop/src/acp/commit.ts`) judge an
+/// address by the same rules; `tests/common/repo-addresses.json` is read by the tests of all three.
+const HOSTS: [&str; 5] = [
+    "bitbucket.org",
+    "codeberg.org",
+    AZURE_HOST,
+    "github.com",
+    GITLAB_HOST,
+];
+
+const AZURE_HOST: &str = "dev.azure.com";
+/// The one host whose repositories may lie in groups inside groups.
+const GITLAB_HOST: &str = "gitlab.com";
+/// The most parts of a path there: the group, up to four subgroups, the repository.
+const GITLAB_PARTS_MAX: usize = 6;
+/// Names GitLab gives no project, and `-`, which ends a project's path. In a longer path one of them says that the address is of
+/// a page (`group/repo/-/tree/main`, `group/repo/tree/main`), not of a repository.
+const GITLAB_RESERVED: [&str; 18] = [
+    "-",
+    "badges",
+    "blame",
+    "blob",
+    "builds",
+    "commits",
+    "create",
+    "create_dir",
+    "edit",
+    "files",
+    "find_file",
+    "new",
+    "preview",
+    "raw",
+    "refs",
+    "tree",
+    "update",
+    "wikis",
+];
 
 /// The longest address accepted, in bytes.
 const URL_MAX: usize = 300;
@@ -18,7 +55,7 @@ const NAME_MAX: usize = 100;
 pub struct Repo {
     /// The folder created inside the shared folder.
     pub directory: String,
-    /// `https://<host>/<owner>/<name>.git`
+    /// `https://<host>/<owner>/<name>.git`, or `https://dev.azure.com/<organization>/<project>/_git/<name>`
     pub url: String,
 }
 
@@ -36,16 +73,74 @@ fn segment(text: &str) -> Option<&str> {
     ok.then_some(text)
 }
 
-/// Reads `https://<host>/<owner>/<name>` (with an optional `.git` and a trailing `/`). `Err` is a phrase for the thread.
-pub fn parse(address: &str) -> Result<Repo, &'static str> {
-    const BAD: &str = "a clone names a repository by its https address";
+const BAD: &str = "a clone names a repository by its https address";
 
+/// `<owner>/<name>`, and on GitLab `<group>/<subgroups>/<name>`, with an optional `.git`.
+fn owner_and_name(host: &str, path: &str) -> Option<Repo> {
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    let parts = path
+        .split('/')
+        .map(segment)
+        .collect::<Option<Vec<&str>>>()?;
+    let nested = host == GITLAB_HOST
+        && (3..=GITLAB_PARTS_MAX).contains(&parts.len())
+        && !parts.iter().any(|part| GITLAB_RESERVED.contains(part));
+
+    if parts.len() != 2 && !nested {
+        return None;
+    }
+
+    Some(Repo {
+        directory: (*parts.last()?).to_owned(),
+        url: format!("https://{host}/{path}.git"),
+    })
+}
+
+/// A project's or repository's name on Azure DevOps as a person reads it. It may hold spaces, which the address has as `%20`; any
+/// other escape is refused.
+fn azure_name(text: &str) -> Option<String> {
+    let name = text.replace("%20", " ");
+    let plain = segment(&name.replace(' ', "_")).is_some()
+        && !text.contains(' ')
+        && name.trim() == name
+        && !matches!(text, "_apis" | "_git");
+
+    plain.then_some(name)
+}
+
+/// `<organization>/<project>/_git/<name>`. The clone address Azure DevOps offers has the organization as a user name too, which is no
+/// credential: it is dropped, and any other user name is refused.
+fn azure(user: Option<&str>, path: &str) -> Option<Repo> {
+    let [organization, project, "_git", name] = path.split('/').collect::<Vec<_>>()[..] else {
+        return None;
+    };
+
+    segment(organization)?;
+    azure_name(project)?;
+
+    if user.is_some_and(|user| !user.eq_ignore_ascii_case(organization)) {
+        return None;
+    }
+
+    Some(Repo {
+        directory: azure_name(name)?,
+        url: format!("https://{AZURE_HOST}/{path}"),
+    })
+}
+
+/// Reads the https address of a repository on one of [`HOSTS`] (a trailing `/` is dropped) with no credential, port, query or
+/// fragment. `Err` is a phrase for the thread.
+pub fn parse(address: &str) -> Result<Repo, &'static str> {
     if address.len() > URL_MAX || address.chars().any(char::is_control) {
         return Err(BAD);
     }
 
     let rest = address.strip_prefix("https://").ok_or(BAD)?;
-    let (host, path) = rest.split_once('/').ok_or(BAD)?;
+    let (authority, path) = rest.split_once('/').ok_or(BAD)?;
+    let (user, host) = match authority.split_once('@') {
+        Some((user, AZURE_HOST)) => (Some(user), AZURE_HOST),
+        _ => (None, authority),
+    };
 
     // Credentials, a port, an IPv6 literal or anything else odd in the host part fails the list.
     if !HOSTS.contains(&host) {
@@ -53,19 +148,14 @@ pub fn parse(address: &str) -> Result<Repo, &'static str> {
     }
 
     let path = path.strip_suffix('/').unwrap_or(path);
-    let path = path.strip_suffix(".git").unwrap_or(path);
-    let mut parts = path.split('/');
-    let (Some(owner), Some(name), None) = (parts.next(), parts.next(), parts.next()) else {
-        return Err(BAD);
-    };
-    let (Some(owner), Some(name)) = (segment(owner), segment(name)) else {
-        return Err(BAD);
+    let repo = if host == AZURE_HOST {
+        azure(user, path)
+    } else {
+        owner_and_name(host, path)
     };
 
-    Ok(Repo {
-        directory: name.to_owned(),
-        url: format!("https://{host}/{owner}/{name}.git"),
-    })
+    // The form git is run with is longer than the address when that had no `.git`: it is what the limit is about.
+    repo.filter(|repo| repo.url.len() <= URL_MAX).ok_or(BAD)
 }
 
 /// The command a signed `acp_clone` becomes. Needs the device state, which only the keychain build has.
@@ -119,57 +209,49 @@ mod command {
 mod tests {
     use super::*;
 
+    #[derive(serde::Deserialize)]
+    struct Expected {
+        directory: String,
+        url: String,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Row {
+        address: String,
+        expect: Option<Expected>,
+    }
+
     #[test]
-    fn an_https_address_gives_the_clone_url_and_the_folder_name() {
-        for address in [
-            "https://github.com/anolilab/neore",
-            "https://github.com/anolilab/neore.git",
-            "https://github.com/anolilab/neore/",
-        ] {
+    fn every_address_of_the_shared_table_is_judged_as_it_says() {
+        let rows: Vec<Row> =
+            serde_json::from_str(include_str!("../tests/common/repo-addresses.json")).unwrap();
+
+        assert!(rows.len() > 80);
+
+        for Row { address, expect } in rows {
             assert_eq!(
-                parse(address),
-                Ok(Repo {
-                    directory: "neore".into(),
-                    url: "https://github.com/anolilab/neore.git".into(),
-                })
+                parse(&address).ok(),
+                expect.map(|Expected { directory, url }| Repo { directory, url }),
+                "{address:?}"
             );
         }
     }
 
     #[test]
-    fn anything_that_is_not_a_plain_https_address_is_refused() {
-        for address in [
-            "http://github.com/a/b",
-            "git@github.com:a/b.git",
-            "ssh://github.com/a/b",
-            "file:///etc",
-            "/etc/passwd",
-            "https://someone@github.com/a/b",
-            "https://github.com:8443/a/b",
-            "https://github.com.evil.example/a/b",
-            "https://example.com/a/b",
-            "https://github.com/a",
-            "https://github.com/a/b/c",
-            "https://github.com/a/b?x=1",
-            "https://github.com/a/b#frag",
-            "https://github.com/../b",
-            "https://github.com/a/..",
-            "https://github.com/a/.hidden",
-            "https://github.com/a/b c",
-            "https://github.com/a/b\n",
-            "https://github.com/a/%2e%2e",
-            "https://github.com//b",
-            "",
-        ] {
-            assert!(parse(address).is_err(), "{address:?} must be refused");
-        }
-    }
+    fn the_longest_commit_detail_with_the_longest_address_can_be_signed() {
+        let address = format!(
+            "https://gitlab.com/{}/{}/{}",
+            "a".repeat(92),
+            "b".repeat(92),
+            "c".repeat(91)
+        );
+        let repo = parse(&address).unwrap();
 
-    #[test]
-    fn the_folder_name_never_leaves_the_shared_folder() {
-        let repo = parse("https://gitlab.com/group/some-repo_2.x").unwrap();
+        assert_eq!(repo.url.len(), URL_MAX);
 
-        assert_eq!(repo.directory, "some-repo_2.x");
-        assert!(!repo.directory.contains('/'));
+        let detail = format!("{}\t{}\t{}", "x".repeat(200), "f".repeat(64), repo.url);
+
+        assert!(detail.len() <= crate::acp_commit::DETAIL_MAX);
+        assert_eq!(crate::acp_commit::detail(&detail), Ok(detail.clone()));
     }
 }

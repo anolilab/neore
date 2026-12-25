@@ -16,6 +16,8 @@ import { GITHUB_WEB_ORIGIN, signedInLogin, splitGithubRepo } from "./github-addr
 
 const ISSUE_PAGE_SIZE = 30;
 const COMMENT_PAGE_SIZE = 30;
+/** The most the host gives in one page. */
+const NEWEST_COMMENTS = 100;
 const ROW_LABELS = 20;
 const ROW_ASSIGNEES = 10;
 const OPTIONS_PAGE_SIZE = 100;
@@ -55,6 +57,10 @@ const ISSUE_QUERY = `query ($owner: String!, $name: String!, $number: Int!) {
 
 const COMMENTS_QUERY = `query ($owner: String!, $name: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $name) { issue(number: $number) { comments(first: ${COMMENT_PAGE_SIZE}, after: $after) { ${COMMENT_FIELDS} } } }
+}`;
+
+const NEWEST_COMMENTS_QUERY = `query ($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { issue(number: $number) { comments(last: ${NEWEST_COMMENTS}) { ${COMMENT_FIELDS} } } }
 }`;
 
 const OPTIONS_QUERY = `query ($owner: String!, $name: String!) {
@@ -329,6 +335,12 @@ const listComments = async (request: HostRequest, ref: IssueRef, after: string |
     return toComments(found(data.repository?.issue).comments);
 };
 
+const listNewestComments = async (request: HostRequest, ref: IssueRef): Promise<IssueComment[]> => {
+    const data = await graphqlRequest(request, NEWEST_COMMENTS_QUERY, issueParts(ref), inRepo({ issue: z.object({ comments: commentsSchema }).nullable() }));
+
+    return toComments(found(data.repository?.issue).comments).items;
+};
+
 const listFilterOptions = async (request: HostRequest, repo: string): Promise<IssueFilterOptions> => {
     const data = await graphqlRequest(
         request,
@@ -356,4 +368,4 @@ const listRepositories = async (request: HostRequest): Promise<string[]> => {
         .map((repo) => repo.nameWithOwner);
 };
 
-export const githubIssueReader: IssueReader = { getIssue, listComments, listFilterOptions, listIssues, listRepositories };
+export const githubIssueReader: IssueReader = { getIssue, listComments, listFilterOptions, listIssues, listNewestComments, listRepositories };

@@ -1632,6 +1632,25 @@ export const typedTextSearch = internalQuery
         return { filled: messages.length >= args.limit, messages: visible.map((item) => typedPromptRowOf(item)) };
     });
 
+/** Rows read from a thread's start to find what its person typed first: past a reply or two, a chat has said what it is about. */
+const OPENING_ROWS_READ = 12;
+
+/**
+ * The words `userId` typed near the start of a thread, oldest first (`vTypedPromptRow`), so a search can say what a chat it
+ * found by another way is about. Raw like `typedPromptRow`: the caller checks the thread. Internal only.
+ */
+export const openingTypedPrompts = internalQuery
+    .input({ threadId: v.id("threads"), userId: v.string().max(MAX_LENGTH.short) })
+    .output(v.from(v.array(vTypedPromptRow)))
+    .query(async ({ args, ctx }) => {
+        const messages = await ctx.db
+            .query("messages")
+            .withIndex("threadId_status_tool_order_stepOrder", (q) => q.eq("threadId", args.threadId).eq("status", "success").eq("tool", false))
+            .take(OPENING_ROWS_READ);
+
+        return messages.filter((message) => message.userId === args.userId && message.typedText !== undefined).map((message) => typedPromptRowOf(message));
+    });
+
 /**
  * One message as the prompt search reads it (`vTypedPromptRow`), or `null` when there is none. Raw like
  * `getMessagesByIdsUnfiltered`: the caller (`chat/functions.ts#currentSentPrompt`) checks the owner and the thread's lock

@@ -150,3 +150,39 @@ describe("snapshot call arguments in the request log", () => {
         expect(row).not.toContain(HASH);
     });
 });
+
+describe("share-link, invite and guest tokens in the request log", () => {
+    // Every argument below is a bearer value: whoever holds it reads the page, workflow or thread, or joins it.
+    it.each([
+        ["agent_sharing:createThreadInvite", ["inviteToken"]],
+        ["agent_sharing:getThreadInvite", ["inviteToken"]],
+        ["agent_threads:getThreadByPublicToken", ["publicAccessToken"]],
+        ["agent_threads:updateThreadVisibility", ["publicAccessToken"]],
+        ["chat_guest_links:getGuestView", ["guestToken", "linkToken"]],
+        ["chat_guest_links:postGuestMessage", ["guestToken", "linkToken"]],
+        ["chat_sharing:acceptThreadInvite", ["inviteToken"]],
+        ["pages_sharing:acceptPageInvite", ["token"]],
+        ["pages_sharing:getPageInviteOwner", ["tokenHash"]],
+        ["pages_sharing:getPublicPage", ["publicAccessToken"]],
+        ["pages_sharing:getPublicPageOwner", ["publicAccessToken"]],
+        ["pages_sharing:readPublicPage", ["publicAccessToken"]],
+        ["pages_sharing:redeemPageInvite", ["token"]],
+        ["workflow_gallery:getPublicWorkflow", ["publicAccessToken"]],
+        ["workflow_gallery:getPublicWorkflowOwner", ["publicAccessToken"]],
+        ["workflow_gallery:readPublicWorkflow", ["publicAccessToken"]],
+    ] as const)("registers %s as sensitive", (functionPath, names) => {
+        expect([...sensitiveNamesOf(functionPath)].toSorted((a, b) => a.localeCompare(b))).toEqual([...names]);
+    });
+
+    it("masks a guest link token and keeps the text of the post out of the mask", () => {
+        const { entry, row } = requestLogFor(
+            "chat_guest_links:postGuestMessage",
+            { guestToken: TOKEN, linkToken: HASH, requestId: "req-1", text: "hello" },
+            "ok",
+        );
+
+        expect(entry.redactedArgs).toMatchObject({ guestToken: SENSITIVE_ARG_MASK, linkToken: SENSITIVE_ARG_MASK, requestId: "req-1" });
+        expect(row).not.toContain(TOKEN);
+        expect(row).not.toContain(HASH);
+    });
+});

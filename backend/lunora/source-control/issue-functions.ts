@@ -19,7 +19,8 @@ import type { HostRequest } from "./origin-fetch";
 import { HostApiError } from "./origin-fetch";
 import type { ReadFailure } from "./read-host";
 import { readFromHost } from "./read-host";
-import { vFailedStatus } from "./validators";
+import type { HostView } from "./types";
+import { vFailedStatus, vTextRules } from "./validators";
 
 const vLabel = v.object({ color: v.union(v.string(), v.null()), name: v.string() });
 
@@ -53,7 +54,7 @@ const vComments = v.object({
     ),
 });
 
-const vIssueReadFailed = v.object({
+export const vIssueReadFailed = v.object({
     readAs: v.string(),
     /** When the host lets this account ask again (epoch ms), if it said. */
     retryAt: v.optional(v.number()),
@@ -65,12 +66,12 @@ const vRef = { number: v.number(), repository: v.string().max(MAX_LENGTH.short) 
 type IssueReadOutcome<T> = (T & { readAs: string; status: "ok" }) | { readAs: string; retryAt?: number; status: ReadFailure };
 
 /** One read of the host for the caller, with the account it was made under (`readAs`) on every answer. */
-const readIssues = async <T extends object>(
+export const readIssues = async <T extends object>(
     ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
     readAs: string,
     /** The repository the read is about, or the server where there is none: it names the host. */
     address: string | undefined,
-    read: (issues: IssueReader, request: HostRequest) => Promise<T>,
+    read: (issues: IssueReader, request: HostRequest, host: HostView) => Promise<T>,
 ): Promise<IssueReadOutcome<T>> => {
     const { driver, readToken } = await openHost(ctx, readAs, address);
 
@@ -85,7 +86,7 @@ const readIssues = async <T extends object>(
     let retryAt: number | undefined;
     const outcome = await readFromHost(driver, await readToken(), async (request) => {
         try {
-            return await read(issues, request);
+            return await read(issues, request, driver.view);
         } catch (error) {
             retryAt = error instanceof HostApiError ? error.retryAt : undefined;
 
@@ -169,6 +170,7 @@ export const getIssue = authAction
                 }),
                 readAs: v.string(),
                 status: v.literal("ok"),
+                text: v.optional(vTextRules),
             }),
             vIssueReadFailed,
         ),
@@ -178,7 +180,15 @@ export const getIssue = authAction
 
         ctx.log.event("source_control.get_issue", { status: outcome.status });
 
-        return outcome;
+        if (outcome.status !== "ok") {
+            return outcome;
+        }
+
+        const { driver } = await openHost(ctx, ctx.user.userId, args.repository);
+        const rules = driver.textRules(args.repository);
+
+        // An issue's uploads are not read here: they stay the text they are.
+        return { ...outcome, text: { ...rules, uploads: { prefixes: [], root: null } } };
     });
 
 /** The comments of an issue after the ones already read. */

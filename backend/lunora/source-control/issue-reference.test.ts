@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { issueLinksInText, issuePartsOf, issueReferenceOf, parseIssueLink, parseIssueQuery, readAgentIssueLink } from "./issue-reference";
+import type { IssueLink } from "./issue-reference";
+import { isIssueOf, issueLinksInText, issuePartsOf, issueReferenceOf, parseIssueLink, parseIssueQuery, readAgentIssueLink } from "./issue-reference";
 
 describe("an issue link", () => {
     it.each([
@@ -66,6 +67,31 @@ describe("an issue link", () => {
     });
 });
 
+describe("the repository an issue page belongs to", () => {
+    const isOf = (link: string, repo: string): boolean => isIssueOf(parseIssueLink(link) as IssueLink, { number: 7, repository: repo });
+
+    it.each([
+        ["https://github.com/octo/hello/issues/7", "Octo/Hello"],
+        ["https://gitlab.com/group/sub/project/-/issues/7", "gitlab.com/group/sub/project"],
+        ["https://git.example.com:8443/gitlab/group/project/-/work_items/7", "git.example.com:8443/gitlab/group/project"],
+        // Work items belong to the project, whichever of its repositories is open.
+        ["https://dev.azure.com/acme/My%20Project/_workitems/edit/7", "dev.azure.com/acme/My%20Project/web"],
+    ])("is told for %s", (link, repo) => {
+        expect(isOf(link, repo)).toBe(true);
+    });
+
+    it.each([
+        ["https://github.com/octo/hello/issues/8", "octo/hello"],
+        ["https://github.com/octo/other/issues/7", "octo/hello"],
+        ["https://gitlab.com/octo/hello/-/issues/7", "octo/hello"],
+        ["https://gitlab.com/group/sub/-/issues/7", "gitlab.com/group/sub/project"],
+        ["https://git.example.com/group/project/-/issues/7", "gitlab.com/group/project"],
+        ["https://dev.azure.com/acme/Other/_workitems/edit/7", "dev.azure.com/acme/My%20Project/web"],
+    ])("is not %s for another issue's repository", (link, repo) => {
+        expect(isOf(link, repo)).toBe(false);
+    });
+});
+
 describe("a link an agent gives", () => {
     it.each([
         "https://github.com/octo/hello/issues/12",
@@ -108,6 +134,8 @@ describe("an issue search query", () => {
     it.each([
         ["12", { number: 12 }],
         [" #12 ", { number: 12 }],
+        ["Issue #12", { number: 12 }],
+        ["pr 12", null],
         ["Octo/Hello#12", { key: "octo/hello#12" }],
         ["group/sub/project#12", { key: "group/sub/project#12" }],
         ["GitLab.com/group/sub/project#12", { hostOrigin: "https://gitlab.com", key: "group/sub/project#12" }],

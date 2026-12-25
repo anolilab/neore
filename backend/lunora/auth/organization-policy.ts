@@ -12,6 +12,7 @@ import { LunoraError, v } from "lunorash/server";
 import { scheduleOrganizationHostTokenCheck } from "../acp/gateway-token-eligibility";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { callerRestrictsFull } from "../chat/lib/new-chat-mode";
 import { claimFence, ORGANIZATION_POLICY_CREATE_CLAIM_TTL_MS, ORGANIZATION_POLICY_CREATE_SCOPE, releaseClaim } from "../lib/claim-once";
 import { authMutation, authQuery, internalQuery, rateLimit } from "../lib/crpc";
 import { isUniqueViolation } from "../lib/error-helpers";
@@ -19,9 +20,10 @@ import { logger } from "../lib/logger";
 import { MAX_LENGTH } from "../lib/validators";
 import { getMemberByOrganizationAndUser, getOrganization } from "./lib/better-auth-queries";
 import { assertOwnOrganizationId } from "./lib/organization-helpers";
-import { parseOrganizationPolicy, parseOrganizationPolicyForSave, serializeOrganizationPolicy } from "./lib/organization-policy";
+import { type ArchivedRetentionDays, parseOrganizationPolicy, parseOrganizationPolicyForSave, serializeOrganizationPolicy } from "./lib/organization-policy";
 import { readOrganizationPermissionCap } from "./lib/permission-cap-read";
 import { modelListOf, readRunPolicy } from "./lib/run-settings";
+import { isTelemetryOff, isTelemetryOffInAnyOrganization } from "./lib/telemetry-policy";
 import { maxThreadModeOf } from "./lib/thread-mode-ceiling";
 
 const policyLogger = logger.scope("organization-policy");
@@ -32,8 +34,10 @@ const POLICY_FIELDS = {
     models: v.optional(v.object({ allowed: v.array(v.string()) })),
     permissionCap: v.optional(v.union(v.literal("off"), v.literal("ask"), v.literal("auto"))),
     providers: v.optional(v.object({ allowed: v.array(v.string()) })),
+    retention: v.optional(v.object({ archivedDays: v.union(v.literal(30), v.literal(90), v.literal(365)) })),
     schemaVersion: v.literal(1),
     settings: v.optional(v.record(v.string(), v.object({ locked: v.boolean(), value: v.boolean() }))),
+    telemetry: v.optional(v.union(v.literal("off"), v.literal("on"))),
 };
 
 /** One page of `listMemberOrganizationPoliciesQuery`: a person belongs to a handful of organizations, and a longer list is paged, never cut. */
@@ -89,6 +93,17 @@ const takeCreationLock = async (context: MutationCtx, organizationId: string): P
     return await insert();
 };
 
+/** The archived-chat window of a stored document; `"unreadable"` for a document that no longer parses, which any save replaces. */
+const storedArchivedDays = (document: string | undefined): ArchivedRetentionDays | "unreadable" | undefined => {
+    if (document === undefined) {
+        return undefined;
+    }
+
+    const parsed = parseOrganizationPolicy(document);
+
+    return parsed.ok ? parsed.policy.retention?.archivedDays : "unreadable";
+};
+
 /**
  * Replace the active organization's policy. Owner only. The document is raw
  * JSON text: it is parsed by `parseOrganizationPolicy`, which refuses what a
@@ -98,6 +113,9 @@ const takeCreationLock = async (context: MutationCtx, organizationId: string): P
  * session must not redirect) and `expectedRevision` (the revision it read, `0` for none). A save over any other revision is
  * refused with CONFLICT and writes nothing, so an editor never overwrites a change it did not see. Both are optional: a caller
  * that names neither replaces whatever is there, as before.
+ *
+ * A save that turns on the deletion of the members' archived chats (`retention`), or changes its time, also carries `retentionConfirmed`:
+ * only the card that showed the owner how many chats would go sends it, so no other editor of the document turns it on in passing.
  */
 export const setOrganizationPolicy = authMutation
     .use(rateLimit("organization/policy"))
@@ -105,6 +123,7 @@ export const setOrganizationPolicy = authMutation
         document: v.string().max(MAX_LENGTH.document),
         expectedRevision: v.optional(v.number()),
         organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        retentionConfirmed: v.optional(v.boolean()),
     })
     .output(v.object({ revision: v.number() }))
     .mutation(async ({ args, ctx: context }) => {
@@ -158,12 +177,29 @@ export const setOrganizationPolicy = authMutation
             }
         }
 
+        const archivedDays = parsed.policy.retention?.archivedDays;
+        const retentionChanged = archivedDays !== storedArchivedDays(existing?.document);
+
+        // Turning the deletion off, or leaving it as it is, needs none of this.
+        if (retentionChanged && archivedDays !== undefined) {
+            if (args.retentionConfirmed !== true) {
+                throw new LunoraError("BAD_REQUEST", "Deleting archived chats is turned on from its own card, which shows how many would be deleted.");
+            }
+
+            // The owner's own decision: an admin acting as them, or an app's session, may only take it back.
+            if (await callerRestrictsFull(context)) {
+                throw new LunoraError("FORBIDDEN", "Deleting archived chats cannot be turned on from an impersonated or grant session");
+            }
+        }
+
         const revision = (existing?.revision ?? 0) + 1;
         const row = {
             document: serializeOrganizationPolicy(parsed.policy),
             revision,
             schemaVersion: parsed.policy.schemaVersion,
             updatedAt: context.now,
+            // A notice sent to a member before this change no longer counts (`chat/lib/archive-retention-logic.ts`).
+            ...(retentionChanged && { retentionChangedAt: context.now }),
         };
 
         if (existing) {
@@ -328,6 +364,24 @@ export const listMemberOrganizationPoliciesQuery = internalQuery
         }
 
         return { continueCursor: memberships.continueCursor ?? null, entries, isDone: memberships.isDone };
+    });
+
+/**
+ * Whether an organization turned telemetry off for the caller, which the apps read before they send an analytics event or a crash
+ * report. By default the active organization decides. `anyOrganization`: every organization the caller belongs to is asked, for an app
+ * that has no active one to report from (the phone). `organizationId` names the space answered for, so an answer that crossed a switch
+ * of organizations is not applied to the other. A policy that cannot be read is off.
+ */
+export const getTelemetryPolicy = authQuery
+    .input({ anyOrganization: v.optional(v.boolean()) })
+    .output(v.object({ off: v.boolean(), organizationId: v.union(v.string(), v.null()) }))
+    .query(async ({ args, ctx: context }) => {
+        const organizationId = context.user.activeOrganization?.id ?? null;
+        const off = args.anyOrganization
+            ? await isTelemetryOffInAnyOrganization(context, context.user.userId)
+            : isTelemetryOff(await readRunPolicy(context, context.user.userId, organizationId));
+
+        return { off, organizationId };
     });
 
 /**

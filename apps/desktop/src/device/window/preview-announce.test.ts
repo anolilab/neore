@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import type { PreviewMark } from "../../acp/preview/controller";
 import { previewTransitions } from "./preview-announce";
 
-const row = (preview?: { reason: string; state: "ended" } | { state: "open" }) => {
+const row = (preview?: PreviewMark) => {
     return { name: "vite", pid: 30, port: 5173, startedAt: "Mon Nov 3 10:00:00 2026", ...(preview !== undefined && { preview }) };
 };
 
@@ -34,5 +35,20 @@ describe("announcing a preview that ended on its own", () => {
 
         expect(previewTransitions(open, [row()]).announcements).toEqual([]);
         expect(previewTransitions(open, []).announcements).toEqual([]);
+    });
+
+    it("says once that a share ended by itself, and still says when its preview ends", () => {
+        const shared = row({ share: { connected: true, state: "shared", until: 1 }, state: "open" });
+        const over = row({ share: { reason: "the connection was lost", state: "unshared" }, state: "open" });
+        const seen = previewTransitions(new Map(), [shared]);
+        const ended = previewTransitions(seen.seen, [over]);
+
+        expect(seen.announcements).toEqual([]);
+        expect(ended.announcements).toEqual(["The preview of vite on port 5173 is no longer shared: the connection was lost."]);
+        expect(previewTransitions(ended.seen, [over]).announcements).toEqual([]);
+        expect(previewTransitions(ended.seen, [row({ reason: "the page crashed", state: "ended" })]).announcements).toHaveLength(1);
+        expect(previewTransitions(seen.seen, [row({ reason: "the page crashed", state: "ended" })]).announcements).toHaveLength(1);
+        // Stopped by the person: the mark is gone, and nothing is explained.
+        expect(previewTransitions(seen.seen, [row({ state: "open" })]).announcements).toEqual([]);
     });
 });
