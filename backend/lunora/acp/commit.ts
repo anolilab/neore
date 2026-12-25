@@ -34,6 +34,7 @@ import { openPullRequestForCommit } from "./lib/commit-pr";
 import { ACP_CLEARED } from "./lib/constants";
 import { onAcpCallEnded } from "./lib/calls";
 import { commitReasonOf, checkCommitInput, COMMIT_CANCELLED_REASON, COMMIT_PATHS_MAX, COMMIT_PATH_MAX_BYTES, parseCommitDetail } from "./lib/commit-input";
+import { activeMove } from "./lib/move-marker";
 import { hasOpenFileWork } from "./lib/open-calls";
 import { sessionOfThread } from "./lib/sessions";
 import { HOST_START_OUT_OF_SCOPE } from "./lib/start";
@@ -48,6 +49,7 @@ const vCommitStartReason = v.union(
     v.literal("busy"),
     v.literal("ended"),
     v.literal("invalid"),
+    v.literal("moving"),
     v.literal("offline"),
     v.literal("outdated"),
     v.literal("running"),
@@ -101,6 +103,11 @@ export const commitAndPush = authMutation
         // Its agent has not opened yet (a switch or a restart): the folder it will run in is not settled, and it may never open.
         if (session.status === "starting") {
             return { reason: "busy" as const, sent: false };
+        }
+
+        // A chat that is being moved into its own worktree commits once the move has ended: its files are about to be in another folder.
+        if (activeMove(session, ctx.now) !== undefined) {
+            return { reason: "moving" as const, sent: false };
         }
 
         const input = checkCommitInput({ message: args.message, paths: args.paths });

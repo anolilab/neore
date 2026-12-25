@@ -250,32 +250,6 @@ export default defineConfig(async ({ mode }) => {
                 ],
             }),
             Unfonts({
-                custom: {
-                    display: "swap",
-                    families: [
-                        {
-                            name: "Geist Pixel Square",
-                            src: "./node_modules/geist/dist/fonts/geist-pixel/GeistPixel-Square.woff2",
-                        },
-                        {
-                            name: "Geist Pixel Grid",
-                            src: "./node_modules/geist/dist/fonts/geist-pixel/GeistPixel-Grid.woff2",
-                        },
-                        {
-                            name: "Geist Pixel Circle",
-                            src: "./node_modules/geist/dist/fonts/geist-pixel/GeistPixel-Circle.woff2",
-                        },
-                        {
-                            name: "Geist Pixel Triangle",
-                            src: "./node_modules/geist/dist/fonts/geist-pixel/GeistPixel-Triangle.woff2",
-                        },
-                        {
-                            name: "Geist Pixel Line",
-                            src: "./node_modules/geist/dist/fonts/geist-pixel/GeistPixel-Line.woff2",
-                        },
-                    ],
-                    preload: true,
-                },
                 fontsource: {
                     families: [
                         {

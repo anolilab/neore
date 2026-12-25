@@ -44,8 +44,9 @@ export interface PolicySpace {
 }
 
 /**
- * The space of a per-user job (the daily brief, a knowledge summary, schedule ideas, memory upkeep): it works on the person's own
- * data and runs for no organization's chat, so no organization's list applies to it. Per-user jobs read no policy by design.
+ * The space of a per-user job on the person's own data (memory import, schedule ideas, retrieval's own rules): no organization's list
+ * applies to it, and it reads no policy. A job that could carry an organization's content (the daily brief, nightly reflection, a
+ * shared collection's file) does not use it: it leaves that content out or takes the organization's space (`auth/AGENTS.md`).
  */
 export const PERSONAL_SPACE: PolicySpace = { organizationId: null };
 

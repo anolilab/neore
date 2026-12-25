@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { applyMiddleOut, estimateMessageTokens, estimateTokens } from "../lib/token-estimator.js";
+import { applyMiddleOut, estimateInputTokensUpperBound, estimateMessageTokens, estimateTokens } from "../lib/token-estimator.js";
 
 // ---------------------------------------------------------------------------
 // Token estimation
@@ -239,5 +239,34 @@ describe("applyMiddleOut", () => {
         if (result.compressed) {
             expect(result.originalTokens).toBeGreaterThan(result.compressedTokens);
         }
+    });
+});
+
+describe("estimateInputTokensUpperBound", () => {
+    const user = (content: unknown) => [{ content, role: "user" }];
+
+    it("charges ASCII at two characters a token, above the four the pre-flight estimate assumes", () => {
+        expect(estimateInputTokensUpperBound(user("a".repeat(1000)))).toBe(500 + 4);
+        expect(estimateMessageTokens(user("a".repeat(1000)))).toBe(250 + 4);
+    });
+
+    it("charges a non-ASCII character at its UTF-8 bytes, which no tokenizer exceeds", () => {
+        // 1,000 CJK characters are 3,000 bytes; chars/4 would say 250 tokens.
+        expect(estimateInputTokensUpperBound(user("日".repeat(1000)))).toBe(3000 + 4);
+        // Two-byte letters, and an emoji (a surrogate pair, 4 bytes).
+        expect(estimateInputTokensUpperBound(user("é".repeat(10)))).toBe(20 + 4);
+        expect(estimateInputTokensUpperBound(user("😀"))).toBe(4 + 4);
+    });
+
+    it("counts text parts, an image at the reserved 2,000, tool definitions, and the per-message overhead", () => {
+        const parts = [
+            { text: "hello", type: "text" },
+            { image_url: { url: "data:image/png;base64,AAAA" }, type: "image_url" },
+        ];
+        const tools = [{ function: { name: "t" }, type: "function" }];
+
+        expect(estimateInputTokensUpperBound(user(parts))).toBe(Math.ceil(5 / 2) + 2000 + 4);
+        expect(estimateInputTokensUpperBound(user("x"), tools)).toBe(Math.ceil(JSON.stringify(tools).length / 2) + 1 + 4);
+        expect(estimateInputTokensUpperBound([...user("x"), ...user("y")])).toBe(2 + 8);
     });
 });

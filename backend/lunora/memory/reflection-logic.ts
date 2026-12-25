@@ -163,6 +163,8 @@ const MAX_PROMOTED_CONFIDENCE = 95;
 export interface ReflectionMemory extends FactDates {
     confidence: number;
     createdAt: number;
+    /** Learned in a chat of an organization that limits models: expires like any row, but is never merged, promoted or sent to the model. */
+    held?: true;
     id: string;
     importance: number;
     lastConfirmedAt: number;

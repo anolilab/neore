@@ -4,8 +4,8 @@
 //! `cargo test --no-default-features --features mcp-bridge --test mcp_bridge`
 #![cfg(feature = "mcp-bridge")]
 
-use std::io::{BufRead, BufReader, Cursor, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::{BufReader, Cursor, Write};
+use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -14,60 +14,13 @@ use device_core::mcp::SESSION_GONE;
 use device_core::mcp_bridge::{parse_target, run};
 use serde_json::{json, Value};
 
-/// One request the fake server saw.
-#[derive(Clone, Debug)]
-struct Seen {
-    headers: Vec<(String, String)>,
-    body: Value,
-}
+#[path = "common/http_mock.rs"]
+mod http_mock;
 
-impl Seen {
-    fn header(&self, name: &str) -> Option<&str> {
-        let found = self
-            .headers
-            .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case(name));
-
-        found.map(|(_, value)| value.as_str())
-    }
-}
+use http_mock::{read_request, Request as Seen};
 
 type Answer = dyn Fn(&Seen) -> String + Send + Sync;
 type Log = Arc<Mutex<Vec<Seen>>>;
-
-fn read_request(stream: &TcpStream) -> Seen {
-    let mut reader = BufReader::new(stream);
-    let mut lines = Vec::new();
-
-    loop {
-        let mut line = String::new();
-
-        if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim_end().is_empty() {
-            break;
-        }
-
-        lines.push(line.trim_end().to_owned());
-    }
-
-    let headers = lines
-        .iter()
-        .filter_map(|line| line.split_once(':'))
-        .map(|(key, value)| (key.trim().to_owned(), value.trim().to_owned()))
-        .collect();
-    let mut request = Seen {
-        headers,
-        body: Value::Null,
-    };
-    let length = request
-        .header("content-length")
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(0);
-    let mut body = vec![0; length];
-
-    reader.read_exact(&mut body).unwrap();
-    request.body = serde_json::from_slice(&body).unwrap_or(Value::Null);
-    request
-}
 
 /// Answers each request with `answer(request)`, one connection at a time.
 fn serve(answer: Box<Answer>) -> (String, Log) {

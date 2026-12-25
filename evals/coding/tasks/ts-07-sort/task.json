@@ -1,0 +1,13 @@
+{
+  "id": "ts-07-sort",
+  "repo": "ts-tasks",
+  "prompts": [
+    "Create src/sort.ts exporting `sortTasks(tasks, by)` where `by` is `\"id\"`, `\"title\"` or `\"due\"`, and export it from src/index.ts. It returns a new array and leaves the input alone. Titles sort case-insensitively; due dates sort ascending with tasks that have no due date last; ties break by id."
+  ],
+  "tags": [
+    "ts",
+    "shared"
+  ],
+  "check": "check.mjs",
+  "timeoutMs": 60000
+}

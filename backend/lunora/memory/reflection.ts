@@ -44,6 +44,7 @@ import { getUtilityModel } from "../lib/utility-model";
 import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { runBeliefRevision } from "./extract";
 import { reembedRewordedMemory, supersedeMemory } from "./functions";
+import { threadsOfLimitedOrganizations } from "./organization-threads";
 import { type MemoryRetiredReason, reflectionRetiredReason } from "./retired";
 import {
     buildReflectionPrompt,
@@ -58,6 +59,7 @@ import {
     mergeToOps,
     nextReflectionRunAt,
     planActivityUpdate,
+    planDecay,
     planReflection,
     reflectionSourceIds,
     promotionToOp,
@@ -240,6 +242,8 @@ const vReflectionRow = v.object({
     createdAt: v.number(),
     eventEnd: v.optional(v.string()),
     eventStart: v.optional(v.string()),
+    /** Learned in a chat of an organization that limits models (`threadsOfLimitedOrganizations`): never sent to the model, merged or promoted. */
+    held: v.optional(v.literal(true)),
     id: v.string(),
     importance: v.number(),
     lastConfirmedAt: v.number(),
@@ -296,7 +300,10 @@ export const loadReflectionInputs = internalQuery
             .take(REFLECTION_READ_CAP);
         // A row the person brought back recently is not reflection's to plan at all: not merged, revised, decayed or promoted,
         // and never a merge's survivor either (`RESTORED_PROTECTION_MS`).
-        const memories = rows.filter((m) => !m.supersededBy && !recentlyRestored(m, now)).map((m) => toReflectionRow(m));
+        const planned = rows.filter((m) => !m.supersededBy && !recentlyRestored(m, now)).map((m) => toReflectionRow(m));
+        // What an organization that limits models owns stays out of the model's input: those rows are marked, and their chats' titles dropped.
+        const withheld = await threadsOfLimitedOrganizations(ctx, userId, [...new Set(planned.flatMap((m) => (m.threadId ? [m.threadId] : [])))]);
+        const memories = planned.map((m) => (m.threadId && withheld.has(m.threadId) ? { ...m, held: true as const } : m));
 
         // "The day's threads": the ones that produced a memory in the last day.
         const since = now - DAY_MS;
@@ -309,7 +316,10 @@ export const loadReflectionInputs = internalQuery
         const threadTitles =
             botId === undefined
                 ? threads
-                      .filter((t): t is Doc<"threads"> => t !== null && t.userId === userId && t.isTemporary !== true && t.deleted !== true && !!t.title)
+                      .filter(
+                          (t): t is Doc<"threads"> =>
+                              t !== null && t.userId === userId && t.isTemporary !== true && t.deleted !== true && !!t.title && !withheld.has(t._id as string),
+                      )
                       .map((t) => t.title!)
                 : [];
 
@@ -739,11 +749,18 @@ const reflectScope = async (
 
     const everyRow = [...new Map([...inputs.memories, ...expiredRows].map((m) => [m.id, m])).values()];
     const { expire, live } = splitExpired(everyRow, today);
-    const memories: ReflectionMemory[] = selectReflectionInputs(live, now, REFLECTION_LIMITS);
+    // One selection for every row, so the writes stay within the cap whatever the mix. A memory learned in a chat of an organization that
+    // limits models still expires and decays (neither needs a model), but it is not merged, promoted, revised or shown to the model.
+    const selected = selectReflectionInputs(live, now, REFLECTION_LIMITS);
+    const memories: ReflectionMemory[] = selected.filter((m) => m.held !== true);
+    const heldDecay = planDecay(
+        selected.filter((m) => m.held === true),
+        now,
+    );
     const byId = new Map(memories.map((m) => [m.id, m]));
     const plan = planReflection(memories, now);
     const learnedToday = memories.filter((m) => m.createdAt >= now - DAY_MS);
-    const ops: ReflectionOp[] = decayToOps(plan);
+    const ops: ReflectionOp[] = [...decayToOps(plan), ...decayToOps(heldDecay)];
 
     // 1. One synthesis call: merge wording, promotion decisions, the digest.
     let synthesis: z.infer<typeof synthesisSchema> | undefined;
@@ -903,7 +920,7 @@ const reflectScope = async (
         stats: {
             // Counted from what is written: a revision whose wording was only a secret resolves nothing.
             contradictionsResolved: countResolvedContradictions(revisedPairs, committedOps),
-            decayed: plan.decay.length,
+            decayed: plan.decay.length + heldDecay.decay.length,
             merged: countAppliedMerges(plan.merges, committedOps),
             newMemories: learnedToday.length,
             promoted: result.promotedIds.filter((id) => id !== null).length,

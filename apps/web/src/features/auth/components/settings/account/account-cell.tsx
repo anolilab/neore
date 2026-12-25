@@ -12,6 +12,7 @@ import { useState } from "react";
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
 import { useSession } from "@/features/auth/hooks/session-user-management";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { SIGN_OUT_CHOSEN } from "@/features/auth/lib/auth-view-paths";
 import { clearThreadListCacheFor, releaseThreadListWrites } from "@/features/chat/thread-list/lib/thread-list-cache";
 
 import { getLocalizedError } from "../../../lib/utilities";
@@ -127,7 +128,7 @@ const AccountCell = ({ className, classNames, deviceSession, deviceSessions, ref
                     <DropdownMenuItem
                         onClick={() => {
                             if (isCurrentSession) {
-                                navigate(`${basePath}/${viewPaths.SIGN_OUT}`);
+                                navigate(`${basePath}/${viewPaths.SIGN_OUT}?${SIGN_OUT_CHOSEN}=1`);
 
                                 return;
                             }

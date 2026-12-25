@@ -1,0 +1,13 @@
+{
+  "id": "py-07-merge",
+  "repo": "py-inventory",
+  "prompts": [
+    "Add `Stock.merge(other)` to inventory/stock.py: it adds every item of `other` into this stock (quantities add up for a SKU both have; this stock's name and price win), returns `self`, and leaves `other` untouched, including later changes to the merged items."
+  ],
+  "tags": [
+    "py",
+    "shared"
+  ],
+  "check": "check.py",
+  "timeoutMs": 60000
+}

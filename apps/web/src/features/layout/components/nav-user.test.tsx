@@ -179,16 +179,16 @@ describe("NavUser sign-out", () => {
         expect(sessionStorage.getItem(queueKey)).toBe("[]");
         expect(hasLastAccountHint()).toBe(true);
 
-        const reload = vi.fn();
+        const replace = vi.fn();
 
-        vi.stubGlobal("location", { reload });
+        vi.stubGlobal("location", { replace });
         auth.signOut.mockImplementationOnce(async ({ fetchOptions }: { fetchOptions: { onSuccess: () => Promise<void> } }) => {
             await fetchOptions.onSuccess();
         });
         fireEvent.click(screen.getByText("Log out"));
 
         await vi.waitFor(() => {
-            expect(reload).toHaveBeenCalled();
+            expect(replace).toHaveBeenCalledWith("/auth/signed-out");
         });
         expect(sessionStorage.getItem(queueKey)).toBeNull();
         expect(hasLastAccountHint()).toBe(false);
@@ -217,7 +217,7 @@ describe("NavUser sign-out", () => {
     it("drops the signed-in account's unsent drafts once the sign-out succeeded, with no composer shown, and leaves another account's", async () => {
         localStorage.setItem(MINE, "{}");
         localStorage.setItem(THEIRS, "{}");
-        vi.stubGlobal("location", { reload: vi.fn() });
+        vi.stubGlobal("location", { replace: vi.fn() });
         auth.signOut.mockImplementation(async ({ fetchOptions }: { fetchOptions: { onSuccess: () => Promise<void> } }) => {
             await fetchOptions.onSuccess();
         });
@@ -226,7 +226,7 @@ describe("NavUser sign-out", () => {
         fireEvent.click(screen.getByText("Log out"));
 
         await vi.waitFor(() => {
-            expect(globalThis.location.reload).toHaveBeenCalled();
+            expect(globalThis.location.replace).toHaveBeenCalled();
         });
         vi.unstubAllGlobals();
         expect(localStorage.getItem(MINE)).toBeNull();

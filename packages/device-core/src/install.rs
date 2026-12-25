@@ -13,13 +13,12 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
+use crate::launch::unique_hex;
 use crate::ssh::{exec, Interact, SshPaths, Target, HOST_VERSION};
 
 /// The platforms `neore-host` is built for, as Rust target triples. Linux is musl, so the binary is static.
@@ -30,11 +29,51 @@ pub const TARGETS: [&str; 4] = [
     "x86_64-unknown-linux-musl",
 ];
 
+/// The platforms whose binary only THIS computer runs (the first-party agent, started by the desktop): in the manifest so
+/// the core can hash it before it starts it, and **never an upload target**. A server's `uname` can name none of them
+/// ([`target_for_uname`]), and [`install`] refuses any triple that is not in [`TARGETS`] as well, so a Windows binary
+/// cannot be pushed to a server.
+pub const COMPUTER_TARGETS: [&str; 1] = ["x86_64-pc-windows-msvc"];
+
+/// Whether `triple` may be in the manifest: a server's or this computer's.
+fn is_bundle_target(triple: &str) -> bool {
+    TARGETS.contains(&triple) || COMPUTER_TARGETS.contains(&triple)
+}
+
+/// A server may be given only a binary built for a server platform.
+fn server_installable(triple: &str) -> Result<(), String> {
+    if TARGETS.contains(&triple) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{triple} is not a server platform: its binary runs only on this computer"
+        ))
+    }
+}
+
 /// The checksum manifest beside the binaries in the bundle's folder.
 pub const MANIFEST_FILE: &str = "manifest.json";
 
 /// The bundle is read whole before it is hashed; a host binary is a few MB.
 const MAX_BINARY_BYTES: u64 = 64 * 1024 * 1024;
+
+/// The manifest's triple for the machine this process runs on, or `None` where the bundle can have no binary for it
+/// (a platform that is neither a server target nor a computer target). Linux is the musl build, as for a server.
+pub fn computer_target() -> Option<&'static str> {
+    if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        Some("x86_64-unknown-linux-musl")
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        Some("aarch64-unknown-linux-musl")
+    } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+        Some("x86_64-apple-darwin")
+    } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        Some("aarch64-apple-darwin")
+    } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        Some("x86_64-pc-windows-msvc")
+    } else {
+        None
+    }
+}
 
 /// The Rust target for a server's `uname -sm`, or why there is none.
 pub fn target_for_uname(output: &str) -> Result<&'static str, String> {
@@ -103,7 +142,7 @@ impl Bundle {
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
 
-            if !TARGETS.contains(&triple.as_str()) || !plain_name || !is_sha256(&entry.sha256) {
+            if !is_bundle_target(triple) || !plain_name || !is_sha256(&entry.sha256) {
                 return Err(format!("the host software manifest is damaged: {triple}"));
             }
         }
@@ -122,14 +161,49 @@ impl Bundle {
             .map(|entry| entry.sha256.as_str())
     }
 
-    /// The binary for `triple`, read and compared with the shipped checksum: a bundle that was changed after the
-    /// build is caught before it leaves this computer.
-    fn read(&self, triple: &str) -> Result<Vec<u8>, String> {
-        let entry = self
-            .manifest
+    fn entry(&self, triple: &str) -> Result<&Entry, String> {
+        self.manifest
             .targets
             .get(triple)
-            .ok_or_else(|| format!("this build of Neore ships no neore-host for {triple}"))?;
+            .ok_or_else(|| format!("this build of Neore ships no neore-host for {triple}"))
+    }
+
+    /// The path of the host binary for `triple` after its bytes were hashed and found to be the manifest's checksum.
+    /// **The caller must run exactly this path** (not a copy of it, not a name looked up again): the hash is of the file
+    /// at this path. On Unix the file must also be executable: a bundle packaged without the mode would pass the hash and
+    /// fail at the start, so it is refused here, saying why.
+    ///
+    /// The check and the start are two steps, so a file swapped between them is not covered. Per platform:
+    /// - **Linux:** the window is **not closed**. Hashing through one open descriptor and starting from that descriptor
+    ///   would close it, but the desktop starts the child through Node, which takes a path; that is not built.
+    /// - **macOS:** **not closed**; there is no equivalent. The binaries are signed before they are hashed
+    ///   (`host-bundle.mjs sign`), so the manifest's hash is of the signed bytes.
+    /// - **Windows:** **not measured**. The operating system may deny a write to an image that is running, which may close
+    ///   it; nothing here has shown that it does.
+    ///
+    /// The key notice (S1d) states the window wherever it is not measured closed.
+    pub fn checked_binary(&self, triple: &str) -> Result<PathBuf, String> {
+        let (path, _) = self.read(triple)?;
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+
+            if fs::metadata(&path).is_ok_and(|meta| meta.permissions().mode() & 0o111 == 0) {
+                return Err(format!(
+                    "{} is not executable: this build of Neore was packaged without its execute permission",
+                    path.display()
+                ));
+            }
+        }
+
+        Ok(path)
+    }
+
+    /// The binary for `triple`, read and compared with the shipped checksum: a bundle that was changed after the
+    /// build is caught before it leaves this computer. With the path it was read from.
+    fn read(&self, triple: &str) -> Result<(PathBuf, Vec<u8>), String> {
+        let entry = self.entry(triple)?;
         let path = self.dir.join(&entry.file);
         let mut bytes = Vec::new();
 
@@ -144,7 +218,7 @@ impl Bundle {
             ));
         }
 
-        Ok(bytes)
+        Ok((path, bytes))
     }
 }
 
@@ -295,21 +369,6 @@ pub(crate) fn launch_id() -> String {
     unique_hex(16)
 }
 
-fn unique_hex(bytes: usize) -> String {
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_nanos());
-    let mut digest = Sha256::new();
-
-    digest.update(now.to_le_bytes());
-    digest.update(std::process::id().to_le_bytes());
-    digest.update(COUNTER.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-
-    hex(&digest.finalize()[..bytes])
-}
-
 /// Where a run goes and who answers its questions.
 pub struct Remote<'a> {
     pub interact: &'a Arc<dyn Interact>,
@@ -350,29 +409,73 @@ pub enum Installed {
 
 /// Installs `version`'s binary for the server's platform unless it is already there with the shipped checksum.
 pub fn install(remote: &Remote, bundle: &Bundle, root: &Root) -> Result<Installed, String> {
-    if !valid_version(HOST_VERSION) {
-        return Err("the host version is not a folder name".into());
-    }
-
     // Everything that can refuse does so before the upload: the platform, the bundle's file and its checksum.
-    let triple = remote.triple()?;
-    let sha256 = bundle
-        .checksum(triple)
-        .ok_or_else(|| format!("this build of Neore ships no neore-host for {triple}"))?
-        .to_owned();
-    let bytes = bundle.read(triple)?;
+    let (triple, sha256) = server_target(remote, bundle)?;
+    let (_, bytes) = bundle.read(triple)?;
     let state = remote.run(
         &status_script(root, HOST_VERSION, &sha256),
         &mut std::io::empty(),
     )?;
 
-    if answer_in(&state) == Some("current") {
+    if status_of(&state) == BinaryStatus::Current {
         return Ok(Installed::Current);
     }
 
     upload(remote, root, &mut bytes.as_slice(), &sha256)?;
 
     Ok(Installed::Uploaded)
+}
+
+/// The server's Rust target and the checksum this build ships for it, after the checks that refuse before anything
+/// moves: the host version is a folder name, the server's platform is one a server may be given, the bundle has its binary.
+fn server_target(remote: &Remote, bundle: &Bundle) -> Result<(&'static str, String), String> {
+    if !valid_version(HOST_VERSION) {
+        return Err("the host version is not a folder name".into());
+    }
+
+    let triple = remote.triple()?;
+
+    server_installable(triple)?;
+
+    Ok((triple, bundle.entry(triple)?.sha256.clone()))
+}
+
+/// What the server has at the pinned version's path, against the checksum this build ships for its platform.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BinaryStatus {
+    /// The binary is there, executable, and hashes to the shipped checksum.
+    Current,
+    /// A file is there, and it is not the shipped one.
+    Different,
+    /// No executable file is there (or the server answered nothing usable: nothing is assumed).
+    Missing,
+}
+
+/// The status script's answer in `stdout`. An answer that is none of the three is [`BinaryStatus::Missing`]: the caller
+/// refuses anything but `Current`.
+fn status_of(stdout: &str) -> BinaryStatus {
+    match answer_in(stdout) {
+        Some("current") => BinaryStatus::Current,
+        Some("different") => BinaryStatus::Different,
+        _ => BinaryStatus::Missing,
+    }
+}
+
+/// Asks the server whether its host binary is the one this build ships, with the same script an install uses
+/// (`status_script`), over the ssh exec. The first-party agent is started from that binary on the server, so anything
+/// but [`BinaryStatus::Current`] means it is not offered there.
+pub fn binary_status(
+    remote: &Remote,
+    bundle: &Bundle,
+    root: &Root,
+) -> Result<BinaryStatus, String> {
+    let (_, sha256) = server_target(remote, bundle)?;
+    let state = remote.run(
+        &status_script(root, HOST_VERSION, &sha256),
+        &mut std::io::empty(),
+    )?;
+
+    Ok(status_of(&state))
 }
 
 /// Sends `input` to the server, checks its SHA-256 there against `sha256` and only then makes it the host binary.
@@ -416,6 +519,61 @@ mod tests {
         format!(
             r#"{{"version":"{version}","targets":{{"{triple}":{{"file":"{file}","sha256":"{sha256}"}}}}}}"#
         )
+    }
+
+    #[test]
+    fn a_windows_binary_can_be_in_the_manifest_but_never_goes_to_a_server() {
+        // The computer side knows it: a manifest that lists it loads.
+        let dir = temporary("windows-target");
+
+        fs::write(
+            dir.join(MANIFEST_FILE),
+            manifest(
+                HOST_VERSION,
+                "neore-host-x86_64-pc-windows-msvc.exe",
+                SHA,
+                "x86_64-pc-windows-msvc",
+            ),
+        )
+        .unwrap();
+
+        let bundle = Bundle::load(&dir).unwrap();
+
+        assert_eq!(bundle.checksum("x86_64-pc-windows-msvc"), Some(SHA));
+
+        // The list a server may be given is Linux and macOS only, and says so in its names.
+        assert!(TARGETS
+            .iter()
+            .all(|triple| triple.contains("apple-darwin") || triple.contains("linux-musl")));
+
+        for windows in COMPUTER_TARGETS {
+            assert!(server_installable(windows).is_err(), "{windows}");
+            assert!(!TARGETS.contains(&windows), "{windows}");
+        }
+
+        for server in TARGETS {
+            assert!(server_installable(server).is_ok(), "{server}");
+        }
+
+        // No `uname` a server can answer gives a Windows triple, and an unknown name stays refused by the manifest.
+        for answer in [
+            "Windows x86_64",
+            "Windows_NT x86_64",
+            "MINGW64_NT-10.0-26100 x86_64",
+            "MSYS_NT-10.0 x86_64",
+            "CYGWIN_NT-10.0 x86_64",
+        ] {
+            assert!(target_for_uname(answer).is_err(), "{answer}");
+        }
+
+        let unknown = temporary("windows-unknown");
+
+        fs::write(
+            unknown.join(MANIFEST_FILE),
+            manifest(HOST_VERSION, "neore-host-a", SHA, "aarch64-pc-windows-msvc"),
+        )
+        .unwrap();
+        assert!(Bundle::load(&unknown).is_err());
     }
 
     #[test]
@@ -510,7 +668,7 @@ mod tests {
 
         let bundle = Bundle::load(&dir).unwrap();
 
-        assert_eq!(bundle.read("x86_64-apple-darwin").unwrap(), bytes);
+        assert_eq!(bundle.read("x86_64-apple-darwin").unwrap().1, bytes);
         assert!(bundle.read("aarch64-apple-darwin").is_err());
 
         fs::write(dir.join("neore-host-a"), b"a replaced host").unwrap();
@@ -630,5 +788,160 @@ mod tests {
         assert!(valid_version(HOST_VERSION));
         assert!(!valid_version("../1"));
         assert!(!valid_version("1;rm"));
+    }
+
+    /// A bundle with an entry for every triple, each a file of an arbitrary name the manifest gives (executable on Unix, as
+    /// a packaged build leaves it), and the names by triple.
+    fn full_bundle(name: &str, bytes: &[u8]) -> (TestDir, Bundle, Vec<(&'static str, String)>) {
+        let dir = temporary(name);
+        let digest = hex(&Sha256::digest(bytes));
+        let mut targets = serde_json::Map::new();
+        let mut files = Vec::new();
+
+        for (index, triple) in TARGETS.iter().chain(COMPUTER_TARGETS.iter()).enumerate() {
+            let file = format!("host-{index}.bin");
+
+            fs::write(dir.join(&file), bytes).unwrap();
+            make_executable(&dir.join(&file));
+            targets.insert(
+                (*triple).to_owned(),
+                serde_json::json!({ "file": file, "sha256": digest }),
+            );
+            files.push((*triple, file));
+        }
+
+        fs::write(
+            dir.join(MANIFEST_FILE),
+            serde_json::json!({ "version": HOST_VERSION, "targets": targets }).to_string(),
+        )
+        .unwrap();
+
+        let bundle = Bundle::load(&dir).unwrap();
+
+        (dir, bundle, files)
+    }
+
+    fn make_executable(path: &Path) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+
+            fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        #[cfg(not(unix))]
+        let _ = path;
+    }
+
+    /// The file a triple runs is the manifest's word, whatever it is called: the path returned is that file, in the bundle's folder.
+    #[test]
+    fn the_binary_of_a_triple_is_the_file_the_manifest_names() {
+        let (dir, bundle, files) = full_bundle("path-for", b"binary");
+
+        for (triple, file) in &files {
+            assert_eq!(bundle.checked_binary(triple).unwrap(), dir.join(file));
+        }
+
+        // No entry for a platform: the agent is not offered there.
+        assert!(bundle
+            .checked_binary("aarch64-pc-windows-msvc")
+            .unwrap_err()
+            .contains("ships no neore-host"));
+
+        // This machine's triple is one a bundle can hold.
+        assert!(computer_target().is_none_or(is_bundle_target));
+    }
+
+    #[test]
+    fn a_replaced_or_missing_file_is_refused_and_so_is_one_that_cannot_run() {
+        let (dir, bundle, files) = full_bundle("checked", b"the shipped binary");
+        let (triple, file) = files.last().unwrap().clone();
+        let path = dir.join(file);
+
+        // One byte different, and a file of another length.
+        for replaced in [
+            &b"the shipped binarx"[..],
+            b"",
+            b"a different binary altogether",
+        ] {
+            fs::write(&path, replaced).unwrap();
+
+            assert!(
+                bundle
+                    .checked_binary(triple)
+                    .unwrap_err()
+                    .contains("does not match the checksum"),
+                "{replaced:?}"
+            );
+        }
+
+        // The right bytes without the execute permission (a build packaged without the mode): said plainly, before a spawn fails late.
+        fs::write(&path, b"the shipped binary").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+            assert!(bundle
+                .checked_binary(triple)
+                .unwrap_err()
+                .contains("not executable"));
+        }
+
+        fs::remove_file(&path).unwrap();
+        assert!(bundle.checked_binary(triple).is_err());
+    }
+
+    #[test]
+    fn the_status_answer_is_current_only_for_current() {
+        assert_eq!(status_of("banner\nNEORE:current\n"), BinaryStatus::Current);
+        assert_eq!(status_of("NEORE:different\n"), BinaryStatus::Different);
+        assert_eq!(status_of("NEORE:missing\n"), BinaryStatus::Missing);
+        // Nothing usable is nothing assumed.
+        assert_eq!(status_of(""), BinaryStatus::Missing);
+        assert_eq!(status_of("NEORE:cur\n"), BinaryStatus::Missing);
+        assert_eq!(status_of("current\n"), BinaryStatus::Missing);
+    }
+
+    /// The script the desktop runs over ssh, run here against a folder: a binary that was replaced says `different`, one
+    /// that is not there says `missing`, and only the shipped bytes say `current`.
+    #[cfg(unix)]
+    #[test]
+    fn the_status_script_tells_a_replaced_binary_from_the_shipped_one() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = temporary("status-script").canonical();
+        let root = Root::dir(&dir.to_string_lossy()).unwrap();
+        let version = dir.join(HOST_VERSION);
+        let binary = version.join("neore-host");
+        let sha = hex(&Sha256::digest(b"shipped"));
+        let run = |expected: BinaryStatus| {
+            let script = status_script(&root, HOST_VERSION, &sha);
+            let output = std::process::Command::new("/bin/sh")
+                .args(["-c", &script])
+                .output()
+                .unwrap();
+
+            assert_eq!(
+                status_of(&String::from_utf8_lossy(&output.stdout)),
+                expected,
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        };
+
+        run(BinaryStatus::Missing);
+
+        fs::create_dir_all(&version).unwrap();
+        fs::write(&binary, b"shipped").unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
+        run(BinaryStatus::Current);
+
+        fs::write(&binary, b"replaced").unwrap();
+        run(BinaryStatus::Different);
+
+        // Present but not executable: not the binary a connection started.
+        fs::write(&binary, b"shipped").unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o600)).unwrap();
+        run(BinaryStatus::Missing);
     }
 }

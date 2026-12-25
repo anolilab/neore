@@ -5,6 +5,8 @@ import { AccessibilityInfo, Pressable, Text, View } from "react-native";
 import { useAuth } from "@/auth/auth-state";
 import { withFinally } from "@/lib/guarded";
 
+import { COLORS } from "../src/lib/colors";
+
 const SignInScreen = () => {
     const { signIn } = useAuth();
     const [error, setError] = useState<string | null>(null);
@@ -37,13 +39,13 @@ const SignInScreen = () => {
                 accessibilityState={{ busy, disabled: busy }}
                 disabled={busy}
                 onPress={onPress}
-                style={{ alignItems: "center", backgroundColor: "#111", borderRadius: 10, padding: 14 }}
+                style={{ alignItems: "center", backgroundColor: COLORS.ink, borderRadius: 10, padding: 14 }}
             >
-                <Text style={{ color: "#fff", fontWeight: "600" }}>{busy ? "Opening sign-in..." : "Sign in with Neore"}</Text>
+                <Text style={{ color: COLORS.paper, fontWeight: "600" }}>{busy ? "Opening sign-in..." : "Sign in with Neore"}</Text>
             </Pressable>
             {error
                 ? (
-                <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: "#b00020" }}>
+                <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: COLORS.error }}>
                     {error}
                 </Text>
                 )

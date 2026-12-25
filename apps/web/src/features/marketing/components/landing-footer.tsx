@@ -1,7 +1,5 @@
 "use client";
 
-import type { MessageDescriptor } from "@lingui/core";
-import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { IconType } from "@lobehub/icons";
 import AlibabaText from "@lobehub/icons/es/Alibaba/components/Text";
@@ -11,13 +9,15 @@ import BflText from "@lobehub/icons/es/Bfl/components/Text";
 import ByteDanceText from "@lobehub/icons/es/ByteDance/components/Text";
 import CohereText from "@lobehub/icons/es/Cohere/components/Text";
 import DeepSeekText from "@lobehub/icons/es/DeepSeek/components/Text";
-import GoogleMono from "@lobehub/icons/es/Google/components/Mono";
+import GoogleText from "@lobehub/icons/es/Google/components/BrandMono";
 import HailuoText from "@lobehub/icons/es/Hailuo/components/Text";
+import IBMText from "@lobehub/icons/es/IBM/components/Text";
 import IdeogramText from "@lobehub/icons/es/Ideogram/components/Text";
 import InceptionText from "@lobehub/icons/es/Inception/components/Text";
 import KimiText from "@lobehub/icons/es/Kimi/components/Text";
 import KlingText from "@lobehub/icons/es/Kling/components/Text";
 import KreaText from "@lobehub/icons/es/Krea/components/Text";
+import KwaipilotText from "@lobehub/icons/es/Kwaipilot/components/Text";
 import LightricksText from "@lobehub/icons/es/Lightricks/components/Text";
 import LumaText from "@lobehub/icons/es/Luma/components/Text";
 import MetaAIText from "@lobehub/icons/es/MetaAI/components/Text";
@@ -25,6 +25,7 @@ import MinimaxText from "@lobehub/icons/es/Minimax/components/Text";
 import MistralText from "@lobehub/icons/es/Mistral/components/Text";
 import NovaText from "@lobehub/icons/es/Nova/components/Text";
 import OpenAIText from "@lobehub/icons/es/OpenAI/components/Text";
+import PikaText from "@lobehub/icons/es/Pika/components/Text";
 import QwenText from "@lobehub/icons/es/Qwen/components/Text";
 import RecraftText from "@lobehub/icons/es/Recraft/components/Text";
 import RunwayText from "@lobehub/icons/es/Runway/components/Text";
@@ -37,14 +38,20 @@ import XiaomiMiMoText from "@lobehub/icons/es/XiaomiMiMo/components/Text";
 import ZAIText from "@lobehub/icons/es/ZAI/components/Text";
 import type { ModelCatalogEntry } from "@neore/ai/models";
 import { IMAGE_CATALOG, TEXT_CATALOG, VIDEO_CATALOG } from "@neore/ai/models";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@neore/ui/components/accordion";
+import { Button } from "@neore/ui/components/button";
+import cn from "@neore/ui/utils/cn";
 import { Link } from "@tanstack/react-router";
-import { MessageSquare } from "lucide-react";
-import { motion } from "motion/react";
-import type { FC } from "react";
+import { ChevronDown } from "lucide-react";
+import type { FC, ReactNode } from "react";
+import { useId, useState } from "react";
 
-import { Github, Linkedin, Twitter } from "@/components/brand-icons";
-
-import SectionSeperator from "./section-seperator";
+import { BeamLeave } from "../landing-chat/beam";
+import { COLUMN, PAGE_MARGIN } from "../landing-chat/column";
+import { HomeLink } from "../landing-chat/header-parts";
+import MadeBy, { REPOSITORY_URL } from "../landing-chat/made-by";
+import { focusSection } from "../landing-chat/use-jump";
+import { USE_CASES } from "../use-cases/use-case-data";
 
 const PROVIDER_ICONS: Record<string, IconType> = {
     "01.AI": LightricksText,
@@ -56,20 +63,22 @@ const PROVIDER_ICONS: Record<string, IconType> = {
     ByteDance: ByteDanceText,
     Cohere: CohereText,
     DeepSeek: DeepSeekText,
-    Google: GoogleMono,
+    Google: GoogleText,
     Hailuo: HailuoText,
+    IBM: IBMText,
     Ideogram: IdeogramText,
     Inception: InceptionText,
+    Kimi: KimiText,
     Kling: KlingText,
     Krea: KreaText,
+    Kwaipilot: KwaipilotText,
     Lightricks: LightricksText,
     Luma: LumaText,
     Meta: MetaAIText,
     MiniMax: MinimaxText,
     Mistral: MistralText,
-    Moonshot: KimiText,
-    "Moonshot AI": KimiText,
     OpenAI: OpenAIText,
+    Pika: PikaText,
     Qwen: QwenText,
     Recraft: RecraftText,
     Runway: RunwayText,
@@ -83,200 +92,231 @@ const PROVIDER_ICONS: Record<string, IconType> = {
     "Z.AI": ZAIText,
 };
 
-const groupByProvider = (models: ModelCatalogEntry[]): [string, ModelCatalogEntry[]][] => {
-    const map = new Map<string, ModelCatalogEntry[]>();
+/** Where the logo says something else than the catalogue. */
+const LOGO_NAMES: Record<string, string> = { Moonshot: "Kimi", "Moonshot AI": "Kimi" };
 
-    for (const model of models) {
-        const group = map.get(model.provider) ?? [];
+interface Maker {
+    models: ModelCatalogEntry[];
+    name: string;
+}
 
-        group.push(model);
-        map.set(model.provider, group);
+/** Every model maker by name, in four columns that read downwards. */
+const MAKER_COLUMNS: Maker[][] = (() => {
+    const makers = new Map<string, Maker>();
+
+    for (const model of [...TEXT_CATALOG, ...IMAGE_CATALOG, ...VIDEO_CATALOG]) {
+        // The catalogue spells one maker two ways: Z.AI and Z.ai.
+        const key = model.provider.toLowerCase();
+        const maker = makers.get(key) ?? { models: [], name: LOGO_NAMES[model.provider] ?? model.provider };
+
+        maker.models.push(model);
+        makers.set(key, maker);
     }
 
-    return [...map];
+    const sorted = [...makers.values()].toSorted((a, b) => a.name.localeCompare(b.name, "en"));
+    const height = Math.ceil(sorted.length / 4);
+
+    return [0, 1, 2, 3].map((column) => sorted.slice(column * height, (column + 1) * height));
+})();
+
+const LINK =
+    "focus-visible:ring-ring inline-block rounded-md py-2 decoration-[max(1px,0.08em)] underline-offset-[0.2em] outline-none hover:underline focus-visible:ring-2";
+
+const Group: FC<{ children: ReactNode; title: string }> = ({ children, title }) => {
+    const titleId = useId();
+
+    return (
+        <div>
+            <h3 className="mb-2 font-semibold" id={titleId}>
+                {title}
+            </h3>
+            <ul aria-labelledby={titleId}>{children}</ul>
+        </div>
+    );
 };
 
-const footerLinks = {
-    company: [
-        { hash: undefined, label: msg`About`, to: "/" },
-        { hash: undefined, label: msg`Privacy`, to: "/datenschutz" },
-        { hash: undefined, label: msg`Imprint`, to: "/impressum" },
-    ],
-    getStarted: [
-        { hash: "pricing", label: msg`Pricing`, to: "/" },
-        { hash: undefined, label: msg`Try it Now`, to: "/chat" },
-    ],
-    product: [
-        { hash: "features", label: msg`Features`, to: "/" },
-        { hash: "models", label: msg`Models`, to: "/" },
-        { hash: undefined, label: msg`Use Cases`, to: "/use-cases" },
-    ],
-    resources: [
-        { hash: "faq", label: msg`FAQ`, to: "/" },
-        { hash: undefined, label: msg`Documentation`, to: "/" },
-    ],
-} as const;
+const Models: FC = () => {
+    const { t } = useLingui();
+    const listId = useId();
+    const [open, setOpen] = useState(false);
 
-const socialLinks = [
-    { href: "#", icon: Linkedin, label: "LinkedIn" },
-    { href: "#", icon: Twitter, label: "Twitter" },
-    { href: "#", icon: Github, label: "GitHub" },
-] as const;
+    return (
+        <section aria-labelledby="footer-models" className="border-border py-12 not-first:border-t md:py-16">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-8 md:mb-8">
+                <h2 className="text-xl font-semibold tracking-[-0.02em]" id="footer-models">
+                    {t`Models by maker`}
+                </h2>
+                <Link className={cn(LINK, "underline")} to="/models">
+                    {t`See every model`}
+                </Link>
+            </div>
+            {/* On a phone the makers alone would be a window high. */}
+            <Button
+                aria-controls={listId}
+                aria-expanded={open}
+                className="mt-5 w-full justify-between md:hidden"
+                onClick={() => setOpen(!open)}
+                size="xl"
+                variant="outline"
+            >
+                {t`Show every maker`}
+                <ChevronDown aria-hidden="true" className={cn("transition-transform duration-[120ms] motion-reduce:transition-none", open && "rotate-180")} />
+            </Button>
+            <div className={cn("grid grid-cols-2 items-start gap-x-5 max-md:mt-6 md:gap-x-8 lg:grid-cols-4", !open && "max-md:hidden")} id={listId}>
+                {MAKER_COLUMNS.map((makers) => (
+                    // `hiddenUntilFound` keeps the links in the page while closed, for search engines and the browser's own search (on a phone, once the list is open).
+                    <Accordion className="border-0" hiddenUntilFound key={makers[0]?.name} multiple>
+                        {makers.map(({ models, name }) => {
+                            const Logo = PROVIDER_ICONS[name];
 
-const categoryLabels: Record<keyof typeof footerLinks, MessageDescriptor> = {
-    company: msg`Company`,
-    getStarted: msg`Get Started`,
-    product: msg`Product`,
-    resources: msg`Resources`,
+                            return (
+                                <AccordionItem className="border-border border-t not-last:border-b-0" key={name} value={name}>
+                                    <AccordionTrigger className="focus-visible:ring-ring min-h-12 items-center gap-2 px-0 text-base focus-visible:ring-2 focus-visible:ring-inset rtl:**:data-[slot=accordion-trigger-icon]:mr-auto rtl:**:data-[slot=accordion-trigger-icon]:ml-0">
+                                        {Logo ? (
+                                            <>
+                                                <Logo aria-hidden="true" className="max-w-[calc(100%-1.5rem)]!" size={18} />
+                                                <span className="sr-only">{name}</span>
+                                            </>
+                                        ) : (
+                                            <span translate="no">{name}</span>
+                                        )}
+                                    </AccordionTrigger>
+                                    <AccordionContent className="pb-4">
+                                        {/* Seven and a half rows: the cut one says that the list goes on. */}
+                                        <ul className="-mx-2 max-h-[16.9rem] overflow-y-auto">
+                                            {models.map((model) => (
+                                                <li key={model.slug}>
+                                                    <Link
+                                                        className={cn(LINK, "text-muted-foreground py-1.5 text-base no-underline! hover:underline!")}
+                                                        params={{ modelSlug: model.slug }}
+                                                        to="/models/$modelSlug"
+                                                        translate="no"
+                                                    >
+                                                        {model.name}
+                                                    </Link>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </AccordionContent>
+                                </AccordionItem>
+                            );
+                        })}
+                    </Accordion>
+                ))}
+            </div>
+        </section>
+    );
 };
 
-const LandingFooter: FC = () => {
+/** The end of every public page, on ink (a step lighter when the page is ink itself): what Neore is, every model maker, every page, and the beam on its way out. `slogan={false}` after a page that ends with a call of its own. */
+const LandingFooter: FC<{ slogan?: boolean }> = ({ slogan = true }) => {
     const { i18n, t } = useLingui();
 
     return (
-        <footer className="bg-brand-obsidian text-brand-frost">
-            {/* ── Top CTA band ──────────────────────────────────── */}
-            <div className="border-b border-white/5">
-                <div className="relative container mx-auto grid grid-cols-1 items-center gap-6 border-x border-white/5 px-4 py-10 sm:px-6 md:grid-cols-2 md:py-14 lg:px-10">
-                    <SectionSeperator />
-                    <h2 className="text-3xl leading-tight font-light tracking-tight sm:text-5xl md:text-7xl">
-                        {t`Artificial Intelligence`}
-                        <span className="mx-2 inline-block align-middle text-2xl font-extralight sm:mx-4 sm:text-4xl md:mx-6 md:text-6xl">+</span>
-                        {t`Human Creativity`}
-                    </h2>
-                    <p className="text-md leading-relaxed text-white/40">
-                        {t`30+ AI models for chat, images, video, documents, and code. One workspace, one subscription — free to start.`}
-                    </p>
-                </div>
-            </div>
-
-            {/* ── Models directory ──────────────────────────────── */}
-            <div className="border-b border-white/5">
-                <div className="container mx-auto border-x border-white/5 px-4 py-10 sm:px-6 lg:px-10">
-                    <div className="mb-6 flex items-center justify-between">
-                        <p className="font-mono text-[10px] font-medium tracking-widest text-white/30 uppercase">{t`Models`}</p>
-                        <a className="font-mono text-[10px] tracking-widest text-white/30 uppercase transition-colors hover:text-white/60" href="/models">
-                            {t`View all →`}
-                        </a>
+        <footer className={cn(PAGE_MARGIN, "dark bg-background dark:bg-card text-foreground overflow-clip font-sans text-base")}>
+            <div className={COLUMN}>
+                {slogan && (
+                    <div className="grid gap-x-16 gap-y-6 py-16 md:py-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-end">
+                        <p className="text-[clamp(2.5rem,6vw,4.75rem)] leading-[0.98] font-semibold tracking-[-0.05em] text-balance [word-break:auto-phrase]">
+                            {t`Artificial intelligence + human creativity`}
+                        </p>
+                        <p className="text-muted-foreground text-lg text-pretty">
+                            {t`Chat, images, video, documents and code. One workspace, one subscription, and free to start.`}
+                        </p>
                     </div>
-                    <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
-                        {[
-                            { label: t`Text`, models: TEXT_CATALOG },
-                            { label: t`Image`, models: IMAGE_CATALOG },
-                            { label: t`Video`, models: VIDEO_CATALOG },
-                        ].map(({ label, models }) => (
-                            <div key={label}>
-                                <p className="mb-4 text-[10px] font-medium tracking-widest text-white/20 uppercase">{label}</p>
-                                <div className="space-y-4">
-                                    {groupByProvider(models).map(([provider, providerModels]) => {
-                                        const Icon = PROVIDER_ICONS[provider];
-
-                                        return (
-                                            <div key={provider}>
-                                                <div className="mb-1.5">
-                                                    {Icon ? (
-                                                        <Icon className="text-white/25" size={16} />
-                                                    ) : (
-                                                        <span className="text-[9px] font-medium tracking-wider text-white/20 uppercase">{provider}</span>
-                                                    )}
-                                                </div>
-                                                <ul className="flex flex-wrap gap-x-3 gap-y-1">
-                                                    {providerModels.map((model) => (
-                                                        <li key={model.slug}>
-                                                            <a
-                                                                className="text-xs text-white/40 transition-colors hover:text-white/70"
-                                                                href={`/models/${model.slug}`}
-                                                            >
-                                                                {model.name}
-                                                            </a>
-                                                        </li>
-                                                    ))}
-                                                </ul>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        ))}
+                )}
+                <Models />
+                <div className="border-border grid gap-x-8 gap-y-12 border-t pt-12 pb-16 md:pt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]">
+                    <div>
+                        <HomeLink className="-mt-2.5" />
+                        <p className="text-muted-foreground mt-3 max-w-[34ch] text-pretty">
+                            <MadeBy />
+                        </p>
                     </div>
-                </div>
-            </div>
-
-            {/* ── Main footer grid ──────────────────────────────── */}
-            <div className="container mx-auto border-x border-white/5">
-                <div className="grid grid-cols-2 border-b border-white/5 sm:grid-cols-4 lg:grid-cols-5">
-                    {/* Brand column */}
-                    <div className="col-span-2 border-b border-white/5 px-4 py-8 sm:col-span-4 sm:px-6 lg:col-span-1 lg:border-r lg:border-b-0 lg:px-8 lg:py-10">
-                        <div className="mb-4 flex items-center gap-2.5">
-                            <MessageSquare className="size-5" />
-                            <span className="text-sm font-semibold tracking-widest uppercase">{t`neore`}</span>
-                        </div>
-
-                        {/* Social icons */}
-                        <div className="mt-6 flex gap-3">
-                            {socialLinks.map((social) => (
-                                <motion.a
-                                    aria-label={social.label}
-                                    className="flex size-8 items-center justify-center rounded border border-white/10 text-white/40 transition-colors hover:border-white/20 hover:text-white/70"
-                                    href={social.href}
-                                    key={social.label}
-                                    whileHover={{ y: -2 }}
-                                >
-                                    <social.icon className="size-3.5" />
-                                </motion.a>
+                    <nav aria-label={t`Footer`} className="grid grid-cols-2 gap-x-5 gap-y-12 md:grid-cols-4 md:gap-x-8">
+                        <Group title={t`Product`}>
+                            <li>
+                                <Link className={LINK} hash="features" onClick={() => focusSection("make")} to="/">
+                                    {t`Features`}
+                                </Link>
+                            </li>
+                            <li>
+                                <Link className={LINK} hash="pricing" onClick={() => focusSection("pricing")} to="/">
+                                    {t`Pricing`}
+                                </Link>
+                            </li>
+                            <li>
+                                <Link className={LINK} to="/download">
+                                    {t`Download`}
+                                </Link>
+                            </li>
+                            <li>
+                                <Link className={LINK} to="/chat">
+                                    {t`Open the chat`}
+                                </Link>
+                            </li>
+                        </Group>
+                        <Group title={t`Use cases`}>
+                            {USE_CASES.map(({ eyebrow, slug }) => (
+                                <li key={slug}>
+                                    <Link className={LINK} params={{ useCaseSlug: slug }} to="/use-cases/$useCaseSlug">
+                                        {i18n._(eyebrow)}
+                                    </Link>
+                                </li>
                             ))}
-                        </div>
-                    </div>
-
-                    {/* Link columns */}
-                    {Object.entries(footerLinks).map(([category, links], colIndex) => (
-                        <div
-                            className={`px-4 py-8 sm:px-6 lg:px-8 lg:py-10 ${colIndex % 2 === 0 ? "" : "border-l border-white/5"} ${colIndex >= 2 ? "border-t border-white/5 sm:border-t-0" : ""} ${colIndex > 0 ? "sm:border-l sm:border-white/5" : ""}`}
-                            key={category}
-                        >
-                            <p className="mb-4 font-mono text-[10px] font-medium tracking-widest text-white/30 uppercase">
-                                {i18n._(categoryLabels[category as keyof typeof footerLinks])}
-                            </p>
-                            <ul className="space-y-2.5">
-                                {links.map((link) => (
-                                    <li key={link.label.id}>
-                                        {link.hash ? (
-                                            <a className="text-sm text-white/60 transition-colors hover:text-white" href={`#${link.hash}`}>
-                                                {i18n._(link.label)}
-                                            </a>
-                                        ) : (
-                                            <Link className="text-sm text-white/60 transition-colors hover:text-white" to={link.to}>
-                                                {i18n._(link.label)}
-                                            </Link>
-                                        )}
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-                    ))}
+                            <li>
+                                <Link className={LINK} to="/use-cases">
+                                    {t`All use cases`}
+                                </Link>
+                            </li>
+                        </Group>
+                        <Group title={t`Resources`}>
+                            <li>
+                                <Link className={LINK} to="/docs">
+                                    {t`Documentation`}
+                                </Link>
+                            </li>
+                            <li>
+                                <Link className={LINK} params={{ _splat: "api" }} to="/docs/$">
+                                    {t`API`}
+                                </Link>
+                            </li>
+                            <li>
+                                <Link className={LINK} hash="faq" onClick={() => focusSection("faq")} to="/">
+                                    {t`Questions`}
+                                </Link>
+                            </li>
+                            <li>
+                                <a className={LINK} href={REPOSITORY_URL} translate="no">
+                                    GitHub
+                                </a>
+                            </li>
+                        </Group>
+                        <Group title={t`Company`}>
+                            <li>
+                                <Link className={LINK} to="/datenschutz">
+                                    {t`Privacy`}
+                                </Link>
+                            </li>
+                            <li>
+                                <Link className={LINK} to="/impressum">
+                                    {t`Imprint`}
+                                </Link>
+                            </li>
+                        </Group>
+                    </nav>
                 </div>
-
-                {/* ── Disclaimer ─────────────────────────────────── */}
-                <div className="border-b border-white/5 px-4 py-4 sm:px-6 lg:px-8">
-                    <p className="text-center font-mono text-[9px] leading-relaxed tracking-wide text-white/20">
+                <div className="border-border text-muted-foreground grid gap-x-8 gap-y-4 border-t py-8 text-sm lg:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]">
+                    <p>
+                        © <span suppressHydrationWarning>{new Date().getFullYear()}</span> Neore. {t`All rights reserved.`}
+                    </p>
+                    <p className="max-w-[75ch] text-pretty">
                         {t`This platform is an independent product and is not affiliated with, endorsed by, or officially connected to any AI model provider. All model names, trademarks, and brand identities are the property of their respective owners.`}
                     </p>
                 </div>
-
-                {/* ── Bottom bar ─────────────────────────────────── */}
-                <div className="flex flex-col items-center justify-between gap-3 px-4 py-6 sm:flex-row sm:px-6 lg:px-8">
-                    <p className="font-mono text-[10px] tracking-widest text-white/25 uppercase">
-                        © <span suppressHydrationWarning>{new Date().getFullYear()}</span> Neore. {t`All rights reserved.`}
-                    </p>
-                    <div className="flex gap-4 font-mono text-[10px] tracking-wider text-white/25 uppercase">
-                        <Link className="transition-colors hover:text-white/50" to="/datenschutz">{t`Privacy`}</Link>
-                        <Link className="transition-colors hover:text-white/50" to="/impressum">{t`Imprint`}</Link>
-                    </div>
-                </div>
-
-                <div aria-hidden="true" className="relative mb-3 h-86 border-y">
-                    <SectionSeperator />
-                </div>
+            </div>
+            <div className="border-border border-t">
+                <BeamLeave />
             </div>
         </footer>
     );

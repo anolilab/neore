@@ -148,6 +148,22 @@ describe("setOrganizationPolicy", () => {
         expect(await rowsOf(OTHER_ORG)).toHaveLength(0);
     });
 
+    it("schedules the check of the organization's members' gateway tokens, so a lowered cap ends them", async () => {
+        const before = harness.scheduler.list().length;
+
+        await write(OWNER, POLICY);
+
+        const scheduled = harness.scheduler.list().slice(before);
+
+        expect(scheduled).toHaveLength(1);
+        expect(JSON.stringify(scheduled[0])).toContain("fanOutOrganizationHostTokens");
+        expect(JSON.stringify(scheduled[0])).toContain(ORG);
+
+        // A refused write schedules nothing.
+        await expect(write(MEMBER, POLICY)).rejects.toMatchObject(forbidden);
+        expect(harness.scheduler.list()).toHaveLength(before + 1);
+    });
+
     it.each([ADMIN, MEMBER])("refuses %s: only the owner writes", async (userId) => {
         await expect(write(userId, POLICY)).rejects.toMatchObject(forbidden);
 

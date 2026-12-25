@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { AccessibilityInfo, Platform, Pressable, Text } from "react-native";
 
+import { COLORS } from "../lib/colors";
 import type { VoicePhase } from "./voice-input";
 
 const STATUS: Record<VoicePhase, string | undefined> = {
@@ -37,7 +38,7 @@ export const VoiceButton = ({
             }}
             style={{ alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44, opacity: isBlocked ? 0.5 : 1 }}
         >
-            <Text style={{ color: isRecording ? "#b00020" : undefined, fontWeight: "600" }}>{isRecording ? "● Rec" : "Mic"}</Text>
+            <Text style={{ color: isRecording ? COLORS.error : undefined, fontWeight: "600" }}>{isRecording ? "● Rec" : "Mic"}</Text>
         </Pressable>
     );
 };
@@ -59,7 +60,7 @@ export const VoiceStatus = ({ error, phase }: { error: string | undefined; phase
 
     if (error !== undefined) {
         return (
-            <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: "#b00020", fontSize: 12, paddingHorizontal: 12 }}>
+            <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: COLORS.error, fontSize: 12, paddingHorizontal: 12 }}>
                 {error}
             </Text>
         );

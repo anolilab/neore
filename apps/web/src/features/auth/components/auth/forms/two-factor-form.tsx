@@ -316,7 +316,7 @@ const TwoFactorForm = ({ className, classNames, isSubmitting, otpSeparators = 0,
 
                         <form.AppField name="trustDevice">
                             {(field) => (
-                                <field.FormItem className="flex">
+                                <field.FormItem className="flex items-center">
                                     <field.FormControl>
                                         <Checkbox
                                             checked={field.state.value}
@@ -341,7 +341,7 @@ const TwoFactorForm = ({ className, classNames, isSubmitting, otpSeparators = 0,
                             {({ canSubmit, isSubmitting: isSubmittingState }) => (
                                 <Button className={cn(classNames?.button, classNames?.primaryButton)} disabled={!canSubmit || isSubmittingState} type="submit">
                                     {isSubmittingState && <Loader2 className="animate-spin" />}
-                                    {t`Two-factor authentication`}
+                                    {t`Verify`}
                                 </Button>
                             )}
                         </form.Subscribe>

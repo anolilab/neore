@@ -11,8 +11,8 @@ import { localizeModelDescription } from "@/lib/model-descriptions";
 
 import type { MarketingModel } from "../data/models-data";
 import { IMAGE_MODELS, TEXT_MODELS, VIDEO_MODELS } from "../data/models-data";
+import SiteHeader from "../landing-chat/site-header";
 import LandingFooter from "./landing-footer";
-import Navbar from "./navbar-menu";
 import SectionSeperator from "./section-seperator";
 
 // ---------------------------------------------------------------------------
@@ -100,7 +100,7 @@ const ModelDetailPage = ({ model }: ModelDetailPageProps) => {
 
     return (
         <div className="relative h-screen overflow-y-auto scroll-smooth font-mono">
-            <Navbar />
+            <SiteHeader dark />
 
             <main>
                 <div className="dark bg-background text-foreground" data-nav-theme="dark">

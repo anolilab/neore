@@ -11,10 +11,28 @@ export interface SpawnPlan {
     command: string;
     cwd: string;
     env: Record<string, string>;
+
+    /** Neore's own agent, as the core judged it on the saved command and arguments (`first_party`). The one definition: nothing here compares a command. */
+    firstParty: boolean;
+
+    /**
+     * Neore's own agent, and the person asked for the gateway as its model route (`NEORE_MODEL_ROUTE=gateway`). The only thing the desktop can learn of that
+     * variable (the view holds names only): it asks the backend for a token only when this is set and the session was started from the web.
+     */
+    gatewayRoute: boolean;
+
     /** `cwd` is a folder the core made for a version probe: removed once the probe is over. */
     scratch: boolean;
-    /** Names of the variables the user set: the only values scrubbed from what the window shows. */
+    /** Names of the variables the user set; their values in `env` are scrubbed from what the window shows (as are the values of `secrets`). */
     secretNames: string[];
+
+    /**
+     * Neore's own agent's keys and tokens, taken out of `env` by the core: written as the first line of its standard input, one JSON object, before any other byte,
+     * and never anywhere else (not a log, not a recorded frame). Present, even empty, only for that agent; masked like `env`'s values.
+     */
+    secrets?: Record<string, string>;
+    /** The first line of the agent's standard input for `secrets`, finished by the core and written as it is. Present exactly when `secrets` is. */
+    secretsLine?: string;
 }
 
 /** `acpView` from the core: names only, never a variable's value. */
@@ -91,7 +109,7 @@ export interface FolderFeatures {
 }
 
 export interface AcpView {
-    agents: { args: string[]; command: string; envNames: string[]; install: AcpInstall | null; key: string; label: string }[];
+    agents: { args: string[]; command: string; envNames: string[]; firstParty: boolean; install: AcpInstall | null; key: string; label: string }[];
     consents: AcpConsent[];
     envNames: string[];
     /** By folder id; a folder with nothing on is absent. The core's view of this computer always has it, a server's has none. */
@@ -127,6 +145,8 @@ export interface TurnState {
     id: string;
     /** For `usage_limit`: when the agent said its account can run again, epoch ms. */
     resetAt?: number;
+    /** Set when the agent itself ended the turn (its loop guard, an arm of the eval): the typed reason, apart from the words. */
+    stoppedBy?: "loop";
     /** Set once the turn ended; unset while it runs. */
     stopReason?: StopReason;
     /** The agent's reply. Cut at `MAX_TURN_TEXT` characters; `truncated` says so. */
@@ -153,6 +173,8 @@ export interface SessionSnapshot {
      * Set by the manager's `snapshot` only, and omitted when there are none.
      */
     refused?: RefusedPrompt[];
+    /** Set by the manager's `snapshot` only: a session of Neore's own agent, which saves a record of it (that can be deleted). */
+    saved?: boolean;
     status: SessionStatus;
     turns: TurnState[];
 }
@@ -166,11 +188,17 @@ export interface RefusedPrompt {
 }
 
 /** What the session list shows; the transcript is read per session. */
-export type SessionSummary = Pick<SessionSnapshot, "agentKey" | "agentLabel" | "endReason" | "folder" | "id" | "status"> & { queued: number };
+export type SessionSummary = Pick<SessionSnapshot, "agentKey" | "agentLabel" | "endReason" | "folder" | "id" | "status"> & {
+    /** Present (and `true`) only for a session whose agent lists and stops its own background processes: the window shows the processes panel for it. */
+    processControl?: true;
+    queued: number;
+};
 
 export interface ProbeResult {
     agentName: string;
     agentVersion: string;
+    /** How the agent's tools are confined, in its own words (Neore's own agent on Windows); absent when it said nothing. */
+    confinement?: string;
     protocolVersion: number;
 }
 

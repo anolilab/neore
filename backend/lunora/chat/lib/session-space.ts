@@ -40,6 +40,9 @@ export const sessionPolicySpace = async (
  * The chat a caller may read, with its row: their own, or one they pass the read gate for (a collaborator, a grantee, an organization
  * member). A chat that is not found, or that they may not read, is `undefined`.
  *
+ * An organization reader (a chat shared with the organization) counts: the call reads the chat only to place its space and hands nothing of
+ * it to the reader, so the grant-only gate that every content path keeps does not apply, and the reader is judged by the chat owner's membership.
+ *
  * A shared chat lives on its OWNER's shard, and a session action runs on the caller's, where the row is not: the owner is found from
  * the grant (`getGrantOwner`), and the gate and the row are read on that shard. A chat the grant names but whose shard cannot be read
  * is refused (`OrganizationModelPolicyError`), never answered with the session's space.
@@ -53,7 +56,7 @@ const readableChat = async (ctx: Pick<ActionCtx, "runQuery">, userId: string, th
             return local;
         }
 
-        const gate = await ctx.runQuery(internal.chat.functions.gateThreadAction, { level: "read", threadId: id, userId });
+        const gate = await ctx.runQuery(internal.chat.functions.gateThreadAction, { allowOrganization: true, level: "read", threadId: id, userId });
 
         return gate.outcome === "ok" ? local : undefined;
     }
@@ -65,7 +68,11 @@ const readableChat = async (ctx: Pick<ActionCtx, "runQuery">, userId: string, th
     }
 
     try {
-        const gate = await callOnShard(internal.chat.functions.gateThreadAction, { level: "read", threadId: id, userId }, { shardKey: ownerId });
+        const gate = await callOnShard(
+            internal.chat.functions.gateThreadAction,
+            { allowOrganization: true, level: "read", threadId: id, userId },
+            { shardKey: ownerId },
+        );
 
         return gate.outcome === "ok"
             ? ((await callOnShard(internal.agent.threads.getThreadInternal, { threadId: id }, { shardKey: ownerId })) ?? undefined)

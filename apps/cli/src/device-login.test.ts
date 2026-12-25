@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { run } from "./cli";
 import { EXIT } from "./client";
+import { unusedCodeHost } from "./code/test-host";
 import type { Context } from "./commands";
 import { readConfig } from "./config";
 
@@ -65,6 +66,7 @@ describe("neore login --device", () => {
         }) as unknown as typeof fetch;
 
         const context: Context = {
+            code: unusedCodeHost,
             configFile,
             fetch: fetchImpl,
             hostname: "devbox",

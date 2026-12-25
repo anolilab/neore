@@ -1,0 +1,11 @@
+# A prompt answered `end_turn` with Neore's own turn-failed meta, reason `loop` (the agent's loop guard ended the turn): the turn ends as failed, typed `loop` on the turn, and the session stays open. Hand-written, not recorded from a real agent.
+{"out":{"id":"$1","method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false},"clientInfo":{"name":"neore-desktop","title":"Neore","version":"9.9.9"}}}}
+{"in":{"id":"$1","result":{"protocolVersion":1,"agentCapabilities":{"loadSession":false,"promptCapabilities":{"image":false,"audio":false,"embeddedContext":false}},"agentInfo":{"name":"example-agent","version":"0.4.1"},"authMethods":[]}}}
+{"out":{"id":"$2","method":"session/new","params":{"cwd":"/work","mcpServers":[]}}}
+{"in":{"id":"$2","result":{"sessionId":"sess_1"}}}
+{"out":{"id":"$3","method":"session/prompt","params":{"sessionId":"sess_1","prompt":[{"type":"text","text":"say hi"}]}}}
+{"in":{"method":"session/update","params":{"sessionId":"sess_1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"The loop guard ended this turn."}}}}}
+{"in":{"id":"$3","result":{"stopReason":"end_turn","_meta":{"neore/turnFailed":{"reason":"loop"}}}}}
+{"out":{"id":"$4","method":"session/prompt","params":{"sessionId":"sess_1","prompt":[{"type":"text","text":"try again"}]}}}
+{"in":{"method":"session/update","params":{"sessionId":"sess_1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Fine now"}}}}}
+{"in":{"id":"$4","result":{"stopReason":"end_turn"}}}

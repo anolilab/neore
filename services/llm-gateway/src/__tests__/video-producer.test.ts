@@ -13,9 +13,9 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { app } from "../index.js";
+import { videoRenderSecretKvKey } from "../lib/job-kv-keys.js";
 import { resolveCanonicalOrigin } from "../routes/v1/video.js";
 import type { VideoJobState } from "../routes/v1/video-render.js";
-import { videoRenderSecretKvKey } from "../routes/v1/video-types.js";
 import { computeKeyHash, createMockCtx as createMockContext, createMockEnv, makeVirtualKeyRow, MockKVNamespace } from "./helpers/mock-env.js";
 
 const SHA256_HEX_RE = /^[a-f0-9]{64}$/;

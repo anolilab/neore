@@ -11,7 +11,7 @@
   (`insertMemory` refuses it); every scoped read and every write that matches a row compares the whole pair (`sameScope`, `scopesOf` in `retrieve-ranking.ts`; reads use `by_userId_scope*`), so a project's row enters no user-wide or bot read and no write of another scope (`project-scope.test.ts`); nothing writes `projectId` yet. The settings list (`listUserMemories`, `toMemoryView`), the export and the stats read every row of the user and do not yet tell a project's row apart from the user's own.
   **Nightly reflection** (`memory/reflection*.ts`) uses NO cron: `afterRun`
   schedules `noteMemoryActivity`, which `runAt`s one run at the user's local
-  03:xx, so only users active in the last day ever have one queued. Only
+  03:xx, so only users active in the last day ever have one queued. A memory learned in a chat of an organization that limits models stays out of its model input (`organization-threads.ts`). Only
   `activity` decays; pinned rows are never decayed, merged away or promoted. The
   LLM only words merges/promotions/the digest — WHICH rows change is decided by
   the pure, tested planner. Injected memories are recorded on the reply's first
