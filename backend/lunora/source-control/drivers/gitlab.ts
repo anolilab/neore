@@ -26,7 +26,7 @@ import { gitlabInbox } from "./gitlab-inbox";
 import { gitlabIssueReader } from "./gitlab-issues";
 import { gitlabMerge, mergeStateOf } from "./gitlab-merge";
 import { gitlabReviews } from "./gitlab-review";
-import { BODY_MAX_CHARS, clampPage, fitPatches, requireDefaultBranch, toMs } from "./shared";
+import { BODY_MAX_CHARS, clampPage, fitPatches, ID, requireDefaultBranch, toMs } from "./shared";
 
 /** Files a merge request's diff holds, by GitLab's default. */
 const GITLAB_FILE_LIMIT = 1000;
@@ -102,6 +102,7 @@ export const GITLAB_CAPABILITIES: HostCapabilityReport = {
             files: NATIVE,
             guide: NATIVE,
             maintainerEdits: NATIVE,
+            media: { degradation: "divergent", note: "Needs GitLab 17.4 or later.", supported: true },
             revert: {
                 degradation: "divergent",
                 note: "Makes a branch in the project first. Several commits merged by fast-forward cannot be reverted in one step.",
@@ -168,6 +169,9 @@ const FILE_VERSIONS_QUERY = `query ($project: ID!, $paths: [String!]!, $base: St
 
 const blobsSchema = z.object({ nodes: z.array(z.object({ oid: z.string(), path: z.string() })) }).nullable();
 const fileVersionsSchema = z.object({ project: z.object({ repository: z.object({ base: blobsSchema, head: blobsSchema }).nullable() }).nullable() });
+
+/** An upload's address: under the project's page, by its path or by its number. */
+const UPLOAD = /^(?<path>(?:\/[\w.-]+)*?(?:\/-\/project\/(?<project>\d{1,12}))?)\/uploads\/(?<secret>[\da-f]{32})\/(?<file>(?!.*%2f)[^/]{1,255})$/iu;
 
 const stateOf = (state: string): PullRequestDetail["state"] => (state === "merged" || state === "closed" ? state : "open");
 
@@ -401,6 +405,42 @@ export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
             return versions;
         },
         readLogin: host.readLogin,
+        readUpload: async (request, ref, { url }, options) => {
+            const { origin, pathname } = new URL(url);
+            const { file, path = "", project, secret } = (origin === host.origin && UPLOAD.exec(pathname)?.groups) || {};
+            const page = `${origin}${path}`;
+            let isHere = page.toLowerCase() === host.projectUrl(ref.repository).toLowerCase();
+
+            // The address GitLab's own page has for it, by the project's number.
+            if (project !== undefined && page === `${host.webRoot}/-/project/${project}`) {
+                const mergeRequest = await host.readMergeRequest(request, ref);
+
+                isHere = String(mergeRequest.target_project_id) === project;
+            }
+
+            if (secret === undefined || file === undefined || !isHere) {
+                throw new HostApiError("Not an upload of this project", 404);
+            }
+
+            // Kept in the server's file storage, it is answered with a signed address there.
+            return await request(`${host.projectPath(ref.repository)}/uploads/${secret}/${file}`, { ...options, redirect: "return" });
+        },
+        textRules: (repo) => {
+            const page = host.projectUrl(repo);
+
+            return {
+                lineBreaks: false,
+                references: {
+                    commit: `${page}/-/commit/${ID}`,
+                    numbers: [
+                        { prefix: "#", url: `${page}/-/issues/${ID}` },
+                        { prefix: "!", url: `${page}/-/merge_requests/${ID}` },
+                    ],
+                    person: `${host.webRoot}/${ID}`,
+                },
+                uploads: { prefixes: [`${page}/uploads/`, `${host.webRoot}/-/project/`], root: page },
+            };
+        },
         view: {
             capabilities: GITLAB_CAPABILITIES,
             connectorSlug: "",

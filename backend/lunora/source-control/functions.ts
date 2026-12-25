@@ -25,7 +25,7 @@ import { driverOf } from "./host-drivers";
 import { openHost } from "./open-host";
 import { readFromHost } from "./read-host";
 import { serverAddressOf } from "./repo-address";
-import { vFailed, vReadFailed } from "./validators";
+import { vFailed, vReadFailed, vTextRules } from "./validators";
 
 const vCapability = v.union(
     v.object({ degradation: v.literal("none"), supported: v.literal(true) }),
@@ -213,6 +213,8 @@ export const getPullRequest = authAction
                 // The account the read was made under, so a page can tell it is not another account's; an older client ignores it.
                 readAs: v.optional(v.string()),
                 status: v.literal("ok"),
+                // How the description and the comments read on the host.
+                text: v.optional(vTextRules),
             }),
             vFailed,
         ),
@@ -228,6 +230,7 @@ export const getPullRequest = authAction
                 detail,
                 leftOut: { commits: leftOutPast(detail.commitCount, limits.commits), files: leftOutPast(detail.changedFiles, limits.files) },
                 readAs: ctx.user.userId,
+                text: driver.textRules(args.repository),
             };
         });
 

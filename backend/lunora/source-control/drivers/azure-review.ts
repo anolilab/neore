@@ -22,7 +22,7 @@ import type {
 } from "../types";
 import { COMMENT_CHANGED_REASON } from "../types";
 import type { AzureContext, Iteration, Me, Pull } from "./azure-context";
-import { identitySchema, inParallel, loginOf, sameId, unconfirmed, withLineFeeds } from "./azure-context";
+import { identitySchema, inParallel, isServiceAccount, loginOf, sameId, unconfirmed, withLineFeeds } from "./azure-context";
 import { createSubmitCalls } from "./azure-submit";
 import { toMs } from "./shared";
 
@@ -82,6 +82,21 @@ const threadSchema = z.object({
 type Thread = z.infer<typeof threadSchema>;
 
 const memberSchema = z.object({ identity: identitySchema });
+
+const ATTACHMENT = /^\/([^/]+)\/_apis\/git\/repositories\/([^/]+)\/pullRequests\/(\d{1,10})\/attachments\/([^/]{1,400})$/iu;
+
+/** The project, repository, number and file name of an attachment's address; empty for any other. */
+const partsOfAttachment = (url: string, webRoot: string): string[] => {
+    const { origin, pathname } = new URL(url);
+    const page = `${origin}${pathname}`;
+
+    try {
+        return (ATTACHMENT.exec(page.startsWith(`${webRoot}/`) ? page.slice(webRoot.length) : "") ?? []).slice(1).map((part) => decodeURIComponent(part));
+    } catch {
+        // Not the encoding of any name.
+        return [];
+    }
+};
 
 const partsOf = (commentId: string): { comment: string; thread: string } => {
     const [, thread, comment] = COMMENT_ID.exec(commentId) ?? [];
@@ -153,6 +168,7 @@ export const createReviewCalls = (context: AzureContext) => {
                     ...(sameId(comment.author?.id, me.id) && { canEdit: true }),
                     createdAt: toMs(comment.publishedDate),
                     id: `${String(thread.id)}:${String(comment.id)}`,
+                    ...(isServiceAccount(comment.author) && { isBot: true as const }),
                     url: `${pageUrl}?discussionId=${String(thread.id)}`,
                 },
             ];
@@ -220,7 +236,10 @@ export const createReviewCalls = (context: AzureContext) => {
                   ];
         });
 
-        return pageOf(items, after);
+        const systemNotes = threads.flatMap((thread) => thread.comments ?? []).filter((comment) => comment.commentType === "system").length;
+
+        // All of them are read for every page: they are counted with the first.
+        return { ...pageOf(items, after), ...(after === null && { systemNotes }) };
     };
 
     /**
@@ -409,6 +428,29 @@ export const createReviewCalls = (context: AzureContext) => {
             const { commentId } = await createThread(request, ref, body);
 
             return { id: commentId };
+        },
+        /** An attachment is kept with the pull request, and its address names both. */
+        readUpload: async (
+            request: HostRequest,
+            ref: PullRequestRef,
+            { url }: { commentId: string | null; url: string },
+            options: { range?: string; timeoutMs: number },
+        ): Promise<Response> => {
+            const [project, repo, number, file] = partsOfAttachment(url, context.webRoot);
+            const { repository: stored } = await context.readPull(request, ref);
+            const isOneOf = (value: string | undefined, names: string[]): boolean =>
+                value !== undefined && names.some((name) => name.toLowerCase() === value.toLowerCase());
+
+            if (
+                file === undefined ||
+                number !== String(ref.number) ||
+                !isOneOf(project, [stored.project.id, stored.project.name]) ||
+                !isOneOf(repo, [stored.id, stored.name])
+            ) {
+                throw new HostApiError("Not an attachment of this pull request", 404);
+            }
+
+            return await context.ask(request, `${context.pullPath(ref)}/attachments/${encodeURIComponent(file)}`, options);
         },
         replyToThread: async (request: HostRequest, ref: PullRequestRef, commentId: string, body: string): Promise<{ id: string }> => {
             const { thread } = partsOf(commentId);

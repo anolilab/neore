@@ -10,6 +10,7 @@ import { LunoraError, v } from "lunorash/server";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { requireCapability } from "./capability-gate";
+import { MEDIA_TICKET_TTL_MS, signMediaTicket } from "./media-ticket";
 import { openHost } from "./open-host";
 import { HostApiError } from "./origin-fetch";
 import { readFromHost } from "./read-host";
@@ -53,7 +54,13 @@ export const getDiscussions = authAction
     .input({ ...vRef, after: v.optional(v.string().max(MAX_LENGTH.cursor)) })
     .output(
         v.union(
-            v.object({ discussions: v.array(vDiscussion), endCursor: v.union(v.string(), v.null()), hasMore: v.boolean(), status: v.literal("ok") }),
+            v.object({
+                discussions: v.array(vDiscussion),
+                endCursor: v.union(v.string(), v.null()),
+                hasMore: v.boolean(),
+                status: v.literal("ok"),
+                systemNotes: v.optional(v.number()),
+            }),
             vFailed,
         ),
     )
@@ -67,12 +74,36 @@ export const getDiscussions = authAction
         const outcome = await readFromHost(driver, await readToken(), async (request) => {
             const page = await listDiscussions(request, args, args.after ?? null);
 
-            return { discussions: page.items, endCursor: page.endCursor, hasMore: page.hasMore };
+            return {
+                discussions: page.items,
+                endCursor: page.endCursor,
+                hasMore: page.hasMore,
+                ...(page.systemNotes !== undefined && { systemNotes: page.systemNotes }),
+            };
         });
 
         ctx.log.event("source_control.get_discussions", { status: outcome.status });
 
         return outcome;
+    });
+
+/**
+ * A ticket that loads the images and videos uploaded with this pull request (`media.ts`): an `<img>` sends no sign-in of its own. It
+ * holds for an hour and for this pull request alone; the host still decides, on every load, what the caller's own token may read.
+ */
+export const getMediaTicket = authAction
+    .use(rateLimit("sourceControl/read"))
+    .input(vRef)
+    .output(v.union(v.object({ expiresAt: v.number(), ticket: v.string() }), v.null()))
+    .action(async ({ args, ctx }) => {
+        const { driver } = await openHost(ctx, ctx.user.userId, args.repository);
+
+        requireCapability(driver, "pullRequest.media");
+
+        const expiresAt = Date.now() + MEDIA_TICKET_TTL_MS;
+        const ticket = await signMediaTicket({ expiresAt, number: args.number, repository: args.repository, userId: ctx.user.userId });
+
+        return ticket === undefined ? null : { expiresAt, ticket };
     });
 
 /** Adds a comment to the pull request as a whole. */

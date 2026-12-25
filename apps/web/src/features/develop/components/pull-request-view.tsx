@@ -9,7 +9,7 @@ import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
 import { ExternalLink } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { safeExternalUrl } from "../lib/format";
 import type { Held } from "../lib/held-state";
@@ -18,6 +18,7 @@ import { KeptTexts } from "../lib/kept-text";
 import type { DevelopTab } from "../lib/search";
 import { DEVELOP_TABS } from "../lib/search";
 import { codedDenial, pullDenialOf, rememberPullDenial, useDevelopGrant, useDevelopUser, usePullRequest } from "../lib/use-develop";
+import { HostTextContext } from "../lib/use-media";
 import { useRequestNoun } from "../lib/use-request-noun";
 import ChecksTab from "./checks-tab";
 import CommitsTab from "./commits-tab";
@@ -28,6 +29,7 @@ import FailureNotice from "./failure-notice";
 import FilesTab from "./files-tab";
 import GuideTab from "./guide-tab";
 import type { HostInfo } from "./host-info";
+import HostMarkdown from "./host-markdown";
 import MergePanel from "./merge-panel";
 import { createNewCommentStore } from "./new-comment-session";
 import PullRequestActionsPanel from "./pull-request-actions-panel";
@@ -65,7 +67,9 @@ const PullRequestView = ({
 }) => {
     const { t } = useLingui();
     const requestNoun = useRequestNoun(host.requestNoun);
-    const address = { number, repository };
+    const address = useMemo(() => {
+        return { number, repository };
+    }, [number, repository]);
     const pull = usePullRequest(address);
     // A file the guide pointed at: the Files tab opens it. The token makes a second click on the same file act again.
     const [focus, setFocus] = useState<{ path: string; token: number } | null>(null);
@@ -178,6 +182,14 @@ const PullRequestView = ({
             <FailureNotice label={host.label} status={status} />
             {retryButton}
         </div>
+    );
+
+    // One object for as long as the rules are the same: a text is read again when it changes.
+    const textRules = pull.data?.status === "ok" ? pull.data.text : kept?.text;
+    const canLoadMedia = isHostCapabilityAvailable(host.capabilities, "pullRequest.media");
+    const hostText = useMemo(
+        () => (textRules === undefined ? null : { rules: textRules, ...(canLoadMedia && { address }) }),
+        [address, canLoadMedia, textRules],
     );
 
     if (thrownDenial !== undefined || remembered !== undefined) {
@@ -346,90 +358,93 @@ const PullRequestView = ({
             {current === undefined ? (
                 <p className="text-muted-foreground text-sm">{t`This host does not offer any view of a ${requestNoun} yet.`}</p>
             ) : (
-                <KeptTexts value={scope.stores.texts}>
-                    <Tabs onValueChange={(value) => onTabChange(value as DevelopTab)} value={current}>
-                        <TabsList aria-label={t`${requestNoun} views`}>
-                            {tabs.map((candidate) => (
-                                <TabsTrigger key={candidate} value={candidate}>
-                                    {tabLabels[candidate]}
-                                </TabsTrigger>
-                            ))}
-                        </TabsList>
-                        <TabsContent className="space-y-6 pt-3" value="description">
-                            {/* The body is text from the host: shown as text, line breaks kept, never parsed as markup. */}
-                            <div className="surface-raised rounded-xl p-4">
-                                <pre className="font-sans text-sm break-words whitespace-pre-wrap">
-                                    {detail.body === "" ? t`No description provided.` : detail.body}
-                                </pre>
-                                {detail.bodyTruncated && <p className="text-muted-foreground mt-2 font-mono text-xs">{t`The description is cut short.`}</p>}
-                            </div>
-                            {current === "description" && isHostCapabilityAvailable(host.capabilities, "pullRequest.conversation") && (
-                                <Conversation address={address} capabilities={host.capabilities} hostLabel={host.label} />
-                            )}
-                        </TabsContent>
-                        <TabsContent className="pt-3" value="commits">
-                            {current === "commits" && (
-                                <CommitsTab
-                                    address={address}
-                                    baseBranch={detail.baseBranch}
-                                    baseSha={detail.baseSha}
-                                    commitLimit={host.limits.commits}
-                                    headSha={detail.headSha}
-                                    hostLabel={host.label}
-                                    leftOut={leftOut.commits}
-                                    pullUrl={detail.url}
-                                />
-                            )}
-                        </TabsContent>
-                        <TabsContent className="pt-3" value="files">
-                            {current === "files" && (
-                                <FilesTab
-                                    address={address}
-                                    baseBranch={detail.baseBranch}
-                                    baseSha={detail.baseSha}
-                                    capabilities={host.capabilities}
-                                    fileCount={detail.changedFiles}
-                                    fileLimit={host.limits.files}
-                                    focus={focus}
-                                    headSha={detail.headSha}
-                                    hostLabel={host.label}
-                                    leftOut={leftOut.files}
-                                    pullUrl={detail.url}
-                                    refreshing={pull.isFetching || pull.fetchStatus === "paused"}
-                                    showDiff={isHostCapabilityAvailable(host.capabilities, "pullRequest.diff")}
-                                    stale={refreshRefused || pull.isError}
-                                    stores={scope.stores}
-                                />
-                            )}
-                        </TabsContent>
-                        <TabsContent className="pt-3" value="guide">
-                            {current === "guide" && (
-                                <GuideTab
-                                    address={address}
-                                    baseBranch={detail.baseBranch}
-                                    headSha={detail.headSha}
-                                    hostLabel={host.label}
-                                    onOpenFile={(path) => {
-                                        setFocus({ path, token: Date.now() });
-                                        onTabChange("files");
-                                    }}
-                                    requestNoun={requestNoun}
-                                />
-                            )}
-                        </TabsContent>
-                        <TabsContent className="pt-3" value="checks">
-                            {current === "checks" && (
-                                <ChecksTab
-                                    address={address}
-                                    capabilities={host.capabilities}
-                                    headSha={detail.headSha}
-                                    hostLabel={host.label}
-                                    pullUrl={detail.url}
-                                />
-                            )}
-                        </TabsContent>
-                    </Tabs>
-                </KeptTexts>
+                <HostTextContext value={hostText}>
+                    <KeptTexts value={scope.stores.texts}>
+                        <Tabs onValueChange={(value) => onTabChange(value as DevelopTab)} value={current}>
+                            <TabsList aria-label={t`${requestNoun} views`}>
+                                {tabs.map((candidate) => (
+                                    <TabsTrigger key={candidate} value={candidate}>
+                                        {tabLabels[candidate]}
+                                    </TabsTrigger>
+                                ))}
+                            </TabsList>
+                            <TabsContent className="space-y-6 pt-3" value="description">
+                                <div className="surface-raised rounded-xl p-4">
+                                    {detail.body.trim() === "" ? (
+                                        <p className="text-muted-foreground text-sm">{t`No description provided.`}</p>
+                                    ) : (
+                                        <HostMarkdown text={detail.body} />
+                                    )}
+                                    {detail.bodyTruncated && <p className="text-muted-foreground mt-2 font-mono text-xs">{t`The description is cut short.`}</p>}
+                                </div>
+                                {current === "description" && isHostCapabilityAvailable(host.capabilities, "pullRequest.conversation") && (
+                                    <Conversation address={address} capabilities={host.capabilities} hostLabel={host.label} />
+                                )}
+                            </TabsContent>
+                            <TabsContent className="pt-3" value="commits">
+                                {current === "commits" && (
+                                    <CommitsTab
+                                        address={address}
+                                        baseBranch={detail.baseBranch}
+                                        baseSha={detail.baseSha}
+                                        commitLimit={host.limits.commits}
+                                        headSha={detail.headSha}
+                                        hostLabel={host.label}
+                                        leftOut={leftOut.commits}
+                                        pullUrl={detail.url}
+                                    />
+                                )}
+                            </TabsContent>
+                            <TabsContent className="pt-3" value="files">
+                                {current === "files" && (
+                                    <FilesTab
+                                        address={address}
+                                        baseBranch={detail.baseBranch}
+                                        baseSha={detail.baseSha}
+                                        capabilities={host.capabilities}
+                                        fileCount={detail.changedFiles}
+                                        fileLimit={host.limits.files}
+                                        focus={focus}
+                                        headSha={detail.headSha}
+                                        hostLabel={host.label}
+                                        leftOut={leftOut.files}
+                                        pullUrl={detail.url}
+                                        refreshing={pull.isFetching || pull.fetchStatus === "paused"}
+                                        showDiff={isHostCapabilityAvailable(host.capabilities, "pullRequest.diff")}
+                                        stale={refreshRefused || pull.isError}
+                                        stores={scope.stores}
+                                    />
+                                )}
+                            </TabsContent>
+                            <TabsContent className="pt-3" value="guide">
+                                {current === "guide" && (
+                                    <GuideTab
+                                        address={address}
+                                        baseBranch={detail.baseBranch}
+                                        headSha={detail.headSha}
+                                        hostLabel={host.label}
+                                        onOpenFile={(path) => {
+                                            setFocus({ path, token: Date.now() });
+                                            onTabChange("files");
+                                        }}
+                                        requestNoun={requestNoun}
+                                    />
+                                )}
+                            </TabsContent>
+                            <TabsContent className="pt-3" value="checks">
+                                {current === "checks" && (
+                                    <ChecksTab
+                                        address={address}
+                                        capabilities={host.capabilities}
+                                        headSha={detail.headSha}
+                                        hostLabel={host.label}
+                                        pullUrl={detail.url}
+                                    />
+                                )}
+                            </TabsContent>
+                        </Tabs>
+                    </KeptTexts>
+                </HostTextContext>
             )}
         </article>
     );

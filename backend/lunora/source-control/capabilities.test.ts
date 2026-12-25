@@ -33,6 +33,7 @@ const KEYS: Record<HostCapabilityKey, true> = {
     "pullRequest.files": true,
     "pullRequest.guide": true,
     "pullRequest.maintainerEdits": true,
+    "pullRequest.media": true,
     "pullRequest.revert": true,
     "repository.readFiles": true,
     "review.batchedSubmit": true,

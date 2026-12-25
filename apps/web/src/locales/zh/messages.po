@@ -1305,6 +1305,10 @@ msgstr "{firstName}、{secondName}"
 msgid "{fps} fps"
 msgstr "{fps} fps"
 
+#: src/features/develop/components/conversation.tsx
+msgid "{fromBots} hidden"
+msgstr "已隐藏 {fromBots} 条"
+
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 msgid "{full} credits"
 msgstr "{full} 积分"
@@ -6816,6 +6820,10 @@ msgstr "波斯尼亚语"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Bosnian (Bosnia)"
 msgstr "波斯尼亚语（波斯尼亚）"
+
+#: src/features/develop/components/comment-item.tsx
+msgid "Bot"
+msgstr "机器人"
 
 #. placeholder {0}: botNames.get(scope.id) ?? t`A bot`
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
@@ -19597,6 +19605,10 @@ msgstr "隐藏附加内容"
 msgid "Hide column"
 msgstr "隐藏列"
 
+#: src/features/develop/components/conversation.tsx
+msgid "Hide comments by bots"
+msgstr "隐藏机器人的评论"
+
 #: src/features/chat/thread/composer-followup-suggestions.tsx
 msgid "Hide follow-up suggestions"
 msgstr "隐藏后续建议"
@@ -27486,6 +27498,10 @@ msgstr "备注：{0}"
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Note: Modules are applied per conversation, not per message. Enable only the modules you need to optimize token usage."
 msgstr "注意：模块按对话而非按消息应用。仅启用你需要的模块以优化 token 用量。"
+
+#: src/features/develop/components/conversation.tsx
+msgid "Notes {hostLabel} wrote itself are not listed here: {notes}."
+msgstr "{hostLabel} 自动写入的备注不在此列出：{notes} 条。"
 
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Notes and decisions"
@@ -45332,6 +45348,14 @@ msgstr "已上传"
 #: src/features/vault/components/upload-zone.tsx
 msgid "Uploaded {fileName}"
 msgstr "已上传 {fileName}"
+
+#: src/features/develop/components/host-markdown.tsx
+msgid "Uploaded image"
+msgstr "上传的图片"
+
+#: src/features/develop/components/host-markdown.tsx
+msgid "Uploaded video"
+msgstr "上传的视频"
 
 #: src/features/chat/thread/composer-input.tsx
 msgid "Uploading {attachmentName}"

@@ -11,7 +11,7 @@ import { discard, parse, readJson } from "../response";
 import type { CursorPage, Discussion, PullRequestRef, ReviewThread, ThreadComment } from "../types";
 import { COMMENT_CHANGED_REASON } from "../types";
 import type { GitlabHost, MergeRequest } from "./gitlab-host";
-import { byId, hasNextPage, headOf, isSameText, pageInfoSchema, plainText, readable, readList, readWritten, userSchema } from "./gitlab-host";
+import { byId, hasNextPage, headOf, isBotAccount, isSameText, pageInfoSchema, plainText, readable, readList, readWritten, userSchema } from "./gitlab-host";
 import { clampPage, toMs } from "./shared";
 
 const DISCUSSION_PAGE_SIZE = 50;
@@ -84,6 +84,7 @@ interface DiscussionPage {
     hasMore: boolean;
     /** Each with the notes people wrote; GitLab's own notes are left out, and a discussion of only those with them. */
     items: { id: string; notes: Note[] }[];
+    systemNotes: number;
 }
 
 type GitlabComments = Required<Pick<HostDriver, "editComment" | "listDiscussions" | "listThreads" | "postComment" | "replyToThread" | "setThreadResolved">>;
@@ -92,14 +93,17 @@ export const gitlabComments = (host: GitlabHost): GitlabComments => {
     const readPage = async (request: HostRequest, path: string, after: string | null): Promise<DiscussionPage> => {
         const page = clampPage(after === null ? 1 : Number(after), MAX_DISCUSSION_PAGE);
         const response = await request(`${path}/discussions`, { query: { page, per_page: DISCUSSION_PAGE_SIZE } });
+        let systemNotes = 0;
         const items = readable(discussionSchema, await readList(response)).flatMap(({ id, notes }) => {
             const written = notes.filter((note) => !note.system);
+
+            systemNotes += notes.length - written.length;
 
             return written.length === 0 ? [] : [{ id, notes: written }];
         });
         const hasMore = hasNextPage(response) && page < MAX_DISCUSSION_PAGE;
 
-        return { endCursor: hasMore ? String(page + 1) : null, hasMore, items };
+        return { endCursor: hasMore ? String(page + 1) : null, hasMore, items, systemNotes };
     };
 
     /** Which of `wanted` the signed-in user may resolve: a developer any, the merge request's author any, anyone else their own. */
@@ -145,6 +149,7 @@ export const gitlabComments = (host: GitlabHost): GitlabComments => {
                 ...(note.author?.username === login && { canEdit: true }),
                 createdAt: toMs(note.created_at),
                 id: `${discussion}:${String(note.id)}`,
+                ...(note.author !== null && isBotAccount(note.author) && { isBot: true as const }),
                 url: `${host.pullRequestUrl(ref)}#note_${String(note.id)}`,
             };
         });

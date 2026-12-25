@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { COMMENT_CHANGED_REASON } from "../types";
-import { ADA, BASE, CONNECTION, driver, GRACE, HEAD, listed, organization, ORIGIN, PROJECT_ID, pull, PULL, REF } from "./azure.fixtures";
+import { ADA, BASE, CONNECTION, driver, GRACE, HEAD, listed, organization, ORIGIN, PROJECT_ID, pull, PULL, REF, REPO_ID } from "./azure.fixtures";
 
 const ME = "/acme/_apis/connectionData";
 const THREADS = `${PULL}/threads`;
@@ -269,4 +269,47 @@ describe("asking for reviewers", () => {
     ])("tells whether %s is an account name", (login, expected) => {
         expect(driver.isReviewerLogin(login)).toBe(expected);
     });
+});
+
+describe("an attachment", () => {
+    const at = (project: string, repo: string, number: number, file = "be%20fore.png") =>
+        `${ORIGIN}/acme/${project}/_apis/git/repositories/${repo}/pullRequests/${String(number)}/attachments/${file}`;
+    const read = async (url: string) => {
+        const { request, sent } = organization({ [`${PULL}/attachments/be%20fore.png`]: () => new Response("png"), [PULL]: pull() });
+        const outcome = await driver
+            .readUpload?.(request, REF, { commentId: null, url }, { timeoutMs: 1000 })
+            .then(() => "read")
+            .catch((error: { status: number }) => error.status);
+
+        return { asked: sent.filter((entry) => entry.path.includes("/attachments/")).length, outcome };
+    };
+
+    it.each([
+        ["by their names", at("My%20Project", "app", 7)],
+        ["by their ids", at(PROJECT_ID, REPO_ID, 7)],
+    ])("of this pull request is read, with the project and repository named %s", async (_name, url) => {
+        await expect(read(url)).resolves.toEqual({ asked: 1, outcome: "read" });
+    });
+
+    it.each([
+        ["another pull request", at("My%20Project", "app", 8)],
+        ["another repository", at("My%20Project", "other", 7)],
+        ["another project", at("Other", "app", 7)],
+        ["another organization", at("My%20Project", "app", 7).replace("/acme/", "/evil/")],
+        ["another host", at("My%20Project", "app", 7).replace(ORIGIN, "https://evil.test")],
+    ])("of %s is refused, and never read", async (_name, url) => {
+        await expect(read(url)).resolves.toEqual({ asked: 0, outcome: 404 });
+    });
+});
+
+it("tells an account of a service from a person's", async () => {
+    const service = { ...GRACE, descriptor: "svc.NjA3Zg" };
+    const person = { ...ADA, descriptor: "aad.NjA3Zg" };
+    const { request } = organization({
+        [ME]: CONNECTION,
+        [THREADS]: listed(thread({ comments: [said(1, service, "a"), said(2, person, "b")], threadContext: null })),
+    });
+    const page = await driver.listDiscussions?.(request, REF, null);
+
+    expect(page?.items[0]?.comments.map(({ isBot }) => isBot)).toEqual([true, undefined]);
 });

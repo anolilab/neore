@@ -1305,6 +1305,10 @@ msgstr "{firstName}, {secondName}"
 msgid "{fps} fps"
 msgstr "{fps} fps"
 
+#: src/features/develop/components/conversation.tsx
+msgid "{fromBots} hidden"
+msgstr "{fromBots} ausgeblendet"
+
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 msgid "{full} credits"
 msgstr "{full} Credits"
@@ -6816,6 +6820,10 @@ msgstr "Bosnisch"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Bosnian (Bosnia)"
 msgstr "Bosnisch (Bosnien)"
+
+#: src/features/develop/components/comment-item.tsx
+msgid "Bot"
+msgstr "Bot"
 
 #. placeholder {0}: botNames.get(scope.id) ?? t`A bot`
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
@@ -19597,6 +19605,10 @@ msgstr "Angehängten Inhalt ausblenden"
 msgid "Hide column"
 msgstr "Spalte ausblenden"
 
+#: src/features/develop/components/conversation.tsx
+msgid "Hide comments by bots"
+msgstr "Kommentare von Bots ausblenden"
+
 #: src/features/chat/thread/composer-followup-suggestions.tsx
 msgid "Hide follow-up suggestions"
 msgstr "Folgevorschläge ausblenden"
@@ -27486,6 +27498,10 @@ msgstr "Notiz zu: {0}"
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Note: Modules are applied per conversation, not per message. Enable only the modules you need to optimize token usage."
 msgstr "Hinweis: Module werden pro Unterhaltung angewendet, nicht pro Nachricht. Aktiviere nur die Module, die du brauchst, um den Token-Verbrauch zu optimieren."
+
+#: src/features/develop/components/conversation.tsx
+msgid "Notes {hostLabel} wrote itself are not listed here: {notes}."
+msgstr "Von {hostLabel} selbst geschriebene Notizen sind hier nicht aufgeführt: {notes}."
 
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Notes and decisions"
@@ -45332,6 +45348,14 @@ msgstr "Hochgeladen"
 #: src/features/vault/components/upload-zone.tsx
 msgid "Uploaded {fileName}"
 msgstr "{fileName} hochgeladen"
+
+#: src/features/develop/components/host-markdown.tsx
+msgid "Uploaded image"
+msgstr "Hochgeladenes Bild"
+
+#: src/features/develop/components/host-markdown.tsx
+msgid "Uploaded video"
+msgstr "Hochgeladenes Video"
 
 #: src/features/chat/thread/composer-input.tsx
 msgid "Uploading {attachmentName}"
