@@ -10,6 +10,7 @@ import { withUnlockProofBody } from "./unlock-proofs";
 export type HostSendError =
     | "busy"
     | "context_unsupported"
+    | "earlier_session"
     | "fork_pending"
     | "left_organization"
     | "locked"
@@ -36,6 +37,7 @@ export type HostSendResult = { duplicate?: boolean; messageId?: string; ok: true
 const KNOWN: ReadonlySet<string> = new Set([
     "busy",
     "context_unsupported",
+    "earlier_session",
     "fork_pending",
     "left_organization",
     "locked",
@@ -87,6 +89,8 @@ const acceptedOf = async (response: Response): Promise<HostSendResult> => {
 export interface HostSendInput {
     /** Where the text came from when the person did not type it: the server saves it marked (`@neore/backend/not-typed-text`). */
     draftFrom?: string;
+    /** Sends the text in place of that earlier prompt: the chat goes on from there. */
+    fromMessageId?: string;
     requestId: string;
     text: string;
     threadId: string;

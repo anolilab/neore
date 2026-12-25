@@ -25,6 +25,7 @@ export interface RunLatch {
 export const isRefusedWhenLatched = (name: string): boolean =>
     [
         "delegateToCodingAgent",
+        "keepChatAfterMerge",
         "linkIssue",
         MESSAGE_WORKER_TOOL_NAME,
         REQUEST_SECRET_TOOL_NAME,

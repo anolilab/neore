@@ -17,6 +17,8 @@ use crate::ssh::{
 
 /// At most as many servers as the backend lets one account pair devices.
 const MAX_HOSTS: usize = 10;
+/// Ports of one server that are open here at once: a person looks at a few pages, and a flood of links opens no more.
+const MAX_FORWARDS: usize = 8;
 /// How long a page of a folder or a file may take.
 const FILES_WAIT: Duration = Duration::from_secs(30);
 /// Why a delete of saved sessions on a server did not happen (the whole error of `host_forget_sessions`): the server could not
@@ -1314,6 +1316,69 @@ impl DeviceState {
 
         crate::ssh::terminal_args(&self.live_target(&host), &self.ssh.paths)
             .map_err(|error| format!("{error}; connect it in the device window first"))
+    }
+
+    /// Makes a port that a paired server serves to itself reachable from this computer alone, and answers the port here. Over
+    /// the connection that is up: it never connects. Asked again, the answer is the same while that connection lasts.
+    pub fn host_forward(&self, device_id: &str, port: u16) -> Result<u16, String> {
+        self.paired_host(device_id)?;
+
+        let link = self
+            .connection(device_id)
+            .ok_or("that server is not connected")?;
+        let target = link
+            .target()
+            .cloned()
+            .ok_or("that server is not connected")?;
+        let mut forwards = self.ssh.forwards.lock().unwrap();
+
+        if forwards
+            .get(device_id)
+            .is_some_and(|kept| !std::ptr::addr_eq(kept.link.as_ptr(), Arc::as_ptr(&link)))
+        {
+            self.end_forwards(forwards.remove(device_id));
+        }
+
+        let kept = forwards
+            .entry(device_id.to_owned())
+            .or_insert_with(|| super::Forwards {
+                link: Arc::downgrade(&link),
+                ports: HashMap::new(),
+                target: target.clone(),
+            });
+
+        if let Some(local) = kept.ports.get(&port) {
+            return Ok(*local);
+        }
+
+        if kept.ports.len() >= MAX_FORWARDS {
+            return Err("too many ports of that server are open here already".into());
+        }
+
+        let local = crate::ssh::open_forward(&target, &self.ssh.paths, port)?;
+
+        kept.ports.insert(port, local);
+
+        Ok(local)
+    }
+
+    /// Ends every forward to a server: its terminal is closed.
+    pub fn host_forward_close(&self, device_id: &str) {
+        let kept = self.ssh.forwards.lock().unwrap().remove(device_id);
+
+        self.end_forwards(kept);
+    }
+
+    fn end_forwards(&self, kept: Option<super::Forwards>) {
+        let Some(kept) = kept else {
+            return;
+        };
+
+        // Also with another connection in its place: the two may share one ssh master. Each names one exact forward, so it ends
+        // nobody else's.
+        for (remote, local) in kept.ports {
+            crate::ssh::close_forward(&kept.target, &self.ssh.paths, local, remote);
+        }
     }
 
     fn paired_host(&self, device_id: &str) -> Result<Host, String> {

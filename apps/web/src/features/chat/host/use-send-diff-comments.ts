@@ -30,12 +30,13 @@ const useSendDiffComments = (
         }
 
         const sent = comments.map((comment) => comment.id);
+        const fromMessageId = useDiffCommentStore.getState().editing[threadId]?.messageId;
         const requestId = requestIdForAttempt(threadId, comments, composed.text);
 
         busy.current = true;
         setSending(true);
 
-        const result = await sendHostMessage({ requestId, text: composed.text, threadId });
+        const result = await sendHostMessage({ ...(fromMessageId !== undefined && { fromMessageId }), requestId, text: composed.text, threadId });
 
         busy.current = false;
         setSending(false);
@@ -48,6 +49,8 @@ const useSendDiffComments = (
 
         finishSendAttempt(threadId);
         useDiffCommentStore.getState().clear(threadId, sent);
+        // Comments added while it was on its way are a new message, not another version of the one just sent.
+        useDiffCommentStore.getState().stopEditing(threadId);
 
         return true;
     };

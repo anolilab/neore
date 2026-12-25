@@ -57,8 +57,9 @@ packages/ui/src/
 ```text
 components/spreadsheet/
 ├── index.tsx                 # Barrel exports (renderers, thumbnail, univer utils)
-├── csv-renderer.tsx          # Read-only CSV viewer (search, sort, pagination)
-├── csv-table.tsx             # Low-level CSS Grid table
+├── csv-renderer.tsx          # Read-only CSV/TSV viewer (Table/Source, footer counts), cut to 50 columns, 20,000 rows, 1 MB
+├── use-sheet-view.ts         # Search, sorting and column choice, shared by the CSV and Excel viewers; a column is its position
+├── csv-table.tsx             # The table: 29px rows, only the ones in view are drawn
 ├── xlsx-renderer.tsx         # Multi-sheet Excel viewer (read-only)
 ├── spreadsheet-thumbnail.tsx # Mini 4×4 preview table for artifact cards
 ├── univer-sheet-editor.tsx   # Editable spreadsheet (Univer.js) — code-split

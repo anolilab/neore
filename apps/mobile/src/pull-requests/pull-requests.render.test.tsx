@@ -29,6 +29,8 @@ const harness = vi.hoisted(() => {
         /** The arguments of every merge that was asked for. */
         merges: [] as unknown[],
         reportRead: (_outcome: string) => {},
+        /** The segments of the open pull request's route. */
+        route: ["octo", "hello", "7"],
         /** Every write of the review, in order: its name, its arguments and the options it was sent with. */
         writes: [] as { args: unknown; name: string; options?: unknown }[],
     };
@@ -45,7 +47,7 @@ vi.mock(import("react-native"), async () => {
 vi.mock(import("expo-router"), () => ({
     Link: ({ children }: { children: ReactNode }) => children,
     useLocalSearchParams: () => {
-        return { address: ["octo", "hello", "7"] };
+        return { address: harness.route };
     },
 }) as never);
 
@@ -125,6 +127,10 @@ const summary = (number: number) => {
     return { authorLogin: "ada", commentCount: 0, createdAt: 0, draft: false, labels: [], number, repository: "octo/hello", title: `Change ${number}`, updatedAt: 0, url: "" };
 };
 
+const supported = { degradation: "none", supported: true };
+
+const hub = { capabilities: { groups: { inbox: { mine: supported, needsMyReview: supported } }, reportedAt: 0, version: 1 }, label: "Hub" };
+
 const mergeStatus = { autoMergeAllowed: false, autoMergeEnabled: false, methods: ["squash"], stack: null, state: "clean", status: "ok" };
 
 const checks = { checks: [], rollup: { complete: true, failing: 0, optionalFailing: 0, pending: 0, state: "none", waiting: [] }, status: "ok", total: 0 };
@@ -136,6 +142,7 @@ describe("the pull request screens", () => {
     beforeEach(() => {
         harness.answers = { getMergeStatus: async () => mergeStatus, getPullRequestChecks: async () => checks };
         harness.merges = [];
+        harness.route = ["octo", "hello", "7"];
         harness.writes = [];
         unsavedText.clear();
         container = document.createElement("div");
@@ -273,6 +280,9 @@ describe("the pull request screens", () => {
     });
 
     it("says how to connect the host when it is not connected", async () => {
+        harness.answers["getDevelopHost"] = async () => {
+            return { connected: false, host: hub };
+        };
         harness.answers["getInbox"] = async () => {
             return { status: "not_connected" };
         };
@@ -280,6 +290,75 @@ describe("the pull request screens", () => {
 
         expect(container.textContent).toContain("is not connected. Connect it in the web app");
         expect(container.textContent).not.toContain("Nothing here.");
+    });
+
+    describe("several hosts", () => {
+        const forge = { capabilities: { groups: { inbox: { mine: supported } }, reportedAt: 0, version: 1 }, label: "Forge" };
+        const hosts = (isConnected: boolean) => {
+            return {
+                connected: isConnected,
+                host: hub,
+                hosts: [
+                    { address: null, connected: isConnected, host: hub },
+                    { address: "git.example.com", connected: true, host: forge },
+                ],
+            };
+        };
+        const asked: unknown[] = [];
+
+        beforeEach(() => {
+            asked.length = 0;
+            harness.answers["getInbox"] = async (args) => {
+                asked.push(args);
+
+                return { hasMore: false, items: [], page: 1, status: "ok", total: 0 };
+            };
+        });
+
+        it("lists from the one that is picked, by its address, and only the sections it has", async () => {
+            harness.answers["getDevelopHost"] = async () => hosts(true);
+            await show(PullRequestsScreen);
+            expect(asked).toStrictEqual([{ page: 1, section: "needsMyReview" }]);
+
+            await press("Forge · git.example.com");
+            expect(asked.at(-1)).toStrictEqual({ host: "git.example.com", page: 1, section: "mine" });
+            expect(control("Needs my review")).toBeUndefined();
+
+            await press("Hub");
+            expect(asked.at(-1)).toStrictEqual({ page: 1, section: "needsMyReview" });
+        });
+
+        it("opens on the one server that is connected, with no switch to one that is not", async () => {
+            harness.answers["getDevelopHost"] = async () => hosts(false);
+            await show(PullRequestsScreen);
+
+            expect(asked.at(-1)).toStrictEqual({ host: "git.example.com", page: 1, section: "mine" });
+            expect(control("Hub")).toBeUndefined();
+        });
+
+        it("reads a pull request with the name and abilities of the host it is on", async () => {
+            harness.route = ["git.example.com", "group", "sub", "hello", "7"];
+            harness.answers["getDevelopHost"] = async () => hosts(true);
+            harness.answers["getPullRequest"] = async (args) => {
+                expect(args).toStrictEqual({ number: 7, repository: "git.example.com/group/sub/hello" });
+
+                return { status: "forbidden" };
+            };
+            await show(PullRequestScreen);
+
+            expect(container.textContent).toContain("Forge refused this.");
+        });
+
+        it("names the server of a repository nobody connected, and offers none of another host's abilities", async () => {
+            harness.route = ["gone.example.com", "group", "hello", "7"];
+            harness.answers["getDevelopHost"] = async () => hosts(true);
+            harness.answers["getPullRequest"] = async () => {
+                return { status: "not_connected" };
+            };
+            await show(PullRequestScreen);
+
+            expect(container.textContent).toContain("gone.example.com is not connected.");
+        });
     });
 
     it("adds no page that was asked for before the list was read again", async () => {
@@ -471,7 +550,6 @@ describe("the pull request screens", () => {
     describe("reviewing", () => {
         const patch = "@@ -1,2 +1,2 @@\n keep\n-old\n+new";
         const comparison = { baseBranch: "main", baseSha: "b1", headSha: "h1" };
-        const supported = { degradation: "none", supported: true };
 
         beforeEach(() => {
             const review = { lineComments: supported, verdictApprove: supported, verdictComment: supported };
@@ -680,7 +758,6 @@ describe("the pull request screens", () => {
 
     describe("answering conversations and marking files", () => {
         const comparison = { baseBranch: "main", baseSha: "b1", headSha: "h1" };
-        const supported = { degradation: "none", supported: true };
         const calls: { args: unknown; name: string }[] = [];
 
         /** Records what an action was asked, and answers with `answer`. */

@@ -117,6 +117,10 @@ const PAGE_URL = pathToFileURL(path.join(__dirname, "terminal-window", "terminal
 
 /** A host that records what it is sent and lets a test play the shell's side. */
 const hosts: { emit: (event: HostEvent) => void; handle: HostHandle; posted: HostRequest[] }[] = [];
+/** What a server's ports are brought to. */
+const forward = vi.fn(async (_port: number) => 40_000);
+const closeForwards = vi.fn(async () => {});
+const openPage = vi.fn<(url: URL) => void>();
 /** A host that cannot start its shell, for the next spawn. */
 let failSpawn = false;
 
@@ -173,7 +177,10 @@ beforeEach(() => {
     fake.copied.length = 0;
     hosts.length = 0;
     failSpawn = false;
-    terminals = registerTerminalIpc({ startHost });
+    openPage.mockReset();
+    forward.mockReset().mockResolvedValue(40_000);
+    closeForwards.mockClear();
+    terminals = registerTerminalIpc({ openPage, startHost });
 });
 
 afterEach(() => {
@@ -259,6 +266,66 @@ describe("opening", () => {
     });
 });
 
+describe("pages opened from a terminal", () => {
+    const openFrom = async (address: unknown): Promise<unknown> => await invoke(TERMINAL_CHANNEL.openPage, pageEvent(), address);
+    const opened = (): string[] => openPage.mock.calls.map(([url]) => url.href);
+
+    it("opens a page of the web, and an address to listen on as the one to go to", async () => {
+        await terminals.open(folder);
+        await expect(openFrom("https://example.com/a?b=1")).resolves.toBeUndefined();
+        await openFrom("http://localhost:5173/x");
+        // eslint-disable-next-line sonarjs/no-clear-text-protocols -- what a dev server prints
+        await openFrom("http://0.0.0.0:5173/x");
+        // Another address of this computer can be another program's.
+        await openFrom("http://127.0.0.2:5173/x");
+        expect(opened()).toEqual(["https://example.com/a?b=1", "http://localhost:5173/x", "http://localhost:5173/x", "http://127.0.0.2:5173/x"]);
+    });
+
+    it("opens nothing else, whoever printed it", async () => {
+        const withName = Object.assign(new URL("https://evil.example/"), { username: "example.com" });
+
+        await terminals.open(folder);
+
+        for (const address of ["file:///etc/passwd", "neore://auth/callback?code=1", withName.href, undefined, {}]) {
+            // eslint-disable-next-line no-await-in-loop -- one after another, as a person clicks
+            await expect(openFrom(address)).resolves.toContain("Only web pages");
+        }
+
+        expect(openPage).not.toHaveBeenCalled();
+    });
+
+    it.skipIf(process.platform === "win32")("brings a server's own port here first, names the server when that fails, and lets go of it with the window", async () => {
+        await terminals.openSsh(server());
+        await openFrom("https://example.com/");
+        expect(forward).not.toHaveBeenCalled();
+        await openFrom("http://localhost:5173/a#b");
+        await openFrom("http://127.0.0.1/");
+        expect(forward.mock.calls).toEqual([[5173], [80]]);
+        expect(opened()).toEqual(["https://example.com/", "http://127.0.0.1:40000/a#b", "http://127.0.0.1:40000/"]);
+
+        forward.mockRejectedValue(new Error("no"));
+        await expect(openFrom("http://localhost:3000/")).resolves.toContain("deploy@build.example.com");
+        expect(opened()).toHaveLength(3);
+        lastWindow().close();
+        expect(closeForwards).toHaveBeenCalledTimes(1);
+    });
+
+    it.skipIf(process.platform === "win32")("lets go of a port that arrives after its window closed, and opens nothing", async () => {
+        await terminals.openSsh(server());
+
+        const win = lastWindow();
+
+        forward.mockImplementation(async () => {
+            win.close();
+
+            return 40_000;
+        });
+        await openFrom("http://localhost:5173/");
+        expect(openPage).not.toHaveBeenCalled();
+        expect(closeForwards).toHaveBeenCalledTimes(2);
+    });
+});
+
 describe("a terminal on a server, on a Windows desktop", () => {
     it("is not offered: nothing is asked of the server and no window opens", async () => {
         const platform = vi.spyOn(process, "platform", "get").mockReturnValue("win32");
@@ -271,7 +338,7 @@ describe("a terminal on a server, on a Windows desktop", () => {
         platform.mockRestore();
 
         expect(windows.sshAvailability.available).toBe(false);
-        await expect(windows.openSsh({ args, attach: args, deviceId: "host-1", label: "deploy@build.example.com" })).rejects.toThrow();
+        await expect(windows.openSsh({ args, attach: args, closeForwards, deviceId: "host-1", forward, label: "deploy@build.example.com" })).rejects.toThrow();
         expect(args).not.toHaveBeenCalled();
         expect(fake.windows).toHaveLength(0);
     });
@@ -279,7 +346,7 @@ describe("a terminal on a server, on a Windows desktop", () => {
 
 const SSH_ARGS = ["-o", "StrictHostKeyChecking=yes", "-t", "--", "build.example.com"];
 const server = (args: () => Promise<string[]> = async () => SSH_ARGS, attach: () => Promise<string[]> = async () => SSH_ARGS) => {
-    return { args, attach, deviceId: "host-1", label: "deploy@build.example.com" };
+    return { args, attach, closeForwards, deviceId: "host-1", forward, label: "deploy@build.example.com" };
 };
 
 describe.skipIf(process.platform === "win32")("a terminal on a server", () => {

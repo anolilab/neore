@@ -207,7 +207,8 @@ const encoder = new TextEncoder();
 
 const fits = (text: string): boolean => text.length <= MAX_COMMENT_MESSAGE_CHARS && encoder.encode(JSON.stringify(text)).length <= MAX_COMMENT_MESSAGE_BYTES;
 
-const TRUNCATION_NOTE = "Some quoted diff lines were shortened to fit the size limit. The comments themselves are complete.";
+/** Ends a message whose quotes were cut. `parse-diff-comments.ts` reads it back. */
+export const TRUNCATION_NOTE = "Some quoted diff lines were shortened to fit the size limit. The comments themselves are complete.";
 
 const omitted = (count: number): string => `… ${String(count)} more diff ${count === 1 ? "line" : "lines"} not shown`;
 
