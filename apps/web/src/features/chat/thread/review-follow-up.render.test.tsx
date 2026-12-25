@@ -162,6 +162,13 @@ describe("what followed a review", () => {
         wait(1);
         expect(screen.getAllByText("No change recorded since")).toHaveLength(2);
 
+        // The same turn is taken up again: its end is no more certain than the first time.
+        show({ streamId: "s1" });
+        show(null);
+        expect(isWaiting()).toBe(true);
+        wait(TURN_SETTLE_MS);
+        expect(isWaiting()).toBe(false);
+
         // A prompt sent long after: its turn is not here yet either.
         harness.messages = [review, { id: "p1", role: "user", status: "success", text: "And the docs?" }];
         show(null);

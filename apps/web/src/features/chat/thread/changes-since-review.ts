@@ -118,8 +118,9 @@ export const changesSinceReview = (messages: ReadonlyArray<ThreadMessage>, revie
     });
 
     // Once another review was sent, no reply can be added to this one. Until then, a turn that runs or is about to may still report a file.
-    // A turn that ended with nothing to say saves no reply, so a prompt (or this review) can stay the last message.
-    const latest = range.findLast((message) => message.role !== "system") ?? messages[start];
+    // A turn that ended with nothing to say saves no reply, so what it began with can stay the last message: a prompt, this review, or the
+    // system row of a turn the agent began itself.
+    const latest = range.at(-1) ?? messages[start];
     const isSaved = latest?.status === "success" || latest?.status === "failed";
     const hasEnded = isSaved && (latest.role === "assistant" ? turnState !== "running" : turnState === "idle");
     const isOpen = next === -1 && !hasEnded;

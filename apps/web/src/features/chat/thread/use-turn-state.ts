@@ -30,7 +30,11 @@ const useTurnState = (threadId: string | undefined, lastMessageId: string | unde
 
         const timer = setTimeout(setSettledAt, TURN_SETTLE_MS, lastMessageId);
 
-        return () => clearTimeout(timer);
+        return () => {
+            clearTimeout(timer);
+            // A turn can run and end beside the same last message: its end is waited out again.
+            setSettledAt(undefined);
+        };
     }, [hasNoTurn, lastMessageId]);
 
     if (!hasNoTurn) {

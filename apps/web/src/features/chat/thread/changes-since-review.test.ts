@@ -25,6 +25,11 @@ const prompt = (id: string): ThreadMessage => {
     return { id, role: "user", status: "success", text: "And the docs?" };
 };
 
+/** A system row: what a turn the agent begins itself opens with, and a context reset or an agent switch leaves. */
+const divider = (id: string): ThreadMessage => {
+    return { id, role: "system", status: "success", text: "" };
+};
+
 const edit = (path: string): string => `--- a/${path}\n+++ b/${path}\n@@ -1,1 +1,1 @@\n-a\n+b\n`;
 const deletion = (path: string): string => `--- a/${path}\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-a\n`;
 const creation = (path: string): string => `--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,1 @@\n+a\n`;
@@ -56,6 +61,8 @@ describe("changesSinceReview", () => {
         ["the turn ended and saved no reply", [], "idle", "unrecorded"],
         ["a later turn ended and saved no reply", [reply("r1"), prompt("p1")], "idle", "unrecorded"],
         ["the reply ended", [reply("r1")], "unsettled", "unrecorded"],
+        ["the agent just began a turn itself", [reply("r1"), divider("d1")], "unsettled", "waiting"],
+        ["nothing runs after a divider", [reply("r1"), divider("d1")], "idle", "unrecorded"],
     ] as const)("when %s", (_name, after, turnState, since) => {
         expect(sinceOf([review("review", "a.ts"), ...after], turnState)).toEqual([since]);
     });
