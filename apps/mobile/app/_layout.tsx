@@ -22,6 +22,7 @@ import { routeAfterSignIn } from "@/notifications/pending-tap";
 import { usePhonePush } from "@/notifications/use-phone-push";
 import { OfflineProvider } from "@/offline/offline-provider";
 import { settleQuietly } from "@/offline/quietly";
+import { useShareIn } from "@/share-in/use-share-in";
 
 /** The splash stays up at most this long: a session that is still not known by then shows the app anyway. */
 const SPLASH_MAX_MS = 2000;
@@ -78,6 +79,7 @@ const SignInGate = () => {
     const isOnSettings = segments[0] === "settings";
 
     usePhonePush();
+    useShareIn();
 
     useEffect(() => {
         if (status === "signed-out" && !isOnSignIn && !isOnSettings) {

@@ -24,6 +24,24 @@
             "expo-web-browser",
             "expo-notifications",
             "@bacons/apple-targets",
+            "./plugins/with-share-in",
+            [
+                "expo-sharing",
+                {
+                    "android": {
+                        "enabled": true,
+                        "singleShareMimeTypes": ["text/plain"]
+                    },
+                    "ios": {
+                        "activationRule": {
+                            "supportsText": true,
+                            "supportsWebUrlWithMaxCount": 1
+                        },
+                        "appGroupId": "group.ai.neore.mobile",
+                        "enabled": true
+                    }
+                }
+            ],
             [
                 "expo-audio",
                 {

@@ -52,6 +52,12 @@ TRUSTED_EXTENSION_REDIRECT_URIS=https://c64d88ed4645bb5915bc267506fbc3dcd4a1da90
 The URI must match `MOBILE_REDIRECT_URI` in
 `backend/lunora/lib/extension-origins.ts` exactly.
 
+### Sharing into the app
+
+The system share sheet reaches the app through expo-sharing (`app.json`), which adds a share extension on iOS. A build
+that EAS does not sign needs the app group `group.ai.neore.mobile` registered with the Apple team. Expo Go does not
+receive shares.
+
 ## Run
 
 ```bash

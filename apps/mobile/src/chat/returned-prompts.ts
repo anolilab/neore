@@ -1,3 +1,4 @@
+import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { useCallback, useSyncExternalStore } from "react";
 
 /**
@@ -7,6 +8,8 @@ import { useCallback, useSyncExternalStore } from "react";
  */
 export interface ReturnedPrompt {
     clientMessageId: string | null;
+    /** The mark its first send carried: the server binds the id to it, so a resend names the same one. */
+    draftFrom?: DraftFrom;
     id: string;
     /** Some attempt of this prompt got as far as a request, so the server may hold it: kept across every later attempt. */
     mayHaveBeenSent?: boolean;
