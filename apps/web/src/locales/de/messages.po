@@ -1895,7 +1895,7 @@ msgstr "{server} · bis {until}"
 #. placeholder {1}: request?.mcpServerHost ?? ""
 #: src/features/settings/components/chat/mcp/trust-server-dialog.tsx
 msgid "{serverName} ({0}) asks you to sign in at {trustHosts}, which is a different site. The access you grant there will be sent to {1}. Continue only if you trust this server with that account."
-msgstr ""
+msgstr "{serverName} ({0}) bittet dich, dich bei {trustHosts} anzumelden – das ist eine andere Website. Der Zugriff, den du dort gewährst, wird an {1} gesendet. Fahre nur fort, wenn du diesem Server dieses Konto anvertraust."
 
 #: src/features/chat/thread/use-connector-sign-in.tsx
 msgid "{serverName} needs an OAuth client of your own. Sign in to it from this list to set one up."
