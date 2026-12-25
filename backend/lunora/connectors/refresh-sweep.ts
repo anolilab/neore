@@ -18,7 +18,8 @@
  * - **Picked up** means `refreshAttemptedAt` is stamped in the sweep's own transaction, before the job is queued: the stamp is
  *   the claim, so a redelivered job, a second pass or a failed attempt waits. The job re-reads every grant first and does
  *   nothing for one a run has since renewed.
- * - **`invalid_grant`** marks the grant `expired` and writes one inbox notice (`connector_sign_in`; the title is the connector's
+ * - **A grant the provider says is over** (`lib/mcp-oauth.ts#refusalOf`: `invalid_grant` and what others call it), or refuses to renew for a day
+ *   (`lib/refresh-timing.ts#isRefusedForGood`), marks the grant `expired` and writes one inbox notice (`connector_sign_in`; the title is the connector's
  *   own name, never a chat title; the dedupe key holds the grant and its connection time, so a grant signed in again can be
  *   told about again). A transient failure changes nothing: the old token is used while it lives.
  * - Behind the PostHog flag `connector-refresh-sweep` (off unless it is on for the person). A mutation cannot read the flag, so

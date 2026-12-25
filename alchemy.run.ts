@@ -146,6 +146,10 @@ const documentJobsSecret = process.env.DOCUMENT_JOBS_SECRET?.trim() ?? "";
 // removes them.
 const documentJobsEnabled = process.env.DOCUMENT_JOBS_ENABLED === "true";
 
+// OFF by default, only with `DOCUMENT_JOBS_ENABLED`, and never on production (a repository-level variable cannot expose it): the document-jobs Worker gets a workers.dev URL, so the owner can call its
+// `GET /placement` (with the secret) and read where the container runs. For a staging check only; unset it and redeploy to remove the URL.
+const documentJobsProbe = documentJobsEnabled && stage !== "production" && process.env.DOCUMENT_JOBS_PROBE === "true";
+
 /**
  * The custom domain a Worker should serve on, derived from the origin it is
  * ALREADY built against rather than from config of its own.
@@ -660,6 +664,11 @@ export const DocumentParser = Cloudflare.Worker("document-parser", {
     workersDev: false,
 });
 
+// Alchemy 2.0.0-beta.81 types `constraints` as `{ tier?: number }`, but it passes `constraints` and `schedulingPolicy` unchanged to
+// the API (`ContainerProvider.js`, `scalingDefaults`), whose SDK request schema is `constraints: Unknown`. This is the same value as
+// wrangler's `containers.constraints.jurisdiction`. A variable, not a literal, so the wider shape needs no cast.
+const DOCUMENT_JOBS_CONSTRAINTS: { jurisdiction: "eu"; tier?: number } = { jurisdiction: "eu" };
+
 // Document jobs – the front of the document-parser container (plan 041), on Cloudflare Containers
 //
 // One `ExtractionJob` Durable Object per job, each with its own container instance (`standard-1`: ½ vCPU, 4 GiB, 8 GB disk),
@@ -680,10 +689,17 @@ export const DocumentJobs = Cloudflare.Worker("document-jobs", {
         DOCUMENT_EXTRACTIONS: DocumentExtractions,
         // The class is `ExtractionJob` in `services/document-jobs/src/extraction-job.ts`: Alchemy names it after this key.
         ExtractionJob: Cloudflare.Container("ExtractionJob", {
+            // Pinned to the EU. Cloudflare: with the `default` policy "an application can set `constraints` with `jurisdiction = "eu"`"
+            // (EEUR and WEUR); the `durable_object` policy "does not support application-level ... EU and US jurisdiction settings".
+            constraints: DOCUMENT_JOBS_CONSTRAINTS,
             context: "./services/document-parser",
             dockerfile: "Dockerfile.ocr",
             instanceType: "standard-1",
             maxInstances: 10,
+            // With a jurisdiction, wrangler pushes to the EU registry; Alchemy uses `registry.cloudflare.com` unless told, and takes this
+            // value as the registry host for the push, the credentials and the image reference.
+            registryId: "eu.registry.cloudflare.com",
+            schedulingPolicy: "default",
         }),
         FILES: BackendFiles,
         ...(documentJobsSecret === "" ? {} : { INTERNAL_SECRET: secret(documentJobsSecret) }),
@@ -693,7 +709,8 @@ export const DocumentJobs = Cloudflare.Worker("document-jobs", {
     main: "./services/document-jobs/src/index.ts",
     name: named("document-jobs"),
     observability: WORKER_OBSERVABILITY,
-    workersDev: false,
+    // Private, except while the staging placement probe is on (`documentJobsProbe`).
+    workersDev: documentJobsProbe,
 });
 
 // NSFW checker service – Hono on Cloudflare Workers
