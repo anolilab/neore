@@ -8,7 +8,9 @@ const SKIP = vi.hoisted(() => Symbol("skip"));
 /** What `getWaitingDetails` answers (undefined: not answered yet), and the argument the hook asked it with. */
 const read = vi.hoisted(() => {
     return {
-        answer: undefined as { chats: { count: number; preview?: string; since: number; threadId: string }[]; commandWaits: number; complete: boolean } | undefined,
+        answer: undefined as
+            | { chats: { count: number; preview?: string; since: number; threadId: string }[]; commandWaits: number; complete: boolean }
+            | undefined,
         asked: undefined as unknown,
     };
 });
