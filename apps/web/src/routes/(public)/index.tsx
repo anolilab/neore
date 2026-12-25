@@ -29,7 +29,7 @@ export const Route = createFileRoute("/(public)/")({
                 ),
                 image: `${env.VITE_SITE_URL.replace(TRAILING_SLASH_RE, "")}/og.png`,
                 keywords: "AI chat, Claude, ChatGPT, Gemini, AI assistant, AI models, productivity, chat app",
-                title: i18n._(msg`Many models. One chat.`),
+                title: i18n._(msg`Go to bed. It’s done.`),
                 url: "/",
             }),
             scripts: [

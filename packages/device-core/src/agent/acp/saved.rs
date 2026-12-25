@@ -255,8 +255,10 @@ impl Agent {
                 return self.out.send(error_frame_with(id, -32603, &message, data));
             }
         };
+        let stamp = self.instruction_stamp(cwd);
         let mut session = Session::new(cwd, self.session_context(cwd), models, Saving::On);
 
+        session.instruction_stamp = stamp;
         session.model = model;
         session.effort = restored
             .effort
