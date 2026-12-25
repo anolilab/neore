@@ -125,8 +125,8 @@ The line client:
 
 - Output: the answer goes to stdout; tool lines, notices and questions go to
   stderr. Control characters and key values are removed from agent text. Where a
-  person can be asked (stdin, stdout and stderr all terminals), every line of
-  agent text starts with `| `, so a line without it is always the CLI's own and
+  person can be asked (stdin, stdout and stderr all terminals), every row of
+  agent text starts with `| ` (`|+` where a long line goes on), so a row without it is always the CLI's own and
   the agent cannot print a question of its own that looks like the CLI's.
 - Permissions: each request is asked as `Allow once? [y/N]` on a line of its own,
   after the whole request is shown, hidden characters written as `<U+202E>` (a request over 20,000 characters is denied,

@@ -22,7 +22,8 @@
 - **Linear on hostile text**: no pattern that backtracks over a long run (`text.ts`, `markdown.ts`), and a bound on
   everything kept (`conversation.ts`). `text.test.ts` has the inputs that used to be slow.
 - **Modes and signals**: whatever `ENTER` switches on, `LEAVE` switches off, on every way out (`terminal.ts`). The signals are
-  heard until the agent has ended (`release`), and `exit` ends it: it never outlives the CLI.
+  heard until the agent has ended (`release`): it never outlives the CLI. After a crash too it is asked to stop first, since only
+  it can end the commands it runs.
 - **Files**: only through `tui/store.ts` (0600, no link followed, `hasSecret` first).
 - **Tests**: pure parts beside their file; `tui/app.test.ts` drives the real program on a pseudo-terminal and waits for
   what is on the screen, never for a time; `tui/host.test.ts` does it with a built `neore-host` (`NEORE_HOST_BIN`).

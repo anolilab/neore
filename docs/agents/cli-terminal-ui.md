@@ -49,9 +49,17 @@ what a screen that is redrawn needs:
   off, a row wider than expected would lose its end. `isDrawnWhole` then holds each row against what would be sent to the
   terminal, and a row that differs refuses the request. The property test draws random texts of the worst characters at four
   widths and puts the rows together again.
+- **Thai, Lao and Korean.** Not everything that is drawn as one is a trick. A Thai or Lao letter with the vowel behind it (`ทำ`),
+  letters with marks, Indic letters that join, and a Korean syllable of today written in its parts (macOS file names) are shown as
+  they are: in the worst terminal their parts stand beside each other. What is still spelled out, though harmless: older Korean
+  syllables, flags and emoji of several parts, and letters with more than three marks. A Korean vowel or final on its own is spelled
+  out because some terminals draw it as nothing.
+- **Work the agent chooses.** Written out, nested data is indented and grows with the square of its depth: 30 KB took 26 seconds and
+  over a gigabyte. `whyNotShown` refuses more than 32 levels and too much text before anything is written out, and `Collector` counts
+  what is past the limit without cleaning or laying it out. The line client asks the same question.
 - **As it was sent.** A number too large to be read exactly, a key with invisible characters in it and a second way to allow it
   once refuse the request. A part in an unexpected form (an old text that is no text, a state that is no state) is shown as data,
-  and the agent's own words for its allow option are shown when they are not "Allow once".
+  and the agent's allow option is shown whole when it is anything but the plain one (name `Allow once`, id `allow`, nothing else).
 - **A terminal that never answers** gets the line client: `run` asks once before it starts the agent.
 
 What it cannot do: tell a person that a letter is Cyrillic and not Latin. It says when a request has right-to-left letters,
@@ -71,8 +79,10 @@ The CLI sets no arm: it shows a plan when one arrives and offers `/processes` wh
 
 Raw mode turns Ctrl-C and Ctrl-Z into bytes; the signals still arrive from outside. A suspend leaves the screen, puts the
 default action of SIGTSTP back and sends it to the whole process group, as the terminal itself would. A program that is the
-leader of an orphaned group is not stopped by the kernel, so the view returns by itself after 250 ms. An error nobody caught
-gives the terminal back in `uncaughtExceptionMonitor`, before Node prints the error, and `exit` then kills the agent.
+leader of an orphaned group is not stopped by the kernel, so the view returns by itself after 250 ms. An error nobody
+caught gives the terminal back, is printed, and then takes the ordinary way out (`CodeApp.onCrash`). The commands of the agent run
+in process groups of their own, so killing the agent would leave them running: it is asked to stop, and killed only when that
+takes too long or when the process ends some other way (`exit`). No more frames are read, since the next one could fail the same way.
 
 Leaving has two steps: `close` gives the terminal back at once, and `release` stops hearing the signals once the agent has
 ended, which can take 8 seconds. In between a second signal ends the agent by force. A hang-up comes as a failed read, a failed
