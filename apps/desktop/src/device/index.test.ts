@@ -264,6 +264,7 @@ const makeCore = () => {
         acpPrepare: vi.fn((): string =>
             JSON.stringify({ callId: "c1", command: null, expiresAt: Date.now() + 60_000, refusal: "not approved on this computer" }),
         ),
+        acpQuestionCancelSession: vi.fn(),
         acpReadMedia: vi.fn(async () => {
             return { kind: "", mime: "", name: "", size: 0, status: "refused" };
         }),
@@ -885,6 +886,7 @@ describe("copy diagnostics", () => {
                 address: "build.example.com",
                 agentsSupported: true,
                 allowShellNetwork: false,
+                alternates: [],
                 connected: true,
                 deviceId: "srv-1",
                 forwardAgent: false,
@@ -897,6 +899,7 @@ describe("copy diagnostics", () => {
                 reconnect: null,
                 requireShellSandbox: true,
                 roots: [],
+                route: null,
                 sandboxDetail: "Landlock ABI 5",
                 user: "deploy",
             },

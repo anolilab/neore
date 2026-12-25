@@ -16,10 +16,11 @@ import type { Id } from "../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { patchThread } from "../agent/table-writes";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
-import { jobPolicySpace } from "../chat/lib/policy-space";
+import { jobPolicySpace, type PolicySpace } from "../chat/lib/policy-space";
 import { gatewayFetch } from "../lib/services";
 import { getUtilityModel } from "../lib/utility-model";
 import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
+import { inOrganizationReach, vOrganizationReach } from "./organization-scope";
 import { logRedaction, redactMemoryFacts } from "./redact";
 import { MEMORY_TYPE_GUIDE, MEMORY_TYPES } from "./taxonomy";
 import { factDatesOf, hasFactDates } from "./dates";
@@ -139,6 +140,9 @@ export const tryStartCompression = internalMutation
 export const getThreadMemoriesForCompression = internalQuery
     .input({
         botId: v.optional(v.string()),
+        // Only the rows of the compressing run's own organization (or the person's own), as a write matches: a summary is a new
+        // row of one organization and never folds in a row of another.
+        ...vOrganizationReach,
         threadId: v.id("threads"),
         userId: v.string(),
     })
@@ -153,7 +157,14 @@ export const getThreadMemoriesForCompression = internalQuery
             memories
                 // Only the same scope compresses together: a bot's memories with that bot's, the user's with the user's.
                 // A row the person brought back recently stays as they chose it (`RESTORED_PROTECTION_MS`).
-                .filter((m) => m.userId === args.userId && !m.supersededBy && !recentlyRestored(m, ctx.now) && sameScope(m, rowScope({ botId: args.botId })))
+                .filter(
+                    (m) =>
+                        m.userId === args.userId &&
+                        !m.supersededBy &&
+                        !recentlyRestored(m, ctx.now) &&
+                        sameScope(m, rowScope({ botId: args.botId })) &&
+                        inOrganizationReach(m, { ...args, organizationOnly: true }),
+                )
                 .map((m) => {
                     return {
                         _id: m._id,
@@ -187,6 +198,7 @@ export const maybeCompressThreadMemories = internalAction
     .action(async ({ args, ctx }) => {
         const threadMemories = (await ctx.runQuery(internal.memory.compress.getThreadMemoriesForCompression, {
             botId: args.botId,
+            ...(args.organizationId && { organizationId: args.organizationId }),
             threadId: args.threadId,
             userId: args.userId,
         })) as ThreadMemory[];
@@ -237,8 +249,20 @@ export const compressThreadMemories = internalAction
             return; // Another compression is already in progress
         }
 
+        // The chat's own space decides the rules the rows are sent under and the organization of the rows folded together and of the summary.
+        let space: PolicySpace;
+
+        try {
+            space = await jobPolicySpace(ctx, args.threadId, args);
+        } catch (error) {
+            console.error("[memory/compress] The chat's space could not be read:", error);
+
+            return;
+        }
+
         const threadMemories = (await ctx.runQuery(internal.memory.compress.getThreadMemoriesForCompression, {
             botId: args.botId,
+            ...(space.organizationId && { organizationId: space.organizationId }),
             threadId: args.threadId,
             userId: args.userId,
         })) as ThreadMemory[];
@@ -263,7 +287,7 @@ export const compressThreadMemories = internalAction
                 ctx,
                 args.userId,
                 await getUtilityModel(gatewayFetch(ctx), {
-                    rules: await loadModelFilterRules(ctx, args.userId, await jobPolicySpace(ctx, args.threadId, args)),
+                    rules: await loadModelFilterRules(ctx, args.userId, space),
                     threadId: args.threadId,
                     userId: args.userId,
                 }),
@@ -325,6 +349,8 @@ export const compressThreadMemories = internalAction
                     evidenceFrom: compressedEvidenceSources(f.sources, autoMemories),
                     importance: f.importance,
                     memory: f.memory,
+                    // The summary belongs to the organization of the rows it folds (all of the chat's own).
+                    ...(space.organizationId && { organizationId: space.organizationId }),
                     source: "compressed" as const,
                     supersedes: undefined,
                     threadId: args.threadId,

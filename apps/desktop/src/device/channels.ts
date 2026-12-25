@@ -108,6 +108,7 @@ export const LOCAL_CHANNEL = {
     mcpImportSend: "neore:device-local:mcp-import-send",
     openHostTerminal: "neore:device-local:open-host-terminal",
     openTerminal: "neore:device-local:open-terminal",
+    overlayPeers: "neore:device-local:overlay-peers",
     pickFolder: "neore:device-local:pick-folder",
     promptAnswer: "neore:device-local:prompt-answer",
     promptCurrent: "neore:device-local:prompt-current",

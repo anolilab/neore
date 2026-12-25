@@ -24,12 +24,15 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
 import type { LoginLaunch, LoginTerminal } from "../terminal/index";
+import { CannotSignOutError } from "./cannot-sign-out";
 import type { AcpManager } from "./manager";
 import type { SignInMethod, TerminalLogin } from "./protocol";
 import { authenticate, logout, METHOD, openNewSession, urlElicitation } from "./protocol";
+import type { RemoteMethods } from "./remote-sign-in";
+import { isRemoteMethod, REMOTE_SIGN_IN_METHODS } from "./remote-sign-in";
 import { METHOD_NOT_FOUND, RpcError } from "./rpc-error";
 import type { SignInAttempt } from "./sign-in-attempt";
-import { Attempt } from "./sign-in-attempt";
+import { Attempt, REMOTE_LINK_WAIT_MS } from "./sign-in-attempt";
 import { capSignInMessage, parseSignInLink } from "./sign-in-link";
 import { AgentSignedOutError } from "./signed-out";
 
@@ -64,16 +67,20 @@ const MAX_ERROR_LENGTH = 300;
 const ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/\S+/giu;
 
 export interface SignInOptions {
-    agents: Pick<AcpManager, "closeAgent" | "holdingAgent" | "withAgent">;
+    agents: Pick<AcpManager, "approvalEpoch" | "closeAgent" | "holdingAgent" | "withAgent">;
     /** Sign-in takes this long to give up waiting for the person. */
     deadlineMs?: number;
     /** The folder the checks of all agents are opened in: one subfolder per agent, made private. */
     folder: string;
+    /** How long a sign-in started from another device may go without showing a link; a test shortens it. */
+    linkWaitMs?: number;
     now?: () => number;
     /** Something about an attempt changed: read `attempts()` again. */
     onChange?: () => void;
     /** Opens a link in the system browser. Called only from `open`, which the person's click reaches, and only with an `https` link. */
     openLink?: (url: string) => void;
+    /** Which methods another device may start; the fixed table unless a test names its own. */
+    remoteMethods?: RemoteMethods;
     /** Where an agent's own login command runs: this app's terminal window. Without it the agents are not offered `terminal` methods. */
     terminal?: { open: (login: LoginLaunch) => Promise<LoginTerminal> };
     timeoutMs?: number;
@@ -152,26 +159,38 @@ const answerRequest = async (attempt: Attempt, method: string, params: unknown):
 const fail = (attempt: Attempt, error: Error): void => {
     switch (attempt.ended) {
         case "cancelled": {
-            attempt.finish("cancelled");
+            attempt.finish("cancelled", { reason: "cancelled" });
 
             return;
         }
 
         case "deadline": {
-            attempt.finish("failed", { error: "the sign-in took too long and was stopped" });
+            attempt.finish("failed", { error: "the sign-in took too long and was stopped", reason: "timed_out" });
+
+            return;
+        }
+
+        case "no_link": {
+            attempt.finish("failed", { error: "the agent sent no sign-in link. Sign in on this computer instead", reason: "no_link" });
+
+            return;
+        }
+
+        case "not_remote": {
+            attempt.finish("failed", { error: "this sign-in method is finished on this computer", reason: "not_remote" });
 
             return;
         }
 
         case "refused": {
-            attempt.finish("failed", { error: "the agent offered a sign-in link that is not a plain https address, so it was not shown" });
+            attempt.finish("failed", { error: "the agent offered a sign-in link that is not a plain https address, so it was not shown", reason: "link_refused" });
 
             return;
         }
 
         default: {
             // The agent's words can quote the link it showed, in a form that differs from the parsed one: any address is hidden.
-            attempt.finish("failed", { error: error.message.replaceAll(ADDRESS, "[link]").slice(0, MAX_ERROR_LENGTH) });
+            attempt.finish("failed", { error: error.message.replaceAll(ADDRESS, "[link]").slice(0, MAX_ERROR_LENGTH), reason: "agent_error" });
         }
     }
 };
@@ -182,6 +201,9 @@ export class AgentSignIn {
     private readonly now: () => number;
 
     private readonly signingOut = new Set<string>();
+
+    /** Told whenever an attempt changes, so a device waiting for news is answered. */
+    private readonly watchers = new Set<() => void>();
 
     public constructor(private readonly options: SignInOptions) {
         this.now = options.now ?? Date.now;
@@ -195,6 +217,17 @@ export class AgentSignIn {
         return await this.probe(agentKey);
     }
 
+    /** A sign-in is running: quitting now would cut it off. */
+    public hasRunning(): boolean {
+        for (const attempt of this.attempts.values()) {
+            if (attempt.running) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** Every sign-in this app run has started, running or over, until the next check of that agent. */
     public attemptsNow(): SignInAttempt[] {
         return Array.from(this.attempts, ([, attempt]) => attempt.snapshot);
@@ -205,10 +238,16 @@ export class AgentSignIn {
      * the agent's own list, so the window cannot name anything the agent did not offer. A running sign-in of the agent is returned
      * as it is. The answer is the attempt as it starts: its link and result arrive through `onChange`.
      */
-    public start(agentKey: string, methodId: string): SignInAttempt {
+    public start(agentKey: string, methodId: string, options: { remote?: boolean } = {}): SignInAttempt {
         const running = this.attempts.get(agentKey);
+        const remote = options.remote === true;
 
         if (running?.running === true) {
+            // A sign-in the person started here is not handed to another device: it may be a terminal login, or hold a link meant for this window.
+            if (remote && !running.remote) {
+                throw new Error("a sign-in of this agent is running on this computer");
+            }
+
             return running.snapshot;
         }
 
@@ -221,10 +260,26 @@ export class AgentSignIn {
         }
 
         // Reserved before anything is awaited: a second start arriving meanwhile returns this one instead of opening another agent.
-        const attempt = new Attempt(agentKey, methodId, () => this.options.onChange?.());
+        const attempt = new Attempt(
+            agentKey,
+            methodId,
+            () => {
+                this.options.onChange?.();
+
+                for (const watcher of this.watchers) {
+                    watcher();
+                }
+            },
+            remote,
+        );
 
         this.attempts.set(agentKey, attempt);
         attempt.armDeadline(this.options.deadlineMs ?? SIGN_IN_DEADLINE_MS);
+
+        if (remote) {
+            attempt.armLinkWait(this.options.linkWaitMs ?? REMOTE_LINK_WAIT_MS);
+        }
+
         // Not awaited: the outcome is the attempt's state, told through `onChange`.
         this.run(attempt);
 
@@ -240,6 +295,53 @@ export class AgentSignIn {
         }
 
         return attempt?.snapshot;
+    }
+
+    /** The agent's attempt, when `attemptId` is the one it has now: an attempt that has been replaced is not the caller's any more. */
+    public attemptOf(agentKey: string, attemptId: string): SignInAttempt | undefined {
+        const attempt = this.attempts.get(agentKey);
+
+        return attempt?.snapshot.id === attemptId ? attempt.snapshot : undefined;
+    }
+
+    /**
+     * The attempt as soon as it has moved past `seen` (or has ended), else as it is after `ms`. `undefined` when the agent has no such attempt.
+     * Not a poll: it waits on the attempt's own changes.
+     */
+    public async changedSince(agentKey: string, attemptId: string, seen: number, ms: number): Promise<SignInAttempt | undefined> {
+        const attempt = this.attempts.get(agentKey);
+
+        if (attempt?.snapshot.id !== attemptId) {
+            return undefined;
+        }
+
+        if (attempt.snapshot.revision > seen || !attempt.running || ms <= 0) {
+            return attempt.snapshot;
+        }
+
+        const started = Date.now();
+
+        await new Promise<void>((resolve) => {
+            const done = (): void => {
+                clearTimeout(timer);
+                this.watchers.delete(done);
+                resolve();
+            };
+            const timer = setTimeout(done, ms);
+
+            this.watchers.add(done);
+        });
+
+        return await this.changedSince(agentKey, attemptId, seen, ms - (Date.now() - started));
+    }
+
+    /** Ends every sign-in another device started: the person turned the switch off, so nobody may finish one. */
+    public cancelRemote(): void {
+        for (const attempt of this.attempts.values()) {
+            if (attempt.running && attempt.remote) {
+                attempt.stop("cancelled");
+            }
+        }
     }
 
     /** Opens the link of the agent's waiting sign-in in the system browser. The window names the agent, never the link. */
@@ -266,10 +368,15 @@ export class AgentSignIn {
         this.attempts.delete(agentKey);
         this.signingOut.add(agentKey);
 
+        // The connection hands an error back as its own, so the kind of this one is kept here.
+        let unsupported = false;
+
         try {
             return await agents.holdingAgent(agentKey, async () => {
                 await agents.withAgent(agentKey, null, {}, async ({ connection, handshake }) => {
                     if (!handshake.canLogout) {
+                        unsupported = true;
+
                         throw new Error("this agent cannot be signed out from Neore. Use the agent's own sign-out");
                     }
 
@@ -279,6 +386,8 @@ export class AgentSignIn {
 
                 return await this.probe(agentKey);
             });
+        } catch (error) {
+            throw unsupported ? new CannotSignOutError((error as Error).message) : error;
         } finally {
             this.signingOut.delete(agentKey);
         }
@@ -295,7 +404,9 @@ export class AgentSignIn {
 
             return await this.options.agents.withAgent(agentKey, null, { authTerminal: this.options.terminal !== undefined, request: declineLinks }, async ({ connection, handshake, scrub }) => {
                 canSignOut = handshake.canLogout;
-                ({ authMethods: methods } = handshake);
+                methods = handshake.authMethods.map((method) =>
+                    method.kind === "agent" && isRemoteMethod(handshake.agentId, method.id, this.options.remoteMethods ?? REMOTE_SIGN_IN_METHODS) ? { ...method, remote: true } : method,
+                );
 
                 try {
                     await openNewSession(connection, folder, timeoutMs);
@@ -325,6 +436,9 @@ export class AgentSignIn {
     private async run(attempt: Attempt): Promise<void> {
         const { agentKey, methodId } = attempt.snapshot;
 
+        // Read before the agent's plan is made: a login command is launched only if the approval is still the one it was planned under.
+        const approval = this.options.agents.approvalEpoch(agentKey);
+
         try {
             // A cancel while the agent is still starting ends the attempt here, and the agent's process is stopped once it is up.
             const stopped = new Promise<never>((_resolve, reject) => {
@@ -350,6 +464,12 @@ export class AgentSignIn {
                         throw new Error("that sign-in method is not offered by the agent");
                     }
 
+                    // Another device starts only a method known to send a link: one that opens a browser here, or a terminal login, is finished here.
+                    // Judged after the handshake, which names the agent, and before `authenticate` or a terminal, so nothing of it has started.
+                    if (attempt.remote && (method.kind !== "agent" || !isRemoteMethod(handshake.agentId, method.id, this.options.remoteMethods ?? REMOTE_SIGN_IN_METHODS))) {
+                        throw attempt.refuseRemote();
+                    }
+
                     attempt.update({ methodName: method.name });
 
                     if (method.kind === "terminal") {
@@ -363,6 +483,11 @@ export class AgentSignIn {
                         return loginCommand(plan, login, handshake.agentName || agentKey);
                     }
 
+                    // Cancelled while the agent was starting: `authenticate` is not sent, or the agent would begin a login nobody is waiting for.
+                    if (attempt.signal.aborted) {
+                        throw new Error("stopped");
+                    }
+
                     await Promise.race([authenticate(connection, method.id), stopped]);
 
                     return undefined;
@@ -372,7 +497,7 @@ export class AgentSignIn {
             const command = await Promise.race([signingIn, stopped]);
 
             if (command !== undefined) {
-                await this.finishInTerminal(attempt, command, stopped);
+                await this.finishInTerminal(attempt, command, stopped, approval);
             }
 
             // The agent's process is gone. What it says now, on a new one, is the result.
@@ -386,6 +511,7 @@ export class AgentSignIn {
                         command === undefined
                             ? "the agent finished signing in but still does not report an account"
                             : "the login command ended but the agent still does not report an account. Its own words are in the terminal window",
+                    reason: "not_signed_in",
                 });
             }
         } catch (error) {
@@ -397,7 +523,7 @@ export class AgentSignIn {
      * Runs the agent's login command in a terminal window and waits for it to end. Cancel and the deadline close the window, which ends the
      * command; a command that ended on its own leaves the window open, so the person can read what it said.
      */
-    private async finishInTerminal(attempt: Attempt, command: LoginCommand, stopped: Promise<never>): Promise<void> {
+    private async finishInTerminal(attempt: Attempt, command: LoginCommand, stopped: Promise<never>, approval: number): Promise<void> {
         const { terminal } = this.options;
 
         if (terminal === undefined) {
@@ -405,7 +531,14 @@ export class AgentSignIn {
         }
 
         const { agentKey } = attempt.snapshot;
-        const opening = terminal.open({ ...command, cwd: await this.folderOf(agentKey), key: agentKey });
+        const cwd = await this.folderOf(agentKey);
+
+        // Right before the launch, nothing awaited in between: the agent can have been revoked, removed or changed while its process stopped.
+        if (this.options.agents.approvalEpoch(agentKey) !== approval) {
+            throw new Error("the agent's approval changed before its login command could start. Start the sign-in again");
+        }
+
+        const opening = terminal.open({ ...command, cwd, key: agentKey });
         let login: LoginTerminal;
 
         try {

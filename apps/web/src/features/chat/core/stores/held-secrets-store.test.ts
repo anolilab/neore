@@ -33,6 +33,27 @@ const VALUE = ["Summer", "2024"].join("");
 const typed = ["pass", "word: ", VALUE].join("");
 const assigned = ["PASS", "WORD=", VALUE].join("");
 
+describe("another account", () => {
+    it("finds nothing of the one before, and ends the work begun for it", () => {
+        const { claim, hold } = useHeldSecretsStore.getState();
+
+        claim("user-a");
+        setDraft(hold(typed).text);
+
+        const { epoch } = useHeldSecretsStore.getState();
+
+        claim("user-a");
+
+        expect(Object.values(useHeldSecretsStore.getState().secrets)).toEqual([VALUE]);
+        expect(useHeldSecretsStore.getState().epoch).toBe(epoch);
+
+        useHeldSecretsStore.getState().settle(VALUE);
+        claim("user-b");
+
+        expect(useHeldSecretsStore.getState()).toMatchObject({ epoch: epoch + 1, secrets: {}, settled: [] });
+    });
+});
+
 describe("a draft whose secrets are all put back as typed", () => {
     beforeEach(() => {
         setDraft("");

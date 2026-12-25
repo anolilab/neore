@@ -36,7 +36,7 @@ const InvitePage = () => {
 
             // The thread lives on its owner's shard (`packages/client-runtime/src/shard-routing.ts`).
             noteThreadShard(result.threadId, result.ownerId);
-            // The accepted chat is now in the Shared list, and may be the first grant: the Mine / Shared switch appears.
+            // The accepted chat is now in the Shared list, and may be the first grant: the Shared section appears.
             void invalidateSharedThreads(queryClient);
             setStatus("success");
             // Redirect to the thread after a short delay
