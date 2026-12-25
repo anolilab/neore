@@ -19,7 +19,7 @@ interface FormatOptions {
     timeZone?: string;
 }
 
-const formatMoment = (at: number, { locale, now = Date.now(), timeZone }: FormatOptions): string => {
+export const formatMoment = (at: number, { locale, now = Date.now(), timeZone }: FormatOptions): string => {
     const sameDay = (value: number) => new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone }).format(value);
     const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone }).format(at);
 

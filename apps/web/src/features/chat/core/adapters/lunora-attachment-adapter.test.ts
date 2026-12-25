@@ -1,4 +1,6 @@
 import { api } from "@neore/backend/api";
+import { attachmentContentType } from "@neore/client-runtime";
+import { TEXT_PREVIEW_EXTENSIONS } from "@neore/ui/components/file-renderers/file-type-utilities";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -7,7 +9,6 @@ import { UploadFailedError } from "@/lib/upload/upload-error";
 
 import {
     ATTACHMENT_ACCEPT,
-    attachmentContentType,
     attachmentSizeLimit,
     attachmentTextChars,
     AttachmentTooLargeError,
@@ -429,8 +430,10 @@ describe(createLunoraAttachmentAdapter, () => {
 
         expect(createLunoraAttachmentAdapter(client().lunora).accept).toBe(ATTACHMENT_ACCEPT);
 
-        for (const suffix of [".jsonl", ".ndjson", ".mermaid", ".mmd", ".csv", ".tsv"]) {
-            expect(accept).toContain(suffix);
+        for (const extension of Object.values(TEXT_PREVIEW_EXTENSIONS).flat()) {
+            expect(accept).toContain(`.${extension}`);
+            // The shared rule keeps its own list: a preview added here must be added there, or its file is refused.
+            expect(attachmentContentType({ name: `a.${extension}`, type: "" })).toBe("text/plain");
         }
     });
 
@@ -463,40 +466,7 @@ describe(createLunoraAttachmentAdapter, () => {
     });
 });
 
-describe(attachmentContentType, () => {
-    it.each([
-        [{ name: "notes.md", type: "" }, "text/markdown"],
-        [{ name: "a.TXT", type: "" }, "text/plain"],
-        [{ name: "a.docx", type: "" }, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
-        [{ name: "a.bin", type: "" }, "application/octet-stream"],
-        [{ name: "a.pdf", type: "application/pdf" }, "application/pdf"],
-        [{ name: "rows.jsonl", type: "" }, "text/plain"],
-        [{ name: "rows.jsonl", type: "application/x-ndjson" }, "text/plain"],
-        [{ name: "rows.jsonl", type: "application/octet-stream" }, "text/plain"],
-        [{ name: "rows.ndjson", type: "" }, "text/plain"],
-        [{ name: "flow.mmd", type: "" }, "text/plain"],
-        [{ name: "flow.mmd", type: "application/octet-stream" }, "text/plain"],
-        [{ name: "flow.mermaid", type: "text/vnd.mermaid" }, "text/plain"],
-        [{ name: "data.tsv", type: "" }, "text/plain"],
-        [{ name: "data.tsv", type: "text/tab-separated-values" }, "text/plain"],
-        [{ name: "sheet.csv", type: "" }, "text/plain"],
-        [{ name: "sheet.csv", type: "text/csv" }, "text/plain"],
-        [{ name: "a.bin", type: "application/x-ndjson" }, "application/x-ndjson"],
-        [{ name: "NOTES.MD", type: "" }, "text/markdown"],
-        [{ name: "notes.markdown", type: "text/x-markdown" }, "text/markdown"],
-        [{ name: "a.txt", type: "application/octet-stream" }, "text/plain"],
-        [{ name: "a.docx", type: "application/octet-stream" }, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
-        [{ name: "photo.png", type: "image/png" }, "image/png"],
-        [{ name: "report.csv", type: "application/pdf" }, "application/pdf"],
-        [{ name: "flow.mmd", type: "image/png" }, "image/png"],
-        [{ name: "data.jsonl", type: "video/mp4" }, "video/mp4"],
-        [{ name: "data.csv", type: "application/vnd.ms-excel" }, "text/plain"],
-        [{ name: "data.tsv", type: "application/vnd.ms-excel" }, "text/plain"],
-        [{ name: "noextension", type: "" }, "application/octet-stream"],
-    ])("%o is uploaded as %s", (file, expected) => {
-        expect(attachmentContentType(file)).toBe(expected);
-    });
-
+describe(attachmentSizeLimit, () => {
     it("sizes a document by the backend's 25 MB rule", () => {
         expect(attachmentSizeLimit({ name: "a.pdf", type: "application/pdf" })).toStrictEqual({ isDocument: true, maxBytes: 25 * MB });
         expect(attachmentSizeLimit({ name: "a.png", type: "image/png" })).toStrictEqual({ isDocument: false, maxBytes: 20 * MB });

@@ -1,4 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
+import { isDeviceOnline } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { skipToken, useQuery } from "@tanstack/react-query";
@@ -8,7 +9,6 @@ import { useCallback, useEffect, useState } from "react";
 
 import { isDocumentOpen, isHostPreviewFile, useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { BLOCKED_PDF_NOTICE_ID } from "@/features/chat/use-blocked-pdf-notice";
-import { isDeviceOnline } from "@/features/devices/lib/device-relay";
 import useDebouncedValue from "@/hooks/use-debounced-value";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { supportsHostFiles } from "@/lib/native/device-bridge";
