@@ -119,6 +119,7 @@ vi.mock("electron", () => {
             handle: (channel: string, handler: (...args: unknown[]) => unknown) => fake.handlers.set(channel, handler),
         },
         Notification: Object.assign(NotificationStub, { isSupported: () => true }),
+        safeStorage: { isEncryptionAvailable: () => false },
     };
 });
 
@@ -167,6 +168,7 @@ const { REGISTRY_FIXTURE, SHA } = await import("../acp/fixtures/registry");
 const { Scratch } = await import("../acp/testing/harness");
 const { REGISTRY_URL } = await import("../acp/registry");
 const { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } = await import("./channels");
+const { CHAT_SERVERS_CHANNEL, INFERENCE_CHANNEL } = await import("../inference/channels");
 
 const SITE_ORIGIN = new URL("https://neore.example");
 /** The start-up cleanup of every instance a test registered (`onStartCleanup`): awaited by a test that must not race it. */
@@ -2416,6 +2418,23 @@ describe("local channels (the device window)", () => {
         expect(core.promptAnswer).toHaveBeenCalledWith(7, "once");
         expect(() => invoke(LOCAL_CHANNEL.promptAnswer, localEvent(), 7, "everything")).toThrow("device: answer is invalid");
         expect(() => invoke(LOCAL_CHANNEL.promptAnswer, localEvent(), 1.5, "once")).toThrow("device: prompt id is invalid");
+    });
+});
+
+describe("the inference servers' channels", () => {
+    it("answer the device window only: the site can read no address and register no server", async () => {
+        for (const channel of Object.values(INFERENCE_CHANNEL)) {
+            expect(() => invoke(channel, siteEvent(), { action: "enable", enabled: true })).toThrow("device: not the device window");
+            expect(() => invoke(channel, foreignEvent(), { action: "enable", enabled: true })).toThrow("device: not the device window");
+        }
+
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        expect(await invoke(INFERENCE_CHANNEL.view, localEvent())).toMatchObject({ enabled: false, servers: [] });
+    });
+
+    it("tell the site nothing while the person offers no server, and another origin never", async () => {
+        expect(await invoke(CHAT_SERVERS_CHANNEL, siteEvent())).toBeNull();
+        expect(() => invoke(CHAT_SERVERS_CHANNEL, foreignEvent())).toThrow();
     });
 });
 

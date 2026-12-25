@@ -388,6 +388,8 @@ msgid "{0, plural, one {# message} other {# messages}}"
 msgstr "{0, plural, other {# 条消息}}"
 
 #. placeholder {0}: provider.models.length
+#. placeholder {0}: server.models.length
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "{0, plural, one {# model} other {# models}}"
@@ -743,6 +745,8 @@ msgid "{0} items were created. Skills, schedules and webhooks are switched off; 
 msgstr "已创建 {0} 个项目。技能、计划任务和 webhook 处于关闭状态；准备好后请逐个开启。"
 
 #. placeholder {0}: formatNumber(Math.max(1, Math.ceil(bytes / 1024)), i18n.locale)
+#. placeholder {0}: formatNumber(Math.max(1, Math.round(bytes / 1024)), i18n.locale)
+#: src/features/chat/host/host-guidance.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{0} KB"
 msgstr "{0} KB"
@@ -1583,6 +1587,10 @@ msgstr "{model} 会听取录音。录音还没有转写文本，请为无法收�
 msgid "{modelCount, plural, one {Ask # model anything...} other {Ask # models anything...}}"
 msgstr "{modelCount, plural, other {向 # 个模型提问任何问题...}}"
 
+#: src/features/local-models/components/local-composer-notice.tsx
+msgid "{modelId} cannot read images. Remove them, or pick a model that can."
+msgstr "{modelId} 无法读取图片。请移除图片，或选择支持图片的模型。"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "{months}mo ago"
 msgstr "{months} 个月前"
@@ -1812,6 +1820,14 @@ msgstr "{providerName} · 你自己的 Bedrock 账号（{region}）"
 #: src/features/chat/thread/secret-destination.tsx
 msgid "{providerName} API key"
 msgstr "{providerName} API 密钥"
+
+#: src/features/local-models/components/local-model-gone-notice.tsx
+msgid "{providerName} no longer serves {modelId}, and lists no other chat model."
+msgstr "{providerName} 不再提供 {modelId}，也没有列出其他聊天模型。"
+
+#: src/features/local-models/components/local-model-gone-notice.tsx
+msgid "{providerName} no longer serves {modelId}. Pick a model it serves now:"
+msgstr "{providerName} 不再提供 {modelId}。请选择当前可用的模型："
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{refusedCount, plural, one {# link could not be followed to a file the repository listed.} other {# links could not be followed to a file the repository listed.}} Not read: {refusedNames}."
@@ -2470,6 +2486,10 @@ msgstr "在你的电脑上运行的聊天无法开启侧边聊天。"
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent needs a repository to work on"
 msgstr "编程智能体需要一个代码仓库来工作"
+
+#: src/features/projects/components/project-rule-files.tsx
+msgid "A coding agent on your computer gets them too, if you let Neore share them there."
+msgstr "如果你允许 Neore 在你的电脑上共享它们，那里的编程智能体也会收到。"
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A coding-agent chat runs on your computer and cannot be shared."
@@ -3313,6 +3333,7 @@ msgid "Activity per month"
 msgstr "每月活动"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/settings/components/chat/bot-tool-selection.tsx
@@ -3563,7 +3584,7 @@ msgid "Add picked frame as image node"
 msgstr "将选取的帧添加为图片节点"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/thread-list-dock.tsx
+#: src/features/chat/thread-list/thread-list-tools.tsx
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Add project"
 msgstr "添加项目"
@@ -3713,6 +3734,7 @@ msgid "added"
 msgstr "已添加"
 
 #: src/features/develop/components/files-tab.tsx
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 msgid "Added"
 msgstr "已添加"
@@ -4713,6 +4735,10 @@ msgstr "已批准的外部（MCP）服务器调用，仅当该工具的名称、
 msgid "An archived chat cannot start a side chat."
 msgstr "已归档的聊天无法开启侧边聊天。"
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "An attached image could not be read. Remove it, or attach it again as a PNG or JPEG."
+msgstr "无法读取附加的图片。请移除它，或以 PNG 或 JPEG 格式重新添加。"
+
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "An attached image was not accepted. Remove it or attach a PNG, JPEG, WebP or GIF image."
 msgstr "附加的图片未被接受。请移除它，或附加 PNG、JPEG、WebP 或 GIF 图片。"
@@ -5606,10 +5632,6 @@ msgstr "询问"
 msgctxt "step with a coding agent"
 msgid "Ask"
 msgstr "提出"
-
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Ask a question, <0>make images</0> and <1>video</1>, or <2>change code</2>. You pick who does it."
-#~ msgstr "提问、<0>生成图片</0>和<1>视频</1>，或<2>修改代码</2>。由谁来做，你说了算。"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Ask a quick question…"
@@ -7598,6 +7620,10 @@ msgstr "已由管理员更改"
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Changed on {hostLabel}"
 msgstr "已在 {hostLabel} 上更改"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Changed since it was last sent ({deliveredAt}). The agent gets the new version with your next message."
+msgstr "自上次发送（{deliveredAt}）后已更改。智能体会随你的下一条消息收到新版本。"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Changed since this turn"
@@ -10543,6 +10569,7 @@ msgid "Could not change the bot's permission mode."
 msgstr "无法更改机器人的权限模式。"
 
 #: src/features/chat/model-settings/use-model-combobox.ts
+#: src/features/local-models/components/local-model-gone-notice.tsx
 msgid "Could not change the model. Please try again."
 msgstr "无法更改模型。请重试。"
 
@@ -10833,6 +10860,10 @@ msgstr "无法加载此设置。请刷新页面重试。"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Could not load tools: {error}"
 msgstr "无法加载工具：{error}"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Could not load what the agent was told."
+msgstr "无法加载已告知智能体的内容。"
 
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Could not load where this memory came from."
@@ -16509,6 +16540,7 @@ msgstr "更新配置失败"
 msgid "Failed to update connection"
 msgstr "更新连接失败"
 
+#: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Failed to update default model"
 msgstr "更新默认模型失败"
@@ -17352,6 +17384,10 @@ msgstr "在对话中查找"
 msgid "Find in Thread"
 msgstr "在对话中查找"
 
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Find servers on this computer"
+msgstr "查找此电脑上的服务器"
+
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Find the best restaurants near me for Italian cuisine"
 msgstr "帮我找附近最好的意大利餐厅"
@@ -17837,10 +17873,6 @@ msgstr "免费账号最多可创建 5 个技能。升级到 Pro 可无限创建�
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Free tier to start. Scale as you grow. Provider costs passed through at cost — you only pay for the gateway."
 msgstr "从免费版开始，随业务增长扩展。提供商费用按成本转嫁——你只需为网关付费。"
-
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Free to start, with 20 messages a day. No credit card."
-#~ msgstr "免费开始，每天 20 条消息。无需信用卡。"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Freehand Draw"
@@ -18617,6 +18649,10 @@ msgstr "目标：运行直至完成"
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Goals"
 msgstr "目标"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Goes to the agent with your next message."
+msgstr "会随你的下一条消息发送给智能体。"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Good balance of cost and capability"
@@ -21950,6 +21986,14 @@ msgstr "留空表示今天。"
 msgid "Left organization successfully"
 msgstr "已离开组织"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "left out: its file pattern looks like a secret"
+msgstr "已略过：其文件匹配模式看起来像密钥"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "left out: too large to send"
+msgstr "已略过：太大，无法发送"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Left to Right (LTR)"
 msgstr "从左到右（LTR）"
@@ -22760,6 +22804,7 @@ msgstr "正在加载..."
 #: src/features/auth/components/device-approval.tsx
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/files/files-tree.tsx
+#: src/features/chat/host/host-guidance.tsx
 #: src/features/chat/thread/memory-usage-action.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
@@ -22779,9 +22824,14 @@ msgstr "正在加载…"
 msgid "local"
 msgstr "本地"
 
+#: src/features/chat/thread/message-item.tsx
+msgid "Local"
+msgstr "本地"
+
 #: src/features/chat/core/context/chat-context.tsx
-msgid "Local models are text only. Remove the attachments to send."
-msgstr "本地模型仅支持文本。请移除附件后再发送。"
+#: src/features/local-models/components/local-composer-notice.tsx
+msgid "Local models take text and images only. Remove the other files to send."
+msgstr "本地模型仅支持文本和图片。请移除其他文件后再发送。"
 
 #. placeholder {0}: info.detail
 #: src/features/local-models/lib/local-errors.ts
@@ -23404,14 +23454,6 @@ msgstr "手动编辑"
 #: src/routes/(public)/index.tsx
 msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
 msgstr "多种模型，一个聊天。提问、制作图片和视频，或修改代码，由你选择用哪个模型来完成。免费开始使用。"
-
-#: src/routes/(public)/index.tsx
-#~ msgid "Many models. One chat."
-#~ msgstr "众多模型。一个聊天。"
-
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Many models.<0/>One chat."
-#~ msgstr "众多模型。<0/>一个聊天。"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Many quick tries"
@@ -24440,6 +24482,11 @@ msgstr "模型筛选"
 msgid "Model info"
 msgstr "模型信息"
 
+#. placeholder {0}: server.name
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Model on {0}"
+msgstr "{0} 上的模型"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Model per kind of work"
 msgstr "按工作类型选择模型"
@@ -25206,7 +25253,6 @@ msgstr "需要这台电脑：只有这台电脑能访问该地址"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
-#: src/features/chat/thread-list/section-bar.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Needs you"
@@ -25459,6 +25505,10 @@ msgstr "新对话：打开新对话视图，发送后该对话会成为一个标
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 msgid "New chats are deleted automatically after the retention period above. You can make one permanent from its menu."
 msgstr "新聊天会在上述保留期限后自动删除。你可以从其菜单中将某个聊天设为永久保留。"
+
+#: src/features/settings/components/chat/custom-providers-settings.tsx
+msgid "New chats now start on {modelId}"
+msgstr "新聊天现在将使用 {modelId}"
 
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
 msgid "New chats start in this permission mode. A chat that already exists keeps its own mode, and you can still change a chat's mode in its composer."
@@ -26228,6 +26278,10 @@ msgstr "未找到麦克风。"
 msgid "No microphone found. Connect one, then try again."
 msgstr "未找到麦克风。请连接麦克风后重试。"
 
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "No model server answered. Start Ollama, LM Studio or llama.cpp and search again, or add an endpoint with its address."
+msgstr "没有模型服务器响应。请启动 Ollama、LM Studio 或 llama.cpp 后重新查找，或使用其地址添加端点。"
+
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "No models available"
 msgstr "没有可用的模型"
@@ -26786,6 +26840,10 @@ msgstr "尚未在这台电脑上批准。"
 msgid "Not attached:"
 msgstr "未附加："
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Not available for this chat."
+msgstr "此聊天不可用。"
+
 #: src/features/tasks/components/task-unavailable-tools.tsx
 msgid "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
 msgstr "本次运行中不可用：{list}。这些工具可以发送内容或付款，因此需要你的批准，而当时无人批准。"
@@ -27020,6 +27078,10 @@ msgstr "不会开始任何新内容：包括回复、任务、例行程序和即
 #: src/features/marketing/landing-chat/site-links.ts
 msgid "Nothing to install"
 msgstr "无需安装"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Nothing to send: you have no enabled skills of your own, and no rule files or team notes of yours apply to this chat."
+msgstr "没有可发送的内容：你没有启用自己的技能，也没有你的规则文件或团队笔记适用于此聊天。"
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Nothing to start, and no credit card. Pro is $20 a month for every model."
@@ -27356,6 +27418,10 @@ msgstr "在你的电脑（macOS 或 Linux）上，你直接登录智能体本身
 #: src/features/marketing/landing-chat/places-answer.tsx
 msgid "On your desktop"
 msgstr "在你的桌面上"
+
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "On your network, through this app"
+msgstr "在你的网络中，通过此应用连接"
 
 #: src/features/marketing/landing-chat/places-answer.tsx
 msgid "On your phone"
@@ -27796,10 +27862,6 @@ msgstr "打开连接器"
 msgid "Open current URL"
 msgstr "打开当前 URL"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Develop"
-msgstr "打开开发"
-
 #: src/features/chat/thread/host-changes.tsx
 msgid "Open diff"
 msgstr "打开差异"
@@ -27807,10 +27869,6 @@ msgstr "打开差异"
 #: src/features/chat/pins/document-pin-body.tsx
 msgid "Open document"
 msgstr "打开文档"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Evals"
-msgstr "打开评测"
 
 #: src/features/chat/host/host-folder-chip.tsx
 msgid "Open folder {folderLabel}"
@@ -27826,10 +27884,6 @@ msgstr "Open Graph 图片"
 
 #: src/features/notifications/components/notification-bell.tsx
 msgid "Open home"
-msgstr "打开主页"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Home"
 msgstr "打开主页"
 
 #: src/features/slides/components/presentation-slide-card.tsx
@@ -27867,10 +27921,6 @@ msgstr "打开菜单"
 msgid "Open message"
 msgstr "打开消息"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open messages"
-msgstr "打开消息"
-
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Open model picker"
 msgstr "打开模型选择器"
@@ -27897,10 +27947,6 @@ msgstr "在 {0} 上打开"
 msgid "Open on {hostLabel}"
 msgstr "在 {hostLabel} 上打开"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Pages"
-msgstr "打开页面"
-
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "Open PDF"
 msgstr "打开 PDF"
@@ -27912,10 +27958,6 @@ msgstr "在新标签页中打开 PDF 以打印"
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Open preview in new tab"
 msgstr "在新标签页中打开预览"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Prompts"
-msgstr "打开提示词"
 
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open revert"
@@ -27939,10 +27981,6 @@ msgstr "打开设置"
 msgid "Open Settings"
 msgstr "打开设置"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Skills"
-msgstr "打开技能"
-
 #: src/features/slides/components/presentation-slide-card.tsx
 msgid "Open slide {slideNumber} in full screen"
 msgstr "全屏打开第 {slideNumber} 张幻灯片"
@@ -27962,10 +28000,6 @@ msgstr "拥有广泛社区支持的开源基础"
 #: src/features/code/components/code-workspace.tsx
 msgid "Open tabs"
 msgstr "已打开的标签页"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Tasks"
-msgstr "打开任务"
 
 #: src/features/code/components/host-details.tsx
 msgid "Open terminal"
@@ -28078,10 +28112,6 @@ msgstr "最多可并排打开三个聊天。仅适用于此浏览器。"
 msgid "Open user menu"
 msgstr "打开用户菜单"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Vault"
-msgstr "打开文件库"
-
 #: src/features/marketing/data/models-data.ts
 msgid "Open weights available for private deployment"
 msgstr "提供开放权重，可私有部署"
@@ -28093,10 +28123,6 @@ msgstr "开放权重，部署灵活"
 #: src/features/marketing/data/models-data.ts
 msgid "Open weights for flexible deployment options"
 msgstr "开放权重，部署选择灵活"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Workflows"
-msgstr "打开工作流"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Open-source access to state-of-the-art Alibaba AI"
@@ -28175,8 +28201,8 @@ msgid "OpenAI reliability at smallest model scale"
 msgstr "最小规模模型也具备 OpenAI 的可靠性"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
-msgid "OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose \"On this computer\": your browser then talks to it directly — text only, not billed, and only in this browser."
-msgstr "兼容 OpenAI 和 Anthropic 的端点由我们的服务器调用，因此必须是公开的 HTTPS URL。如果是本机上的 Ollama 或 LM Studio，请选择“在此电脑上”：你的浏览器会直接与其通信——仅支持文本，不计费，且仅限此浏览器。"
+msgid "OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose \"On this computer\": your browser then talks to it directly — no tools, not billed, and only in this browser."
+msgstr "兼容 OpenAI 和 Anthropic 的端点由我们的服务器调用，因此必须是公开的 HTTPS 地址。对于此电脑上的 Ollama 或 LM Studio，请选择“在此电脑上”：浏览器会直接与其通信，不支持工具、不计费，且仅限此浏览器。"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "OpenAI-compatible"
@@ -33384,10 +33410,18 @@ msgstr "rtl"
 msgid "Rubric"
 msgstr "评分标准"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Rule file"
+msgstr "规则文件"
+
 #. placeholder {0}: index + 1
 #: src/features/projects/components/project-rule-files.tsx
 msgid "Rule file {0}"
 msgstr "规则文件 {0}"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Rule file, name only"
+msgstr "规则文件，仅名称"
 
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/sharing-history/components/history-filters.tsx
@@ -35112,6 +35146,10 @@ msgstr "服务器"
 msgid "Servers and apps for this project"
 msgstr "此项目的服务器和应用"
 
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Servers found on this computer"
+msgstr "在此电脑上找到的服务器"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Servers from this computer"
 msgstr "来自这台电脑的服务器"
@@ -36080,6 +36118,7 @@ msgid "Sizes of the largest shards"
 msgstr "最大分片的大小"
 
 #: src/features/chat/forward/forward-dialog.tsx
+#: src/features/chat/host/host-guidance.tsx
 #: src/features/evals/components/run-dialog.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Skill"
@@ -36177,6 +36216,10 @@ msgstr "{0} 的技能"
 #: src/features/skills/components/skills-page.tsx
 msgid "Skills views"
 msgstr "技能视图"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Skills, rules and notes"
+msgstr "技能、规则和笔记"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
@@ -38646,6 +38689,10 @@ msgstr "团队名称"
 msgid "Team name is required"
 msgstr "请输入团队名称"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Team note"
+msgstr "团队笔记"
+
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Team notes"
 msgstr "团队笔记"
@@ -38903,6 +38950,10 @@ msgstr "文本与 AI"
 msgid "Text alignment"
 msgstr "文本对齐"
 
+#: src/features/local-models/components/local-setup-guide.tsx
+msgid "Text and images, when the model reads images. No web search, tools or other files."
+msgstr "支持文本；若模型可读取图片，也支持图片。不支持网页搜索、工具或其他文件。"
+
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "Text color"
@@ -38936,10 +38987,6 @@ msgstr "文本生成模型"
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Text generation with streaming support"
 msgstr "支持流式输出的文本生成"
-
-#: src/features/local-models/components/local-setup-guide.tsx
-msgid "Text only: no web search, tools, or file and image input."
-msgstr "仅支持文本：不支持网络搜索、工具以及文件和图片输入。"
 
 #: src/features/workflow/templates/index.ts
 msgid "text processing"
@@ -39355,6 +39402,14 @@ msgstr "智能体尚未打开其会话。"
 msgid "The agent has not opened its session, or it has ended. Wait until it is ready, then try again."
 msgstr "智能体尚未打开其会话，或会话已结束。请等它准备好后重试。"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "The agent has this."
+msgstr "智能体已收到这些内容。"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "The agent has this. Last sent {deliveredAt}."
+msgstr "智能体已收到这些内容。上次发送：{deliveredAt}。"
+
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "智能体正在完成一项浏览器操作，可能需要一分钟以上。请稍后再试。"
@@ -39430,6 +39485,10 @@ msgstr "智能体将开启一个新会话，并附上此聊天的摘要。"
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "代理仍然记得整个对话，包括之后的回合。你的下一条消息会告知它文件已被恢复。"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "The agent was told that earlier skills and rules no longer apply. They are withdrawn, not removed from its memory, until its session ends."
+msgstr "已告知智能体之前的技能和规则不再适用。它们已被撤回，但在其会话结束前不会从记忆中清除。"
 
 #: src/features/chat/move/move-copy.ts
 msgid "The agent was working on a message."
@@ -40057,8 +40116,8 @@ msgid "The filters and the signature come from the event. Only the provider's ow
 msgstr "筛选条件和签名来自事件。只有提供方自己的相关投递才会运行。"
 
 #: src/features/local-models/components/local-setup-guide.tsx
-msgid "The finished text of each turn is saved to your chat history, like any other chat."
-msgstr "每轮对话的最终文本都会像其他聊天一样保存到你的聊天记录中。"
+msgid "The finished text of each turn, and the images you attach, are saved to your chat history, like any other chat."
+msgstr "每轮对话的最终文本以及你附加的图片都会保存到聊天记录中，与其他聊天相同。"
 
 #: src/features/chat/group/group-mode-options.tsx
 msgid "The first two other participants debate, for and against, in list order."
@@ -40310,6 +40369,10 @@ msgstr "无法打开实时画面。"
 msgid "The live view is not available right now."
 msgstr "实时画面暂时不可用。"
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local model ended without an answer. The chat may be longer than it can take: start a new chat, or try again."
+msgstr "本地模型未给出回答就结束了。聊天可能过长：请开始新聊天，或重试。"
+
 #. placeholder {0}: info.detail
 #: src/features/local-models/lib/local-errors.ts
 msgid "The local model reported an error: {0}"
@@ -40331,6 +40394,10 @@ msgstr "本地模型已停止：{IDLE_SECONDS} 秒内没有输出。点击“继
 msgid "The local model stopped: its reasoning ran too long. Continue to ask again."
 msgstr "本地模型已停止：推理时间过长。点击“继续”即可再次提问。"
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local model tried to use a tool instead of answering. Local chats have no tools: rephrase the prompt, or pick another model."
+msgstr "本地模型试图调用工具而不是回答。本地聊天没有工具：请改写提示，或选择其他模型。"
+
 #. placeholder {0}: info.status ?? 0
 #. placeholder {1}: info.detail
 #: src/features/local-models/lib/local-errors.ts
@@ -40343,12 +40410,20 @@ msgid "The local server answered HTTP {0}."
 msgstr "本地服务器返回 HTTP {0}。"
 
 #: src/features/local-models/lib/local-errors.ts
+msgid "The local server asks for a key. Local chats send none: turn the key off for this computer in your server's settings."
+msgstr "本地服务器要求密钥。本地聊天不发送密钥：请在服务器设置中为此电脑关闭密钥要求。"
+
+#: src/features/local-models/lib/local-errors.ts
 msgid "The local server did not answer in time. Is it still loading the model?"
 msgstr "本地服务器未及时响应。它是否仍在加载模型？"
 
 #: src/features/local-models/lib/local-errors.ts
 msgid "The local server does not have this model. Pull it first (Ollama: ollama pull <model>) or pick another one."
 msgstr "本地服务器上没有此模型。请先拉取（Ollama：ollama pull <model>），或选择其他模型。"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local server refused part of the request. Update the server, then try again."
+msgstr "本地服务器拒绝了请求的一部分。请更新服务器后重试。"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The machine below will become a device of {email}. Until you revoke it in Settings, the assistant can run tools on it in the chats of the projects you choose for it there, and you can start coding agents on it yourself. The assistant won't use it in any chat until you choose projects. Its device secret goes only to that machine, never to this page."
@@ -40858,6 +40933,7 @@ msgstr "无法保存密钥。请重新输入后再试。"
 msgid "The server did not accept this policy"
 msgstr "服务器未接受此策略"
 
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "The server lists no models yet — pull or load one first"
 msgstr "服务器尚未列出任何模型——请先拉取或加载一个"
@@ -41535,6 +41611,10 @@ msgstr "此聊天已锁定。请解锁后再发送。"
 msgid "This chat is locked. Unlock it, then try again."
 msgstr "此聊天已锁定。请先解锁，然后重试。"
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "This chat is longer than the local model can take. Start a new chat, or give the model a larger context window in your server (Ollama: OLLAMA_CONTEXT_LENGTH, llama.cpp: --ctx-size)."
+msgstr "此聊天超出了本地模型可处理的长度。请开始新聊天，或在服务器中为模型设置更大的上下文窗口（Ollama：OLLAMA_CONTEXT_LENGTH，llama.cpp：--ctx-size）。"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/fork/use-fork-chat.ts
@@ -41703,6 +41783,10 @@ msgstr "这台电脑无法读取这些设置。没有发送任何内容。"
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "这台电脑未能恢复其自身会话，因此已移交对话"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "This computer does not share your skills and rule files with its agents. To change that, open the Neore app there, go to This computer, and turn on “Let Neore send my skills and project rules to coding agents on this computer”."
+msgstr "这台电脑不会与其智能体共享你的技能和规则文件。要更改此设置，请在那台电脑上打开 Neore 应用，进入“This computer”，并开启“Let Neore send my skills and project rules to coding agents on this computer”。"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "This computer has no settings file for the agents you picked."
 msgstr "这台电脑上没有你所选智能体的设置文件。"
@@ -41763,6 +41847,10 @@ msgstr "此计算机只能在部分项目中使用，而这些项目你都无法
 #: src/features/devices/components/devices-settings.tsx
 msgid "This computer may only be used in some projects. Choose the project to start the agent in."
 msgstr "此计算机只能在部分项目中使用。请选择要启动代理的项目。"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "This computer may only work on other projects, so its agent is told nothing here."
+msgstr "这台电脑只能处理其他项目，因此不会在此告知其智能体任何内容。"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This computer must be paired first."
@@ -42086,6 +42174,10 @@ msgstr "此链接目前不接收消息。请稍后再试。"
 msgid "This list is full: remove a tool before adding another."
 msgstr "此列表已满：请先移除一个工具，再添加新的。"
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "This local model cannot read images. Remove them, or pick a model that can."
+msgstr "此本地模型无法读取图片。请移除图片，或选择支持图片的模型。"
+
 #: src/features/vault/components/site-logins.tsx
 msgid "This login was changed elsewhere and has been reloaded. Your username, label and sign-in page edits are kept; check its bots, type the password again if you were changing it, and save again."
 msgstr "此登录信息已在别处更改，并已重新加载。你对用户名、标签和登录页面的修改已保留；请检查它的机器人，如果你正在更改密码，请重新输入，然后再次保存。"
@@ -42180,6 +42272,10 @@ msgstr "此模型无法为你运行，因此该角色不会提供给助手。请
 #: src/features/chat/thread/composer-effort-shortcuts.tsx
 msgid "This model has no reasoning effort"
 msgstr "此模型没有推理强度"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "This model server is reached through the Neore app on your computer. Open the chat there, and check in its window that your servers are offered to your chats."
+msgstr "此模型服务器通过你电脑上的 Neore 应用访问。请在应用中打开聊天，并在其窗口中确认已向聊天提供服务器。"
 
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "This needs memory, which is off."
@@ -42882,7 +42978,7 @@ msgstr "要在 iPhone 或 iPad 上安装 Neore，请在 Safari 中点按“分�
 
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 msgid "To review"
-msgstr ""
+msgstr "待审核"
 
 #. placeholder {0}: device.name
 #: src/features/devices/components/agent-sign-in.tsx
@@ -43007,6 +43103,10 @@ msgstr "使用你自己的端点消耗的 token 不计入积分，但每日消�
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Tokyo"
 msgstr "东京"
+
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Told to the agent"
+msgstr "已告知智能体"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "tone"
@@ -44698,6 +44798,10 @@ msgstr "请使用五个 cron 字段，例如 \"0 9 * * 1\" 表示每周一 09:00
 #~ msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
 #~ msgstr "使用五个 cron 字段，例如“0 9 * * 1”表示每周一 09:00 UTC"
 
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Use for new chats"
+msgstr "用于新聊天"
+
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Chat"
 msgstr "在聊天中使用"
@@ -45635,6 +45739,11 @@ msgstr "请等待回复完成后再重试。"
 msgid "Waiting"
 msgstr "等待中"
 
+#. placeholder {0}: localWait.serverDown
+#: src/features/chat/thread/composer-status-line.tsx
+msgid "Waiting for {0} to come back"
+msgstr "正在等待 {0} 恢复"
+
 #. placeholder {0}: rollup.waiting.join(", ")
 #: src/features/develop/components/checks-tab.tsx
 msgid "Waiting for {0}."
@@ -45742,6 +45851,11 @@ msgstr "正在“{0}”中等待你的回答"
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Waiting for your approval"
 msgstr "正在等待你的批准"
+
+#. placeholder {0}: localWait.position
+#: src/features/chat/thread/composer-status-line.tsx
+msgid "Waiting for your model server, place {0} in line"
+msgstr "正在等待你的模型服务器，排在第 {0} 位"
 
 #. placeholder {0}: dependencyTitles.join(", ")
 #: src/features/tasks/components/task-card.tsx
@@ -47444,6 +47558,10 @@ msgstr "下载已准备好。如果没有打开，请使用此链接："
 msgid "Your draft is kept. The prompt from the link was not added."
 msgstr "你的草稿已保留。链接中的提示词未被添加。"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Your enabled skills are too large to send. Turn some off, and the rest go with your next message."
+msgstr "你启用的技能太大，无法发送。请关闭一些，其余的会随你的下一条消息发送。"
+
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Your export will include: profile, settings, conversations, files metadata, prompts, and usage history. The download link expires in 7 days."
 msgstr "你的导出将包括：个人资料、设置、对话、文件元数据、提示词和使用历史。下载链接 7 天后失效。"
@@ -47535,6 +47653,14 @@ msgstr "你的消息："
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your messages"
 msgstr "你的消息"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "Your model server cannot be reached. Check that it is on and on this network, or pick another model."
+msgstr "无法连接到你的模型服务器。请检查它是否已开启并在此网络中，或选择其他模型。"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "Your model server had no free place in time. Try again, or let it take more requests at once in the Neore window of this computer."
+msgstr "你的模型服务器未能及时空出位置。请重试，或在此电脑的 Neore 窗口中允许更多并发请求。"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Your next chat is temporary. Turn this off in Settings to keep it."

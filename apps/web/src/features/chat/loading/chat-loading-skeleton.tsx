@@ -34,15 +34,15 @@ const ChatLoadingSkeleton: FC = () => {
                 <div className="h-(--shell-bar-height) shrink-0 max-md:hidden" />
                 <div className="flex min-h-0 flex-1">
                     {/* Mirrors SidebarShortcut's geometry; the real one reads session and settings data, so it is not mounted here. */}
-                    <div className="z-20 hidden h-full w-16 shrink-0 pb-(--shell-gap) md:block">
-                        <div className="bg-surface-rail dark:bg-surface-panel flex h-full flex-col items-center gap-1 rounded-e-(--shell-panel-radius) px-2 pt-px pb-2">
+                    <div className="z-20 hidden h-full w-(--rail-width) shrink-0 pb-(--shell-gap) md:block">
+                        <div className="bg-surface-rail dark:bg-surface-panel rail-names:px-1 flex h-full flex-col items-center gap-1 rounded-e-(--shell-panel-radius) px-2 pt-px pb-2">
                             {Array.from({ length: 6 }, (_, index) => (
                                 <Skeleton className="size-10 shrink-0 rounded-[10px]" key={index} />
                             ))}
                         </div>
                     </div>
                     <Sidebar
-                        className="top-(--shell-top) left-16 h-[calc(100svh-var(--shell-top))] [--sidebar-offset:4rem] [&>div]:flex-row"
+                        className="top-(--shell-top) left-(--rail-width) h-[calc(100svh-var(--shell-top))] [--sidebar-offset:var(--rail-width)] [&>div]:flex-row"
                         collapsible="offcanvas"
                         name="left"
                         variant="inset"
