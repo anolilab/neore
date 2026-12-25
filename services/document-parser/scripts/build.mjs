@@ -35,6 +35,9 @@ const packageDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const executable = process.platform === "win32" ? ".exe" : "";
 const outputs = ["build/index.js", "build/index_bg.wasm"].map((file) => join(packageDir, file));
 
+/** The crates under `vendor/`, each with a `PATCHES.md`. */
+const vendored = ["roxmltree", "quick-xml", "html5ever"];
+
 /** Every file the build reads: newest mtime wins. */
 const newestInput = () => {
     const files = [
@@ -42,9 +45,9 @@ const newestInput = () => {
         join(packageDir, "Cargo.lock"),
         join(packageDir, ".cargo", "config.toml"),
         fileURLToPath(import.meta.url),
-        // `vendor/roxmltree` is compiled into the module too.
-        join(packageDir, "vendor", "roxmltree", "Cargo.toml"),
-        ...["src", join("vendor", "roxmltree", "src")].flatMap((directory) =>
+        // The vendored crates are compiled into the module too.
+        ...vendored.map((crate) => join(packageDir, "vendor", crate, "Cargo.toml")),
+        ...["src", ...vendored.map((crate) => join("vendor", crate, "src"))].flatMap((directory) =>
             readdirSync(join(packageDir, directory), { recursive: true, withFileTypes: true })
                 .filter((entry) => entry.isFile())
                 .map((entry) => join(entry.parentPath, entry.name)),
