@@ -132,6 +132,10 @@ pub struct Settings {
     /// unless switched on there, and off again by a pairing or an unpair; a signed call cannot change it.
     #[serde(default)]
     pub sudo_prompts: bool,
+    /// The person lets agents use the browser panel of this app, each action after a prompt. Off unless switched on in the local
+    /// window, and off again by a pairing or an unpair; a signed call cannot change it.
+    #[serde(default)]
+    pub browser_tools: bool,
     #[serde(default)]
     pub mcp_servers: Vec<McpServerConfig>,
     #[serde(default)]

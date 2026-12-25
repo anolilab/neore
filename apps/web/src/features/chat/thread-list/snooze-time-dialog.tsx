@@ -1,12 +1,11 @@
 import { useLingui } from "@lingui/react/macro";
+import { customSnoozeUntil } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import type { FormEvent } from "react";
 import { useEffect, useId, useRef, useState } from "react";
-
-import { customSnoozeUntil } from "./lib/thread-state-rules";
 
 const HOUR_MS = 60 * 60 * 1000;
 
