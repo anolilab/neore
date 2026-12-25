@@ -58,6 +58,9 @@ import { createGitlabDriver } from "../source-control/drivers/gitlab";
  */
 const NO_BASH = process.platform === "win32";
 
+/** The script runs in the Linux sandbox and calls GNU `stat -c` and `realpath -m`, which macOS has not. By platform, so CI never skips them. */
+const NOT_LINUX = process.platform !== "linux";
+
 const GITHUB_REMOTE = {
     cloneUrl: "https://github.com/a/b.git",
     credential: { basic: "eDp5", followRedirects: true, scope: "https://github.com", token: "xyz" },
@@ -486,7 +489,7 @@ describe("buildRunScript", () => {
         expect(run(1, 400)).toBe("0");
     });
 
-    it.skipIf(NO_BASH)("refuses a PATH that runs commands from the checkout, from a relative entry, or from a directory setup can write", () => {
+    it.skipIf(NOT_LINUX)("refuses a PATH that runs commands from the checkout, from a relative entry, or from a directory setup can write", () => {
         const definition = scriptLine("path_unsafe()");
         const unsafe = (path: string, writable = false): string =>
             bash(`sudo() { return ${writable ? "42" : "43"}; }; ${definition}; PATH=${shellQuote(path)}; path_unsafe && echo unsafe || echo safe`);
@@ -500,7 +503,7 @@ describe("buildRunScript", () => {
         expect(unsafe("/bin")).toBe("safe");
     });
 
-    it.skipIf(NO_BASH)("treats a write check that could not run as unsafe, whatever status it fails with", () => {
+    it.skipIf(NOT_LINUX)("treats a write check that could not run as unsafe, whatever status it fails with", () => {
         const definition = scriptLine("path_unsafe()");
         const unsafe = (status: number): string =>
             bash(`sudo() { return ${String(status)}; }; ${definition}; PATH=/usr/bin:/bin; path_unsafe && echo unsafe || echo safe`);
@@ -514,7 +517,7 @@ describe("buildRunScript", () => {
         }
     });
 
-    it.skipIf(NO_BASH)("treats a path it could not resolve as unsafe, instead of probing an empty path that is never writable", () => {
+    it.skipIf(NOT_LINUX)("treats a path it could not resolve as unsafe, instead of probing an empty path that is never writable", () => {
         const definition = scriptLine("path_unsafe()");
         // Every probe would answer "not writable"; only the failed `realpath` can make the entry unsafe.
         const run = (resolver: string): string =>
@@ -525,7 +528,7 @@ describe("buildRunScript", () => {
         expect(run("realpath() { echo; }")).toBe("unsafe");
     });
 
-    it.skipIf(NO_BASH)("looks through symlinks and up the parents of every PATH entry, for the typed path and the resolved one", () => {
+    it.skipIf(NOT_LINUX)("looks through symlinks and up the parents of every PATH entry, for the typed path and the resolved one", () => {
         const root = mkdtempSync(join(tmpdir(), "neore-path-"));
 
         try {
@@ -577,7 +580,7 @@ describe("buildRunScript", () => {
         }
     };
 
-    it.skipIf(NO_BASH)("keeps every byte of output up to the cap, and exactly the newest cap once it is passed", () => {
+    it.skipIf(NOT_LINUX)("keeps every byte of output up to the cap, and exactly the newest cap once it is passed", () => {
         // Just below the cap, and across the points where the ring evicts a segment: nothing is lost early.
         for (const size of [1000, 917_504, 1_048_575, 1_048_576]) {
             const [input, kept] = throughCollector(size);
@@ -610,7 +613,7 @@ describe("buildRunScript", () => {
         expect(run(1)).toBe("FINISH agent:124");
     });
 
-    it.skipIf(NO_BASH)("refuses an empty PATH component anywhere, and any pattern character, before looking at directories", () => {
+    it.skipIf(NOT_LINUX)("refuses an empty PATH component anywhere, and any pattern character, before looking at directories", () => {
         const definition = scriptLine("path_unsafe()");
         const unsafe = (path: string): string =>
             bash(`sudo() { return 43; }; ${definition}; PATH=${shellQuote(path)}; path_unsafe && echo unsafe || echo safe`);
@@ -631,7 +634,7 @@ describe("buildRunScript", () => {
         expect(snapshot).toContain('[ "$t" -lt 5 ]');
     });
 
-    it.skipIf(NO_BASH)("keeps only the last bytes of a noisy setup's output", () => {
+    it.skipIf(NOT_LINUX)("keeps only the last bytes of a noisy setup's output", () => {
         const directory = mkdtempSync(join(tmpdir(), "neore-collector-"));
 
         try {
@@ -1047,7 +1050,7 @@ describe("buildRunScript", () => {
         }
     };
 
-    it.skipIf(NO_BASH)("detects links that lead outside the clone, and leaves its own files and inner links alone", () => {
+    it.skipIf(NOT_LINUX)("detects links that lead outside the clone, and leaves its own files and inner links alone", () => {
         expect(linkedOutside("echo hi > .neore/setup && echo x > a.txt && ln -s a.txt inner-link")).toBe(false);
         expect(linkedOutside("echo hi > ../outside-file && ln -s ../outside-file .neore/setup")).toBe(true);
         expect(linkedOutside("echo hi > .neore/setup && ln -s /etc/passwd package.json")).toBe(true);
