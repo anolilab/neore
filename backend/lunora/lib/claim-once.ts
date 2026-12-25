@@ -92,7 +92,7 @@
  * | `event-fire` | `<triggerId>:<event key>` | 4 min (`EVENT_FIRE_CLAIM_TTL_MS`); tagged with the user | `triggers/events.ts` (one run per event, however often a check sees it) |
  * | `archived-retention-delete` | `<userId>` | 1 hour | `chat/archive-retention-sweep.ts` (`scheduleDeletes`: one batch of deletes an hour) |
  * | `archived-retention-scan` | `<userId>` | 23 h (`SCAN_INTERVAL_MS`) | `chat/archive-retention-sweep.ts` (one scan of the archive, and so one notice at most, in that time) |
- * | `agent-update-project` | `<userId>:<threadId>:<toolCallId>` | 24 h (`CLAIM_TTL_MS`); tagged with the user | `projects/agent-update.ts` (taken in the transaction that writes, so a redelivered approval changes the project once) |
+ * | `agent-update-project` | `<userId>:<threadId>:<toolCallId>` | 24 h (`CLAIM_TTL_MS`); tagged with the user | `projects/agent-update.ts` (one change per approved call: instructions are written with the claim; a new name or description is written in its own transaction before it, so a redelivery after a failure in between sets the same values again) |
  *
  * A key must be remembered at least as long as a replay of it could still pass
  * the caller's own freshness check, or a replay could arrive after its claim
