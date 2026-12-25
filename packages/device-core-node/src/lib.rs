@@ -1494,6 +1494,12 @@ impl DeviceCore {
         self.state.acp_permission_cancel_session(&session_id);
     }
 
+    /// The agent withdrew one request of a session: it is answered cancelled. `false` when it is already gone.
+    #[napi]
+    pub fn acp_permission_cancel(&self, session_id: String, request_id: String) -> bool {
+        self.state.acp_permission_cancel(&session_id, &request_id)
+    }
+
     /// Registers a form question from a coding agent (a `QuestionRequest`, JSON) and resolves with the outcome (JSON
     /// `{"outcome":"answered","answers":[…]}`, `declined`, `cancelled` or `expired`) once it is answered in the device
     /// window or by the backend, the session was cancelled, the window closed, or the wait ran out.

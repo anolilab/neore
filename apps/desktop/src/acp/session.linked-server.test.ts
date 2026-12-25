@@ -36,6 +36,7 @@ const setup = async () => {
             ask: async () => {
                 return { outcome: "cancelled" };
             },
+            cancelRequest: () => true,
             cancelSession: () => {},
         },
         link,

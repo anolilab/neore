@@ -32,6 +32,7 @@ const refuseAll: PermissionGate = {
     ask: async () => {
         return { outcome: "cancelled" };
     },
+    cancelRequest: () => false,
     cancelSession: () => {},
 };
 
@@ -108,6 +109,7 @@ describe("a recorded session", () => {
                 new Promise((resolve) => {
                     release = () => resolve({ outcome: "cancelled" });
                 }),
+            cancelRequest: () => false,
             cancelSession: () => release?.(),
         };
         const { player, session } = await setup(held);
@@ -139,6 +141,7 @@ describe("the end of a turn", () => {
             ask: async () => {
                 return { outcome: "cancelled" };
             },
+            cancelRequest: () => false,
             cancelSession: (id) => {
                 cancelled.push(id);
             },
@@ -327,6 +330,7 @@ describe("a request the user declined", () => {
                 await new Promise((resolve) => {
                     allow = () => resolve({ optionId: "allow", outcome: "selected" });
                 }),
+            cancelRequest: () => false,
             cancelSession: () => {},
         };
         const { agent, session } = await setup(held);
@@ -352,6 +356,7 @@ describe("a request the user declined", () => {
 
                 return { optionId: "allow", outcome: "selected" };
             },
+            cancelRequest: () => false,
             cancelSession: () => {},
         };
         const { agent } = await setup(gate);
@@ -391,6 +396,7 @@ describe("a request the user declined", () => {
             ask: async () => {
                 return { optionId: "allow", outcome: "selected" };
             },
+            cancelRequest: () => false,
             cancelSession: () => {},
         };
         const { agent, session } = await setup(allow);

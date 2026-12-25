@@ -263,6 +263,7 @@ const makeCore = () => {
         acpPermissionAnswerBatch: vi.fn(() => 2),
         acpPermissionAnswerRemote: vi.fn(),
         acpPermissionAsk: vi.fn(async () => '{"outcome":"cancelled"}'),
+        acpPermissionCancel: vi.fn(() => true),
         acpPermissionCancelSession: vi.fn(),
         acpPermissionDecline: vi.fn(),
         acpPermissionDeclineRemote: vi.fn(),
