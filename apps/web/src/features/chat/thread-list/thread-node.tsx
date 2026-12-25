@@ -86,6 +86,7 @@ import { showWarning } from "@/lib/toast";
 
 import { useIsKeyboardSelected } from "./contexts/keyboard-selection-context";
 import { useGroupProjectId, useIsInToReview, useThreadRowHints } from "./contexts/thread-row-hints-context";
+import { useWaitingDetail } from "./contexts/waiting-details-context";
 import useCanHover from "./hooks/use-can-hover";
 import { useConfirmBeforeDelete } from "./hooks/use-confirm-before-delete";
 import useMinuteClock from "./hooks/use-minute-clock";
@@ -383,6 +384,17 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         question: t`Waiting for your answer`,
     };
     const waitingFor = needsYou && waitingWords[needsYou];
+    // What the server says of the open requests counts only while the chat still waits (an old answer may be cached), and never for a
+    // locked chat: it falls back to the general sentence and the time of the last activity.
+    const waitingAnswer = useWaitingDetail(node.threadId);
+    const waiting = needsYou !== undefined && needsYou !== "action" && !isLocked ? waitingAnswer : undefined;
+    // A question's own words; an approval keeps the general sentence, which the person's decision is about.
+    const question = needsYou === "question" ? waiting?.preview : undefined;
+    const moreRequests = waiting === undefined ? 0 : waiting.count - 1;
+    const moreRequestsMark = moreRequests > 0 ? `+${new Intl.NumberFormat(i18n.locale).format(moreRequests)}` : "";
+    const hasWaitingNote = question !== undefined || moreRequests > 0;
+    const waitingNoteId = useId();
+    const moreRequestsText = <Plural one="# more request is open" other="# more requests are open" value={moreRequests} />;
     const isFailed = node.status === "error" && needsYou === undefined;
     const isUnread = hasUnreadReply(node, { isOpen: isActive, isStreaming });
     // The bold title and the "Unread" text stay everywhere; the dot only where it tells one row from the next. Inside To review
@@ -775,7 +787,8 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         threadId: node.threadId,
     };
 
-    const lastActiveAt = lastActivityAt(node);
+    // A waiting chat counts from its oldest open request, not from its last message.
+    const lastActiveAt = waiting?.since ?? lastActivityAt(node);
     // Drawn twice, one copy hidden: in the hover-only action strip, and in the row's flow on a touch screen.
     const renderStopButton = (className: string) =>
         isStreaming &&
@@ -976,8 +989,9 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                     <Link
                                         // What a search named tells apart chats linked to the same number in different repositories.
                                         aria-describedby={
-                                            [isLinkedHit(node) && linkedBadgeId, sharedWith !== undefined && sharedWithId].filter(Boolean).join(" ") ||
-                                            undefined
+                                            [isLinkedHit(node) && linkedBadgeId, sharedWith !== undefined && sharedWithId, hasWaitingNote && waitingNoteId]
+                                                .filter(Boolean)
+                                                .join(" ") || undefined
                                         }
                                         className={cn(
                                             "focus-visible:ring-ring truncate rounded-sm focus-visible:ring-2 focus-visible:outline-none",
@@ -1026,6 +1040,12 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         {isStreaming && <p className="text-muted-foreground mt-1 text-xs">{t`Streaming...`}</p>}
                         {isFailed && <p className="text-destructive mt-1 text-xs">{t`Response failed - try again`}</p>}
                         {needsYou !== undefined && <p className="mt-1 text-xs">{waitingFor}</p>}
+                        {question !== undefined && (
+                            <p className="text-muted-foreground mt-1 text-xs break-words" dir="auto">
+                                {question}
+                            </p>
+                        )}
+                        {moreRequests > 0 && <p className="text-muted-foreground mt-1 text-xs">{moreRequestsText}</p>}
                     </TooltipContent>
                 </Tooltip>
 
@@ -1033,6 +1053,16 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 {sharedWith !== undefined && (
                     <span className="sr-only" id={sharedWithId}>
                         {sharedWith}
+                    </span>
+                )}
+
+                {/* The question and the open requests beyond the first, read as the title link's description. The status below keeps the
+                    general sentence: it is announced for every row, and must not read out a question each time. */}
+                {hasWaitingNote && (
+                    <span className="sr-only" id={waitingNoteId}>
+                        {question}
+                        {question !== undefined && moreRequests > 0 && " "}
+                        {moreRequests > 0 && moreRequestsText}
                     </span>
                 )}
 
@@ -1160,11 +1190,20 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 </div>
             )}
 
-            {/* The last line of a waiting chat: what it wants. Under the title, not beside it, so the title keeps the row's width. The
-                status above says the same words to a screen reader. */}
+            {/* The last line of a waiting chat: what it wants, in the question's own words when there are some, and how many more requests
+                are open. Under the title, not beside it, so the title keeps the row's width. A screen reader has the general sentence from
+                the status above and the rest from the title link's description. The question is plain text the assistant wrote: it is
+                drawn as text, never as Markdown or HTML. */}
             {needsYou !== undefined && (
-                <div aria-hidden="true" className="border-attention text-muted-foreground mt-0.5 truncate border-l-2 pl-2 text-xs leading-[18px]">
-                    {waitingFor}
+                <div className="border-attention text-muted-foreground mt-0.5 flex min-w-0 gap-1.5 border-l-2 pl-2 text-xs leading-[18px]">
+                    <span aria-hidden="true" className="min-w-0 truncate" dir={question === undefined ? undefined : "auto"}>
+                        {question ?? waitingFor}
+                    </span>
+                    {moreRequests > 0 && (
+                        <span aria-hidden="true" className="shrink-0 tabular-nums">
+                            {moreRequestsMark}
+                        </span>
+                    )}
                 </div>
             )}
 

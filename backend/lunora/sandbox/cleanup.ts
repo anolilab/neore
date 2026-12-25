@@ -23,12 +23,14 @@ const CLEANUP_REQUEST_TIMEOUT_MS = 15_000;
 
 export const checkAndTerminateSandbox = internalAction
     .input({
+        asked: v.optional(v.boolean()),
         pauseAttempt: v.optional(v.number()),
         sessionId: v.id("sandboxSessions"),
     })
     .output(v.null())
-    .action(async ({ args: { pauseAttempt = 1, sessionId }, ctx }) => {
+    .action(async ({ args: { asked, pauseAttempt = 1, sessionId }, ctx }) => {
         const result = await ctx.runMutation(internal.sandbox.functions.checkAndTerminateIdle, {
+            ...(asked && { asked }),
             sessionId,
         });
 
@@ -84,7 +86,7 @@ export const checkAndTerminateSandbox = internalAction
                         ctx.scheduler,
                         PAUSE_RETRY_MS,
                         internal.sandbox.cleanup.checkAndTerminateSandbox,
-                        { pauseAttempt: pauseAttempt + 1, sessionId },
+                        { ...(asked && { asked }), pauseAttempt: pauseAttempt + 1, sessionId },
                         result.userId,
                     );
                 }

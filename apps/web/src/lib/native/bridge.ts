@@ -49,7 +49,7 @@ export interface NativeBridge {
     openFolder?: (request: { deviceId: string; folderId: string; target: string }) => Promise<unknown>;
     openPageWindow: (pageId: string) => Promise<void>;
     openThreadWindow: (threadId: string) => Promise<void>;
-    /** The dock / launcher badge count. Optional: older shells lack it. */
+    /** The dock / launcher badge: the number of chats waiting for the person. Optional: older shells lack it. */
     setBadge?: (count: number) => Promise<void>;
     startBrowserSignIn: () => Promise<void>;
     takePendingCompose: () => Promise<string | undefined>;
@@ -203,7 +203,7 @@ export const notifyNative = async ({ body, title, ...options }: NativeNotificati
 export const shouldNotifyReplyFinished = (durationMs: number, documentHidden: boolean): boolean => documentHidden || durationMs >= LONG_REPLY_MS;
 
 /**
- * Sets the dock / launcher badge to the unread count (the shell clamps it to 0..999 and skips Windows).
+ * Sets the dock / launcher badge to the number of chats waiting for the person (the shell clamps it to 0..999 and skips Windows).
  * Never throws: the badge is cosmetic, so a refused call must not break the page.
  */
 export const setNativeBadge = async (count: number): Promise<void> => {

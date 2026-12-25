@@ -74,6 +74,53 @@ pub fn tool_identity(path: String) -> Option<String> {
     device_core::acp_install_npm::tool_identity(std::path::Path::new(&path))
 }
 
+/// A new mark for the processes of one coding agent, and the variable to set in its environment as `[name, value, mark]`
+/// (`device_core::agent_run`). `null` where the system ends an agent's processes by itself (Windows).
+#[napi]
+pub fn agent_run_mark() -> Result<Option<Vec<String>>> {
+    #[cfg(unix)]
+    {
+        use device_core::agent_run::{mark_value, new_mark, MARK};
+
+        let mark = new_mark().map_err(|error| Error::from_reason(error.to_string()))?;
+
+        Ok(Some(vec![MARK.to_owned(), mark_value(&mark), mark]))
+    }
+    #[cfg(not(unix))]
+    {
+        Ok(None)
+    }
+}
+
+/// The agent `pid` was started with `mark`: what it starts from now on is followed.
+#[napi]
+pub fn agent_run_watch(pid: u32, mark: String) {
+    #[cfg(unix)]
+    device_core::agent_run::watch(pid, &mark);
+    #[cfg(not(unix))]
+    let _ = (pid, mark);
+}
+
+/// The agent of `mark` is gone. Resolves once everything it left running has ended, by itself or killed after a grace.
+#[napi]
+pub fn agent_run_end<'env>(env: &'env Env, mark: String) -> Result<PromiseRaw<'env, ()>> {
+    blocking(env, move || {
+        #[cfg(unix)]
+        device_core::agent_run::end(&mark, device_core::agent_run::LEFT_GRACE);
+        #[cfg(not(unix))]
+        let _ = mark;
+
+        Ok(())
+    })
+}
+
+/// Kills every agent and every terminal of this app with everything they started, before it returns: the app is quitting.
+#[napi]
+pub fn agent_runs_kill() {
+    #[cfg(unix)]
+    device_core::agent_run::kill_all();
+}
+
 /// A request id from JS: an exact positive integer.
 fn request_id(id: f64) -> Result<u64> {
     if id.fract() == 0.0 && (1.0..=MAX_SAFE_INTEGER).contains(&id) {
@@ -1445,6 +1492,12 @@ impl DeviceCore {
     #[napi]
     pub fn acp_permission_cancel_session(&self, session_id: String) {
         self.state.acp_permission_cancel_session(&session_id);
+    }
+
+    /// The agent withdrew one request of a session: it is answered cancelled. `false` when it is already gone.
+    #[napi]
+    pub fn acp_permission_cancel(&self, session_id: String, request_id: String) -> bool {
+        self.state.acp_permission_cancel(&session_id, &request_id)
     }
 
     /// Registers a form question from a coding agent (a `QuestionRequest`, JSON) and resolves with the outcome (JSON

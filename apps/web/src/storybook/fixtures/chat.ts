@@ -168,6 +168,8 @@ interface ChatFixtureOptions {
     relationships?: ThreadRelationship[];
     /** Who else is in the chats the user shared, by thread id. */
     participants?: ThreadList["participants"];
+    /** What the sidebar's one read of the waiting chats answers: the question, how many requests and since when, by thread. */
+    waiting?: ReturnOf<typeof api.chat.composite.getWaitingDetails>;
     /** The user's tags, which threads name in `tagIds`. */
     tags?: ThreadList["tags"];
     /** The user's collections, which threads name in `collectionId`. */
@@ -191,6 +193,8 @@ export const chatFixtures = (options: ChatFixtureOptions = {}): LunoraFixture[] 
             threadList(options.threads, options.relationships, options.tags, options.participants, options.collections),
         ),
         lunora(api.projects.functions.listProjects, () => pageOf([]) as ReturnOf<typeof api.projects.functions.listProjects>),
+        // Asked while a listed chat waits: nothing known of it, so a row says what it did before.
+        lunora(api.chat.composite.getWaitingDetails, options.waiting ?? { chats: [], commandWaits: 0, complete: true }),
         lunora(api.chat.functions.getThread, () => ownedBy(current)),
         lunora(api.chat.composite.getThreadWithData, () => {
             return {

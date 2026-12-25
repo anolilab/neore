@@ -1397,7 +1397,7 @@ const registerIpc = (): void => {
         notifier.fromPage(payload);
     });
 
-    // Main window only: a thread window's bell shows the same count, but two windows publishing in turn
+    // Main window only: a thread window's bell reads the same count of waiting chats, but two windows publishing in turn
     // could leave an older count on the dock.
     ipcMain.handle(
         CHANNEL.setBadge,

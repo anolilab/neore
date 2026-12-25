@@ -28,6 +28,16 @@ describe(hostActivityOf, () => {
         ]);
     });
 
+    it("says that the turn waits for the linked server until it no longer does", () => {
+        const linked = (waiting: boolean) => {
+            return { event: { kind: "linked_server" as const, waiting } };
+        };
+
+        expect(hostActivityOf([linked(false)])).toBeUndefined();
+        expect(hostActivityOf([linked(false), linked(true)])).toEqual({ tools: [], waitsForServer: true });
+        expect(hostActivityOf([linked(true), tool("a", "pending"), linked(false)])).not.toHaveProperty("waitsForServer");
+    });
+
     it("puts a call's latest output and exit on its row, and keeps them through a later status report", () => {
         const printed = (output: string, code?: number) => {
             return { event: { id: "a", kind: "tool_output" as const, output, ...(code !== undefined && { exit: { code } }) } };

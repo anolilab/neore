@@ -122,6 +122,8 @@ export const closeSession = internalMutation
 
 export const checkAndTerminateIdle = internalMutation
     .input({
+        // Its owner asked for the pause (`bots/computers.ts#pauseBotComputer`): it is not waited for to be idle.
+        asked: v.optional(v.boolean()),
         sessionId: v.id("sandboxSessions"),
     })
     .output(
@@ -134,7 +136,7 @@ export const checkAndTerminateIdle = internalMutation
             userId: v.optional(v.string()),
         }),
     )
-    .mutation(async ({ args: { sessionId }, ctx }) => {
+    .mutation(async ({ args: { asked, sessionId }, ctx }) => {
         const session = await ctx.db.get("sandboxSessions", sessionId);
 
         if (!session || session.status !== "active") {
@@ -144,7 +146,9 @@ export const checkAndTerminateIdle = internalMutation
         const idleMs = ctx.now - session.lastActivityAt;
         const timeoutMs = session.timeoutMs ?? 300_000;
 
-        if (idleMs < timeoutMs) {
+        const isAskedPause = asked === true && session.botId !== undefined;
+
+        if (idleMs < timeoutMs && !isAskedPause) {
             // Not idle yet: the cleanup action checks again once the idle window has run out.
             return { recheckInMs: timeoutMs - idleMs, shouldTerminate: false, userId: session.userId };
         }

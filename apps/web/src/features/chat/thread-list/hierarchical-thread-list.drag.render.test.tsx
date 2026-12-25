@@ -58,6 +58,11 @@ vi.mock("@tanstack/react-router", () => {
     return { useNavigate: () => () => {} };
 });
 
+// What the waiting chats say is the row tests' business, not the drag's.
+vi.mock("./contexts/waiting-details-context", () => {
+    return { WaitingDetailsProvider: ({ children }: { children: unknown }) => children, useWaitingDetail: (): undefined => undefined };
+});
+
 vi.mock("@/lib/lunora/crpc", () => {
     return {
         useCRPC: () => {

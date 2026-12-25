@@ -3,7 +3,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
 import { urlCarriesLogin } from "@neore/backend/url-login";
-import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Plus } from "lucide-react";
 import type { FC } from "react";
@@ -18,6 +17,7 @@ import { consumeMcpInstallRequests } from "./mcp/pending-install";
 import { MCPServerCatalog } from "./mcp/server-catalog";
 import { MCPServerForm } from "./mcp/server-form";
 import { MCPServerList } from "./mcp/server-list";
+import TrustServerDialog from "./mcp/trust-server-dialog";
 import type { CatalogServer, MCPHeader, MCPProtocol, MCPServerConfig, MCPServerFormData, ServerStatusInfo } from "./mcp/types";
 import { catalogServerToFormData, EMPTY_SERVER, findMissingSetupField, hasUnresolvedPlaceholder, isValidUrl, serverKey } from "./mcp/utilities";
 import McpImportDialog from "./mcp-import-dialog";
@@ -89,7 +89,13 @@ const MCPSettings: FC = () => {
     // sign in once saved) or from the server's row, to edit.
     const [ownClientRequest, setOwnClientRequest] = useState<
         | { kind: "edit"; server: MCPServerConfig }
-        | { authorizationServerHost: string; kind: "needs_client"; redirectUri: string; server: MCPServerConfig; trustAuthorizationServerHosts?: string[] }
+        | {
+              authorizationServerHost: string;
+              kind: "needs_client";
+              redirectUri: string;
+              server: MCPServerConfig;
+              trusted?: { authorizationServerHosts: string[]; mcpServerHost: string };
+          }
         | null
     >(null);
 
@@ -97,9 +103,12 @@ const MCPSettings: FC = () => {
     const [pendingTrust, setPendingTrust] = useState<{ authorizationServerHosts: string[]; mcpServerHost: string; server: MCPServerConfig } | null>(null);
 
     const beginSignIn = useCallback(
-        async (server: MCPServerConfig, trustAuthorizationServerHosts?: string[]) => {
+        async (server: MCPServerConfig, trusted?: { authorizationServerHosts: string[]; mcpServerHost: string }) => {
             try {
-                const started = await startSignIn({ serverName: server.name, ...(trustAuthorizationServerHosts && { trustAuthorizationServerHosts }) });
+                const started = await startSignIn({
+                    serverName: server.name,
+                    ...(trusted && { trustAuthorizationServerHosts: trusted.authorizationServerHosts, trustedForServerHost: trusted.mcpServerHost }),
+                });
 
                 if (started.kind === "confirm") {
                     setPendingTrust({ authorizationServerHosts: started.authorizationServerHosts, mcpServerHost: started.mcpServerHost, server });
@@ -115,7 +124,7 @@ const MCPSettings: FC = () => {
                         kind: "needs_client",
                         redirectUri: started.redirectUri,
                         server,
-                        ...(trustAuthorizationServerHosts && { trustAuthorizationServerHosts }),
+                        ...(trusted && { trusted }),
                     });
 
                     return;
@@ -142,7 +151,7 @@ const MCPSettings: FC = () => {
             return;
         }
 
-        beginSignIn(ownClientRequest.server, ownClientRequest.trustAuthorizationServerHosts).catch(() => undefined);
+        beginSignIn(ownClientRequest.server, ownClientRequest.trusted).catch(() => undefined);
     }, [beginSignIn, crpc, ownClientRequest, queryClient, t]);
 
     const handleEditOwnClient = useCallback((server: MCPServerConfig) => {
@@ -175,10 +184,8 @@ const MCPSettings: FC = () => {
         }
 
         setPendingTrust(null);
-        beginSignIn(pendingTrust.server, pendingTrust.authorizationServerHosts).catch(() => undefined);
+        beginSignIn(pendingTrust.server, pendingTrust).catch(() => undefined);
     }, [beginSignIn, pendingTrust]);
-
-    const trustHosts = pendingTrust?.authorizationServerHosts.join(", ") ?? "";
 
     /** Best-effort: the grant is revoked at the server and forgotten here. Quiet unless asked for. */
     const revokeSignIn = useCallback(
@@ -550,18 +557,11 @@ const MCPSettings: FC = () => {
                 />
             )}
 
-            <ConfirmDialog
-                confirmLabel={t`I trust this server`}
-                description={t`${pendingTrust?.server.name ?? ""} (${pendingTrust?.mcpServerHost ?? ""}) asks you to sign in at ${trustHosts}, which is a different site. The access you grant there will be sent to ${pendingTrust?.mcpServerHost ?? ""}. Continue only if you trust this server with that account.`}
+            <TrustServerDialog
                 loading={isStartingSignIn}
+                onCancel={() => setPendingTrust(null)}
                 onConfirm={handleTrustConfirmed}
-                onOpenChange={(open) => {
-                    if (!open) {
-                        setPendingTrust(null);
-                    }
-                }}
-                open={pendingTrust !== null}
-                title={t`Sign in on another site?`}
+                request={pendingTrust && { ...pendingTrust, serverName: pendingTrust.server.name }}
             />
         </div>
     );

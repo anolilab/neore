@@ -23,6 +23,7 @@ const allow: PermissionGate = {
 
         return { optionId: "allow", outcome: "selected" };
     },
+    cancelRequest: () => false,
     cancelSession: () => {},
 };
 

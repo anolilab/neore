@@ -66,13 +66,13 @@ const OAuthCallback = () => {
                 toast.success(accountLabel ? t`${name} connected to ${accountLabel}` : t`${name} connected`);
 
                 // Started from a chat: back to that chat. Only the value the flow stored when it began, and only a chat path.
-                if (kind === "connector" && isSafeReturnTo(returnTo)) {
+                if (isSafeReturnTo(returnTo)) {
                     await navigate({ params: { threadId: returnTo.slice("/chat/".length) }, replace: true, to: "/chat/$threadId" });
 
                     return;
                 }
 
-                // A sign-in to one of the user's own MCP servers returns to that list.
+                // A sign-in to one of the user's own MCP servers that was not started from a chat returns to that list.
                 if (kind === "mcp") {
                     await navigate({ replace: true, ...settingsLocation("chat-mcp") });
 
