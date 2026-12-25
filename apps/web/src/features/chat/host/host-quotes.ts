@@ -3,6 +3,8 @@
  * and goes into the prompt as the same `>` lines the cloud composer's chip puts in its draft (`formatQuote`): the agent reads
  * a quote the same way in both. Nothing here sends; the composer composes the prompt from the chips and the typed text.
  *
+ * A prompt the app wrote (`prompt`) is a chip here too: it goes in as it is, not as `>` lines.
+ *
  * A quote is a message's text or lines of a file in the Files view (`file`). The second says where the lines came from in the first
  * line of the quote, which is part of the prompt.
  */
@@ -20,15 +22,21 @@ export interface HostQuote {
     id: string;
     /** The message the text was selected in, for the link back to it. */
     messageId: string;
+    /** A prompt the app wrote, not a quote: its name on the chip. `messageId` is then empty, and the prompt goes in as it is. */
+    prompt?: string;
     /** The quoted text, cleaned of hidden characters. */
     text: string;
 }
 
 /** What a quote needs to be written into a prompt. */
-type QuoteContent = Pick<HostQuote, "file" | "fileText" | "text">;
+type QuoteContent = Pick<HostQuote, "file" | "fileText" | "prompt" | "text">;
 
 /** One quote as the prompt carries it: `>` lines with a blank line after them, under a line that names the file when the lines are a file's. */
-const quoteText = ({ file, fileText, text }: QuoteContent): string => {
+const quoteText = ({ file, fileText, prompt, text }: QuoteContent): string => {
+    if (prompt !== undefined) {
+        return `${text}\n\n`;
+    }
+
     if (file !== undefined) {
         return formatFileQuote(file, text);
     }
@@ -74,7 +82,7 @@ const sameQuote = (quote: HostQuote, incoming: { file?: FileQuoteSource; message
  */
 export const addHostQuote = (
     draft: { quotes: ReadonlyArray<HostQuote>; typed: string },
-    incoming: { file?: FileQuoteSource; fileText?: boolean; messageId: string; text: string },
+    incoming: { file?: FileQuoteSource; fileText?: boolean; messageId: string; prompt?: string; text: string },
     id: string,
     limit: number,
 ): AddedQuote => {
@@ -105,6 +113,7 @@ export const addHostQuote = (
             ...(file === undefined && incoming.fileText === true && { fileText: true }),
             id,
             messageId: file === undefined ? incoming.messageId : "",
+            ...(incoming.prompt !== undefined && { prompt: incoming.prompt }),
             text,
         },
     ];

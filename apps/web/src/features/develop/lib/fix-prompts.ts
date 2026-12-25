@@ -1,5 +1,5 @@
 import type { I18n } from "@lingui/core";
-import { msg } from "@lingui/core/macro";
+import { msg, plural } from "@lingui/core/macro";
 import { stripHiddenText } from "@neore/ai/utils";
 
 /** An open pull request's problems, as `getPullRequestStatus` reads them. */
@@ -42,6 +42,31 @@ export const fixesFor = (problems: PullRequestProblems): FixKind[] => [
 
 /** Host text as every composer stores it: without the hidden characters it removes (`stripHiddenText`). */
 const visible = (text: string): string => stripHiddenText(text).text;
+
+/**
+ * What the composer calls the prompt for one problem: "2 failing checks · owner/repo#12". It counts what the prompt's evidence counts:
+ * checks the host did not list are in there as such, and may be failing too.
+ */
+export const fixPromptLabel = (kind: FixKind, problems: PullRequestProblems, i18n: Pick<I18n, "_">): string => {
+    const checks = problems.failingChecks.length + problems.failingChecksMore;
+    const reviews = problems.changeRequests.length + problems.changeRequestsMore;
+    const comments = problems.unresolvedDiscussions.length + problems.unresolvedDiscussionsMore;
+    const unlisted = problems.unlistedChecks;
+    const labels: Record<FixKind, string> = {
+        checks: [
+            i18n._(msg({ message: plural(checks, { one: "# failing check", other: "# failing checks" }) })),
+            ...(unlisted > 0 ? [i18n._(msg({ message: plural(unlisted, { one: "# not listed", other: "# not listed" }) }))] : []),
+        ].join(", "),
+        conflicts: i18n._(msg`Merge conflicts`),
+        review: [
+            ...(reviews > 0 ? [i18n._(msg({ message: plural(reviews, { one: "# review asking for changes", other: "# reviews asking for changes" }) }))] : []),
+            ...(comments > 0 ? [i18n._(msg({ message: plural(comments, { one: "# unresolved comment", other: "# unresolved comments" }) }))] : []),
+            ...(problems.unresolvedDiscussionsUnread ? [i18n._(msg`some comments not read`)] : []),
+        ].join(", "),
+    };
+
+    return `${labels[kind]} · ${visible(problems.repository)}#${String(problems.number)}`;
+};
 
 /**
  * A Markdown fence longer than any run of backticks in `text`, so host text can never close it early. The fence is sized
