@@ -129,7 +129,7 @@ The line client:
   agent text starts with `| `, so a line without it is always the CLI's own and
   the agent cannot print a question of its own that looks like the CLI's.
 - Permissions: each request is asked as `Allow once? [y/N]` on a line of its own,
-  after the whole request is shown (a request over 20,000 characters is denied,
+  after the whole request is shown, hidden characters written as `<U+202E>` (a request over 20,000 characters is denied,
   never approved unseen). Anything typed before the question appears is thrown
   away, and only `y` or `yes` allows. A question is withdrawn when the turn ends,
   the agent stops, or 5 minutes pass (the agent declines it then). With stdin,
@@ -163,13 +163,15 @@ model Sonnet | context 12% | mode Default | branch main | folder ~/project
   Neore. An answer that copies a question or a notice stays behind its `|`.
   Escape sequences, invisible characters and the values of your model keys are
   removed from everything the agent sends.
-- **Permission.** A request takes the whole screen and shows every field the agent
-  sent, with line numbers; hidden characters are written as `<U+202E>`. Read it to
-  the end (Space, PageDown), then **Ctrl-Y** allows it once and **Ctrl-N**
-  declines. Both work only once your terminal has confirmed that the request is on
-  the screen and it has stood there for a moment, so nothing typed ahead and no
-  held key answers it. A request over 20,000 characters is declined without
-  asking. No answer within 5 minutes declines. Nothing allows everything.
+- **Permission.** A request takes the whole screen and shows every part of what the
+  agent sent, with line numbers. Hidden characters, and letters that would merge
+  with the next one, are written as `<U+202E>`. Read it to the end (Space,
+  PageDown), then **Ctrl-Y** allows it once and **Ctrl-N** declines. Both work only
+  once your terminal has confirmed the page and nothing was typed for a moment, so
+  nothing typed ahead, pasted or held down answers. After an allow the next one
+  takes a little longer. A request is declined without asking when it is over
+  20,000 characters or cannot be shown exactly as it was sent. No answer within 5
+  minutes declines. Nothing allows everything.
 - **Commands** (`/help` lists them with the keys): `/sessions` lists the saved
   sessions of this folder and opens one, `/new`, `/model`, `/mode`, `/effort`,
   `/processes` lists the agent's background processes and stops one (Ctrl-X),
@@ -178,11 +180,12 @@ model Sonnet | context 12% | mode Default | branch main | folder ~/project
   it keeps background processes and shows a plan only when it was started with
   those features on (`NEORE_AGENT_ARMS`).
 - **Writing.** Enter sends, Alt-Enter or Ctrl-J starts a new line, a paste stays
-  one message. A message sent while the agent works waits its turn; Up takes it
+  one message, also when it arrives with a pause in it. A message sent while the agent works waits its turn; Up takes it
   back. Cancelling a turn, or one that fails, puts what waited back in the message.
 - **Leaving.** Ctrl-C cancels the turn and keeps the session, a second one stops the
   agent (exit 130). With no turn, Ctrl-C twice or Ctrl-D leaves (exit 0; 1 when the
-  agent had stopped by itself). SIGTERM exits 143, a hang-up 129. Ctrl-Z suspends
+  agent had stopped by itself). SIGTERM exits 143, a hang-up 129. An agent that does
+  not stop is ended by force after 8 seconds, or at once by another Ctrl-C or signal. Ctrl-Z suspends
   the view while the agent goes on, `fg` comes back. The terminal is given back in
   all of these and after a crash; only `kill -9` cannot (`reset` helps then).
 - **What it keeps.** `code-history.jsonl` (your messages) and `code-sessions.jsonl`

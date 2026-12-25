@@ -13,12 +13,16 @@
   `terminal.ts` and `screen.ts`. Do not write to `stdout` or `stderr` while the view is open.
 - **The margin is ours**: every transcript row starts with two cells only we write (`transcript-view.ts`), what a tool
   wrote stands two further in, and a note (`Conversation.note`) never holds a word of the agent's.
-- **The permission view** (`permission-view.ts`): shows every field or refuses; every row must have been confirmed by the
-  terminal (`questions.ts`) before Ctrl-Y counts; a key pressed early, held down or bundled with other input never counts.
-  Lay the agent's lines out with `widestCells`, so none ends outside the screen. No "always", no way to allow everything.
+- **The permission view** (`permission-view.ts`): nothing between what is asked and what is shown may shorten, drop or change
+  a character. `reveal` can be undone, `widestCells` puts every character in one cell, and a request that a row cannot hold
+  whole (`isDrawnWhole`), or that was changed by reading it, is refused. The property test there says so: extend its alphabet.
+- **An answer is meant**: every page confirmed by the terminal at its real size (`questions.ts`), then a quiet moment
+  (`Quiet`: any input starts it again, an allow makes it longer). No "always", no way to allow everything.
+- **What is cut says so**: a label, a title, a block, a list. `clean` first, then the `Redactor`, never the other way (`readable`).
 - **Linear on hostile text**: no pattern that backtracks over a long run (`text.ts`, `markdown.ts`), and a bound on
   everything kept (`conversation.ts`). `text.test.ts` has the inputs that used to be slow.
-- **Modes**: whatever `ENTER` switches on, `LEAVE` switches off, on every way out (`terminal.ts`).
+- **Modes and signals**: whatever `ENTER` switches on, `LEAVE` switches off, on every way out (`terminal.ts`). The signals are
+  heard until the agent has ended (`release`), and `exit` ends it: it never outlives the CLI.
 - **Files**: only through `tui/store.ts` (0600, no link followed, `hasSecret` first).
 - **Tests**: pure parts beside their file; `tui/app.test.ts` drives the real program on a pseudo-terminal and waits for
   what is on the screen, never for a time; `tui/host.test.ts` does it with a built `neore-host` (`NEORE_HOST_BIN`).

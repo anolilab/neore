@@ -32,13 +32,26 @@ what a screen that is redrawn needs:
   that was on its way during a suspend matches nothing. An answer that is lost is asked for again after 3 seconds.
 - **Read to its end.** Only confirmed rows count, and only in one piece from the first row, so jumping to the end does not
   help. The place reached is counted in characters, so a resize keeps it.
-- **Settled.** The keys answer 700 ms after the request was first confirmed, and a press before that starts the time again:
-  a held Ctrl-Y (keys repeat about every 30 ms) that allowed one request never allows the next. It also covers a multiplexer,
-  which answers for itself before the person's own terminal has drawn anything.
-- **Chords.** Ctrl-Y and Ctrl-N are not typed in prose, and an allow that arrives in one read with anything else is ignored.
-- **Nothing off the edge.** Terminals disagree on the width of ambiguous characters, emoji with a skin colour and flags. With
-  automatic wrap off, a row wider than expected would lose its end. The agent's lines are therefore laid out with the most
-  room any terminal gives a character (`widestCells`), and a wrapped line has no number on its other rows.
+- **At its real size.** Each question first sends the cursor to the far corner and asks there. A window smaller than the system
+  says (a serial line, a wrong `stty`) would cut the rows of a drawing it still confirms; the view is then laid out again.
+- **Quiet.** The keys answer 700 ms after the last input and after each page was confirmed, whichever is later. One clock for
+  the whole program (`Quiet`), since what disturbs it happens between requests too: a held key repeats faster than that once it
+  repeats, and before it repeats for the first time (up to 2 s on some keyboards) the 2.5 s after an allow hold. The pieces of a
+  paste, marked or not, start it again. The time after each page also covers a multiplexer, which answers for itself.
+- **Why not a word to type.** Typing a word shown on the screen would stop the same things and one more: a lone Ctrl-Y in a
+  paste, after 700 ms of silence. It costs four keys on every command, and people who type a word fifty times a day stop
+  reading. The chord with the clock was kept; `Quiet` is the place to change it.
+- **Character for character.** The first version laid the request out like any text, and a terminal draws several characters as
+  one: some letters take in what follows them (U+0D4E), Korean parts and marks pile up, and a long one was cut to be drawn at
+  all. A command could so hide its second half. Now `reveal` spells out everything that is not one visible character, or a
+  letter with at most three marks, and spells a `<U+` that was there before, so its result can be turned back into the text.
+  `widestCells` puts each character of that in exactly one cell, with the most room any terminal gives it: with automatic wrap
+  off, a row wider than expected would lose its end. `isDrawnWhole` then holds each row against what would be sent to the
+  terminal, and a row that differs refuses the request. The property test draws random texts of the worst characters at four
+  widths and puts the rows together again.
+- **As it was sent.** A number too large to be read exactly, a key with invisible characters in it and a second way to allow it
+  once refuse the request. A part in an unexpected form (an old text that is no text, a state that is no state) is shown as data,
+  and the agent's own words for its allow option are shown when they are not "Allow once".
 - **A terminal that never answers** gets the line client: `run` asks once before it starts the agent.
 
 What it cannot do: tell a person that a letter is Cyrillic and not Latin. It says when a request has right-to-left letters,
@@ -59,7 +72,25 @@ The CLI sets no arm: it shows a plan when one arrives and offers `/processes` wh
 Raw mode turns Ctrl-C and Ctrl-Z into bytes; the signals still arrive from outside. A suspend leaves the screen, puts the
 default action of SIGTSTP back and sends it to the whole process group, as the terminal itself would. A program that is the
 leader of an orphaned group is not stopped by the kernel, so the view returns by itself after 250 ms. An error nobody caught
-gives the terminal back in `uncaughtExceptionMonitor`, before Node prints the error.
+gives the terminal back in `uncaughtExceptionMonitor`, before Node prints the error, and `exit` then kills the agent.
+
+Leaving has two steps: `close` gives the terminal back at once, and `release` stops hearing the signals once the agent has
+ended, which can take 8 seconds. In between a second signal ends the agent by force. A hang-up comes as a failed read, a failed
+write and a signal, in any order: together they count once.
+
+An agent has ended when its process has, and not when its output has: a process it left behind can hold that open for good, so it
+is read for one second more (`DRAIN_MS`, `process.ts`; the line client too).
+
+## Pastes
+
+A paste stays a paste until its end mark. When it stalls for 3 seconds what has arrived is shown, and Ctrl-C ends it; otherwise it
+ends after 30 more seconds of silence. In the meantime an Enter in it is a line break and sends nothing. A terminal that marks no
+paste sends lines as typed ones: there an Enter is a line break only when more text came in the same read.
+
+## Size
+
+The transcript lays out only the blocks on the screen and those it passes when it moves (`TranscriptView`), and keeps the rows of
+200 of them. Before, a session of 10 million characters was laid out whole at every new width, which took seconds.
 
 ## With the real agent
 
