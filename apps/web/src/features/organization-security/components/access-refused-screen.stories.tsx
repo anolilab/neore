@@ -1,0 +1,68 @@
+import { api } from "@neore/backend/api";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { within } from "storybook/test";
+
+import { userFixtures } from "@/storybook/fixtures/user";
+import type { LunoraFixture } from "@/storybook/lunora";
+import { lunora, lunoraError, lunoraHandlers } from "@/storybook/lunora";
+import { ORGANIZATION } from "@/storybook/session";
+
+import AccessRefusedScreen from "./access-refused-screen";
+
+const { getMySignInStanding } = api.organization_security.functions;
+
+const refused = (reason: "two_factor" | "two_factor_setup", hasPassword = true): LunoraFixture =>
+    lunora(getMySignInStanding, {
+        email: "ada@example.com",
+        hasPassword,
+        refusals: [{ organizationId: ORGANIZATION.id, organizationName: ORGANIZATION.name, reason }],
+        twoFactorEnabled: reason === "two_factor",
+    });
+
+const handlersFor = (fixture: LunoraFixture) => {
+    return { msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), fixture) } } };
+};
+
+const meta = {
+    component: AccessRefusedScreen,
+    parameters: { layout: "fullscreen", persona: "org-member" },
+    title: "Auth/Organization refuses the sign-in",
+} satisfies Meta<typeof AccessRefusedScreen>;
+
+export default meta;
+
+type Story = StoryObj<typeof meta>;
+
+const WAIT = { timeout: 15_000 } as const;
+
+/** Two-factor is set up: this sign-in only has to show a code. */
+export const EnterCode: Story = {
+    parameters: handlersFor(refused("two_factor")),
+    play: async ({ canvasElement }) => {
+        await within(canvasElement).findByRole("button", { name: "Confirm code" }, WAIT);
+    },
+};
+
+/** No second factor yet, on an account with a password. */
+export const SetUp: Story = {
+    parameters: handlersFor(refused("two_factor_setup")),
+    play: async ({ canvasElement }) => {
+        await within(canvasElement).findByLabelText("Your password", {}, WAIT);
+    },
+};
+
+/** The same for a person who signs in with a link or a Google account. */
+export const SetUpWithoutPassword: Story = {
+    parameters: handlersFor(refused("two_factor_setup", false)),
+    play: async ({ canvasElement }) => {
+        await within(canvasElement).findByRole("button", { name: "Set up two-factor" }, WAIT);
+    },
+};
+
+/** What is asked could not be read. */
+export const CannotCheck: Story = {
+    parameters: handlersFor(lunoraError(getMySignInStanding, "SERVICE_UNAVAILABLE", "Try again shortly", 503)),
+    play: async ({ canvasElement }) => {
+        await within(canvasElement).findByRole("button", { name: "Try again" }, WAIT);
+    },
+};

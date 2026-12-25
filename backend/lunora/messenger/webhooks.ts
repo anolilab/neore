@@ -37,6 +37,7 @@ import { SIGNED_REQUEST_WINDOW_MS } from "../lib/crypto";
 import { httpScheduler } from "../lib/http-scheduler";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { readTextWithin } from "../lib/sign-request";
+import { credentialAccess } from "../organization-security/access-worker";
 import { checkSenderPairing } from "./pairing";
 import {
     isMemoryCommand,
@@ -100,7 +101,7 @@ interface AcceptOptions {
  * messenger keys. `null` when the connection is unknown, disconnected, of another
  * platform, or missing any required key — callers answer all of these with the
  * same 401. A paused connection resolves with `isPaused: true`: the caller
- * verifies the signature as usual and then drops the message with a 200.
+ * verifies the signature as usual and then drops the message with a 200. So does one whose owner may not use the account now.
  */
 export const resolveConnectionAndKeys = async <Key extends string>(
     context: HttpActionCtx,
@@ -134,7 +135,11 @@ export const resolveConnectionAndKeys = async <Key extends string>(
         }
     }
 
-    return { connection, isPaused: connection.status === "paused", keys: keys as Record<Key, string> };
+    // A bot answers with the owner's chats and memory, so an account an organization's sign-in rule or a suspension shuts out is
+    // treated like a paused connection: the message is verified and dropped.
+    const { status } = await credentialAccess(connection.userId);
+
+    return { connection, isPaused: connection.status === "paused" || status !== "ok", keys: keys as Record<Key, string> };
 };
 
 /** Where a command's reply goes, and what the platform needs to send it. */

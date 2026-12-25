@@ -30,6 +30,8 @@ import {
     mintExtensionAccessToken,
     revokeExtensionSession,
 } from "./extension-grant";
+import { sessionAccess } from "../organization-security/access-worker";
+import type { SessionProof } from "./organization-access-guard";
 
 const trustedRedirectUris = parseTrustedExtensionRedirectUris(TRUSTED_EXTENSION_REDIRECT_URIS);
 
@@ -73,9 +75,16 @@ export const authorizeExtensionHttpAction = async (context: HttpActionCtx, reque
         // Only the web app's own session (`sid`) approves, read from its row for its impersonation mark. An app's grant
         // (`gsid`) carries no mark, so it cannot show it is not an admin's, and approves nothing.
         const { sessionId } = ((await context.auth.getIdentity()) ?? {}) as { sessionId?: unknown };
-        const session =
+        const placed =
             userId && typeof sessionId === "string"
                 ? await context.runQuery(internal.auth.session_organization.getSessionOrganizationForCap, { sessionId, userId, viaGrant: false })
+                : null;
+        const session =
+            placed && userId && typeof sessionId === "string"
+                ? {
+                      ...placed,
+                      proof: (await context.runQuery(internal.organization_security.session_proof.getSessionProof, { sessionId, userId })) as SessionProof,
+                  }
                 : null;
         const result = await authorizeExtension(createExtensionGrantStore(getAuth()), { ...body, session, trustedRedirectUris, userId });
 
@@ -105,7 +114,7 @@ export const extensionAccessTokenHttpAction = async (_context: HttpActionCtx, re
         const { token } = await readBody(request, (value) => tokenBody.parse(value));
         // The same origin `server.ts` pins `iss`/`aud` to when verifying.
         const origin = PUBLIC_ORIGIN || new URL(request.url).origin;
-        const result = await mintExtensionAccessToken(createExtensionGrantStore(getAuth()), { origin, token });
+        const result = await mintExtensionAccessToken(createExtensionGrantStore(getAuth()), { access: sessionAccess, origin, token });
 
         return Response.json(result, { headers: NO_STORE });
     } catch (error) {

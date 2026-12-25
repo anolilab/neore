@@ -34,7 +34,8 @@ const SecuritySettingsCards = ({ className, classNames }: AuthCardProps) => {
                 <ProvidersCard accounts={accounts} classNames={classNames} isPending={accountsPending} refetch={refetchAccounts} skipHook />
             )}
 
-            {twoFactor && credentialsLinked && <TwoFactorCard classNames={classNames} />}
+            {/* An account that signs in without a password sets it up too: an organization may require it of every member. */}
+            {twoFactor && !isAnonymous && accounts && <TwoFactorCard classNames={classNames} hasPassword={credentialsLinked === true} />}
 
             {passkey && !isAnonymous && <PasskeysCard classNames={classNames} />}
 

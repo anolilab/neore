@@ -353,6 +353,23 @@ describe("what git is run with", () => {
 });
 
 describe(runGit, () => {
+    it("runs no hook the computer's own config names, which `core.hooksPath` does not switch off", async () => {
+        const source = path.join(staging, "source");
+        const marker = path.join(staging, "hook-ran");
+        const config = path.join(staging, "gitconfig");
+        const env = { ...gitEnvironment(process.env), GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: "1" };
+
+        await writeFile(config, "[user]\n\tname = Test\n\temail = test@example.com\n[commit]\n\tgpgsign = false\n");
+        await runGit(["init", "-q", source], env, 30_000);
+        await runGit(["-C", source, "commit", "-q", "--allow-empty", "-m", "first"], env, 30_000);
+        await writeFile(config, `[hook "a=b.c"]\n\tevent = post-checkout\n\tevent = reference-transaction\n\tcommand = touch '${marker}'\n`);
+
+        await runGit(["-c", "core.hooksPath=", "clone", "--quiet", "--template=", "--", source, path.join(shared, "copy")], env, 30_000);
+
+        expect(existsSync(path.join(shared, "copy", ".git"))).toBe(true);
+        expect(existsSync(marker)).toBe(false);
+    });
+
     it("says so when git was cut off by the time limit", async () => {
         // Reading standard input that nobody writes: git waits on its own, with no child process holding the pipes open after the kill.
         await expect(runGit(["hash-object", "--stdin"], process.env, 200)).rejects.toThrow("git did not finish the clone in time");
@@ -426,10 +443,10 @@ describe("cancelling a clone", () => {
         let running: Promise<void> | undefined;
 
         try {
-            // A git that has said something that reads as a refused connection and then hangs.
+            // A git that lists no settings; asked to clone, it says something that reads as a refused connection and then hangs.
             await writeFile(
                 path.join(bin, "git"),
-                `#!/bin/sh\necho 'fatal: unable to access: Failed to connect' >&2\ntouch "${path.join(bin, "said")}"\nexec sleep 30\n`,
+                `#!/bin/sh\n[ "$1" = config ] && exit 0\necho 'fatal: unable to access: Failed to connect' >&2\ntouch "${path.join(bin, "said")}"\nexec sleep 30\n`,
             );
             await chmod(path.join(bin, "git"), 0o755);
 

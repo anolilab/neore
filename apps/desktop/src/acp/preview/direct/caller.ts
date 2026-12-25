@@ -398,32 +398,28 @@ export class Caller {
         };
     }
 
+    /**
+     * Sends what follows the head of a request. The other side may answer before it has all of it: what is left is then read and dropped, because leaving the
+     * loop would end the window's connection, and the answer with it.
+     */
     private async sendBody(id: number, body: AsyncIterable<Uint8Array>, outgoing: SendWindow, fail: (code: ResetCode) => void): Promise<void> {
         let sent = 0;
 
         try {
             for await (const chunk of body) {
+                if (!this.streams.has(id)) {
+                    continue;
+                }
+
                 sent += chunk.length;
 
                 if (sent > MAX_REQUEST_BYTES) {
                     fail(RESET.tooLarge);
 
-                    return;
+                    continue;
                 }
 
-                let from = 0;
-
-                while (from < chunk.length) {
-                    // eslint-disable-next-line no-await-in-loop -- in order, as the other side has room for more
-                    const taken = await outgoing.take(Math.min(chunk.length - from, CHUNK_BYTES));
-
-                    if (taken === 0) {
-                        return;
-                    }
-
-                    this.send("data", id, chunk.subarray(from, from + taken));
-                    from += taken;
-                }
+                await this.sendChunk(id, chunk, outgoing);
             }
 
             if (this.streams.has(id)) {
@@ -432,6 +428,23 @@ export class Caller {
         } catch {
             // The window stopped sending.
             fail(RESET.gone);
+        }
+    }
+
+    /** Sends one chunk of a body in order, as the other side has room for more. Stops when the stream is over. */
+    private async sendChunk(id: number, chunk: Uint8Array, outgoing: SendWindow): Promise<void> {
+        let from = 0;
+
+        while (from < chunk.length) {
+            // eslint-disable-next-line no-await-in-loop -- in order
+            const taken = await outgoing.take(Math.min(chunk.length - from, CHUNK_BYTES));
+
+            if (taken === 0) {
+                return;
+            }
+
+            this.send("data", id, chunk.subarray(from, from + taken));
+            from += taken;
         }
     }
 

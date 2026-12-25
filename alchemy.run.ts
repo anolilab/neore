@@ -227,6 +227,7 @@ const PLAIN_ENV_KEYS = new Set([
     "OIDC_BUTTON_LABEL",
     "OIDC_CLIENT_ID",
     "OIDC_ISSUER",
+    "ORGANIZATION_SECURITY_FEATURES",
     // Plugin feature gate: user ids and a switch, not credentials.
     "PLUGIN_AUTHORING_ALLOWED_USERS",
     "PLUGIN_SERVICES_ALLOWED_USERS",

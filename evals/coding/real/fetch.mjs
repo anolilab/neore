@@ -21,6 +21,8 @@ export const MARKER = ".real-fetch.json";
 
 const SHA = /^[0-9a-f]{40}$/u;
 const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
+/** The longest one archive may take to arrive. */
+const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
 
 const fail = (message) => {
     throw new Error(`real fetch: ${message}`);
@@ -32,7 +34,11 @@ const download = async (repository, sha) => {
     }
 
     // `connection: close`: a task built after minutes of checks (`build.mjs --verify`) would otherwise reuse a pooled connection the server has closed and fail with EPIPE.
-    const response = await fetch(`https://codeload.github.com/${repository}/tar.gz/${sha}`, { headers: { connection: "close" }, redirect: "follow" });
+    const response = await fetch(`https://codeload.github.com/${repository}/tar.gz/${sha}`, {
+        headers: { connection: "close" },
+        redirect: "follow",
+        signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+    });
 
     if (!response.ok) {
         fail(`the download of ${repository} at ${sha} answered ${String(response.status)}`);

@@ -85,6 +85,7 @@
         "./notifications/push-events": "./lunora/notifications/push-events.ts",
         "./package.json": "./package.json",
         "./project-agent-update-input": "./lunora/projects/agent-update-input.ts",
+        "./organization-security/rules": "./lunora/organization-security/rules.ts",
         "./project-note-limits": "./lunora/project-notes/limits.ts",
         "./public-api/mcp-client-config": "./lunora/public-api/mcp-client-config.ts",
         "./public-api/scopes": "./lunora/public-api/scopes.ts",
