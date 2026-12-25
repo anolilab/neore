@@ -98,6 +98,9 @@ export interface TaskFormValues {
     title: string;
 }
 
+/** The first line of a text, as the title of the task it describes. */
+export const titleFromText = (text: string): string => (text.trim().split("\n", 1)[0] ?? "").slice(0, TITLE_MAX);
+
 export const getTaskFormDefaults = (task?: BoardTask | null, goalId?: Id<"goals"> | null, prefill?: Partial<TaskFormValues>): TaskFormValues => {
     return {
         assignee: task?.codingAgent?.agent ?? "chat",
