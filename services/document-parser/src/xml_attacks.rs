@@ -9,17 +9,12 @@
 //! output the document gives without the crafted part. The timings only mean
 //! something optimised: `cargo test --release` (CI's `rust-worker` job).
 
-use std::{
-    future::Future,
-    pin::pin,
-    task::{Context, Poll, Waker},
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
-use crate::{
+use super::{
     ExtractFailure, extract_document,
     shape::{ContentFormat, DOCX, PPTX},
-    test_fixtures::{self, zip_of},
+    test_fixtures::{self, block_on_counted as block_on, zip_of},
 };
 
 /// A wall-time guard, not the assertion: what the cases assert is the refusal, the skip or the
@@ -37,17 +32,6 @@ const OOXML_MAIN: &str = "http://schemas.openxmlformats.org/wordprocessingml/200
 const OFFICE: &str = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
 const TEXT: &str = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
 const DRAW: &str = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
-
-fn block_on<F: Future>(future: F) -> F::Output {
-    let mut future = pin!(future);
-    let mut context = Context::from_waker(Waker::noop());
-
-    loop {
-        if let Poll::Ready(value) = future.as_mut().poll(&mut context) {
-            return value;
-        }
-    }
-}
 
 /// ` a0="" a1="" ...`
 fn attributes(count: usize) -> String {
@@ -114,17 +98,22 @@ fn assert_bounded(name: &str, mime: &str, crafted: Vec<u8>, plain: Vec<u8>) -> O
     let (expected, _) = run(mime, plain);
     let (outcome, elapsed) = run(mime, crafted);
 
-    eprintln!("{name:<34} {elapsed:>10.2?}  {outcome:?}");
+    eprintln!("{name:<34} {elapsed:>10.2?}  {}", outcome_head(&outcome));
     assert!(
         elapsed < LIMIT,
-        "{name}: took {elapsed:?} ({outcome:?}, ordinary: {expected:?})"
+        "{name}: took {elapsed:?} ({}, ordinary: {})",
+        outcome_head(&outcome),
+        outcome_head(&expected)
     );
 
     if let (Outcome::Read(got), Outcome::Read(want)) = (&outcome, &expected) {
-        assert_eq!(got, want, "{name}: read differently from the ordinary one");
+        assert!(
+            got == want,
+            "{name}: read differently from the ordinary one"
+        );
     }
     if matches!(&outcome, Outcome::Read(text) if text.is_empty()) {
-        panic!("{name}: read nothing ({expected:?})");
+        panic!("{name}: read nothing ({})", outcome_head(&expected));
     }
 
     outcome
@@ -775,6 +764,56 @@ fn html_custom_elements_with_a_wide_start_tag() {
     );
 }
 
+/// 800,000 distinct attribute names over 7 bytes, which html5ever interns in string_cache's global
+/// table. Upstream's 4,096 fixed buckets make chains of N/4096 that every insert walks, so it was
+/// quadratic with nothing crafted: this page (12.8 MB) took 28.9 to 34 s and 800,000 plain
+/// elements 47.6 to 50 s. The vendored table is a growable hash set (`vendor/string_cache/PATCHES.md`).
+///
+/// A correctness check, with no time assertion: reading 800,000 attributes takes seconds in the
+/// pipeline alone, and a bound loose enough for a slow runner (60 s) does not separate the old
+/// table (34 s here) from the new. The cost of the table is asserted by its own test, against a
+/// `HashSet` (`vendor/string_cache/src/dynamic_set.rs`, run by `test:rust` in release). The page
+/// must read exactly as the same page with names of 7 bytes or less, which never enter the table.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timings need --release")]
+fn html_many_distinct_attribute_names_read_as_inline_ones() {
+    const NAMES: usize = 800_000;
+
+    let page_of = |long: bool| {
+        let attributes: String = (0..NAMES)
+            .map(|i| {
+                if long {
+                    format!(r#" data-{i:07}="""#)
+                } else {
+                    format!(r#" a{i:06}="""#)
+                }
+            })
+            .collect();
+
+        page(&format!("<foo-x{attributes}>Custom text</foo-x>"))
+    };
+
+    let (expected, baseline) = run("text/html", page_of(false));
+    let (outcome, elapsed) = run("text/html", page_of(true));
+
+    eprintln!(
+        "{:<34} {elapsed:>10.2?}  (inline names: {baseline:.2?})",
+        "html 800k distinct attributes"
+    );
+    match (&outcome, &expected) {
+        (Outcome::Read(got), Outcome::Read(want)) => {
+            assert!(got == want, "read differently from the inline-name page");
+            assert!(got.contains("Custom text"), "{}", outcome_head(&outcome));
+        }
+        _ => panic!("{}", outcome_head(&outcome)),
+    }
+}
+
+/// The start of a read, for an assertion message (a page of 800,000 elements is long).
+fn outcome_head(outcome: &Outcome) -> String {
+    format!("{outcome:?}").chars().take(200).collect()
+}
+
 fn epub(container: &str, package: &str, chapter: &str) -> Vec<u8> {
     test_fixtures::zip(&[
         ("mimetype", "application/epub+zip"),
@@ -852,7 +891,12 @@ fn a_10_kb_epub_package_cannot_expand_an_entity_past_a_megabyte() {
 fn many_epub_chapters_share_one_namespace_budget() {
     // 150 chapters of 41 KB, each costing 0.8 million copies: under any per-part budget of
     // a million, together 30 times what the shared 4 million allows. Unpatched this is
-    // seconds; patched the budget is gone after a few chapters and the rest fail at once.
+    // seconds (about 2 s at this size, 19 s at 1,290 chapters); patched the budget is gone after a
+    // few chapters and the rest fall back to their text. A wall guard cannot tell the two apart at
+    // a size the patched build also reads quickly (1,290 chapters take 11 to 20 s patched, from
+    // reading the archive alone), so it is a generous sanity bound for a loaded runner (0.8 s
+    // idle, 1.5 to 6.5 s at a load average of 60), and the budget itself is asserted by the
+    // vendored roxmltree tests (`cargo test --manifest-path vendor/roxmltree/Cargo.toml`).
     let chapters = 150;
     let items: String = (0..chapters)
         .map(|n| {
@@ -885,7 +929,7 @@ fn many_epub_chapters_share_one_namespace_budget() {
     // Each chapter still reads: a chapter over the budget falls back to its text.
     let (outcome, elapsed) = run(EPUB_MIME, build(&heavy));
     eprintln!("{:<34} {elapsed:>10.2?}", "epub 150 chapters");
-    assert!(elapsed < LIMIT, "{elapsed:?}");
+    assert!(elapsed < Duration::from_secs(10), "{elapsed:?}");
     assert!(
         matches!(&outcome, Outcome::Read(t) if t.contains("Chapter text")),
         "{outcome:?}"

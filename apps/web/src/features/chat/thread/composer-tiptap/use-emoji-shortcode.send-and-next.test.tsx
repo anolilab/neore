@@ -3,7 +3,7 @@
  * leaves a plain Enter repeating, and that must not insert the highlighted emoji. A fresh press afterwards picks as usual.
  */
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { holdSendAndNextKey, releaseSendAndNextKey } from "@/features/keyboard/lib/send-and-next-binding";
 
@@ -19,9 +19,15 @@ vi.mock("@lingui/core/macro", () => {
     return { plural: (value: number, forms: { one: string; other: string }) => forms.other.split("#").join(String(value)) };
 });
 
+const { loadEmojiIndex } = await import("./emoji-shortcode/emoji-index");
 const { useEmojiShortcode } = await import("./use-emoji-shortcode");
 
 describe("useEmojiShortcode and a held send-and-next key", () => {
+    // The emoji data is a large import: loaded in the test, it can outlast waitFor on a busy machine.
+    beforeAll(async () => {
+        await loadEmojiIndex();
+    });
+
     afterEach(() => {
         releaseSendAndNextKey();
     });

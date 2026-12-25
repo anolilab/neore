@@ -65,6 +65,10 @@ const appendChunks = (transcript: ReturnType<typeof emptyTranscript>, chunks: Ch
             appendChildEvent(transcript, chunk.event);
         }
 
+        if (chunk.event?.kind === "linked_server") {
+            transcript.linkedServer = true;
+        }
+
         if (chunk.event?.kind === "media") {
             const { contentType, fileId, name, reference, size, storageKey } = chunk.event;
 

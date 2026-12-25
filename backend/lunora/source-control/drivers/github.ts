@@ -57,9 +57,10 @@ import { COMMENT_FIELDS, commentsOf, editComment, listDiscussions, postComment }
 import { githubIssueReader } from "./github-issues";
 import { approveRun, listRunsAwaitingApproval } from "./github-runs";
 import { mergeStack, pullStackSchema, readBackgroundMerge, readStack, stackOf, stackOrUnreadable } from "./github-stack";
-import { BODY_MAX_CHARS, clampPage, fitPatches, toMs } from "./shared";
+import { BODY_MAX_CHARS, BODY_TOO_LONG_REASON, clampPage, fitPatches, toMs } from "./shared";
 
 export { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./github-address";
+export { BODY_TOO_LONG_REASON } from "./shared";
 
 export const GITHUB_API_ORIGIN = "https://api.github.com";
 
@@ -1768,8 +1769,6 @@ const confirmedOrUnknown = async <T>(mutation: () => Promise<T>): Promise<T> => 
 };
 
 const editedSchema = z.object({ pullRequest: z.object({ body: z.string().nullable(), id: z.string(), title: z.string() }).nullable() }).nullable();
-
-export const BODY_TOO_LONG_REASON = "This description is too long to edit here; edit it on the host.";
 
 const editPullRequest = async (request: HostRequest, ref: PullRequestRef, edit: PullRequestEdit, beforeWrite?: () => Promise<void>): Promise<void> => {
     // The title is compared after the host's own trimming, so a stray space does not read as a change the host did not keep.

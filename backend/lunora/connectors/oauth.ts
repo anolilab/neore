@@ -172,6 +172,8 @@ export const completeConnectorOAuth = authAction
         }
 
         const accountLabel = tokens.accountLabel?.slice(0, 200);
+        // Judged again: only a stored value that is still a chat path goes back to the page.
+        const returnTo = isSafeReturnTo(consumed.returnTo) ? { returnTo: consumed.returnTo } : undefined;
         const grant = {
             ...(accountLabel && { accountLabel }),
             encryptedTokens: await encryptConnectorTokens({
@@ -195,7 +197,7 @@ export const completeConnectorOAuth = authAction
 
             ctx.log.event("connectors.complete_connector_oauth", { hasRefreshToken: grant.hasRefreshToken, kind: "mcp" });
 
-            return { ...(accountLabel && { accountLabel }), kind: "mcp" as const, name: target.name };
+            return { ...(accountLabel && { accountLabel }), kind: "mcp" as const, name: target.name, ...returnTo };
         }
 
         await ctx.runMutation(internal.connectors.store.saveConnectorGrant, {
@@ -210,7 +212,6 @@ export const completeConnectorOAuth = authAction
             ...(accountLabel && { accountLabel }),
             kind: "connector" as const,
             name: definition?.name ?? target.slug,
-            // Judged again: only a stored value that is still a chat path goes back to the page.
-            ...(isSafeReturnTo(consumed.returnTo) && { returnTo: consumed.returnTo }),
+            ...returnTo,
         };
     });

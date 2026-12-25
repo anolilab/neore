@@ -74,6 +74,10 @@ impl<'a> Package<'a> {
     }
 }
 
+/// The most the charts, diagrams and notes of one presentation may reread, in bytes. A tighter
+/// `SecurityLimits::max_archive_size` lowers it; a looser one does not raise it.
+const MAX_REREAD_BYTES: u64 = 48 * 1024 * 1024;
+
 /// What xberg does for one slide.
 #[derive(Clone, Copy, Default)]
 struct Cost {
@@ -117,7 +121,9 @@ pub fn check_presentation(bytes: &[u8], limits: &SecurityLimits) -> Result<(), &
         .filter(|name| name.starts_with("ppt/slides/slide") && name.ends_with(".xml"))
         .map(Cow::into_owned)
         .collect();
-    let max_bytes = limits.max_archive_size as u64;
+    // Its own budget: `max_archive_size` is what xberg may inflate of a whole archive, and a native
+    // server raises that to 2 GiB. What the frames and notes of one deck may reread stays here.
+    let max_bytes = (limits.max_archive_size as u64).min(MAX_REREAD_BYTES);
     let mut remaining = max_bytes;
     let listed = listed_slides(&mut package, &mut remaining)?;
 
@@ -414,8 +420,8 @@ fn each_element(
 
 #[cfg(test)]
 mod tests {
+    use super::super::test_fixtures::{chart_frame, deck, diagram_frame, docx};
     use super::*;
-    use crate::test_fixtures::{chart_frame, deck, diagram_frame, docx};
 
     const MIB: u64 = 1024 * 1024;
 
@@ -508,6 +514,32 @@ mod tests {
         assert_eq!(
             check_listing(&[1, 1], &[String::new()], &[]),
             Err("presentation lists a slide twice")
+        );
+    }
+
+    #[test]
+    fn a_raised_archive_limit_does_not_raise_the_reread_budget() {
+        let part = " ".repeat(MIB as usize);
+        let charts = [("ppt/charts/chart1.xml", part.as_str())];
+        let slides = |frames: usize| {
+            let listed = [1];
+
+            deck(&listed, &[chart_frame("rId3").repeat(frames)], &charts)
+                .finish()
+                .unwrap()
+                .into_inner()
+        };
+        let native = SecurityLimits {
+            max_archive_size: 2 * 1024 * 1024 * 1024,
+            ..SecurityLimits::default()
+        };
+
+        // 1 MiB a read: 40 reads fit in 48 MiB, 60 do not, whatever the archive limit says.
+        assert_eq!(check_presentation(&slides(40), &native), Ok(()));
+        assert_eq!(check_presentation(&slides(60), &native), TOO_MUCH);
+        assert_eq!(
+            check_presentation(&slides(60), &SecurityLimits::default()),
+            TOO_MUCH
         );
     }
 

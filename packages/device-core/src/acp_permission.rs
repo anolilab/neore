@@ -130,6 +130,15 @@ struct Pending {
     sender: Sender<Outcome>,
 }
 
+impl Pending {
+    /// Whether this is the request the backend and the desktop name by `request_id`. A request without an id has no name.
+    fn is_named(&self, session_id: &str, request_id: &str) -> bool {
+        !request_id.is_empty()
+            && self.request.request_id == request_id
+            && self.request.session_id == session_id
+    }
+}
+
 /// The sessions that were handed untrusted content. Never shrinks while the process runs: the agent's context keeps
 /// what it was given for the life of the session, and the agent dies with this process.
 #[derive(Default)]
@@ -429,11 +438,7 @@ impl AcpPermissions {
         let mut queue = self.queue.lock().unwrap();
         let index = queue
             .iter()
-            .position(|pending| {
-                !request_id.is_empty()
-                    && pending.request.request_id == request_id
-                    && pending.request.session_id == session_id
-            })
+            .position(|pending| pending.is_named(session_id, request_id))
             .ok_or(ALREADY_ANSWERED)?;
         let allows = queue[index]
             .request
@@ -486,11 +491,7 @@ impl AcpPermissions {
         let mut queue = self.queue.lock().unwrap();
         let index = queue
             .iter()
-            .position(|pending| {
-                !request_id.is_empty()
-                    && pending.request.request_id == request_id
-                    && pending.request.session_id == session_id
-            })
+            .position(|pending| pending.is_named(session_id, request_id))
             .ok_or(ALREADY_ANSWERED)?;
 
         Ok(decline_at(&mut queue, index))
@@ -552,6 +553,22 @@ impl AcpPermissions {
         summaries.reverse();
 
         Ok(summaries)
+    }
+
+    /// Answers one request `cancelled`: the agent withdrew it. `false` when it is already gone.
+    pub fn cancel_request(&self, session_id: &str, request_id: &str) -> bool {
+        let mut queue = self.queue.lock().unwrap();
+        let Some(index) = queue
+            .iter()
+            .position(|pending| pending.is_named(session_id, request_id))
+        else {
+            return false;
+        };
+        let pending = queue.remove(index);
+
+        let _ = pending.sender.send(Outcome::Cancelled);
+
+        true
     }
 
     /// Answers every request of one session `cancelled`: the host sent `session/cancel`, or the agent ended.
@@ -1053,6 +1070,31 @@ mod tests {
         for waiting in [first, second, third, fourth] {
             assert_eq!(waiting.join().unwrap(), Outcome::Cancelled);
         }
+    }
+
+    #[test]
+    fn a_request_the_agent_withdrew_cannot_be_answered_from_anywhere() {
+        let permissions = Arc::new(AcpPermissions::default());
+        let named = |id: &str| PermissionRequest {
+            request_id: id.into(),
+            ..request("s1", id)
+        };
+        let (id, withdrawn) = queue(&permissions, named("r1"));
+        let (_, kept) = queue(&permissions, named("r2"));
+
+        assert!(!permissions.cancel_request("s2", "r1"));
+        assert!(!permissions.cancel_request("s1", ""));
+        assert!(permissions.cancel_request("s1", "r1"));
+        assert!(!permissions.cancel_request("s1", "r1"));
+        assert_eq!(withdrawn.join().unwrap(), Outcome::Cancelled);
+        assert!(permissions.answer(id, "allow").is_err());
+        assert_eq!(
+            permissions.answer_remote("s1", "r1", "allow"),
+            Err(ALREADY_ANSWERED.to_string())
+        );
+        assert_eq!(permissions.view().len(), 1);
+        permissions.decline_remote("s1", "r2").unwrap();
+        assert_eq!(kept.join().unwrap(), selected("reject"));
     }
 
     #[test]

@@ -1,5 +1,5 @@
 /**
- * The catalogue connectors a person signed in to that cannot be used until they sign in again: status `expired` or `error`.
+ * The catalogue connectors a person signed in to, and their own MCP servers, that cannot be used until they sign in again: status `expired` or `error`.
  * Read by the chat run (which tells the model and leaves a note on the reply) and by the app (a card above the composer).
  * Names and slugs only: no token, no provider error text, no `lastError`.
  */
@@ -19,6 +19,7 @@ const vSignedOutConnector = v.object({
     kind: v.union(v.literal("error"), v.literal("signed_out")),
     name: v.string(),
     slug: v.string(),
+    source: v.optional(v.literal("server")),
 });
 
 /**
@@ -39,6 +40,52 @@ export const isConnectorSignedIn = async (ctx: Pick<QueryCtx, "db">, userId: str
         .first();
 
     return row !== null && row.status !== "disconnected" && !needsSignInAgain(row, Date.now());
+};
+
+/**
+ * The person's own MCP servers with the grant each is signed in with. A grant counts for the server saved under its name at its address,
+ * as a run uses it (`withMcpServerGrants`): one left from an address the server had before says nothing about it. Two servers under one
+ * name are left out, since a name cannot say which is meant.
+ */
+const ownServerGrants = async (ctx: Pick<QueryCtx, "db">, userId: string) => {
+    const [preferences, grants] = await Promise.all([
+        ctx.db
+            .query("aiUserPreferences")
+            .withIndex("by_userId", (q) => q.eq("userId", userId))
+            .first(),
+        ctx.db
+            .query("mcpServerGrants")
+            .withIndex("by_user_and_server", (q) => q.eq("userId", userId))
+            .collect(),
+    ]);
+    const servers = preferences?.mcpServers ?? [];
+
+    return servers.flatMap((server) => {
+        const grant = grants.find((candidate) => candidate.serverName === server.name && candidate.serverUrl === server.url);
+
+        return grant && grant.status !== "disconnected" && servers.filter(({ name }) => name === server.name).length === 1 ? [{ grant, server }] : [];
+    });
+};
+
+/** The same as for a connector (`isConnectorSignedIn`), for one of the person's own servers, by the name it is saved under. */
+export const isOwnServerSignedIn = async (ctx: Pick<QueryCtx, "db">, userId: string, name: string): Promise<boolean> => {
+    const own = await ownServerGrants(ctx, userId);
+    const found = own.find(({ server }) => server.name === name);
+
+    return found !== undefined && !needsSignInAgain(found.grant, Date.now());
+};
+
+const signedOutServersOf = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<ConnectorStatePart[]> => {
+    const now = Date.now();
+    const found = await ownServerGrants(ctx, userId);
+
+    return found
+        .filter(({ grant, server }) => server.enabled && needsSignInAgain(grant, now))
+        .map(({ grant, server }): ConnectorStatePart => {
+            return { kind: grant.status === "expired" ? "signed_out" : "error", name: cleanConnectorName(server.name), slug: server.name, source: "server" };
+        })
+        .toSorted((a, b) => a.slug.localeCompare(b.slug))
+        .slice(0, MAX_SIGNED_OUT);
 };
 
 const signedOutConnectorsOf = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<ConnectorStatePart[]> => {
@@ -73,8 +120,18 @@ export const listSignedOutConnectors = internalQuery
     .output(v.array(vSignedOutConnector))
     .query(async ({ args: { userId }, ctx }) => await signedOutConnectorsOf(ctx, userId));
 
-/** For the app: the caller's own connectors that need signing in again. Read after first paint. */
+/** For the chat run: the servers `userId` added themselves that need signing in again. */
+export const listSignedOutServers = internalQuery
+    .input({ userId: v.string() })
+    .output(v.array(vSignedOutConnector))
+    .query(async ({ args: { userId }, ctx }) => await signedOutServersOf(ctx, userId));
+
+/** For the app: the caller's own connectors and servers that need signing in again. Read after first paint. */
 export const listMySignedOutConnectors = authQuery
     .input({})
     .output(v.array(vSignedOutConnector))
-    .query(async ({ ctx }) => await signedOutConnectorsOf(ctx, ctx.user.userId));
+    .query(async ({ ctx }) => {
+        const [connectors, servers] = await Promise.all([signedOutConnectorsOf(ctx, ctx.user.userId), signedOutServersOf(ctx, ctx.user.userId)]);
+
+        return [...connectors, ...servers];
+    });

@@ -13,26 +13,14 @@ import type { Infer } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
-import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { authMutation, authQuery } from "../lib/crpc";
-import { decryptKey } from "../lib/encryption";
-import { checkRateLimit } from "../lib/rate-limiter";
-import {
-    DEVICE_CALL_DEADLINE_MS,
-    GLOBAL_INSTRUCTIONS_LIST_TOOL,
-    GLOBAL_INSTRUCTIONS_READ_TOOL,
-    isGlobalInstructionsTool,
-    MAX_OPEN_CALLS_PER_DEVICE,
-} from "./lib/constants";
-import { signDevicePayload } from "./lib/signing";
-import { countOpenCalls, isDeviceOnline, isDeviceOutdated, usesActionBudget } from "./lib/state";
+import { GLOBAL_INSTRUCTIONS_LIST_TOOL, GLOBAL_INSTRUCTIONS_READ_TOOL, isGlobalInstructionsTool } from "./lib/constants";
+import { startSettingsCall } from "./lib/settings-call";
+import { isDeviceOutdated } from "./lib/state";
 import { vDeviceCallStatus } from "./validators";
 
 /** The ids the device knows, in its order. Keep in step with `FILES` in `global_instructions.rs`. */
 export const GLOBAL_INSTRUCTION_FILE_IDS = ["claude", "codex", "gemini", "windsurf"] as const;
-
-/** The `data.code` of a refusal the editor words itself. */
-export const GLOBAL_INSTRUCTIONS_REFUSALS = { BUSY: "DEVICE_BUSY", OFFLINE: "DEVICE_OFFLINE", OUTDATED: "DEVICE_OUTDATED" } as const;
 
 /** The `code` of a call the device answered but this side could not read, so the editor says it in the person's language. */
 export const GLOBAL_INSTRUCTIONS_ANSWER_UNREADABLE = "ANSWER_UNREADABLE";
@@ -123,78 +111,18 @@ export const startGlobalInstructionsCall = authMutation
     })
     .output(v.object({ callId: v.string() }))
     .mutation(async ({ args, ctx }) => {
-        const { impersonatedBy, userId } = ctx.user;
-
-        if (impersonatedBy) {
-            throw new LunoraError("FORBIDDEN", "A device cannot be used while impersonating");
-        }
-
-        if (await isAccountDeletionUnderway(ctx, userId)) {
-            throw new LunoraError("FORBIDDEN", "This account is being deleted");
-        }
-
-        const device = await ctx.db.devices.findFirst({ where: { _id: args.deviceId, userId } });
-
-        if (!device || device.viaDeviceId !== undefined || device.transport !== undefined || device.encryptedSecret === undefined) {
-            throw new LunoraError("NOT_FOUND", "Device not found");
-        }
-
-        const { now } = ctx;
-
-        if (isDeviceOutdated(device)) {
-            throw new LunoraError("CONFLICT", "This computer's app is out of date", { data: { code: GLOBAL_INSTRUCTIONS_REFUSALS.OUTDATED } });
-        }
-
-        if (!isDeviceOnline(device, now)) {
-            throw new LunoraError("CONFLICT", "This computer is offline", { data: { code: GLOBAL_INSTRUCTIONS_REFUSALS.OFFLINE } });
-        }
-
-        if ((await countOpenCalls(ctx, device._id, usesActionBudget, MAX_OPEN_CALLS_PER_DEVICE)) >= MAX_OPEN_CALLS_PER_DEVICE) {
-            throw new LunoraError("TOO_MANY_REQUESTS", "This computer is busy", { data: { code: GLOBAL_INSTRUCTIONS_REFUSALS.BUSY } });
-        }
-
-        const limited = await checkRateLimit(ctx, "devices/call:free", { key: userId });
-
-        if (!limited.ok) {
-            throw new LunoraError("TOO_MANY_REQUESTS", "Too many requests");
-        }
-
         const toolName = args.files === undefined ? GLOBAL_INSTRUCTIONS_LIST_TOOL : GLOBAL_INSTRUCTIONS_READ_TOOL;
-        const input = args.files === undefined ? {} : { files: args.files };
-        const deadline = now + DEVICE_CALL_DEADLINE_MS;
-        const callId = await ctx.db.insert("deviceCalls", {
-            createdAt: now,
-            deadline,
-            deviceId: device._id,
-            deviceName: device.name,
-            envelope: "",
-            input: JSON.stringify(input),
-            signature: "",
-            status: "pending",
-            taintedBy: [],
+        const { callId } = await startSettingsCall(ctx, {
+            deviceId: args.deviceId,
+            input: args.files === undefined ? {} : { files: args.files },
+            isOutdated: isDeviceOutdated,
+            originTitle: ORIGIN_TITLE,
             toolName,
-            userId,
         });
-        const envelope = JSON.stringify({
-            callId,
-            deviceId: device._id,
-            expiresAt: deadline,
-            input,
-            issuedAt: now,
-            kind: "call",
-            nonce: crypto.randomUUID(),
-            taintedBy: [],
-            threadTitle: ORIGIN_TITLE,
-            tool: toolName,
-            v: 1,
-        });
-        const secret = await decryptKey(device.encryptedSecret, "device-secrets");
-
-        await ctx.db.patch("deviceCalls", callId, { envelope, signature: await signDevicePayload(secret, "call", envelope) });
 
         ctx.log.event("devices.start_global_instructions_call", { files: args.files?.length ?? 0, tool: toolName });
 
-        return { callId: callId as string };
+        return { callId };
     });
 
 /**

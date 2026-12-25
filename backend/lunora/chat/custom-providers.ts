@@ -77,6 +77,7 @@ const vCustomProviderView = v.object({
     hasApiKey: v.boolean(),
     id: v.string(),
     last4: v.optional(v.string()),
+    leanTools: v.boolean(),
     models: v.array(vModel),
     name: v.string(),
     region: v.optional(v.string()),
@@ -90,6 +91,7 @@ const vDecryptedCustomProvider = v.object({
     apiVersion: v.optional(v.string()),
     baseUrl: v.string(),
     id: v.string(),
+    leanTools: v.boolean(),
     models: v.array(vModel),
     region: v.optional(v.string()),
     supportsTools: v.boolean(),
@@ -186,6 +188,7 @@ export const listCustomProviders = authQuery
                     hasApiKey: Boolean(row.encryptedKey),
                     id,
                     ...(row.encryptedKey && row.last4 && { last4: row.last4 }),
+                    leanTools: row.leanTools === true,
                     models: row.models ?? [],
                     name: row.name,
                     ...(row.region && { region: row.region }),
@@ -210,6 +213,8 @@ export const saveCustomProvider = authMutation
         enabled: v.boolean(),
         /** Omit to create a new endpoint. */
         id: v.optional(vProviderId),
+        /** Offer few tools up front and let the model find the rest. Omitted = keep what is saved. */
+        leanTools: v.optional(v.boolean()),
         models: v.array(vModel),
         name: v.string().check((value) => value.length <= 200, { message: "Name too long" }),
         /** Bedrock: AWS region; the runtime host is derived from it. */
@@ -308,6 +313,7 @@ export const saveCustomProvider = authMutation
             encryptedKey,
             endpoint: checked.url,
             ...(last4 && { last4 }),
+            ...((args.leanTools ?? existing?.leanTools) === true && !isLocal && args.supportsTools && { leanTools: true }),
             models: sanitizeModels(args.models),
             name,
             // No tools run on the browser path (see `features/local-models`).
@@ -379,6 +385,7 @@ export const getDecryptedCustomProvider = internalQuery
             ...(row.apiVersion && { apiVersion: row.apiVersion }),
             baseUrl: row.endpoint,
             id: providerId,
+            leanTools: row.supportsTools === true && row.leanTools === true,
             models: row.models ?? [],
             ...(row.region && { region: row.region }),
             supportsTools: row.supportsTools === true,

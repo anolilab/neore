@@ -52,6 +52,8 @@ export interface HostMedia {
 
 export interface HostTranscript {
     children: ChildTranscript[];
+    /** The turn ran on the person's own model server (`linked_server` events). */
+    linkedServer?: true;
     media: HostMedia[];
     reasoning: string;
     text: string;
@@ -311,6 +313,7 @@ export const buildHostReply = (input: {
                 ...(children.length > 0 && { subagentTranscripts: children }),
                 ...(input.changes !== undefined && { hostChanges: input.changes }),
                 ...(questions.length > 0 && { hostQuestions: questions }),
+                ...(input.transcript.linkedServer && { linkedServer: true }),
                 ...(usageLimit !== undefined && { usageLimit: { ...(usageLimit.resetAt !== undefined && { resetAt: usageLimit.resetAt }) } }),
             },
         },

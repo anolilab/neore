@@ -122,6 +122,9 @@ vi.mock(import("expo-router"), () => ({
 // eslint-disable-next-line no-restricted-syntax -- secure storage is a native module: no swipe choice was stored
 vi.mock(import("expo-secure-store"), () => ({ getItemAsync: async () => null, setItemAsync: async () => {} } as never));
 
+// eslint-disable-next-line no-restricted-syntax -- it reads secure storage, a native module
+vi.mock(import("@/time-zone/travel-zone-banner"), () => ({ TravelZoneBanner: () => null } as never));
+
 // eslint-disable-next-line no-restricted-syntax -- the signed-in session comes from the app's provider, absent here
 vi.mock(import("@/auth/auth-state"), () => ({ useAuth: () => stable.session } as never));
 
