@@ -63,6 +63,19 @@ describe("what a terminal sends", () => {
         expect(decoder.isWaiting).toBe(false);
     });
 
+    it("reads the rest of a paste that stalled as paste, never as keys, until its end mark or until it is ended", () => {
+        const decoder = new KeyDecoder();
+
+        expect(decoder.read("\u{1B}[200~one\r")).toEqual([]);
+        expect(decoder.flush()).toEqual([{ text: "one\r", type: "paste" }]);
+        expect(decoder.read("two\rthree\u{1B}[20")).toEqual([]);
+        expect(decoder.flush()).toEqual([{ text: "two\rthree", type: "paste" }]);
+        expect(decoder.read("1~x")).toEqual([{ text: "x", type: "text" }]);
+        decoder.read("\u{1B}[200~lost");
+        expect(decoder.endPaste()).toEqual([{ text: "lost", type: "paste" }]);
+        expect(decoder.read("\r")).toEqual([key("enter")]);
+    });
+
     it("gives up on a sequence that never ends", () => {
         const events = decode(`\u{1B}]${"x".repeat(400)}`);
 

@@ -49,8 +49,10 @@ export const PROBE_MS = 5000;
 const ASK_AGAIN_MS = 3000;
 /** The rest of a key sequence follows its Escape at once, also over a slow line. */
 const ESCAPE_MS = 100;
-/** A paste whose end never comes is taken as it is. */
+/** After this long what has arrived of a paste is shown, and after the second one with nothing more its end is not coming. */
 const PASTE_MS = 3000;
+const PASTE_END_MS = 30_000;
+const CTRL_C = "\u{3}";
 /** At most this often is the screen drawn, and never so often that drawing takes more than a quarter of the time. */
 const MIN_FRAME_MS = 40;
 const MAX_FRAME_MS = 1000;
@@ -170,6 +172,8 @@ export class CodeApp {
     private frameMs = MIN_FRAME_MS;
 
     private isLeaveArmed = false;
+
+    private isPasteStalled = false;
 
     private isUnfolded = false;
 
@@ -523,15 +527,54 @@ export class CodeApp {
     private onInput(text: string): void {
         this.stopFlush?.();
         this.stopFlush = undefined;
+
+        if (text === CTRL_C && this.isPasteStalled) {
+            this.isPasteStalled = false;
+            this.flash = undefined;
+            this.onEvents(this.decoder.endPaste());
+            this.plan();
+
+            return;
+        }
+
+        if (this.isPasteStalled) {
+            // It goes on.
+            this.isPasteStalled = false;
+            this.flash = undefined;
+            this.plan();
+        }
+
         this.onEvents(this.decoder.read(text));
 
         if (this.decoder.isWaiting) {
             // Half of something that is still arriving: no moment for an answer.
             this.quiet.disturb(this.context.now());
             this.stopFlush = this.context.code.after(this.decoder.isPasting ? PASTE_MS : ESCAPE_MS, () => {
-                this.onEvents(this.decoder.flush());
+                this.onStall();
             });
         }
+    }
+
+    /** What was held back has waited long enough. A paste stays one, however long its next piece takes, until it was quiet for `PASTE_END_MS`. */
+    private onStall(): void {
+        const { isPasting } = this.decoder;
+
+        this.onEvents(this.decoder.flush());
+
+        if (!isPasting) {
+            return;
+        }
+
+        // Ctrl-C is only a key now that the paste has stalled: in the middle of one it could be a part of it.
+        this.isPasteStalled = true;
+        this.flash = { role: "warn", text: "The paste has not ended yet. Ctrl-C ends it" };
+        this.stopFlush = this.context.code.after(PASTE_END_MS, () => {
+            this.isPasteStalled = false;
+            this.flash = undefined;
+            this.onEvents(this.decoder.endPaste());
+            this.plan();
+        });
+        this.plan();
     }
 
     private onEvents(events: ReadonlyArray<InputEvent>): void {

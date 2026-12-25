@@ -209,6 +209,26 @@ describe.skipIf(process.platform === "win32")("neore code on a terminal", () => 
             expect(copied).not.toMatch(UNSEEN);
         });
 
+        it("keeps a paste that stalls one message: its line breaks send nothing", async () => {
+            const run = await open();
+
+            run.type("\u{1B}[200~first\r");
+            await run.sees("The paste has not ended yet");
+            run.type("second\rthird\r");
+            await run.sees("  third");
+            expect(run.screen).not.toContain("Working");
+            run.type("\u{1B}[201~");
+            await run.sees("Ready");
+            // Not ended yet by the terminal, a paste is ended by the person: then Ctrl-C is a key again.
+            run.type("\u{1B}[200~x");
+            await run.sees("The paste has not ended yet");
+            run.type(CTRL_C);
+            await run.sees("Ready");
+            run.type(CTRL_C);
+            await run.until(() => run.rows.at(-2) === ">");
+            expect(run.exit).toBeUndefined();
+        });
+
         it("takes a paste as one message, and does not mistake a path for a command", async () => {
             const run = await open();
 

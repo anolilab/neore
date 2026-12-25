@@ -217,35 +217,61 @@ export class KeyDecoder {
         return events;
     }
 
-    /** No more input is coming for what is held: a lone Escape is the Escape key, an unfinished paste is what arrived of it. */
+    /**
+     * Nothing came for a moment: a lone Escape is the Escape key, half a sequence is dropped, and what has arrived of a paste is
+     * handed out. The paste goes on: only its end mark or `endPaste` ends it, so what comes late is never read as keys.
+     */
     public flush(): InputEvent[] {
-        const { paste, pending } = this;
+        if (this.paste !== undefined) {
+            const text = this.paste;
 
-        this.pending = "";
-        this.paste = undefined;
+            this.paste = "";
 
-        if (paste !== undefined) {
-            return [{ text: paste + pending, type: "paste" }];
+            return text === "" ? [] : [{ text, type: "paste" }];
         }
 
+        const { pending } = this;
+
+        this.pending = "";
+
         return pending === ESC ? [{ name: "escape", type: "key" }] : [];
+    }
+
+    /** The end mark is not coming any more: what follows is typed again. */
+    public endPaste(): InputEvent[] {
+        const text = (this.paste ?? "") + this.pending;
+
+        this.paste = undefined;
+        this.pending = "";
+
+        return text === "" ? [] : [{ text, type: "paste" }];
     }
 
     private takePaste(events: InputEvent[]): number {
         const end = this.pending.indexOf(PASTE_END);
 
         if (end === -1) {
-            // The end mark itself may be cut in two: the last few characters wait.
-            const safe = Math.max(0, this.pending.length - PASTE_END.length + 1);
+            // The end mark itself may be cut in two: what could be its beginning waits.
+            let safe = this.pending.length;
+
+            for (let held = 1; held < PASTE_END.length; held += 1) {
+                if (this.pending.endsWith(PASTE_END.slice(0, held))) {
+                    safe = this.pending.length - held;
+                }
+            }
 
             this.paste = `${this.paste ?? ""}${this.pending.slice(0, safe)}`.slice(0, MAX_PASTE + 1);
-
             this.pending = this.pending.slice(safe);
 
             return 0;
         }
 
-        events.push({ text: `${this.paste ?? ""}${this.pending.slice(0, end)}`.slice(0, MAX_PASTE + 1), type: "paste" });
+        const text = `${this.paste ?? ""}${this.pending.slice(0, end)}`.slice(0, MAX_PASTE + 1);
+
+        if (text !== "") {
+            events.push({ text, type: "paste" });
+        }
+
         this.paste = undefined;
 
         return end + PASTE_END.length;
