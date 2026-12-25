@@ -287,8 +287,9 @@ describe("listArchivedThreads", () => {
             await seed(harness);
             const { cost } = await measureDb(async () => await run(harness, { query: "invoice" }));
 
-            // One thread walk, one project read, one membership read for the projects of other people, one session read, one device read.
-            expect(cost.statements, JSON.stringify(cost.byTable)).toBe(5);
+            // One thread walk, one project read, one membership read for the projects of other people, one session read, one device read,
+            // one read of the chats kept from deletion.
+            expect(cost.statements, JSON.stringify(cost.byTable)).toBe(6);
             expect(cost.global, JSON.stringify(cost.byTable)).toBe(2);
         } finally {
             harness.close();

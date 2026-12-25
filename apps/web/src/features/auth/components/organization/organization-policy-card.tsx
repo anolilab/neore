@@ -35,6 +35,7 @@ import {
     providerOptions,
     SETTING_CHOICES,
 } from "../../lib/organization-policy-form";
+import OrganizationPolicyDocumentDialog from "./organization-policy-document-dialog";
 
 /** The policy is a `.global()` row written from other shards: read again each minute and on focus, as `useEffectiveSetting` reads it. */
 const POLICY_REFRESH_MS = 60_000;
@@ -116,7 +117,10 @@ const OrganizationPolicyEditor = ({ canEdit, className, classNames, latest, load
     const crpc = useCRPC();
     const queryClient = useQueryClient();
     const ids = useId();
+    // What the draft builds on: the loaded policy, until a document from the JSON dialog takes its place.
+    const [base, setBase] = useState(loaded.policy);
     const [draft, setDraft] = useState<PolicyDraft>(() => policyToDraft(loaded.policy));
+    const [documentOpen, setDocumentOpen] = useState(false);
     const [saveError, setSaveError] = useState<SaveError | null>(null);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [reloading, setReloading] = useState(false);
@@ -126,21 +130,22 @@ const OrganizationPolicyEditor = ({ canEdit, className, classNames, latest, load
     // A save builds on the draft as it was submitted: an edit made while it is pending would be dropped when the answer installs the saved
     // policy, so nothing is editable until the answer is in.
     const editable = canEdit && !mutation.isPending;
-    const dirty = isDraftDirty(loaded.policy, draft);
-    const warnings = draftWarnings(loaded.policy, draft);
+    const dirty = isDraftDirty(loaded.policy, draft, base);
+    const warnings = draftWarnings(base, draft);
     // Any other revision than the one this page built on, lower included (a policy removed or replaced meanwhile). An answer read
     // before this page last saved says nothing about it.
     const behind = latest.loadedAt >= loaded.loadedAt && latest.revision !== loaded.revision;
-    const problems = draftModelProblems(loaded.policy, draft);
+    const problems = draftModelProblems(base, draft);
     const conflict = saveError?.code === "CONFLICT";
     const policyId = (suffix: string) => `${ids}-${suffix}`;
 
-    // Nothing of the person's is lost by moving to a newer policy while the form is untouched, so it follows without asking.
+    // Nothing of the person's is lost by moving to a newer policy while the form is untouched, so it follows without asking. An open
+    // document is theirs too: it stays, and the banner says what changed once it is in the form.
     useEffect(() => {
-        if (behind && !dirty) {
+        if (behind && !dirty && !documentOpen) {
             onLoaded(latest);
         }
-    }, [behind, dirty, latest, onLoaded]);
+    }, [behind, dirty, documentOpen, latest, onLoaded]);
 
     const update = (patch: Partial<PolicyDraft>) => {
         setDraft((previous) => {
@@ -149,7 +154,7 @@ const OrganizationPolicyEditor = ({ canEdit, className, classNames, latest, load
     };
 
     const save = () => {
-        const policy = draftToPolicy(loaded.policy, draft);
+        const policy = draftToPolicy(base, draft);
 
         setSaveError(null);
         mutation.mutate(
@@ -168,6 +173,8 @@ const OrganizationPolicyEditor = ({ canEdit, className, classNames, latest, load
                 onSuccess: ({ revision }) => {
                     toast({ message: t`Organization policy saved`, variant: "success" });
                     void queryClient.invalidateQueries({ queryKey: crpc.auth.organization_policy.getOrganizationPolicy.queryKey({}) });
+                    // This page sends analytics by it too (`hooks/use-posthog-identity.ts`).
+                    void queryClient.invalidateQueries({ queryKey: crpc.auth.organization_policy.getTelemetryPolicy.queryKey({}) });
                     onLoaded({ loadedAt: Date.now(), organizationId: loaded.organizationId, policy, revision, unreadable: false });
                 },
             },
@@ -264,7 +271,7 @@ const OrganizationPolicyEditor = ({ canEdit, className, classNames, latest, load
     const noLimitsText = t`The new policy sets no limits, so members will have no limits.`;
     const confirmReasons = [
         ...(loaded.unreadable ? [replacesUnreadableText] : []),
-        ...(loaded.unreadable && policyRestrictsNothing(draftToPolicy(loaded.policy, draft)) ? [noLimitsText] : []),
+        ...(loaded.unreadable && policyRestrictsNothing(draftToPolicy(base, draft)) ? [noLimitsText] : []),
         ...warnings.map((warning) => warningText(warning)),
         ...(problems.noUsableChatModel ? [noUsableText] : []),
         ...(problems.unknownModels.length > 0 ? [unknownText] : []),
@@ -309,7 +316,8 @@ const OrganizationPolicyEditor = ({ canEdit, className, classNames, latest, load
                             <AlertDescription>
                                 {canEdit
                                     ? t`Runs treat this organization as restricted until it is replaced. Set the policy below and save to replace it.`
-                                    : t`Runs treat this organization as restricted until an organization owner replaces it.`}
+                                    : t`Runs treat this organization as restricted until an organization owner replaces it.`}{" "}
+                                {t`Telemetry is off for every member until then.`}
                             </AlertDescription>
                         </Alert>
                     </div>
@@ -507,6 +515,32 @@ const OrganizationPolicyEditor = ({ canEdit, className, classNames, latest, load
                                 titleId={policyId(`${key}-title`)}
                             />
                         ))}
+
+                        <SettingsRow
+                            control={
+                                <Switch
+                                    aria-labelledby={policyId("telemetry-title")}
+                                    checked={draft.telemetryOff}
+                                    disabled={!editable}
+                                    onCheckedChange={(telemetryOff) => update({ telemetryOff })}
+                                />
+                            }
+                            description={t`When on, no usage analytics, recordings or crash reports about what members do here are sent, whatever they chose themselves. Off: each member's own choice decides.`}
+                            title={t`Turn telemetry off for members`}
+                            titleId={policyId("telemetry-title")}
+                        />
+
+                        {canEdit && (
+                            <SettingsRow
+                                control={
+                                    <Button disabled={!editable} onClick={() => setDocumentOpen(true)} size="sm" type="button" variant="outline">
+                                        {t`Edit as JSON`}
+                                    </Button>
+                                }
+                                description={t`Load the policy from a file, or copy it as text.`}
+                                title={t`Policy document`}
+                            />
+                        )}
                     </>
                 )}
 
@@ -519,6 +553,16 @@ const OrganizationPolicyEditor = ({ canEdit, className, classNames, latest, load
                     </div>
                 )}
             </SettingsCard>
+
+            <OrganizationPolicyDocumentDialog
+                onApply={(policy) => {
+                    setBase(policy);
+                    setDraft(policyToDraft(policy));
+                }}
+                onOpenChange={setDocumentOpen}
+                open={documentOpen}
+                policy={draftToPolicy(base, draft)}
+            />
 
             <ConfirmDialog
                 confirmLabel={t`Save anyway`}

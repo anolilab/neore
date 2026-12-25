@@ -1,75 +1,40 @@
-/** One page of `collectReviewDraftsForExport`: the drafts, and where the next page starts (`null` when this was the last). */
-interface ReviewDraftsPage {
-    cursor?: string | null;
-    drafts?: unknown[];
-}
+/** Runs one page as its own workflow step, given the cursor and the page number (for the step's name). */
+type ReadPage = (cursor: string | null, page: number) => Promise<unknown>;
 
 /**
- * Walks every page of a user's review drafts for the export workflow. `readPage` runs one page as
- * its own workflow step (given the cursor and the page number, for the step's name). A result without a cursor
- * ends the walk, which is also how a step recorded before paging existed replays.
+ * Walks every page of one of the user's lists for the export workflow, and answers its rows. A result without a cursor ends the
+ * walk, which is also how a step recorded before paging existed replays.
  */
-export const collectAllReviewDrafts = async (readPage: (cursor: string | null, page: number) => Promise<unknown>): Promise<{ drafts: unknown[] }> => {
-    const drafts: unknown[] = [];
+const collectAll = async (rows: string, readPage: ReadPage): Promise<unknown[]> => {
+    const collected: unknown[] = [];
     let cursor: string | null = null;
 
     for (let page = 0; ; page += 1) {
-        const result = (await readPage(cursor, page)) as ReviewDraftsPage;
+        const result = (await readPage(cursor, page)) as { [key: string]: unknown; cursor?: string | null };
 
-        drafts.push(...(result.drafts ?? []));
+        collected.push(...((result[rows] as unknown[] | undefined) ?? []));
 
         if (!result.cursor) {
-            return { drafts };
+            return collected;
         }
 
         cursor = result.cursor;
     }
 };
 
-/** One page of `collectGuidesForExport`: same contract as the drafts' page. */
-interface GuidesPage {
-    cursor?: string | null;
-    guides?: unknown[];
-}
-
-/** Walks every page of a user's guides for the export workflow, one workflow step per page (a guide can be large). */
-export const collectAllGuides = async (readPage: (cursor: string | null, page: number) => Promise<unknown>): Promise<{ guides: unknown[] }> => {
-    const guides: unknown[] = [];
-    let cursor: string | null = null;
-
-    for (let page = 0; ; page += 1) {
-        const result = (await readPage(cursor, page)) as GuidesPage;
-
-        guides.push(...(result.guides ?? []));
-
-        if (!result.cursor) {
-            return { guides };
-        }
-
-        cursor = result.cursor;
-    }
+export const collectAllReviewDrafts = async (readPage: ReadPage): Promise<{ drafts: unknown[] }> => {
+    return { drafts: await collectAll("drafts", readPage) };
 };
 
-/** One page of `collectPullRequestThreadsForExport`: same contract as the drafts' page. */
-interface PullRequestThreadsPage {
-    cursor?: string | null;
-    links?: unknown[];
-}
+/** One workflow step per page: a guide can be large. */
+export const collectAllGuides = async (readPage: ReadPage): Promise<{ guides: unknown[] }> => {
+    return { guides: await collectAll("guides", readPage) };
+};
 
-/** Walks every page of a user's pull request / thread links for the export workflow, one workflow step per page. */
-export const collectAllPullRequestThreads = async (readPage: (cursor: string | null, page: number) => Promise<unknown>): Promise<{ links: unknown[] }> => {
-    const links: unknown[] = [];
-    let cursor: string | null = null;
+export const collectAllPullRequestThreads = async (readPage: ReadPage): Promise<{ links: unknown[] }> => {
+    return { links: await collectAll("links", readPage) };
+};
 
-    for (let page = 0; ; page += 1) {
-        const result = (await readPage(cursor, page)) as PullRequestThreadsPage;
-
-        links.push(...(result.links ?? []));
-
-        if (!result.cursor) {
-            return { links };
-        }
-
-        cursor = result.cursor;
-    }
+export const collectAllViewedMarks = async (readPage: ReadPage): Promise<{ pullRequests: unknown[] }> => {
+    return { pullRequests: await collectAll("pullRequests", readPage) };
 };

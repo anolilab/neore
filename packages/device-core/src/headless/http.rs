@@ -1,4 +1,4 @@
-//! The one outbound request shape pairing needs: a JSON POST with a deadline. A trait, so the handshake is tested
+//! The one outbound request shape pairing and serving need: a JSON POST with a deadline. A trait, so both are tested
 //! against a fake backend and no test touches a network.
 
 use std::time::Duration;
@@ -6,7 +6,7 @@ use std::time::Duration;
 use serde_json::Value;
 use zeroize::Zeroizing;
 
-/// Every request has a deadline: pairing runs on a person's terminal and must not hang on a dead connection.
+/// Every request has a deadline: neither a person's terminal nor a service may hang on a dead connection.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Answers larger than this are not a pairing answer.
@@ -91,6 +91,7 @@ fn validate_backend_with(raw: &str, dev_loopback: bool) -> Result<String, String
 
 pub struct UreqHttp {
     agent: ureq::Agent,
+    max_body: u64,
 }
 
 impl UreqHttp {
@@ -104,6 +105,15 @@ impl UreqHttp {
 
         UreqHttp {
             agent: config.into(),
+            max_body: MAX_BODY_BYTES,
+        }
+    }
+
+    /// For answers that carry calls, whose input is larger than anything pairing sends.
+    pub fn with_max_body(bytes: u64) -> Self {
+        UreqHttp {
+            max_body: bytes,
+            ..Self::new()
         }
     }
 }
@@ -130,7 +140,7 @@ impl Http for UreqHttp {
             response
                 .body_mut()
                 .with_config()
-                .limit(MAX_BODY_BYTES)
+                .limit(self.max_body)
                 .read_to_string()
                 .map_err(|error| format!("the answer could not be read: {error}"))?,
         );

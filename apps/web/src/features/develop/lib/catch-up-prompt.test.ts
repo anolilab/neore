@@ -1,9 +1,25 @@
 import { stripHiddenText } from "@neore/ai/utils";
 import { describe, expect, it } from "vitest";
 
-import { catchUpPrompt, catchUpRunId, hostOfPullRequestUrl, isPlainBranchName, isPlainRepo } from "./catch-up-prompt";
+import type { Checkout } from "./catch-up-prompt";
+import { canCatchUp, catchUpPrompt, catchUpRunId, isPlainBranchName, isPlainRepo } from "./catch-up-prompt";
 
-const PULL = { baseBranch: "release/2.0", headBranch: "feat/x", host: "git.example", number: 42, repository: "octo/hello", run: "a1b2c3d4" };
+/** How git reaches pull request 42 of `octo/hello`, on a host that keeps its head under `refs/pull/`. */
+const CHECKOUT: Checkout = {
+    cli: { name: "gh", repository: "octo/hello", server: "git.example" },
+    headRef: "refs/pull/42/head",
+    remotes: { https: ["git.example/octo/hello"], ssh: [{ host: "git.example", path: "octo/hello" }] },
+};
+
+const PULL = {
+    baseBranch: "release/2.0",
+    checkout: CHECKOUT,
+    headBranch: "feat/x",
+    noun: "pull request",
+    number: 42,
+    repository: "octo/hello",
+    run: "a1b2c3d4",
+};
 
 const RUN_TAG = /^[\da-f]{8}$/u;
 
@@ -186,7 +202,7 @@ describe(catchUpPrompt, () => {
 
             for (const { command } of urlReads) {
                 expect(command.split(" | ").at(-1)).toContain('print (n == 1 && !bad) ? "match" : "mismatch"');
-                expect(command).toContain("awk -v h='git.example' -v r='octo/hello'");
+                expect(command).toContain('u == "git.example/octo/hello"');
             }
         });
 
@@ -430,21 +446,80 @@ describe(isPlainBranchName, () => {
 });
 
 describe(isPlainRepo, () => {
-    it.each(["octo/hello", "my-org/repo.js", "a_b/c-d"])("takes %s", (repo) => {
+    it.each(["octo/hello", "my-org/repo.js", "a_b/c-d", "git.example:8443/group/sub/project"])("takes %s", (repo) => {
         expect(isPlainRepo(repo)).toBe(true);
     });
 
-    it.each(["octo", "octo/hello/extra", "octo/hello`; id", "../x", "octo/hel lo"])("refuses %j", (repo) => {
+    it.each(["octo", "octo/hello/", "octo/my%20repo", "octo/hello`; id", "../x", "octo/hel lo"])("refuses %j", (repo) => {
         expect(isPlainRepo(repo)).toBe(false);
     });
 });
 
-describe(hostOfPullRequestUrl, () => {
-    it("reads the host of an https address", () => {
-        expect(hostOfPullRequestUrl("https://Git.Example/octo/hello/pull/7")).toBe("git.example");
+describe(canCatchUp, () => {
+    const NO_REF: Checkout = { ...CHECKOUT, headRef: null };
+
+    it("needs a way to the head: its own ref, or a branch of this repository", () => {
+        expect(canCatchUp(CHECKOUT, true)).toBe(true);
+        expect(canCatchUp(CHECKOUT, false)).toBe(true);
+        expect(canCatchUp(NO_REF, true)).toBe(true);
+        expect(canCatchUp(NO_REF, false)).toBe(false);
     });
 
-    it.each(["ssh://git.example/octo/hello", "not a url", "https://[::1]/x"])("refuses %j", (url) => {
-        expect(hostOfPullRequestUrl(url)).toBeUndefined();
+    it("takes a server with a port and a folder", () => {
+        const remotes = { https: ["git.example:8443/git/group/sub/project"], ssh: [{ host: "git.example", path: "group/sub/project" }] };
+
+        expect(canCatchUp({ cli: { ...CHECKOUT.cli, server: "git.example:8443/git" }, headRef: "refs/merge-requests/4/head", remotes }, true)).toBe(true);
+    });
+
+    it.each([
+        ["a server", { ...CHECKOUT, cli: { ...CHECKOUT.cli, server: "git.example$(id)" } }],
+        ["a repository", { ...CHECKOUT, cli: { ...CHECKOUT.cli, repository: "octo/hello world" } }],
+        ["a ref", { ...CHECKOUT, headRef: "refs/pull/../heads/main" }],
+        ["an https address", { ...CHECKOUT, remotes: { ...CHECKOUT.remotes, https: ['git.example/octo/hello" || 1'] } }],
+        ["an address with a scheme", { ...CHECKOUT, remotes: { ...CHECKOUT.remotes, https: ["https://git.example/octo/hello"] } }],
+        ["an encoded name", { ...CHECKOUT, remotes: { ...CHECKOUT.remotes, https: ["git.example/octo/my%20repo"] } }],
+        ["an ssh host", { ...CHECKOUT, remotes: { ...CHECKOUT.remotes, ssh: [{ host: "git.example;id", path: "octo/hello" }] } }],
+        ["an ssh path", { ...CHECKOUT, remotes: { ...CHECKOUT.remotes, ssh: [{ host: "git.example", path: "-octo/hello" }] } }],
+        ["no https address", { ...CHECKOUT, remotes: { ...CHECKOUT.remotes, https: [] } }],
+    ])("refuses %s that is not plain", (_name: string, checkout: Checkout) => {
+        expect(canCatchUp(checkout, true)).toBe(false);
+    });
+});
+
+describe("catchUpPrompt on other hosts", () => {
+    const commandWith = (prompt: string, part: string): string => prompt.split("`").find((command) => command.includes(part)) ?? "";
+
+    it("fetches the head from the ref the host keeps it under, and uses its word and its program", () => {
+        const checkout: Checkout = {
+            cli: { name: "glab", repository: "group/sub/project", server: "git.example" },
+            headRef: "refs/merge-requests/42/head",
+            remotes: { https: ["git.example/group/sub/project"], ssh: [{ host: "git.example", path: "group/sub/project" }] },
+        };
+        const prompt = catchUpPrompt({ ...PULL, checkout, headInBaseRepository: true, noun: "merge request" });
+
+        expect(prompt).not.toContain("refs/pull/");
+        expect(prompt).not.toContain("pull request");
+        expect(commandWith(prompt, "git fetch origin ")).toContain("+refs/merge-requests/42/head:refs/worktree/neore/pull-42-a1b2c3d4-head");
+        expect(commandWith(prompt, "glab auth status")).toBe("glab auth status --hostname git.example >/dev/null 2>&1 && echo signed-in || echo none");
+        expect(commandWith(prompt, "glab mr view")).toBe(
+            'glab mr view 42 --repo https://git.example/group/sub/project --output json --jq \'if .state == "opened" and .target_branch == "release/2.0" and .source_branch == "feat/x" then "same" else "changed" end\' 2>/dev/null || echo changed',
+        );
+    });
+
+    it("reads the branch itself where the host keeps no ref for the head", () => {
+        const checkout: Checkout = {
+            cli: { name: "az", repository: "web", server: "git.example/acme" },
+            headRef: null,
+            remotes: { https: ["git.example/acme/shop/_git/web"], ssh: [{ host: "ssh.git.example", path: "v3/acme/shop/web" }] },
+        };
+        const prompt = catchUpPrompt({ ...PULL, checkout, headInBaseRepository: true });
+
+        expect(prompt).not.toContain("refs/pull/");
+        expect(commandWith(prompt, "git fetch origin ")).toContain("+refs/heads/feat/x:refs/worktree/neore/pull-42-a1b2c3d4-head");
+        expect(commandWith(prompt, "if git fetch --quiet")).toContain("+refs/heads/feat/x:refs/worktree/neore/pull-42-a1b2c3d4-head");
+        expect(commandWith(prompt, "--output none")).toBe(
+            "az repos pr show --id 42 --org https://git.example/acme --output none >/dev/null 2>&1 && echo signed-in || echo none",
+        );
+        expect(commandWith(prompt, "--output tsv")).toContain('= "active refs/heads/release/2.0 refs/heads/feat/x" ] && echo same || echo changed');
     });
 });

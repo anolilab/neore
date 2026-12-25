@@ -1,29 +1,17 @@
 import type { LanguageModelV3 } from "@ai-sdk/provider";
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
 import { type AgentModeConfig, getComplexTaskPrompt, getSystemPrompt, type SkillMetadata, type TaskType, type UserPersonalization } from "@neore/ai/prompts";
-import type { AgentConfig } from "@neore/ai/providers";
 import type { AgentModel } from "@neore/ai/providers";
 import type { ToolSet } from "ai";
 
 import { api } from "../../_generated/api";
 import { Agent } from "../../agent/client";
+import { getAgents } from "../../lib/load-agents.js";
 import type { ServiceFetch } from "../../lib/services.js";
 import { backupCapabilities, eligibleBackupModels, supportsBackupFallback } from "./backup-model.js";
 import { FallbackLanguageModel } from "./fallback-language-model.js";
 import { type GatewayCustomProviderConfig, GatewayLanguageModel } from "./gateway-language-model.js";
 import { defaultModelUnderRules, readsImagesAndCallsTools } from "../../lib/utility-model.js";
-
-// Lazy singleton — providers are loaded via dynamic import() the first time this
-// is called, keeping provider SDKs out of the module-analysis bundle.
-let _agentsPromise: Promise<Record<string, AgentConfig>> | undefined;
-
-const getAgents = (): Promise<Record<string, AgentConfig>> => {
-    if (!_agentsPromise) {
-        _agentsPromise = import("@neore/ai/providers").then(({ buildAgents }) => buildAgents());
-    }
-
-    return _agentsPromise;
-};
 
 export interface GetAgentOptions {
     /**

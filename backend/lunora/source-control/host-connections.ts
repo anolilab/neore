@@ -1,5 +1,6 @@
 /**
- * Git servers a person connects with an access token: GitLab, on gitlab.com or on a server of their own.
+ * Git servers a person connects with an access token: GitLab, on gitlab.com or on a server of their own, and an Azure DevOps
+ * organization.
  *
  * A token is bound to the address it was saved for. There is no way to change the address of a saved token, only to connect
  * again with one, so nobody holding a session can point a stored token at a server of theirs. It is tried on the host
@@ -12,13 +13,15 @@ import { internal } from "../_generated/internal";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { encryptKey } from "../lib/encryption";
 import { MAX_LENGTH } from "../lib/validators";
+import { checkAzureToken } from "./drivers/azure-token";
 import { checkGitlabToken } from "./drivers/gitlab-token";
 import { parseHostAddress } from "./host-address";
-import { MAX_HOST_CONNECTIONS } from "./host-connections-internal";
+import { MAX_HOST_CONNECTIONS, serversOf } from "./host-drivers";
 import type { HostTokenCheck, HostTokenCheckInput } from "./token-check";
 import { vConnectedHostKind } from "./validators";
 
 const TOKEN_CHECKS: Record<Doc<"sourceControlConnections">["kind"], (input: HostTokenCheckInput) => Promise<HostTokenCheck>> = {
+    azure: checkAzureToken,
     gitlab: checkGitlabToken,
 };
 
@@ -51,10 +54,7 @@ export const listHostConnections = authQuery
         }),
     )
     .query(async ({ ctx }) => {
-        const rows = await ctx.db
-            .query("sourceControlConnections")
-            .withIndex("by_user_and_host", (q) => q.eq("userId", ctx.user.userId))
-            .take(MAX_HOST_CONNECTIONS);
+        const rows = await serversOf(ctx, ctx.user.userId);
 
         return {
             connections: rows.map((row) => {
@@ -137,22 +137,27 @@ export const connectHost = authAction
         return saved ? { login: checked.login, status: "ok" as const } : { status: "limit" as const };
     });
 
-/** Forgets the token. It stays valid on the host until the person revokes it there. */
+/**
+ * Forgets the token. It stays valid on the host until the person revokes it there. `ownerId` is the account the removal was
+ * authenticated under, whose Develop reads a page then drops (`use-remove-host-connection.ts` in the web app), as for
+ * `disconnectConnector`.
+ */
 export const removeHostConnection = authMutation
     .use(rateLimit("byok/save"))
     .input({ id: v.id("sourceControlConnections") })
-    .output(v.object({ removed: v.boolean() }))
+    .output(v.object({ ownerId: v.string(), removed: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
         refuseImpersonation(ctx.user.impersonatedBy);
 
+        const ownerId = ctx.user.userId;
         const row = await ctx.db.get("sourceControlConnections", args.id);
 
-        if (row?.userId !== ctx.user.userId) {
-            return { removed: false };
+        if (row?.userId !== ownerId) {
+            return { ownerId, removed: false };
         }
 
         await ctx.db.delete("sourceControlConnections", row._id);
         ctx.log.event("source_control.remove_host_connection", { kind: row.kind });
 
-        return { removed: true };
+        return { ownerId, removed: true };
     });

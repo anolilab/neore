@@ -30,6 +30,7 @@ import {
     ArrowDownIcon,
     ArrowUpIcon,
     CircleDot,
+    ClipboardCopy,
     CornerDownLeftIcon,
     CornerDownRightIcon,
     File,
@@ -39,6 +40,7 @@ import {
     GitPullRequest,
     Hourglass,
     Keyboard,
+    LinkIcon,
     MessageSquare,
     Pin,
     PinOff,
@@ -53,6 +55,8 @@ import { useHotkeys } from "react-hotkeys-hook";
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import useCopyChatLink from "@/features/chat/copy-chat/use-copy-chat-link";
+import useCopyChatMarkdown from "@/features/chat/copy-chat/use-copy-chat-markdown";
 import { THREAD_LIST_PAGINATION_OPTS } from "@/features/chat/core/constants/query-options";
 import useAllThreadsData from "@/features/chat/core/hooks/use-all-threads-data";
 import useCurrentModel from "@/features/chat/core/hooks/use-current-model";
@@ -69,6 +73,7 @@ import { compareByStateRank, parseStateQuery } from "@/features/chat/thread-list
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import { isThreadLocked } from "@/features/chat/thread-list/thread-lock";
 import { buildMatchSnippet } from "@/features/chat/thread-list/utilities";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import convertShortcutToHotkeysHook from "@/features/keyboard/lib/shortcut-converter";
 import { useKeyboardShortcuts } from "@/features/layout/hooks/use-ui-state";
 import { useProjectList } from "@/features/projects/hooks/use-projects";
@@ -242,6 +247,7 @@ interface GlobalCommandPaletteContentProps {
 
 const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isMounted }) => {
     const { t } = useLingui();
+    const { requestNoun } = useRequestWords();
     const crpc = useCRPC();
     const navigate = useNavigate({ from: "/chat/$threadId" as "/chat/$threadId" | "/dashboard" });
     const { keyboardShortcuts } = useKeyboardShortcuts();
@@ -252,6 +258,8 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
     const currentThreadId = useCurrentThreadId();
     const threadMetadata = useThreadMetadata();
     const currentThreadModel = useCurrentModel();
+    const copyChatLink = useCopyChatLink();
+    const { copyMarkdown } = useCopyChatMarkdown();
     const { isAuthenticated, isLoading: isAuthLoading } = useLunoraAuth();
     const router = useRouter();
 
@@ -443,6 +451,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                 const threadTitle = (thread as { title?: string })?.title;
                 const row = thread as {
                     awaitingInput?: "approval" | "question";
+                    inputNeededUntil?: number;
                     lastReplyAt?: number;
                     lastUserMessageAt?: number;
                     snoozedUntil?: number;
@@ -457,6 +466,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                     state: threadStateOf(
                         {
                             awaitingInput: row.awaitingInput,
+                            inputNeededUntil: row.inputNeededUntil,
                             lastReplyAt: row.lastReplyAt,
                             lastUserMessageAt: row.lastUserMessageAt,
                             scheduled: resumableThreadIds === undefined ? undefined : resumableThreadIds.has(threadId),
@@ -597,6 +607,24 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         close();
     };
 
+    const handleCopyChatLink = () => {
+        if (!currentThreadId || currentThreadId === "default") {
+            return;
+        }
+
+        void copyChatLink(currentThreadId);
+        close();
+    };
+
+    const handleCopyMarkdown = () => {
+        if (!currentThreadId || currentThreadId === "default") {
+            return;
+        }
+
+        void copyMarkdown(currentThreadId);
+        close();
+    };
+
     // With the setting on, the palette closes and the destructive dialog opens; the delete runs only on confirm.
     const askBeforeDelete = (run: () => void) => {
         close();
@@ -690,7 +718,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         const issueRows = linkedRows.filter((hit) => hit.issue !== undefined);
 
         if (pullRequestRows.length > 0) {
-            groups.push({ items: pullRequestRows.map((hit) => linkedItem(hit)), value: t`Linked to the pull request` });
+            groups.push({ items: pullRequestRows.map((hit) => linkedItem(hit)), value: t`Linked to the ${requestNoun}` });
         }
 
         if (issueRows.length > 0) {
@@ -768,6 +796,18 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                     label: currentThread?.isPinned ? t`Unpin thread` : t`Pin thread`,
                     onClick: handlePinUnpinThread,
                     value: "action-pin-unpin-thread",
+                },
+                {
+                    icon: <LinkIcon className="size-4" />,
+                    label: t`Copy chat link`,
+                    onClick: handleCopyChatLink,
+                    value: "action-copy-chat-link",
+                },
+                {
+                    icon: <ClipboardCopy className="size-4" />,
+                    label: t`Copy as Markdown`,
+                    onClick: handleCopyMarkdown,
+                    value: "action-copy-markdown",
                 },
             );
 

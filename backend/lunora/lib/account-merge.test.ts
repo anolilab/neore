@@ -4233,6 +4233,68 @@ describe("importShardRows for eventWebhookHosts and removals", () => {
     });
 });
 
+describe("importShardRows for the deletion of archived chats", () => {
+    const merged = async (accountSettings?: Record<string, unknown>) => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+        const rowsOf: Record<string, Record<string, unknown>[]> = {
+            archivedChatRetention: [
+                { _id: "r-announced", noticeAt: 1, quietSince: 1, state: "announced", threadId: "t-announced", userId: "guest" },
+                { _id: "r-kept", state: "kept", threadId: "t-kept", userId: "guest" },
+            ],
+            userSettings: [{ _id: "s-guest", deleteArchivedAfterDays: 30, deleteArchivedChangedAt: 1, setupStepsSkipped: ["first"], userId: "guest" }],
+        };
+
+        try {
+            return await harness.run(async (context: any) => {
+                if (accountSettings) {
+                    await context.db.insert("userSettings", { ...accountSettings, userId: "user" });
+                }
+
+                const present: string[] = [];
+
+                for (const [table, rows] of Object.entries(rowsOf)) {
+                    const result = await asLeaseHolder(context, importShardRows, { rows, table });
+
+                    present.push(...(result.present as string[]));
+                }
+
+                return {
+                    present,
+                    retention: await context.db.query("archivedChatRetention").collect(),
+                    settings: await context.db.query("userSettings").collect(),
+                };
+            });
+        } finally {
+            harness.close();
+        }
+    };
+
+    it("a guest who turned the deletion on leaves the account that never did without a window, with a settings row or none", async () => {
+        const { settings: created } = await merged();
+        const { settings: own } = await merged({ language: "de" });
+
+        for (const settings of [created, own]) {
+            expect(settings).toHaveLength(1);
+            expect(settings[0]).toMatchObject({ setupStepsSkipped: ["first"], userId: "user" });
+            expect(settings[0]).not.toHaveProperty("deleteArchivedAfterDays");
+            expect(settings[0]).not.toHaveProperty("deleteArchivedChangedAt");
+        }
+    });
+
+    it("leaves the account's own window as it was", async () => {
+        const { settings } = await merged({ deleteArchivedAfterDays: 365, deleteArchivedChangedAt: 7 });
+
+        expect(settings).toMatchObject([{ deleteArchivedAfterDays: 365, deleteArchivedChangedAt: 7 }]);
+    });
+
+    it("does not bring a notice the guest got, keeps the chats the guest kept, and lets the guest's shard be cleared of both", async () => {
+        const { present, retention } = await merged({ deleteArchivedAfterDays: 30, deleteArchivedChangedAt: 0 });
+
+        expect(retention).toMatchObject([{ _id: "r-kept", state: "kept", threadId: "t-kept", userId: "user" }]);
+        expect(present).toStrictEqual(["r-announced", "r-kept", "s-guest"]);
+    });
+});
+
 describe("importShardRows for runWebhooks", () => {
     const webhook = (fields: Record<string, unknown>) => {
         return { createdAt: 1, enabled: true, secretCiphertext: "v1:cipher", updatedAt: 1, url: "https://example.com/hook", ...fields };

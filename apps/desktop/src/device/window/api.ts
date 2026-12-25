@@ -4,6 +4,7 @@ import type { CapabilityReport } from "@neore/ai/capabilities";
 import type { HooksView } from "../../acp/hooks/types";
 import type { StopResult, StopTarget } from "../../acp/ports/ports";
 import type { PortRow, PreviewOutcome, PreviewRequest } from "../../acp/preview/controller";
+import type { ShareOutcome } from "../../acp/preview/share";
 import type { ProcessRow } from "../../acp/processes";
 import type { HostAnswer } from "../../acp/question";
 import type { RegistryListing } from "../../acp/registry";
@@ -23,6 +24,7 @@ import type { RemovalOutcome } from "../../acp/worktree-registry";
 import type { CleanupView } from "../../acp/worktree-sweep";
 import type { ImportRequest, ImportResult } from "../../browser/import/import-cookies";
 import type { ProfileView } from "../../browser/profiles";
+import type { RecordingInfo } from "../../browser/recording/store";
 import type { InferenceWindowApi } from "../../inference/channels";
 import type { Availability } from "../../terminal/shell";
 import type { InterruptedRestore, ResumeRequest, ResumeResult } from "../checkpoint-resume";
@@ -69,6 +71,11 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     acpPreviewClose: (sessionId: string) => Promise<void>;
     /** Opens a listed server in an isolated window. Names the process and port the list gave, never an address; the main process re-checks it and builds the address itself. */
     acpPreviewOpen: (sessionId: string, request: PreviewRequest) => Promise<PreviewOutcome>;
+    /** Shares the session's open preview with the person's own other devices. The main process asks them in a question of the system's first. */
+    acpPreviewShare: (sessionId: string) => Promise<ShareOutcome>;
+    /** Whether this build can share at all. */
+    acpPreviewShareOffered: () => Promise<boolean>;
+    acpPreviewUnshare: (sessionId: string) => Promise<void>;
     acpProbe: (agentKey: string) => Promise<ProbeResult>;
     /** The background processes Neore's own agent keeps for the session (its `s4b` arm); empty when it keeps none or the session is not that agent's. */
     acpProcesses: (sessionId: string) => Promise<ProcessRow[]>;
@@ -122,6 +129,11 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     browserImport: (request: ImportRequest) => Promise<ImportResult | null>;
     browserImportSources: () => Promise<{ id: string; label: string }[]>;
     browserProfiles: () => Promise<ProfileView[]>;
+    /** Whether what agents do in the browser panel is recorded, and the recordings kept on this computer. */
+    browserRecordings: () => Promise<{ enabled: boolean; recordings: RecordingInfo[] }>;
+    browserRecordingsDelete: (id: string) => Promise<void>;
+    browserRecordingsOpen: (id: string) => Promise<void>;
+    browserRecordingsSet: (enabled: boolean) => Promise<void>;
     /** Switches it on or off; off closes every page. */
     browserSet: (enabled: boolean) => Promise<boolean>;
     /** Deletes the file checkpoints kept for a folder (and its worktrees); how many stores went. */
@@ -167,6 +179,8 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     /** Hands the app the ticked rows of that review, and only those. */
     mcpImportSend: (reviewId: string, ids: string[]) => Promise<void>;
     onAcpChanged: (handler: () => void) => () => void;
+    /** A recording of the browser panel was kept or deleted. */
+    onBrowserRecordings: (handler: () => void) => () => void;
     onChanged: (handler: () => void) => () => void;
     /** A review of servers found in other tools' config files opened, changed or ended. */
     onMcpImport: (handler: () => void) => () => void;

@@ -9,6 +9,8 @@ export interface CachedThread {
     /** The collection the chat is filed in. A row saved before collections existed reads as uncollected. */
     collectionId?: string;
     id: string;
+    /** Until when a command the assistant left running on the person's computer waits for them (`isCommandWaiting`). */
+    inputNeededUntil?: number;
     /** Set on a live row the server lists as a locked stub. Never saved: a locked chat is not cached. */
     isLocked?: true;
     lastReplyAt?: number;

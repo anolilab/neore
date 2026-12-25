@@ -143,6 +143,16 @@ describe("partitionDerivedSections", () => {
     });
 });
 
+describe("a command that waits for the person", () => {
+    it("puts a running chat under Needs you until the command must have ended, and wakes the list then", () => {
+        const waiting = node("a", { inputNeededUntil: NOW + 5, status: "running" });
+
+        expect(ids(partitionDerivedSections([waiting], NOW, REVIEW).needsYou)).toEqual(["a"]);
+        expect(ids(partitionDerivedSections([waiting], NOW + 5, REVIEW).working)).toEqual(["a"]);
+        expect(nextSnoozeWake([waiting, { snoozedUntil: NOW + 50 }], NOW)).toBe(NOW + 5);
+    });
+});
+
 describe("nextSnoozeWake", () => {
     it("is the earliest pending snooze", () => {
         expect(nextSnoozeWake([{ snoozedUntil: NOW + 50 }, { snoozedUntil: NOW + 5 }, { snoozedUntil: NOW - 5 }, {}], NOW)).toBe(NOW + 5);

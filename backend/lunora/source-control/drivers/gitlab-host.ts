@@ -34,11 +34,19 @@ export const isProject = (project: string): boolean => {
     return segments.length >= 2 && segments.length <= MAX_SEGMENTS && segments.every((segment) => SEGMENT.test(segment));
 };
 
-export const userSchema = z.object({ id: z.int(), username: z.string() });
+export const userSchema = z.object({ bot: z.boolean().optional(), id: z.int(), username: z.string() });
+
+/** The names GitLab keeps for the accounts behind a project's or group's access tokens. */
+const TOKEN_ACCOUNT = /^(?:group|project)_\d+_bot(?:_\w+)?$/u;
+
+/** Whether an account is no person's. GitLab says so since 19.5; an older server only by the names it reserves. */
+export const isBotAccount = ({ bot, username }: z.infer<typeof userSchema>): boolean => bot ?? TOKEN_ACCOUNT.test(username);
 
 export const pageInfoSchema = z.object({ endCursor: z.string().nullable(), hasNextPage: z.boolean() });
 
 const mergeRequestSchema = z.object({
+    // Whether members who can merge may push to the branch of a fork.
+    allow_collaboration: z.boolean().nullable().optional(),
     author: userSchema.nullable(),
     created_at: z.string(),
     description: z.string().nullable(),
@@ -47,16 +55,20 @@ const mergeRequestSchema = z.object({
     diff_refs: z.object({ head_sha: z.string().nullable(), start_sha: z.string().nullable() }).nullable().optional(),
     diverged_commits_count: z.number().optional(),
     draft: z.boolean().optional(),
+    // The branch goes with the merge, as set on the merge request.
+    force_remove_source_branch: z.boolean().nullable().optional(),
     // Null when there is none, left out when the user may not see the project's pipelines.
     head_pipeline: z.object({ id: z.int(), project_id: z.int(), status: z.string(), web_url: z.string().nullable().optional() }).nullable().optional(),
     id: z.int(),
     iid: z.int(),
+    labels: z.array(z.string()).optional(),
     merge_commit_sha: z.string().nullable().optional(),
     // Auto-merge, under its first name.
     merge_when_pipeline_succeeds: z.boolean().optional(),
     merged_at: z.string().nullable().optional(),
     // The project's path as it is now: a renamed project still answers under its old one, but GraphQL does not look there.
     references: z.object({ full: z.string() }).optional(),
+    reviewers: z.array(userSchema).nullable().optional(),
     sha: z.string().nullable(),
     source_branch: z.string(),
     // Null once a fork is deleted.
@@ -160,11 +172,17 @@ const FORBIDDEN_REASON = /^403 Forbidden - (?<reason>\S.*)$/u;
 export interface GitlabHost {
     api: string;
     askGraphql: <T>(request: HostRequest, query: string, variables: Record<string, unknown>, schema: z.ZodType<T>) => Promise<T>;
+    /** With its `.git`: GitLab redirects a clone without it. */
+    cloneUrl: (address: string) => string;
     mergeRequestPath: (ref: PullRequestRef) => string;
     /** A GraphQL write. Its answer that cannot be read is unconfirmed: the host has taken it. */
     mutate: <T>(request: HostRequest, query: string, variables: Record<string, unknown>, schema: z.ZodType<T>) => Promise<T>;
     origin: string;
+    /** The project's path on the server: a repository's address without the server in front of it. */
+    projectOf: (address: string) => string;
     projectPath: (address: string) => string;
+    /** The project's page. */
+    projectUrl: (address: string) => string;
     pullRequestUrl: (ref: PullRequestRef) => string;
     readLogin: (request: HostRequest) => Promise<string>;
     readMergeRequest: (request: HostRequest, ref: PullRequestRef, query?: Record<string, string>) => Promise<MergeRequest>;
@@ -215,6 +233,7 @@ export const createGitlabHost = ({ basePath = "", origin }: GitlabServer): Gitla
     return {
         api,
         askGraphql,
+        cloneUrl: (address) => `${webRoot}/${projectOf(address)}.git`,
         mergeRequestPath,
         mutate: async (request, query, variables, schema) => {
             try {
@@ -224,7 +243,9 @@ export const createGitlabHost = ({ basePath = "", origin }: GitlabServer): Gitla
             }
         },
         origin,
+        projectOf,
         projectPath,
+        projectUrl: (address) => `${webRoot}/${projectOf(address)}`,
         pullRequestUrl: (ref) => `${webRoot}/${projectOf(ref.repository)}/-/merge_requests/${String(ref.number)}`,
         readLogin: async (request) => {
             const known = logins.get(request);

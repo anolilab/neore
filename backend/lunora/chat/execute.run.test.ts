@@ -67,7 +67,7 @@ const { autoState, groupState, modelState, prefsState, registry, skillState, too
             allowTools: false,
             /** The action ctx the tools were built with: the tools get it as their `ToolCtx`. */
             ctx: undefined as { runTurn?: unknown } | undefined,
-            options: undefined as { untrustedContext?: Promise<boolean> | boolean } | undefined,
+            options: undefined as { impersonated?: boolean; untrustedContext?: Promise<boolean> | boolean } | undefined,
             /** The tools left out a saved server whose address carries a login. */
             refusedServers: false,
             removesInstructionRead: false,
@@ -98,6 +98,11 @@ vi.mock("../usage/schedule", async (importOriginal) => {
     const original = await importOriginal<typeof import("../usage/schedule")>();
 
     return { ...original, scheduleReplyUsage: vi.fn(original.scheduleReplyUsage) };
+});
+
+// What the run tells product analytics (`usage/run-analytics.test.ts` has what is sent of it).
+vi.mock("../usage/run-analytics", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../usage/run-analytics")>()), reportRunEnd: vi.fn() };
 });
 
 // Passed through; watched for the capture job's input a finished reply builds from its saved rows.
@@ -168,6 +173,7 @@ vi.mock("./lib/agent-tools", async (importOriginal) => {
             async (
                 ctx: { runTurn?: unknown },
                 options: {
+                    impersonated?: boolean;
                     instructions?: Promise<ReadonlyArray<unknown>>;
                     procedures?: Promise<{ listed: ReadonlyArray<unknown> }>;
                     untrustedContext?: Promise<boolean> | boolean;
@@ -201,6 +207,13 @@ vi.mock("./lib/agent-tools", async (importOriginal) => {
     };
 });
 
+// Passed through, unless a test makes this step after the reply fail.
+vi.mock("./goals/execute", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("./goals/execute")>();
+
+    return { ...actual, handOffToGoalReview: vi.fn(actual.handOffToGoalReview) };
+});
+
 vi.mock("./group/run", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("./group/run")>()), runGroupTurn: vi.fn(async () => undefined) };
 });
@@ -229,7 +242,9 @@ vi.mock("./lib/get-agent", () => {
 });
 
 const { scheduleReplyUsage } = await import("../usage/schedule");
+const { reportRunEnd } = await import("../usage/run-analytics");
 const { runGroupTurn } = await import("./group/run");
+const { handOffToGoalReview } = await import("./goals/execute");
 const { runStreamingAgent } = await import("./execute");
 const { afterRun, finishRun, loadRunContext } = await import("./lib/agent-run");
 const { learnedCaptureArgsOf } = await import("../skills/learned-capture-logic");
@@ -319,6 +334,7 @@ beforeAll(async () => {
 beforeEach(async () => {
     jobsQueueMessages.length = 0;
     vi.mocked(scheduleReplyUsage).mockClear();
+    vi.mocked(reportRunEnd).mockClear();
     vi.mocked(runGroupTurn).mockClear();
     groupState.calls = 0;
     groupState.config = null;
@@ -402,6 +418,9 @@ const firstCall = () => {
     return { system: typeof system?.content === "string" ? system.content : "", tools: modelState.tools };
 };
 
+/** The runs reported to product analytics, in order. */
+const reported = () => vi.mocked(reportRunEnd).mock.calls.map((call) => call[2]);
+
 const readState = async () =>
     await harness.run(async (ctx: any) => {
         const thread = await ctx.db.get("threads", ids.threadId as never);
@@ -450,6 +469,65 @@ describe("runStreamingAgent: a successful turn", () => {
     });
 });
 
+describe("runStreamingAgent: what a run tells product analytics", () => {
+    it("reports a finished run once, with its own tokens", async () => {
+        await run();
+
+        expect(reported()).toEqual([{ feature: "chat", model: "test-model", organizationId: null, outcome: "completed", tokens: 8 }]);
+    });
+
+    it("reports a run once when a write after its reply fails", async () => {
+        vi.mocked(handOffToGoalReview).mockClear();
+        vi.mocked(handOffToGoalReview).mockRejectedValueOnce(new Error("goal read failed"));
+
+        await run();
+
+        expect(handOffToGoalReview).toHaveBeenCalledOnce();
+        expect(reported().map(({ outcome }) => outcome)).toEqual(["completed"]);
+    });
+
+    it("reports a run that failed before it saved a reply", async () => {
+        modelState.model = new MockLanguageModelV3({
+            doStream: async () => {
+                throw new Error("provider exploded");
+            },
+        });
+
+        await run();
+
+        expect(reported()).toEqual([{ feature: "chat", model: "test-model", organizationId: null, outcome: "failed", tokens: 0 }]);
+    });
+
+    it("does not report a run that paused for an approval, and hands what it used to the continuation", async () => {
+        toolsState.allowTools = true;
+        toolsState.tools = {
+            dangerous: {
+                description: "needs approval",
+                execute: async () => "ok",
+                inputSchema: jsonSchema({ properties: {}, type: "object" }),
+                needsApproval: true,
+            },
+        };
+        modelState.model = scriptedModel([toolCallStep("dangerous", "call-1")]);
+
+        await run();
+
+        const approvals = await harness.run(async (ctx: any) => await ctx.db.query("toolApprovalRuns").collect());
+
+        expect(reported()).toEqual([]);
+        expect(approvals).toMatchObject([{ config: { measured: { feature: "chat", tokens: 8 } } }]);
+    });
+
+    it("leaves a group turn to its speakers, which report themselves, also when the turn fails", async () => {
+        groupState.config = { participants: [] };
+        vi.mocked(runGroupTurn).mockRejectedValueOnce(new Error("the last write failed"));
+
+        await run();
+
+        expect(reported()).toEqual([]);
+    });
+});
+
 describe("runStreamingAgent: the turn its tools see", () => {
     it.each([false, true])(
         "hands the tools the turn as /chat/start recorded it (impersonated: %s), its prompt and its system prompt's kinds",
@@ -463,6 +541,8 @@ describe("runStreamingAgent: the turn its tools see", () => {
                 promptMessageId: ids.messageId,
                 systemContext: expect.arrayContaining(["instructions"]),
             });
+            // And while they are built: a machine nobody sits at is offered to the owner's own turn only.
+            expect(toolsState.options?.impersonated).toBe(impersonated);
         },
     );
 
@@ -473,6 +553,7 @@ describe("runStreamingAgent: the turn its tools see", () => {
 
         expect(toolsState.ctx).toBeDefined();
         expect(toolsState.ctx?.runTurn).toBeUndefined();
+        expect(toolsState.options?.impersonated).toBeUndefined();
     });
 });
 

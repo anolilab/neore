@@ -2,7 +2,7 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import type { FC } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
 import SnoozeTimeDialog from "@/features/chat/thread-list/snooze-time-dialog";
@@ -11,8 +11,10 @@ import { showError } from "@/lib/toast";
 
 import type { CollectionDialog } from "./collection-dialog-store";
 import { useCollectionDialogStore } from "./collection-dialog-store";
-import CollectionFormDialog from "./collection-form-dialog";
 import { useCollectionActions } from "./use-collection-actions";
+
+// The icon picker comes with it: loaded once a collection is made or edited, not with the sidebar.
+const CollectionFormDialog = lazy(() => import("./collection-form-dialog"));
 
 const collectTitles = (nodes: ReadonlyArray<BranchNode>, titles: Map<string, string>): Map<string, string> => {
     for (const node of nodes) {
@@ -73,32 +75,34 @@ const CollectionDialogs: FC<CollectionDialogsProps> = ({ groups }) => {
 
     if (dialog.kind === "create") {
         return (
-            <CollectionFormDialog
-                color="blue"
-                initialName=""
-                isPending={isPending}
-                onOpenChange={(open) => {
-                    if (!open) {
-                        close();
+            <Suspense fallback={null}>
+                <CollectionFormDialog
+                    color="blue"
+                    initialName=""
+                    isPending={isPending}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            close();
+                        }
+                    }}
+                    onSubmit={(name, color, icon) =>
+                        run(
+                            async () => {
+                                const collectionId =
+                                    created.current?.dialog === dialog ? created.current.collectionId : await actions.createCollection(name, color, icon);
+
+                                created.current = { collectionId, dialog };
+
+                                if (dialog.addThreadIds.length > 0) {
+                                    await actions.fileThreads(dialog.addThreadIds, collectionId);
+                                }
+                            },
+                            t`Could not create the collection. Please try again.`,
+                        )
                     }
-                }}
-                onSubmit={(name, color) =>
-                    run(
-                        async () => {
-                            const collectionId =
-                                created.current?.dialog === dialog ? created.current.collectionId : await actions.createCollection(name, color);
-
-                            created.current = { collectionId, dialog };
-
-                            if (dialog.addThreadIds.length > 0) {
-                                await actions.fileThreads(dialog.addThreadIds, collectionId);
-                            }
-                        },
-                        t`Could not create the collection. Please try again.`,
-                    )
-                }
-                title={t`New collection`}
-            />
+                    title={t`New collection`}
+                />
+            </Suspense>
         );
     }
 
@@ -146,22 +150,28 @@ const CollectionDialogs: FC<CollectionDialogsProps> = ({ groups }) => {
                 />
             );
         }
-        case "rename": {
+        case "edit": {
             return (
-                <CollectionFormDialog
-                    initialName={name}
-                    isPending={isPending}
-                    key={dialog.collectionId}
-                    onOpenChange={(open) => {
-                        if (!open) {
-                            close();
+                <Suspense fallback={null}>
+                    <CollectionFormDialog
+                        initialIcon={target.collection?.icon}
+                        initialName={name}
+                        isPending={isPending}
+                        key={dialog.collectionId}
+                        onOpenChange={(open) => {
+                            if (!open) {
+                                close();
+                            }
+                        }}
+                        onSubmit={(next, _color, icon) =>
+                            run(
+                                () => actions.updateCollection(dialog.collectionId, { icon: icon ?? null, name: next }),
+                                t`Could not update the collection. Please try again.`,
+                            )
                         }
-                    }}
-                    onSubmit={(next) =>
-                        run(() => actions.updateCollection(dialog.collectionId, { name: next }), t`Could not rename the collection. Please try again.`)
-                    }
-                    title={t`Rename collection`}
-                />
+                        title={t`Edit collection`}
+                    />
+                </Suspense>
             );
         }
         default: {

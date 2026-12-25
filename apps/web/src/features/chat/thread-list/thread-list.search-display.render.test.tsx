@@ -43,6 +43,13 @@ const lingui = vi.hoisted(() => {
 });
 
 // The chat-action confirmations are read from settings this test does not serve: every action asks, as before the settings load.
+// The "Runs on" filter is off here: its own read is not part of these tests.
+vi.mock("./hooks/use-runner-filter", () => {
+    const off = { filter: undefined, threadIds: undefined, threads: [] };
+
+    return { useRunnerFilter: () => off };
+});
+
 vi.mock("./hooks/use-confirm-before-delete", () => {
     return { useConfirmBeforeDelete: () => true };
 });

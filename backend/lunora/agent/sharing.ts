@@ -618,7 +618,7 @@ export const deleteThreadAccess = internalMutation
 // Thread Invite Functions
 export const getThreadInvite = internalQuery
     .input({
-        inviteToken: v.string(),
+        inviteToken: v.sensitive(v.string()),
     })
     .output(
         v.union(
@@ -745,7 +745,7 @@ export const createThreadInvite = internalMutation
         expiresAt: v.number(),
         invitedBy: v.string(),
         invitedEmail: v.string(),
-        inviteToken: v.string(),
+        inviteToken: v.sensitive(v.string()),
         /** The thread's owner, so the invitee's shard can route to the thread's. */
         ownerId: v.string(),
         permission: v.union(v.literal("read"), v.literal("write"), v.literal("admin")),

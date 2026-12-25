@@ -30,6 +30,8 @@ export const COMMIT_WAIT_MS = 5 * 60_000 + 15_000;
 export interface MadeCommit {
     branch: string;
     canOpenPullRequest: boolean;
+    /** The server to connect before a pull request can be opened there. */
+    connectHost?: string;
     repository: string;
     sha: string;
 }
@@ -46,12 +48,22 @@ export type HostCommitState =
     /** The computer never answered, or the backend no longer knows the call. */
     | { kind: "unknown" };
 
+/** Why the backend has no sign-in to open the pull request with, and on which host. */
+export interface SignInProblem {
+    host: string;
+    problem: "expired" | "not_connected" | "unavailable";
+}
+
 export type PullRequestState =
     | { kind: "idle" }
     | { kind: "opening" }
     | { kind: "opened"; url: string }
-    /** `message` is the backend's own words, or none; `rateLimited` is the hourly limit of opening pull requests. */
-    | { kind: "error"; message: string; rateLimited?: boolean };
+    /** `message` is the backend's own words, or none; `signIn` what is wrong with the sign-in on a host; `rateLimited` the hourly limit. */
+    | { kind: "error"; message: string; rateLimited?: boolean; signIn?: SignInProblem };
+
+const refusedPullRequest = ({ error, host, problem }: Partial<SignInProblem> & { error: string }): PullRequestState => {
+    return { kind: "error", message: error, ...(host !== undefined && problem !== undefined && { signIn: { host, problem } }) };
+};
 
 /** What a mutation error says: a refusal the backend raised, which a retry will not change, or `undefined` for a failure with no answer. */
 const refusalOf = (error: unknown): { reason?: CommitRefusal } | undefined => {
@@ -101,6 +113,8 @@ const useHostCommit = (threadId: string) => {
         ...crpc.acp.commit.getHostCommit.queryOptions(callId === undefined ? skipToken : { callId, threadId: threadId as Id<"threads"> }, { live: false }),
         // A hidden tab keeps asking: a push that finishes meanwhile is told when the person is back.
         refetchIntervalInBackground: true,
+        // The person may have connected the server it named in another tab.
+        refetchOnWindowFocus: (query) => (query.state.data?.connectHost === undefined ? false : "always"),
         refetchInterval: (query) => (query.state.data?.state === "running" && query.state.status !== "error" && timedOut !== callId ? COMMIT_POLL_MS : false),
     });
 
@@ -202,7 +216,7 @@ const useHostCommit = (threadId: string) => {
             const result = await openPullRequest({ ...input, callId, threadId: threadId as Id<"threads"> });
 
             if (generation.current === mine) {
-                setPullRequest("url" in result ? { kind: "opened", url: result.url } : { kind: "error", message: result.error });
+                setPullRequest("url" in result ? { kind: "opened", url: result.url } : refusedPullRequest(result));
             }
         } catch (error) {
             if (generation.current === mine) {
@@ -222,7 +236,13 @@ const useHostCommit = (threadId: string) => {
     } else if (callId !== undefined) {
         if (status?.state === "done" && status.branch !== undefined && status.sha !== undefined && status.repository !== undefined) {
             state = {
-                commit: { branch: status.branch, canOpenPullRequest: status.canOpenPullRequest === true, repository: status.repository, sha: status.sha },
+                commit: {
+                    branch: status.branch,
+                    canOpenPullRequest: status.canOpenPullRequest === true,
+                    ...(status.connectHost !== undefined && { connectHost: status.connectHost }),
+                    repository: status.repository,
+                    sha: status.sha,
+                },
                 kind: "done",
             };
         } else if (status?.state === "failed") {

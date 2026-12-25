@@ -39,6 +39,7 @@ import { clearComposerDrafts, clearDraftsForSessionSwitch } from "@/features/cha
 import { useDraftTaskStore } from "@/features/chat/thread/draft-task-store";
 import ConnectionProvider from "@/features/connection/components/connection-provider";
 import OfflineBanner from "@/features/connection/components/offline-banner";
+import RequestNounSync from "@/features/develop/components/request-noun-sync";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import type { SettingsTab } from "@/features/settings/lib/settings-navigation";
 import { isSettingsTab } from "@/features/settings/lib/settings-navigation";
@@ -57,6 +58,7 @@ import rootBeforeLoad from "@/lib/root-before-load";
 import { jsonLd, seo } from "@/lib/seo";
 import { bearerReferrerMeta } from "@/lib/snapshot-link";
 import { PostHogBearerPageGuard, PostHogConsentSync } from "@/providers/analytics-provider";
+import MeasurementConsentRecord from "@/providers/measurement-consent-record";
 import type { AppContext } from "@/router";
 import appCss from "@/styles.css?url";
 
@@ -521,6 +523,7 @@ const RootComponent = () => {
                                             <ThemeProvider attribute="class" defaultTheme="system" enableSystem nonce={context.nonce}>
                                                 <ConsentProvider options={{ consentCategories: CONSENT_CATEGORIES, mode: CONSENT_MODE, nonce: context.nonce }}>
                                                     <PostHogConsentSync />
+                                                    <MeasurementConsentRecord />
                                                     <PostHogBearerPageGuard />
                                                     <Suspense fallback={null}>
                                                         <ImpersonationBannerGate />
@@ -551,6 +554,7 @@ const RootComponent = () => {
                                                         </Suspense>
                                                     )}
                                                     <AppearanceSync />
+                                                    <RequestNounSync />
                                                     <Suspense fallback={null}>
                                                         <ChangelogCard />
                                                     </Suspense>

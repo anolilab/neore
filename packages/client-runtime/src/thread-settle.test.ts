@@ -32,6 +32,7 @@ describe("isSettledThread", () => {
         ["a failed run", { status: "error" }],
         ["a pending approval", { awaitingInput: "approval" }],
         ["a question", { awaitingInput: "question" }],
+        ["a background command that waits for the person", { inputNeededUntil: NOW + DAY }],
         ["a pull request event", { pullRequestEventAt: NOW - DAY }],
         ["a schedule that writes to it", { scheduled: true }],
         ["schedules that are not known", { scheduled: undefined }],

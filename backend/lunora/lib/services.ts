@@ -37,6 +37,7 @@ export const SERVICE_ORIGIN: Readonly<Record<ServiceKey, string>> = {
     documentParser: "https://document-parser.internal",
     llmGateway: "https://llm-gateway.internal",
     nsfwChecker: "https://nsfw-checker.internal",
+    previewRelay: "https://preview-relay.internal",
 };
 
 /**

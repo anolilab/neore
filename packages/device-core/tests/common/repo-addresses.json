@@ -1,0 +1,489 @@
+[
+    {
+        "address": "https://github.com/anolilab/neore",
+        "expect": {
+            "directory": "neore",
+            "url": "https://github.com/anolilab/neore.git"
+        }
+    },
+    {
+        "address": "https://github.com/anolilab/neore.git",
+        "expect": {
+            "directory": "neore",
+            "url": "https://github.com/anolilab/neore.git"
+        }
+    },
+    {
+        "address": "https://github.com/anolilab/neore/",
+        "expect": {
+            "directory": "neore",
+            "url": "https://github.com/anolilab/neore.git"
+        }
+    },
+    {
+        "address": "https://bitbucket.org/a/b",
+        "expect": {
+            "directory": "b",
+            "url": "https://bitbucket.org/a/b.git"
+        }
+    },
+    {
+        "address": "https://codeberg.org/a/b",
+        "expect": {
+            "directory": "b",
+            "url": "https://codeberg.org/a/b.git"
+        }
+    },
+    {
+        "address": "https://github.com/a/b",
+        "expect": {
+            "directory": "b",
+            "url": "https://github.com/a/b.git"
+        }
+    },
+    {
+        "address": "https://gitlab.com/a/b",
+        "expect": {
+            "directory": "b",
+            "url": "https://gitlab.com/a/b.git"
+        }
+    },
+    {
+        "address": "https://gitlab.com/group/some-repo_2.x",
+        "expect": {
+            "directory": "some-repo_2.x",
+            "url": "https://gitlab.com/group/some-repo_2.x.git"
+        }
+    },
+    {
+        "address": "https://github.com/a/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "expect": {
+            "directory": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "url": "https://github.com/a/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.git"
+        }
+    },
+    {
+        "address": "https://github.com/a/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.git",
+        "expect": {
+            "directory": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "url": "https://github.com/a/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.git"
+        }
+    },
+    {
+        "address": "https://github.com/a/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "expect": null
+    },
+    {
+        "address": "http://github.com/a/b",
+        "expect": null
+    },
+    {
+        "address": "git@github.com:a/b.git",
+        "expect": null
+    },
+    {
+        "address": "ssh://github.com/a/b",
+        "expect": null
+    },
+    {
+        "address": "ssh://git@github.com/a/b",
+        "expect": null
+    },
+    {
+        "address": "file:///etc",
+        "expect": null
+    },
+    {
+        "address": "/etc/passwd",
+        "expect": null
+    },
+    {
+        "address": "https://someone@github.com/a/b",
+        "expect": null
+    },
+    {
+        "address": "https://github.com:8443/a/b",
+        "expect": null
+    },
+    {
+        "address": "https://github.com.evil.example/a/b",
+        "expect": null
+    },
+    {
+        "address": "https://example.com/a/b",
+        "expect": null
+    },
+    {
+        "address": "https://github.com",
+        "expect": null
+    },
+    {
+        "address": "https://github.com/a",
+        "expect": null
+    },
+    {
+        "address": "https://github.com/a/b/c",
+        "expect": null
+    },
+    {
+        "address": "https://github.com/a/b?x=1",
+        "expect": null
+    },
+    {
+        "address": "https://github.com/a/b#frag",
+        "expect": null
+    },
+    {
+        "address": "https://github.com/../b",
+        "expect": null
+    },
+    {
+        "address": "https://github.com/a/..",
+        "expect": null
+    },
+    {
+        "address": "https://github.com/a/.hidden",
+        "expect": null
+    },
+    {
+        "address": "https://github.com/a/b c",
+        "expect": null
+    },
+    {
+        "address": "https://github.com/a/b\nc",
+        "expect": null
+    },
+    {
+        "address": "https://github.com/a/b\u0000",
+        "expect": null
+    },
+    {
+        "address": "https://github.com/a/%2e%2e",
+        "expect": null
+    },
+    {
+        "address": "https://github.com//b",
+        "expect": null
+    },
+    {
+        "address": "https://github.com/a/.git",
+        "expect": null
+    },
+    {
+        "address": "https://github.com/a/b\\c",
+        "expect": null
+    },
+    {
+        "address": "HTTPS://github.com/a/b",
+        "expect": null
+    },
+    {
+        "address": "",
+        "expect": null
+    },
+    {
+        "address": "https://github.com/a/b.git/",
+        "expect": {
+            "directory": "b",
+            "url": "https://github.com/a/b.git"
+        }
+    },
+    {
+        "address": "https://github.com/x/tree",
+        "expect": {
+            "directory": "tree",
+            "url": "https://github.com/x/tree.git"
+        }
+    },
+    {
+        "address": "https://gitlab.com/builds/repo",
+        "expect": {
+            "directory": "repo",
+            "url": "https://gitlab.com/builds/repo.git"
+        }
+    },
+    {
+        "address": "https://gitlab.com/-/repo",
+        "expect": {
+            "directory": "repo",
+            "url": "https://gitlab.com/-/repo.git"
+        }
+    },
+    {
+        "address": "https://gitlab.com/group/sub/repo",
+        "expect": {
+            "directory": "repo",
+            "url": "https://gitlab.com/group/sub/repo.git"
+        }
+    },
+    {
+        "address": "https://gitlab.com/group/sub/repo.git",
+        "expect": {
+            "directory": "repo",
+            "url": "https://gitlab.com/group/sub/repo.git"
+        }
+    },
+    {
+        "address": "https://gitlab.com/group/sub/repo/",
+        "expect": {
+            "directory": "repo",
+            "url": "https://gitlab.com/group/sub/repo.git"
+        }
+    },
+    {
+        "address": "https://gitlab.com/group/sub/repo.git/",
+        "expect": {
+            "directory": "repo",
+            "url": "https://gitlab.com/group/sub/repo.git"
+        }
+    },
+    {
+        "address": "https://gitlab.com/a/b/c/d/e",
+        "expect": {
+            "directory": "e",
+            "url": "https://gitlab.com/a/b/c/d/e.git"
+        }
+    },
+    {
+        "address": "https://gitlab.com/a/b/c/d/e/f",
+        "expect": {
+            "directory": "f",
+            "url": "https://gitlab.com/a/b/c/d/e/f.git"
+        }
+    },
+    {
+        "address": "https://gitlab.com/my.group/sub_two/the-repo",
+        "expect": {
+            "directory": "the-repo",
+            "url": "https://gitlab.com/my.group/sub_two/the-repo.git"
+        }
+    },
+    {
+        "address": "https://gitlab.com/a/b/c/d/e/f/g",
+        "expect": null
+    },
+    {
+        "address": "https://gitlab.com/group/repo/-/tree/main",
+        "expect": null
+    },
+    {
+        "address": "https://gitlab.com/group/-/repo",
+        "expect": null
+    },
+    {
+        "address": "https://gitlab.com/group/repo/tree/main",
+        "expect": null
+    },
+    {
+        "address": "https://gitlab.com/group/repo/blob/main",
+        "expect": null
+    },
+    {
+        "address": "https://gitlab.com/group/repo/edit/main",
+        "expect": null
+    },
+    {
+        "address": "https://gitlab.com/group/sub/wikis",
+        "expect": null
+    },
+    {
+        "address": "https://gitlab.com/group//repo",
+        "expect": null
+    },
+    {
+        "address": "https://gitlab.com/group/.sub/repo",
+        "expect": null
+    },
+    {
+        "address": "https://gitlab.com/group/sub/..",
+        "expect": null
+    },
+    {
+        "address": "https://gitlab.com/group/sub/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "expect": null
+    },
+    {
+        "address": "https://bitbucket.org/a/b/c",
+        "expect": null
+    },
+    {
+        "address": "https://codeberg.org/a/b/c",
+        "expect": null
+    },
+    {
+        "address": "https://gitlab.com.evil.example/a/b/c",
+        "expect": null
+    },
+    {
+        "address": "https://notgitlab.com/a/b/c",
+        "expect": null
+    },
+    {
+        "address": "https://someone@gitlab.com/a/b/c",
+        "expect": null
+    },
+    {
+        "address": "https://gitlab.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "expect": {
+            "directory": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "url": "https://gitlab.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.git"
+        }
+    },
+    {
+        "address": "https://gitlab.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "expect": null
+    },
+    {
+        "address": "https://gitlab.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "expect": null
+    },
+    {
+        "address": "https://gitlab.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "expect": null
+    },
+    {
+        "address": "https://gitlab.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.git",
+        "expect": {
+            "directory": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "url": "https://gitlab.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.git"
+        }
+    },
+    {
+        "address": "https://dev.azure.com/acme/shop/_git/web",
+        "expect": {
+            "directory": "web",
+            "url": "https://dev.azure.com/acme/shop/_git/web"
+        }
+    },
+    {
+        "address": "https://dev.azure.com/acme/shop/_git/web/",
+        "expect": {
+            "directory": "web",
+            "url": "https://dev.azure.com/acme/shop/_git/web"
+        }
+    },
+    {
+        "address": "https://acme@dev.azure.com/acme/shop/_git/web",
+        "expect": {
+            "directory": "web",
+            "url": "https://dev.azure.com/acme/shop/_git/web"
+        }
+    },
+    {
+        "address": "https://Acme@dev.azure.com/acme/shop/_git/web",
+        "expect": {
+            "directory": "web",
+            "url": "https://dev.azure.com/acme/shop/_git/web"
+        }
+    },
+    {
+        "address": "https://dev.azure.com/acme/My%20Shop/_git/My%20Shop",
+        "expect": {
+            "directory": "My Shop",
+            "url": "https://dev.azure.com/acme/My%20Shop/_git/My%20Shop"
+        }
+    },
+    {
+        "address": "https://dev.azure.com/acme/shop/_git/web.git",
+        "expect": {
+            "directory": "web.git",
+            "url": "https://dev.azure.com/acme/shop/_git/web.git"
+        }
+    },
+    {
+        "address": "https://\u212aite@dev.azure.com/kite/shop/_git/web",
+        "expect": null
+    },
+    {
+        "address": "https://token@dev.azure.com/acme/shop/_git/web",
+        "expect": null
+    },
+    {
+        "address": "https://acme:@dev.azure.com/acme/shop/_git/web",
+        "expect": null
+    },
+    {
+        "address": "https://@dev.azure.com/acme/shop/_git/web",
+        "expect": null
+    },
+    {
+        "address": "https://acme@acme@dev.azure.com/acme/shop/_git/web",
+        "expect": null
+    },
+    {
+        "address": "https://acme@example.com/acme/shop/_git/web",
+        "expect": null
+    },
+    {
+        "address": "https://dev.azure.com:8443/acme/shop/_git/web",
+        "expect": null
+    },
+    {
+        "address": "https://dev.azure.com.evil.example/acme/shop/_git/web",
+        "expect": null
+    },
+    {
+        "address": "https://dev.azure.com/acme/shop",
+        "expect": null
+    },
+    {
+        "address": "https://dev.azure.com/acme/_git/web",
+        "expect": null
+    },
+    {
+        "address": "https://dev.azure.com/acme/shop/_git",
+        "expect": null
+    },
+    {
+        "address": "https://dev.azure.com/acme/shop/_git/web/pullrequest/3",
+        "expect": null
+    },
+    {
+        "address": "https://dev.azure.com/acme/shop/web/_git",
+        "expect": null
+    },
+    {
+        "address": "https://dev.azure.com/acme/shop/_git/_git",
+        "expect": null
+    },
+    {
+        "address": "https://dev.azure.com/acme/_apis/_git/web",
+        "expect": null
+    },
+    {
+        "address": "https://dev.azure.com/acme/shop/_git/web?path=/a",
+        "expect": null
+    },
+    {
+        "address": "https://dev.azure.com/acme/shop/_git/..",
+        "expect": null
+    },
+    {
+        "address": "https://dev.azure.com/acme/shop/_git/%2e%2e",
+        "expect": null
+    },
+    {
+        "address": "https://dev.azure.com/acme/shop/_git/a%2fb",
+        "expect": null
+    },
+    {
+        "address": "https://dev.azure.com/acme/shop/_git/%20web",
+        "expect": null
+    },
+    {
+        "address": "https://dev.azure.com/acme/shop/_git/web%20",
+        "expect": null
+    },
+    {
+        "address": "https://dev.azure.com/ac%20me/shop/_git/web",
+        "expect": null
+    },
+    {
+        "address": "https://dev.azure.com/acme/My Shop/_git/web",
+        "expect": null
+    },
+    {
+        "address": "https://acme.visualstudio.com/shop/_git/web",
+        "expect": null
+    }
+]

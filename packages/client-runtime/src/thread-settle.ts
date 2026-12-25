@@ -17,6 +17,8 @@ export const settleDaysOf = (value: unknown): SettleDays | undefined => SETTLE_D
 /** A chat as the idle rule reads it. */
 export interface IdleThreadState {
     awaitingInput?: "approval" | "question";
+    /** A background command of the chat waits for its owner, at the latest until then. */
+    inputNeededUntil?: number;
     lastReplyAt?: number;
     lastUserMessageAt?: number;
     /** Whether something will write to the chat again without the person. Unknown while absent, and then the chat is not idle. */
@@ -40,6 +42,7 @@ export const isIdleThread = (thread: IdleThreadState, now: number): boolean =>
     thread.lastReplyAt !== undefined &&
     (thread.lastUserMessageAt === undefined || thread.lastReplyAt >= thread.lastUserMessageAt) &&
     thread.awaitingInput === undefined &&
+    (thread.inputNeededUntil ?? 0) <= now &&
     thread.scheduled === false &&
     !(thread.snoozedUntil !== undefined && thread.snoozedUntil > now);
 

@@ -27,6 +27,7 @@ export const isSettledRow = (row: ThreadRow, { days, scheduledIds }: SettleInput
     && isSettledThread(
         {
             awaitingInput: row.awaitingInput,
+            inputNeededUntil: row.inputNeededUntil,
             lastReplyAt: row.lastReplyAt,
             scheduled: scheduledIds.has(row.id),
             snoozedUntil: row.snoozedUntil,

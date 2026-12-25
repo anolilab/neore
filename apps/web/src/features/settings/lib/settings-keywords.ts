@@ -63,7 +63,7 @@ export const SETTINGS_KEYWORDS: Record<SettingsTab, ReadonlyArray<SettingsKeywor
     ],
     "auth-billing": [],
     "auth-members": [],
-    "auth-organization": [],
+    "auth-organization": [{ keywords: [msg`retention`, msg`auto-delete`], label: msg`Delete old archived chats` }],
     "auth-organizations": [],
     "auth-security": [],
     "auth-teams": [],
@@ -101,6 +101,7 @@ export const SETTINGS_KEYWORDS: Record<SettingsTab, ReadonlyArray<SettingsKeywor
             label: msg`Search archived chats`,
             section: msg`Archived chats`,
         },
+        { keywords: [msg`retention`, msg`auto-delete`, msg`keep`], label: msg`Delete old archived chats` },
     ],
     "chat-bots": [
         { keywords: [], label: msg`New bot` },
@@ -151,7 +152,10 @@ export const SETTINGS_KEYWORDS: Record<SettingsTab, ReadonlyArray<SettingsKeywor
         { keywords: [], label: msg`Daily Cost Trend` },
         { keywords: [], label: msg`Budget Alerts` },
     ],
-    connectors: [],
+    connectors: [
+        { keywords: [msg`access token`, msg`merge request`, msg`pull request`, msg`self-hosted`], label: msg`Git servers` },
+        { keywords: [msg`merge request`, msg`pull request`], label: msg`What to call a change under review` },
+    ],
     "connectors-messenger": [{ keywords: [], label: msg`Messenger Integration` }],
     privacy: [
         { keywords: [msg`download`, msg`gdpr`, msg`backup`, msg`my data`], label: msg`Data Export` },

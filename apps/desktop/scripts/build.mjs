@@ -42,6 +42,7 @@ mkdirSync(path.join(dist, "quick-composer"), { recursive: true });
 mkdirSync(path.join(dist, "device-window"), { recursive: true });
 mkdirSync(path.join(dist, "terminal-window"), { recursive: true });
 mkdirSync(path.join(dist, "browser-window"), { recursive: true });
+mkdirSync(path.join(dist, "recording-window"), { recursive: true });
 mkdirSync(path.join(dist, "dictation-window"), { recursive: true });
 mkdirSync(path.join(dist, "dictation-settings-window"), { recursive: true });
 
@@ -55,6 +56,8 @@ const common = {
     define: {
         "process.env.NEORE_BACKEND_URL": JSON.stringify(process.env.NEORE_BACKEND_URL ?? DEFAULT_BACKEND_URL),
         "process.env.NEORE_GATEWAY_URL": JSON.stringify(process.env.NEORE_GATEWAY_URL ?? (release ? "" : DEFAULT_GATEWAY_URL)),
+        // No default: without the relay's domain the share button is not there (`site.ts#previewDomain`).
+        "process.env.NEORE_PREVIEW_DOMAIN": JSON.stringify(process.env.NEORE_PREVIEW_DOMAIN ?? ""),
         "process.env.NEORE_SITE_URL": JSON.stringify(process.env.NEORE_SITE_URL ?? DEFAULT_SITE_URL),
     },
     sourcemap: !release,
@@ -82,6 +85,7 @@ const preloadEntries = [
     ["device window preload", path.join(root, "src/device/window/preload.ts"), path.join(dist, "device-window", "preload.cjs")],
     ["terminal window preload", path.join(root, "src/terminal/window/preload.ts"), path.join(dist, "terminal-window", "preload.cjs")],
     ["browser controls preload", path.join(root, "src/browser/window/preload.ts"), path.join(dist, "browser-window", "preload.cjs")],
+    ["recording window preload", path.join(root, "src/browser/recording/window/preload.ts"), path.join(dist, "recording-window", "preload.cjs")],
     ["dictation window preload", path.join(root, "src/dictation/window/preload.ts"), path.join(dist, "dictation-window", "preload.cjs")],
     [
         "dictation settings window preload",
@@ -165,6 +169,22 @@ await esbuild.build({
 
 for (const file of ["browser.html", "browser.css"]) {
     copyFileSync(path.join(root, "src/browser/window", file), path.join(dist, "browser-window", file));
+}
+
+// The window that shows a recording of the browser panel, built the same way.
+await esbuild.build({
+    bundle: true,
+    format: "iife",
+    platform: "browser",
+    target: "es2022",
+    entryPoints: [path.join(root, "src/browser/recording/window/player.ts")],
+    outfile: path.join(dist, "recording-window", "player.js"),
+    sourcemap: !release,
+    logLevel: "info",
+});
+
+for (const file of ["player.html", "player.css"]) {
+    copyFileSync(path.join(root, "src/browser/recording/window", file), path.join(dist, "recording-window", file));
 }
 
 // The dictation window's page: a classic script too, bundled the same way.

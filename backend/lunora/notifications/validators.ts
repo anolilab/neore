@@ -6,10 +6,13 @@ import { v } from "lunorash/server";
  * the SUBJECT (a task's title, a trigger's name), not a sentence.
  */
 export const vNotificationType = v.union(
+    // `title` is how many archived chats will be deleted, a number alone (`chat/archive-retention-sweep.ts`).
+    v.literal("archived_chats"),
     v.literal("task"),
     v.literal("task_stuck"),
     v.literal("tool_approval"),
     v.literal("ask_user"),
+    v.literal("input_needed"),
     v.literal("secret_request"),
     v.literal("trigger"),
     v.literal("coding_agent"),

@@ -63,6 +63,17 @@ export const developFixtures = (options: { connected?: boolean; items?: InboxIte
         status: "ok",
         total: (options.items ?? INBOX_ITEMS).length,
     }),
+    lunora(api.source_control.review_functions.getReviewStanding, {
+        approvals: 1,
+        changesRequested: 0,
+        complete: true,
+        earlierApprovals: 0,
+        status: "ok",
+        undatedApprovals: 0,
+    }),
+    lunora(api.source_control.functions.getBranchComparison, (args) => {
+        return { aheadBy: 3, baseBranch: args.baseBranch, behindBy: 0, headSha: args.headSha, status: "ok" as const };
+    }),
     lunora(api.source_control.functions.getPullRequest, {
         detail: {
             additions: 214,
@@ -79,9 +90,11 @@ export const developFixtures = (options: { connected?: boolean; items?: InboxIte
             headBranch: "ada/thread-title-cache",
             headInBaseRepository: true,
             headSha: "9f2c1d7e4b6a8c0d1e2f3a4b5c6d7e8f9a0b1c2d",
+            labels: ["performance"],
             mergeState: "clean",
             number: 482,
             repository: "acme/storefront",
+            reviewers: ["grace"],
             state: "open",
             title: "Cache thread titles by owner so the sidebar stops refetching",
             updatedAt: ago(2 * HOUR),

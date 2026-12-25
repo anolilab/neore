@@ -76,6 +76,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "dispatchLinkedPullRequestChecks", ref: internal.source_control.pr_state.dispatchLinkedPullRequestChecks },
     // Running pull request watches whose read is due (`source-control/pr-watch-poll.ts`); a no-op for a person with none.
     { name: "dispatchDueWatches", ref: internal.source_control.pr_watch_poll.dispatchDueWatches },
+    // Viewed marks nobody added to for 90 days, or two weeks after the pull request closed (`source-control/viewed-marks-internal.ts`).
+    { name: "sweepViewedMarks", ref: internal.source_control.viewed_marks_internal.sweepViewedMarks },
     // Checkpoint rows past their 30 days, and any list of paths a dry run left on its call (`acp/checkpoints.ts`).
     { name: "sweepCheckpoints", ref: internal.acp.checkpoints.sweepCheckpoints },
     // A revoked gateway token the gateway has not acknowledged, whose queued job gave up (`acp/gateway-token.ts`).
@@ -110,6 +112,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "discoverShareCards", ref: internal.agent.share_card_jobs.discoverShareCards },
     // Per-user setting (`autoArchiveAfterDays`); does nothing for users who left it off.
     { name: "autoArchiveInactiveThreads", ref: internal.agent.auto_archive.autoArchiveInactiveThreads },
+    // Off unless the person or their organization chose a time (`chat/archive-retention-sweep.ts`); a no-op otherwise.
+    { name: "sweepArchivedChats", ref: internal.chat.archive_retention_sweep.sweepArchivedChats },
     { name: "cleanupExpiredExports", ref: internal.gdpr.request_sweeps.cleanupExpiredExports },
     { name: "handleGdprRequestTimeouts", ref: internal.gdpr.request_sweeps.handleGdprRequestTimeouts },
     { name: "pruneOldNotifications", ref: internal.notifications.functions.pruneOldNotifications },

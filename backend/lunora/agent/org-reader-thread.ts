@@ -19,6 +19,8 @@ const THREAD_OWNER_KEYS = [
     "disabledConnectors",
     "enabledFeatures",
     "externalThreadId",
+    "inputNeededUntil",
+    "keepAfterMerge",
     "lastViewedAt",
     "messengerConnectionId",
     "orgShareId",

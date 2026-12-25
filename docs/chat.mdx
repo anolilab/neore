@@ -476,17 +476,21 @@ A message you send while a reply is running waits above the message box and goes
 Edit your messages after sending:
 
 1. Click the edit icon on your message
-2. Modify the text
+2. Modify the text. What is attached (files, images, a web page) stays with the message
 3. Save changes
 4. AI can respond to edited message
 
 You can also edit an AI reply: click the edit icon under it and change the text. The reply is updated in place. Tool calls, reasoning and images are kept, and no credits are used. The text is saved as one block, so any separate text paragraphs in the reply are merged into the last one.
+
+**In a chat with a coding agent** your message is sent to your computer again in place of the earlier one: the chat goes on from there, and what came after it leaves the chat. The agent still remembers those messages, and the files stay as they are; use **Restore files** to put them back. Click the edit icon on a review you sent from the diff to get its comments back above the message box, with their lines marked in the diff, so you can change, add or remove one and send the review again.
 
 ### Timestamps, Text Direction and Downloads
 
 - **Timestamps**: each message shows its date and time next to its actions when you hover or focus it. Turn this off with **Show Timestamps** in **Settings → Account**.
 - **Text direction**: every paragraph, heading, list and quote picks its direction from its own first letter, so a reply that mixes Hebrew or Arabic with English reads correctly. The composer does the same for what you type, as one direction for the whole message. Code blocks stay left to right.
 - **Download a message**: the arrow beside **Copy** has **Download as Markdown** next to **Copy as plain text**.
+- **Copy a chat link**: **Copy chat link** is in the options menu of a thread in the sidebar, the export button in the chat header and the command palette. It is the chat's own address: it opens for you and the people you shared the chat with, and gives nobody else access. To show a chat to anyone, use [Thread Sharing](#thread-sharing).
+- **Copy a chat as Markdown**: **Copy as Markdown** is in the same three places. A locked chat must be unlocked first.
 - **Download a chat**: the export button in the chat header offers Markdown, PDF, Word (`.docx`), plain text and JSON. The Word file holds the title, the date and each message with its sender in bold, and tool results as `Tool Output` entries; images are not included.
 
 ### Completion Sound
@@ -645,6 +649,10 @@ See [Prompts](/docs/prompts) for more information about variables.
 - Organize by topic or project
 - Multiple tags per thread
 
+**Collections:**
+- File chats in a collection of your own from the thread menu or the selection bar. It gets a section in the sidebar
+- Give it a color and an icon: **Name and icon** and **Color** in the collection's menu. **Tint the whole section** in the color menu shades the section and its chats
+
 **Pinning:**
 - Pin important threads to top
 - Quick access to frequently used threads
@@ -723,6 +731,7 @@ Categories are assigned automatically and shown in the thread list for quick vis
 - Filter by tags
 - Filter by date
 - Filter by status (active, archived)
+- Filter by where a chat runs: **Search filters → Runs on** lists the cloud and each computer you paired. A chat that moved to another computer is listed there
 
 ### Prompt Outline
 

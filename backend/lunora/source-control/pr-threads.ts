@@ -14,26 +14,25 @@ import { LunoraError, v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
-import { notTypedMarksOfStanding, signInStanding } from "../auth/lib/sign-in-standing";
-import { hasNotTypedMarks } from "../lib/not-typed-text";
 import { internalMutation, internalQuery } from "../_generated/server";
-import { addMessagesHandler } from "../agent/messages";
 import { PULL_REQUEST_OPENER } from "../chat/lib/app-written-prompts";
 import { appWrittenTextPart } from "../chat/lib/attached-text";
-import { insertThread } from "../agent/table-writes";
 import { isValidBranchName } from "../coding-agents/commands";
-import { ownerNewChatMode } from "../chat/lib/new-chat-mode";
 import { authAction, authQuery, rateLimit } from "../lib/crpc";
 import { isThreadLocked, LOCKED_THREAD_TITLE } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
+import { callerOf, openDevelopChat, vCaller } from "./develop-chat";
 import { openHost } from "./open-host";
-import { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./drivers/github";
+import { splitGithubRepo } from "./drivers/github";
 import { requireComparison } from "./files-read";
 import { HostApiError } from "./origin-fetch";
 import { readFromHost } from "./read-host";
+import { driverForAddress, driverForRepo, serverOf, serversOf } from "./host-drivers";
 import { issuePartsOf, issueReferenceOf, parseIssueQuery } from "./issue-reference";
 import { parsePullRequestReference } from "./pr-reference";
+import { parsePullRequestUrl } from "./pull-request-url";
+import { isServerRepo, serverHostOf } from "./repo-address";
+import { vRequestNoun } from "./validators";
 import { isInOrganizationScope, isSearchEligible } from "../agent/thread-search-plan";
 import { isThreadArchived } from "../agent/thread-vector-archived";
 import { rereadRelinkedLink, scheduleArchiveAfterClose } from "./pr-state";
@@ -47,8 +46,6 @@ export const MAX_THREADS_PER_PULL_REQUEST = 50;
  */
 const MAX_LINKS_READ_PER_PULL_REQUEST = 200;
 
-const MAX_TITLE_CHARS = 200;
-
 export const vPullRequestThread = v.object({
     baseBranch: v.optional(v.string()),
     createdAt: v.number(),
@@ -56,6 +53,8 @@ export const vPullRequestThread = v.object({
     kind: v.union(v.literal("attached"), v.literal("linked"), v.literal("opened")),
     number: v.number(),
     repository: v.string(),
+    // The word its host has for it, for the sentences around the link.
+    requestNoun: vRequestNoun,
     statusReadAt: v.optional(v.number()),
     threadId: v.string(),
     title: v.string(),
@@ -85,6 +84,7 @@ export const toOutput = (row: PullRequestThread, thread?: Pick<Doc<"threads">, "
         kind: row.kind,
         number: row.number,
         repository: row.repository,
+        requestNoun: driverForAddress([], row.repository).view.requestNoun,
         ...(row.statusReadAt !== undefined && { statusReadAt: row.statusReadAt }),
         threadId: row.threadId,
         title: shownTitle(row, thread),
@@ -92,9 +92,9 @@ export const toOutput = (row: PullRequestThread, thread?: Pick<Doc<"threads">, "
     };
 };
 
-/** An address the host's own rules accept: `owner/name` and a whole number from 1. */
+/** An address its host's own rules accept, as rows hold it (`repo-address.ts`), and a whole number from 1. */
 export const requireAddress = (repo: string, number: number): { number: number; repository: string } => {
-    if (!splitGithubRepo(repo)) {
+    if (serverHostOf(repo) === null ? !splitGithubRepo(repo) : !isServerRepo(repo)) {
         throw new LunoraError("BAD_REQUEST", "Not a repository address this host serves");
     }
 
@@ -102,7 +102,7 @@ export const requireAddress = (repo: string, number: number): { number: number; 
         throw new LunoraError("BAD_REQUEST", "Not a pull request number");
     }
 
-    // The host does not tell `Octo/Hello` from `octo/hello`, so neither do the links.
+    // No host tells `Octo/Hello` from `octo/hello`, so neither do the links.
     return { number, repository: repo.toLowerCase() };
 };
 
@@ -118,8 +118,12 @@ const requireBranch = (branch: string | undefined): string | undefined => {
     return branch;
 };
 
-/** The pull request's page on the host: built from the host's origin, never taken from a client. */
-export const pullRequestUrl = (repo: string, number: number): string => `${GITHUB_WEB_ORIGIN}/${repo}/pull/${String(number)}`;
+/** The pull request's page on its host: built by the host's driver, never taken from a client. */
+export const pullRequestUrlOf = async (ctx: Pick<QueryCtx, "db">, userId: string, ref: { number: number; repository: string }): Promise<string> => {
+    const driver = await driverForRepo(ctx, userId, ref.repository);
+
+    return driver.pullRequestUrl(ref);
+};
 
 export const linksFor = async (ctx: QueryCtx | MutationCtx, userId: string, repo: string, number: number): Promise<PullRequestThread[]> =>
     await ctx.db
@@ -136,13 +140,13 @@ const MAX_ISSUE_LINKS_READ = 200;
 
 /**
  * The threads of `rows` that search may list, newest link first, each once. A thread search may not list (`isSearchEligible`:
- * deleted, temporary, locked) is left out, as is one in `seen`, which the reads add to.
+ * deleted, temporary, locked) or its caller may not (`mayList`) is left out, as is one in `seen`, which the reads add to.
  */
 const eligibleThreadsOfLinks = async <Row extends { createdAt: number; threadDeleted?: boolean; threadId: Id<"threads"> }>(
     ctx: QueryCtx,
     userId: string,
     rows: Row[],
-    organizationId: string | null | undefined,
+    mayList: (thread: Doc<"threads">) => boolean,
     seen: Set<string>,
 ): Promise<{ row: Row; thread: Doc<"threads"> }[]> => {
     const found: { row: Row; thread: Doc<"threads"> }[] = [];
@@ -164,7 +168,7 @@ const eligibleThreadsOfLinks = async <Row extends { createdAt: number; threadDel
 
         const thread = await ctx.db.get("threads", row.threadId);
 
-        if (thread?.userId === userId && isSearchEligible(thread) && isInOrganizationScope(thread, organizationId)) {
+        if (thread?.userId === userId && isSearchEligible(thread) && mayList(thread)) {
             found.push({ row, thread });
         }
     }
@@ -210,10 +214,10 @@ const issueRowsFor = async (ctx: QueryCtx, userId: string, query: string): Promi
             .take(MAX_ISSUE_LINKS_READ);
     }
 
-    const { key, url } = reference;
+    const { hostOrigin, key, url } = reference;
 
     // A link names one issue: the same key on another host or workspace is another one.
-    return await ctx.db
+    const rows = await ctx.db
         .query("threadIssueLinks")
         .withIndex("by_user_and_key_url", (q) => {
             const named = q.eq("userId", userId).eq("key", key);
@@ -222,6 +226,8 @@ const issueRowsFor = async (ctx: QueryCtx, userId: string, query: string): Promi
         })
         .order("desc")
         .take(MAX_ISSUE_LINKS_READ);
+
+    return hostOrigin === undefined ? rows : rows.filter((row) => row.hostOrigin === hostOrigin);
 };
 
 export type ReferencedThread = ({ issue: string } | { number: number; repository: string }) & { thread: Doc<"threads"> };
@@ -237,10 +243,13 @@ export const threadsLinkedToReference = async (
     query: string,
     /** As the thread list takes it: a workspace, `null` for the personal space, absent for all. */
     organizationId?: string | null,
+    /** The caller's own rule, asked before a thread takes one of the places. */
+    mayList: (thread: Doc<"threads">) => boolean = () => true,
 ): Promise<ReferencedThread[]> => {
     const seen = new Set<string>();
-    const pulls = await eligibleThreadsOfLinks(ctx, userId, await pullRequestRowsFor(ctx, userId, query), organizationId, seen);
-    const issues = await eligibleThreadsOfLinks(ctx, userId, await issueRowsFor(ctx, userId, query), organizationId, seen);
+    const listed = (thread: Doc<"threads">): boolean => isInOrganizationScope(thread, organizationId) && mayList(thread);
+    const pulls = await eligibleThreadsOfLinks(ctx, userId, await pullRequestRowsFor(ctx, userId, query), listed, seen);
+    const issues = await eligibleThreadsOfLinks(ctx, userId, await issueRowsFor(ctx, userId, query), listed, seen);
 
     return [
         ...pulls.map(({ row, thread }) => {
@@ -277,19 +286,15 @@ export const partitionLinks = async (
 
 /**
  * The thread-start write, run only after `startWorkOnPullRequest` has held the pull request to the comparison the person
- * confirmed. The sign-in facts are the caller's, read by the action (an internal mutation has no caller): they decide
- * whether the owner's `full` default may reach the new thread, exactly as `callerRestrictsFull` does.
+ * confirmed.
  */
 export const recordWorkOnPullRequest = internalMutation
     .input({
         baseBranch: v.string().max(MAX_LENGTH.short),
         headBranch: v.optional(v.string().max(MAX_LENGTH.short)),
-        impersonated: v.boolean(),
         number: v.number(),
         repository: v.string().max(MAX_LENGTH.key),
-        signIn: v.optional(v.string().max(MAX_LENGTH.id)),
-        userId: v.string().max(MAX_LENGTH.id),
-        viaGrant: v.boolean(),
+        ...vCaller,
     })
     .output(v.object({ created: v.boolean(), threadId: v.string() }))
     .mutation(async ({ args, ctx }) => {
@@ -314,48 +319,15 @@ export const recordWorkOnPullRequest = internalMutation
             return { created: false, threadId: attached.threadId };
         }
 
-        const title = `Work on ${address.repository}#${String(address.number)}`.slice(0, MAX_TITLE_CHARS);
-        const url = pullRequestUrl(address.repository, address.number);
-        const { now } = ctx;
-        // A new chat starts in the owner's default mode (`ownerNewChatMode`), read before the thread is written.
-        const permissionMode = await ownerNewChatMode(ctx, userId, async () => await callerRestrictsFullBy(ctx, args));
-        const threadId = await insertThread(ctx.db, {
-            createdBy: userId,
-            mode: "text",
-            ...(permissionMode && { permissionMode }),
-            status: "active",
-            tags: ["chat", "develop"],
-            title,
-            updatedAt: now,
-            userId,
-        });
-        const created = await ctx.db.get("threads", threadId);
-
-        // The same audit record any other new thread gets (`chat.createThread`, through `lib/document-history.ts`).
-        if (created) {
-            await ctx.db.insert("documentHistory", {
-                attribution: { action: "insert", source: "manual" },
-                doc: created,
-                documentId: threadId,
-                isDeleted: false,
-                tableName: "threads",
-                ts: now,
-                userId,
-            });
-        }
-
+        const title = `Work on ${address.repository}#${String(address.number)}`;
+        const url = await pullRequestUrlOf(ctx, userId, address);
         // The pull request is the thread's first turn: the agent that reads it knows what it is working on. The app wrote it,
         // so it is no prompt the person typed.
-        await addMessagesHandler(ctx, {
-            fromUser: true,
-            messages: [{ message: { content: [appWrittenTextPart(`${PULL_REQUEST_OPENER}${url}`)], role: "user" }, status: "success" }],
-            threadId,
-            userId,
-        });
+        const threadId = await openDevelopChat(ctx, args, { content: [appWrittenTextPart(`${PULL_REQUEST_OPENER}${url}`)], title });
 
         await ctx.db.insert("pullRequestThreads", {
             ...(baseBranch !== undefined && { baseBranch }),
-            createdAt: now,
+            createdAt: ctx.now,
             ...(headBranch !== undefined && { headBranch }),
             kind: "attached",
             number: address.number,
@@ -370,21 +342,6 @@ export const recordWorkOnPullRequest = internalMutation
 
         return { created: true, threadId };
     });
-
-/** `callerRestrictsFull` for a caller the action read: an admin acting as the owner, a grant, or a sign-in that is not verifiably the owner's own. */
-const callerRestrictsFullBy = async (
-    ctx: MutationCtx,
-    caller: { impersonated: boolean; signIn?: string; userId: string; viaGrant: boolean },
-): Promise<boolean> => {
-    if (caller.impersonated || caller.viaGrant || caller.signIn === undefined) {
-        return true;
-    }
-
-    // From the primary: a replica can still hold a session just ended.
-    const session = await ctx.db.session.findFirst({ consistency: "primary", where: { _id: caller.signIn as Id<"session"> } }).catch(() => null);
-
-    return hasNotTypedMarks(notTypedMarksOfStanding(signInStanding(session, { now: ctx.now, userId: caller.userId, viaGrant: false })));
-};
 
 const HELD_FAILURE_CODE = {
     forbidden: "FORBIDDEN",
@@ -429,7 +386,7 @@ export const startWorkOnPullRequest = authAction
             throw new LunoraError("CONFLICT", "You were signed in to another account when you confirmed this. Nothing was started.");
         }
 
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, address.repository);
         const token = await readToken();
         const held = await readFromHost(driver, token, async (request) => {
             try {
@@ -477,17 +434,12 @@ export const startWorkOnPullRequest = authAction
             throw new LunoraError("CONFLICT", "The pull request changed since it was shown. Refresh and try again.");
         }
 
-        const identity = await ctx.auth.getIdentity();
-
         return await ctx.runMutation(internal.source_control.pr_threads.recordWorkOnPullRequest, {
+            ...(await callerOf(ctx)),
             baseBranch: args.expected.baseBranch,
             ...(args.headBranch !== undefined && { headBranch: args.headBranch }),
-            impersonated: Boolean(ctx.user.impersonatedBy),
             number: address.number,
             repository: address.repository,
-            ...(requestSignIn(identity) !== undefined && { signIn: requestSignIn(identity) }),
-            userId: ctx.user.userId,
-            viaGrant: requestSignInIsGrant(identity),
         });
     });
 
@@ -560,26 +512,6 @@ export const getForThread = authQuery
         return live.length === 0 ? null : toOutput(row, threads.get(row.threadId));
     });
 
-/** `https://<host>/<owner>/<name>/pull/<number>`, and nothing else. */
-const GITHUB_PULL_REQUEST_PATH = /^([\w.-]{1,100})\/([\w.-]{1,100})\/pull\/(\d{1,12})$/u;
-
-const parsePullRequestUrl = (prUrl: string): { number: number; repository: string } => {
-    const prefix = `${GITHUB_WEB_ORIGIN}/`;
-
-    if (!prUrl.startsWith(prefix)) {
-        throw new LunoraError("BAD_REQUEST", "Not a pull request on this host");
-    }
-
-    const match = GITHUB_PULL_REQUEST_PATH.exec(prUrl.slice(prefix.length));
-    const [, owner, name, raw] = match ?? [];
-
-    if (owner === undefined || name === undefined || raw === undefined) {
-        throw new LunoraError("BAD_REQUEST", "Not a pull request address");
-    }
-
-    return requireAddress(`${owner}/${name}`, Number(raw));
-};
-
 /**
  * A coding agent opened a pull request from this thread. Internal: the run reports it, so nobody can attach a pull
  * request to a thread that did not open it — and the thread must be the run owner's own.
@@ -588,7 +520,19 @@ export const recordOpenedPullRequest = internalMutation
     .input({ prUrl: v.string().max(MAX_LENGTH.url), threadId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
     .output(v.object({ created: v.boolean(), threadId: v.string() }))
     .mutation(async ({ args, ctx }) => {
-        const address = parsePullRequestUrl(args.prUrl);
+        const opened = parsePullRequestUrl(args.prUrl);
+
+        if (opened === null) {
+            throw new LunoraError("BAD_REQUEST", "Not a pull request address");
+        }
+
+        const address = requireAddress(opened.repository, opened.number);
+
+        // The run names the page: only one on a host the person reads from becomes something they click.
+        if (serverHostOf(address.repository) !== null && serverOf(await serversOf(ctx, args.userId), address.repository) === undefined) {
+            throw new LunoraError("BAD_REQUEST", "Not a pull request on a connected host");
+        }
+
         const thread = await ctx.db.get("threads", args.threadId as Id<"threads">);
 
         if (!thread || thread.deleted === true) {
@@ -601,10 +545,10 @@ export const recordOpenedPullRequest = internalMutation
 
         const openedLinks = await linksFor(ctx, args.userId, address.repository, address.number);
         const { live: openedLive } = await partitionLinks(ctx, openedLinks);
-        const opened = openedLive.find((row) => row.kind === "opened");
+        const recorded = openedLive.find((row) => row.kind === "opened");
 
-        if (opened) {
-            return { created: false, threadId: opened.threadId };
+        if (recorded) {
+            return { created: false, threadId: recorded.threadId };
         }
 
         await ctx.db.insert("pullRequestThreads", {
@@ -617,7 +561,7 @@ export const recordOpenedPullRequest = internalMutation
             title: isThreadLocked(thread)
                 ? `${address.repository}#${String(address.number)}`
                 : (thread.title ?? `${address.repository}#${String(address.number)}`),
-            url: pullRequestUrl(address.repository, address.number),
+            url: await pullRequestUrlOf(ctx, args.userId, address),
             userId: args.userId,
         });
 

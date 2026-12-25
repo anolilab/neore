@@ -5,11 +5,16 @@
 //! server, whose secret stays on the desktop that holds it (`ssh.rs`, `engine/hosts.rs`).
 //!
 //! `pair` asks the backend for a short code, shows it, and polls until the signed-in owner approves it; the
-//! approved poll carries the device id and secret, once, and `pair` stores them in the vault. Pairing is an outbound
-//! request (`http`); nothing here listens.
+//! approved poll carries the device id and secret, once, and `pair` stores them in the vault. `run` then serves the
+//! calls signed for the device (`work`), as far as the owner allowed them on the machine (`rules`), and `service` keeps
+//! it running through systemd or launchd. Everything is an outbound request (`http`); nothing here listens.
 
 pub mod cli;
+pub mod client;
 pub mod http;
 pub mod pair;
+pub mod rules;
 pub mod serve;
+pub mod service;
 pub mod vault;
+pub mod work;

@@ -1,12 +1,14 @@
 import { useLingui } from "@lingui/react/macro";
-import { CircleAlert, MessageCircleQuestion, ShieldQuestion } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { CircleAlert, Hand, MessageCircleQuestion, ShieldQuestion } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useState } from "react";
 
+import type { NeedsYouKind } from "./lib/needs-you-blink";
 import { claimBlinkWindow } from "./lib/needs-you-blink";
 import { useStatusBeat } from "./status-beat";
 
-export type ThreadStatus = "approval" | "error" | "question" | "running";
+export type ThreadStatus = "action" | "approval" | "error" | "question" | "running";
 
 const DOT_CLASSES = [
     'opacity-40 [[data-status-beat="0"]_&]:opacity-100 [[data-status-beat="1"]_&]:opacity-60 [[data-status-beat="2"]_&]:opacity-40',
@@ -18,9 +20,14 @@ const DOT_CENTERS = [2.5, 8, 13.5] as const;
 
 /** Approvals dim on odd ticks and questions on even ones, so a list holding both never flashes in unison. */
 const NEEDS_YOU_BLINK = {
+    action: '[[data-status-tick="1"]_&]:opacity-45',
     approval: '[[data-status-tick="1"]_&]:opacity-45',
     question: '[[data-status-tick="0"]_&]:opacity-45',
 } as const;
+
+const NEEDS_YOU_ICONS: Record<NeedsYouKind, LucideIcon> = { action: Hand, approval: ShieldQuestion, question: MessageCircleQuestion };
+
+const isNeedsYou = (status: ThreadStatus): status is NeedsYouKind => Object.hasOwn(NEEDS_YOU_ICONS, status);
 
 /** The attention token: it holds 3:1 (icon) and 4.5:1 (text) on the sidebar canvas and on the card surfaces in both modes. */
 export const NEEDS_YOU_TEXT_CLASS = "text-attention";
@@ -44,7 +51,7 @@ const RunningDots: FC = () => {
 };
 
 /** Blinks for a few seconds after the state first appears for the thread, then stays static: the class is dropped, not just the clock. */
-const NeedsYouIcon: FC<{ kind: "approval" | "question"; threadId: string }> = ({ kind, threadId }) => {
+const NeedsYouIcon: FC<{ kind: NeedsYouKind; threadId: string }> = ({ kind, threadId }) => {
     const [remainingMs] = useState(() => claimBlinkWindow(threadId, kind, Date.now()));
     const [blinking, setBlinking] = useState(remainingMs > 0);
 
@@ -60,7 +67,7 @@ const NeedsYouIcon: FC<{ kind: "approval" | "question"; threadId: string }> = ({
         return () => clearTimeout(timer);
     }, [remainingMs]);
 
-    const Icon = kind === "approval" ? ShieldQuestion : MessageCircleQuestion;
+    const Icon = NEEDS_YOU_ICONS[kind];
 
     // The row prints the visible word next to the title, so the icon itself stays out of the accessibility tree.
     return <Icon aria-hidden="true" className={`${NEEDS_YOU_TEXT_CLASS} h-3.5 w-3.5 shrink-0 ${blinking ? NEEDS_YOU_BLINK[kind] : ""}`} />;
@@ -69,7 +76,7 @@ const NeedsYouIcon: FC<{ kind: "approval" | "question"; threadId: string }> = ({
 const ThreadStatusIcon: FC<{ status: ThreadStatus; threadId: string }> = ({ status, threadId }) => {
     const { t } = useLingui();
 
-    if (status === "approval" || status === "question") {
+    if (isNeedsYou(status)) {
         return <NeedsYouIcon key={`${threadId}:${status}`} kind={status} threadId={threadId} />;
     }
 

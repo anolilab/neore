@@ -25,6 +25,7 @@ export interface RunLatch {
 export const isRefusedWhenLatched = (name: string): boolean =>
     [
         "delegateToCodingAgent",
+        "keepChatAfterMerge",
         "linkIssue",
         MESSAGE_WORKER_TOOL_NAME,
         REQUEST_SECRET_TOOL_NAME,
@@ -33,6 +34,7 @@ export const isRefusedWhenLatched = (name: string): boolean =>
         SET_MCP_SERVER_SECRET_TOOL_NAME,
         "signInWithSavedLogin",
         SUB_AGENT_TOOL_NAME,
+        "waitForPerson",
     ].includes(name) ||
     (BUILTIN_TOOLS_PRIVATE_CHAT_ONLY as ReadonlyArray<string>).includes(name) ||
     // Read at the call, not at load: the registry imports the tools, which import the run code that imports this.
