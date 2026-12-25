@@ -2135,6 +2135,8 @@ export const resumeApprovedRun = async (
             ...(subAgentChild && config.chainSource !== undefined && { chainSource: config.chainSource }),
             // A person just answered in the chat; a sub-agent child is still rebuilt headless below.
             deviceThreadId: threadId,
+            // An admin's answer to the approval marks the continuation too (`tool-approval-claim.ts`).
+            impersonated: config.impersonated,
             ...(resumeInstructions && { instructions: resumeInstructions }),
             ...(resumeProcedures && { procedures: resumeProcedures }),
             ...(subAgentChild && {

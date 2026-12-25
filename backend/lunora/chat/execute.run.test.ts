@@ -67,7 +67,7 @@ const { autoState, groupState, modelState, prefsState, registry, skillState, too
             allowTools: false,
             /** The action ctx the tools were built with: the tools get it as their `ToolCtx`. */
             ctx: undefined as { runTurn?: unknown } | undefined,
-            options: undefined as { untrustedContext?: Promise<boolean> | boolean } | undefined,
+            options: undefined as { impersonated?: boolean; untrustedContext?: Promise<boolean> | boolean } | undefined,
             /** The tools left out a saved server whose address carries a login. */
             refusedServers: false,
             removesInstructionRead: false,
@@ -168,6 +168,7 @@ vi.mock("./lib/agent-tools", async (importOriginal) => {
             async (
                 ctx: { runTurn?: unknown },
                 options: {
+                    impersonated?: boolean;
                     instructions?: Promise<ReadonlyArray<unknown>>;
                     procedures?: Promise<{ listed: ReadonlyArray<unknown> }>;
                     untrustedContext?: Promise<boolean> | boolean;
@@ -463,6 +464,8 @@ describe("runStreamingAgent: the turn its tools see", () => {
                 promptMessageId: ids.messageId,
                 systemContext: expect.arrayContaining(["instructions"]),
             });
+            // And while they are built: a machine nobody sits at is offered to the owner's own turn only.
+            expect(toolsState.options?.impersonated).toBe(impersonated);
         },
     );
 
@@ -473,6 +476,7 @@ describe("runStreamingAgent: the turn its tools see", () => {
 
         expect(toolsState.ctx).toBeDefined();
         expect(toolsState.ctx?.runTurn).toBeUndefined();
+        expect(toolsState.options?.impersonated).toBeUndefined();
     });
 });
 
