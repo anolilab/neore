@@ -7,6 +7,7 @@ import { hostname } from "node:os";
 
 import { run } from "./cli";
 import { startAgent } from "./code/process";
+import { TtyTerminal } from "./code/tui/terminal";
 import type { Context } from "./commands";
 import { configPath } from "./config";
 import { readLineFrom } from "./read-line";
@@ -34,7 +35,8 @@ const readStdin: Context["readStdin"] = async () => {
 const pipeClosed = new AbortController();
 
 process.stdout.on("error", (error: NodeJS.ErrnoException) => {
-    if (error.code === "EPIPE" || (pipeClosed.signal.aborted && error.code === "ERR_STREAM_DESTROYED")) {
+    // EIO: the terminal hung up (an SSH connection that dropped).
+    if (error.code === "EPIPE" || error.code === "EIO" || (pipeClosed.signal.aborted && error.code === "ERR_STREAM_DESTROYED")) {
         if (!pipeClosed.signal.aborted) {
             pipeClosed.abort();
             process.stdout.destroy();
@@ -89,6 +91,7 @@ const code = await run(process.argv.slice(2), {
         platform: process.platform,
         startAgent,
         stdoutClosed: pipeClosed.signal,
+        ...(process.stdin.isTTY && process.stdout.isTTY && { terminal: new TtyTerminal(process.stdin, process.stdout) }),
     },
     configFile: configPath(),
     fetch: fetchUntilPipeCloses,
