@@ -60,6 +60,9 @@ export const exceedsDocumentLimit = (bytes: number): boolean => bytes > MAX_EXTR
 
 const MEGABYTE = 1024 * 1024;
 
+/** Most files one message may attach. Each is read and checked on both shards before its save (`agent/file-attach-claim.ts`). */
+export const MAX_ATTACHED_FILES = 20;
+
 /** The most an image or audio chat attachment may weigh. */
 export const MAX_CHAT_MEDIA_BYTES = 20 * MEGABYTE;
 

@@ -1,11 +1,14 @@
 import { existsSync, readFileSync } from "node:fs";
 
+import { MAX_ATTACHED_FILES } from "@neore/backend/document-limits";
+import { UPLOAD_ALLOWED_MIME } from "@neore/backend/upload-file-types";
 import { describe, expect, it } from "vitest";
 
 const appConfig = JSON.parse(readFileSync(new URL("../../app.json", import.meta.url), "utf8")) as {
     expo: {
         android?: { adaptiveIcon?: { foregroundImage?: string } };
         icon?: string;
+        plugins: unknown[];
         runtimeVersion?: { policy?: string };
         updates?: { checkAutomatically?: string; enabled?: boolean; fallbackToCacheTimeout?: number };
     };
@@ -29,5 +32,24 @@ describe("app.json icons", () => {
     it.each([appConfig.expo.icon, appConfig.expo.android?.adaptiveIcon?.foregroundImage])("names a file that is there: %s", (path) => {
         expect(path).toBeDefined();
         expect(existsSync(new URL(`../../${path ?? ""}`, import.meta.url))).toBe(true);
+    });
+});
+
+describe("app.json share settings", () => {
+    const [, options] = appConfig.expo.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === "expo-sharing") as [
+        string,
+        {
+            android: { multipleShareMimeTypes: string[]; singleShareMimeTypes: string[] };
+            ios: { activationRule: { supportsFileWithMaxCount?: number; supportsImageWithMaxCount?: number } };
+        },
+    ];
+
+    it("offers the app for every document type the server takes, and for as many files as one message carries", () => {
+        const { multipleShareMimeTypes, singleShareMimeTypes } = options.android;
+        const documents = UPLOAD_ALLOWED_MIME.filter((type) => !type.startsWith("image/") && !type.startsWith("text/") && !type.endsWith("script"));
+
+        expect(singleShareMimeTypes).toStrictEqual(expect.arrayContaining(["image/*", "text/*", ...documents]));
+        expect(multipleShareMimeTypes).toStrictEqual(singleShareMimeTypes);
+        expect(options.ios.activationRule).toMatchObject({ supportsFileWithMaxCount: MAX_ATTACHED_FILES, supportsImageWithMaxCount: MAX_ATTACHED_FILES });
     });
 });
