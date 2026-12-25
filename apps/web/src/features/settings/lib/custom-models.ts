@@ -16,6 +16,8 @@ export interface CustomProviderView {
     hasApiKey: boolean;
     id: string;
     last4?: string;
+    /** With `supportsTools`: its models are offered a short core of tools and find the rest on demand. */
+    leanTools: boolean;
     models: { id: string; name?: string }[];
     name: string;
     /** Bedrock: AWS region. */

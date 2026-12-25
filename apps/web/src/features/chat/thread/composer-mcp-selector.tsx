@@ -72,7 +72,9 @@ const ComposerMCPSelector: FC<{ disabled?: boolean }> = ({ disabled }) => {
     // If nothing explicitly selected, all enabled servers are active
     const isAllSelected = mcpServerNames.length === 0;
     const selectedNames = new Set(mcpServerNames);
-    const activeServers = isAllSelected ? enabledServers : enabledServers.filter((s) => selectedNames.has(s.name));
+    // A server the owner turned off for this chat (from the card of a reply that could not use it) is left out by every run, whatever is picked here.
+    const isServerOff = (name: string) => connectorOff.available && connectorOff.isOff(name, "server");
+    const activeServers = enabledServers.filter((s) => (isAllSelected || selectedNames.has(s.name)) && !isServerOff(s.name));
     // A connected app is an MCP server its provider hosts, so the trigger counts the apps used in this chat with the saved servers.
     const usedConnectors = connectorRows.filter((connector) => !connectorOff.isOff(connector.slug));
     const activeItems = [
@@ -85,11 +87,18 @@ const ComposerMCPSelector: FC<{ disabled?: boolean }> = ({ disabled }) => {
     ];
     const activeCount = activeItems.length;
     const totalCount = enabledServers.length + connectorRows.length;
-    const allActive = isAllSelected && usedConnectors.length === connectorRows.length;
+    const allActive = activeServers.length === enabledServers.length && usedConnectors.length === connectorRows.length;
     const overflowCount = activeCount - MAX_VISIBLE_AVATARS;
 
     const toggleServer = (name: string) => {
-        if (isAllSelected) {
+        if (isServerOff(name)) {
+            // Back on for the chat, and picked again where the pick had left it out.
+            connectorOff.setOff(name, false, "server");
+
+            if (!isAllSelected && !mcpServerNames.includes(name)) {
+                setMCPServerNames([...mcpServerNames, name]);
+            }
+        } else if (isAllSelected) {
             // Switching from "all" to specific: select everything except this one
             const remaining = enabledServers.flatMap((s) => (s.name === name ? [] : [s.name]));
 
@@ -122,7 +131,7 @@ const ComposerMCPSelector: FC<{ disabled?: boolean }> = ({ disabled }) => {
         setMCPServerNames([]);
     };
 
-    const isServerSelected = (name: string) => isAllSelected || mcpServerNames.includes(name);
+    const isServerSelected = (name: string) => (isAllSelected || mcpServerNames.includes(name)) && !isServerOff(name);
 
     return (
         <DropdownMenu>
@@ -194,6 +203,7 @@ const ComposerMCPSelector: FC<{ disabled?: boolean }> = ({ disabled }) => {
                             return (
                                 <DropdownMenuItem
                                     className={clsx("flex flex-row items-center gap-2.5 py-2", !selected && "opacity-50")}
+                                    disabled={isServerOff(server.name) && connectorOff.pending}
                                     key={server.name}
                                     onClick={() => toggleServer(server.name)}
                                 >
@@ -203,7 +213,9 @@ const ComposerMCPSelector: FC<{ disabled?: boolean }> = ({ disabled }) => {
                                     </Avatar>
                                     <div className="flex grow flex-col items-start gap-0.5">
                                         <span className="font-medium">{server.name}</span>
-                                        <span className="text-muted-foreground max-w-[160px] truncate text-xs">{server.url}</span>
+                                        <span className="text-muted-foreground max-w-[160px] truncate text-xs">
+                                            {isServerOff(server.name) ? t`Turned off for this chat` : server.url}
+                                        </span>
                                     </div>
                                     {selected && <Check className="text-primary-text size-4 shrink-0" />}
                                 </DropdownMenuItem>

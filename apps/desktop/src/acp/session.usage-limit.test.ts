@@ -21,6 +21,7 @@ const setup = async (observed: { turnEnded?: SessionObserver["turnEnded"] } = {}
             ask: async () => {
                 return { outcome: "cancelled" };
             },
+            cancelRequest: () => false,
             cancelSession: () => {},
         },
         observer: {

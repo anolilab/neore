@@ -611,13 +611,6 @@ msgstr "{0} ({1, plural, one {# miembro} other {# miembros}})"
 msgid "{0} ({1})"
 msgstr "{0} ({1})"
 
-#. placeholder {0}: pendingTrust?.server.name ?? ""
-#. placeholder {1}: pendingTrust?.mcpServerHost ?? ""
-#. placeholder {2}: pendingTrust?.mcpServerHost ?? ""
-#: src/features/settings/components/chat/mcp-settings.tsx
-msgid "{0} ({1}) asks you to sign in at {trustHosts}, which is a different site. The access you grant there will be sent to {2}. Continue only if you trust this server with that account."
-msgstr "{0} ({1}) te pide iniciar sesión en {trustHosts}, que es un sitio distinto. El acceso que concedas allí se enviará a {2}. Continúa solo si confías en este servidor con esa cuenta."
-
 #. placeholder {0}: collection.name
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "{0} (shared)"
@@ -770,6 +763,11 @@ msgstr "{0} modelos"
 #: src/features/marketing/components/models-page.tsx
 msgid "{0} more"
 msgstr "{0} más"
+
+#. placeholder {0}: listing.answer?.unlisted ?? 0
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "{0} more skills are on this computer and not listed."
+msgstr "Hay {0} habilidades más en este ordenador que no aparecen en la lista."
 
 #. placeholder {0}: arrivals.length
 #: src/features/notifications/components/notification-bell.tsx
@@ -1591,6 +1589,10 @@ msgstr "{more, plural, one {# más} other {# más}}"
 msgid "{moreCount, plural, one {# more item} other {# more items}}"
 msgstr "{moreCount, plural, one {# elemento más} other {# elementos más}}"
 
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "{moreRequests, plural, one {# more request is open} other {# more requests are open}}"
+msgstr "{moreRequests, plural, one {# solicitud más está abierta} other {# solicitudes más están abiertas}}"
+
 #: src/features/canvas/canvas-panel.tsx
 msgid "{n, plural, one {# unsaved edit} other {# unsaved edits}}"
 msgstr "{n, plural, one {# cambio sin guardar} other {# cambios sin guardar}}"
@@ -1648,6 +1650,7 @@ msgid "{name} could not be reached"
 msgstr "No se pudo acceder a {name}"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "{name} could not read the files."
 msgstr "{name} no pudo leer los archivos."
 
@@ -1656,6 +1659,7 @@ msgid "{name} did not add your message to their reply, so it was not sent."
 msgstr "{name} no añadió tu mensaje a su respuesta, así que no se envió."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "{name} did not answer in time. Open the desktop app on it and try again."
 msgstr "{name} no respondió a tiempo. Abre la aplicación de escritorio en él y vuelve a intentarlo."
 
@@ -1668,6 +1672,7 @@ msgid "{name} hidden from the model picker"
 msgstr "{name} oculto en el selector de modelos"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "{name} is busy with other requests. Try again in a moment."
 msgstr "{name} está ocupado con otras solicitudes. Vuelve a intentarlo en un momento."
 
@@ -1676,6 +1681,7 @@ msgid "{name} is installed"
 msgstr "{name} está instalado"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "{name} is offline. Open the desktop app on it and try again."
 msgstr "{name} está sin conexión. Abre la aplicación de escritorio en él y vuelve a intentarlo."
 
@@ -1893,6 +1899,16 @@ msgstr "{selectedCount} de {MAX_PARALLEL} seleccionados"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "{server} · until {until}"
 msgstr "{server} · hasta {until}"
+
+#. placeholder {0}: request?.mcpServerHost ?? ""
+#. placeholder {1}: request?.mcpServerHost ?? ""
+#: src/features/settings/components/chat/mcp/trust-server-dialog.tsx
+msgid "{serverName} ({0}) asks you to sign in at {trustHosts}, which is a different site. The access you grant there will be sent to {1}. Continue only if you trust this server with that account."
+msgstr "{serverName} ({0}) te pide iniciar sesión en {trustHosts}, que es un sitio distinto. El acceso que concedas allí se enviará a {1}. Continúa solo si confías en este servidor con esa cuenta."
+
+#: src/features/chat/thread/use-connector-sign-in.tsx
+msgid "{serverName} needs an OAuth client of your own. Sign in to it from this list to set one up."
+msgstr "{serverName} necesita un cliente OAuth propio. Inicia sesión desde esta lista para configurarlo."
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{shortened, plural, one {# name was} other {# names were}} shortened to {titleLimit} characters."
@@ -2997,6 +3013,10 @@ msgstr ""
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A thread gets a reply"
 msgstr "Un hilo recibe una respuesta"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "A ticked skill was also changed in Neore. Its text here is replaced; the version before stays in its history."
+msgstr "Una habilidad marcada también se cambió en Neore. Su texto aquí se reemplaza; la versión anterior queda en su historial."
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "a tool"
@@ -7349,6 +7369,10 @@ msgstr "Los datos candidatos se guardan con un tipo: identidad, preferencia, con
 msgid "Cannot be exported: {0}"
 msgstr "No se puede exportar: {0}"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Cannot be read"
+msgstr "No se puede leer"
+
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 #: src/features/prompts/hooks/use-prompt-loader.tsx
 msgid "Cannot use prompt: {errorMessages}"
@@ -7568,9 +7592,17 @@ msgstr "Modificado"
 msgid "Changed by an admin"
 msgstr "Cambiado por un administrador"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Changed in Neore since"
+msgstr "Cambiada en Neore desde entonces"
+
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Changed on {hostLabel}"
 msgstr "Cambiado en {hostLabel}"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Changed on this computer"
+msgstr "Cambiada en este ordenador"
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "Changed since it was last sent ({deliveredAt}). The agent gets the new version with your next message."
@@ -7579,6 +7611,10 @@ msgstr "Ha cambiado desde el último envío ({deliveredAt}). El agente recibirá
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Changed since this turn"
 msgstr "Cambiado desde este turno"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Changed there and in Neore"
+msgstr "Cambiada allí y en Neore"
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "Changes carried over to the worktree"
@@ -8503,6 +8539,7 @@ msgstr "Tu ordenador está clonando. Puede tardar un minuto."
 #: src/features/settings/components/chat/mcp/server-form.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
@@ -9372,8 +9409,21 @@ msgstr "ordenador"
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Computer"
 msgstr "Ordenador"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Computer paused. It wakes when the bot needs it. Last used {lastUsed}."
+msgstr "Ordenador en pausa. Se reactiva cuando el bot lo necesita. Último uso: {lastUsed}."
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Computer running. Last used {lastUsed}."
+msgstr "Ordenador en marcha. Último uso: {lastUsed}."
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Computer starting"
+msgstr "El ordenador se está iniciando"
 
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Condense older messages for the model"
@@ -10650,6 +10700,10 @@ msgstr "No se pudo eliminar la colección. Inténtalo de nuevo."
 msgid "Could not delete the comment"
 msgstr "No se pudo eliminar el comentario"
 
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Could not delete the computer. Please try again."
+msgstr "No se pudo eliminar el ordenador. Inténtalo de nuevo."
+
 #: src/features/vault/components/site-logins.tsx
 msgid "Could not delete the login."
 msgstr "No se pudo eliminar el inicio de sesión."
@@ -10860,6 +10914,10 @@ msgstr "No se pudo abrir la pull request."
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not pair this computer. Try again."
 msgstr "No se pudo vincular este ordenador. Inténtalo de nuevo."
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Could not pause the computer. Please try again."
+msgstr "No se pudo pausar el ordenador. Inténtalo de nuevo."
 
 #: src/features/chat/thread/run-pause-control.tsx
 msgid "Could not pause the reply. Please try again."
@@ -12383,6 +12441,10 @@ msgstr "Eliminar colección"
 msgid "Delete column"
 msgstr "Eliminar columna"
 
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Delete computer"
+msgstr "Eliminar ordenador"
+
 #: src/features/evals/components/dataset-panel.tsx
 msgid "Delete dataset"
 msgstr "Eliminar conjunto de datos"
@@ -12532,6 +12594,16 @@ msgstr "¿Eliminar la tarea \"{deleteTitle}\"?"
 #: src/features/auth/components/team/team-cell.tsx
 msgid "Delete Team"
 msgstr "Eliminar equipo"
+
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Delete the computer of {0}"
+msgstr "Eliminar el ordenador de {0}"
+
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Delete the computer of {0}?"
+msgstr "¿Eliminar el ordenador de {0}?"
 
 #. placeholder {0}: defaultShortcut("deleteThread")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
@@ -15114,6 +15186,10 @@ msgstr "Cada día a las 09:00 UTC"
 msgid "Every day at 8 AM"
 msgstr "Todos los días a las 8 AM"
 
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Every file and program on it is lost, and a command running on it stops. The bot and its chats stay; its next command starts a new, empty computer."
+msgstr "Se pierden todos los archivos y programas que tenga, y se detiene cualquier comando en ejecución. El bot y sus chats se conservan; su próximo comando inicia un ordenador nuevo y vacío."
+
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Every hour"
@@ -16354,7 +16430,7 @@ msgstr "No se pudo iniciar la importación"
 msgid "Failed to start test run"
 msgstr "No se pudo iniciar la ejecución de prueba"
 
-#: src/features/chat/thread/use-connector-sign-in.ts
+#: src/features/chat/thread/use-connector-sign-in.tsx
 #: src/features/settings/connectors/hooks/use-connector-actions.ts
 msgid "Failed to start the connection"
 msgstr "No se pudo iniciar la conexión"
@@ -17573,6 +17649,10 @@ msgstr "Por motivos de seguridad, confirma tu contraseña para continuar con est
 msgid "For side projects and experimentation."
 msgstr "Para proyectos personales y experimentación."
 
+#: src/features/settings/components/chat/custom-providers-settings.tsx
+msgid "For small models: sends a short list of tools with each request and lets the model search for the others. Shorter prompts, same tools."
+msgstr "Para modelos pequeños: envía una lista corta de herramientas con cada solicitud y deja que el modelo busque las demás. Prompts más cortos, las mismas herramientas."
+
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "For teams shipping AI products."
 msgstr "Para equipos que lanzan productos de IA."
@@ -17780,6 +17860,10 @@ msgstr "De"
 #: src/features/chat/thread/parent-chat-breadcrumb.tsx
 msgid "From {title}"
 msgstr "De {title}"
+
+#: src/features/skills/components/skill-list.tsx
+msgid "From my computer"
+msgstr "Desde mi ordenador"
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "From then on, its requests can be allowed only on your computer, not from the web or the phone."
@@ -19011,9 +19095,13 @@ msgstr "Ocurre el"
 msgid "Harbour Bakery now asks $5.20 for a loaf, up from $4.80. The other two did not change."
 msgstr "La Panadería del Puerto pide ahora 5,20 $ por una hogaza; antes, 4,80 $. Las otras dos no han cambiado."
 
-#: src/features/settings/components/chat/bots-settings.tsx
+#: src/features/settings/components/chat/bot-computer-status.tsx
 msgid "Has a computer"
 msgstr "Tiene un ordenador"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Has a computer. It starts with the bot's first command."
+msgstr "Tiene un ordenador. Se inicia con el primer comando del bot."
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Has a home project"
@@ -19569,7 +19657,7 @@ msgstr "He guardado mi clave de API de {providerName}."
 msgid "I saved the {headerName} header for my {server} MCP server."
 msgstr "He guardado el encabezado {headerName} de mi servidor MCP {server}."
 
-#: src/features/settings/components/chat/mcp-settings.tsx
+#: src/features/settings/components/chat/mcp/trust-server-dialog.tsx
 msgid "I trust this server"
 msgstr "Confío en este servidor"
 
@@ -20006,6 +20094,11 @@ msgstr "Importar exportación de Notion (.zip)"
 msgid "Import one kind of export at a time."
 msgstr "Importa un tipo de exportación a la vez."
 
+#. placeholder {0}: picked.length
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Import or update ({0})"
+msgstr "Importar o actualizar ({0})"
+
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "Import progress"
 msgstr "Progreso de la importación"
@@ -20271,6 +20364,10 @@ msgstr "En el panel de administración de la cuenta oficial de WeChat (mp.weixin
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
 msgid "In this project"
 msgstr "En este proyecto"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "In your account, up to date"
+msgstr "En tu cuenta, al día"
 
 #: src/features/marketing/landing-chat/places-answer.tsx
 msgid "In your messenger"
@@ -20864,6 +20961,10 @@ msgstr "Ya trabaja en su propio worktree."
 msgid "It can send or pay, so it cannot be set to Auto."
 msgstr "Puede enviar o pagar, así que no se puede poner en Auto."
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "It did not fit beside the others. Import it again on its own."
+msgstr "No cabía junto a las demás. Impórtala de nuevo por separado."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "It does not exist, or your {hostLabel} account cannot see it."
 msgstr "No existe, o tu cuenta de {hostLabel} no puede verlo."
@@ -20890,6 +20991,10 @@ msgstr "Pesa {0}, más de lo que abre la vista de archivos."
 #: src/features/chat/files/files-notice.tsx
 msgid "It is a link, a device or a file the computer could not read."
 msgstr "Es un enlace, un dispositivo o un archivo que el equipo no pudo leer."
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "It is larger than 48 KB."
+msgstr "Supera los 48 KB."
 
 #: src/features/chat/files/files-notice.tsx
 msgid "It is more than the files view opens."
@@ -21009,6 +21114,10 @@ msgstr "Su propietario editó este procedimiento, así que no se puede editar ni
 #: src/features/chat/files/files-notice.tsx
 msgid "Its path is not one the files view can read."
 msgstr "Su ruta no es una que la vista de archivos pueda leer."
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Its scripts and other files stay on the computer: only SKILL.md is taken."
+msgstr "Sus scripts y otros archivos se quedan en el ordenador: solo se toma SKILL.md."
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Japan"
@@ -22692,6 +22801,10 @@ msgstr "La solicitud local falló: {0}"
 msgid "Local request failed."
 msgstr "La solicitud local falló."
 
+#: src/features/chat/thread/message-item.tsx
+msgid "Local, linked server"
+msgstr "Local, servidor vinculado"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "locale"
 msgstr "configuración regional"
@@ -22912,6 +23025,10 @@ msgstr "Programación y trabajo de conocimiento de larga duración que necesitan
 msgid "Longest the answer may take, in milliseconds"
 msgstr "Tiempo máximo que puede tardar la respuesta, en milisegundos"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Look again"
+msgstr "Buscar de nuevo"
+
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "Look at the prices of three other bakeries and tell me what changed"
 msgstr "Mira los precios de otras tres panaderías y dime qué ha cambiado"
@@ -22919,6 +23036,10 @@ msgstr "Mira los precios de otras tres panaderías y dime qué ha cambiado"
 #: src/features/develop/lib/fix-prompts.ts
 msgid "Look at the reviews that requested changes on pull request {address}. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review, what you changed."
 msgstr "Revisa las revisiones que solicitaron cambios en la pull request {address}. Contrasta cada cambio solicitado con el código y con el propósito de la pull request; aplica los que se sostengan y haz push. No hagas un cambio solo porque una revisión lo pida: enumera los que dejaste fuera y por qué, para que yo lo confirme. Ejecuta las pruebas en local y muestra que pasan; después del push, confirma que las comprobaciones están en verde en la pull request. Luego resume, para cada revisión, qué cambiaste."
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Look for skills"
+msgstr "Buscar habilidades"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Look on this computer"
@@ -25815,6 +25936,10 @@ msgstr "Aún no hay comentarios."
 msgid "No community workflows in this category yet."
 msgstr "Todavía no hay flujos de trabajo de la comunidad en esta categoría."
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "No computer is paired. Install the desktop app and pair it in Settings → Devices."
+msgstr "No hay ningún ordenador vinculado. Instala la app de escritorio y vincúlalo en Ajustes → Dispositivos."
+
 #: src/features/settings/connectors/connectors-page.tsx
 msgid "No connectors available in this category"
 msgstr "No hay conectores disponibles en esta categoría"
@@ -26393,6 +26518,10 @@ msgstr "Sin habilidad"
 msgid "No skills found matching your search"
 msgstr "No se encontraron habilidades que coincidan con tu búsqueda"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "No skills were found on {name}. It looks in the skill folders of Claude Code, Codex, Cursor and Gemini, and in ~/.agents/skills."
+msgstr "No se encontraron habilidades en {name}. Busca en las carpetas de habilidades de Claude Code, Codex, Cursor y Gemini, y en ~/.agents/skills."
+
 #: src/features/skills/components/skill-empty-state.tsx
 msgid "No skills yet"
 msgstr "Aún no hay habilidades"
@@ -26754,6 +26883,10 @@ msgstr "No se muestran todos los chats compartidos."
 #: src/features/develop/components/failure-notice.tsx
 msgid "Not found"
 msgstr "No encontrado"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Not in your account"
+msgstr "No está en tu cuenta"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Not linked"
@@ -27122,6 +27255,7 @@ msgstr "Oficial"
 #: src/features/code/components/code-shell.tsx
 #: src/features/code/components/host-details.tsx
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/routes/admin/gateway/index.tsx
 msgid "Offline"
 msgstr "Sin conexión"
@@ -27395,6 +27529,7 @@ msgstr "La contraseña de un solo uso es obligatoria"
 #: src/features/code/components/code-shell.tsx
 #: src/features/code/components/host-details.tsx
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Online"
 msgstr "En línea"
 
@@ -29128,6 +29263,15 @@ msgstr "Pausar {0}"
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Pause everything"
 msgstr "Pausar todo"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Pause now"
+msgstr "Pausar ahora"
+
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "Pause the computer of {0}"
+msgstr "Pausar el ordenador de {0}"
 
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
@@ -31441,6 +31585,11 @@ msgstr "Rebase y fusión"
 msgid "Recent"
 msgstr "Recientes"
 
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts
+msgctxt "section of the chat list"
+msgid "Recent"
+msgstr "Recientes"
+
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/home/components/home-page.tsx
 msgid "Recent chats"
@@ -32748,6 +32897,7 @@ msgid "restyle"
 msgstr "restilizar"
 
 #: src/features/evals/components/run-detail.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/workflow/components/nodes/output-node.tsx
 #: src/features/workflow/templates/index.ts
 msgid "Result"
@@ -33752,6 +33902,7 @@ msgid "Save workflow"
 msgstr "Guardar flujo de trabajo"
 
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Saved"
 msgstr "Guardado"
@@ -33843,6 +33994,7 @@ msgstr "Guardando..."
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/deliver-to-select.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Saving…"
@@ -34370,6 +34522,10 @@ msgstr "Ver las descargas"
 #: src/features/changelog/components/changelog-card.tsx
 msgid "See what's new →"
 msgstr "Ver las novedades →"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "See which skills your AI tools keep on a computer, and take the ones you want into your account. The computer asks you before it tells or sends anything, and nothing on it is changed."
+msgstr "Mira qué habilidades guardan tus herramientas de IA en un ordenador y lleva a tu cuenta las que quieras. El ordenador te pregunta antes de informar o enviar nada, y no se cambia nada en él."
 
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Seed"
@@ -35681,7 +35837,7 @@ msgstr "Inicia sesión de nuevo para enviar."
 msgid "Sign in as yourself to change this. It can't be changed while impersonating."
 msgstr "Inicia sesión con tu propia cuenta para cambiar esto. No se puede cambiar mientras suplantas a un usuario."
 
-#: src/features/settings/components/chat/mcp-settings.tsx
+#: src/features/settings/components/chat/mcp/trust-server-dialog.tsx
 msgid "Sign in on another site?"
 msgstr "¿Iniciar sesión en otro sitio?"
 
@@ -36056,6 +36212,10 @@ msgstr "No se pudieron cargar las habilidades. Aún puedes reenviar sin una."
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Skills for {0}"
 msgstr "Habilidades de {0}"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Skills on my computers"
+msgstr "Habilidades en mis ordenadores"
 
 #: src/features/skills/components/skills-page.tsx
 msgid "Skills views"
@@ -37018,6 +37178,10 @@ msgstr "Iniciar ejecución"
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Start test drive"
 msgstr "Iniciar prueba"
+
+#: src/features/settings/components/chat/custom-providers-settings.tsx
+msgid "Start with a few tools"
+msgstr "Empezar con pocas herramientas"
 
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "Start writing..."
@@ -39678,6 +39842,10 @@ msgstr "El editor se bloqueó antes de que el pegado estuviera listo, así que n
 msgid "The computer could not commit and push."
 msgstr "El ordenador no pudo hacer commit y push."
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "The computer could not read it."
+msgstr "El ordenador no pudo leerla."
+
 #: src/features/chat/header/commit-reasons.ts
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "The computer did not answer."
@@ -39690,6 +39858,10 @@ msgstr "El ordenador no respondió. Revisa el repositorio allí antes de volver 
 #: src/features/chat/files/files-notice.tsx
 msgid "The computer did not show the files"
 msgstr "El equipo no mostró los archivos"
+
+#: src/features/settings/components/chat/bot-computer-status.tsx
+msgid "The computer is being paused"
+msgstr "El ordenador se está pausando"
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "The computer is making a folder of its own for this thread. The agent starts when it is ready."
@@ -39704,6 +39876,7 @@ msgid "The computer's answer could not be read."
 msgstr "No se pudo leer la respuesta del ordenador."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
 msgstr "No se pudo leer la respuesta del ordenador. Inténtalo de nuevo o actualiza la aplicación de escritorio en {name}."
 
@@ -40657,6 +40830,7 @@ msgid "The repository's origin is not an https address this app will push to."
 msgstr "El origin del repositorio no es una dirección https a la que esta app haga push."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "The request could not be sent."
 msgstr "No se pudo enviar la solicitud."
 
@@ -40673,6 +40847,7 @@ msgid "The request timed out. Please try again."
 msgstr "La solicitud superó el tiempo de espera. Inténtalo de nuevo."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "The request was denied on {name}."
 msgstr "La solicitud se rechazó en {name}."
 
@@ -40814,6 +40989,7 @@ msgstr "La habilidad cambió desde esta sugerencia, así que ya no se puede apli
 msgid "The skill changed since this was suggested. Ask for a new suggestion."
 msgstr "La habilidad cambió desde esta sugerencia. Pide una nueva."
 
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "The skill could not be imported."
 msgstr "No se pudo importar la habilidad."
@@ -41640,6 +41816,7 @@ msgid "This computer is no longer paired."
 msgstr "Este ordenador ya no está emparejado."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "This computer is no longer paired. Pair it again in Settings → Devices."
 msgstr "Este ordenador ya no está vinculado. Vincúlalo de nuevo en Ajustes → Dispositivos."
 
@@ -43037,6 +43214,7 @@ msgstr "Demasiadas solicitudes en este momento. Inténtalo de nuevo en un moment
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Too many requests. Please try again in a moment."
 msgstr "Demasiadas solicitudes. Inténtalo de nuevo en un momento."
 
@@ -44202,6 +44380,7 @@ msgid "Update Server"
 msgstr "Actualizar servidor"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Update the desktop app on {name} first."
 msgstr "Primero actualiza la aplicación de escritorio en {name}."
 
@@ -45577,6 +45756,10 @@ msgstr "Esperando al agente…"
 msgid "Waiting for the agent's sign-in link…"
 msgstr "Esperando el enlace de inicio de sesión del agente…"
 
+#: src/features/chat/thread/host-activity.tsx
+msgid "Waiting for the linked server on your computer. It is busy or not running. Stop ends the wait."
+msgstr "Esperando al servidor vinculado en tu ordenador. Está ocupado o no está en marcha. Con Detener terminas la espera."
+
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Waiting for the owner"
@@ -45633,6 +45816,10 @@ msgstr "Esperando tu respuesta"
 #: src/features/home/components/home-page.tsx
 msgid "Waiting for your answer in {0}"
 msgstr "Esperando tu respuesta en {0}"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Waiting for your answer in the Neore window on {name}…"
+msgstr "Esperando tu respuesta en la ventana de Neore en {name}…"
 
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/thread-list/thread-node.tsx
@@ -46816,6 +47003,7 @@ msgstr "Estás sin conexión. Neore se reconectará cuando vuelva la red."
 
 #: src/features/chat/thread/composer-runs-on.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
 msgid "You are offline. Reconnect and try again."
 msgstr "Estás sin conexión. Vuelve a conectarte e inténtalo de nuevo."
@@ -47275,6 +47463,7 @@ msgid "Your computer went offline."
 msgstr "Tu ordenador se quedó sin conexión."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Your computers could not be loaded."
 msgstr "No se pudieron cargar tus ordenadores."
 

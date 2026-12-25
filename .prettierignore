@@ -110,4 +110,7 @@ services/document-parser/vendor/quick-xml/README.md
 services/document-parser/vendor/html5ever/src/
 services/document-parser/vendor/html5ever/Cargo.toml
 services/document-parser/vendor/html5ever/README.md
+services/document-parser/vendor/string_cache/src/
+services/document-parser/vendor/string_cache/Cargo.toml
+services/document-parser/vendor/string_cache/README.md
 services/document-parser/vendor/quick-xml/LICENSE-MIT.md

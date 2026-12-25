@@ -173,6 +173,8 @@ impl Confinement {
 /// exactly what will run (resolved paths, the command, the folder).
 #[derive(PartialEq)]
 pub enum Action {
+    /// The skills in the home folder, desktop only: [`crate::computer_skills`].
+    ComputerSkills(crate::computer_skills::Request),
     /// The global instruction files, desktop only: [`crate::global_instructions`].
     GlobalInstructions(crate::global_instructions::Request),
     List(PathBuf),
@@ -251,7 +253,10 @@ impl Action {
 
     pub fn read_only(&self) -> bool {
         match self {
-            Action::GlobalInstructions(_) | Action::List(_) | Action::Read(_) => true,
+            Action::ComputerSkills(_)
+            | Action::GlobalInstructions(_)
+            | Action::List(_)
+            | Action::Read(_) => true,
             Action::Write { .. } | Action::Shell { .. } => false,
             Action::Job(call) => matches!(call, JobCall::Read { .. }),
             Action::Browser(request) => request.tool == crate::browser_call::READ,
@@ -261,7 +266,8 @@ impl Action {
 
     pub fn kind(&self) -> &'static str {
         match self {
-            Action::GlobalInstructions(_)
+            Action::ComputerSkills(_)
+            | Action::GlobalInstructions(_)
             | Action::List(_)
             | Action::Read(_)
             | Action::Write { .. } => "fs",
@@ -300,6 +306,7 @@ impl Action {
 
     pub fn detail(&self) -> String {
         match self {
+            Action::ComputerSkills(request) => request.detail(),
             Action::GlobalInstructions(request) => request.detail(),
             Action::List(path) => format!("List the folder {}", path.display()),
             Action::Read(path) => format!("Read the file {}", path.display()),
@@ -613,6 +620,7 @@ pub fn run_as(
 ) -> Outcome {
     match action {
         Action::Browser(_) => Outcome::failed("only the desktop app has a browser panel"),
+        Action::ComputerSkills(request) => Outcome::completed(request.run(roots)),
         Action::GlobalInstructions(request) => Outcome::completed(request.run(roots)),
         Action::List(path) => match fs::list(roots, &path) {
             Ok(listing) => {

@@ -826,7 +826,7 @@ fn processes() -> Vec<(u32, u32, bool)> {
 
 /// A process's parent and whether it is alive, from `proc_pidinfo`.
 #[cfg(target_os = "macos")]
-fn process_parent(pid: u32) -> Option<(u32, bool)> {
+pub(crate) fn process_parent(pid: u32) -> Option<(u32, bool)> {
     let size = std::mem::size_of::<libc::proc_bsdshortinfo>() as libc::c_int;
     // SAFETY: `info` is a plain out-parameter, zeroed first, and `size` is its size.
     let mut info: libc::proc_bsdshortinfo = unsafe { std::mem::zeroed() };
@@ -915,6 +915,11 @@ pub fn kill_running() {
     for pid in &running.pids {
         kill_group(*pid);
     }
+
+    drop(running);
+
+    // What left the group and the tree of a coding agent or a terminal.
+    crate::agent_run::kill_all();
 }
 
 /// Whether the child has exited. On Unix the child is left unreaped (`WNOWAIT`), so its process group id stays reserved until the
@@ -967,7 +972,15 @@ fn kill_tree(child: &mut Child) {
 /// The only variables a sandboxed command inherits. Everything else (IPC
 /// sockets, agents, tokens) is dropped; the run's own temp and cache folders are
 /// added on top by `run`.
-const SANDBOX_ENV: &[&str] = &["PATH", "HOME", "LANG", "TERM"];
+const SANDBOX_ENV: &[&str] = &[
+    "PATH",
+    "HOME",
+    "LANG",
+    "TERM",
+    // Set only in a coding agent's own process: what its commands leave behind ends with it (`agent_run.rs`).
+    #[cfg(unix)]
+    crate::agent_run::MARK,
+];
 
 /// What a Windows program needs to start at all, besides [`SANDBOX_ENV`]: the system folder (Winsock, the loader and
 /// PowerShell fail without it), the shell's own variables, and where the person's profile and temp folder are. Paths and
@@ -1058,6 +1071,9 @@ struct Spawned {
     proxy: Option<egress::Proxy>,
     #[cfg(unix)]
     tracked: Option<Tracked>,
+    /// A terminal's: what it started ends with it, also what left its group and tree.
+    #[cfg(unix)]
+    marked: Option<Marked>,
     /// The run's job, shared with the [`Group`] that may end it from another thread; `None` where there are no jobs.
     job: Option<std::sync::Arc<Job>>,
     /// A shell's start signal (Windows PowerShell); `None` for every other run, whose clock starts at the spawn.
@@ -1074,6 +1090,25 @@ struct Spawned {
     // Dropped last (fields drop in order): the Landlock ruleset and the temp folder the command may still use.
     _guard: Guard,
     _temp: Option<TempDir>,
+}
+
+/// The mark of a terminal's processes ([`crate::agent_run`]). Those that are left end when it is dropped: with a grace when the
+/// command ended by itself, at once when it was killed.
+#[cfg(unix)]
+struct Marked {
+    killed: bool,
+    mark: String,
+}
+
+#[cfg(unix)]
+impl Drop for Marked {
+    fn drop(&mut self) {
+        if self.killed {
+            crate::agent_run::kill(&self.mark);
+        } else {
+            crate::agent_run::end(&self.mark, crate::agent_run::LEFT_GRACE);
+        }
+    }
 }
 
 /// How a Windows PowerShell run says it is up: a named event, or (inside the confinement, where a named object of the agent
@@ -1349,6 +1384,8 @@ fn spawn(
         _lifeline: lifeline.1,
         #[cfg(unix)]
         tracked,
+        #[cfg(unix)]
+        marked: None,
         job,
         #[cfg(windows)]
         start,
@@ -1402,6 +1439,8 @@ fn abandon<const N: usize>(
     #[cfg(unix)]
     drop(spawned.tracked.take());
     let _ = spawned.child.wait();
+    #[cfg(unix)]
+    drop(spawned.marked.take());
     finish_readers(readers, stop);
 }
 
@@ -1758,6 +1797,8 @@ struct TerminalState {
 struct TerminalShared {
     buffer: Arc<Mutex<Capture>>,
     changed: std::sync::Condvar,
+    #[cfg(unix)]
+    mark: String,
     state: Mutex<TerminalState>,
 }
 
@@ -1766,10 +1807,8 @@ struct TerminalShared {
 /// first-party agent's background processes (both through [`Terminal::start_with`], unsandboxed only where the person
 /// allowed that, exactly as the foreground command is). It keeps the tail of its
 /// output, and is killed with its whole process group when killed, dropped, past `timeout`, or once its shell ended
-/// (background children die with it, as for `shell_run`). On Linux a descendant that started its own session or group
-/// (`setsid`, or a double fork) is killed with it too while the shell lives. On macOS it is too while the shell and every
-/// process between them live: there is no subreaper, so one whose parent exited belongs to launchd. Once the shell has
-/// exited, such a descendant is no longer in its tree and is not reached; elsewhere it is never reached. One watcher
+/// (background children die with it, as for `shell_run`). A descendant that started its own session or group (`setsid`, or a double
+/// fork) is killed with it too, also when its parents are gone ([`crate::agent_run`], which says what is not found). One watcher
 /// thread owns the process.
 pub struct Terminal {
     shared: Arc<TerminalShared>,
@@ -1858,7 +1897,31 @@ impl Terminal {
         cap: usize,
         timeout: Duration,
     ) -> Result<Terminal, String> {
-        let (mut spawned, note) = spawn_or_fall_back(line, cwd, &spec.spawn, spec.env)?;
+        #[cfg(unix)]
+        let mark = crate::agent_run::new_mark()
+            .map_err(|error| format!("could not mark the terminal's processes: {error}"))?;
+        #[cfg(unix)]
+        let env = &[
+            spec.env,
+            &[(
+                crate::agent_run::MARK.to_owned(),
+                crate::agent_run::mark_value(&mark),
+            )],
+        ]
+        .concat();
+        #[cfg(not(unix))]
+        let env = spec.env;
+        let (mut spawned, note) = spawn_or_fall_back(line, cwd, &spec.spawn, env)?;
+
+        #[cfg(unix)]
+        {
+            crate::agent_run::watch(spawned.child.id(), &mark);
+            spawned.marked = Some(Marked {
+                killed: true,
+                mark: mark.clone(),
+            });
+        }
+
         let buffer = Arc::new(Mutex::new(Capture::default()));
         let stop = Arc::new(AtomicBool::new(false));
 
@@ -1871,6 +1934,8 @@ impl Terminal {
         let shared = Arc::new(TerminalShared {
             buffer,
             changed: std::sync::Condvar::new(),
+            #[cfg(unix)]
+            mark,
             state: Mutex::new(TerminalState {
                 exit: None,
                 ended: None,
@@ -1902,7 +1967,14 @@ impl Terminal {
                 let kill = watched.state.lock().unwrap().kill;
 
                 match has_exited(&mut spawned.child) {
-                    Ok(true) | Err(_) => break,
+                    Ok(true) | Err(_) => {
+                        #[cfg(unix)]
+                        if let Some(marked) = spawned.marked.as_mut().filter(|_| !kill) {
+                            marked.killed = false;
+                        }
+
+                        break;
+                    }
                     Ok(false) if kill => break,
                     Ok(false) => match clock.poll(Instant::now(), spawned.awaiting_start()) {
                         Some(Expired::Timeout) => {
@@ -1935,6 +2007,9 @@ impl Terminal {
             drop(spawned.tracked.take());
             watched.state.lock().unwrap().reaped = true;
             let status = spawned.child.wait().ok();
+            // Before the readers: one that was left behind may hold the pipes open.
+            #[cfg(unix)]
+            drop(spawned.marked.take());
             finish_readers(readers, &stop);
 
             let exit = exit_of(status);
@@ -2044,8 +2119,8 @@ impl Terminal {
         self.shared.state.lock().unwrap().kill = true;
     }
 
-    /// Ends the command and everything it started, signalled from the calling thread rather than by the watcher, which
-    /// runs again only every 25 ms. The group is signalled only while the shell is unreaped, so its id is still this
+    /// Ends the command and its process tree, signalled from the calling thread rather than by the watcher, which runs again only every
+    /// 25 ms and ends what left the tree. The group is signalled only while the shell is unreaped, so its id is still this
     /// command's. Does not wait for the command to end (see [`end_now`]).
     pub fn signal_now(&self) {
         let mut state = self.shared.state.lock().unwrap();
@@ -2092,6 +2167,13 @@ pub fn end_now<'a>(terminals: impl IntoIterator<Item = &'a Terminal>, limit: Dur
     for terminal in &terminals {
         terminal.signal_now();
     }
+
+    #[cfg(unix)]
+    crate::agent_run::kill_now(
+        terminals
+            .iter()
+            .map(|terminal| terminal.shared.mark.as_str()),
+    );
 
     for terminal in &terminals {
         terminal.wait(deadline.saturating_duration_since(Instant::now()));
@@ -3730,8 +3812,7 @@ mod tests {
         let Some((_base, policy, shared, _)) = terminal_policy("setsid") else {
             return;
         };
-        // The descendant starts its own session from a subshell, so it is not in the group. The subshell stays: macOS has no
-        // subreaper, so one whose parent exited is out of reach.
+        // The descendant starts its own session from a subshell that stays, so it is in the tree and not in the group.
         let terminal = Terminal::start(
             &format!("({SETSID} 'echo $$ > child.pid; sleep 2; echo late > late.txt' >/dev/null 2>&1 & wait) & sleep 600"),
             &shared,
@@ -3755,6 +3836,47 @@ mod tests {
             !shared.join("late.txt").exists(),
             "the detached descendant wrote after the kill"
         );
+    }
+
+    /// The one in the middle exits, so the job is launchd's child (or init's) by the time the terminal ends, by itself or killed.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn a_terminal_that_ended_leaves_no_job_that_left_its_tree() {
+        #[cfg(target_os = "linux")]
+        const SETSID: &str = "setsid sh -c";
+
+        for killed in [false, true] {
+            let Some((_base, policy, shared, _)) = terminal_policy(&format!("job-{killed}")) else {
+                return;
+            };
+            let rest = if killed {
+                "sleep 600"
+            } else {
+                "while [ ! -e go ]; do sleep 0.02; done"
+            };
+            let terminal = Terminal::start(
+                &format!("({SETSID} 'echo $$ > child.pid; while :; do sleep 0.1; done' >/dev/null 2>&1 &); {rest}"),
+                &shared,
+                &policy,
+                &[],
+                1024,
+                Duration::from_secs(600),
+            )
+            .unwrap();
+            let job = written_pid(&shared.join("child.pid"));
+
+            if killed {
+                terminal.kill();
+            } else {
+                std::fs::write(shared.join("go"), "").unwrap();
+            }
+
+            terminal.wait(Duration::from_secs(10)).expect("ended");
+            assert!(
+                process_gone(job),
+                "the job outlived the terminal (killed: {killed})"
+            );
+        }
     }
 
     #[cfg(target_os = "macos")]
