@@ -1,3 +1,4 @@
+import { SNOOZE_NO_END } from "@neore/client-runtime";
 import { describe, expect, it } from "vitest";
 
 import type { BranchNode } from "../types";
@@ -145,6 +146,11 @@ describe("partitionDerivedSections", () => {
 describe("nextSnoozeWake", () => {
     it("is the earliest pending snooze", () => {
         expect(nextSnoozeWake([{ snoozedUntil: NOW + 50 }, { snoozedUntil: NOW + 5 }, { snoozedUntil: NOW - 5 }, {}], NOW)).toBe(NOW + 5);
+    });
+
+    it("is undefined when every snooze is one with no end, which needs no timer", () => {
+        expect(nextSnoozeWake([{ snoozedUntil: SNOOZE_NO_END }, {}], NOW)).toBeUndefined();
+        expect(nextSnoozeWake([{ snoozedUntil: SNOOZE_NO_END }, { snoozedUntil: NOW + 5 }], NOW)).toBe(NOW + 5);
     });
 
     it("is undefined when nothing is snoozed", () => {

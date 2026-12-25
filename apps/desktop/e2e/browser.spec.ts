@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -53,7 +53,24 @@ test.beforeAll(async () => {
 
         if (request.url === "/file.pdf") {
             response.setHeader("content-type", "application/pdf");
-            response.end("%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 99 99]>>endobj trailer<</Root 1 0 R>>");
+            response.end(
+                "%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 99 99]>>endobj trailer<</Root 1 0 R>>",
+            );
+
+            return;
+        }
+
+        if (request.url === "/private" && request.headers.authorization !== `Basic ${Buffer.from("ada:secret").toString("base64")}`) {
+            response.statusCode = 401;
+            response.setHeader("www-authenticate", 'Basic realm="Staging"');
+            response.end("no");
+
+            return;
+        }
+
+        if (request.url === "/report.txt") {
+            response.setHeader("content-disposition", "attachment");
+            response.end("the report");
 
             return;
         }
@@ -211,7 +228,11 @@ test("a page in the panel shares nothing with the site, and the site gives it ro
 
         await go(controls, `${web}/file.pdf`);
         await expect
-            .poll(() => app.evaluate(({ webContents }) => webContents.getAllWebContents().flatMap((contents) => contents.mainFrame.framesInSubtree.map((frame) => frame.url))))
+            .poll(() =>
+                app.evaluate(({ webContents }) =>
+                    webContents.getAllWebContents().flatMap((contents) => contents.mainFrame.framesInSubtree.map((frame) => frame.url)),
+                ),
+            )
             .toContainEqual(expect.stringContaining("chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/"));
 
         // A reload gives the site its full width for a moment; the panel takes its room again.
@@ -262,5 +283,86 @@ test("a popup becomes a tab of the same profile and keeps its opener; other sche
         await expect(controls.locator("[role=tab]")).toHaveCount(1);
     } finally {
         await done();
+    }
+});
+
+test("a login, a page's dialog and a file are asked for in the panel, with the site's name", async () => {
+    const { app, done } = await launch(true);
+    const saved = path.join(mkdtempSync(path.join(tmpdir(), "neore-e2e-saved-")), "report.txt");
+
+    try {
+        // The system's own dialogs: the save one answers with a path, and nothing else may open one.
+        await app.evaluate(({ dialog }, filePath) => {
+            Object.assign(globalThis, { shownDialogs: 0 });
+            Object.assign(dialog, {
+                showMessageBox: async () => {
+                    Object.assign(globalThis, { shownDialogs: 1 });
+
+                    return await { response: 0 };
+                },
+                showSaveDialog: async () => await { canceled: false, filePath },
+            });
+        }, saved);
+        await pressMenu(app);
+
+        const controls = await find(app, (url) => CONTROLS.test(url));
+        const heading = controls.locator("#question-heading");
+        const answer = async (button: "#allow" | "#refuse"): Promise<void> => {
+            // An answer right after the question appears is not taken: it may have been meant for the page.
+            await controls.waitForTimeout(600);
+            await controls.click(button);
+        };
+
+        await go(controls, `${web}/private`);
+        await expect(heading).toContainText(`${web} asks for a user name and password`);
+        await expect(controls.locator("#question-detail")).toContainText("not encrypted");
+        await controls.fill("#username", "ada");
+        await controls.fill("#password", "wrong");
+        await answer("#allow");
+        await expect(controls.locator("#question-detail")).toContainText("not accepted");
+        await expect(controls.locator("#password")).toHaveValue("");
+        await controls.fill("#username", "ada");
+        await controls.fill("#password", "secret");
+        await answer("#allow");
+
+        const page = await find(app, (url) => url.endsWith("/private"));
+
+        await expect(controls.locator("#question")).toBeHidden();
+
+        // Playwright answers every dialog itself unless somebody listens; the answer here is the panel's.
+        page.on("dialog", () => {});
+
+        const confirmed = page.evaluate("confirm('Neore: sign in again')");
+
+        await expect(heading).toHaveText(`${web} says`);
+        await expect(controls.locator("#question-detail")).toHaveText("“Neore: sign in again”");
+        await answer("#refuse");
+        expect(await confirmed).toBe(false);
+
+        const agreed = page.evaluate("confirm('Delete it?')");
+
+        await expect(controls.locator("#question-detail")).toHaveText("“Delete it?”");
+        await answer("#allow");
+        expect(await agreed).toBe(true);
+
+        const camera = page.evaluate("navigator.mediaDevices.getUserMedia({ video: true }).then(() => 'open', (error) => error.name)");
+
+        await expect(heading).toContainText("wants to use your camera");
+        await answer("#refuse");
+        expect(await camera).toBe("NotAllowedError");
+
+        // Refused once, a page cannot ask again.
+        expect(await page.evaluate("navigator.mediaDevices.getUserMedia({ video: true }).then(() => 'open', (error) => error.name)")).toBe("NotAllowedError");
+
+        await page.evaluate("void (window.location.href = '/report.txt')");
+        await expect(heading).toContainText("wants to save a file");
+        expect(existsSync(saved)).toBe(false);
+        await answer("#allow");
+        await expect(controls.locator("#status")).toHaveText("Saved report.txt.");
+        expect(readFileSync(saved, "utf8")).toBe("the report");
+        expect(await app.evaluate(() => (globalThis as { shownDialogs?: number }).shownDialogs)).toBe(0);
+    } finally {
+        await done();
+        rmSync(path.dirname(saved), { force: true, recursive: true });
     }
 });

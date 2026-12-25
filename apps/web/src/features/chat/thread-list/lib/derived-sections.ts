@@ -1,9 +1,9 @@
 import type { IdleThreadState, SettleDays } from "@neore/client-runtime";
-import { isIdleThread, settlesAt } from "@neore/client-runtime";
+import { isIdleThread, isSnoozed, isSnoozedWithoutEnd, settlesAt } from "@neore/client-runtime";
 
 import type { BranchNode } from "../types";
 import { lastActivityAt } from "./elapsed";
-import { hasUnseenReply, isSnoozed } from "./thread-state-rules";
+import { hasUnseenReply } from "./thread-state-rules";
 
 export interface DerivedSections {
     /** Threads waiting for an approval or an answer, most recent activity first. */
@@ -138,12 +138,16 @@ export const partitionDerivedSections = (threads: ReadonlyArray<BranchNode>, now
     return sections;
 };
 
-/** The next moment a snooze in `threads` ends, or undefined when none is pending. */
+/** The next moment a snooze in `threads` ends, or undefined when none is pending. A snooze with no end needs no timer. */
 export const nextSnoozeWake = (threads: ReadonlyArray<Pick<BranchNode, "snoozedUntil">>, now: number): number | undefined => {
     let earliest: number | undefined;
 
     for (const thread of threads) {
-        if (isSnoozed(thread.snoozedUntil, now) && (earliest === undefined || (thread.snoozedUntil ?? 0) < earliest)) {
+        if (
+            isSnoozed(thread.snoozedUntil, now) &&
+            !isSnoozedWithoutEnd(thread.snoozedUntil) &&
+            (earliest === undefined || (thread.snoozedUntil ?? 0) < earliest)
+        ) {
             earliest = thread.snoozedUntil;
         }
     }

@@ -988,6 +988,14 @@ msgid "{agentLabel} on {repo}"
 msgstr "{repo} の {agentLabel}"
 
 #: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed in on {computerName}. Your next message starts it."
+msgstr "{agentName} は {computerName} でサインイン済みです。次のメッセージで起動します。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed out on {computerName}."
+msgstr "{agentName} は {computerName} でサインアウトしています。"
+
+#: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
 msgstr "{agentName} は {computerName} でサインアウトしています。そのコンピューターで Neore を開き、「デバイス」からサインインしてください。"
 
@@ -2902,6 +2910,10 @@ msgstr "ソフトウェアチーム"
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "ステートレスなチャットは組織と共有できません。"
 
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "A sub-agent that would run on a different model than the reply that starts it waits for your approval, also when you let the assistant start sub-agents on its own."
+msgstr "起動元の返信とは別のモデルで実行されるサブエージェントは、アシスタントによる自動起動を許可している場合でも、承認を待ちます。"
+
 #: src/features/chat/move/move-copy.ts
 msgid "A submodule"
 msgstr "サブモジュール"
@@ -4465,6 +4477,10 @@ msgid "Allow \"{tool}\" from {server}?"
 msgstr "{server} の「{tool}」を許可しますか？"
 
 #: src/features/chat/thread/tool-approval.tsx
+msgid "Allow \"{tool}\" to run on {modelName}?"
+msgstr "「{tool}」を {modelName} で実行することを許可しますか？"
+
+#: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Allow \"{tool}\"?"
 msgstr "「{tool}」を許可しますか？"
@@ -4828,6 +4844,10 @@ msgstr "このフォルダーの別のチャットが作業中です。終了し
 #: src/features/chat/move/move-copy.ts
 msgid "Another chat in this folder was working."
 msgstr "このフォルダーの別のチャットが作業中でした。"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "another model"
+msgstr "別のモデル"
 
 #: src/features/chat/move/move-copy.ts
 msgid "Another move was already under way."
@@ -5556,6 +5576,14 @@ msgstr "すべてのモデルに何でも質問..."
 #: src/features/home/components/home-page.tsx
 msgid "Ask anything to start a new chat…"
 msgstr "何でも質問して新しいチャットを始めましょう…"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Ask before using another model"
+msgstr "別のモデルを使う前に確認する"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "ask first"
+msgstr "先に確認"
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "Ask me again"
@@ -10603,6 +10631,10 @@ msgstr "チャットプロバイダを検出できませんでした。ChatGPT�
 msgid "Could not do this. Try again."
 msgstr "実行できませんでした。もう一度お試しください。"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Could not end the snooze. Please try again."
+msgstr "スヌーズを解除できませんでした。もう一度お試しください。"
+
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "Could not export the workflow"
 msgstr "ワークフローをエクスポートできませんでした"
@@ -10972,6 +11004,10 @@ msgstr "ページを保存できませんでした"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Could not save the role"
 msgstr "ロールを保存できませんでした"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Could not save the setting"
+msgstr "設定を保存できませんでした"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Could not save the summary, so nothing was submitted. Try again."
@@ -26756,6 +26792,10 @@ msgstr "{repo} には、この条件に一致するものがありません。"
 msgid "Nothing in this collection could be snoozed."
 msgstr "このコレクションにはスヌーズできるものがありませんでした。"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Nothing in this collection is snoozed."
+msgstr "このコレクションにスヌーズ中のチャットはありません。"
+
 #: src/features/local-models/lib/local-errors.ts
 msgid "Nothing is listening at that address. Start Ollama or LM Studio's server, check the port, and make sure the URL ends in /v1."
 msgstr "そのアドレスで待ち受けているサーバーがありません。Ollama または LM Studio のサーバーを起動し、ポートを確認して、URL が /v1 で終わっていることを確認してください。"
@@ -33263,6 +33303,10 @@ msgstr "ワークフローを実行すると、ここに実行履歴が表示さ
 msgid "Running"
 msgstr "実行中"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running {toolName}"
+msgstr "{toolName} を実行中"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Running code..."
 msgstr "コードを実行しています..."
@@ -33277,6 +33321,10 @@ msgstr "{device} で実行中…"
 #: src/features/workflow/components/nodes/base-node.tsx
 msgid "Running..."
 msgstr "実行しています..."
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running…"
+msgstr "実行中…"
 
 #. placeholder {0}: String(runs.length)
 #: src/features/evals/components/dataset-panel.tsx
@@ -36140,7 +36188,7 @@ msgid "Snooze"
 msgstr "スヌーズ"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze 1 hour"
 msgstr "1 時間スヌーズ"
 
@@ -36152,6 +36200,10 @@ msgstr "すべてスヌーズ"
 msgid "Snooze chats until the limit resets"
 msgstr "上限がリセットされるまでチャットをスヌーズ"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snooze ended"
+msgstr "スヌーズを解除しました"
+
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Snooze thread"
 msgstr "スレッドをスヌーズ"
@@ -36160,18 +36212,26 @@ msgstr "スレッドをスヌーズ"
 msgid "Snooze until"
 msgstr "スヌーズ期限"
 
+#: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until I wake it"
+msgstr "自分で解除するまでスヌーズ"
+
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snooze until I wake them"
+msgstr "自分で解除するまでまとめてスヌーズ"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until next week"
 msgstr "来週までスヌーズ"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until tomorrow 09:00"
 msgstr "明日の 9:00 までスヌーズ"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until…"
 msgstr "スヌーズ期限を指定…"
 
@@ -36185,6 +36245,15 @@ msgstr "スヌーズ中"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Snoozed until {when}"
 msgstr "{when} までスヌーズ中"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snoozed until you wake it"
+msgstr "解除するまでスヌーズ中"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snoozed until you wake them"
+msgstr "解除するまでまとめてスヌーズ中"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Social Announcement"
@@ -43830,9 +43899,13 @@ msgstr "この一覧に差分が表示されないファイルへの未保存の
 msgid "Unsent draft"
 msgstr "未送信の下書き"
 
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Unsnooze"
 msgstr "スヌーズを解除"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Unsnooze all"
+msgstr "すべてのスヌーズを解除"
 
 #: src/features/settings/components/privacy/chat-import/parsers/index.ts
 msgid "Unsupported file format. Please upload a .json, .jsonl or .zip file."
@@ -46318,6 +46391,10 @@ msgstr "入力するか、「/」でコマンドを表示…"
 msgid "Writing"
 msgstr "ライティング"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing a call to {toolName}"
+msgstr "{toolName} の呼び出しを作成中"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing or changing code, configuration or scripts."
 msgstr "コード、設定、スクリプトを書いたり変更したりします。"
@@ -46325,6 +46402,14 @@ msgstr "コード、設定、スクリプトを書いたり変更したりしま
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing tests and checking that a change works."
 msgstr "テストを書き、変更が動作することを確認します。"
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call…"
+msgstr "呼び出しを作成中…"
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call… {written} characters"
+msgstr "呼び出しを作成中… {written} 文字"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Writing the guide…"

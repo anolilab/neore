@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * The rows of the MCP tool calls that are running while a reply streams: the tool, its server, and the
+ * The rows of the tool calls that are being written or running while a reply streams. A call without reports of its own
+ * (`phase`) says which of the two it is, with the length written so far. An MCP call shows its server and the
  * progress the server reports — a bar filled to `progress / total`, or a pulsing one when it gave no total —
  * with its latest status message under it. The numbers arrive on the reply's stream (`toolProgress`
- * chunks) and a row leaves with the call's `ended` marker, so a server that reports nothing shows nothing.
+ * chunks) and a row leaves with the call's `ended` marker, when its step is saved and the call shows in the reply itself.
  */
 
 import { useLingui } from "@lingui/react/macro";
@@ -44,6 +45,40 @@ const useAnnouncedMessage = (message: string | undefined): string | undefined =>
     return announced;
 };
 
+const SERVER_BADGE_CLASS = "rounded-full bg-purple-100 px-1.5 py-0.5 text-[10px] font-medium text-purple-700 dark:bg-purple-900/50 dark:text-purple-300";
+
+/** A call that is written or runs, and reports nothing more than that. */
+const ToolCallPhaseRow: FC<{ entry: ToolProgressEntry }> = memo(({ entry }) => {
+    const { i18n, t } = useLingui();
+    const { message, phase, progress, serverName, toolName } = entry;
+    const isWriting = phase === "writing";
+    const written = new Intl.NumberFormat(i18n.locale).format(progress);
+    let detail = t`Running…`;
+
+    if (isWriting) {
+        detail = progress === 0 ? t`Writing the call…` : t`Writing the call… ${written} characters`;
+    }
+
+    const announced = useAnnouncedMessage(isWriting ? t`Writing a call to ${toolName}` : t`Running ${toolName}`);
+
+    return (
+        <div className="surface-raised mb-4 rounded-xl p-3" data-phase={phase} data-testid="tool-call-phase-row">
+            <div className="flex items-center gap-2 text-sm font-medium text-gray-800 dark:text-gray-200">
+                <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
+                <span className="font-mono">{toolName}</span>
+                {serverName !== "" && <span className={SERVER_BADGE_CLASS}>{serverName}</span>}
+                <span className="text-muted-foreground ms-auto shrink-0 text-xs font-normal tabular-nums">{detail}</span>
+            </div>
+            {message !== undefined && <p className="text-muted-foreground mt-1 ps-6 text-xs wrap-break-word">{message}</p>}
+            <span aria-live="polite" className="sr-only" role="status">
+                {announced}
+            </span>
+        </div>
+    );
+});
+
+ToolCallPhaseRow.displayName = "ToolCallPhaseRow";
+
 const ToolProgressRow: FC<{ entry: ToolProgressEntry }> = memo(({ entry }) => {
     const { t } = useLingui();
     const fraction = progressFraction(entry);
@@ -55,9 +90,7 @@ const ToolProgressRow: FC<{ entry: ToolProgressEntry }> = memo(({ entry }) => {
             <div className="flex items-center gap-2 p-3 pb-2 text-sm font-medium text-gray-800 dark:text-gray-200">
                 <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
                 <span className="font-mono">{toolName}</span>
-                <span className="rounded-full bg-purple-100 px-1.5 py-0.5 text-[10px] font-medium text-purple-700 dark:bg-purple-900/50 dark:text-purple-300">
-                    {serverName}
-                </span>
+                {serverName !== "" && <span className={SERVER_BADGE_CLASS}>{serverName}</span>}
             </div>
             <div className="flex flex-col gap-1.5 px-3 pb-3">
                 <Progress aria-label={t`Progress of ${toolName}`} value={fraction === undefined ? null : Math.round(fraction * 100)}>
@@ -83,9 +116,13 @@ export const ToolProgressRows: FC<{ state: ToolProgressState }> = ({ state }) =>
 
     return (
         <div className="mt-2">
-            {state.map((entry) => (
-                <ToolProgressRow entry={entry} key={entry.toolCallId} />
-            ))}
+            {state.map((entry) =>
+                entry.phase === undefined ? (
+                    <ToolProgressRow entry={entry} key={entry.toolCallId} />
+                ) : (
+                    <ToolCallPhaseRow entry={entry} key={entry.toolCallId} />
+                ),
+            )}
         </div>
     );
 };
