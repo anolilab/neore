@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import type { IconName } from "@neore/ui/components/icon-picker";
 import { IconPicker } from "@neore/ui/components/icon-picker";
 import { Input } from "@neore/ui/components/input";
@@ -92,9 +93,9 @@ const CollectionFormDialog: FC<CollectionFormDialogProps> = ({ color, initialIco
                         <Button onClick={() => onOpenChange(false)} type="button" variant="outline">
                             {t`Cancel`}
                         </Button>
-                        <Button disabled={trimmed.length === 0 || isPending} type="submit">
+                        <DialogAction disabled={trimmed.length === 0 || isPending} type="submit">
                             {t`Save`}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </form>
             </DialogContent>

@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { estimateInputCostMicrodollars } from "@neore/ai/models";
 import {
     AlertDialog,
+    AlertDialogAction,
     AlertDialogCancel,
     AlertDialogContent,
     AlertDialogDescription,
@@ -71,7 +72,7 @@ const AgentSwitchConfirmDialog: FC<AgentSwitchConfirmDialogProps> = ({ onCancel,
                     <Button onClick={() => onConfirm("full")} variant="outline">
                         {t`Keep full history`}
                     </Button>
-                    <Button onClick={() => onConfirm("portable")}>{t`Hand over a summary`}</Button>
+                    <AlertDialogAction onClick={() => onConfirm("portable")}>{t`Hand over a summary`}</AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>

@@ -1884,6 +1884,25 @@ impl DeviceCore {
         u32::try_from(self.state.running_jobs()).unwrap_or(u32::MAX)
     }
 
+    /// The shell commands started as servers that still run: `[{ id, threadId }]`, JSON.
+    #[napi]
+    pub fn shell_servers(&self) -> String {
+        let rows: Vec<serde_json::Value> = self
+            .state
+            .shell_servers()
+            .into_iter()
+            .map(|(id, thread)| serde_json::json!({ "id": id, "threadId": thread }))
+            .collect();
+
+        serde_json::Value::from(rows).to_string()
+    }
+
+    /// These servers' chats are still there, so they may go on without a read. Never past their longest life.
+    #[napi]
+    pub fn keep_shell_servers(&self, ids: Vec<String>) {
+        self.state.keep_shell_servers(&ids);
+    }
+
     /// Stops every background shell command. For a computer removed on the web. Runs on the blocking pool: it waits
     /// for their processes to end.
     #[napi]

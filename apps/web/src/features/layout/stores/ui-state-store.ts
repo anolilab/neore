@@ -6,7 +6,7 @@ import type { PersistStorage, StorageValue } from "zustand/middleware";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import type { CodeHighlightThemeId, MermaidThemeId } from "@/features/appearance/lib/code-themes";
-import type { ContrastId, DensityId, MainFontId } from "@/features/appearance/lib/display-preferences";
+import type { ContrastId, DarkStyleId, DensityId, MainFontId } from "@/features/appearance/lib/display-preferences";
 import type { AccentChoice, ExplicitAppearance } from "@/features/appearance/lib/native-appearance";
 
 const platformModifier = "ctrl";
@@ -32,6 +32,8 @@ export type AppearanceSettings = {
     codeLineNumbers?: boolean;
     /** Absent means `system`: follow the OS `prefers-contrast: more` setting. */
     contrast?: ContrastId;
+    /** Absent means `standard`. This device only, never synced to `userSettings`. */
+    darkStyle?: DarkStyleId;
     density: DensityId;
     /** Values the user picked (here, or synced from the account); the desktop shell has its own defaults for the rest. */
     explicit?: ExplicitAppearance;
@@ -98,6 +100,8 @@ export type UserPreferences = {
     openAtLastMessage?: boolean;
     /** The accounts (by user id) that switched image resizing off in this browser (`resizesImageAttachments`). Unset is on; an unknown account is on too. */
     resizeOffUsers?: Record<string, true>;
+    /** Labs, this browser only: the split view's panes keep their width and scroll sideways (`features/chat/split/scrolling-panes`). Absent means off. */
+    scrollingPanes?: boolean;
     sendBehavior: "enter" | "shiftEnter" | "modEnter" | "button";
     /** The accounts (by user id) whose thread list is on "Shared" (`features/chat/shared`): this browser only. Unset is their own list. */
     sharedViewUsers?: Record<string, true>;

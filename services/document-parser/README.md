@@ -135,8 +135,8 @@ ingestion.
 
 The same extraction, in a container, for documents the Worker cannot hold: no 25 MB or 600-page
 cap, 20,000 pages and 2 GiB instead. Plan 041 (documents on Cloudflare Containers) is the design;
-this is its step 2, **not wired to any deployed service yet**: the front Worker, the Durable Object
-and the Alchemy resource come in step 3. The wasm Worker above is unchanged and stays the default build.
+this is its step 2. The front Worker, the Durable Object and the Alchemy resource are step 3 (`services/document-jobs`), deployed and
+**not wired to the backend yet**. The wasm Worker above is unchanged and stays the default build.
 
 Cargo features: `worker-rt` (default: the Worker's entry points), `native` (the axum server; xberg's
 `excel` and `tokio-runtime` instead of `excel-wasm`) and `ocr` (adds Tesseract; implies `native`). The
@@ -162,12 +162,12 @@ credentials. The server stops on SIGTERM. Without Docker, run the server on a po
 
 ### API
 
-| Request                                                                             | Answer                                                                                                                                                                                                         |
-| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`                                                                       | `{ status: "ok", activeJobs, ocr }`                                                                                                                                                                            |
-| `PUT /jobs/{id}/parts/{n}`                                                          | One part of the file, the body streamed to `/tmp/jobs/<id>/parts/<n>` and never held in memory. At most 64 MiB (413 above). Parts are numbered from 0; a part sent again replaces the first. `{ part, bytes }` |
-| `POST /jobs/{id}/extract?format=plain\|markdown&mime=<type>&ocr=0\|1&parts=<count>` | Joins the parts `0..parts` (`parts` is required), then streams NDJSON events                                                                                                                                   |
-| `DELETE /jobs/{id}`                                                                 | 204. Cancels the job, kills its child process and deletes its files                                                                                                                                            |
+| Request                                                                                            | Answer                                                                                                                                                                                                         |
+| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                                                                                      | `{ status: "ok", activeJobs, ocr }`                                                                                                                                                                            |
+| `PUT /jobs/{id}/parts/{n}`                                                                         | One part of the file, the body streamed to `/tmp/jobs/<id>/parts/<n>` and never held in memory. At most 64 MiB (413 above). Parts are numbered from 0; a part sent again replaces the first. `{ part, bytes }` |
+| `POST /jobs/{id}/extract?format=plain\|markdown&mime=<type>&ocr=0\|1&parts=<count>[&fromPage=<n>]` | Joins the parts `0..parts` (`parts` is required), then streams NDJSON events. `fromPage` goes on from a page (see below)                                                                                       |
+| `DELETE /jobs/{id}`                                                                                | 204. Cancels the job, kills its child process and deletes its files                                                                                                                                            |
 
 `id` is `[A-Za-z0-9_-]{1,64}` and a part number is up to six digits; anything else is a 400, so no
 path leaves the jobs directory. A job's files are deleted when it ends, however it ends.
@@ -237,6 +237,14 @@ when OCR is on (`DOC_PARSER_SLICE_PAGES`, `DOC_PARSER_OCR_SLICE_PAGES`). A PDF q
 Slicing costs about 1.6 times the wall time of a whole read and buys flat memory, progress, cancel and
 a checkpoint per slice.
 
+### Resuming from a page
+
+`fromPage=<n>` (1 or more; 0 is a 400) makes a PDF job read only from page `n`: slices wholly before it are not cut or read, and the one
+that holds it starts there. Page numbers stay the document's, `meta.slices` counts the slices that remain, and `done.readPages` the pages
+read. A caller whose container was killed sends the parts again and asks for `fromPage = last stored slice's to + 1`
+([`services/document-jobs`](../document-jobs/README.md)). A job resumed this way never answers `no_text`: the pages before were the caller's.
+A document with no page count (not a PDF, or one qpdf cannot count) ignores it and is read whole.
+
 ### OCR
 
 "OCR on" is the request's `ocr=1` on an image built with the `ocr` feature, and nothing else. With it
@@ -303,8 +311,8 @@ is set and qpdf is missing.
 ### Local development
 
 `lunora dev` has no container support for services, so the parser Worker cannot run the container
-there. The front Worker of step 3 will proxy to a native server you start yourself
-(`PORT=18080 cargo run …`, or `docker run -p 18080:8080 …`) when a dev URL is set. Until then, call the
+there. The front Worker ([`services/document-jobs`](../document-jobs/README.md)) forwards to a native server
+you start yourself (`PORT=18080 cargo run …`, or `docker run -p 18080:8080 …`) when `DOC_PARSER_DEV_URL` is set. Or call the
 server directly with `curl`:
 
 ```bash

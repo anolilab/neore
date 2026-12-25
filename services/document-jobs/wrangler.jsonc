@@ -1,0 +1,45 @@
+{
+    "$schema": "node_modules/wrangler/config-schema.json",
+    "name": "document-jobs",
+    "main": "src/index.ts",
+    // Private: no workers.dev URL and no route. Alchemy deploys it (`alchemy.run.ts`); this file is for `wrangler dev` only.
+    "workers_dev": false,
+    "compatibility_date": "2026-09-01",
+    // As in alchemy.run.ts: the Durable Object stays in memory while the stream it reads is open.
+    "compatibility_flags": ["nodejs_compat_v2", "durable_object_io_tasks_prevent_eviction"],
+    "observability": { "enabled": true },
+    // The default (`pnpm dev:local`): no container, no Docker. `LocalExtractionJob` is `ExtractionJob` without the
+    // `Container` base class, which throws when the runtime has no container for it. It sends to DOC_PARSER_DEV_URL.
+    "durable_objects": {
+        "bindings": [{ "name": "ExtractionJob", "class_name": "LocalExtractionJob" }]
+    },
+    "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LocalExtractionJob"] }],
+    "r2_buckets": [{ "binding": "FILES", "bucket_name": "neore-files-dev" }],
+    "queues": { "producers": [{ "binding": "DOCUMENT_EXTRACTIONS", "queue": "document-extractions-dev" }] },
+    "vars": {
+        // A native server started by hand: `docker run --rm -p 18080:8080 neore-document-parser`.
+        "DOC_PARSER_DEV_URL": "http://localhost:18080"
+    },
+    "env": {
+        // `wrangler dev --env container`: the real class and its container, built from ../document-parser/Dockerfile.ocr
+        // (needs Docker). Not inherited from above: wrangler repeats bindings, migrations and containers per environment.
+        "container": {
+            "durable_objects": {
+                "bindings": [{ "name": "ExtractionJob", "class_name": "ExtractionJob" }]
+            },
+            "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ExtractionJob"] }],
+            "containers": [
+                {
+                    "class_name": "ExtractionJob",
+                    "image": "../document-parser/Dockerfile.ocr",
+                    "image_build_context": "../document-parser",
+                    "instance_type": "standard-1",
+                    "max_instances": 10
+                }
+            ],
+            "r2_buckets": [{ "binding": "FILES", "bucket_name": "neore-files-dev" }],
+            "queues": { "producers": [{ "binding": "DOCUMENT_EXTRACTIONS", "queue": "document-extractions-dev" }] },
+            "vars": {}
+        }
+    }
+}

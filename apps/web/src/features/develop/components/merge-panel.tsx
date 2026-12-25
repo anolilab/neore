@@ -371,6 +371,7 @@ const MergePanel = ({
             <ConfirmDialog
                 confirmDisabled={pending === "merge" && isMessageUnfinished}
                 confirmLabel={dialog?.confirm}
+                confirmShortcut="mod-enter"
                 description={dialog?.description}
                 onConfirm={run}
                 onOpenChange={(open) => {

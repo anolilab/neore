@@ -5,6 +5,7 @@ import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { code } from "@neore/ui/utils/code-highlighter";
 import { useMutation } from "@tanstack/react-query";
@@ -314,7 +315,7 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
                     </div>
                     <DialogFooter className="border-t px-5 py-3">
                         <Button onClick={handleCancelEdit} variant="outline">{t`Cancel`}</Button>
-                        <Button onClick={handleSaveText}>{t`Save`}</Button>
+                        <DialogAction onClick={handleSaveText}>{t`Save`}</DialogAction>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

@@ -4,6 +4,7 @@ import type { Doc, Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { useAppForm } from "@neore/ui/components/form";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
@@ -487,9 +488,13 @@ const PromptFormDialogBody = ({ editingPrompt, onClose, onSubmit }: PromptFormDi
                                 const submitLabel = editingPrompt ? t`Update Prompt` : t`Create Prompt`;
 
                                 return (
-                                    <Button disabled={isSubmitting || !name.trim() || !content.trim() || !validationResult.isValid} type="submit">
+                                    <DialogAction
+                                        disabled={isSubmitting || !name.trim() || !content.trim() || !validationResult.isValid}
+                                        shortcut="mod-enter"
+                                        type="submit"
+                                    >
                                         {isSubmitting ? t`Saving...` : submitLabel}
-                                    </Button>
+                                    </DialogAction>
                                 );
                             }}
                         </form.Subscribe>

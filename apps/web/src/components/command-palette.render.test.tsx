@@ -6,6 +6,7 @@
 
 import { MutationObserver, QueryClient, QueryClientProvider, skipToken } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -536,13 +537,13 @@ describe("command palette thread delete confirmation", () => {
         renderPalette();
 
         await openPalette();
-        fireEvent.click(await screen.findByRole("option", { name: "Copy chat link" }));
+        await userEvent.click(await screen.findByRole("option", { name: "Copy chat link" }));
 
         expect(harness.copyChatLink).toHaveBeenCalledWith("thread-1");
         expect(useCommandDialogStore.getState().isOpen).toBe(false);
 
         await openPalette();
-        fireEvent.click(await screen.findByRole("option", { name: "Copy as Markdown" }));
+        await userEvent.click(await screen.findByRole("option", { name: "Copy as Markdown" }));
 
         expect(harness.copyMarkdown).toHaveBeenCalledWith("thread-1");
         expect(useCommandDialogStore.getState().isOpen).toBe(false);

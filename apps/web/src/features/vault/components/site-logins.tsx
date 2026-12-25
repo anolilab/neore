@@ -654,6 +654,7 @@ const SiteLoginsForm = ({ userId }: { userId: string }) => {
             <ConfirmDialog
                 confirmLabel={t`Delete`}
                 description={t`The agent's browser won't be able to use it to sign in to ${pendingDelete?.site ?? ""}.`}
+                destructive
                 loading={deleteMutation.isPending}
                 onConfirm={handleDelete}
                 onOpenChange={(open) => {

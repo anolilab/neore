@@ -39,8 +39,10 @@ const AccountSettings: FC = () => {
     const { i18n, t } = useLingui();
     const {
         hidePersonalInfo,
+        scrollingPanes,
         sendBehavior,
         setHidePersonalInfo,
+        setScrollingPanes,
         setSendBehavior,
         setShowTimestamps,
         setSoundEffects,
@@ -784,6 +786,33 @@ const AccountSettings: FC = () => {
                         descriptionId="split-view-description"
                         htmlFor="split-view"
                         title={t`Split View`}
+                    />
+                </CardContent>
+            </SettingsCard>
+
+            <SettingsCard description={t`Features still being tried out. They may change or go away.`} title={t`Labs`}>
+                <CardContent className="space-y-4">
+                    <SettingsRow
+                        control={
+                            <Switch
+                                aria-describedby="scrolling-panes-description"
+                                checked={scrollingPanes}
+                                disabled={!splitViewEnabled}
+                                id="scrolling-panes"
+                                onCheckedChange={(checked) => {
+                                    setScrollingPanes(checked);
+                                    toast.success(checked ? t`Scrolling panes enabled` : t`Scrolling panes disabled`);
+                                }}
+                            />
+                        }
+                        description={
+                            splitViewEnabled
+                                ? t`In Split View, each chat keeps its width and the row of chats scrolls sideways, with an overview above it. Up to eight chats fit. Applies to this browser only.`
+                                : t`Turn on Split View above to use this. Each chat then keeps its width and the row of chats scrolls sideways.`
+                        }
+                        descriptionId="scrolling-panes-description"
+                        htmlFor="scrolling-panes"
+                        title={t`Scrolling Panes`}
                     />
                 </CardContent>
             </SettingsCard>

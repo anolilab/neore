@@ -463,6 +463,8 @@ export const vHostEvent = v.union(
         options: v
             .array(v.object({ kind: v.string().max(64), name: v.string().max(200), optionId: v.string().max(128) }))
             .check((options) => options.length <= 16, { message: "Too many options" }),
+        // The plan the agent proposes when it asks to leave its plan mode; absent from an older desktop.
+        plan: v.optional(v.string().max(40_000)),
         requestId: v.string().max(128),
         target: v.optional(v.string().max(2000)),
         tool: v.string().max(500),
@@ -631,6 +633,8 @@ export const vPendingPermission = v.object({
     /** True when the request was cut, so the person is not offered "allow" for what they cannot read whole. */
     incomplete: v.optional(v.boolean()),
     options: v.array(v.object({ kind: v.string().max(64), name: v.string().max(200), optionId: v.string().max(128) })),
+    /** The plan the agent proposes, as Markdown, for a request to leave its plan mode. */
+    plan: v.optional(v.string().max(40_000)),
     requestId: v.string().max(128),
     /** True when the session was restored or forked from an agent session the computer knows nothing about: no "allow" is offered here, the computer allows it in its own window. */
     restored: v.optional(v.boolean()),

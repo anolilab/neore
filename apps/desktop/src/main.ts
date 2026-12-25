@@ -40,6 +40,7 @@ import { createDirectSetting } from "./acp/preview/direct/setting.js";
 import { readSharedPage, SharedWindows } from "./acp/preview/direct/shared-windows.js";
 import { openViewer } from "./acp/preview/direct/viewer.js";
 import { openPreviewWindow } from "./acp/preview/window.js";
+import { AgentQuotas, createAgentQuotasHandler, QUOTA_FILE } from "./acp/quota.js";
 import type { MenuCommand } from "./app-menu.js";
 import { buildAppMenuTemplate } from "./app-menu.js";
 import {
@@ -111,6 +112,8 @@ interface ShellState {
     /** The in-app path a clicked notification named, held for `takePendingNavigate`. */
     pendingNavigate?: string;
     pendingSignIn?: SignInHandoff;
+    /** What each coding agent said is used of its plan; set with the device core. */
+    quotas?: AgentQuotas;
     /** What a quit would stop in the device module; set once the device core loaded. */
     runningWork?: () => string[];
     signInFlow?: PendingSignIn;
@@ -357,6 +360,11 @@ const siteCapabilities = (isMain: boolean): string[] => {
 
     if (supportsFileCopy(process.platform)) {
         capabilities.push("copy-file");
+    }
+
+    // Any site window: Usage settings opens in each.
+    if (state.deviceReady && state.quotas !== undefined) {
+        capabilities.push("agent-quotas");
     }
 
     if (VIBRANCY) {
@@ -1415,6 +1423,8 @@ const registerCopyFile = (): void => {
 const registerIpc = (): void => {
     registerCopyFile();
 
+    ipcMain.handle(CHANNEL.agentQuotas, createAgentQuotasHandler({ isTrusted, list: () => state.quotas?.list(new Set(state.folders?.servers?.hosts().map((host) => host.deviceId))) ?? [] }));
+
     ipcMain.handle(CHANNEL.notify, (event, payload: unknown) => {
         if (!isTrusted(event)) {
             throw new Error("notify: untrusted sender");
@@ -1642,6 +1652,9 @@ const registerIpc = (): void => {
     state.terminals = registerTerminalIpc({ openPage: openWebLink });
     shellProbe.terminalPids = () => state.terminals?.pids() ?? [];
     shellProbe.openTerminal = (folder) => state.terminals?.open(folder) ?? Promise.reject(new Error("no terminal"));
+    const quotas = new AgentQuotas({ file: path.join(app.getPath("userData"), QUOTA_FILE), log: (message) => console.error(message) });
+
+    state.quotas = quotas;
     state.deviceReady = registerDeviceIpc({
         browser: state.browser,
         directPreviews,
@@ -1658,6 +1671,7 @@ const registerIpc = (): void => {
                 openSignInLink(url);
             }
         },
+        quotas,
         terminal: state.terminals,
     });
 };

@@ -60,6 +60,11 @@ vi.mock("@/lib/agent", () => {
     };
 });
 
+// Has its own query and test (`thread-cost-breakdown.render.test.tsx`).
+vi.mock("./thread-cost-breakdown", () => {
+    return { default: () => null };
+});
+
 const { default: ThreadStatsDialog } = await import("./thread-stats-dialog");
 
 const renderDialog = () => render(<ThreadStatsDialog onOpenChange={() => undefined} open threadId="thread-1" />);

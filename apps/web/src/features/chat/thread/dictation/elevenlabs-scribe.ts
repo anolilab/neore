@@ -63,12 +63,16 @@ export interface ScribeCallbacks {
 }
 
 export interface ScribeSession {
+    /** Releases the microphone and the socket at once and reports nothing more: the take is thrown away. */
+    cancel: () => void;
     /** Finalises the current utterance, then releases the microphone and socket. */
     stop: () => Promise<void>;
 }
 
 /** The transcription half of a session, for a caller that captures the audio itself. */
 export interface ScribeConnection {
+    /** Closes the socket at once, without finalising what was heard. */
+    cancel: () => void;
     /** Sends microphone samples; those from before the socket opens are kept for it, up to `maxBufferedChunks`. */
     send: (samples: Float32Array, sampleRate: number) => void;
 
@@ -270,6 +274,7 @@ export const openScribeConnection = ({
     });
 
     return {
+        cancel: close,
         send: (samples, sampleRate) => {
             if (closed || stopping) {
                 return;
@@ -363,6 +368,10 @@ export const startScribeSession = async ({
     });
 
     return {
+        cancel: () => {
+            capture.stop();
+            connection.cancel();
+        },
         stop: async () => {
             // Stop capturing first so no audio lands after the commit.
             capture.stop();

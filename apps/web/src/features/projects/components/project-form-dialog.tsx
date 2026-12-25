@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { ColorPicker } from "@neore/ui/components/color-picker";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { useAppForm } from "@neore/ui/components/form";
 import type { IconName } from "@neore/ui/components/icon-picker";
 import { IconPicker } from "@neore/ui/components/icon-picker";
@@ -540,9 +541,9 @@ const ProjectFormDialog = ({ editingProject, onClose, open }: ProjectFormDialogP
                                     const idleLabel = editingProject ? t`Update Project` : t`Create Project`;
 
                                     return (
-                                        <Button disabled={isDisabled} type="submit">
+                                        <DialogAction disabled={isDisabled} shortcut="mod-enter" type="submit">
                                             {isSubmitting ? t`Saving...` : idleLabel}
-                                        </Button>
+                                        </DialogAction>
                                     );
                                 }}
                             </form.Subscribe>

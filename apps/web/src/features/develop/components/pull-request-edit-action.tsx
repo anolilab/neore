@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Textarea } from "@neore/ui/components/textarea";
@@ -400,7 +401,7 @@ const EditPullRequestAction = ({
                     )}
                     <DialogFooter>
                         <DialogClose render={<Button variant="outline" />}>{t`Cancel`}</DialogClose>
-                        <Button
+                        <DialogAction
                             aria-describedby={
                                 [stale && `${titleId}-stale`, changedOnHost && `${titleId}-changed`].filter((id): id is string => id !== false).join(" ") ||
                                 undefined
@@ -408,9 +409,10 @@ const EditPullRequestAction = ({
                             disabled={titleProblem || bodyTooLong || actions.edit.isPending || stale || changedOnHost}
                             focusableWhenDisabled
                             onClick={saveEdit}
+                            shortcut="mod-enter"
                         >
                             {actions.edit.isPending ? t`Saving…` : t`Save`}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </DialogPopup>
             </Dialog>

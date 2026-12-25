@@ -4,6 +4,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Card } from "@neore/ui/components/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { useAppForm } from "@neore/ui/components/form";
 import { Input } from "@neore/ui/components/input";
 import cn from "@neore/ui/utils/cn";
@@ -146,7 +147,7 @@ const DeleteOrganizationDialog = ({ classNames, onOpenChange, ...properties }: D
 
                             <form.Subscribe selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting }) as unknown as typeof state}>
                                 {({ canSubmit, isSubmitting }) => (
-                                    <Button
+                                    <DialogAction
                                         className={cn(classNames?.button, classNames?.destructiveButton)}
                                         disabled={!canSubmit || isSubmitting}
                                         type="submit"
@@ -154,7 +155,7 @@ const DeleteOrganizationDialog = ({ classNames, onOpenChange, ...properties }: D
                                     >
                                         {isSubmitting && <Loader2 className="animate-spin" />}
                                         {t`Delete Organization`}
-                                    </Button>
+                                    </DialogAction>
                                 )}
                             </form.Subscribe>
                         </DialogFooter>
