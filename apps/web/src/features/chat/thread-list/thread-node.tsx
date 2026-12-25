@@ -93,7 +93,7 @@ import type { Elapsed } from "./lib/elapsed";
 import { describeElapsed, lastActivityAt } from "./lib/elapsed";
 import { releaseBlinkWindow } from "./lib/needs-you-blink";
 import { recordCurrentSearch } from "./lib/recent-searches";
-import { hasUnreadReply } from "./lib/thread-state-rules";
+import { hasUnreadReply, waitOf } from "./lib/thread-state-rules";
 import MessageSearchMatches from "./message-search-matches";
 import SnoozeMenuItems from "./snooze-menu-items";
 import SortableThreadItem from "./sortable-thread-item";
@@ -374,12 +374,17 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const isStreaming = node.status === "running";
     // Owner-only fields: absent on a thread shared with the caller, so none of the states below can show there.
     const linkedPullRequests = usePullRequestCount(node.threadId);
-    const needsYou = isStreaming ? undefined : node.awaitingInput;
-    const waitingFor = needsYou === "approval" ? t`Waiting for your approval` : t`Waiting for your answer`;
+    const needsYou = waitOf(node, clock);
+    const waitingWords = {
+        action: t`Input needed for a command on your computer`,
+        approval: t`Waiting for your approval`,
+        question: t`Waiting for your answer`,
+    };
+    const waitingFor = needsYou && waitingWords[needsYou];
     // What the server says of the open requests counts only while the chat still waits (an old answer may be cached), and never for a
     // locked chat: it falls back to the general sentence and the time of the last activity.
     const waitingAnswer = useWaitingDetail(node.threadId);
-    const waiting = needsYou !== undefined && !isLocked ? waitingAnswer : undefined;
+    const waiting = needsYou !== undefined && needsYou !== "action" && !isLocked ? waitingAnswer : undefined;
     // A question's own words; an approval keeps the general sentence, which the person's decision is about.
     const question = needsYou === "question" ? waiting?.preview : undefined;
     const moreRequests = waiting === undefined ? 0 : waiting.count - 1;

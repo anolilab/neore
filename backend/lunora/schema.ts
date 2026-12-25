@@ -4899,8 +4899,12 @@ export const schema = defineSchema({
             v.literal("pink"),
         ),
         createdAt: v.number(),
+        // A lucide icon's name, drawn in the collection's colour in place of its dot. Unset shows the dot.
+        icon: v.optional(v.string()),
         name: v.string(),
         pinnedAt: v.optional(v.number()),
+        // The whole section takes a light shade of the colour, not only its mark.
+        tinted: v.optional(v.boolean()),
         updatedAt: v.number(),
         userId: v.string(),
     })
@@ -5069,10 +5073,10 @@ export const schema = defineSchema({
         hostOrigin: v.string(),
         // Lower-cased, what search looks up: `octo/hello#12`, `eng-12`.
         key: v.string(),
-        // The issue number on GitHub and GitLab, so `#12` finds it.
+        // The issue number on GitHub, GitLab and Azure DevOps, so `#12` finds it.
         number: v.optional(v.number()),
         threadId: v.id("threads"),
-        tracker: v.union(v.literal("github"), v.literal("gitlab"), v.literal("jira"), v.literal("linear")),
+        tracker: v.union(v.literal("azure"), v.literal("github"), v.literal("gitlab"), v.literal("jira"), v.literal("linear")),
         // Built from the parsed parts of the pasted link, never the pasted text.
         url: v.string(),
         userId: v.string(),
@@ -5250,6 +5254,9 @@ export const schema = defineSchema({
         // Set once a switch on this thread stores a handoff (`chat/agent-switch.ts`): unset, a reply never
         // walks the path looking for one (`agent/agent-switch.ts#handoffAboveOf`).
         hasHandoff: v.optional(v.boolean()),
+        // A command the agent left running on a paired computer waits for the person, at the latest until then: when the last command
+        // of the chat will have ended (`devices/person-wait.ts`). Removed once it goes on or ends.
+        inputNeededUntil: v.optional(v.number()),
         isPublic: v.optional(v.boolean()),
         isTemporary: v.optional(v.boolean()),
         language: v.optional(v.string()),
@@ -5378,6 +5385,8 @@ export const schema = defineSchema({
         .index("by_user_and_shareCard", ["userId", "shareCard"])
         // A collection's members, and the person's collected chats for the first-paint list (`chat/collections/`).
         .index("by_user_and_collection", ["userId", "collectionId"])
+        // The few chats whose background command waits for the person, for the count of waiting chats.
+        .index("by_user_and_inputNeededUntil", ["userId", "inputNeededUntil"])
         .searchIndex("title", { field: "title", filterFields: ["userId"] })
         .searchIndex("summary", { field: "summary", filterFields: ["userId"] })
         .triggers((t) => {

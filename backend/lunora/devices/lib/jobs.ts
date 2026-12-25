@@ -8,6 +8,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { setInputNeeded } from "../../agent/table-writes";
 import { decryptKey } from "../../lib/encryption";
 import { DEVICE_CALL_DEADLINE_MS, NO_SUCH_JOB_ERROR, SHELL_JOB_OUTPUT_TOOL, SHELL_JOB_STOP_TOOL } from "./constants";
 import { signDevicePayload } from "./signing";
@@ -123,6 +124,10 @@ const stoppableDevice = async (ctx: JobCtx, call: Doc<"deviceCalls">): Promise<D
  */
 export const stopThreadJobs = async (ctx: JobCtx, threadId: Id<"threads">, now: number): Promise<void> => {
     const running = [...(await openRunCalls(ctx, threadId)), ...(await liveJobCalls(ctx, threadId, now))];
+
+    // The person is here and ends it: whatever waited for them does no more.
+    await setInputNeeded(ctx.db, threadId, undefined);
+
     const byDevice = new Map(running.map((call) => [call.deviceId, call]));
 
     for (const call of byDevice.values()) {
@@ -158,6 +163,13 @@ export const stopJobOfCall = async (ctx: JobCtx, call: Doc<"deviceCalls">, now: 
 
 const clearJob = async (ctx: JobCtx, call: Doc<"deviceCalls">): Promise<void> => {
     await ctx.db.patch("deviceCalls", call._id, { jobExpiresAt: 0 });
+};
+
+/** When the last command the chat has running in the background will have ended, or `undefined` when none runs. */
+export const runningCommandsEnd = async (ctx: JobCtx, threadId: Id<"threads">, now: number): Promise<number | undefined> => {
+    const [last] = await liveJobCalls(ctx, threadId, now);
+
+    return last?.jobExpiresAt;
 };
 
 /** What a verified result says about a job: one left running, or one that no longer runs. */
@@ -201,5 +213,10 @@ export const recordJobResult = async (
         if (matches && other.deviceId === call.deviceId) {
             await clearJob(ctx, other);
         }
+    }
+
+    // The last command ended, so none waits for the person any more (`person-wait.ts`).
+    if ((await runningCommandsEnd(ctx, call.threadId as Id<"threads">, now)) === undefined) {
+        await setInputNeeded(ctx.db, call.threadId as Id<"threads">, undefined);
     }
 };

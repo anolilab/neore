@@ -1,6 +1,8 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
+import { REPOSITORY_ADDRESS_MAX_CHARS } from "@neore/backend/source-control/repo-address";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Skeleton } from "@neore/ui/components/skeleton";
@@ -9,6 +11,8 @@ import { useId, useState } from "react";
 
 import env from "@/lib/env";
 
+import type { DevelopHost } from "../lib/hosts";
+import { hostFor } from "../lib/hosts";
 import { useRefreshWatchedOnOpen, useWatchedRepositories, useWatchMutations } from "../lib/use-watched";
 
 type Watched = NonNullable<ReturnType<typeof useWatchedRepositories>["data"]>["watched"][number];
@@ -20,12 +24,18 @@ const WebhookSetup = ({ watched }: { watched: Watched }) => {
     const { t } = useLingui();
     const { disableWebhook, enableWebhook } = useWatchMutations();
     const issued = enableWebhook.data?.status === "ok" ? enableWebhook.data : undefined;
+    // Which of the host's own fields takes the secret, by how it proves a delivery.
+    const steps = {
+        sign_in: t`A project administrator adds this under the project's service hooks, as a web hook for each pull request event. Any user name works; the secret goes in the password field. Without it a new review request waits for the next poll, up to 30 minutes. The secret is shown once.`,
+        token: t`Add this under the project's webhooks, with the secret as the secret token, and tick merge request events. Without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once.`,
+        signature: t`Add this as a webhook on the repository (content type JSON). Choose individual events and tick Pull requests and Pull request reviews: without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once.`,
+    };
 
     return (
         <div className="space-y-2 text-xs">
             {issued && (
                 <div className="surface-well space-y-1 rounded-lg p-2" role="status">
-                    <p>{t`Add this as a webhook on the repository (content type JSON). Choose individual events and tick Pull requests and Pull request reviews: without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once.`}</p>
+                    <p>{steps[issued.secretUse ?? "signature"]}</p>
                     <p className="break-all">
                         <span className="font-medium">{t`URL`}:</span> {webhookUrl(issued.id)}
                     </p>
@@ -119,7 +129,16 @@ const WatchedRow = ({ onSelect, watched, webhooks }: { onSelect: (repo: string, 
  * The repositories the user chose to keep fresh, with the review requests found in each. Read again when this opens
  * (`useRefreshWatchedOnOpen`) and by the backend's polling afterwards; the list is live.
  */
-const WatchedRepositories = ({ onSelect, webhooks }: { onSelect: (repo: string, number: number) => void; webhooks: boolean }) => {
+const WatchedRepositories = ({
+    address,
+    hosts,
+    onSelect,
+}: {
+    /** The server the page is of, `null` for the connector's host: whose form of a repository's name the field shows. */
+    address: string | null;
+    hosts: ReadonlyArray<DevelopHost>;
+    onSelect: (repo: string, number: number) => void;
+}) => {
     const { t } = useLingui();
     const list = useWatchedRepositories(true);
     const { watch } = useWatchMutations();
@@ -128,7 +147,12 @@ const WatchedRepositories = ({ onSelect, webhooks }: { onSelect: (repo: string, 
 
     useRefreshWatchedOnOpen(true);
 
-    const rejected = watch.data !== undefined && watch.data.status !== "ok";
+    const problems = {
+        invalid: t`That is not a repository address.`,
+        limit: t`You are watching as many repositories as is allowed.`,
+        not_connected: t`That repository is on a server you have not connected. Connect it in the settings first.`,
+    };
+    const rejected = watch.data === undefined || watch.data.status === "ok" ? undefined : watch.data.status;
 
     const submit = (event: FormEvent<HTMLFormElement>): void => {
         event.preventDefault();
@@ -146,12 +170,12 @@ const WatchedRepositories = ({ onSelect, webhooks }: { onSelect: (repo: string, 
             <p className="text-muted-foreground text-xs">{t`Neore keeps these up to date and tells you when someone asks for your review.`}</p>
             <form className="flex gap-2" onSubmit={submit}>
                 <Input
-                    aria-describedby={rejected ? errorId : undefined}
-                    aria-invalid={rejected}
+                    aria-describedby={rejected && errorId}
+                    aria-invalid={rejected !== undefined}
                     aria-label={t`Repository to watch`}
-                    maxLength={200}
+                    maxLength={REPOSITORY_ADDRESS_MAX_CHARS}
                     onChange={(event) => setRepo(event.target.value)}
-                    placeholder={t`owner/name`}
+                    placeholder={address === null ? t`owner/name` : t`${address}/group/name`}
                     value={repo}
                 />
                 <Button disabled={watch.isPending} type="submit" variant="outline">
@@ -160,7 +184,7 @@ const WatchedRepositories = ({ onSelect, webhooks }: { onSelect: (repo: string, 
             </form>
             {rejected && (
                 <p className="text-destructive text-xs" id={errorId} role="alert">
-                    {watch.data?.status === "limit" ? t`You are watching as many repositories as is allowed.` : t`That is not a repository address.`}
+                    {problems[rejected]}
                 </p>
             )}
             {list.isError && !list.data && (
@@ -173,7 +197,12 @@ const WatchedRepositories = ({ onSelect, webhooks }: { onSelect: (repo: string, 
             {list.data && list.data.watched.length > 0 && (
                 <ul className="surface-raised divide-border/50 divide-y overflow-hidden rounded-xl">
                     {list.data.watched.map((watched) => (
-                        <WatchedRow key={watched.id} onSelect={onSelect} watched={watched} webhooks={webhooks} />
+                        <WatchedRow
+                            key={watched.id}
+                            onSelect={onSelect}
+                            watched={watched}
+                            webhooks={isHostCapabilityAvailable(hostFor(hosts, watched.repository, undefined)?.host.capabilities, "freshness.webhooks")}
+                        />
                     ))}
                 </ul>
             )}

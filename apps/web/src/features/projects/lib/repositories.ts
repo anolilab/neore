@@ -63,6 +63,11 @@ export const storedRepoUrl = (raw: string): string | undefined => {
         return undefined;
     }
 
+    // Azure DevOps offers its clone address with the organization as a user name, which the backend drops.
+    if (url.host === "dev.azure.com" && url.username.toLowerCase() === url.pathname.slice(1).split("/", 1)[0]?.toLowerCase()) {
+        url.username = "";
+    }
+
     if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
         return undefined;
     }
@@ -70,6 +75,8 @@ export const storedRepoUrl = (raw: string): string | undefined => {
     const host = url.hostname.toLowerCase();
 
     if (host !== "github.com" && host !== "www.github.com") {
+        url.pathname = trimSlashes(url.pathname);
+
         return url.href;
     }
 

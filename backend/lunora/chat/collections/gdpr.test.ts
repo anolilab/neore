@@ -53,7 +53,16 @@ describe("the export", () => {
 
         try {
             await harness.run((async (context: any) => {
-                await context.db.insert("threadCollections", { color: "teal", createdAt: 1, name: "Release", pinnedAt: 5, updatedAt: 2, userId: USER });
+                await context.db.insert("threadCollections", {
+                    color: "teal",
+                    createdAt: 1,
+                    icon: "rocket",
+                    name: "Release",
+                    pinnedAt: 5,
+                    tinted: true,
+                    updatedAt: 2,
+                    userId: USER,
+                });
                 await context.db.insert("threadCollections", { color: "red", createdAt: 3, name: "Backend", updatedAt: 4, userId: USER });
                 await context.db.insert("threadCollections", { color: "blue", createdAt: 1, name: "Not mine", updatedAt: 1, userId: OTHER });
             }) as never);
@@ -61,7 +70,7 @@ describe("the export", () => {
             const exported = await harness.action((async (context: any) => await context.runQuery(collectThreadCollections, { userId: USER })) as never);
 
             expect((exported as { name: string }[]).map((collection) => collection.name)).toEqual(["Release", "Backend"]);
-            expect(exported).toMatchObject([{ color: "teal", pinnedAt: 5 }, { color: "red" }]);
+            expect(exported).toMatchObject([{ color: "teal", icon: "rocket", pinnedAt: 5, tinted: true }, { color: "red" }]);
             expect(JSON.stringify(exported)).not.toContain("Not mine");
             expect((exported as Record<string, unknown>[])[1] ?? {}).not.toHaveProperty("pinnedAt");
         } finally {

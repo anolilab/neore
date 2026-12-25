@@ -28,12 +28,15 @@ import { authAction, authQuery, rateLimit } from "../lib/crpc";
 import { isThreadLocked, LOCKED_THREAD_TITLE } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
 import { openHost } from "./open-host";
-import { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./drivers/github";
+import { splitGithubRepo } from "./drivers/github";
 import { requireComparison } from "./files-read";
 import { HostApiError } from "./origin-fetch";
 import { readFromHost } from "./read-host";
+import { driverForRepo, serverOf, serversOf } from "./host-drivers";
 import { issuePartsOf, issueReferenceOf, parseIssueQuery } from "./issue-reference";
 import { parsePullRequestReference } from "./pr-reference";
+import { parsePullRequestUrl } from "./pull-request-url";
+import { isServerRepo, serverHostOf } from "./repo-address";
 import { isInOrganizationScope, isSearchEligible } from "../agent/thread-search-plan";
 import { isThreadArchived } from "../agent/thread-vector-archived";
 import { rereadRelinkedLink, scheduleArchiveAfterClose } from "./pr-state";
@@ -92,9 +95,9 @@ export const toOutput = (row: PullRequestThread, thread?: Pick<Doc<"threads">, "
     };
 };
 
-/** An address the host's own rules accept: `owner/name` and a whole number from 1. */
+/** An address its host's own rules accept, as rows hold it (`repo-address.ts`), and a whole number from 1. */
 export const requireAddress = (repo: string, number: number): { number: number; repository: string } => {
-    if (!splitGithubRepo(repo)) {
+    if (serverHostOf(repo) === null ? !splitGithubRepo(repo) : !isServerRepo(repo)) {
         throw new LunoraError("BAD_REQUEST", "Not a repository address this host serves");
     }
 
@@ -102,7 +105,7 @@ export const requireAddress = (repo: string, number: number): { number: number; 
         throw new LunoraError("BAD_REQUEST", "Not a pull request number");
     }
 
-    // The host does not tell `Octo/Hello` from `octo/hello`, so neither do the links.
+    // No host tells `Octo/Hello` from `octo/hello`, so neither do the links.
     return { number, repository: repo.toLowerCase() };
 };
 
@@ -118,8 +121,12 @@ const requireBranch = (branch: string | undefined): string | undefined => {
     return branch;
 };
 
-/** The pull request's page on the host: built from the host's origin, never taken from a client. */
-export const pullRequestUrl = (repo: string, number: number): string => `${GITHUB_WEB_ORIGIN}/${repo}/pull/${String(number)}`;
+/** The pull request's page on its host: built by the host's driver, never taken from a client. */
+export const pullRequestUrlOf = async (ctx: Pick<QueryCtx, "db">, userId: string, ref: { number: number; repository: string }): Promise<string> => {
+    const driver = await driverForRepo(ctx, userId, ref.repository);
+
+    return driver.pullRequestUrl(ref);
+};
 
 export const linksFor = async (ctx: QueryCtx | MutationCtx, userId: string, repo: string, number: number): Promise<PullRequestThread[]> =>
     await ctx.db
@@ -210,10 +217,10 @@ const issueRowsFor = async (ctx: QueryCtx, userId: string, query: string): Promi
             .take(MAX_ISSUE_LINKS_READ);
     }
 
-    const { key, url } = reference;
+    const { hostOrigin, key, url } = reference;
 
     // A link names one issue: the same key on another host or workspace is another one.
-    return await ctx.db
+    const rows = await ctx.db
         .query("threadIssueLinks")
         .withIndex("by_user_and_key_url", (q) => {
             const named = q.eq("userId", userId).eq("key", key);
@@ -222,6 +229,8 @@ const issueRowsFor = async (ctx: QueryCtx, userId: string, query: string): Promi
         })
         .order("desc")
         .take(MAX_ISSUE_LINKS_READ);
+
+    return hostOrigin === undefined ? rows : rows.filter((row) => row.hostOrigin === hostOrigin);
 };
 
 export type ReferencedThread = ({ issue: string } | { number: number; repository: string }) & { thread: Doc<"threads"> };
@@ -315,7 +324,7 @@ export const recordWorkOnPullRequest = internalMutation
         }
 
         const title = `Work on ${address.repository}#${String(address.number)}`.slice(0, MAX_TITLE_CHARS);
-        const url = pullRequestUrl(address.repository, address.number);
+        const url = await pullRequestUrlOf(ctx, userId, address);
         const { now } = ctx;
         // A new chat starts in the owner's default mode (`ownerNewChatMode`), read before the thread is written.
         const permissionMode = await ownerNewChatMode(ctx, userId, async () => await callerRestrictsFullBy(ctx, args));
@@ -429,7 +438,7 @@ export const startWorkOnPullRequest = authAction
             throw new LunoraError("CONFLICT", "You were signed in to another account when you confirmed this. Nothing was started.");
         }
 
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, address.repository);
         const token = await readToken();
         const held = await readFromHost(driver, token, async (request) => {
             try {
@@ -560,26 +569,6 @@ export const getForThread = authQuery
         return live.length === 0 ? null : toOutput(row, threads.get(row.threadId));
     });
 
-/** `https://<host>/<owner>/<name>/pull/<number>`, and nothing else. */
-const GITHUB_PULL_REQUEST_PATH = /^([\w.-]{1,100})\/([\w.-]{1,100})\/pull\/(\d{1,12})$/u;
-
-const parsePullRequestUrl = (prUrl: string): { number: number; repository: string } => {
-    const prefix = `${GITHUB_WEB_ORIGIN}/`;
-
-    if (!prUrl.startsWith(prefix)) {
-        throw new LunoraError("BAD_REQUEST", "Not a pull request on this host");
-    }
-
-    const match = GITHUB_PULL_REQUEST_PATH.exec(prUrl.slice(prefix.length));
-    const [, owner, name, raw] = match ?? [];
-
-    if (owner === undefined || name === undefined || raw === undefined) {
-        throw new LunoraError("BAD_REQUEST", "Not a pull request address");
-    }
-
-    return requireAddress(`${owner}/${name}`, Number(raw));
-};
-
 /**
  * A coding agent opened a pull request from this thread. Internal: the run reports it, so nobody can attach a pull
  * request to a thread that did not open it — and the thread must be the run owner's own.
@@ -588,7 +577,19 @@ export const recordOpenedPullRequest = internalMutation
     .input({ prUrl: v.string().max(MAX_LENGTH.url), threadId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
     .output(v.object({ created: v.boolean(), threadId: v.string() }))
     .mutation(async ({ args, ctx }) => {
-        const address = parsePullRequestUrl(args.prUrl);
+        const opened = parsePullRequestUrl(args.prUrl);
+
+        if (opened === null) {
+            throw new LunoraError("BAD_REQUEST", "Not a pull request address");
+        }
+
+        const address = requireAddress(opened.repository, opened.number);
+
+        // The run names the page: only one on a host the person reads from becomes something they click.
+        if (serverHostOf(address.repository) !== null && serverOf(await serversOf(ctx, args.userId), address.repository) === undefined) {
+            throw new LunoraError("BAD_REQUEST", "Not a pull request on a connected host");
+        }
+
         const thread = await ctx.db.get("threads", args.threadId as Id<"threads">);
 
         if (!thread || thread.deleted === true) {
@@ -601,10 +602,10 @@ export const recordOpenedPullRequest = internalMutation
 
         const openedLinks = await linksFor(ctx, args.userId, address.repository, address.number);
         const { live: openedLive } = await partitionLinks(ctx, openedLinks);
-        const opened = openedLive.find((row) => row.kind === "opened");
+        const recorded = openedLive.find((row) => row.kind === "opened");
 
-        if (opened) {
-            return { created: false, threadId: opened.threadId };
+        if (recorded) {
+            return { created: false, threadId: recorded.threadId };
         }
 
         await ctx.db.insert("pullRequestThreads", {
@@ -617,7 +618,7 @@ export const recordOpenedPullRequest = internalMutation
             title: isThreadLocked(thread)
                 ? `${address.repository}#${String(address.number)}`
                 : (thread.title ?? `${address.repository}#${String(address.number)}`),
-            url: pullRequestUrl(address.repository, address.number),
+            url: await pullRequestUrlOf(ctx, args.userId, address),
             userId: args.userId,
         });
 
