@@ -188,7 +188,7 @@ export const assertCustomModelRunnable = async (context: Pick<MutationCtx, "runQ
     const custom = parseCustomModelId(model);
 
     if (custom && !(await context.runQuery(internal.chat.custom_providers.isCustomProviderRunnable, { providerId: custom.providerId, userId }))) {
-        throw new LunoraError("INVALID_ARGUMENT", "That custom endpoint is missing, disabled or only reachable from your browser.");
+        throw new LunoraError("BAD_REQUEST", "That custom endpoint is missing, disabled or only reachable from your browser.");
     }
 };
 
@@ -205,14 +205,14 @@ export const checkedEventSource = async (
 ): Promise<EventSourceConfig | undefined> => {
     if (type !== "event") {
         if (source !== undefined) {
-            throw new LunoraError("INVALID_ARGUMENT", "Only an event trigger has an event source.");
+            throw new LunoraError("BAD_REQUEST", "Only an event trigger has an event source.");
         }
 
         return undefined;
     }
 
     if (source === undefined) {
-        throw new LunoraError("INVALID_ARGUMENT", "An event trigger needs something to watch: a page, a time, a thread or a connected account.");
+        throw new LunoraError("BAD_REQUEST", "An event trigger needs something to watch: a page, a time, a thread or a connected account.");
     }
 
     const normalized = normalizeEventSource(source, now);
@@ -269,7 +269,7 @@ const checkedFilters = (filters: PayloadFilter[] | undefined, type: Doc<"trigger
     }
 
     if (type !== "webhook") {
-        throw new LunoraError("INVALID_ARGUMENT", "Only a webhook trigger has payload filters.");
+        throw new LunoraError("BAD_REQUEST", "Only a webhook trigger has payload filters.");
     }
 
     assertValidFilters(filters);
@@ -290,11 +290,11 @@ export const webhookSetup = (
 ): { filters: PayloadFilter[] | undefined; webhookSignatureScheme: WebhookSignatureScheme | undefined } => {
     if (type !== "webhook") {
         if (args.webhookSignatureScheme !== undefined) {
-            throw new LunoraError("INVALID_ARGUMENT", "Only a webhook trigger has a signature scheme.");
+            throw new LunoraError("BAD_REQUEST", "Only a webhook trigger has a signature scheme.");
         }
 
         if (args.webhookPreset) {
-            throw new LunoraError("INVALID_ARGUMENT", "Only a webhook trigger has a provider preset.");
+            throw new LunoraError("BAD_REQUEST", "Only a webhook trigger has a provider preset.");
         }
 
         return { filters: checkedFilters(args.filters, type), webhookSignatureScheme: undefined };
@@ -305,13 +305,13 @@ export const webhookSetup = (
     }
 
     if (args.filters && args.filters.length > 0) {
-        throw new LunoraError("INVALID_ARGUMENT", "A provider preset sets its own filters. Leave the filters out.");
+        throw new LunoraError("BAD_REQUEST", "A provider preset sets its own filters. Leave the filters out.");
     }
 
     const compiled = compileWebhookPreset(args.webhookPreset);
 
     if (args.webhookSignatureScheme !== undefined && args.webhookSignatureScheme !== compiled.scheme) {
-        throw new LunoraError("INVALID_ARGUMENT", "The signature scheme does not match the provider.");
+        throw new LunoraError("BAD_REQUEST", "The signature scheme does not match the provider.");
     }
 
     return { filters: compiled.filters, webhookSignatureScheme: compiled.scheme };
@@ -341,7 +341,7 @@ export const assertBotRoutineOptions = (routine: {
         [routine.quietWhenEmpty, "be quiet when it has nothing to report"],
     ] as const) {
         if (requested && !canBeQuiet(routine)) {
-            throw new LunoraError("INVALID_ARGUMENT", routine.botId ? `Only a scheduled routine can ${ability}.` : `Only a routine with a bot can ${ability}.`);
+            throw new LunoraError("BAD_REQUEST", routine.botId ? `Only a scheduled routine can ${ability}.` : `Only a routine with a bot can ${ability}.`);
         }
     }
 
@@ -958,7 +958,7 @@ export const updateTrigger = authMutation
         }
 
         if (!isEvent && args.eventSource !== undefined) {
-            throw new LunoraError("INVALID_ARGUMENT", "Only an event trigger has an event source.");
+            throw new LunoraError("BAD_REQUEST", "Only an event trigger has an event source.");
         }
 
         const sourceChanged = isEvent && eventSource !== undefined && watchesSomethingElse(trigger.eventSource, eventSource);

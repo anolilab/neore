@@ -126,7 +126,15 @@ describe("the conversation", () => {
             id: "issue-1",
             url: "https://github.com/x",
         };
-        const discussion = { canReply: false, canResolve: false, canUnresolve: false, comments: [comment], id: "issue-1", isResolved: false };
+        const discussion = {
+            canReply: false,
+            canResolve: false,
+            canUnresolve: false,
+            comments: [comment],
+            id: "issue-1",
+            isResolvable: false,
+            isResolved: false,
+        };
 
         await expect(
             call(

@@ -1,10 +1,10 @@
-export type NeedsYouKind = "approval" | "question";
+export type NeedsYouKind = "action" | "approval" | "question";
 
 /** How long a needs-you icon blinks after its state first appears for a thread (WCAG 2.2.2: nothing blinks past 5 s). */
 export const NEEDS_YOU_BLINK_MS = 5000;
 
 const MAX_ENTRIES = 200;
-const KINDS: ReadonlyArray<NeedsYouKind> = ["approval", "question"];
+const KINDS: ReadonlyArray<NeedsYouKind> = ["action", "approval", "question"];
 
 /** First time each thread+state was seen, so a remounted row (virtualisation, regrouping) does not restart the window. */
 const firstSeen = new Map<string, number>();

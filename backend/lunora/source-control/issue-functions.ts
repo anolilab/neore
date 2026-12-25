@@ -19,7 +19,8 @@ import type { HostRequest } from "./origin-fetch";
 import { HostApiError } from "./origin-fetch";
 import type { ReadFailure } from "./read-host";
 import { readFromHost } from "./read-host";
-import { vFailedStatus } from "./validators";
+import type { HostView } from "./types";
+import { vFailedStatus, vTextRules } from "./validators";
 
 const vLabel = v.object({ color: v.union(v.string(), v.null()), name: v.string() });
 
@@ -53,7 +54,7 @@ const vComments = v.object({
     ),
 });
 
-const vIssueReadFailed = v.object({
+export const vIssueReadFailed = v.object({
     readAs: v.string(),
     /** When the host lets this account ask again (epoch ms), if it said. */
     retryAt: v.optional(v.number()),
@@ -65,12 +66,14 @@ const vRef = { number: v.number(), repository: v.string().max(MAX_LENGTH.short) 
 type IssueReadOutcome<T> = (T & { readAs: string; status: "ok" }) | { readAs: string; retryAt?: number; status: ReadFailure };
 
 /** One read of the host for the caller, with the account it was made under (`readAs`) on every answer. */
-const readIssues = async <T extends object>(
+export const readIssues = async <T extends object>(
     ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
     readAs: string,
-    read: (issues: IssueReader, request: HostRequest) => Promise<T>,
+    /** The repository the read is about, or the server where there is none: it names the host. */
+    address: string | undefined,
+    read: (issues: IssueReader, request: HostRequest, host: HostView) => Promise<T>,
 ): Promise<IssueReadOutcome<T>> => {
-    const { driver, readToken } = await openHost(ctx, readAs);
+    const { driver, readToken } = await openHost(ctx, readAs, address);
 
     requireCapability(driver, "issues.read");
 
@@ -83,7 +86,7 @@ const readIssues = async <T extends object>(
     let retryAt: number | undefined;
     const outcome = await readFromHost(driver, await readToken(), async (request) => {
         try {
-            return await read(issues, request);
+            return await read(issues, request, driver.view);
         } catch (error) {
             retryAt = error instanceof HostApiError ? error.retryAt : undefined;
 
@@ -133,7 +136,9 @@ export const listIssues = authAction
             throw new LunoraError("BAD_REQUEST", "That is not a filter issues can be listed by");
         }
 
-        const outcome = await readIssues(ctx, ctx.user.userId, (issues, request) => issues.listIssues(request, { ...filter, labels }, after ?? null));
+        const outcome = await readIssues(ctx, ctx.user.userId, args.repository, (issues, request) =>
+            issues.listIssues(request, { ...filter, labels }, after ?? null),
+        );
 
         ctx.log.event("source_control.list_issues", { status: outcome.status });
 
@@ -165,16 +170,25 @@ export const getIssue = authAction
                 }),
                 readAs: v.string(),
                 status: v.literal("ok"),
+                text: v.optional(vTextRules),
             }),
             vIssueReadFailed,
         ),
     )
     .action(async ({ args, ctx }) => {
-        const outcome = await readIssues(ctx, ctx.user.userId, (issues, request) => issues.getIssue(request, args));
+        const outcome = await readIssues(ctx, ctx.user.userId, args.repository, (issues, request) => issues.getIssue(request, args));
 
         ctx.log.event("source_control.get_issue", { status: outcome.status });
 
-        return outcome;
+        if (outcome.status !== "ok") {
+            return outcome;
+        }
+
+        const { driver } = await openHost(ctx, ctx.user.userId, args.repository);
+        const rules = driver.textRules(args.repository);
+
+        // An issue's uploads are not read here: they stay the text they are.
+        return { ...outcome, text: { ...rules, uploads: { prefixes: [], root: null } } };
     });
 
 /** The comments of an issue after the ones already read. */
@@ -184,7 +198,7 @@ export const getIssueComments = authAction
     .output(v.union(v.object({ comments: vComments, readAs: v.string(), status: v.literal("ok") }), vIssueReadFailed))
     .action(async ({ args, ctx }) => {
         const { after, ...ref } = args;
-        const outcome = await readIssues(ctx, ctx.user.userId, async (issues, request) => {
+        const outcome = await readIssues(ctx, ctx.user.userId, args.repository, async (issues, request) => {
             return { comments: await issues.listComments(request, ref, after) };
         });
 
@@ -199,7 +213,7 @@ export const getIssueFilterOptions = authAction
     .input({ repository: v.string().max(MAX_LENGTH.short) })
     .output(v.union(v.object({ labels: v.array(vLabel), people: v.array(v.string()), readAs: v.string(), status: v.literal("ok") }), vIssueReadFailed))
     .action(async ({ args, ctx }) => {
-        const outcome = await readIssues(ctx, ctx.user.userId, (issues, request) => issues.listFilterOptions(request, args.repository));
+        const outcome = await readIssues(ctx, ctx.user.userId, args.repository, (issues, request) => issues.listFilterOptions(request, args.repository));
 
         ctx.log.event("source_control.get_issue_filter_options", { status: outcome.status });
 
@@ -209,10 +223,10 @@ export const getIssueFilterOptions = authAction
 /** The repositories the person can pick, the most recently pushed first. */
 export const listIssueRepositories = authAction
     .use(rateLimit("sourceControl/read"))
-    .input({})
+    .input({ host: v.optional(v.string().max(MAX_LENGTH.short)) })
     .output(v.union(v.object({ readAs: v.string(), repositories: v.array(v.string()), status: v.literal("ok") }), vIssueReadFailed))
-    .action(async ({ ctx }) => {
-        const outcome = await readIssues(ctx, ctx.user.userId, async (issues, request) => {
+    .action(async ({ args, ctx }) => {
+        const outcome = await readIssues(ctx, ctx.user.userId, args.host, async (issues, request) => {
             return { repositories: await issues.listRepositories(request) };
         });
 

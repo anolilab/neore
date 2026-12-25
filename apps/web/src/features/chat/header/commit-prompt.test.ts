@@ -14,7 +14,7 @@ vi.mock("@lingui/core/macro", () => {
 const i18n = { _: (descriptor: { id?: string }) => descriptor.id ?? "" } as never;
 
 describe(buildCommitPrompt, () => {
-    const prompt = buildCommitPrompt(i18n);
+    const prompt = buildCommitPrompt(i18n, "pull request");
 
     it("commits only what this chat changed, and names the files it leaves out", () => {
         expect(prompt).toContain("Include only the changes this chat made");

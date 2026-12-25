@@ -412,3 +412,111 @@ describe("opening a merge request", () => {
         });
     });
 });
+
+describe("the branch a merge came from", () => {
+    const BRANCH = `${PROJECT}/repository/branches/fix%2Fthing`;
+    const DEFAULTS = { [BRANCH]: { can_push: true, protected: false }, [PROJECT]: settings({ default_branch: "main" }) };
+
+    it.each([
+        ["may go", {}, "offered"],
+        ["goes already, as the merge request is set to", { [MR]: mergeRequest({ force_remove_source_branch: true }) }, "chosen"],
+        ["stays when it is protected", { [BRANCH]: { can_push: true, protected: true } }, "none"],
+        ["stays when the account may not push to it", { [BRANCH]: { can_push: false, protected: false } }, "none"],
+        ["stays when it is the default one", { [PROJECT]: settings({ default_branch: "fix/thing" }) }, "none"],
+        ["stays when it is a fork's", { [MR]: mergeRequest({ source_project_id: 9 }) }, "none"],
+        ["is gone already", { [BRANCH]: refuses(404) }, "none"],
+    ])("%s", async (_case, routes, branchDeletion) => {
+        await expect(driver.getMergeStatus(host({ ...DEFAULTS, ...routes }).request, REF)).resolves.toMatchObject({ branchDeletion });
+    });
+
+    it("goes in the merge call, with the words of the squash commit", async () => {
+        const { request, writes } = host(DEFAULTS);
+
+        await driver.mergePullRequest(request, REF, { commit: { body: "Why", title: "What" }, deleteSourceBranch: true, headSha: HEAD, method: "squash" });
+
+        expect(writes()).toEqual([
+            String.raw`PUT /merge {"sha":"${HEAD}","squash":true,"should_remove_source_branch":true,"squash_commit_message":"What\n\nWhy"}`,
+        ]);
+    });
+
+    it("is not deleted where that is not offered, whoever asks, and then nothing is merged", async () => {
+        const { request, writes } = host({ ...DEFAULTS, [BRANCH]: { can_push: true, protected: true } });
+
+        await expect(driver.mergePullRequest(request, REF, { deleteSourceBranch: true, headSha: HEAD, method: "merge" })).rejects.toMatchObject({
+            detail: expect.stringContaining("Nothing was merged"),
+            status: 422,
+        });
+        expect(writes()).toEqual([]);
+    });
+
+    // The merge call passes over `false`, so the merge request's own setting would delete it.
+    it("is kept when the person says so, though the merge request is set to delete it", async () => {
+        const { request, writes } = host({ ...DEFAULTS, [MR]: mergeRequest({ force_remove_source_branch: true }) });
+
+        await driver.mergePullRequest(request, REF, { deleteSourceBranch: false, headSha: HEAD, method: "merge" });
+
+        expect(writes()).toEqual(['PUT  {"remove_source_branch":false}', `PUT /merge {"sha":"${HEAD}","squash":false}`]);
+    });
+});
+
+describe("labels and reviewers", () => {
+    const ada = { id: 7, username: "ada" };
+    const change = { addLabels: ["bug", "ui"], addReviewers: ["Ada"], removeLabels: ["old"], removeReviewers: ["root"] };
+    const routes = {
+        "/api/v4/users": [ada],
+        [`${PROJECT}/labels/bug`]: { name: "bug" },
+        [`${PROJECT}/labels/ui`]: { name: "ui" },
+    };
+
+    it("change in one call, and come back as the host has them", async () => {
+        let reads = 0;
+        const { request, writes } = host({
+            ...routes,
+            [MR]: () => {
+                reads += 1;
+
+                // A tier that takes one label of a kind passes over the other without a word.
+                return mergeRequest(reads === 1 ? { labels: ["old"], reviewers: [{ id: 1, username: "root" }] } : { labels: ["bug"], reviewers: [ada] });
+            },
+        });
+
+        await expect(driver.changeLabelsAndReviewers?.(request, REF, change)).resolves.toEqual({ labels: ["bug"], reviewers: ["ada"] });
+        expect(writes()).toEqual(['PUT  {"add_labels":"bug,ui","remove_labels":"old","reviewer_ids":[7]}']);
+    });
+
+    it.each([
+        ["a label the project does not have, which GitLab would make up", { [`${PROJECT}/labels/ui`]: refuses(404) }, 'no label "ui"'],
+        ["a person GitLab does not know", { "/api/v4/users": [] }, 'no user "Ada"'],
+    ])("send nothing for %s", async (_case, over, detail) => {
+        const { request, writes } = host({ ...routes, ...over });
+
+        await expect(driver.changeLabelsAndReviewers?.(request, REF, change)).rejects.toMatchObject({ detail: expect.stringContaining(detail) });
+        expect(writes()).toEqual([]);
+    });
+
+    it("takes the last reviewer away", async () => {
+        const { request, writes } = host({ [MR]: mergeRequest({ reviewers: [{ id: 1, username: "root" }] }) });
+
+        await driver.changeLabelsAndReviewers?.(request, REF, { addLabels: [], addReviewers: [], removeLabels: [], removeReviewers: ["root"] });
+
+        expect(writes()).toEqual(['PUT  {"reviewer_ids":[0]}']);
+    });
+});
+
+describe("who may push to a fork's branch", () => {
+    it("is read for a fork alone", async () => {
+        const read = async (own: Record<string, unknown>) => await driver.getPullRequest(host({ [MR]: mergeRequest(own) }).request, REF);
+
+        await expect(read({ allow_collaboration: true, source_project_id: 9 })).resolves.toMatchObject({ maintainerEdits: true });
+        await expect(read({ allow_collaboration: true })).resolves.not.toHaveProperty("maintainerEdits");
+    });
+
+    it("counts as changed only when GitLab says so", async () => {
+        const { request, writes } = host({ [`PUT ${MR}`]: mergeRequest({ allow_collaboration: true }) });
+
+        await driver.setMaintainerEdits?.(request, REF, true);
+
+        expect(writes()).toEqual(['PUT  {"allow_collaboration":true}']);
+        await expect(driver.setMaintainerEdits?.(host().request, REF, true)).rejects.toMatchObject({ status: 422 });
+    });
+});

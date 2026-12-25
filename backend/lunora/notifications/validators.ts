@@ -12,6 +12,7 @@ export const vNotificationType = v.union(
     v.literal("task_stuck"),
     v.literal("tool_approval"),
     v.literal("ask_user"),
+    v.literal("input_needed"),
     v.literal("secret_request"),
     v.literal("trigger"),
     v.literal("coding_agent"),

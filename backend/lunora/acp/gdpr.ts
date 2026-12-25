@@ -15,6 +15,7 @@ import type { QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { vCapabilityReport } from "../lib/capability-report";
 import type { AgentState } from "./lib/agent-state";
+import { livePreview, queuePreviewClose } from "./lib/preview";
 import {
     vAcpOptionResult,
     vAcpSessionStatus,
@@ -130,6 +131,9 @@ const vExportSession = v.object({
     openFailed: v.optional(v.boolean()),
     // The last option change the person made on this session, and how it ended (`acp/lib/calls.ts`).
     optionResult: v.optional(vAcpOptionResult),
+    // A dev server shared with the person's other devices right now: its port, when it began and when it ends. The random names of the share are left out:
+    // they are what a ticket is made for.
+    preview: v.optional(v.object({ openedAt: v.number(), port: v.number(), until: v.optional(v.number()) })),
     reopenInFolder: v.optional(v.boolean()),
     status: vAcpSessionStatus,
     threadId: v.string(),
@@ -227,6 +231,8 @@ export const collectAcpSessionsForExport = internalQuery
                 after === undefined || afterAt === undefined ? fetched.page : fetched.page.filter((row) => isAfterKey(row, afterAt, after))
             ).toSorted(compareSessionKeys);
 
+            const now = Date.now();
+
             // Labels and times only: no device id, no path ever reaches the backend.
             const checkpointsOf = new Map<string, Infer<typeof vExportCheckpoint>[]>();
 
@@ -271,6 +277,8 @@ export const collectAcpSessionsForExport = internalQuery
                     nativeSessionId,
                     openFailed,
                     optionResult,
+                    preview,
+                    previewUntil,
                     reopenInFolder,
                     status,
                     threadId,
@@ -307,6 +315,10 @@ export const collectAcpSessionsForExport = internalQuery
                         ...(nativeSessionId !== undefined && { nativeSessionId }),
                         ...(openFailed !== undefined && { openFailed }),
                         ...(optionResult !== undefined && { optionResult }),
+                        ...(preview !== undefined &&
+                            livePreview({ preview, previewUntil, status }, now) !== undefined && {
+                                preview: { openedAt: preview.openedAt, port: preview.port, ...(previewUntil !== undefined && { until: previewUntil }) },
+                            }),
                         ...(reopenInFolder !== undefined && { reopenInFolder }),
                         ...(worktreeBranch !== undefined && { worktreeBranch }),
                         ...(worktreeId !== undefined && { worktreeId }),
@@ -519,6 +531,8 @@ export const deleteUserAcpSessions = internalMutation
         const { page: checkpoints } = await ctx.db.acpCheckpoints.findMany({ limit: BATCH, where: { userId } });
         const { page: tokens } = await ctx.db.acpGatewayTokens.findMany({ limit: BATCH, where: { userId } });
 
+        // Whoever looks at a shared dev server now is cut off at the relay as well, not only once the computer hears of it.
+        await Promise.all(page.map(async (row) => await queuePreviewClose(row.preview?.share, row.userId)));
         await Promise.all(page.map(async (row) => await ctx.db.delete("acpSessions", row._id)));
         // The ledger holds hashes, never a token; the gateway's rows for them were erased by the step before this one.
         await Promise.all(tokens.map(async (row) => await ctx.db.delete("acpGatewayTokens", row._id)));

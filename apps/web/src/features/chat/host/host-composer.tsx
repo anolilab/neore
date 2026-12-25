@@ -18,7 +18,7 @@ import cn from "@neore/ui/utils/cn";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { Loader2, ShieldQuestion, Square } from "lucide-react";
 import type { FC, KeyboardEvent } from "react";
-import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
@@ -69,6 +69,12 @@ import HostSignIn, { useHostSignIn } from "./host-sign-in";
 import type { AgentCommand } from "./host-slash";
 import { insertCommand, matchingCommands, slashAtCursor } from "./host-slash";
 import { formatReportedCost } from "./reported-cost";
+
+/** Whether this build has a domain for shared previews (`host-preview-entry.ts`). Written into the build, so without one their code is never asked for. */
+const HAS_PREVIEWS = Boolean(import.meta.env.VITE_PREVIEW_DOMAIN);
+
+/** A server of that computer the person shares with their other devices. */
+const HostPreview = lazy(() => import("./host-preview"));
 
 /** A command of the `/` menu: the agent's own, or the app's `/fork` (`builtin`), which the agent did not list. */
 type MenuCommand = AgentCommand & { builtin?: boolean };
@@ -1255,6 +1261,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                         />
                     ))}
                 </ul>
+            )}
+            {HAS_PREVIEWS && (
+                <Suspense fallback={null}>
+                    <HostPreview threadId={threadId} />
+                </Suspense>
             )}
             <HostQuestions agent={agentLabel} running={running} threadId={threadId} unlockProof={unlockProof} />
             <DiffCommentsDraft threadId={threadId} />

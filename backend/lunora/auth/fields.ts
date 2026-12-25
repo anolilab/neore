@@ -166,6 +166,8 @@ export const userSettingsFieldsWithoutUserId = {
     pushFailedEnabled: v.optional(v.boolean()),
     pushFinishedEnabled: v.optional(v.boolean()),
     pushInputEnabled: v.optional(v.boolean()),
+    // What the web app calls a change on a Git host (`apps/web/src/features/develop/lib/use-request-noun.ts`). Absent or `host` = the host's own word.
+    requestNoun: v.optional(v.union(v.literal("host"), v.literal("merge request"), v.literal("pull request"))),
     resumeAfterUsageLimit: v.optional(v.boolean()), // A reply paused by a provider's usage limit resumes when the limit resets. Absent means on (`chat/lib/usage-limit-settings.ts`).
     resumeInterruptedRuns: v.optional(v.boolean()), // A run whose worker died resumes from its last saved row (max 3 times). Absent means on.
     resumeLastChat: v.optional(v.boolean()), // Open /chat on the most recent thread instead of a blank one. OPT-IN: absent means off.

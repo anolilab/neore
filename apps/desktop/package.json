@@ -35,7 +35,9 @@
         "@anolilab/eslint-config": "catalog:lint",
         "@electron/fuses": "2.1.3",
         "@neore/ai": "workspace:*",
+        "@neore/preview-wire": "workspace:*",
         "@playwright/test": "catalog:test",
+        "@types/ws": "catalog:types",
         "@xterm/addon-fit": "0.11.0",
         "@xterm/addon-search": "0.16.0",
         "@xterm/headless": "6.0.0",
@@ -47,6 +49,7 @@
         "eslint-import-resolver-typescript": "4.4.6",
         "typescript": "catalog:tsc",
         "vitest": "catalog:test",
+        "ws": "catalog:utils",
         "zod": "catalog:utils"
     },
     "engines": {

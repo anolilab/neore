@@ -12,7 +12,13 @@ const { action } = vi.hoisted(() => {
 });
 
 vi.mock("@neore/backend/api", () => {
-    return { api: { source_control: { pull_request_actions: { editPullRequest: "edit", requestReviewers: "reviewers", revertPullRequest: "revert" } } } };
+    return {
+        api: {
+            source_control: {
+                pull_request_actions: { changeLabelsAndReviewers: "labels", editPullRequest: "edit", revertPullRequest: "revert", setMaintainerEdits: "edits" },
+            },
+        },
+    };
 });
 vi.mock("@/lib/lunora/crpc", () => {
     return { useAction: () => action };
@@ -32,7 +38,9 @@ describe("usePullRequestActions", () => {
         const { result } = renderHook(() => usePullRequestActions({ number: 7, repository: "octo/hello" } as never), { wrapper });
 
         await expect(result.current.revert.mutateAsync()).rejects.toThrow("connection lost");
-        await expect(result.current.requestReviewers.mutateAsync(["octocat"])).rejects.toThrow("connection lost");
+        await expect(
+            result.current.labelsAndReviewers.mutateAsync({ addLabels: ["bug"], addReviewers: [], removeLabels: [], removeReviewers: [] }),
+        ).rejects.toThrow("connection lost");
 
         expect(action).toHaveBeenCalledTimes(2);
     });

@@ -1,3 +1,4 @@
+import type { ReturnOf } from "@lunora/react";
 import { api } from "@neore/backend/api";
 import type { InboxSection } from "@neore/backend/source-control/types";
 import { LIVE_META_KEY } from "@neore/client-runtime";
@@ -101,7 +102,8 @@ const useWatchedClient = (queryClient: QueryClient): void => {
     }, [queryClient]);
 };
 
-export const useInbox = (section: InboxSection | undefined) => {
+/** `host`: the server to list from, `null` for the connector's host. */
+export const useInbox = (section: InboxSection | undefined, host: string | null = null) => {
     const getInbox = useAction(api.source_control.functions.getInbox);
     const userId = useDevelopUser();
 
@@ -113,13 +115,17 @@ export const useInbox = (section: InboxSection | undefined) => {
     return useInfiniteQuery({
         ...READ,
         enabled: section !== undefined && userId !== undefined,
-        queryFn: async ({ pageParam }: { pageParam: number }) => await getInbox({ page: pageParam, section: section as InboxSection }),
+        queryFn: async ({ pageParam }: { pageParam: number }) =>
+            await getInbox({ ...(host !== null && { host }), page: pageParam, section: section as InboxSection }),
         initialPageParam: 1,
         getNextPageParam: (last: Awaited<ReturnType<typeof getInbox>>) => (last.status === "ok" && last.hasMore ? last.page + 1 : undefined),
-        queryKey: [DEVELOP_QUERY_ROOT, userId, "inbox", section],
+        queryKey: [DEVELOP_QUERY_ROOT, userId, "inbox", section, host],
         staleTime: MINUTE_MS,
     });
 };
+
+/** What the read of a pull request answers. */
+export type PullRequestRead = ReturnOf<typeof api.source_control.functions.getPullRequest>;
 
 export const usePullRequest = (address: PullRequestAddress | undefined) => {
     const client = useLunora();
@@ -1144,21 +1150,26 @@ export const usePullRequestChecks = (address: PullRequestAddress | undefined, he
 
 /**
  * How far a pull request's head commit is behind its base branch, from the host comparing the two. Keyed by the base branch
- * and the head commit, so a push or a retarget reads again instead of answering from another revision's cache.
+ * and the head commit (and the base commit, where the caller has it), so a push, a retarget or a base that moved on reads again
+ * instead of answering from another revision's cache.
  */
-export const useBranchComparison = (address: PullRequestAddress | undefined, revision: { baseBranch: string; headSha: string } | undefined) => {
+export const useBranchComparison = (
+    address: PullRequestAddress | undefined,
+    revision: { baseBranch: string; baseSha?: string; headSha: string } | undefined,
+) => {
     const client = useLunora();
     const userId = useDevelopUser();
     const options = createLunoraActionQueryOptions(client, api.source_control.functions.getBranchComparison, {
         ...(address as PullRequestAddress),
-        ...(revision as { baseBranch: string; headSha: string }),
+        baseBranch: revision?.baseBranch as string,
+        headSha: revision?.headSha as string,
     });
 
     return useQuery({
         ...READ,
         ...options,
         enabled: address !== undefined && revision !== undefined && userId !== undefined,
-        queryKey: [DEVELOP_QUERY_ROOT, userId, "compare", address, revision?.baseBranch, revision?.headSha],
+        queryKey: [DEVELOP_QUERY_ROOT, userId, "compare", address, revision?.baseBranch, revision?.headSha, revision?.baseSha],
         staleTime: MINUTE_MS,
     });
 };

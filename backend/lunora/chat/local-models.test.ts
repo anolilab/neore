@@ -237,7 +237,7 @@ describe("images on a local prompt", () => {
 
         expect(await promptOf(alone.userMessageId)).toStrictEqual({ content: [imagePart("cat")], fileIds: [fileId] });
         expect(await promptOf(first.userMessageId)).toStrictEqual({ content: [{ text: "What is this?", type: "text" }, imagePart("cat")], fileIds: [fileId] });
-        expect(await promptOf(edited.userMessageId)).toStrictEqual({ content: [{ text: "And this?", type: "text" }, imagePart("cat")], fileIds: [fileId] });
+        expect(await promptOf(edited.userMessageId)).toStrictEqual({ content: [imagePart("cat"), { text: "And this?", type: "text" }], fileIds: [fileId] });
     });
 
     it("refuses a file that is not an image, and another user's image, before a chat is made", async () => {
@@ -316,6 +316,43 @@ describe("regenerate and edit on the local path", () => {
             { branch: "2/2", role: "user", text: "hello instead" },
             { branch: undefined, role: "assistant", text: "edited answer" },
         ]);
+    });
+
+    it("keeps what was attached to the prompt it edits", async () => {
+        await seedEndpoint(OWNER, "local-browser");
+
+        const first = await save(OWNER, { prompt: "hi", reply: "first answer" });
+        const document = { text: "[Document: prices.pdf]\n\nRooms cost 90 euros", type: "text" };
+        const image = { image: "storage:agent-files/room", mediaType: "image/png", type: "image" };
+
+        const fileId = await harness.run(async (ctx: any) => {
+            const id = await ctx.db.insert("chatFiles", {
+                filename: "room.png",
+                hash: "h",
+                lastTouchedAt: 0,
+                mediaType: "image/png",
+                refcount: 1,
+                storageId: "agent-files/room",
+            });
+
+            await ctx.db.patch("messages", first.userMessageId, {
+                fileIds: [id],
+                message: { content: [document, { text: "hi", type: "text" }, image], role: "user" },
+            });
+
+            return id;
+        });
+
+        const edited = await save(OWNER, {
+            branch: { kind: "edit", messageId: first.userMessageId },
+            prompt: "reworded",
+            reply: "ok",
+            threadId: first.threadId,
+        });
+        const row = await harness.run(async (ctx: any) => await ctx.db.get("messages", edited.userMessageId));
+
+        expect(row.message.content).toStrictEqual([document, image, { text: "reworded", type: "text" }]);
+        expect(row.fileIds).toStrictEqual([fileId]);
     });
 
     it("saves marked a prompt the owner did not type, and an edit of it keeps the mark", async () => {

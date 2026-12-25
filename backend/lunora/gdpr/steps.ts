@@ -232,6 +232,7 @@ const projectThread = (
         | "archivedAt"
         | "category"
         | "collectionId"
+        | "inputNeededUntil"
         | "lastViewedAt"
         | "model"
         | "orgSharedWith"
@@ -259,6 +260,8 @@ const projectThread = (
         // The name of the collection the chat is filed in (`chat/collections/`). Unset for a chat in none.
         collection: thread.collectionId === undefined ? undefined : collectionNames.get(thread.collectionId),
         createdAt: thread._creationTime,
+        // Until when a background command of the chat waits for the owner. Unset while none does.
+        inputNeededUntil: thread.inputNeededUntil,
         lastViewedAt: thread.lastViewedAt,
         model: thread.model,
         // The organization the chat is shared with, read-only (`agent/org-share.ts`). Unset for a chat shared with no organization.
@@ -302,8 +305,10 @@ export const collectThreadCollections = internalQuery
                 _id: v.string(),
                 color: v.string(),
                 createdAt: v.number(),
+                icon: v.optional(v.string()),
                 name: v.string(),
                 pinnedAt: v.optional(v.number()),
+                tinted: v.optional(v.boolean()),
                 updatedAt: v.number(),
             }),
         ),
@@ -319,8 +324,10 @@ export const collectThreadCollections = internalQuery
                 _id: collection._id as string,
                 color: collection.color,
                 createdAt: collection.createdAt,
+                ...(collection.icon !== undefined && { icon: collection.icon }),
                 name: collection.name,
                 ...(collection.pinnedAt !== undefined && { pinnedAt: collection.pinnedAt }),
+                ...(collection.tinted !== undefined && { tinted: collection.tinted }),
                 updatedAt: collection.updatedAt,
             };
         });
@@ -1112,6 +1119,8 @@ export const generateExportFile = internalAction
         usageKey: v.optional(v.string()),
         userEmail: v.string(),
         userId: v.string(),
+        // The files marked viewed where the host keeps no marks (`source-control/gdpr.ts`). Optional for the same in-flight-replay reason.
+        viewedFileMarks: v.optional(v.any()),
         // The user's watched repositories (`source-control/gdpr.ts`). Optional for the same in-flight-replay reason.
         watchedRepositories: v.optional(v.any()),
         // The workflow stored the runs of the user's workflows under `browserPrefix` (`workflow/export.ts`): read here.
@@ -1467,6 +1476,7 @@ export const generateExportFile = internalAction
             ...(usageJson === undefined && { organizationReplies: [], organizationRepliesCut: false, usageDaily: activity?.usageDaily ?? [] }),
             // A usage JSON stored before the ledger was in it holds the rows alone: the ledger is then empty, and nothing was cut.
             ...(usageJson?.startsWith("[") && { organizationReplies: [], organizationRepliesCut: false }),
+            viewedFileMarks: args.viewedFileMarks ?? { pullRequests: [] },
             watchedRepositories: args.watchedRepositories ?? { watched: [] },
             workflows: EMPTY_WORKFLOWS_EXPORT,
         };

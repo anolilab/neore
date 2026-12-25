@@ -2,7 +2,7 @@ import { api } from "@neore/backend/api";
 import { isValidationRefusal, LIVE_META_KEY } from "@neore/client-runtime";
 import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useAction, useCRPC } from "@/lib/lunora/crpc";
+import { createLunoraActionQueryOptions, useAction, useCRPC, useLunora } from "@/lib/lunora/crpc";
 
 import { isSessionAccount, isSessionUnder } from "./session-live";
 import type { PullRequestAddress } from "./use-develop";
@@ -58,7 +58,22 @@ export const useReviewThreads = (address: PullRequestAddress | undefined, enable
     });
 };
 
-/** Which files the user marked viewed on the host, read page by page until the host has no more. */
+/** How many reviewers approve the commit on screen and how many ask for changes, for the readiness card. */
+export const useReviewStanding = (address: PullRequestAddress, headSha: string, enabled: boolean) => {
+    const client = useLunora();
+    const userId = useDevelopUser();
+    const options = createLunoraActionQueryOptions(client, api.source_control.review_functions.getReviewStanding, { ...address, headSha });
+
+    return useQuery({
+        ...READ,
+        ...options,
+        enabled: enabled && userId !== undefined,
+        queryKey: [DEVELOP_QUERY_ROOT, userId, "standing", address, headSha],
+        staleTime: MINUTE_MS,
+    });
+};
+
+/** Which files the user marked viewed, read page by page until there are no more. */
 export const useViewedFiles = (address: PullRequestAddress | undefined, enabled: boolean) => {
     const getViewed = useAction(api.source_control.review_functions.getViewedFiles);
     const userId = useDevelopUser();
@@ -83,6 +98,7 @@ export const useReviewActions = (address: PullRequestAddress) => {
     const submit = useAction(api.source_control.review_functions.submitReview);
     const refreshThreads = async () => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "threads", address] });
     const refreshDiscussions = async () => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "discussions", address] });
+    const refreshMerge = async () => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "merge", address] });
     const refreshViewed = async () => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "viewed", address] });
 
     return {
@@ -98,7 +114,8 @@ export const useReviewActions = (address: PullRequestAddress) => {
             mutationFn: async (input: { resolved: boolean; threadId: string }) => await resolve({ ...address, ...input }),
             onSuccess: async (outcome) => {
                 if (outcome.status === "ok") {
-                    await Promise.all([refreshThreads(), refreshDiscussions()]);
+                    // The host may hold the merge until every conversation is resolved.
+                    await Promise.all([refreshThreads(), refreshDiscussions(), refreshMerge()]);
                 }
             },
         }),
@@ -160,7 +177,15 @@ export const useReviewActions = (address: PullRequestAddress) => {
             },
             onSuccess: async (outcome) => {
                 if (outcome.status === "ok") {
-                    await refreshThreads();
+                    await Promise.all([
+                        refreshThreads(),
+                        // Some hosts file the review's text as a comment on the whole pull request.
+                        refreshDiscussions(),
+                        // The verdict just posted counts in where the reviews stand, and can change what the host says of merging.
+                        ...["merge", "standing"].map(
+                            async (kind) => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, kind, address] }),
+                        ),
+                    ]);
                 } else if (outcome.status === "rejected") {
                     // A post the host refused because the pull request moved leaves the header behind: read it again.
                     void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });

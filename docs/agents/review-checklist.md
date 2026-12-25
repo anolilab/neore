@@ -88,6 +88,7 @@ pnpm lint:oxfmt:fix                    # formatting, the most frequent avoidable
 pnpm exec sort-package-json <changed package.json files>
 pnpm lint:oxlint:sync                  # when lint config, lint dependencies or the files ESLint lints changed (tooling.md, "Linters"); commit .oxlintrc.json
 pnpm lint                              # ESLint, oxlint, the format check and dedupe in parallel, as CI gates them
+pnpm lint:repo-rules                   # the repository rules, see tooling.md
 pnpm lint:types                        # tsc, as in CI; before opening a pull request and before a push that changes types
 pnpm exec vis affected test
 ```

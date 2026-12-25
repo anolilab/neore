@@ -30,6 +30,7 @@ export const OPTIONS = {
     model: { short: "m", type: "string" },
     "no-stream": { type: "boolean" },
     org: { type: "string" },
+    plain: { type: "boolean" },
     reasoning: { type: "boolean" },
     "rule-files": { type: "string" },
     skill: { type: "string" },
@@ -97,6 +98,13 @@ const refuseEffortElsewhere = ({ command, flags }: ParsedCommand): void => {
 const refuseAgentPathElsewhere = ({ command, flags }: ParsedCommand): void => {
     if (command !== "code" && flags["agent-path"] !== undefined && !flags.help) {
         throw new UsageError(`\`${command}\` has no --agent-path. It is for \`code\`.`);
+    }
+};
+
+/** `--plain` keeps `neore code` on the line client; any other command would drop it. */
+const refusePlainElsewhere = ({ command, flags }: ParsedCommand): void => {
+    if (command !== "code" && flags.plain && !flags.help) {
+        throw new UsageError(`\`${command}\` has no --plain. It is for \`code\`.`);
     }
 };
 
@@ -178,6 +186,7 @@ export const parseCommand = (argv: ReadonlyArray<string>): ParsedCommand => {
     refuseEffortElsewhere(parsed);
     refuseAgentPathElsewhere(parsed);
     refuseFreshElsewhere(parsed);
+    refusePlainElsewhere(parsed);
     refuseLoneTimezone(parsed);
     refuseScopeElsewhere(parsed);
 
