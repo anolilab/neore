@@ -287,6 +287,10 @@ app.post("/hosts/service", httpAction(lazy(async () => await import("./devices/s
 app.post("/hosts/gateway-token", httpAction(lazy(async () => await import("./acp/gateway-token-http"), "hostGatewayMintHttpAction")));
 app.post("/hosts/gateway-token/revoke", httpAction(lazy(async () => await import("./acp/gateway-token-http"), "hostGatewayRevokeHttpAction")));
 
+// The same computer uses the MCP servers its owner allowed for coding agents, for an agent running on it: the sign-in stays here (signed like an
+// ingest post). `acp/mcp-proxy.ts`.
+app.post("/hosts/mcp", httpAction(lazy(async () => await import("./acp/mcp-proxy"), "hostMcpHttpAction")));
+
 // The same computer shares a dev server with its owner's other devices, keeps the share going and ends it (signed under a domain of its own).
 // `acp/preview-http.ts`.
 app.post("/hosts/preview", httpAction(lazy(async () => await import("./acp/preview-http"), "hostPreviewHttpAction")));

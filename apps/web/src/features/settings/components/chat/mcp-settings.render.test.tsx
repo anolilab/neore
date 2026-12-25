@@ -147,6 +147,10 @@ vi.mock("./mcp/server-catalog", () => {
     return { MCPServerCatalog: () => null };
 });
 
+vi.mock("./coding-agent-switch", () => {
+    return { CodingAgentSwitch: () => null };
+});
+
 vi.mock("./trust-server-switch", () => {
     return { TrustServerSwitch: () => null };
 });

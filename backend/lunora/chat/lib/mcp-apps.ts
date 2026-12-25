@@ -15,12 +15,12 @@ import { projectToolFilter } from "./project-tool-choice";
 import { threadOffFilter } from "./thread-server-off";
 import { checkRateLimit } from "../../lib/rate-limiter";
 import { threadShardFor } from "../../lib/thread-shard";
-import { renewBearer, retryOnUnauthorized } from "./mcp-auth-retry";
+import type { SDKClient } from "./mcp-client";
+import { OPERATION_TIMEOUT_MS, readToolAnnotations, withOperationTimeout, withServerClient } from "./mcp-client";
 import type { MCPServerConfig } from "./mcp-tools";
-import { assertSafeMcpUrl, headersToRecord } from "./mcp-tools";
 import { clampThreadMode } from "../../auth/lib/thread-mode-ceiling";
 import type { ThreadPermissionMode } from "./thread-permission-mode";
-import type { ToolAnnotationHints, ToolDescriptor, ToolPermissionMode, ToolPermissionOverrides } from "./tool-permissions";
+import type { ToolDescriptor, ToolPermissionMode, ToolPermissionOverrides } from "./tool-permissions";
 import { isSendOrPayKey } from "./send-pay-tools";
 import { clampToolPermission, isToolPermissionMode, resolveToolPermission, toolPermissionKey } from "./tool-permissions";
 import type { RequestPermissionCap } from "./run-permission-cap";
@@ -39,52 +39,6 @@ import { readPermissionCap, readRequestPermissionCap, readRunCeiling } from "./r
 const findServerConfig = async (context: HttpActionCtx, userId: string, serverName: string, keep?: ServerKeep): Promise<MCPServerConfig | null> =>
     await findUserMcpServer(context, userId, serverName, keep);
 
-type SDKClient = Awaited<ReturnType<typeof createSDKClient>>;
-
-/**
- * Run `operation` on a connected client; an OAuth-backed server answering 401
- * gets ONE refreshed token (`retryOnUnauthorized`). Without one, the error
- * names the way out.
- */
-const withServerClient = async <T>(config: MCPServerConfig, operation: (client: SDKClient) => Promise<T>): Promise<T> => {
-    const run = async (target: MCPServerConfig): Promise<T> => {
-        const client = await createSDKClient(target);
-
-        try {
-            return await operation(client);
-        } finally {
-            await client.close().catch(() => {});
-        }
-    };
-
-    return config.oauth ? await retryOnUnauthorized(config.oauth, config, run, renewBearer(config.oauth)) : await run(config);
-};
-
-/** Pages of `tools/list` read while looking for one tool's annotations. */
-const MAX_TOOL_LIST_PAGES = 10;
-
-/** The annotations the server declares for `toolName`, or undefined when it does not list the tool. */
-const readToolAnnotations = async (client: SDKClient, toolName: string): Promise<ToolAnnotationHints | undefined> => {
-    let cursor: string | undefined;
-
-    for (let page = 0; page < MAX_TOOL_LIST_PAGES; page += 1) {
-        const listed = await withOperationTimeout(client.listTools(cursor ? { cursor } : undefined), OPERATION_TIMEOUT_MS, "MCP listTools");
-        const tool = listed.tools.find((candidate) => candidate.name === toolName);
-
-        if (tool) {
-            return tool.annotations ?? {};
-        }
-
-        cursor = listed.nextCursor;
-
-        if (!cursor) {
-            return undefined;
-        }
-    }
-
-    return undefined;
-};
-
 /**
  * An MCP App iframe's call runs under the same mode the model would get
  * (`resolveToolPermission`), so the proxy is no way around it. The user's
@@ -92,7 +46,7 @@ const readToolAnnotations = async (client: SDKClient, toolName: string): Promise
  * server's annotations do, which needs a `tools/list` on the call's own
  * connection; a tool the server does not list resolves as unannotated, `ask`.
  */
-const descriptorFor = (config: Pick<MCPServerConfig, "connectorSlug" | "name">, toolName: string): ToolDescriptor =>
+export const descriptorFor = (config: Pick<MCPServerConfig, "connectorSlug" | "name">, toolName: string): ToolDescriptor =>
     config.connectorSlug
         ? { key: toolPermissionKey("connector", toolName, config.connectorSlug), source: "connector" }
         : { key: toolPermissionKey("mcp", toolName, config.name), source: "mcp" };
@@ -392,56 +346,6 @@ const UNRESOLVED_SPACE_REFUSALS: Record<NonNullable<RequestPermissionCap["unreso
     unavailable: (toolName) => `Your tool permissions could not be checked just now, so an MCP App cannot run tool "${toolName}". Try again in a moment`,
 };
 
-const CONNECT_TIMEOUT_MS = 10_000;
-const OPERATION_TIMEOUT_MS = 25_000;
-
-/** Create a connected `@modelcontextprotocol/sdk` Client for the given server. */
-const createSDKClient = async (config: MCPServerConfig) => {
-    // Defense-in-depth SSRF check — even if a user saves a config with a
-    // private/loopback/CGNAT/multicast URL (or one that resolves to such
-    // ranges via a hostname literal that escaped write-time validation),
-    // refuse to connect at use-time. The Worker runtime cannot do forward
-    // DNS resolution so a malicious DNS record pointing example.com →
-    // 10.0.0.1 still slips through here. Egress controls and platform
-    // allowlists are the second layer. The guard is the one every other
-    // connection uses, so an address that carries a login is refused here too.
-    assertSafeMcpUrl(config.url);
-
-    const headers = headersToRecord(config.headers);
-    const url = new URL(config.url);
-
-    // Dynamic imports keep bundle size down and isolate Node-specific code
-    const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
-
-    let transport;
-
-    if (config.protocol === "sse") {
-        const { SSEClientTransport } = await import("@modelcontextprotocol/sdk/client/sse.js");
-
-        transport = new SSEClientTransport(url, headers ? { requestInit: { headers } } : undefined);
-    } else {
-        const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/sdk/client/streamableHttp.js");
-
-        transport = new StreamableHTTPClientTransport(url, headers ? { requestInit: { headers } } : undefined);
-    }
-
-    const client = new Client({ name: "anole-chat-mcp-proxy", version: "1.0.0" });
-
-    const connectTimeout = new Promise<never>((_resolve, reject) => {
-        setTimeout(() => reject(new Error("MCP server connection timed out")), CONNECT_TIMEOUT_MS);
-    });
-
-    try {
-        await Promise.race([client.connect(transport), connectTimeout]);
-    } catch (error) {
-        // Ensure transport resources are released even if connect fails
-        await client.close().catch(() => {});
-        throw error;
-    }
-
-    return client;
-};
-
 /** Standard 401 response for unauthenticated requests. */
 const unauthorized = (): Response => Response.json({ error: "Not authenticated" }, { headers: { "Content-Type": "application/json" }, status: 401 });
 
@@ -456,20 +360,6 @@ const enforceProxyRateLimit = async (context: HttpActionCtx, userId: string, pla
     if (result.ok) return null;
 
     return Response.json({ error: "MCP proxy rate limit exceeded" }, { status: 429 });
-};
-
-/** Race a promise against a hard timeout, ensuring no operation outlives the limit. */
-const withOperationTimeout = async <T>(promise: Promise<T>, ms: number, label: string): Promise<T> => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
-    });
-
-    try {
-        return await Promise.race([promise, timeout]);
-    } finally {
-        if (timer) clearTimeout(timer);
-    }
 };
 
 /** Authenticate the incoming request and return the user, or null. */

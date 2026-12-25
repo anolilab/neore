@@ -33,7 +33,7 @@ impl Agent {
             return Ok(());
         }
 
-        let title = titler(&self.cfg.tools);
+        let title = titler(&self.session(turn).tools);
         let step_cap = self.cfg.step_cap;
         let window = self.window(turn);
         let (system, tools) = self.preamble(turn);

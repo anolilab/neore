@@ -118,9 +118,9 @@ impl Agent {
 
     /// The system prompt of the session and the tools: what every request carries beside the conversation.
     pub(super) fn preamble(&mut self, turn: &Turn) -> (String, Vec<ToolSpec>) {
-        let tools = self.cfg.tools.iter().map(|tool| tool.spec()).collect();
         let closing_check = self.cfg.closing_check;
         let session = self.session(turn);
+        let tools = session.tools.iter().map(|tool| tool.spec()).collect();
 
         (
             system_prompt(&session.cwd, &session.mode, closing_check)
@@ -133,7 +133,7 @@ impl Agent {
     pub(super) fn request_for(&mut self, turn: &Turn) -> Result<(Arc<dyn Provider>, Request), End> {
         let targets = self.cfg.shrink_targets.clone();
         let (max_tokens, cache) = (self.cfg.max_tokens, self.cfg.cache);
-        let title = titler(&self.cfg.tools);
+        let title = titler(&self.session(turn).tools);
         let (provider, model) = self.route(turn)?;
         let (system, tools) = self.preamble(turn);
         let session = self.session(turn);

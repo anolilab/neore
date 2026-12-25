@@ -5391,6 +5391,10 @@ msgstr "其他模型"
 msgid "Another move was already under way."
 msgstr "已有另一次移动正在进行。"
 
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Another of your servers has the same address, so coding agents can use neither. Remove one of them first."
+msgstr "你的另一个服务器使用相同的地址，因此编程代理无法使用其中任何一个。请先删除其中一个。"
+
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Another repository"
@@ -9043,6 +9047,10 @@ msgstr "Claude Code 或 OpenAI Codex 会修改你网站背后的代码。上线�
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Claude Code or OpenAI Codex works in a folder on your computer, or in a cloud sandbox. On your computer, other agents that speak ACP work too. You read every changed line, and can open a pull request from it."
 msgstr "Claude Code 或 OpenAI Codex 在你电脑的文件夹里或云端沙盒中工作。在你的电脑上，其他支持 ACP 的智能体也能用。你可以查看每一行改动，并据此创建拉取请求。"
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Claude Code, Codex and other agents in the desktop app can call its tools. Your sign-in stays with Neore. Anything that is not read-only asks you first. New chats pick up a change."
+msgstr "桌面应用中的 Claude Code、Codex 等代理可以调用它的工具。你的登录信息保留在 Neore。任何非只读操作都会先征求你的同意。更改会在新聊天中生效。"
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"
@@ -17021,6 +17029,10 @@ msgstr "取消任务失败"
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Failed to change tag color"
 msgstr "更改标签颜色失败"
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Failed to change what coding agents can use"
+msgstr "无法更改编程代理可以使用的内容"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Failed to clear filter rules"
@@ -47692,6 +47704,10 @@ msgstr "用于新聊天"
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Chat"
 msgstr "在聊天中使用"
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Use in coding agents on my computers"
+msgstr "在我电脑上的编程代理中使用"
 
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Use in composer"

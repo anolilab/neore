@@ -5391,6 +5391,10 @@ msgstr "別のモデル"
 msgid "Another move was already under way."
 msgstr "別の移動がすでに進行中でした。"
 
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Another of your servers has the same address, so coding agents can use neither. Remove one of them first."
+msgstr "同じアドレスのサーバーがほかにもあるため、コーディングエージェントはどちらも使用できません。先にどちらかを削除してください。"
+
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Another repository"
@@ -9043,6 +9047,10 @@ msgstr "Claude Code または OpenAI Codex が、ウェブサイトのコード�
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Claude Code or OpenAI Codex works in a folder on your computer, or in a cloud sandbox. On your computer, other agents that speak ACP work too. You read every changed line, and can open a pull request from it."
 msgstr "Claude Code または OpenAI Codex が、パソコンのフォルダーかクラウドのサンドボックスで作業します。パソコンでは、ACP に対応したほかのエージェントも使えます。変更された行をすべて読み、そこからプルリクエストを開けます。"
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Claude Code, Codex and other agents in the desktop app can call its tools. Your sign-in stays with Neore. Anything that is not read-only asks you first. New chats pick up a change."
+msgstr "デスクトップアプリの Claude Code、Codex などのエージェントが、このサーバーのツールを呼び出せます。サインイン情報は Neore に残ります。読み取り専用でない操作は、先に確認を求めます。変更は新しいチャットから反映されます。"
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"
@@ -17021,6 +17029,10 @@ msgstr "タスクをキャンセルできませんでした"
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Failed to change tag color"
 msgstr "タグの色を変更できませんでした"
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Failed to change what coding agents can use"
+msgstr "コーディングエージェントが使用できるサーバーを変更できませんでした"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Failed to clear filter rules"
@@ -47692,6 +47704,10 @@ msgstr "新しいチャットで使う"
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Chat"
 msgstr "チャットで使用"
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Use in coding agents on my computers"
+msgstr "自分のコンピューターのコーディングエージェントで使用する"
 
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Use in composer"
