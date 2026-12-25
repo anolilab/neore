@@ -14,6 +14,9 @@ import { RUN_STALE_MS, RUN_WATCH_MS } from "../chat/lib/interrupted-run";
  * How deep delegation may nest. A user's own thread is depth 0; its sub-agent
  * runs at 1, and that sub-agent's own sub-agent at 2 — the last level allowed.
  */
+/** Every status a run can have, for a read that walks `by_parentThreadId_and_status`. */
+export const SUB_AGENT_RUN_STATUSES = ["queued", "running", "awaiting", "succeeded", "failed", "cancelled"] as const;
+
 export const SUB_AGENT_MAX_DEPTH = 2;
 
 /** Whether a run at `depth` may still delegate — below the cap. */

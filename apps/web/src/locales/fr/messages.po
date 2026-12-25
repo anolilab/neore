@@ -1889,6 +1889,10 @@ msgstr "{star, plural, one {# étoile} other {# étoiles}}"
 msgid "{stateLabel} Stop hands-free voice mode"
 msgstr "{stateLabel} Arrêter le mode vocal mains libres"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
+msgstr "{subAgents, plural, one {Comprend le travail de # sous-agent.} other {Comprend le travail de # sous-agents.}}"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{success, plural, one {# pull request linked.} other {# pull requests linked.}}"
 msgstr "{success, plural, one {# pull request liée.} other {# pull requests liées.}}"
@@ -1971,6 +1975,10 @@ msgstr "{unpinned, plural, one {# conversation désépinglée.} other {# convers
 msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}} {failedCount} could not be unpinned."
 msgstr "{unpinned, plural, one {# conversation désépinglée.} other {# conversations désépinglées.}} Impossible d'en désépingler {failedCount}."
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "{unread, plural, one {# sub-agent is not counted: its chat is locked, deleted or ran on a paired computer.} other {# sub-agents are not counted: their chats are locked, deleted or ran on a paired computer.}}"
+msgstr "{unread, plural, one {# sous-agent n'est pas compté : son chat est verrouillé, supprimé ou a tourné sur un ordinateur associé.} other {# sous-agents ne sont pas comptés : leurs chats sont verrouillés, supprimés ou ont tourné sur un ordinateur associé.}}"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{unreadableCount, plural, one {# file could not be read: it is gone from the repository or too large.} other {# files could not be read: they are gone from the repository or too large.}} Not read: {unreadableNames}."
 msgstr "{unreadableCount, plural, one {# fichier n’a pas pu être lu : il n’est plus dans le dépôt ou il est trop volumineux.} other {# fichiers n’ont pas pu être lus : ils ne sont plus dans le dépôt ou ils sont trop volumineux.}} Non lus : {unreadableNames}."
@@ -1990,6 +1998,10 @@ msgstr "{value, plural, one {Après # seconde} other {Après # secondes}}"
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "{wait, plural, one {It is added after # second unless you stop it.} other {It is added after # seconds unless you stop it.}}"
 msgstr "{wait, plural, one {Il sera ajouté après # seconde, sauf si vous l'en empêchez.} other {Il sera ajouté après # secondes, sauf si vous l'en empêchez.}}"
+
+#: src/features/chat/requests/request-tray.tsx
+msgid "{waiting, plural, one {# request is waiting for you} other {# requests are waiting for you}}"
+msgstr "{waiting, plural, one {# demande vous attend} other {# demandes vous attendent}}"
 
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
@@ -2100,6 +2112,10 @@ msgstr "<0>Webhook</0> — Recevez des requêtes HTTP POST de services externes 
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "~{approxTokenCount} tokens"
 msgstr "~{approxTokenCount} tokens"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "≥ marks a total with steps that have no price."
+msgstr "≥ signale un total comportant des étapes sans prix."
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "$0.01 to $25."
@@ -10239,6 +10255,7 @@ msgstr "Modification principale"
 msgid "Corner radius"
 msgstr "Rayon des angles"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/thread/message-cost-badge.tsx
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/eval-summary-stats.tsx
@@ -10253,6 +10270,10 @@ msgstr "Coût"
 #: src/features/chat/thread/message-cost-badge.tsx
 msgid "Cost {display}"
 msgstr "Coût {display}"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Cost by model"
+msgstr "Coût par modèle"
 
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -10603,6 +10624,10 @@ msgstr "Impossible de charger les statistiques de ce fil."
 #: src/features/chat/host/host-questions.tsx
 msgid "Could not load the agent's questions."
 msgstr "Impossible de charger les questions de l'agent."
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Could not load the cost by model."
+msgstr "Impossible de charger le coût par modèle."
 
 #: src/features/chat/sidebar/thread-context.tsx
 msgid "Could not load the linked issues."
@@ -18303,6 +18328,10 @@ msgstr "Aller à la diapositive {slideNumber}"
 msgid "Go to step {0}"
 msgstr "Aller à l’étape {0}"
 
+#: src/features/chat/requests/request-card.tsx
+msgid "Go to the request"
+msgstr "Aller à la demande"
+
 #: src/components/command-palette.tsx
 msgid "Go to Vault"
 msgstr "Aller au coffre-fort"
@@ -20124,6 +20153,7 @@ msgstr "Inclure les détails des outils"
 msgid "Includes audio generation"
 msgstr "Inclut la génération audio"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/header/thread-stats-dialog.tsx
 msgid "Includes replies billed to your own API key."
 msgstr "Comprend les réponses facturées sur votre propre clé API."
@@ -22326,6 +22356,10 @@ msgstr "Chargement des statistiques…"
 msgid "Loading tasks…"
 msgstr "Chargement des tâches…"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Loading the cost by model…"
+msgstr "Chargement du coût par modèle…"
+
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Loading the guest link…"
 msgstr "Chargement du lien invité…"
@@ -24048,6 +24082,7 @@ msgid "Mode: {0}"
 msgstr "Autorisation : {0}"
 
 #: src/features/admin/components/admin-provider-cache-row.tsx
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/host/host-options.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/evals/components/model-comparison.tsx
@@ -32188,6 +32223,10 @@ msgstr "Demande en cours…"
 msgid "Requests"
 msgstr "Requêtes"
 
+#: src/features/chat/requests/request-tray.tsx
+msgid "Requests waiting for you"
+msgstr "Demandes en attente de votre réponse"
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "required"
 msgstr "obligatoire"
@@ -37355,6 +37394,7 @@ msgstr "Rôles des sous-agents"
 msgid "Sub-agent was not approved."
 msgstr "Le sous-agent n'a pas été approuvé."
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Sub-agents"
 msgstr "Sous-agents"
@@ -40869,6 +40909,10 @@ msgstr "Ce chat n’a pas pu être déplacé et reste dans le dossier du projet.
 msgid "This chat could not move and stays in the project folder. The worktree it made is still there, on {branch}."
 msgstr "Ce chat n’a pas pu être déplacé et reste dans le dossier du projet. Le worktree créé est toujours là, sur {branch}."
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "This chat did more work than is counted here."
+msgstr "Ce chat a effectué plus de travail que ce qui est compté ici."
+
 #: src/features/chat/compaction/compaction-chip.tsx
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "Ce chat est resté inactif, le cache du modèle a donc expiré. Condensez les anciens messages pour rendre la prochaine réponse moins coûteuse. Votre chat est inchangé."
@@ -40949,6 +40993,10 @@ msgstr "Ce chat s'exécute désormais dans un autre dossier ou sur un autre ordi
 #: src/features/chat/move/move-dialog.tsx
 msgid "This chat now works in its own worktree."
 msgstr "Ce chat travaille maintenant dans son propre worktree."
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+#~ msgid "This chat started more sub-agents than are counted here."
+#~ msgstr "Ce chat a lancé plus de sous-agents que ceux comptés ici."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "This chat was locked or removed before the computer took the commit."
@@ -42281,6 +42329,7 @@ msgstr "Nombre de tokens"
 msgid "Token usage and cost breakdown per model for the selected period"
 msgstr "Utilisation des tokens et répartition des coûts par modèle sur la période sélectionnée"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/projects/components/project-usage-summary.tsx
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
@@ -42551,6 +42600,10 @@ msgstr "Qualité texte-vers-vidéo de premier plan"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Toronto"
 msgstr "Toronto"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Total"
+msgstr "Total"
 
 #: ../../packages/ui/src/components/ai-elements/context.tsx
 msgid "Total cost"
@@ -43330,6 +43383,10 @@ msgstr "Inconnu"
 #: src/features/auth/components/settings/security/session-cell.tsx
 msgid "Unknown Device"
 msgstr "Appareil inconnu"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Unknown model"
+msgstr "Modèle inconnu"
 
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Unknown user"
@@ -44937,6 +44994,10 @@ msgstr "attend votre réponse"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Waiting for you"
 msgstr "En attente de vous"
+
+#: src/features/chat/requests/request-card.tsx
+msgid "Waiting for you above the message box."
+msgstr "Vous attend au-dessus de la zone de message."
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Waiting for you in the Computer window. Answer there; this stops waiting if you close it here."

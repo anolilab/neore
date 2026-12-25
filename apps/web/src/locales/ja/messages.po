@@ -1889,6 +1889,10 @@ msgstr "{star, plural, other {星 # つ}}"
 msgid "{stateLabel} Stop hands-free voice mode"
 msgstr "{stateLabel} ハンズフリー音声モードを停止"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
+msgstr "{subAgents, plural, other {サブエージェント # 件の作業を含みます。}}"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{success, plural, one {# pull request linked.} other {# pull requests linked.}}"
 msgstr "{success, plural, other {# 件のプルリクエストをリンクしました。}}"
@@ -1971,6 +1975,10 @@ msgstr "{unpinned, plural, other {# 件のスレッドのピン留めを解除�
 msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}} {failedCount} could not be unpinned."
 msgstr "{unpinned, plural, other {# 件のスレッドのピン留めを解除しました。}} {failedCount} 件は解除できませんでした。"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "{unread, plural, one {# sub-agent is not counted: its chat is locked, deleted or ran on a paired computer.} other {# sub-agents are not counted: their chats are locked, deleted or ran on a paired computer.}}"
+msgstr "{unread, plural, other {サブエージェント # 件は含まれていません。チャットがロック済み、削除済み、またはペアリングしたコンピューターで実行されたためです。}}"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{unreadableCount, plural, one {# file could not be read: it is gone from the repository or too large.} other {# files could not be read: they are gone from the repository or too large.}} Not read: {unreadableNames}."
 msgstr "{unreadableCount, plural, other {# 個のファイルを読み込めませんでした。リポジトリから削除されたか、大きすぎます。}}読み込めなかったファイル：{unreadableNames}。"
@@ -1990,6 +1998,10 @@ msgstr "{value, plural, other {#秒後}}"
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "{wait, plural, one {It is added after # second unless you stop it.} other {It is added after # seconds unless you stop it.}}"
 msgstr "{wait, plural, other {止めなければ、#秒後に追加されます。}}"
+
+#: src/features/chat/requests/request-tray.tsx
+msgid "{waiting, plural, one {# request is waiting for you} other {# requests are waiting for you}}"
+msgstr "{waiting, plural, other {# 件のリクエストがあなたを待っています}}"
 
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
@@ -2100,6 +2112,10 @@ msgstr "<0>Webhook</0> — 外部サービス（Stripe、GitHub、Zapier）か�
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "~{approxTokenCount} tokens"
 msgstr "約 {approxTokenCount} トークン"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "≥ marks a total with steps that have no price."
+msgstr "≥ は、価格のないステップを含む合計を示します。"
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "$0.01 to $25."
@@ -10239,6 +10255,7 @@ msgstr "主要な変更"
 msgid "Corner radius"
 msgstr "角の半径"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/thread/message-cost-badge.tsx
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/eval-summary-stats.tsx
@@ -10253,6 +10270,10 @@ msgstr "コスト"
 #: src/features/chat/thread/message-cost-badge.tsx
 msgid "Cost {display}"
 msgstr "コスト {display}"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Cost by model"
+msgstr "モデル別の費用"
 
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -10603,6 +10624,10 @@ msgstr "このスレッドの統計を読み込めませんでした。"
 #: src/features/chat/host/host-questions.tsx
 msgid "Could not load the agent's questions."
 msgstr "エージェントの質問を読み込めませんでした。"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Could not load the cost by model."
+msgstr "モデル別の費用を読み込めませんでした。"
 
 #: src/features/chat/sidebar/thread-context.tsx
 msgid "Could not load the linked issues."
@@ -18303,6 +18328,10 @@ msgstr "スライド {slideNumber} へ移動"
 msgid "Go to step {0}"
 msgstr "ステップ {0} へ移動"
 
+#: src/features/chat/requests/request-card.tsx
+msgid "Go to the request"
+msgstr "リクエストへ移動"
+
 #: src/components/command-palette.tsx
 msgid "Go to Vault"
 msgstr "ボールトへ移動"
@@ -20124,6 +20153,7 @@ msgstr "ツールの詳細を含める"
 msgid "Includes audio generation"
 msgstr "音声生成を含む"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/header/thread-stats-dialog.tsx
 msgid "Includes replies billed to your own API key."
 msgstr "ご自身の API キーで課金された返信も含まれます。"
@@ -22326,6 +22356,10 @@ msgstr "統計を読み込み中…"
 msgid "Loading tasks…"
 msgstr "タスクを読み込んでいます…"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Loading the cost by model…"
+msgstr "モデル別の費用を読み込み中…"
+
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Loading the guest link…"
 msgstr "ゲストリンクを読み込んでいます…"
@@ -24048,6 +24082,7 @@ msgid "Mode: {0}"
 msgstr "モード: {0}"
 
 #: src/features/admin/components/admin-provider-cache-row.tsx
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/host/host-options.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/evals/components/model-comparison.tsx
@@ -32188,6 +32223,10 @@ msgstr "リクエスト中…"
 msgid "Requests"
 msgstr "リクエスト"
 
+#: src/features/chat/requests/request-tray.tsx
+msgid "Requests waiting for you"
+msgstr "あなたの対応を待っているリクエスト"
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "required"
 msgstr "必須"
@@ -37355,6 +37394,7 @@ msgstr "サブエージェントのロール"
 msgid "Sub-agent was not approved."
 msgstr "サブエージェントは承認されませんでした。"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Sub-agents"
 msgstr "サブエージェント"
@@ -40869,6 +40909,10 @@ msgstr "このチャットを移動できませんでした。プロジェクト
 msgid "This chat could not move and stays in the project folder. The worktree it made is still there, on {branch}."
 msgstr "このチャットを移動できませんでした。プロジェクトフォルダーに残ります。作成されたワークツリーは {branch} にそのまま残っています。"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "This chat did more work than is counted here."
+msgstr "このチャットは、ここで集計されている以上の作業を行いました。"
+
 #: src/features/chat/compaction/compaction-chip.tsx
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "このチャットはしばらく操作されていないため、モデルのキャッシュが期限切れです。古いメッセージを圧縮すると次の返信が安くなります。チャットは変更されません。"
@@ -40949,6 +40993,10 @@ msgstr "このチャットは保存された状態とは別のフォルダまた
 #: src/features/chat/move/move-dialog.tsx
 msgid "This chat now works in its own worktree."
 msgstr "このチャットは専用のワークツリーで作業しています。"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+#~ msgid "This chat started more sub-agents than are counted here."
+#~ msgstr "このチャットは、ここで数えられている以上のサブエージェントを開始しました。"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "This chat was locked or removed before the computer took the commit."
@@ -42281,6 +42329,7 @@ msgstr "トークン数"
 msgid "Token usage and cost breakdown per model for the selected period"
 msgstr "選択した期間のモデル別トークン使用量とコストの内訳"
 
+#: src/features/chat/header/thread-cost-breakdown.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/projects/components/project-usage-summary.tsx
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
@@ -42551,6 +42600,10 @@ msgstr "トップクラスのテキストから動画の品質"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Toronto"
 msgstr "トロント"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Total"
+msgstr "合計"
 
 #: ../../packages/ui/src/components/ai-elements/context.tsx
 msgid "Total cost"
@@ -43330,6 +43383,10 @@ msgstr "不明"
 #: src/features/auth/components/settings/security/session-cell.tsx
 msgid "Unknown Device"
 msgstr "不明なデバイス"
+
+#: src/features/chat/header/thread-cost-breakdown.tsx
+msgid "Unknown model"
+msgstr "不明なモデル"
 
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Unknown user"
@@ -44937,6 +44994,10 @@ msgstr "あなたの対応待ち"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Waiting for you"
 msgstr "あなたの対応を待っています"
+
+#: src/features/chat/requests/request-card.tsx
+msgid "Waiting for you above the message box."
+msgstr "メッセージ入力欄の上であなたを待っています。"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Waiting for you in the Computer window. Answer there; this stops waiting if you close it here."
