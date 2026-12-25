@@ -1,38 +1,16 @@
 import { useRouter, useSegments } from "expo-router";
-import { useEffect, useSyncExternalStore } from "react";
-import { AccessibilityInfo, Alert, AppState, Linking } from "react-native";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { AccessibilityInfo, AppState, Linking } from "react-native";
 
 import { useAuth } from "@/auth/auth-state";
-import { canClaimLaunchReopen } from "@/chat/launch-reopen";
+import { settleQuietly } from "@/offline/quietly";
 
-import { incomingShares } from "./incoming-shares";
-import { sharedTextOf } from "./received-text";
-import { takeSharedPayloads } from "./share-source";
+import { claimLaunchForShare, collectShares } from "./collect-shares";
+import { incomingShares } from "./share-store";
 import { shareText } from "./share-text";
 
 /** The account of a sign-in whose stored user could not be read: still not nobody. */
 const UNNAMED_ACCOUNT = "unnamed";
-
-/** Takes the share the system holds for the app, if there is one, for the account signed in now. */
-const collectShare = (account: string | undefined): void => {
-    const payloads = takeSharedPayloads();
-
-    if (payloads.length === 0) {
-        return;
-    }
-
-    const text = sharedTextOf(payloads);
-
-    if (text === undefined) {
-        Alert.alert(shareText().unsupported);
-
-        return;
-    }
-
-    // A launch by a share opens the share's chat, not the last chat over it.
-    canClaimLaunchReopen();
-    incomingShares.add(text, account);
-};
 
 /**
  * Opens what another app shared in a new chat's message box, once each; nothing is sent. Runs above every screen. While
@@ -46,9 +24,21 @@ export const useShareIn = (): void => {
     const account = status === "signed-in" ? user?.id ?? UNNAMED_ACCOUNT : undefined;
     const isWaiting = useSyncExternalStore(incomingShares.subscribe, incomingShares.waits, incomingShares.waits);
 
+    const accountRef = useRef(account);
+
     useEffect(() => {
+        accountRef.current = account;
+    }, [account]);
+
+    useEffect(() => {
+        if (status === "loading") {
+            claimLaunchForShare();
+
+            return undefined;
+        }
+
         const collect = () => {
-            collectShare(account);
+            settleQuietly(collectShares(() => accountRef.current));
         };
 
         collect();
@@ -65,7 +55,7 @@ export const useShareIn = (): void => {
             link.remove();
             appState.remove();
         };
-    }, [account]);
+    }, [status]);
 
     useEffect(() => {
         if (status === "signed-out") {

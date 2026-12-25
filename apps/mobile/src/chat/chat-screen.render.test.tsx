@@ -11,10 +11,11 @@ import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { AttachmentList } from "@/chat/attachments/attachment-list";
 import { HOST_TURN_POLL_MS } from "@/chat/host-run/use-host-turn";
 import { returnedPrompts } from "@/chat/returned-prompts";
 import { subAgentQuestionText } from "@/chat/sub-agent-questions/text";
-import { incomingShares } from "@/share-in/incoming-shares";
+import { incomingShares } from "@/share-in/share-store";
 
 import ChatScreen from "../../app/chat/[threadId]";
 
@@ -23,6 +24,10 @@ const harness = vi.hoisted(() => {
         /** Answers a read of an older page; each test that has older history sets it. */
         /** What the screen asked a screen reader to say, in order. */
         announcements: [] as string[],
+        /** Hands the message box dictated words, as a transcription that just ended does. */
+        dictate: undefined as ((text: string) => void) | undefined,
+        /** Called while a file uploads. */
+        duringUpload: undefined as (() => void) | undefined,
         /** The reply stream's end, settled by the test. */
         finishReply: undefined as ((outcome: string) => void) | undefined,
         /** Frames requested by the screen, run by the test. */
@@ -66,8 +71,12 @@ const harness = vi.hoisted(() => {
         startedDrafts: [] as (string | undefined)[],
         /** Whether a start answers as a resend of a saved send (`duplicate: true`). */
         startedDuplicate: false,
+        /** The `fileIds` of each start the screen sent, in order. */
+        startedFiles: [] as (string[] | undefined)[],
         /** The `clientMessageId` of each start the screen sent, in order. */
         startedIds: [] as string[],
+        /** The prompt of each start the screen sent, in order. */
+        startedPrompts: [] as string[],
         /** The `threadId` each start named, in order: none for a new chat. */
         startedTargets: [] as (string | undefined)[],
         /** The thread every start answers with. */
@@ -76,6 +85,8 @@ const harness = vi.hoisted(() => {
         subAgentRequests: [] as unknown[],
         /** What each `Text` rendered: a row skipped by its memo adds nothing. */
         textRenders: [] as string[],
+        /** Whether an upload fails, as with no connection. */
+        uploadFails: false,
         /** How many ids the screen has asked for: each is new. */
         uuids: 0,
     };
@@ -278,8 +289,10 @@ vi.mock(import("@/chat/chat-api"), async (importOriginal) => {
 
     return {
         ...original,
-        startChat: async ({ body }: { body: { clientMessageId: string; draftFrom?: string; threadId?: string } }) => {
+        startChat: async ({ body }: { body: { clientMessageId: string; draftFrom?: string; fileIds?: string[]; prompt: string; threadId?: string } }) => {
+            harness.startedPrompts.push(body.prompt);
             harness.startedDrafts.push(body.draftFrom);
+            harness.startedFiles.push(body.fileIds);
             harness.startedIds.push(body.clientMessageId);
             harness.startedTargets.push(body.threadId);
 
@@ -323,6 +336,23 @@ vi.mock(import("@/lib/streaming-fetch"), () => ({ streamingFetch: async () => ne
 // eslint-disable-next-line no-restricted-syntax -- notifications are a native module
 vi.mock(import("@/notifications/use-phone-push"), () => ({ offerPhonePush: () => {} } as never));
 
+// eslint-disable-next-line no-restricted-syntax -- the bytes go out through the native file system
+vi.mock(import("@/chat/attachments/upload-attachments"), () => ({
+    uploadAttachments: async (attachments: AttachmentList) =>
+        await attachments.upload(async ({ name }) => {
+            harness.duringUpload?.();
+
+            if (harness.uploadFails) {
+                throw new Error("offline");
+            }
+
+            return `id-${name}`;
+        }, new AbortController()),
+} as never));
+
+// eslint-disable-next-line no-restricted-syntax -- native file system
+vi.mock(import("@/share-in/kept-files"), () => ({ discardFile: () => {} } as never));
+
 // eslint-disable-next-line no-restricted-syntax -- the banner reads the app's offline provider, absent here
 vi.mock(import("@/offline/offline-banner"), () => ({ OfflineBanner: () => null } as never));
 
@@ -330,7 +360,13 @@ vi.mock(import("@/offline/offline-banner"), () => ({ OfflineBanner: () => null }
 vi.mock(import("@/offline/offline-context"), () => ({ useOffline: () => stable.offline, useWriteControl: () => stable.writeControl } as never));
 
 // eslint-disable-next-line no-restricted-syntax -- the recorder and the speech recognizer are native modules
-vi.mock(import("@/voice/use-dictation"), () => ({ useDictation: () => stable.voice } as never));
+vi.mock(import("@/voice/use-dictation"), () => ({
+    useDictation: ({ onText }: { onText: (text: string) => void }) => {
+        harness.dictate = onText;
+
+        return stable.voice;
+    },
+} as never));
 
 // eslint-disable-next-line no-restricted-syntax -- see above
 vi.mock(import("@/voice/voice-button"), () => ({ VoiceButton: () => null, VoiceStatus: () => null } as never));
@@ -465,6 +501,10 @@ describe("the chat screen's composer", () => {
         harness.holdStart = true;
         harness.startedIds = [];
         harness.startedDrafts = [];
+        harness.startedFiles = [];
+        harness.startedPrompts = [];
+        harness.uploadFails = false;
+        harness.duringUpload = undefined;
         harness.routeShare = undefined;
         harness.announcements = [];
         harness.savedStart = { outcome: "none" };
@@ -585,7 +625,7 @@ describe("the chat screen's composer", () => {
     });
 
     it("opens a new chat with a share's text and sends nothing until Send is pressed, marked, on a resend too", async () => {
-        incomingShares.add("https://example.com/article", "u1");
+        incomingShares.receive("u1")({ files: [], text: "https://example.com/article" });
         harness.routeShare = incomingShares.open("u1").at(0);
         harness.routeThreadId = "new";
         act(() => {
@@ -608,8 +648,63 @@ describe("the chat screen's composer", () => {
         expect(harness.startedIds[1]).toBe(harness.startedIds[0]);
     });
 
+    it("sends a share's file with no text once it has uploaded, and the same file on a resend", async () => {
+        incomingShares.receive("u1")({ files: [{ name: "a.pdf", size: 10, type: "application/pdf", uri: "file:///a" }], text: "" });
+        harness.routeShare = incomingShares.open("u1").at(0);
+        harness.routeThreadId = "new";
+        harness.uploadFails = true;
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+
+        expect(mounted.container?.textContent).toContain("a.pdf");
+
+        await act(async () => {
+            buttonNamed("Send")?.click();
+        });
+
+        // The file did not upload: nothing is sent, and it stays to try again.
+        expect(harness.startedIds).toStrictEqual([]);
+        expect(mounted.container?.textContent).toContain("Did not upload");
+
+        harness.uploadFails = false;
+        await sendAndRefuse("");
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(2);
+            });
+        });
+
+        expect(harness.startedFiles).toStrictEqual([["id-a.pdf"], ["id-a.pdf"]]);
+        expect(harness.startedIds[1]).toBe(harness.startedIds[0]);
+        // No words were shared, so none are marked as such.
+        expect(harness.startedDrafts).toStrictEqual([undefined, undefined]);
+    });
+
+    it("sends the text that stood there when Send was pressed, and leaves words dictated during the upload in the box", async () => {
+        incomingShares.receive("u1")({ files: [{ name: "a.pdf", size: 10, type: "application/pdf", uri: "file:///a" }], text: "Summarise this" });
+        harness.routeShare = incomingShares.open("u1").at(0);
+        harness.routeThreadId = "new";
+        harness.duringUpload = () => harness.dictate?.("not read by anyone");
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+
+        await act(async () => {
+            buttonNamed("Send")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(1);
+            });
+        });
+
+        expect(harness.startedPrompts).toStrictEqual(["Summarise this"]);
+        expect(harness.startedDrafts).toStrictEqual(["shellLink"]);
+        expect(messageBox().value).toBe("not read by anyone");
+    });
+
     it("puts no share into an existing chat's message box", async () => {
-        incomingShares.add("Not for this chat", "u1");
+        incomingShares.receive("u1")({ files: [], text: "Not for this chat" });
         harness.routeShare = incomingShares.open("u1").at(0);
         await openChat();
 

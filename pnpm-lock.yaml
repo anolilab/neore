@@ -1378,6 +1378,7 @@ patchedDependencies:
   '@expo/plist@0.0.18': 0bb00816b73fd07e3312f562d0686c5168ea56168c8f45f70086359ea88112f1
   '@expo/plist@0.10.3': fb220eeab1e5424250af6083b371f46aa7813fbe12369e33e379375032182703
   eslint-plugin-react-compiler@19.1.0-rc.2: 641a3bf353ef313425a214672dd4a1791370b33d7bf3adbb1b25253fcfe5512f
+  expo-sharing@58.0.25: e14a61c9be939e89e488fb470a1597ce5223be61b424f30612e585958b51cd68
   react-native-external-keyboard@2.0.2: 01dd2c5830b16f2b3277d3dd6816ac1d484725b1bc5ced6944dbabd0c5cb2dbe
 
 importers:
@@ -1787,7 +1788,7 @@ importers:
         version: 58.0.4(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)
       expo-sharing:
         specifier: ~58.0.25
-        version: 58.0.25(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1)(supports-color@10.2.2)(typescript@6.0.3)
+        version: 58.0.25(patch_hash=e14a61c9be939e89e488fb470a1597ce5223be61b424f30612e585958b51cd68)(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1)(supports-color@10.2.2)(typescript@6.0.3)
       expo-speech-recognition:
         specifier: 58.2.0
         version: 58.2.0(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1)
@@ -41409,7 +41410,7 @@ snapshots:
 
   expo-server@58.1.2: {}
 
-  expo-sharing@58.0.25(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1)(supports-color@10.2.2)(typescript@6.0.3):
+  expo-sharing@58.0.25(patch_hash=e14a61c9be939e89e488fb470a1597ce5223be61b424f30612e585958b51cd68)(@expo/metro-runtime@58.0.19)(@types/react-dom@19.3.0(@types/react@19.3.4))(expo-constants@58.0.16)(expo-linking@58.0.17)(expo-router@58.1.1)(expo@58.1.4)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1)(supports-color@10.2.2)(typescript@6.0.3):
     dependencies:
       '@expo/config-plugins': 58.0.15(supports-color@10.2.2)(typescript@6.0.3)
       '@expo/config-types': 58.0.3

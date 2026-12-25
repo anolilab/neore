@@ -19,6 +19,8 @@ export interface StartChatBody {
     clientMessageId?: string;
     /** Where the prompt came from when the person did not type it: the server saves it marked. */
     draftFrom?: DraftFrom;
+    /** The uploaded files the message carries (`attachments/`). With none, the message needs a prompt. */
+    fileIds?: string[];
     model: string;
     prompt: string;
     threadId?: string;

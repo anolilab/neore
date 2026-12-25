@@ -70,5 +70,14 @@
     },
     "engines": {
         "node": ">=22.x"
+    },
+    "expo": {
+        "autolinking": {
+            "android": {
+                "buildFromSource": [
+                    "expo-sharing"
+                ]
+            }
+        }
     }
 }
