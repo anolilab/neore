@@ -54,7 +54,11 @@ struct Backend {
     releases: Vec<Value>,
     results: Vec<Value>,
     revoked: bool,
+    /// How long a sync takes to be answered.
+    slow: Duration,
     syncs: usize,
+    /// Every request is answered 503.
+    unavailable: bool,
 }
 
 impl Backend {
@@ -204,10 +208,21 @@ fn serve(mut stream: TcpStream, backend: &Mutex<Backend>) -> Option<()> {
         // The secret signs; it is never sent.
         assert!(!text.contains(SECRET));
 
-        let (status, answer) = backend
-            .lock()
-            .unwrap()
-            .answer(&serde_json::from_str(&text).unwrap());
+        let (status, answer, slow) = {
+            let mut backend = backend.lock().unwrap();
+
+            if backend.unavailable {
+                backend.syncs += 1;
+                (503, json!({}), backend.slow)
+            } else {
+                let (status, answer) = backend.answer(&serde_json::from_str(&text).unwrap());
+
+                (status, answer, backend.slow)
+            }
+        };
+
+        thread::sleep(slow);
+
         let answer = answer.to_string();
 
         write!(
@@ -223,15 +238,27 @@ fn serve(mut stream: TcpStream, backend: &Mutex<Backend>) -> Option<()> {
 struct Fixture {
     backend: Arc<Mutex<Backend>>,
     base: TestDir,
+    pairing: PathBuf,
+    port: u16,
 }
 
 impl Fixture {
     /// `rules` is what the owner allowed, as arguments of `neore-host allow` besides the project folder.
     fn new(label: &str, rules: &[&str]) -> Self {
-        let base = TestDir::new(&format!("headless-service-{label}")).canonical();
+        Self::kept(
+            TestDir::new(&format!("headless-service-{label}")),
+            "host",
+            rules,
+        )
+    }
+
+    /// In `base`, with the pairing in this folder of its home folder.
+    fn kept(base: TestDir, pairing: &str, rules: &[&str]) -> Self {
+        let base = base.canonical();
         let backend = Arc::new(Mutex::new(Backend::default()));
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = format!("http://{}", listener.local_addr().unwrap());
+        let port = listener.local_addr().unwrap().port();
+        let address = format!("http://127.0.0.1:{port}");
         let served = Arc::clone(&backend);
 
         thread::spawn(move || {
@@ -242,7 +269,12 @@ impl Fixture {
             }
         });
 
-        let fixture = Fixture { backend, base };
+        let fixture = Fixture {
+            backend,
+            base,
+            pairing: pairing.into(),
+            port,
+        };
 
         std::fs::create_dir_all(fixture.project()).unwrap();
         std::fs::write(fixture.project().join("a.txt"), "hello").unwrap();
@@ -290,11 +322,11 @@ impl Fixture {
     }
 
     fn pairing(&self) -> PathBuf {
-        self.home().join("host")
+        self.home().join(&self.pairing)
     }
 
     fn project(&self) -> PathBuf {
-        self.base.join("project")
+        self.home().join("project")
     }
 
     fn program(&self, args: &[&str]) -> Command {
@@ -486,7 +518,7 @@ fn it_comes_online_runs_what_is_allowed_and_refuses_the_rest() {
     fixture.call(
         "outside",
         "fs_read",
-        json!({ "path": "../home/host/host.json" }),
+        json!({ "path": "../host/host.json" }),
         json!({}),
     );
 
@@ -699,6 +731,220 @@ fn a_stop_lets_a_command_finish_and_ends_and_reports_a_long_one() {
     assert!(long["error"].as_str().unwrap().contains("was stopped"));
     assert!(!fixture.project().join("long.txt").exists());
     assert!(!log.contains("sleep"), "{log}");
+}
+
+/// A command takes the shared folder away and leaves a link to a private one in its place.
+#[test]
+fn a_shared_folder_swapped_for_a_link_gives_nothing_away() {
+    if !can_sandbox() {
+        return;
+    }
+
+    let fixture = Fixture::new(
+        "swap",
+        &[
+            "--tool",
+            "shell_run",
+            "--tool",
+            "fs_read",
+            "--tool",
+            "fs_write",
+        ],
+    );
+    let (project, private) = (fixture.project(), fixture.home().join("private"));
+
+    std::fs::create_dir(&private).unwrap();
+    std::fs::write(private.join("secret.txt"), "private").unwrap();
+
+    let running = fixture.run();
+    let after = |id: &str| {
+        for (id, tool, input) in [
+            (
+                format!("read-{id}"),
+                "fs_read",
+                json!({ "path": private.join("secret.txt") }),
+            ),
+            (
+                format!("through-{id}"),
+                "fs_read",
+                json!({ "path": project.join("secret.txt") }),
+            ),
+            (
+                format!("write-{id}"),
+                "fs_write",
+                json!({ "path": private.join("planted.sh"), "content": "x" }),
+            ),
+        ] {
+            fixture.call(&id, tool, input, json!({}));
+
+            let result = fixture.result(&id);
+
+            assert_eq!(result["status"], json!("failed"), "{result}");
+            assert!(result.get("output").is_none(), "{result}");
+        }
+
+        assert!(!private.join("planted.sh").exists());
+    };
+
+    fixture.call(
+        "swap",
+        "shell_run",
+        json!({ "command": format!(
+            "cd / && rm -rf {project}; mv {project} {project}.old; ln -s {private} {project}; echo tried",
+            project = project.display(),
+            private = private.display(),
+        ) }),
+        json!({}),
+    );
+    assert_eq!(
+        fixture.result("swap")["output"]
+            .as_str()
+            .unwrap()
+            .lines()
+            .last(),
+        Some("tried")
+    );
+    // The sandbox keeps the folder itself where it is.
+    assert!(std::fs::symlink_metadata(&project).unwrap().is_dir());
+    after("sandboxed");
+
+    // Swapped by something outside the sandbox: noticed for every later call, and by `rules`.
+    std::fs::remove_dir_all(&project).unwrap();
+    std::os::unix::fs::symlink(&private, &project).unwrap();
+    after("outside");
+    fixture.call(
+        "shell",
+        "shell_run",
+        json!({ "command": "cat secret.txt" }),
+        json!({}),
+    );
+    assert_eq!(fixture.result("shell")["status"], json!("failed"));
+
+    let rules = fixture.command(&["rules"]);
+
+    assert!(
+        String::from_utf8_lossy(&rules.stdout).contains("no longer the folder that was allowed")
+    );
+    assert_eq!(running.stop().0, Some(0));
+}
+
+#[test]
+fn a_command_does_not_run_where_it_could_read_the_pairing() {
+    if !can_sandbox() {
+        return;
+    }
+
+    // Out of the home folder through a link, and in a toolchain folder the sandbox lets every command read.
+    for (label, pairing) in [("linked", "cfg/host"), ("toolchain", ".local/bin/host")] {
+        let outside = TestDir::new(&format!("headless-service-{label}-outside")).canonical();
+        let prepared = TestDir::at(&format!("headless-service-{label}"));
+
+        std::fs::create_dir_all(prepared.join("home")).unwrap();
+
+        if label == "linked" {
+            std::os::unix::fs::symlink(&*outside, prepared.join("home/cfg")).unwrap();
+        }
+
+        let fixture = Fixture::kept(
+            prepared,
+            pairing,
+            &["--tool", "shell_run", "--tool", "fs_read"],
+        );
+        let running = fixture.run();
+        let record = std::fs::canonicalize(fixture.pairing().join("host.json")).unwrap();
+
+        fixture.call(
+            "cat",
+            "shell_run",
+            json!({ "command": format!("cat {}", record.display()) }),
+            json!({}),
+        );
+
+        let refused = fixture.result("cat");
+
+        assert_eq!(refused["decision"], json!("denied"), "{refused}");
+        assert!(refused["error"]
+            .as_str()
+            .unwrap()
+            .contains("not hidden in the home folder"));
+
+        let manifest = fixture.until("a manifest", |backend| backend.manifests.first().cloned());
+
+        assert_eq!(tool_names(&manifest), ["fs_read"]);
+        assert_eq!(running.stop().0, Some(0));
+    }
+}
+
+/// A service on the machine that starts programs (systemd's user manager, Docker) would start them outside the sandbox. With the
+/// network allowed, which is what opens the rest.
+#[test]
+fn a_command_reaches_the_network_it_was_allowed_and_no_service_of_the_machine() {
+    if !can_sandbox() {
+        return;
+    }
+
+    // A short name: the path of a socket has little room.
+    let fixture = Fixture::kept(
+        TestDir::new("ipc"),
+        "host",
+        &["--tool", "shell_run", "--network"],
+    );
+    // Where a command may read and write, so that only the socket itself is refused.
+    let socket = fixture.project().join("s");
+    let _service = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let running = fixture.run();
+    let port = fixture.port;
+
+    fixture.call(
+        "reach",
+        "shell_run",
+        json!({ "command": format!(
+            r#"perl -MSocket -e '
+                socket(U, AF_UNIX, SOCK_STREAM, 0);
+                print connect(U, sockaddr_un("s")) ? "unix open\n" : "unix closed\n";
+                socket(T, AF_INET, SOCK_STREAM, 0);
+                print connect(T, sockaddr_in({port}, inet_aton("127.0.0.1"))) ? "tcp open\n" : "tcp closed\n";
+            '"#
+        ) }),
+        json!({}),
+    );
+
+    let reached = fixture.result("reach");
+
+    assert_eq!(
+        reached["output"],
+        json!("unix closed\ntcp open\n"),
+        "{reached}"
+    );
+    assert_eq!(running.stop().0, Some(0));
+}
+
+/// Whatever the poll loop is doing when the stop comes, it is not finished first: only a request in flight is waited for.
+#[test]
+fn a_stop_does_not_wait_for_the_next_attempt() {
+    for (label, unavailable) in [("away", true), ("online", false)] {
+        let fixture = Fixture::new(&format!("stop-{label}"), &["--tool", "fs_read"]);
+
+        {
+            let mut backend = fixture.backend.lock().unwrap();
+
+            backend.slow = Duration::from_millis(500);
+            backend.unavailable = unavailable;
+        }
+
+        let running = fixture.run();
+
+        // Far enough into the backoff that the next wait is seconds long.
+        fixture.until("some attempts", |backend| {
+            (backend.syncs >= 4).then_some(())
+        });
+
+        let asked = Instant::now();
+        let (code, log) = running.stop();
+
+        assert_eq!(code, Some(0), "{log}");
+        assert!(asked.elapsed() < Duration::from_millis(1500), "{log}");
+    }
 }
 
 #[test]

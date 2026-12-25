@@ -90,20 +90,22 @@ impl Stop {
         *self.at.lock().unwrap()
     }
 
-    /// Waits `duration`, or until a stop is asked for. One asked for earlier no longer cuts a wait short.
+    /// Waits `duration`, or until a stop is asked for; not at all when one was.
     fn wait(&self, duration: Duration) {
         let at = self.at.lock().unwrap();
 
-        if at.is_some() {
-            drop(at);
-            thread::sleep(duration);
-        } else {
-            drop(
-                self.wake
-                    .wait_timeout_while(at, duration, |at| at.is_none())
-                    .unwrap(),
-            );
-        }
+        drop(
+            self.wake
+                .wait_timeout_while(at, duration, |at| at.is_none())
+                .unwrap(),
+        );
+    }
+
+    /// The time left to send results in, which has no end until a stop is asked for.
+    fn time_to_report(&self) -> Duration {
+        self.at().map_or(Duration::MAX, |at| {
+            STOP_REPORTS.saturating_sub(at.elapsed())
+        })
     }
 }
 
@@ -393,25 +395,25 @@ impl Machine<'_> {
             .and_then(|rules| {
                 rules.judge(call, self.dir, support)?;
 
-                Ok(RunParams {
-                    allow_unsandboxed_shell: false,
-                    allow_shell_network: rules.network,
-                    chat: call.chat.clone(),
-                    input: call.input.clone(),
-                    remaining_ms: call.expires_at.saturating_sub(now_ms()),
-                    roots: rules
-                        .roots(self.dir)
-                        .iter()
-                        .map(|root| root.to_string_lossy().into_owned())
-                        .collect(),
-                    tool: call.tool.clone(),
-                })
+                Ok((
+                    rules.roots(self.dir),
+                    RunParams {
+                        allow_unsandboxed_shell: false,
+                        allow_shell_network: rules.network,
+                        chat: call.chat.clone(),
+                        input: call.input.clone(),
+                        remaining_ms: call.expires_at.saturating_sub(now_ms()),
+                        // Checked already, and handed over beside this.
+                        roots: Vec::new(),
+                        tool: call.tool.clone(),
+                    },
+                ))
             });
 
         let outcome = match allowed {
             Err(reason) => Outcome::failed("denied", reason),
             Ok(_) if running.ended.load(Ordering::SeqCst) => Outcome::failed("rule", STOPPING),
-            Ok(params) => {
+            Ok((roots, params)) => {
                 let report = progress_report(
                     self.secret,
                     self.device_id,
@@ -432,7 +434,7 @@ impl Machine<'_> {
                     );
                 });
 
-                let done = run_request_owned(params, owner);
+                let done = run_request_owned(params, &roots, owner);
 
                 if owner.ended() && done.status != "completed" {
                     Outcome::failed("rule", STOPPING)
@@ -493,18 +495,18 @@ impl Machine<'_> {
 
             let wait = backoff.next(Duration::from_secs(10));
 
-            if now_ms() >= call.expires_at
-                || self
-                    .stop
-                    .at()
-                    .is_some_and(|at| at.elapsed() + wait > STOP_REPORTS)
-            {
+            if now_ms() >= call.expires_at || wait > self.stop.time_to_report() {
                 (self.log)("a result could not be sent in time");
 
                 return;
             }
 
-            self.stop.wait(wait);
+            // After a stop there is nothing left to wake for, and the attempts must still be apart.
+            if self.stop.at().is_some() {
+                thread::sleep(wait);
+            } else {
+                self.stop.wait(wait);
+            }
         }
     }
 }

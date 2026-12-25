@@ -14,16 +14,16 @@
  *   op "release"   callId, reason                  a call the machine will not run      -> { accepted }
  *
  * `inner` in the payload is the inner document's signature, so the two cannot be recombined. The checks run in the order of the other host
- * routes (`acp/http.ts#readDevicePost`), then in one mutation on the owner's shard (`service.ts`). Every authentication failure is the same 401,
- * whether the device is unknown, revoked, of another kind or replayed; it carries the server's time, which tells a machine whose clock is wrong
- * apart from one that is no longer paired without telling a stranger anything.
+ * routes (`acp/http.ts#readDevicePost`), then the signature in a query and everything in one mutation on the owner's shard (`service.ts`). Every
+ * authentication failure is the same 401, whether the device is unknown, revoked, of another kind or replayed; it carries the server's time,
+ * which tells a machine whose clock is wrong apart from one that is no longer paired without telling a stranger anything.
  */
 import type { HttpActionCtx } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import { json, readDevicePost } from "../acp/http";
 import { HEADLESS_HOST_SERVICE } from "../env";
-import { inSystemShard } from "../lib/http-shard";
+import { inSystemShard, systemRunners } from "../lib/http-shard";
 import { MAX_RESULT_PAYLOAD_CHARS } from "./functions";
 import { isDeviceSignature } from "./lib/signing";
 
@@ -61,6 +61,10 @@ export const hostServiceHttpAction = async (context: HttpActionCtx, request: Req
 
     // Not a signed document, so not one the payload can name: refused like a signature that does not verify.
     if (inner === null) {
+        return unauthorized();
+    }
+
+    if (!(await systemRunners(ownerId).runQuery(internal.devices.service.verifyServiceRequest, { deviceId, now: Date.now(), payload, signature }))) {
         return unauthorized();
     }
 

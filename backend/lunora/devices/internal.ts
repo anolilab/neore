@@ -12,7 +12,7 @@ import { ACP_CLEARED } from "../acp/lib/constants";
 import { HOST_DID_NOT_ANSWER, onAcpCallEnded } from "../acp/lib/calls";
 import { internal } from "../_generated/internal";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
-import { threadHandoffTaint, threadSummaryTaint } from "../agent/thread-summary-taint";
+import { threadHandoffTaint, threadSummaryTaint, threadUnattendedTaint } from "../agent/thread-summary-taint";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
 import {
@@ -64,14 +64,22 @@ export const loadEligibleThread = async (ctx: Pick<QueryCtx, "db">, threadId: Do
 };
 
 /**
+ * Whether a run may use this device at all, by who started it. Nobody approves a call at a machine paired by code, so only the
+ * owner's own turn reaches one: a run that an admin acting as them or their browser extension started, or that does not say, gets none.
+ * At a desktop the person decides on each call.
+ */
+const mayRunReach = (device: Pick<Doc<"devices">, "transport">, impersonated: boolean | undefined): boolean =>
+    device.transport !== "headless" || impersonated === false;
+
+/**
  * The devices an interactive run in this thread may call, with their verified
  * manifests — or `null` when the thread is not eligible. Offline devices,
  * unpaired rows, empty manifests and devices whose project scope leaves this
  * thread out are left out, so the model never sees a tool it cannot reach.
  */
 export const getDeviceToolContext = internalQuery
-    // `now` from the caller (an action), so the query stays deterministic.
-    .input({ now: v.number(), threadId: v.id("threads"), userId: v.string() })
+    // `now` from the caller (an action), so the query stays deterministic. `impersonated` as the run recorded it: absent is not known.
+    .input({ impersonated: v.optional(v.boolean()), now: v.number(), threadId: v.id("threads"), userId: v.string() })
     .output(
         v.union(
             v.null(),
@@ -106,6 +114,7 @@ export const getDeviceToolContext = internalQuery
                 .filter(
                     (device) =>
                         device.encryptedSecret !== undefined &&
+                        mayRunReach(device, args.impersonated) &&
                         (device.manifest?.length ?? 0) > 0 &&
                         isDeviceOnline(device, now) &&
                         isDeviceInScope(device, projectId),
@@ -147,6 +156,8 @@ const vCreateResult = v.union(
 export const createDeviceCall = internalMutation
     .input({
         deviceId: v.id("devices"),
+        // As the run recorded it (`mayRunReach`): absent is not known.
+        impersonated: v.optional(v.boolean()),
         input: v.string(),
         taintedBy: v.array(vDeviceTaintSource),
         threadId: v.id("threads"),
@@ -179,7 +190,7 @@ export const createDeviceCall = internalMutation
             return { error: "ineligible" as const };
         }
 
-        if (!isDeviceInScope(device, await resolveThreadProject(ctx, thread, userId, [device]))) {
+        if (!mayRunReach(device, args.impersonated) || !isDeviceInScope(device, await resolveThreadProject(ctx, thread, userId, [device]))) {
             return { error: "ineligible" as const };
         }
 
@@ -209,7 +220,12 @@ export const createDeviceCall = internalMutation
         // Taint only grows. `args.taintedBy` is what the run saw when its context was built plus its messages for this step,
         // but the queries that load the summary and takeover into the prompt run after that snapshot, so a summary committed
         // in between reaches the model unseen by it. The fresh read is unioned in; a row the model never saw only over-asks.
-        const taintedBy = mergeTaint(args.taintedBy, await threadSummaryTaint(ctx, threadId), await threadHandoffTaint(ctx, threadId));
+        const taintedBy = mergeTaint(
+            args.taintedBy,
+            await threadSummaryTaint(ctx, threadId),
+            await threadHandoffTaint(ctx, threadId),
+            device.transport === "headless" ? await threadUnattendedTaint(ctx, thread) : undefined,
+        );
         // Each agent has a browser profile of its own on the computer. Read here and not taken from the run: a call must not name another's.
         const isBrowserCall = device.manifest?.some((tool) => tool.name === toolName && tool.kind === "browser") === true;
         const bot = isBrowserCall && thread.botId ? await ctx.db.get("bots", thread.botId as Id<"bots">) : null;

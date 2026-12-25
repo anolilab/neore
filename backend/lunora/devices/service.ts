@@ -12,7 +12,7 @@ import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { internalMutation } from "../_generated/server";
+import { internalMutation, internalQuery } from "../_generated/server";
 import { verifyDeviceRequest } from "../acp/lib/verify-device";
 import { claimOnce } from "../lib/claim-once";
 import { patchRow } from "../lib/patch";
@@ -183,18 +183,28 @@ const sync = async (ctx: MutationCtx, device: Doc<"devices">, post: Record<strin
     };
 };
 
+const vSignedRequest = {
+    deviceId: v.string().max(MAX_LENGTH.id),
+    payload: v.string().max(MAX_LENGTH.document),
+    signature: v.string().max(128),
+};
+
+/**
+ * Whether the request is signed by a live device: asked in a query before {@link applyServiceRequest}, so that a forged one costs the
+ * shard no write transaction. It decides nothing else; the mutation checks everything again, a revoke in between included.
+ */
+export const verifyServiceRequest = internalQuery
+    .input({ ...vSignedRequest, now: v.number() })
+    .output(v.boolean())
+    .query(async ({ args, ctx }) => (await verifyDeviceRequest(ctx, { ...args, domain: "service" })) !== null);
+
 /**
  * One request of a machine paired by code. `refused` (answered as every other authentication failure) covers an unknown or revoked device, a
  * device of another kind, a signature under another domain or secret, a stale time, an inner document other than the one the request was signed
  * with, and a nonce already used. The nonce is claimed before the limit is spent, so a replay cannot use up the machine's budget.
  */
 export const applyServiceRequest = internalMutation
-    .input({
-        deviceId: v.string().max(MAX_LENGTH.id),
-        inner: v.optional(vInner),
-        payload: v.string().max(MAX_LENGTH.document),
-        signature: v.string().max(128),
-    })
+    .input({ ...vSignedRequest, inner: v.optional(vInner) })
     .output(vServiceResult)
     .mutation(async ({ args, ctx }): Promise<ServiceResult> => {
         const { inner } = args;

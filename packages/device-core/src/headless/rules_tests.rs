@@ -157,7 +157,7 @@ fn a_shell_command_needs_the_sandbox_and_a_pairing_folder_it_cannot_see() {
         .unwrap_err();
 
     assert!(
-        (cfg!(windows) || refusal.contains("outside the home folder"))
+        (cfg!(windows) || refusal.contains("not hidden in the home folder"))
             && !refusal.contains("pairing/"),
         "{refusal}"
     );
@@ -165,11 +165,8 @@ fn a_shell_command_needs_the_sandbox_and_a_pairing_folder_it_cannot_see() {
         .offered(vault.dir(), "box", &sandbox::support())
         .is_empty());
 
-    // Under the home folder what is left is the sandbox itself.
-    let hidden = sandbox::home().unwrap().join(".config/neore-host-test");
-
     assert!(rules
-        .shell_problem(&hidden, &unavailable())
+        .shell_problem(vault.dir(), &unavailable())
         .unwrap()
         .contains("must run sandboxed"));
 }
@@ -197,10 +194,7 @@ fn folders_that_hold_this_program_its_service_or_its_pairing_are_refused() {
         .unwrap_err()
         .contains("home folder"));
     assert!(change(&vault, true, folder(Path::new("/no/such/folder"))).is_err());
-    assert_eq!(
-        Rules::load(vault.dir(), "d1").unwrap().folders,
-        Vec::<String>::new()
-    );
+    assert_eq!(Rules::load(vault.dir(), "d1").unwrap().folders, []);
 }
 
 #[cfg(unix)]
@@ -228,6 +222,72 @@ fn a_shared_folder_replaced_by_a_link_to_the_pairing_is_not_used() {
         .contains("not used"));
 }
 
+/// The same name is not the same folder: what is there now is somebody else's choice.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_took_the_place_of_a_shared_one_is_not_used_until_it_is_allowed() {
+    let keychain = FakeKeychain::default();
+    let (base, vault) = paired("replaced", &keychain, "d1");
+    let project = base.join("project");
+
+    change(&vault, true, folder(&project)).unwrap();
+
+    std::fs::rename(&project, base.join("aside")).unwrap();
+    std::fs::create_dir(&project).unwrap();
+
+    let rules = Rules::load(vault.dir(), "d1").unwrap();
+
+    assert!(rules.roots(vault.dir()).is_empty());
+
+    // Another change does not allow it anew on the side.
+    let rules = change(&vault, true, tools(&["fs_read"])).unwrap();
+
+    assert!(rules.roots(vault.dir()).is_empty());
+
+    // The owner's own word does.
+    let rules = change(&vault, true, folder(&project)).unwrap();
+
+    assert_eq!(rules.folders.len(), 1);
+    assert_eq!(rules.roots(vault.dir()).len(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_change_does_not_allow_where_a_shared_folder_leads_now() {
+    let keychain = FakeKeychain::default();
+    let (base, vault) = paired("follow", &keychain, "d1");
+    let (project, private) = (base.join("project"), base.join("private"));
+
+    std::fs::create_dir(&private).unwrap();
+    change(&vault, true, folder(&project)).unwrap();
+    std::fs::remove_dir(&project).unwrap();
+    std::os::unix::fs::symlink(&private, &project).unwrap();
+
+    let rules = change(&vault, true, tools(&["fs_read"])).unwrap();
+
+    assert_eq!(rules.folders.len(), 1);
+    assert!(rules.folders[0].path.ends_with("/project"));
+    assert!(rules.roots(vault.dir()).is_empty());
+}
+
+#[test]
+fn a_folder_inside_a_shared_one_is_covered_by_it() {
+    let keychain = FakeKeychain::default();
+    let (base, vault) = paired("nested", &keychain, "d1");
+    let project = base.join("project");
+    let inner = project.join("inner");
+
+    std::fs::create_dir(&inner).unwrap();
+
+    let before = change(&vault, true, folder(&inner)).unwrap();
+    let rules = change(&vault, true, folder(&project)).unwrap();
+
+    assert_eq!(before.folders.len(), 1);
+    assert_eq!(rules.folders.len(), 1);
+    assert_ne!(rules, before);
+    assert_eq!(change(&vault, true, folder(&inner)).unwrap(), rules);
+}
+
 #[test]
 fn what_was_allowed_can_be_taken_back_even_when_the_folder_is_gone() {
     let keychain = FakeKeychain::default();
@@ -253,7 +313,7 @@ fn what_was_allowed_can_be_taken_back_even_when_the_folder_is_gone() {
         &vault,
         false,
         Change {
-            folders: stored.folders.clone(),
+            folders: vec![stored.folders[0].path.clone()],
             network: true,
             tools: words(&["shell_run"]),
         },

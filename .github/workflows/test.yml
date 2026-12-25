@@ -804,13 +804,15 @@ jobs:
               run: "cargo fmt --manifest-path packages/device-core/Cargo.toml -- --check && cargo fmt --manifest-path packages/device-core-node/Cargo.toml -- --check"
 
             # Linux and macOS have a shell sandbox, so the sandboxed vectors must run there instead of
-            # being skipped when the runner loses it; they also have an sshd, which the SSH tests need.
+            # being skipped when the runner loses it; they also have an sshd, which the SSH tests need. The Mac asks its
+            # real launchd whether a sandboxed command can have a job made: only here, where the machine is thrown away.
             - name: "Run cargo test"
               timeout-minutes: 20
               shell: "bash"
               env:
                   NEORE_REQUIRE_SANDBOX: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
                   NEORE_REQUIRE_SSHD: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
+                  NEORE_TEST_REAL_LAUNCHD: "${{ matrix.os == 'macos-latest' && '1' || '' }}"
               run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-fail-fast"
 
             # A coding agent's `sudo` asks for the person's password in the app (`src/sudo.rs`): the installed sudo and a

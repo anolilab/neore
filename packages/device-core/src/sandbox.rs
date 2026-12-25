@@ -14,7 +14,7 @@
 //!   little-endian x86_64 and aarch64 have the filter: elsewhere a command
 //!   without network is refused unless the user allowed unsandboxed shells, and
 //!   then keeps its Landlock confinement ([`Policy::network_gap`]) with a prompt
-//!   that says its network is not blocked.
+//!   that says its network is not blocked. The program itself is `seccomp.rs`.
 //! - **macOS:** `sandbox-exec` with a generated SBPL profile. Every path reaches
 //!   the profile as a `-D` parameter, never spliced into its text.
 //! - **Windows:** a sandbox for the first-party agent's tools only (`winconfine/`: the operating system's process
@@ -120,6 +120,66 @@ pub struct Policy {
     /// and stops with "unable to access". Nothing of the person's own configuration (credentials, signing, an
     /// identity) is made readable.
     pub own_git_config: bool,
+    /// Caller's choice, off by default: nothing outside the sandbox may be asked to act for the command. For a machine
+    /// where nobody approves the command (`headless/`), because a local service that starts programs (systemd's user
+    /// manager, Docker, launchd) would start them unconfined. Linux: no `AF_UNIX` socket, with the network on as well
+    /// ([`local_ipc_support`]). macOS: only the Mach services in [`MACH_SERVICES`], no message to launchd that
+    /// makes a job, no Unix socket but the name resolver's, no signal to and no control of a process outside. With the
+    /// network on, a service that listens on this machine's own ports is still reachable, as any other host's is.
+    pub isolate_ipc: bool,
+    /// The shared folders themselves, and the folders between one and another it lies in: a command may change what is in
+    /// them, but not put something else in their place, or the next call would follow a link it left there. macOS only,
+    /// by the profile; Landlock refuses it anyway, since a folder's parent is not writable.
+    pub pinned: Vec<PathBuf>,
+}
+
+/// The Mach services a command with [`Policy::isolate_ipc`] may look up: user and group names, the temp folder's name, logging
+/// and local notifications. None of them starts anything.
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+const MACH_SERVICES: &[&str] = &[
+    "com.apple.bsd.dirhelper",
+    "com.apple.logd",
+    "com.apple.system.logger",
+    "com.apple.system.notification_center",
+    "com.apple.system.opendirectoryd.libinfo",
+    "com.apple.system.opendirectoryd.membership",
+];
+
+/// And with the network on: name resolution and the judgement of a server's certificate.
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+const MACH_NETWORK_SERVICES: &[&str] = &[
+    "com.apple.SystemConfiguration.DNSConfiguration",
+    "com.apple.SystemConfiguration.configd",
+    "com.apple.TrustEvaluationAgent",
+    "com.apple.dnssd.service",
+    "com.apple.networkd",
+    "com.apple.ocspd",
+    "com.apple.trustd",
+    "com.apple.trustd.agent",
+];
+
+/// The folders of `roots` a command must not replace: each root, and what lies between it and a root around it.
+fn pinned_folders(roots: &[PathBuf]) -> Vec<PathBuf> {
+    let mut pinned: Vec<PathBuf> = Vec::new();
+
+    for root in roots {
+        let outer = roots
+            .iter()
+            .filter(|other| root != *other && root.starts_with(other));
+        let between = outer.flat_map(|outer| {
+            root.ancestors()
+                .skip(1)
+                .take_while(move |folder| folder != outer)
+        });
+
+        for folder in std::iter::once(root.as_path()).chain(between) {
+            if !pinned.iter().any(|known| known == folder) {
+                pinned.push(folder.to_path_buf());
+            }
+        }
+    }
+
+    pinned
 }
 
 /// `name` as an SBPL/regex pattern that matches it in any letter case.
@@ -211,26 +271,33 @@ pub fn home() -> Option<PathBuf> {
 impl Policy {
     /// The policy for commands in `roots` (canonical shared folders).
     pub fn for_roots(roots: &[PathBuf], home: Option<&Path>) -> Policy {
+        // By its real path: a profile is matched against real paths, so a home folder named through a link would hide nothing.
+        let home = home.map(|home| match std::fs::canonicalize(home) {
+            Ok(real) if cfg!(unix) => real,
+            _ => home.to_path_buf(),
+        });
         let mut readable: Vec<PathBuf> = if cfg!(target_os = "linux") {
             LINUX_SYSTEM_READ.iter().map(PathBuf::from).collect()
         } else {
             Vec::new()
         };
 
-        if let Some(home) = home {
+        if let Some(home) = &home {
             readable.extend(HOME_TOOLCHAINS.iter().map(|dir| home.join(dir)));
         }
 
         Policy {
             writable: roots.to_vec(),
             readable,
-            home: home.map(Path::to_path_buf),
+            home,
             network: NetworkTier::Off,
             proxy_port: None,
             network_gap: None,
             hide_processes: false,
             protect: None,
             own_git_config: false,
+            isolate_ipc: false,
+            pinned: pinned_folders(roots),
         }
     }
 }
@@ -312,6 +379,32 @@ pub fn seatbelt_profile(policy: &Policy) -> (String, Vec<(String, String)>) {
         }
     }
 
+    if policy.isolate_ipc {
+        let network = policy.network == NetworkTier::On;
+        let services = MACH_SERVICES
+            .iter()
+            .chain(MACH_NETWORK_SERVICES.iter().filter(|_| network))
+            .map(|name| format!("(global-name \"{name}\")"))
+            .collect::<Vec<_>>()
+            .join(" ");
+
+        // A denied program name (above) does not stop a copy of that program; these do, whatever it is called.
+        profile.push_str(
+            "(deny job-creation)\n(deny mach-bootstrap)\n(deny mach-register)\n(deny lsopen)\n\
+             (deny user-preference-write)\n(deny distributed-notification-post)\n\
+             (deny mach-priv-task-port)\n(allow mach-priv-task-port (target same-sandbox))\n\
+             (deny signal)\n(allow signal (target same-sandbox))\n(deny mach-lookup)\n",
+        );
+        profile.push_str(&format!("(allow mach-lookup {services})\n"));
+
+        if network {
+            profile.push_str(
+                "(deny network-outbound (remote unix-socket))\n\
+                 (allow network-outbound (remote unix-socket (path-literal \"/private/var/run/mDNSResponder\")))\n",
+            );
+        }
+    }
+
     // Opt-in (the agent's tool path); measured on macOS: the libproc calls about processes outside the sandbox fail,
     // `lsof -p <own pid>` and `git`, `node`, `python` keep working. `process-info-listpids` stays allowed because
     // `lsof` of the sandbox's own processes needs it. The process list and other processes' arguments and
@@ -334,6 +427,16 @@ pub fn seatbelt_profile(policy: &Policy) -> (String, Vec<(String, String)>) {
     }
 
     profile.push_str(")\n");
+
+    // Its own removal and renaming only: everything in the folder stays writable.
+    for (index, folder) in policy.pinned.iter().enumerate() {
+        let name = format!("PINNED_{index}");
+
+        profile.push_str(&format!(
+            "(deny file-write-unlink (literal (param \"{name}\")))\n"
+        ));
+        params.push((name, folder.to_string_lossy().into_owned()));
+    }
 
     // After the write allowance: a later rule wins. Every write, create, rename and removal of a protected path is
     // denied, so a protected file cannot be replaced by a rename either, and `git init`, `git clone` and
@@ -435,126 +538,28 @@ mod linux {
     };
 
     use super::{landlock_rules, Guard, NetworkTier, Policy, DEPENDENCIES_UNSUPPORTED_LINUX};
+    use crate::seccomp::{self, Arch, Sockets};
 
-    // The classic BPF opcodes the filter uses (`linux/bpf_common.h`).
-    const BPF_LD_W_ABS: u16 = 0x20;
-    const BPF_JMP_JEQ_K: u16 = 0x15;
-    #[cfg(target_arch = "x86_64")]
-    const BPF_JMP_JGE_K: u16 = 0x35;
-    const BPF_RET_K: u16 = 0x06;
+    /// The kernel's form of the program for `sockets` (`seccomp.rs`). Fails when this architecture has no filter, so an
+    /// unsupported machine never runs a command unconfined.
+    pub fn socket_filter(sockets: Sockets) -> Result<Vec<libc::sock_filter>, String> {
+        let arch = Arch::current()
+            .ok_or("the network sandbox supports only little-endian x86_64 and aarch64 Linux")?;
 
-    // `struct seccomp_data` offsets: `nr`, `arch`, then `args[0]`. Argument 0
-    // is read as its low 32-bit word, which sits first only on little endian,
-    // so `network_filter` refuses every other byte order at runtime.
-    const OFFSET_NR: u32 = 0;
-    const OFFSET_ARCH: u32 = 4;
-    const OFFSET_ARG0: u32 = 16;
-
-    #[cfg(target_arch = "x86_64")]
-    const AUDIT_ARCH: u32 = 0xC000_003E;
-    #[cfg(target_arch = "aarch64")]
-    const AUDIT_ARCH: u32 = 0xC000_00B7;
-
-    /// x32 syscalls report the x86_64 arch with this bit set in the number.
-    #[cfg(target_arch = "x86_64")]
-    const X32_SYSCALL_BIT: u32 = 0x4000_0000;
-
-    /// Where a filter instruction goes next.
-    #[derive(Clone, Copy)]
-    enum To {
-        Next,
-        Allow,
-        Deny,
-        Kill,
+        Ok(seccomp::program(arch, sockets)
+            .into_iter()
+            .map(|step| libc::sock_filter {
+                code: step.code,
+                jt: step.jt,
+                jf: step.jf,
+                k: step.k,
+            })
+            .collect())
     }
 
-    fn statement(code: u16, k: u32) -> (u16, u32, To, To) {
-        (code, k, To::Next, To::Next)
-    }
-
-    fn branch(code: u16, k: u32, yes: To, no: To) -> (u16, u32, To, To) {
-        (code, k, yes, no)
-    }
-
-    /// The seccomp-bpf program for a command that may not use the network:
-    /// `socket(2)` fails with `EPERM` for every family except `AF_UNIX` and
-    /// `AF_NETLINK` (both local to the kernel), `io_uring_setup` fails with
-    /// `EPERM`, every other syscall is allowed, and a process of another
-    /// architecture (32-bit compat, x32) is killed. Fails when this architecture
-    /// has no filter, so an unsupported machine never runs a command unconfined.
+    /// The filter of a command that may not use the network: no socket but `AF_UNIX` and `AF_NETLINK`.
     pub fn network_filter() -> Result<Vec<libc::sock_filter>, String> {
-        #[cfg(not(all(
-            any(target_arch = "x86_64", target_arch = "aarch64"),
-            target_endian = "little"
-        )))]
-        {
-            Err(
-                "the network sandbox supports only little-endian x86_64 and aarch64 Linux"
-                    .to_owned(),
-            )
-        }
-
-        #[cfg(all(
-            any(target_arch = "x86_64", target_arch = "aarch64"),
-            target_endian = "little"
-        ))]
-        {
-            let mut program = vec![
-                statement(BPF_LD_W_ABS, OFFSET_ARCH),
-                branch(BPF_JMP_JEQ_K, AUDIT_ARCH, To::Next, To::Kill),
-                statement(BPF_LD_W_ABS, OFFSET_NR),
-            ];
-
-            #[cfg(target_arch = "x86_64")]
-            program.push(branch(BPF_JMP_JGE_K, X32_SYSCALL_BIT, To::Kill, To::Next));
-
-            program.extend([
-                branch(
-                    BPF_JMP_JEQ_K,
-                    libc::SYS_io_uring_setup as u32,
-                    To::Deny,
-                    To::Next,
-                ),
-                branch(BPF_JMP_JEQ_K, libc::SYS_socket as u32, To::Next, To::Allow),
-                statement(BPF_LD_W_ABS, OFFSET_ARG0),
-                branch(BPF_JMP_JEQ_K, libc::AF_UNIX as u32, To::Allow, To::Next),
-                branch(BPF_JMP_JEQ_K, libc::AF_NETLINK as u32, To::Allow, To::Deny),
-            ]);
-
-            let allow = program.len();
-            let target = |from: usize, to: To| -> u8 {
-                let index = match to {
-                    To::Next => from + 1,
-                    To::Allow => allow,
-                    To::Deny => allow + 1,
-                    To::Kill => allow + 2,
-                };
-
-                u8::try_from(index - from - 1).expect("filter jumps stay short")
-            };
-            let mut filter: Vec<libc::sock_filter> = program
-                .iter()
-                .enumerate()
-                .map(|(from, &(code, k, yes, no))| libc::sock_filter {
-                    code,
-                    jt: target(from, yes),
-                    jf: target(from, no),
-                    k,
-                })
-                .collect();
-            let ret = |k: u32| libc::sock_filter {
-                code: BPF_RET_K,
-                jt: 0,
-                jf: 0,
-                k,
-            };
-
-            filter.push(ret(libc::SECCOMP_RET_ALLOW));
-            filter.push(ret(libc::SECCOMP_RET_ERRNO | libc::EPERM as u32));
-            filter.push(ret(libc::SECCOMP_RET_KILL_PROCESS));
-
-            Ok(filter)
-        }
+        socket_filter(Sockets::Local)
     }
 
     /// Installs `filter` on the calling thread. Only `prctl`: safe between
@@ -747,14 +752,17 @@ mod linux {
     }
 
     /// Confines `command`'s child with Landlock and, when the policy has no
-    /// network, a seccomp filter on network sockets. Either way the child first
+    /// network or keeps local services out, a seccomp filter on sockets. Either way the child first
     /// drops the sockets it inherited. Fails closed: if the child cannot
     /// restrict itself, it never execs and the spawn errors.
     pub fn confine(command: &mut Command, policy: &Policy) -> Result<Guard, String> {
         let ruleset = ruleset(policy)?;
         let fd = ruleset.as_raw_fd();
         let filter = match policy.network {
+            NetworkTier::On if policy.isolate_ipc => Some(socket_filter(Sockets::Internet)?),
             NetworkTier::On => None,
+            // Before the gap: where there is no filter this fails, whatever the person allowed about the network.
+            NetworkTier::Off if policy.isolate_ipc => Some(socket_filter(Sockets::Kernel)?),
             NetworkTier::Off if policy.network_gap.is_some() => None,
             NetworkTier::Off => Some(network_filter()?),
             // Never planned on Linux (`dependencies_support`); refused here too so no path can run it unfiltered.
@@ -794,7 +802,7 @@ mod linux {
 pub use linux::confine;
 
 #[cfg(all(target_os = "linux", test))]
-pub use linux::{install_filter, network_filter};
+pub use linux::{install_filter, network_filter, socket_filter};
 
 /// The Linux verdict from its two prerequisites: Landlock, and the procfs
 /// directory the child's socket sweep lists (without it every spawn would fail).
@@ -860,6 +868,24 @@ fn network_gap(network: NetworkTier) -> Option<String> {
 #[cfg(not(target_os = "linux"))]
 fn network_gap(_network: NetworkTier) -> Option<String> {
     None
+}
+
+/// Whether [`Policy::isolate_ipc`] can be enforced on this computer: `Err` says why not.
+pub fn local_ipc_support() -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        linux::socket_filter(crate::seccomp::Sockets::Kernel).map(|_| ())
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        Ok(())
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        Err(NO_SANDBOX.to_owned())
+    }
 }
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -1270,6 +1296,8 @@ mod tests {
             hide_processes: false,
             protect: None,
             own_git_config: false,
+            isolate_ipc: false,
+            pinned: vec![PathBuf::from("/home/me/project")],
         }
     }
 
@@ -1357,7 +1385,7 @@ mod tests {
         assert!(!profile[allow_write..deny_home].contains("READ_"));
         assert!(profile[allow_read..].contains("(subpath (param \"WRITE_0\"))"));
         assert!(profile[allow_read..].contains("(subpath (param \"READ_1\"))"));
-        assert_eq!(params.len(), 4);
+        assert_eq!(params.len(), 5);
         assert_eq!(profile.matches('(').count(), profile.matches(')').count());
     }
 
@@ -1535,6 +1563,8 @@ mod tests {
             hide_processes: false,
             protect: None,
             own_git_config: false,
+            isolate_ipc: false,
+            pinned: vec![PathBuf::from("/r")],
         });
 
         assert_eq!(
@@ -1548,6 +1578,7 @@ mod tests {
              (literal \"/dev/null\") (literal \"/dev/zero\") (literal \"/dev/dtracehelper\")\n    \
              (regex #\"^/dev/fd/\")\n    \
              (subpath (param \"WRITE_0\")))\n\
+             (deny file-write-unlink (literal (param \"PINNED_0\")))\n\
              (deny file-read* (subpath (param \"HOME\")))\n\
              (allow file-read-metadata (subpath (param \"HOME\")))\n\
              (allow file-read*\n    \
@@ -1561,6 +1592,7 @@ mod tests {
                 ("WRITE_0".to_owned(), "/r".to_owned()),
                 ("READ_1".to_owned(), "/usr".to_owned()),
                 ("READ_2".to_owned(), "/h/.cargo/bin".to_owned()),
+                ("PINNED_0".to_owned(), "/r".to_owned()),
                 ("HOME".to_owned(), "/h".to_owned()),
             ]
         );
@@ -1889,5 +1921,372 @@ mod tests {
             assert!(index + 1 + usize::from(instruction.jt) < len);
             assert!(index + 1 + usize::from(instruction.jf) < len);
         }
+    }
+
+    #[test]
+    fn a_shared_folder_and_the_way_to_one_inside_it_are_pinned() {
+        let paths = |list: &[&str]| list.iter().map(PathBuf::from).collect::<Vec<_>>();
+
+        assert_eq!(pinned_folders(&paths(&["/p", "/q"])), paths(&["/p", "/q"]));
+        assert_eq!(
+            pinned_folders(&paths(&["/p/a/b/in", "/p", "/pp"])),
+            paths(&["/p/a/b/in", "/p/a/b", "/p/a", "/p", "/pp"])
+        );
+        assert_eq!(
+            Policy::for_roots(&paths(&["/p"]), None).pinned,
+            paths(&["/p"])
+        );
+    }
+
+    #[test]
+    fn keeping_local_services_out_is_opt_in_and_opens_only_what_is_listed() {
+        let plain = policy();
+        let isolated = |network| {
+            let (profile, _) = seatbelt_profile(&Policy {
+                isolate_ipc: true,
+                network,
+                ..policy()
+            });
+
+            assert_eq!(profile.matches('(').count(), profile.matches(')').count());
+
+            profile
+        };
+        let (default, _) = seatbelt_profile(&plain);
+        let (off, on) = (isolated(NetworkTier::Off), isolated(NetworkTier::On));
+
+        assert!(!Policy::for_roots(&[], None).isolate_ipc);
+
+        for rule in [
+            "(deny job-creation)",
+            "(deny mach-bootstrap)",
+            "(deny lsopen)",
+            "(deny mach-lookup)\n(allow mach-lookup ",
+            "(deny signal)",
+        ] {
+            assert!(!default.contains(rule), "{rule}");
+            assert!(off.contains(rule) && on.contains(rule), "{rule}");
+        }
+
+        // Nothing re-opens what an earlier rule closed: one allowance of lookups, and only of the names in the lists.
+        for (profile, services) in [
+            (&off, MACH_SERVICES.len()),
+            (&on, MACH_SERVICES.len() + MACH_NETWORK_SERVICES.len()),
+        ] {
+            assert_eq!(profile.matches("(allow mach-lookup").count(), 1);
+
+            let allowed = profile.split("(allow mach-lookup ").nth(1).unwrap();
+
+            assert_eq!(
+                allowed
+                    .lines()
+                    .next()
+                    .unwrap()
+                    .matches("global-name")
+                    .count(),
+                services
+            );
+        }
+
+        for starter in [
+            "launch",
+            "lsd",
+            "appleevents",
+            "coreservices",
+            "SecurityServer",
+        ] {
+            assert!(!MACH_SERVICES
+                .iter()
+                .chain(MACH_NETWORK_SERVICES)
+                .any(|name| name.contains(starter)));
+        }
+
+        assert!(off.contains("(deny network*)") && !off.contains("unix-socket"));
+        assert!(on.contains("(deny network-outbound (remote unix-socket))"));
+    }
+
+    /// Tells [`from_inside`] to do its work; its value names what to reach.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    const INSIDE: &str = "NEORE_TEST_INSIDE_SANDBOX";
+
+    /// Not a test of its own: the test program again, started in a sandbox by [`reach`], says what it can reach from there.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn from_inside() {
+        use std::net::TcpStream;
+        use std::os::unix::net::{UnixDatagram, UnixStream};
+
+        let Some(targets) = std::env::var_os(INSIDE) else {
+            return;
+        };
+        let targets = targets.into_string().unwrap();
+        let (socket, port) = targets.split_once('|').unwrap();
+        let word = |ok: bool| if ok { "open" } else { "closed" };
+
+        println!("unix {}", word(UnixStream::connect(socket).is_ok()));
+        println!(
+            "tcp {}",
+            word(TcpStream::connect(("127.0.0.1", port.parse().unwrap())).is_ok())
+        );
+        println!("pair {}", word(UnixStream::pair().is_ok()));
+        println!(
+            "stray-datagram {}",
+            // One it makes, or one end of a pair: Linux lets either be pointed at a service.
+            word(
+                [
+                    UnixDatagram::unbound(),
+                    UnixDatagram::pair().map(|(end, _)| end),
+                ]
+                .into_iter()
+                .flatten()
+                .any(|end| end.send_to(b"x", format!("{socket}.dgram")).is_ok())
+            )
+        );
+        // SAFETY: signal 0 only asks whether the process could be signalled.
+        println!(
+            "parent {}",
+            word(unsafe { libc::kill(libc::getppid(), 0) } == 0)
+        );
+
+        #[cfg(target_os = "macos")]
+        {
+            #[link(name = "System")]
+            extern "C" {
+                static bootstrap_port: libc::c_uint;
+                fn bootstrap_look_up(
+                    port: libc::c_uint,
+                    name: *const libc::c_char,
+                    service: *mut libc::c_uint,
+                ) -> libc::c_int;
+                fn sandbox_check(
+                    pid: libc::pid_t,
+                    operation: *const libc::c_char,
+                    filter: libc::c_int,
+                    ...
+                ) -> libc::c_int;
+            }
+
+            let finds = |name: &std::ffi::CStr| {
+                let mut port = 0;
+
+                // SAFETY: valid pointers for the call; the port found ends with this process.
+                unsafe { bootstrap_look_up(bootstrap_port, name.as_ptr(), &mut port) == 0 }
+            };
+
+            println!(
+                "names {}",
+                word(finds(c"com.apple.system.opendirectoryd.libinfo"))
+            );
+            println!("apps {}", word(finds(c"com.apple.lsd.mapdb")));
+            println!("keychain {}", word(finds(c"com.apple.SecurityServer")));
+            // What launchd asks about a program that wants a job made.
+            // SAFETY: a question about this process, with a valid name.
+            println!(
+                "jobs {}",
+                word(unsafe { sandbox_check(libc::getpid(), c"job-creation".as_ptr(), 0) } == 0)
+            );
+        }
+    }
+
+    /// What a program confined by a policy like `change`'s can reach, as [`from_inside`] prints it. `None` where there is no
+    /// sandbox to test.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn reach(label: &str, change: impl FnOnce(Policy) -> Policy) -> Option<Vec<String>> {
+        use std::os::unix::net::{UnixDatagram, UnixListener};
+
+        if let Support::Unavailable(reason) = support() {
+            assert!(
+                std::env::var("NEORE_REQUIRE_SANDBOX").as_deref() != Ok("1"),
+                "{reason}"
+            );
+            eprintln!("skipped: {reason}");
+
+            return None;
+        }
+
+        // Short, because a socket's path has little room.
+        let dir = crate::test_dir::TestDir::new(&format!("ipc-{label}")).canonical();
+        let socket = dir.join("s");
+        let _stream = UnixListener::bind(&socket).unwrap();
+        let _datagram = UnixDatagram::bind(dir.join("s.dgram")).unwrap();
+        let tcp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let program = std::env::current_exe().unwrap();
+        let mut policy = Policy::for_roots(&[dir.to_path_buf()], None);
+
+        policy
+            .readable
+            .push(program.parent().unwrap().to_path_buf());
+
+        let (mut command, _guard) = sandboxed_command(
+            &change(policy),
+            program.to_str().unwrap(),
+            &[
+                "--exact",
+                "sandbox::tests::from_inside",
+                "--nocapture",
+                "--test-threads=1",
+            ],
+        )
+        .unwrap();
+        let output = command
+            .env(
+                INSIDE,
+                format!("{}|{}", socket.display(), tcp.local_addr().unwrap().port()),
+            )
+            .output()
+            .unwrap();
+
+        assert!(output.status.success(), "{output:?}");
+
+        // The first line of the first answer shares its line with the test runner's own words.
+        Some(
+            String::from_utf8(output.stdout)
+                .unwrap()
+                .lines()
+                .filter_map(|line| {
+                    let mut words = line.split_whitespace().rev();
+                    let state = words
+                        .next()
+                        .filter(|word| matches!(*word, "open" | "closed"))?;
+
+                    Some(format!("{} {state}", words.next()?))
+                })
+                .collect(),
+        )
+    }
+
+    /// The hole this closes: a local service that starts programs would start them outside the sandbox.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn an_isolated_command_reaches_no_local_service_whatever_the_network() {
+        let isolated = |label, network| {
+            reach(label, |policy| Policy {
+                isolate_ipc: true,
+                network,
+                ..policy
+            })
+        };
+        let (Some(on), Some(off)) = (
+            isolated("on", NetworkTier::On),
+            isolated("off", NetworkTier::Off),
+        ) else {
+            return;
+        };
+
+        for reached in [&on, &off] {
+            for expected in [
+                "unix closed",
+                "stray-datagram closed",
+                // Programs talk to their own children through one.
+                "pair open",
+            ] {
+                assert!(reached.iter().any(|line| line == expected), "{reached:?}");
+            }
+        }
+
+        assert!(on.contains(&"tcp open".to_owned()), "{on:?}");
+        assert!(off.contains(&"tcp closed".to_owned()), "{off:?}");
+
+        if cfg!(target_os = "macos") {
+            for reached in [&on, &off] {
+                for expected in [
+                    "parent closed",
+                    "names open",
+                    "apps closed",
+                    "keychain closed",
+                    "jobs closed",
+                ] {
+                    assert!(reached.iter().any(|line| line == expected), "{reached:?}");
+                }
+            }
+        }
+
+        // The same program without the option, so that a closed door above is the option's doing.
+        let plain = reach("plain", |policy| Policy {
+            network: NetworkTier::On,
+            ..policy
+        })
+        .unwrap();
+
+        for expected in ["unix open", "stray-datagram open", "tcp open"] {
+            assert!(plain.iter().any(|line| line == expected), "{plain:?}");
+        }
+    }
+
+    /// Asks the real launchd, so it runs only where the machine is thrown away afterwards (CI sets the variable): a copy of
+    /// `launchctl`, which the profile's list of program names does not know, must not get a job made from the sandbox.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn launchd_makes_no_job_for_an_isolated_command() {
+        if std::env::var("NEORE_TEST_REAL_LAUNCHD").as_deref() != Ok("1") {
+            return;
+        }
+
+        let dir = crate::test_dir::TestDir::new("launchd").canonical();
+        let copy = dir.join("another-name");
+        let label = format!("dev.neore.test.{}", std::process::id());
+
+        std::fs::copy("/bin/launchctl", &copy).unwrap();
+
+        let policy = Policy {
+            isolate_ipc: true,
+            network: NetworkTier::On,
+            ..Policy::for_roots(&[dir.to_path_buf()], None)
+        };
+        let made = |name: &str, sandboxed: bool| {
+            let proof = dir.join(name);
+            let label = format!("{label}.{name}");
+            let arguments = [
+                "submit",
+                "-l",
+                &label,
+                "--",
+                "/usr/bin/touch",
+                proof.to_str().unwrap(),
+            ];
+            let copy = copy.to_str().unwrap();
+            let (mut command, _guard) = if sandboxed {
+                sandboxed_command(&policy, copy, &arguments).unwrap()
+            } else {
+                let mut command = Command::new(copy);
+
+                command.args(arguments);
+
+                (command, Guard::default())
+            };
+            let output = command.output().unwrap();
+
+            std::thread::sleep(std::time::Duration::from_secs(3));
+
+            let _ = Command::new("/bin/launchctl")
+                .args(["remove", &label])
+                .output();
+
+            (proof.exists(), format!("{output:?}"))
+        };
+        let (control, said) = made("control", false);
+
+        assert!(control, "launchd makes no job here at all: {said}");
+
+        let (escaped, said) = made("escaped", true);
+
+        assert!(!escaped, "{said}");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_isolated_filters_refuse_unix_sockets_and_leave_ip_to_the_setting() {
+        use crate::seccomp::Sockets;
+
+        let (Ok(internet), Ok(kernel)) = (
+            socket_filter(Sockets::Internet),
+            socket_filter(Sockets::Kernel),
+        ) else {
+            return;
+        };
+
+        // Bits as `probe_sockets` numbers them. A runner may have no IP itself, so only the refusals are pinned for it.
+        assert_eq!(probe_sockets(Some(&kernel)), 0b11_0011);
+        assert_eq!(probe_sockets(Some(&internet)) & 0b11_0111, 0b11_0000);
     }
 }

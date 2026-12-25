@@ -842,8 +842,14 @@ Example:
 
 Adds to what calls may do on this machine with nobody at it. Nothing is allowed at first, and unpairing
 forgets it all. A folder is shared with everything in it; your home folder itself, and a folder holding this
-program, its service or its pairing, is refused. Tools: fs_list, fs_read, fs_write, shell_run. Shell commands
-always run in the sandbox: they write only the shared folders and reach the network only with --network.
+program, its service or its pairing, is refused. A folder that is replaced later, by a link or by another
+folder of that name, is no longer used until you allow it again. Tools: fs_list, fs_read, fs_write, shell_run.
+
+Shell commands always run in the sandbox, and are refused where there is none. They write only the shared
+folders and a temporary folder of their own. They read those, the system's own files and the toolchains in
+your home folder; the rest of your home folder is hidden, and on macOS files outside it that your user may
+read are not. They cannot ask a local service (systemd, launchd, Docker, the keychain) to act for them. Without
+--network they have no network; with it they have all of it, this machine's own ports included.
 A running service follows the new rules from the next call on.
 
 Example:

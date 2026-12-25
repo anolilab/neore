@@ -21,13 +21,53 @@ pub const RULES_FILE: &str = "rules.json";
 /// The tools a machine can offer: the built-in ones `actions::plan_builtin` plans.
 pub const TOOLS: &[&str] = &["fs_list", "fs_read", "fs_write", "shell_run"];
 
+/// A shared folder as it was when it was allowed: its real path, and which folder that was. A command that takes the folder
+/// away can leave a link or another folder under its name, which nobody allowed.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Folder {
+    pub path: String,
+    /// The device and inode; absent on Windows, where no command runs and the path alone is compared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    id: Option<(u64, u64)>,
+}
+
+impl Folder {
+    /// `path` is a real one (`validate_roots`).
+    fn at(path: &str) -> Option<Folder> {
+        let metadata = std::fs::symlink_metadata(path).ok()?;
+
+        #[cfg(unix)]
+        let id = {
+            use std::os::unix::fs::MetadataExt;
+
+            Some((metadata.dev(), metadata.ino()))
+        };
+        #[cfg(not(unix))]
+        let id = None;
+
+        metadata.is_dir().then(|| Folder {
+            path: path.to_owned(),
+            id,
+        })
+    }
+
+    /// The path, while it is still that folder and no part of it a link.
+    fn unchanged(&self) -> Option<PathBuf> {
+        let real = std::fs::canonicalize(&self.path).ok()?;
+
+        (real == Path::new(&self.path) && Folder::at(&self.path).as_ref() == Some(self))
+            .then_some(real)
+    }
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Rules {
     pub device_id: String,
-    /// Shared folders, by their real paths.
+    /// None lies in another: the outer one covers it.
     #[serde(default)]
-    pub folders: Vec<String>,
+    pub folders: Vec<Folder>,
     /// Shell commands may use the network.
     #[serde(default)]
     pub network: bool,
@@ -95,37 +135,58 @@ impl Rules {
         replace_file(&dir.join(RULES_FILE), &text)
     }
 
-    /// The shared folders as they are now: real, still there, and holding nothing of [`kept_out`]. Judged for every
-    /// call, because a folder can be replaced after it was allowed.
+    /// The shared folders as they are now: the very folders that were allowed, and holding nothing of [`kept_out`]. Judged
+    /// for every call, because a folder can be replaced after it was allowed. The paths are used as they are from here on:
+    /// resolving one again would follow what took its place meanwhile.
     pub fn roots(&self, dir: &Path) -> Vec<PathBuf> {
         let kept_out = kept_out(dir);
+        // Without a home folder nobody can tell whether a root exposes it.
+        let Some(home) = actions::canonical_home() else {
+            return Vec::new();
+        };
 
-        actions::shareable_roots(&self.folders)
-            .into_iter()
+        self.folders
+            .iter()
+            .filter_map(Folder::unchanged)
+            .filter(|root| actions::refused_root(root, Some(&home)).is_none())
             .filter(|root| !exposes(root, &kept_out))
             .collect()
     }
 
     /// Why shell commands cannot run here although they are allowed, or `None`.
     pub fn shell_problem(&self, dir: &Path, support: &Support) -> Option<String> {
-        let home = sandbox::home();
-
-        // The sandbox hides the home folder, not every other place, and the pairing folder may hold the device secret.
-        if !home.as_deref().is_some_and(|home| is_below(dir, home)) {
-            return Some(
-                "the pairing folder is outside the home folder, where a command could read it"
-                    .into(),
-            );
-        }
-
-        sandbox::policy_for_call(
+        let home = actions::canonical_home();
+        let policy = match sandbox::policy_for_call(
             support,
             false,
             NetworkTier::from_allowed(self.network),
             &self.roots(dir),
             home.as_deref(),
-        )
-        .err()
+        ) {
+            Ok(policy) => policy?,
+            Err(reason) => return Some(reason),
+        };
+
+        if let Err(reason) = sandbox::local_ipc_support() {
+            return Some(format!(
+                "a command could reach the services around it: {reason}"
+            ));
+        }
+
+        // The sandbox hides the home folder, but for the toolchains in it, and not every other place; the pairing folder may
+        // hold the device secret. Both by their real paths: a link in the home folder can lead out of it.
+        let hidden = home
+            .zip(std::fs::canonicalize(dir).ok())
+            .is_some_and(|(home, dir)| {
+                is_below(&dir, &home)
+                    && !policy.readable.iter().any(|readable| {
+                        std::fs::canonicalize(readable).is_ok_and(|real| is_below(&dir, &real))
+                    })
+            });
+
+        (!hidden).then(|| {
+            "the pairing folder is not hidden in the home folder, so a command could read it".into()
+        })
     }
 
     /// The tools of the signed manifest: those allowed, able to run, and with a folder to run in.
@@ -186,15 +247,15 @@ impl Rules {
         } else {
             lines.push("Shared folders:".to_owned());
 
-            for folder in &self.folders {
-                let usable = roots.iter().any(|root| root == Path::new(folder));
+            for Folder { path, .. } in &self.folders {
+                let usable = roots.iter().any(|root| root == Path::new(path));
 
                 lines.push(format!(
-                    "  {folder}{}",
+                    "  {path}{}",
                     if usable {
                         ""
                     } else {
-                        "  (not used: missing, moved, or holding this program's own files)"
+                        "  (not used: gone, no longer the folder that was allowed, or holding this program's own files; allow it again if that is right)"
                     }
                 ));
             }
@@ -230,29 +291,43 @@ impl Rules {
     }
 
     pub fn as_json(&self) -> Value {
-        json!({ "folders": self.folders, "network": self.network, "tools": self.tools })
+        let folders: Vec<&str> = self
+            .folders
+            .iter()
+            .map(|folder| folder.path.as_str())
+            .collect();
+
+        json!({ "folders": folders, "network": self.network, "tools": self.tools })
     }
 
     fn allow(&mut self, change: Change, dir: &Path) -> Result<(), String> {
         let kept_out = kept_out(dir);
-        let folders: Vec<String> = self
-            .folders
-            .iter()
-            .filter(|folder| Path::new(folder).is_dir())
-            .cloned()
-            .chain(change.folders)
-            .collect();
 
-        for folder in engine::validate_roots(&folders)? {
-            if exposes(Path::new(&folder), &kept_out) {
+        // Only what is named now is resolved: a folder allowed earlier that became a link would be allowed anew at its target.
+        for path in engine::validate_roots(&change.folders)? {
+            if exposes(Path::new(&path), &kept_out) {
                 return Err(format!(
-                    "{folder}: it holds this program, its service or its pairing, which a call must not be able to change"
+                    "{path}: it holds this program, its service or its pairing, which a call must not be able to change"
                 ));
             }
 
-            if !self.folders.contains(&folder) {
+            let folder = Folder::at(&path).ok_or_else(|| format!("{path}: not a folder"))?;
+
+            // Allowed again, it counts as it is now; what lies in it is covered by it.
+            self.folders
+                .retain(|kept| !Path::new(&kept.path).starts_with(&path));
+
+            if !self
+                .folders
+                .iter()
+                .any(|kept| Path::new(&path).starts_with(&kept.path))
+            {
                 self.folders.push(folder);
             }
+        }
+
+        if self.folders.len() > actions::MAX_ROOTS {
+            return Err(format!("at most {} folders", actions::MAX_ROOTS));
         }
 
         for tool in change.tools {
@@ -282,7 +357,8 @@ impl Rules {
                 .unwrap_or_else(|_| folder.clone());
             let before = self.folders.len();
 
-            self.folders.retain(|kept| *kept != real && *kept != folder);
+            self.folders
+                .retain(|kept| kept.path != real && kept.path != folder);
 
             if self.folders.len() == before {
                 return Err(format!("{folder} is not a shared folder of this machine"));

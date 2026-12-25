@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::actions::{
-    self, cap_utf8, plan_builtin, shareable_roots, Outcome, ShellSettings, MAX_OUTPUT_BYTES,
+    self, cap_utf8, plan_builtin_with, shareable_roots, Outcome, ShellSettings, MAX_OUTPUT_BYTES,
     MAX_ROOTS,
 };
 use crate::agent_host::{self, AgentInput, AgentParams, INPUT_BUDGET};
@@ -171,12 +171,25 @@ pub fn run_request(params: RunParams) -> Outcome {
     run_request_from(params, Instant::now())
 }
 
-/// [`run_request`] for a machine that runs its own calls (`headless/work.rs`): a command `owner` may end from outside.
+/// [`run_request`] for a machine that runs its own calls with nobody to approve them (`headless/work.rs`): in `roots`, which
+/// it has checked itself and which are not resolved again here, with a command kept from the services around it and one
+/// that `owner` may end from outside.
 #[cfg(feature = "headless")]
-pub(crate) fn run_request_owned(params: RunParams, owner: crate::shell::Owner) -> Outcome {
-    run_request_as(
+pub(crate) fn run_request_owned(
+    params: RunParams,
+    roots: &[PathBuf],
+    owner: crate::shell::Owner,
+) -> Outcome {
+    let remaining = Duration::from_millis(params.remaining_ms);
+
+    run_planned(
         params,
-        Instant::now(),
+        roots,
+        remaining,
+        &actions::Confinement {
+            isolate_ipc: true,
+            ..actions::Confinement::default()
+        },
         actions::RunAs {
             owner: Some(owner),
             ..actions::RunAs::default()
@@ -187,26 +200,39 @@ pub(crate) fn run_request_owned(params: RunParams, owner: crate::shell::Owner) -
 /// [`run_request`] for a request that arrived at `received`: the time spent waiting for a worker counts
 /// against `remaining_ms`.
 fn run_request_from(params: RunParams, received: Instant) -> Outcome {
-    run_request_as(params, received, actions::RunAs::default())
-}
-
-fn run_request_as(params: RunParams, received: Instant, run_as: actions::RunAs) -> Outcome {
     let remaining = Duration::from_millis(params.remaining_ms).saturating_sub(received.elapsed());
-
-    if remaining.is_zero() {
-        return Outcome::failed("approved after the request expired");
-    }
-
     let roots = match request_roots(&params.roots) {
         Ok(roots) => roots,
         Err(error) => return Outcome::failed(error),
     };
+
+    run_planned(
+        params,
+        &roots,
+        remaining,
+        &actions::Confinement::default(),
+        actions::RunAs::default(),
+    )
+}
+
+/// Plans and runs one action in `roots`, which are checked and real.
+fn run_planned(
+    params: RunParams,
+    roots: &[PathBuf],
+    remaining: Duration,
+    confinement: &actions::Confinement,
+    run_as: actions::RunAs,
+) -> Outcome {
+    if remaining.is_zero() {
+        return Outcome::failed("approved after the request expired");
+    }
+
     let shell = ShellSettings {
         allow_unsandboxed: params.allow_unsandboxed_shell,
         network: sandbox::NetworkTier::from_allowed(params.allow_shell_network),
     };
 
-    match plan_builtin(&params.tool, &params.input, &roots, shell) {
+    match plan_builtin_with(&params.tool, &params.input, roots, shell, confinement) {
         None => Outcome::failed(format!("{} is not a tool of this device", params.tool)),
         Some(Err(error)) => Outcome::failed(error),
         Some(Ok(action)) => {
@@ -217,7 +243,7 @@ fn run_request_as(params: RunParams, received: Instant, run_as: actions::RunAs) 
             }
 
             let began = READS.begin();
-            let mut outcome = actions::run_as(action, &roots, remaining, None, run_as);
+            let mut outcome = actions::run_as(action, roots, remaining, None, run_as);
 
             READS.note(chat, began, outcome.seen.take());
 

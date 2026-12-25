@@ -341,13 +341,30 @@ server has to have this switched on (`HEADLESS_HOST_SERVICE`).
 
 An allowed action runs **without asking anyone**, so allow only what
 you would accept unseen. `fs_write` can replace files in a shared
-folder. Shell commands always run in the sandbox, and are refused on
-a machine that has none. A change holds from the next action on; no
-restart is needed.
+folder. A shared folder that is replaced later, by a link or by another
+folder with the same name, is not used until you allow it again. A
+change holds from the next action on; no restart is needed.
 
-An action is refused, whatever you allowed, once the chat has read
-**outside content**: a web page, a file you attached, or the result of
-an earlier device action. On a computer with the desktop app you would
+Shell commands always run in the sandbox, and are refused on a machine
+that has none. There a command:
+
+- **writes** only the shared folders and a temporary folder of its own
+- **reads** the shared folders, the system's own files and the
+  toolchains in your home folder (such as `~/.nvm`). The rest of your
+  home folder is hidden. On macOS it can also read files outside your
+  home folder that your user may read
+- **cannot use local services** to act for it: not systemd or launchd,
+  not Docker, not the keychain or an SSH agent
+- has **no network** unless you allow it. With `--network` it has all
+  of it, including anything that listens on this machine's own ports
+
+Only what **you typed in that chat yourself** reaches the machine. An
+action is refused, whatever you allowed, once the chat holds
+**outside content**: a web page, a file you attached, the result of
+an earlier device action, or a message you did not type, such as one
+from a link, a saved prompt someone else wrote, a suggestion you
+clicked or the browser extension. A long chat whose beginning was
+summarized counts too. On a computer with the desktop app you would
 be asked; here there is nobody to ask. In practice the assistant can
 send several actions at once, but cannot look at a result and then ask
 the machine for more. Start a new chat for the next piece of work.
@@ -369,7 +386,8 @@ of the whole system, never with `sudo`) and starts nothing.
 - **macOS** runs it while you are logged in at the Mac.
 - **Windows** has no service; `neore-host run` works in a terminal.
 
-The program has to be in a lasting place, not in a temporary folder.
+The program has to be in a lasting place that only you and the system
+can write to, such as `~/.local/bin`, not in a temporary folder.
 After an update that moved it, run `service install --now` again. The
 machine only connects out to Neore; it opens no port.
 

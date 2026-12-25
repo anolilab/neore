@@ -32,7 +32,7 @@ import { isThreadLocked } from "../lib/thread-lock";
 import { endHostSessionsOfDevice } from "../acp/lib/revoke";
 import { internal } from "../_generated/internal";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
-import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { authMutation, authQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
 import { deleteShardRoute, setShardRoute, shardRouteOwner } from "../lib/shard-routes";
@@ -269,9 +269,11 @@ export const renameDevice = authMutation
 /**
  * Where a device's tools are offered: any of the owner's chats, or only threads of the listed projects. Applies to
  * the next turn (the tool set is built per run and re-checked when a call is created). An owner's setting for any
- * of their devices, a server included, like a rename.
+ * of their devices, a server included, like a rename. Never an admin's acting as them: at a machine paired by code nobody is
+ * asked before a call runs, so this is where the owner says which chats may use it.
  */
 export const setDeviceProjectScope = authMutation
+    .use(refuseImpersonated("A device's projects cannot be changed while impersonating"))
     .use(rateLimit("devices/manage"))
     .input({
         deviceId: v.id("devices"),

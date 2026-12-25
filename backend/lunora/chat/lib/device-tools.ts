@@ -27,7 +27,7 @@ import {
 } from "../../devices/lib/constants";
 import type { DeviceManifestTool } from "../../devices/lib/manifest";
 import { capUtf8 } from "../../devices/lib/signing";
-import { computeTaint, mergeTaint } from "../../devices/lib/taint";
+import { computeTaint, computeUnattendedTaint, mergeTaint } from "../../devices/lib/taint";
 import { toolsLogger } from "../../lib/logger";
 import { sleep } from "../tools/utilities";
 
@@ -175,11 +175,13 @@ export const awaitDeviceCall = async (
 
 /**
  * The device tools an interactive run in `threadId` gets — none when the
- * thread is not eligible or no device is online.
+ * thread is not eligible or no device is online. A machine nobody sits at is
+ * offered only when `impersonated` is known to be `false`.
  */
-export const buildDeviceTools = async (ctx: DeviceCtx, options: { threadId: string; userId: string }): Promise<DeviceToolsResult> => {
-    const { threadId, userId } = options;
-    const context = await ctx.runQuery(internal.devices.internal.getDeviceToolContext, { now: Date.now(), threadId: threadId as Id<"threads">, userId });
+export const buildDeviceTools = async (ctx: DeviceCtx, options: { impersonated?: boolean; threadId: string; userId: string }): Promise<DeviceToolsResult> => {
+    const { impersonated, threadId, userId } = options;
+    const run = { threadId: threadId as Id<"threads">, userId, ...(impersonated !== undefined && { impersonated }) };
+    const context = await ctx.runQuery(internal.devices.internal.getDeviceToolContext, { ...run, now: Date.now() });
     const tools: ToolSet = {};
     const descriptors = new Map<string, DeviceToolDescriptor>();
 
@@ -205,13 +207,12 @@ export const buildDeviceTools = async (ctx: DeviceCtx, options: { threadId: stri
                     }
 
                     const created = await ctx.runMutation(internal.devices.internal.createDeviceCall, {
+                        ...run,
                         deviceId: device.deviceId as Id<"devices">,
                         input: JSON.stringify(input ?? {}),
-                        taintedBy: mergeTaint(context.taintedBy, computeTaint(messages)),
-                        threadId: threadId as Id<"threads">,
+                        taintedBy: mergeTaint(context.taintedBy, device.unattended ? computeUnattendedTaint(messages) : computeTaint(messages)),
                         toolCallId,
                         toolName: manifestTool.name,
-                        userId,
                     });
 
                     if ("error" in created) {

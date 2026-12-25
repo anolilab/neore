@@ -276,15 +276,20 @@ desktop). The `headless` feature links the keyring and an HTTPS client; the buil
   at load. The keychain account is `<length of backend>:<backend>|<device id>`.
 - **Rules** (`rules.rs`). `allow` and `disallow` write `rules.json` beside the pairing: shared folders, tools
   (`fs_list`, `fs_read`, `fs_write`, `shell_run`) and the network switch of shell commands. Nothing is allowed at first;
-  the rules name the device they were made for and go with an `unpair`. A folder that holds the program, its service file
-  or the pairing is refused, when it is allowed and again for every call. A tainted call is always refused.
+  the rules name the device they were made for and go with an `unpair`. A folder is stored with its device and inode and
+  used only while it is that folder; one that holds the program, its service file or the pairing is refused, when it is
+  allowed and again for every call. A tainted call is always refused.
+- **Commands.** Always in the sandbox, and there kept from the services around it (`sandbox::Policy::isolate_ipc`): no
+  Unix socket on Linux whatever the network (`seccomp.rs`), and on macOS a short list of Mach services, no launchd job,
+  no Unix socket but the resolver's. Refused where that, or a pairing folder hidden from the command, cannot be had.
 - **Running** (`work.rs`, `client.rs`). `run` posts to `/hosts/service`, signed under the `service` domain, every few
   seconds (the backend says how soon): it is online, hands over its signed tool list when that changed, and takes at most
   three calls. Each is judged (`Service::judge`: signature, device, expiry, a nonce kept on disk; then the rules), run
   through `host.rs`, and its signed result is sent until the backend answered. Failures back off with jitter.
   SIGTERM or SIGINT gives a running call ten seconds, ends it and reports it; a second signal ends everything.
 - **Service** (`service.rs`). `service install` writes a systemd user unit or a launchd agent and starts nothing;
-  `--now` enables and starts it. `service uninstall | status`. Not on Windows.
+  `--now` enables and starts it. `service uninstall | status`. Not on Windows. The program and every folder above it must
+  belong to the user or root and be writable by nobody else.
 - **Lock.** `pair`, `run` and `unpair` take one lock on the folder; `unpair` asks first (`--yes`, `--dry-run`) without
   holding the lock, then removes the keychain entry, the record, the used-nonce history and the rules, and is refused
   while `run` holds the pairing. `allow` and `disallow` work beside a `run`.

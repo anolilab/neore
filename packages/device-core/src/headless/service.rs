@@ -263,7 +263,20 @@ fn launchd_plist(binary: &str, pairing: &str, log: &str) -> String {
     )
 }
 
-/// The program a service may start: a file nobody but its owner's group could replace. A service outlives the folder it
+/// Why the owner and mode of the program, or of a folder it lies in, let somebody else put another program in its place:
+/// `None` when they do not. `me` is the user the service runs as.
+#[cfg(unix)]
+fn replaceable(owner: u32, mode: u32, me: u32) -> Option<&'static str> {
+    if owner != 0 && owner != me {
+        Some("belongs to another user, who could replace the program; move neore-host to a folder of your own, such as ~/.local/bin")
+    } else if mode & 0o022 != 0 {
+        Some("can be written by others than its owner, who could replace the program; move neore-host elsewhere or run chmod go-w on it")
+    } else {
+        None
+    }
+}
+
+/// The program a service may start: a file nobody but the user and root could replace. A service outlives the folder it
 /// was started from, so one in a temporary folder would vanish, or be put there by somebody else.
 pub fn check_binary(binary: &Path, temporary: &[PathBuf]) -> Result<PathBuf, String> {
     let binary = std::fs::canonicalize(binary)
@@ -282,18 +295,15 @@ pub fn check_binary(binary: &Path, temporary: &[PathBuf]) -> Result<PathBuf, Str
 
     #[cfg(unix)]
     for place in binary.ancestors() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::MetadataExt;
 
-        let mode = std::fs::metadata(place)
-            .map_err(|error| format!("{} could not be read: {error}", place.display()))?
-            .permissions()
-            .mode();
+        let metadata = std::fs::metadata(place)
+            .map_err(|error| format!("{} could not be read: {error}", place.display()))?;
+        // SAFETY: `geteuid` takes no arguments and cannot fail.
+        let me = unsafe { libc::geteuid() };
 
-        if mode & 0o002 != 0 {
-            return Err(format!(
-                "{} can be written by everyone, so anyone could replace the program; move neore-host elsewhere or run chmod o-w on it",
-                place.display()
-            ));
+        if let Some(reason) = replaceable(metadata.uid(), metadata.mode(), me) {
+            return Err(format!("{} {reason}", place.display()));
         }
     }
 

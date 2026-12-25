@@ -5,10 +5,18 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { sessionFrom, switched } = vi.hoisted(() => {
+const { crossings, impersonation, sessionFrom, switched } = vi.hoisted(() => {
+    // Set while a test acts as an admin impersonating the signed-in user.
+    const state = { by: null as string | null };
+
     return {
+        /** The kind of every function run on the owner's shard. */
+        crossings: [] as string[],
+        impersonation: state,
         sessionFrom: async (context: { auth: { userId?: string | null } }) =>
-            context.auth.userId ? { activeOrganization: null, id: context.auth.userId, isAdmin: false, userId: context.auth.userId } : null,
+            context.auth.userId
+                ? { activeOrganization: null, id: context.auth.userId, impersonatedBy: state.by, isAdmin: false, userId: context.auth.userId }
+                : null,
         switched: { on: true },
     };
 });
@@ -27,6 +35,17 @@ vi.mock("../env", async (importOriginal) => {
         ...(await importOriginal<typeof import("../env")>()),
         get HEADLESS_HOST_SERVICE() {
             return switched.on;
+        },
+    };
+});
+
+// As the shared harness crosses (`test/setup-harness.ts`), noting what kind of function each crossing runs.
+vi.mock("../lib/cross-shard", () => {
+    return {
+        callOnShard: async (reference: { kind: string }, args: unknown) => {
+            crossings.push(reference.kind);
+
+            return await inHarness(async (ctx) => await (reference.kind === "mutation" ? ctx.runMutation(reference, args) : ctx.runQuery(reference, args)));
         },
     };
 });
@@ -60,6 +79,7 @@ registerModule(registry, "devices_internal", internals);
 registerModule(registry, "devices_service", await import("./service"));
 
 const MINUTE_MS = 60_000;
+const WHILE_IMPERSONATING = /while impersonating/u;
 const TOOLS = [{ description: "Read a file", inputSchema: { properties: {}, type: "object" }, kind: "fs", name: "fs_read", readOnly: true }];
 
 interface Machine {
@@ -100,8 +120,12 @@ const pairMachine = async (userId: string): Promise<Machine> => {
 const insertThread = async (userId: string): Promise<string> =>
     await inHarness(async (ctx) => await ctx.db.insert("threads", { status: "active", title: "Build", userId }));
 
-const createCall = async (deviceId: string, threadId: string): Promise<string> => {
-    const created = await inHarness<{ callId?: string; error?: string }>(
+/** What a run started by the owner themselves says of itself. */
+const OWN_TURN = { impersonated: false };
+
+/** A call as a run asks for it: the owner's own turn, unless `fields` say otherwise. */
+const askForCall = async (deviceId: string, threadId: string, fields: Record<string, unknown> = OWN_TURN) =>
+    await inHarness<{ callId?: string; error?: string }>(
         async (ctx) =>
             await ctx.runMutation(internals.createDeviceCall, {
                 deviceId,
@@ -110,8 +134,12 @@ const createCall = async (deviceId: string, threadId: string): Promise<string> =
                 threadId,
                 toolName: "fs_read",
                 userId: ownerId,
+                ...fields,
             }),
     );
+
+const createCall = async (deviceId: string, threadId: string): Promise<string> => {
+    const created = await askForCall(deviceId, threadId);
 
     expect(created.error).toBeUndefined();
 
@@ -212,6 +240,7 @@ beforeEach(async () => {
     vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] });
     harness = lunoraTest(schema as never);
     ownerId = await insertUser();
+    impersonation.by = null;
     switched.on = true;
     resetFloodGuard();
     resetOwnerCache();
@@ -405,7 +434,122 @@ describe("a request that is not the machine's own", () => {
     });
 });
 
+describe("who may use a machine nobody sits at", () => {
+    const offeredTo = async (threadId: string, fields: Record<string, unknown>) => {
+        const context = await inHarness<{ devices: { deviceId: string }[] } | null>(
+            async (ctx) => await ctx.runQuery(internals.getDeviceToolContext, { now: Date.now(), threadId, userId: ownerId, ...fields }),
+        );
+
+        return context?.devices.map((device) => device.deviceId);
+    };
+
+    it("offers its tools to the owner's own turn only, and creates no call for another", async () => {
+        const { threadId, ...machine } = await onlineMachine();
+
+        expect(await offeredTo(threadId, OWN_TURN)).toEqual([machine.deviceId]);
+
+        // An admin's or a browser extension's turn, and one that does not say whose it is.
+        for (const fields of [{ impersonated: true }, {}]) {
+            expect(await offeredTo(threadId, fields)).toEqual([]);
+            expect(await askForCall(machine.deviceId, threadId, fields)).toEqual({ error: "ineligible" });
+        }
+
+        expect(await askForCall(machine.deviceId, threadId)).toMatchObject({ callId: expect.any(String) });
+    });
+
+    it("leaves a desktop as it was: its person decides on each call", async () => {
+        const desktop = (await as(ownerId).mutation(functions.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Machine;
+        const threadId = await insertThread(ownerId);
+
+        await as(ownerId).mutation(functions.updateDeviceManifest as never, { deviceId: desktop.deviceId, ...(await manifestOf(desktop)) } as never);
+
+        for (const fields of [{ impersonated: true }, {}]) {
+            expect(await offeredTo(threadId, fields)).toEqual([desktop.deviceId]);
+            expect(await askForCall(desktop.deviceId, threadId, fields)).toMatchObject({ callId: expect.any(String) });
+        }
+    });
+
+    it("signs a taint into a call from a chat whose earlier rows are folded away or handed over", async () => {
+        const { threadId, ...machine } = await onlineMachine();
+        const taintOfNext = async () => {
+            const { callId } = await askForCall(machine.deviceId, threadId);
+            const { envelope } = await callRow(callId!);
+            const { taintedBy } = JSON.parse(envelope) as { taintedBy: string[] };
+
+            return taintedBy;
+        };
+
+        expect(await taintOfNext()).toEqual([]);
+
+        // A summary that recorded nothing untrusted still lost who wrote what it folded.
+        await inHarness(async (ctx) => {
+            const coveredUpToMessageId = await ctx.db.insert("messages", {
+                message: { content: "hi", role: "user" },
+                order: 0,
+                status: "success",
+                stepOrder: 0,
+                threadId,
+                tool: false,
+                userId: ownerId,
+            });
+
+            await ctx.db.insert("threadContextSummaries", {
+                coveredCount: 1,
+                coveredUpToMessageId,
+                createdAt: 1,
+                summary: "notes",
+                taintedBy: [],
+                threadId,
+                userId: ownerId,
+            });
+        });
+        expect(await taintOfNext()).toEqual(["files"]);
+
+        const handedOver = await insertThread(ownerId);
+
+        await inHarness(async (ctx) => await ctx.db.patch("threads", handedOver, { hasHandoff: true }));
+
+        const { callId } = await askForCall(machine.deviceId, handedOver);
+
+        expect(await callRow(callId!)).toMatchObject({ taintedBy: ["files"] });
+    });
+
+    it("lets no admin acting as the owner say which chats may use it", async () => {
+        const machine = await pairMachine(ownerId);
+
+        impersonation.by = "admin-1";
+
+        await expect(
+            as(ownerId).mutation(
+                functions.setDeviceProjectScope as never,
+                { deviceId: machine.deviceId, scope: { kind: "projects", projectIds: [] } } as never,
+            ),
+        ).rejects.toThrow(WHILE_IMPERSONATING);
+
+        const { projectIds } = await deviceRow(machine.deviceId);
+
+        expect(projectIds).toBeUndefined();
+    });
+});
+
 describe("the route's limits", () => {
+    it("checks a signature in a query, so a forged request opens no write transaction", async () => {
+        const machine = await onlineMachine();
+
+        crossings.length = 0;
+
+        for (const forged of [
+            await bodyOf({ ...machine, secret: "f".repeat(64) }, SYNC),
+            await bodyOf(machine, { ...SYNC, issuedAt: Date.now() - DEVICE_SIGNATURE_WINDOW_MS - 1 }),
+        ]) {
+            expect(await statusOf(forged)).toBe(401);
+        }
+
+        expect(crossings).toEqual(["query", "query"]);
+        expect(await statusOf(await bodyOf(machine, SYNC))).toBe(200);
+        expect(crossings).toContain("mutation");
+    });
+
     it("answers 404 before it reads anything while the switch is off", async () => {
         const machine = await onlineMachine();
         const { lastSeenAt } = await deviceRow(machine.deviceId);

@@ -146,6 +146,33 @@ describe("buildDeviceTools", () => {
         expect(decides).not.toContain("approve");
     });
 
+    it("passes on who started the run, and judges a machine nobody sits at by what the owner typed", async () => {
+        const [laptop] = context.devices;
+        const answer = [{ createdAt: 0, deadline: Number.MAX_SAFE_INTEGER, output: "body", status: "completed" }];
+        const messages = [{ content: [{ providerOptions: { neore: { notTyped: { draft: "promptLink" } } }, text: "read it", type: "text" }], role: "user" }];
+
+        for (const [unattended, taintedBy] of [
+            [false, []],
+            [true, ["files"]],
+        ] as const) {
+            const { created, ctx } = fakeCtx(answer, { context: { ...context, devices: [{ ...laptop, unattended }] } });
+            const { tools } = await buildDeviceTools(ctx as never, { impersonated: false, threadId: "t", userId: "u" });
+            const [built] = Object.values(tools) as { execute: (input: unknown, options: unknown) => Promise<unknown> }[];
+
+            await built!.execute({}, { messages, toolCallId: "1" });
+            expect(ctx.runQuery).toHaveBeenCalledWith(internal.devices.internal.getDeviceToolContext, expect.objectContaining({ impersonated: false }));
+            expect(created[0]).toMatchObject({ impersonated: false, taintedBy });
+        }
+
+        // Not known stays not known: it is never read as the owner's own turn.
+        const { created, ctx } = fakeCtx(answer, { context });
+        const { tools } = await buildDeviceTools(ctx as never, { threadId: "t", userId: "u" });
+        const [built] = Object.values(tools) as { execute: (input: unknown, options: unknown) => Promise<unknown> }[];
+
+        await built!.execute({}, { messages: [], toolCallId: "1" });
+        expect(created[0]).not.toHaveProperty("impersonated");
+    });
+
     it("carries the taint snapshotted when the context was built into every call", async () => {
         const { created, ctx } = fakeCtx([{ createdAt: 0, deadline: Number.MAX_SAFE_INTEGER, output: "body", status: "completed" }], {
             context: { ...context, taintedBy: ["mcp"] },

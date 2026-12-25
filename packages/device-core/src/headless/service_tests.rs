@@ -499,11 +499,11 @@ fn the_program_must_be_in_a_lasting_place_nobody_else_can_write() {
 
     std::fs::create_dir_all(&open).unwrap();
     std::fs::write(&binary, "x").unwrap();
-    std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o777)).unwrap();
+    std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o770)).unwrap();
 
     let refusal = check_binary(&binary, &[]).unwrap_err();
 
-    assert!(refusal.contains("written by everyone"), "{refusal}");
+    assert!(refusal.contains("written by others"), "{refusal}");
     assert!(check_binary(&binary, &temporary_folders())
         .unwrap_err()
         .contains("temporary folder"));
@@ -516,6 +516,27 @@ fn the_program_must_be_in_a_lasting_place_nobody_else_can_write() {
         .unwrap_err()
         .contains("temporary folder"));
     assert!(check_binary(&dir.join("missing"), &[]).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn only_the_user_and_root_may_be_able_to_replace_the_program() {
+    for mode in [0o755, 0o700, 0o555] {
+        assert_eq!(replaceable(501, mode, 501), None);
+        assert_eq!(replaceable(0, mode, 501), None);
+        assert!(replaceable(502, mode, 501)
+            .unwrap()
+            .contains("another user"));
+    }
+
+    // The group too, and a sticky folder: whoever may write there may put a program there first.
+    for mode in [0o775, 0o757, 0o777, 0o1777] {
+        for owner in [0, 501] {
+            assert!(replaceable(owner, mode, 501)
+                .unwrap()
+                .contains("written by others"));
+        }
+    }
 }
 
 #[test]
