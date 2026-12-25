@@ -10,6 +10,7 @@
 import type { HostKind } from "./identity";
 import type { IssueReader } from "./issue-reader";
 import type { HostRequest } from "./origin-fetch";
+import type { RepoFileReader } from "./repo-files";
 import type {
     BranchComparison,
     CheckLog,
@@ -109,6 +110,8 @@ export interface HostDriver {
     /** Changes the title and/or description; a field left out stays as it is. */
     /** `beforeWrite` runs after the node lookup, right before the mutation: the caller's last check, and the point from which the write may have happened. */
     editPullRequest: (request: HostRequest, ref: PullRequestRef, edit: PullRequestEdit, beforeWrite?: () => Promise<void>) => Promise<void>;
+    /** Reads the repository's files at a commit. Optional, with `repository.readFiles`. */
+    readonly files?: RepoFileReader;
     /**
      * The open pull request already made from `head` (a branch of `repository`), if any. Asked before a create, so a
      * create whose answer was lost and is retried records the pull request the host holds instead of opening another.

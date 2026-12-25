@@ -1337,9 +1337,17 @@ msgstr "{hiddenRemoved, plural, one {# caractere invisível foi removido da sua 
 msgid "{host} could not be reached to open the pull request. The branch is pushed."
 msgstr "Não foi possível acessar {host} para abrir o pull request. A branch foi enviada."
 
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "{host} did not answer. Try again in a moment."
+msgstr "{host} não respondeu. Tente novamente em instantes."
+
 #: src/features/settings/components/chat/mcp-settings.tsx
 #~ msgid "{host} does not register apps automatically, so this server cannot be signed in to yet"
 #~ msgstr "{host} não regista aplicações automaticamente, por isso ainda não é possível iniciar sessão neste servidor"
+
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "{host} is limiting requests. Try again in a few minutes."
+msgstr "{host} está limitando as solicitações. Tente novamente em alguns minutos."
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "{host} needs to be connected again to open the pull request. The branch is pushed."
@@ -9640,6 +9648,10 @@ msgstr "Conectar"
 msgid "Connect {0}"
 msgstr "Conectar {0}"
 
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "Connect {host} in Settings to import from this repository."
+msgstr "Conecte {host} nas configurações para importar deste repositório."
+
 #: src/features/chat/header/direct-commit.tsx
 msgid "Connect {host} in Settings to open the pull request. The branch is pushed."
 msgstr "Conecte {host} nas configurações para abrir o pull request. A branch foi enviada."
@@ -9714,8 +9726,8 @@ msgid "Connect Feishu / Lark"
 msgstr "Conectar Feishu / Lark"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "Connect GitHub in Settings → Connectors to import from a repository."
-msgstr "Conecte o GitHub em Configurações → Conectores para importar de um repositório."
+#~ msgid "Connect GitHub in Settings → Connectors to import from a repository."
+#~ msgstr "Conecte o GitHub em Configurações → Conectores para importar de um repositório."
 
 #: src/features/chat/header/commit-reasons.ts
 #~ msgid "Connect GitHub in Settings to open the pull request. The branch is pushed."
@@ -17299,6 +17311,10 @@ msgstr "Arquivos"
 msgid "Files cannot be attached in a locked chat."
 msgstr "Não é possível anexar arquivos em um chat bloqueado."
 
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "Files cannot be imported from this repository's host."
+msgstr "Não é possível importar arquivos do host deste repositório."
+
 #: src/features/chat/thread/host-changes.tsx
 msgid "Files changed by this turn"
 msgstr "Arquivos alterados neste turno"
@@ -18624,12 +18640,12 @@ msgstr "GitHub"
 #~ msgstr "Não foi possível acessar o GitHub para abrir o pull request. A branch foi enviada."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "GitHub did not answer. Try again in a moment."
-msgstr "O GitHub não respondeu. Tente novamente em instantes."
+#~ msgid "GitHub did not answer. Try again in a moment."
+#~ msgstr "O GitHub não respondeu. Tente novamente em instantes."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "GitHub is limiting requests. Try again in a few minutes."
-msgstr "O GitHub está limitando as solicitações. Tente novamente em alguns minutos."
+#~ msgid "GitHub is limiting requests. Try again in a few minutes."
+#~ msgstr "O GitHub está limitando as solicitações. Tente novamente em alguns minutos."
 
 #: src/features/chat/header/commit-reasons.ts
 #~ msgid "GitHub needs to be connected again to open the pull request. The branch is pushed."
@@ -23261,7 +23277,7 @@ msgstr ""
 msgid "Looks for AGENTS.md, CLAUDE.md and GEMINI.md at the repository's root, and for a rules folder."
 msgstr "Procura AGENTS.md, CLAUDE.md e GEMINI.md na raiz do repositório e uma pasta de regras."
 
-#. placeholder {0}: repoName(chosen.url)
+#. placeholder {0}: repoLabel(chosen.url)
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Looks for AGENTS.md, CLAUDE.md and GEMINI.md at the root of {0}, and for a rules folder."
 msgstr "Procura AGENTS.md, CLAUDE.md e GEMINI.md na raiz de {0} e uma pasta de regras."
@@ -27727,8 +27743,8 @@ msgid "Only from: and subject:, joined with OR and parentheses; as in Gmail, an 
 msgstr ""
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "Only GitHub repositories can be imported from."
-msgstr "Só é possível importar de repositórios do GitHub."
+#~ msgid "Only GitHub repositories can be imported from."
+#~ msgstr "Só é possível importar de repositórios do GitHub."
 
 #: src/features/evals/components/run-comparison.tsx
 msgid "Only in one run"
@@ -42402,8 +42418,12 @@ msgid "This repository is already listed."
 msgstr "Este repositório já está na lista."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "This repository is too large for GitHub to list in full, so some instruction files may be missing here."
-msgstr "Este repositório é grande demais para o GitHub listá-lo por completo, por isso alguns arquivos de instruções podem estar faltando aqui."
+msgid "This repository is too large for {host} to list in full, so some instruction files may be missing here."
+msgstr "Este repositório é grande demais para {host} listar por completo, então alguns arquivos de instruções podem estar faltando aqui."
+
+#: src/features/projects/components/repo-rule-file-import.tsx
+#~ msgid "This repository is too large for GitHub to list in full, so some instruction files may be missing here."
+#~ msgstr "Este repositório é grande demais para o GitHub listá-lo por completo, por isso alguns arquivos de instruções podem estar faltando aqui."
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This repository URL is too long."
@@ -47285,6 +47305,10 @@ msgstr "Sua conta já tem o número máximo de chaves de API, então a linha de 
 msgid "Your account and all associated data are being deleted. This cannot be cancelled."
 msgstr "Sua conta e todos os dados associados estão sendo excluídos. Isso não pode ser cancelado."
 
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "Your account on {host} cannot read this repository."
+msgstr "Sua conta em {host} não pode ler este repositório."
+
 #: src/features/marketing/components/landing-page.tsx
 #~ msgid "Your AI workspace <0>starts here.</0>"
 #~ msgstr "Seu espaço de trabalho de IA <0>começa aqui.</0>"
@@ -47543,12 +47567,12 @@ msgid "Your Git servers could not be loaded."
 msgstr "Não foi possível carregar seus servidores Git."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "Your GitHub account cannot read this repository."
-msgstr "Sua conta do GitHub não pode ler este repositório."
+#~ msgid "Your GitHub account cannot read this repository."
+#~ msgstr "Sua conta do GitHub não pode ler este repositório."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "Your GitHub sign-in has expired. Connect GitHub again in Settings → Connectors."
-msgstr "Seu login no GitHub expirou. Conecte o GitHub novamente em Configurações → Conectores."
+#~ msgid "Your GitHub sign-in has expired. Connect GitHub again in Settings → Connectors."
+#~ msgstr "Seu login no GitHub expirou. Conecte o GitHub novamente em Configurações → Conectores."
 
 #. placeholder {0}: formatNumber(contextStats.estimatedTokens, i18n.locale)
 #: src/features/chat/thread/composer-input.tsx
@@ -47799,6 +47823,10 @@ msgstr ""
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Your side question"
 msgstr "Sua pergunta paralela"
+
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "Your sign-in to {host} has expired. Connect it again in Settings."
+msgstr "Seu login em {host} expirou. Conecte-o novamente nas configurações."
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Your skills could not be loaded."

@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { FC, FormEvent } from "react";
 import { useId, useState } from "react";
 
-import type { GitServerId, GitServerInput } from "./hooks/use-git-servers";
+import type { GitServerInput } from "./hooks/use-git-servers";
 import { useGitServers } from "./hooks/use-git-servers";
 
 type Kind = GitServerInput["kind"];
@@ -264,7 +264,7 @@ const GitServers: FC = () => {
                     const { id } = removing;
 
                     setRemoving(null);
-                    await remove.mutateAsync({ id: id as GitServerId }).catch(() => setRemoveFailed(true));
+                    await remove(id).catch(() => setRemoveFailed(true));
                 }}
                 onOpenChange={(open) => !open && setRemoving(null)}
                 open={removing !== null}

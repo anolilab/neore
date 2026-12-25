@@ -19,6 +19,7 @@ import type { FileStatus, PullRequestDetail, PullRequestFile, PullRequestRef } f
 import { GITLAB_MAX_REVIEWERS_PER_CALL, gitlabChanges } from "./gitlab-changes";
 import { gitlabChecks } from "./gitlab-checks";
 import { gitlabComments } from "./gitlab-comments";
+import { gitlabFileReader } from "./gitlab-files";
 import type { GitlabServer } from "./gitlab-host";
 import { byId, createGitlabHost, GITLAB_PAGE_SIZE, hasNextPage, headOf, isProject, readable, readList, refused, totalOf } from "./gitlab-host";
 import { gitlabInbox } from "./gitlab-inbox";
@@ -103,6 +104,7 @@ export const GITLAB_CAPABILITIES: HostCapabilityReport = {
                 supported: true,
             },
         },
+        repository: { readFiles: NATIVE },
         review: {
             batchedSubmit: {
                 degradation: "divergent",
@@ -276,6 +278,7 @@ export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
 
             return { aheadBy: commitTotalOf(commits, rows.length), behindBy: mergeRequest.diverged_commits_count };
         },
+        files: gitlabFileReader(host),
         getBranchSha: async (request, repo, branch) => {
             const found = z
                 .object({ commit: z.object({ id: z.string() }) })

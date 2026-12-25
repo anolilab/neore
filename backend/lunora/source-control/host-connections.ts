@@ -137,22 +137,27 @@ export const connectHost = authAction
         return saved ? { login: checked.login, status: "ok" as const } : { status: "limit" as const };
     });
 
-/** Forgets the token. It stays valid on the host until the person revokes it there. */
+/**
+ * Forgets the token. It stays valid on the host until the person revokes it there. `ownerId` is the account the removal was
+ * authenticated under, whose Develop reads a page then drops (`use-remove-host-connection.ts` in the web app), as for
+ * `disconnectConnector`.
+ */
 export const removeHostConnection = authMutation
     .use(rateLimit("byok/save"))
     .input({ id: v.id("sourceControlConnections") })
-    .output(v.object({ removed: v.boolean() }))
+    .output(v.object({ ownerId: v.string(), removed: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
         refuseImpersonation(ctx.user.impersonatedBy);
 
+        const ownerId = ctx.user.userId;
         const row = await ctx.db.get("sourceControlConnections", args.id);
 
-        if (row?.userId !== ctx.user.userId) {
-            return { removed: false };
+        if (row?.userId !== ownerId) {
+            return { ownerId, removed: false };
         }
 
         await ctx.db.delete("sourceControlConnections", row._id);
         ctx.log.event("source_control.remove_host_connection", { kind: row.kind });
 
-        return { removed: true };
+        return { ownerId, removed: true };
     });

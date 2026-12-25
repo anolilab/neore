@@ -78,10 +78,10 @@
   `PROJECT_CONTEXT_EXPORT_BYTES` of the output (`gdpr/steps.ts`; a carried one is neither exported nor counted); one
   past it is left out, its project marked `ruleFilesOmitted` too. The rule files' read budget counts the bytes
   the triggers actually read (`collectAllTriggers` reports `readBytes`), not the triggers' allowance.
-- **Import from a repository** (`rule-file-repo.ts`, `source-control/repo-rule-files.ts`): two actions, list then read, with the person's own GitHub
-  token, for whoever may save the rule files (`repoForRuleFileImport`) and a repository the project lists. A listing pins one commit and walks git
-  trees by SHA (never `ref:path`, never recursive; a cut tree is reported as `truncated`, and a rules folder whose cut tree shows no Markdown is still
-  the one listed); the read takes that commit's SHA, never a branch, lists it again (found under this repository, `/git/commits/{sha}`) and reads only
+- **Import from a repository** (`rule-file-repo.ts`, `source-control/repo-rule-files.ts`): two actions, list then read, with the person's own
+  token for the repository's host (a driver's `files`, `source-control/repo-files.ts`; nothing here knows the host), for whoever may save the rule files (`repoForRuleFileImport`) and a repository the project lists. A listing pins one commit and walks git
+  trees by SHA (GitLab: a folder by its path at that commit; never `ref:path`, never recursive; a cut tree is reported as `truncated`, and a rules folder whose cut tree shows no Markdown is still
+  the one listed); the read takes that commit's SHA, never a branch, lists it again (found under this repository, `openCommit`) and reads only
   what that listing offers, by the blob SHA it gave (a link's only when, followed again, it ends there: never as another listed file's SHA, so a
   refused link stays refused; each hop a host request), never through the contents API. Each action stays within `HOST_FETCHES_PER_IMPORT` host requests, every redirect
   hop (`beforeRedirect`, charged after its origin is checked) and a 401's repeat included (`fetchBudget`, under the Workers 50-subrequest cap with its

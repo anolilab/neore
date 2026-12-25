@@ -1093,16 +1093,17 @@ describe("project rule files imported from the project's repository", () => {
     });
 
     it.each([
-        ["not_connected", "Connect GitHub in Settings → Connectors to import from a repository."],
+        ["not_connected", "Connect GitHub in Settings to import from this repository."],
+        ["not_connected", "Connect gitlab.com in Settings to import from this repository.", "https://gitlab.com/acme/web.git"],
         // Redirects spent the listing's requests: a retry meets the same ones, so it is not called GitHub not answering.
         [
             "budget_spent",
             "The repository's listing took too long to read. Try again; if it keeps happening, give the project the repository's current address, or add the file directly with Import files.",
         ],
-    ])("says why the repository could not be read (%s) and adds nothing", async (status, said) => {
+    ])("says why the repository could not be read (%s) and adds nothing", async (status, said, url = REPO.url) => {
         const user = userEvent.setup();
 
-        backend.repos = [REPO];
+        backend.repos = [{ ...REPO, url }];
         backend.repoList.mockResolvedValue({ status });
         renderEditor();
         await user.click(await screen.findByRole("button", { name: "Import from repository" }));

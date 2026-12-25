@@ -1336,9 +1336,17 @@ msgstr "{hiddenRemoved, plural, one {# invisible character was removed from your
 msgid "{host} could not be reached to open the pull request. The branch is pushed."
 msgstr "{host} could not be reached to open the pull request. The branch is pushed."
 
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "{host} did not answer. Try again in a moment."
+msgstr "{host} did not answer. Try again in a moment."
+
 #: src/features/settings/components/chat/mcp-settings.tsx
 #~ msgid "{host} does not register apps automatically, so this server cannot be signed in to yet"
 #~ msgstr "{host} does not register apps automatically, so this server cannot be signed in to yet"
+
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "{host} is limiting requests. Try again in a few minutes."
+msgstr "{host} is limiting requests. Try again in a few minutes."
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "{host} needs to be connected again to open the pull request. The branch is pushed."
@@ -9639,6 +9647,10 @@ msgstr "Connect"
 msgid "Connect {0}"
 msgstr "Connect {0}"
 
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "Connect {host} in Settings to import from this repository."
+msgstr "Connect {host} in Settings to import from this repository."
+
 #: src/features/chat/header/direct-commit.tsx
 msgid "Connect {host} in Settings to open the pull request. The branch is pushed."
 msgstr "Connect {host} in Settings to open the pull request. The branch is pushed."
@@ -9713,8 +9725,8 @@ msgid "Connect Feishu / Lark"
 msgstr "Connect Feishu / Lark"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "Connect GitHub in Settings → Connectors to import from a repository."
-msgstr "Connect GitHub in Settings → Connectors to import from a repository."
+#~ msgid "Connect GitHub in Settings → Connectors to import from a repository."
+#~ msgstr "Connect GitHub in Settings → Connectors to import from a repository."
 
 #: src/features/chat/header/commit-reasons.ts
 #~ msgid "Connect GitHub in Settings to open the pull request. The branch is pushed."
@@ -17298,6 +17310,10 @@ msgstr "Files"
 msgid "Files cannot be attached in a locked chat."
 msgstr "Files cannot be attached in a locked chat."
 
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "Files cannot be imported from this repository's host."
+msgstr "Files cannot be imported from this repository's host."
+
 #: src/features/chat/thread/host-changes.tsx
 msgid "Files changed by this turn"
 msgstr "Files changed by this turn"
@@ -18623,12 +18639,12 @@ msgstr "GitHub"
 #~ msgstr "GitHub could not be reached to open the pull request. The branch is pushed."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "GitHub did not answer. Try again in a moment."
-msgstr "GitHub did not answer. Try again in a moment."
+#~ msgid "GitHub did not answer. Try again in a moment."
+#~ msgstr "GitHub did not answer. Try again in a moment."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "GitHub is limiting requests. Try again in a few minutes."
-msgstr "GitHub is limiting requests. Try again in a few minutes."
+#~ msgid "GitHub is limiting requests. Try again in a few minutes."
+#~ msgstr "GitHub is limiting requests. Try again in a few minutes."
 
 #: src/features/chat/header/commit-reasons.ts
 #~ msgid "GitHub needs to be connected again to open the pull request. The branch is pushed."
@@ -23260,7 +23276,7 @@ msgstr "Looks at the sources below before each scheduled run and skips the run w
 msgid "Looks for AGENTS.md, CLAUDE.md and GEMINI.md at the repository's root, and for a rules folder."
 msgstr "Looks for AGENTS.md, CLAUDE.md and GEMINI.md at the repository's root, and for a rules folder."
 
-#. placeholder {0}: repoName(chosen.url)
+#. placeholder {0}: repoLabel(chosen.url)
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Looks for AGENTS.md, CLAUDE.md and GEMINI.md at the root of {0}, and for a rules folder."
 msgstr "Looks for AGENTS.md, CLAUDE.md and GEMINI.md at the root of {0}, and for a rules folder."
@@ -27726,8 +27742,8 @@ msgid "Only from: and subject:, joined with OR and parentheses; as in Gmail, an 
 msgstr "Only from: and subject:, joined with OR and parentheses; as in Gmail, an OR binds tighter than the space around it, and the terms are saved with every group in parentheses. The first check only records what is in your inbox now; mail from the last two days is looked at. A search that matches more than 200 messages in that time, or has more than {EVENT_MAX_MAIL_THREAD_READS} threads of over five messages to read, stops the trigger: narrow it with a sender or a subject."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "Only GitHub repositories can be imported from."
-msgstr "Only GitHub repositories can be imported from."
+#~ msgid "Only GitHub repositories can be imported from."
+#~ msgstr "Only GitHub repositories can be imported from."
 
 #: src/features/evals/components/run-comparison.tsx
 msgid "Only in one run"
@@ -42401,8 +42417,12 @@ msgid "This repository is already listed."
 msgstr "This repository is already listed."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "This repository is too large for GitHub to list in full, so some instruction files may be missing here."
-msgstr "This repository is too large for GitHub to list in full, so some instruction files may be missing here."
+msgid "This repository is too large for {host} to list in full, so some instruction files may be missing here."
+msgstr "This repository is too large for {host} to list in full, so some instruction files may be missing here."
+
+#: src/features/projects/components/repo-rule-file-import.tsx
+#~ msgid "This repository is too large for GitHub to list in full, so some instruction files may be missing here."
+#~ msgstr "This repository is too large for GitHub to list in full, so some instruction files may be missing here."
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This repository URL is too long."
@@ -47284,6 +47304,10 @@ msgstr "Your account already has the maximum number of API keys, so the command 
 msgid "Your account and all associated data are being deleted. This cannot be cancelled."
 msgstr "Your account and all associated data are being deleted. This cannot be cancelled."
 
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "Your account on {host} cannot read this repository."
+msgstr "Your account on {host} cannot read this repository."
+
 #: src/features/marketing/components/landing-page.tsx
 #~ msgid "Your AI workspace <0>starts here.</0>"
 #~ msgstr "Your AI workspace <0>starts here.</0>"
@@ -47542,12 +47566,12 @@ msgid "Your Git servers could not be loaded."
 msgstr "Your Git servers could not be loaded."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "Your GitHub account cannot read this repository."
-msgstr "Your GitHub account cannot read this repository."
+#~ msgid "Your GitHub account cannot read this repository."
+#~ msgstr "Your GitHub account cannot read this repository."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "Your GitHub sign-in has expired. Connect GitHub again in Settings → Connectors."
-msgstr "Your GitHub sign-in has expired. Connect GitHub again in Settings → Connectors."
+#~ msgid "Your GitHub sign-in has expired. Connect GitHub again in Settings → Connectors."
+#~ msgstr "Your GitHub sign-in has expired. Connect GitHub again in Settings → Connectors."
 
 #. placeholder {0}: formatNumber(contextStats.estimatedTokens, i18n.locale)
 #: src/features/chat/thread/composer-input.tsx
@@ -47798,6 +47822,10 @@ msgstr "Your settings could not be loaded, so the time cannot be shown in your t
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Your side question"
 msgstr "Your side question"
+
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "Your sign-in to {host} has expired. Connect it again in Settings."
+msgstr "Your sign-in to {host} has expired. Connect it again in Settings."
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Your skills could not be loaded."

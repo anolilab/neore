@@ -16,6 +16,7 @@ import { AZURE_HEADERS, azureAuthorization, branchOf, createAzureContext, loginO
 import { AZURE_COMMIT_LIMIT, AZURE_FILE_LIMIT, createFileReads } from "./azure-files";
 import { createMergeCalls, DESCRIPTION_MAX_CHARS, isMerged, mergeStateNow } from "./azure-merge";
 import { createPolicyReads } from "./azure-policies";
+import { azureFileReader } from "./azure-repo-files";
 import { createReviewCalls, isReviewerLogin, MAX_REVIEWERS_PER_CALL } from "./azure-review";
 import { createSubmitCalls } from "./azure-submit";
 import { createWorkItemReader } from "./azure-work-items";
@@ -84,6 +85,7 @@ const AZURE_CAPABILITIES: HostCapabilityReport = {
             guide: NATIVE,
             revert: NATIVE,
         },
+        repository: { readFiles: NATIVE },
         review: {
             batchedSubmit: synthetic(
                 "Azure DevOps has no batched review: the comments are posted one after another, then the vote. What could not be posted stays in the draft.",
@@ -247,6 +249,7 @@ export const createAzureDriver = (server: AzureServer): HostDriver => {
         authorization: azureAuthorization,
         compareWithBase: async (request, ref, baseBranch, headSha) => await files.compare(request, ref.repository, baseBranch, headSha),
         descriptionMaxChars: DESCRIPTION_MAX_CHARS,
+        files: azureFileReader(context, files.readBlob),
         getBranchSha: async (request, repo, branch) => {
             const refName = refOf(branch);
 

@@ -54,6 +54,7 @@ import type {
 import { DESCRIPTION_CHANGED_REASON } from "../types";
 import { GITHUB_WEB_ORIGIN, signedInLogin, splitGithubRepo } from "./github-address";
 import { COMMENT_FIELDS, commentsOf, editComment, listDiscussions, postComment } from "./github-comments";
+import { githubFileReader } from "./github-files";
 import { githubIssueReader } from "./github-issues";
 import { approveRun, listRunsAwaitingApproval } from "./github-runs";
 import { mergeStack, pullStackSchema, readBackgroundMerge, readStack, stackOf, stackOrUnreadable } from "./github-stack";
@@ -121,6 +122,7 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
             guide: NATIVE,
             revert: NATIVE,
         },
+        repository: { readFiles: NATIVE },
         review: {
             batchedSubmit: NATIVE,
             editComments: NATIVE,
@@ -1886,6 +1888,7 @@ export const githubDriver: HostDriver = {
     createPullRequest,
     editComment,
     editPullRequest,
+    files: githubFileReader,
     findOpenPullRequest,
     getBranchSha,
     getDefaultBranch,

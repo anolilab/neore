@@ -1337,9 +1337,17 @@ msgstr "{hiddenRemoved, plural, other {已从你的消息中移除 # 个不可�
 msgid "{host} could not be reached to open the pull request. The branch is pushed."
 msgstr "无法连接 {host} 以打开拉取请求。分支已推送。"
 
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "{host} did not answer. Try again in a moment."
+msgstr "{host} 没有响应。请稍后重试。"
+
 #: src/features/settings/components/chat/mcp-settings.tsx
 #~ msgid "{host} does not register apps automatically, so this server cannot be signed in to yet"
 #~ msgstr "{host} 不会自动注册应用，因此暂时无法登录此服务器"
+
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "{host} is limiting requests. Try again in a few minutes."
+msgstr "{host} 正在限制请求。请几分钟后重试。"
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "{host} needs to be connected again to open the pull request. The branch is pushed."
@@ -9640,6 +9648,10 @@ msgstr "连接"
 msgid "Connect {0}"
 msgstr "连接 {0}"
 
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "Connect {host} in Settings to import from this repository."
+msgstr "请在设置中连接 {host} 以从此仓库导入。"
+
 #: src/features/chat/header/direct-commit.tsx
 msgid "Connect {host} in Settings to open the pull request. The branch is pushed."
 msgstr "请在设置中连接 {host} 以打开拉取请求。分支已推送。"
@@ -9714,8 +9726,8 @@ msgid "Connect Feishu / Lark"
 msgstr "连接 Feishu / Lark"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "Connect GitHub in Settings → Connectors to import from a repository."
-msgstr "请在“设置 → 连接器”中连接 GitHub，以便从仓库导入。"
+#~ msgid "Connect GitHub in Settings → Connectors to import from a repository."
+#~ msgstr "请在“设置 → 连接器”中连接 GitHub，以便从仓库导入。"
 
 #: src/features/chat/header/commit-reasons.ts
 #~ msgid "Connect GitHub in Settings to open the pull request. The branch is pushed."
@@ -17299,6 +17311,10 @@ msgstr "文件"
 msgid "Files cannot be attached in a locked chat."
 msgstr "锁定的聊天中无法附加文件。"
 
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "Files cannot be imported from this repository's host."
+msgstr "无法从此仓库所在的主机导入文件。"
+
 #: src/features/chat/thread/host-changes.tsx
 msgid "Files changed by this turn"
 msgstr "本轮更改的文件"
@@ -18624,12 +18640,12 @@ msgstr "GitHub"
 #~ msgstr "无法连接 GitHub 以打开拉取请求。分支已推送。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "GitHub did not answer. Try again in a moment."
-msgstr "GitHub 没有响应。请稍后重试。"
+#~ msgid "GitHub did not answer. Try again in a moment."
+#~ msgstr "GitHub 没有响应。请稍后重试。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "GitHub is limiting requests. Try again in a few minutes."
-msgstr "GitHub 正在限制请求。请几分钟后重试。"
+#~ msgid "GitHub is limiting requests. Try again in a few minutes."
+#~ msgstr "GitHub 正在限制请求。请几分钟后重试。"
 
 #: src/features/chat/header/commit-reasons.ts
 #~ msgid "GitHub needs to be connected again to open the pull request. The branch is pushed."
@@ -23261,7 +23277,7 @@ msgstr ""
 msgid "Looks for AGENTS.md, CLAUDE.md and GEMINI.md at the repository's root, and for a rules folder."
 msgstr "在仓库根目录中查找 AGENTS.md、CLAUDE.md 和 GEMINI.md，以及规则文件夹。"
 
-#. placeholder {0}: repoName(chosen.url)
+#. placeholder {0}: repoLabel(chosen.url)
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Looks for AGENTS.md, CLAUDE.md and GEMINI.md at the root of {0}, and for a rules folder."
 msgstr "在 {0} 的根目录中查找 AGENTS.md、CLAUDE.md 和 GEMINI.md，以及规则文件夹。"
@@ -27727,8 +27743,8 @@ msgid "Only from: and subject:, joined with OR and parentheses; as in Gmail, an 
 msgstr ""
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "Only GitHub repositories can be imported from."
-msgstr "只能从 GitHub 仓库导入。"
+#~ msgid "Only GitHub repositories can be imported from."
+#~ msgstr "只能从 GitHub 仓库导入。"
 
 #: src/features/evals/components/run-comparison.tsx
 msgid "Only in one run"
@@ -42402,8 +42418,12 @@ msgid "This repository is already listed."
 msgstr "此仓库已在列表中。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "This repository is too large for GitHub to list in full, so some instruction files may be missing here."
-msgstr "此仓库太大，GitHub 无法完整列出，因此这里可能缺少部分指令文件。"
+msgid "This repository is too large for {host} to list in full, so some instruction files may be missing here."
+msgstr "此仓库太大，{host} 无法完整列出，因此这里可能缺少部分说明文件。"
+
+#: src/features/projects/components/repo-rule-file-import.tsx
+#~ msgid "This repository is too large for GitHub to list in full, so some instruction files may be missing here."
+#~ msgstr "此仓库太大，GitHub 无法完整列出，因此这里可能缺少部分指令文件。"
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This repository URL is too long."
@@ -47285,6 +47305,10 @@ msgstr "你的账户已达 API 密钥数量上限，因此命令行未登录。�
 msgid "Your account and all associated data are being deleted. This cannot be cancelled."
 msgstr "你的账号及所有相关数据正在被删除，此操作无法取消。"
 
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "Your account on {host} cannot read this repository."
+msgstr "你在 {host} 上的账号无法读取此仓库。"
+
 #: src/features/marketing/components/landing-page.tsx
 #~ msgid "Your AI workspace <0>starts here.</0>"
 #~ msgstr "你的 AI 工作区<0>从这里开始。</0>"
@@ -47543,12 +47567,12 @@ msgid "Your Git servers could not be loaded."
 msgstr "无法加载你的 Git 服务器。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "Your GitHub account cannot read this repository."
-msgstr "你的 GitHub 账户无法读取此仓库。"
+#~ msgid "Your GitHub account cannot read this repository."
+#~ msgstr "你的 GitHub 账户无法读取此仓库。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "Your GitHub sign-in has expired. Connect GitHub again in Settings → Connectors."
-msgstr "你的 GitHub 登录已过期。请在“设置 → 连接器”中重新连接 GitHub。"
+#~ msgid "Your GitHub sign-in has expired. Connect GitHub again in Settings → Connectors."
+#~ msgstr "你的 GitHub 登录已过期。请在“设置 → 连接器”中重新连接 GitHub。"
 
 #. placeholder {0}: formatNumber(contextStats.estimatedTokens, i18n.locale)
 #: src/features/chat/thread/composer-input.tsx
@@ -47799,6 +47823,10 @@ msgstr ""
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Your side question"
 msgstr "你的旁支问题"
+
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "Your sign-in to {host} has expired. Connect it again in Settings."
+msgstr "你在 {host} 上的登录已过期。请在设置中重新连接。"
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Your skills could not be loaded."

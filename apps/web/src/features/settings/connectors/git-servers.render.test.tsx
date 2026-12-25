@@ -22,7 +22,7 @@ vi.mock("@lingui/react/macro", () => {
 vi.mock("./hooks/use-git-servers", () => {
     return {
         useGitServers: () => {
-            return { connect: { isPending: false, mutateAsync: connect }, list, remove: { mutateAsync: remove } };
+            return { connect: { isPending: false, mutateAsync: connect }, list, remove };
         },
     };
 });
@@ -31,7 +31,7 @@ const SERVER = { basePath: "/git", expiresAt: null, id: "c1", kind: "gitlab", lo
 
 beforeEach(() => {
     connect.mockReset();
-    remove.mockReset().mockResolvedValue({ removed: true });
+    remove.mockReset().mockResolvedValue(undefined);
     list.data = { connections: [], limit: 10 };
 });
 
@@ -80,6 +80,6 @@ describe("GitServers", () => {
 
         expect(remove).not.toHaveBeenCalled();
         fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
-        await vi.waitFor(() => expect(remove).toHaveBeenCalledWith({ id: "c1" }));
+        await vi.waitFor(() => expect(remove).toHaveBeenCalledWith("c1"));
     });
 });
