@@ -1,14 +1,21 @@
-//! The `neore-host pair | run | unpair` commands: argument handling around [`pair`](super::pair),
-//! [`serve`](super::serve) and [`vault`](super::vault). Nothing here opens a listener.
+//! The `neore-host pair | run | allow | disallow | rules | service | unpair` commands: argument handling around
+//! [`pair`](super::pair), [`work`](super::work), [`rules`](super::rules), [`service`](super::service) and
+//! [`vault`](super::vault). Nothing here opens a listener.
 
 use std::io;
 use std::path::Path;
 use std::process::ExitCode;
 
-use super::http::UreqHttp;
+use super::client::{Client, MAX_ANSWER_BYTES};
+use super::http::{validate_backend, UreqHttp};
 use super::pair::{self, Identity, SystemTimer};
+use super::rules::{self, Change, Rules, RULES_FILE};
 use super::serve::{RunLock, Service};
-use super::vault::{default_dir, OsKeychain, Vault};
+use super::service::{self, Manager, OsRunner, Units};
+use super::vault::{default_dir, temporary_of, OsKeychain, Storage, Vault, NOT_PAIRED};
+use super::work::{Ending, Machine, Stop};
+use crate::actions::now_ms;
+use crate::sandbox;
 
 /// A host name reduced as the backend reduces it (`cleanHostname` in `backend/lunora/auth/cli-device-auth.ts`):
 /// letters, digits, `_`, `.` and `-` only, at most 64 characters, `unknown-host` when nothing is left.
@@ -28,21 +35,23 @@ fn stored_name(raw: &str) -> String {
     }
 }
 
-/// Wall-clock milliseconds since the epoch: a signed call's `expiresAt` is a date, so `run` compares it with this,
-/// never with `SystemTimer`, which only measures durations.
-fn wall_now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|age| age.as_millis() as u64)
-        .unwrap_or_default()
-}
-
 /// The used-nonce history `run` keeps beside the pairing.
 const NONCE_FILE: &str = "nonces.json";
 
+/// What `run` exits with when there is no pairing the backend accepts: starting it again changes nothing.
+const EXIT_UNPAIRED: u8 = 3;
+
+const COMMANDS: &[&str] = &[
+    "pair", "run", "allow", "disallow", "rules", "service", "unpair",
+];
+
 pub const USAGE: &str = "usage:
   neore-host pair --backend <https-origin> [--name <machine name>]   show a code to approve in the web app
-  neore-host run                                                     decide which signed calls are for this machine
+  neore-host allow [--folder <path>] [--tool <name>] [--network]     let calls use a folder, a tool, the network (nothing is allowed at first)
+  neore-host disallow [--folder <path>] [--tool <name>] [--network]  take that back
+  neore-host rules [--json]                                          show what is allowed
+  neore-host run                                                     go online and run the calls the rules allow, until stopped
+  neore-host service install [--now] | uninstall | status            keep `run` going through systemd or launchd
   neore-host unpair [--dry-run | --yes]                              forget the pairing on this machine (asks first; --yes skips the question, --dry-run only shows it)
   neore-host --stdio [--launch <id> [--desktop <tag>]]               the pipe a desktop drives
 
@@ -110,7 +119,7 @@ pub fn main(command: &str, args: impl Iterator<Item = String>) -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    if matches!(command, "pair" | "run" | "unpair") && asks_for_help(args.as_slice()) {
+    if COMMANDS.contains(&command) && asks_for_help(args.as_slice()) {
         println!("{}", help_for(command));
 
         return ExitCode::SUCCESS;
@@ -175,7 +184,8 @@ pub fn main(command: &str, args: impl Iterator<Item = String>) -> ExitCode {
                 // What an unpair interrupted between the record and the history left behind belongs to the old pairing,
                 // so it goes before a new one starts: the new secret cannot sign the old calls anyway.
                 Ok(None) => {
-                    if let Err(error) = vault.forget().and_then(|()| forget_nonces(vault.dir())) {
+                    if let Err(error) = vault.forget().and_then(|()| forget_belongings(vault.dir()))
+                    {
                         eprintln!("neore-host: {error}");
 
                         return ExitCode::FAILURE;
@@ -221,7 +231,7 @@ pub fn main(command: &str, args: impl Iterator<Item = String>) -> ExitCode {
                     );
 
                     println!(
-                        "Run `neore-host run` to have this machine decide which calls are for it."
+                        "Nothing may run here yet. Say what may with `neore-host allow --folder <path> --tool fs_read`, then start `neore-host run`, or `neore-host service install --now` to keep it running."
                     );
 
                     ExitCode::SUCCESS
@@ -233,73 +243,28 @@ pub fn main(command: &str, args: impl Iterator<Item = String>) -> ExitCode {
                 }
             }
         }
-        "run" => {
-            if args.next().is_some() {
-                eprintln!("{USAGE}");
+        "run" => match args.as_slice() {
+            [] => run(&vault, false),
+            [one] if one == "--service" => run(&vault, true),
+            _ => usage(),
+        },
+        "allow" | "disallow" => match change_request(args.as_slice()) {
+            Some(change) => match rules::change(&vault, command == "allow", change) {
+                Ok(rules) => {
+                    println!("{}", rules.describe(vault.dir(), &sandbox::support()));
 
-                return ExitCode::from(2);
-            }
-
-            let _lock = match RunLock::acquire(vault.dir()) {
-                Ok(lock) => lock,
-                Err(error) => {
-                    eprintln!("neore-host: {error}");
-
-                    return ExitCode::FAILURE;
+                    ExitCode::SUCCESS
                 }
-            };
-
-            let loaded = match vault.load() {
-                Ok(Some(loaded)) => loaded,
-                Ok(None) => {
-                    eprintln!(
-                        "neore-host: this machine is not paired; run `neore-host pair` first"
-                    );
-
-                    return ExitCode::FAILURE;
-                }
-                Err(error) => {
-                    eprintln!("neore-host: {error}");
-
-                    return ExitCode::FAILURE;
-                }
-            };
-
-            eprintln!(
-                "neore-host: \"{}\" (device {}){}, secret in {}. Reading signed calls on stdin.",
-                loaded.record.name,
-                loaded.record.device_id,
-                if loaded.record.account.is_empty() {
-                    String::new()
-                } else {
-                    format!(" of {}", loaded.record.account)
-                },
-                loaded.record.storage.describe()
-            );
-
-            let mut service = match Service::new(
-                &loaded.record.device_id,
-                &loaded.secret,
-                &vault.dir().join(NONCE_FILE),
-                wall_now_ms(),
-            ) {
-                Ok(service) => service,
-                Err(error) => {
-                    eprintln!("neore-host: {error}");
-
-                    return ExitCode::FAILURE;
-                }
-            };
-
-            match service.run(io::stdin().lock(), io::stdout(), wall_now_ms) {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(error) => {
-                    eprintln!("neore-host: {error}");
-
-                    ExitCode::FAILURE
-                }
-            }
-        }
+                Err(error) => failure(&error),
+            },
+            None => usage(),
+        },
+        "rules" => match args.as_slice() {
+            [] => show_rules(&vault, false),
+            [one] if one == "--json" => show_rules(&vault, true),
+            _ => usage(),
+        },
+        "service" => service_command(&vault, args.as_slice()),
         "unpair" => match unpair_request(args.as_slice()) {
             UnpairRequest::Usage => {
                 eprintln!("{USAGE}");
@@ -315,6 +280,297 @@ pub fn main(command: &str, args: impl Iterator<Item = String>) -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+fn usage() -> ExitCode {
+    eprintln!("{USAGE}");
+
+    ExitCode::from(2)
+}
+
+fn failure(error: &str) -> ExitCode {
+    eprintln!("neore-host: {error}");
+
+    ExitCode::FAILURE
+}
+
+/// `neore-host run`. With `as_service` (what the service files pass) an ending that a restart cannot change is a success,
+/// so the service manager leaves it at that.
+fn run(vault: &Vault<'_>, as_service: bool) -> ExitCode {
+    #[cfg(unix)]
+    if as_service {
+        service::trim_log();
+
+        // A service manager's `PATH` lacks what the person's shell adds, and commands run with this process's.
+        if let Some(path) = crate::login_path::login_path() {
+            std::env::set_var("PATH", path);
+        }
+    }
+
+    let unpaired = |reason: &str| {
+        eprintln!("neore-host: {reason}");
+
+        if as_service {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::from(EXIT_UNPAIRED)
+        }
+    };
+    let _lock = match RunLock::acquire(vault.dir()) {
+        Ok(lock) => lock,
+        Err(error) => return failure(&error),
+    };
+
+    // systemd counts the starts itself; launchd would go on for ever.
+    if as_service
+        && Manager::current() == Some(Manager::Launchd)
+        && service::too_many_starts(vault.dir(), now_ms())
+    {
+        eprintln!("neore-host: started too often in a short time; not trying again. Run `neore-host service install --now` once the cause is gone.");
+
+        return ExitCode::SUCCESS;
+    }
+
+    let loaded = match vault.load() {
+        Ok(Some(loaded)) => loaded,
+        Ok(None) => return unpaired(NOT_PAIRED),
+        Err(error) => return failure(&error),
+    };
+    let backend = match validate_backend(&loaded.record.backend) {
+        Ok(backend) => backend,
+        Err(error) => return failure(&error),
+    };
+    let device_id = &loaded.record.device_id;
+    let mut judge = match Service::new(
+        device_id,
+        &loaded.secret,
+        &vault.dir().join(NONCE_FILE),
+        now_ms(),
+    ) {
+        Ok(judge) => judge,
+        Err(error) => return failure(&error),
+    };
+    let stop = std::sync::Arc::new(Stop::default());
+
+    #[cfg(unix)]
+    {
+        let stop = std::sync::Arc::clone(&stop);
+
+        // The first signal lets a running call finish or be reported; a second one ends it all at once.
+        if let Err(error) =
+            crate::launch::on_signals(&[libc::SIGTERM, libc::SIGINT], move |signal| {
+                if !stop.request() {
+                    crate::shell::kill_running();
+                    std::process::exit(128 + signal);
+                }
+            })
+        {
+            return failure(&format!("a stop signal cannot be handled: {error}"));
+        }
+    }
+
+    let http = UreqHttp::with_max_body(MAX_ANSWER_BYTES);
+    let log = |line: &str| eprintln!("neore-host: {line}");
+    let ending = Machine {
+        client: Client::new(&http, &backend, device_id, &loaded.secret),
+        device_id,
+        dir: vault.dir(),
+        log: &log,
+        name: &loaded.record.name,
+        secret: &loaded.secret,
+        stop: &stop,
+    }
+    .serve(&mut judge);
+
+    service::clear_starts(vault.dir());
+
+    match ending {
+        Ending::Stopped => {
+            log("stopped");
+
+            ExitCode::SUCCESS
+        }
+        Ending::Unpaired => unpaired(
+            "the backend no longer accepts this machine; it was probably removed in the web app. Run `neore-host unpair`, then pair again",
+        ),
+    }
+}
+
+/// `--folder <path>` and `--tool <name>`, any number of each, and `--network`; `None` when nothing or something else is named.
+fn change_request(args: &[String]) -> Option<Change> {
+    let mut change = Change::default();
+    let mut args = args.iter();
+
+    while let Some(argument) = args.next() {
+        match argument.as_str() {
+            "--network" => change.network = true,
+            "--folder" => change.folders.push(value_of(&mut args)?),
+            "--tool" => change.tools.push(value_of(&mut args)?),
+            _ => return None,
+        }
+    }
+
+    (change != Change::default()).then_some(change)
+}
+
+fn value_of<'a>(args: &mut impl Iterator<Item = &'a String>) -> Option<String> {
+    args.next()
+        .filter(|value| !value.is_empty() && !value.starts_with("--"))
+        .cloned()
+}
+
+fn show_rules(vault: &Vault<'_>, as_json: bool) -> ExitCode {
+    let rules = match vault.record() {
+        Ok(Some(record)) => Rules::load(vault.dir(), &record.device_id),
+        Ok(None) => Err(NOT_PAIRED.to_owned()),
+        Err(error) => Err(error),
+    };
+
+    match rules {
+        Ok(rules) if as_json => {
+            println!("{}", rules.as_json());
+
+            ExitCode::SUCCESS
+        }
+        Ok(rules) => {
+            println!("{}", rules.describe(vault.dir(), &sandbox::support()));
+
+            ExitCode::SUCCESS
+        }
+        Err(error) => failure(&error),
+    }
+}
+
+#[cfg(unix)]
+fn user_id() -> u32 {
+    // SAFETY: `geteuid` takes no arguments and cannot fail.
+    unsafe { libc::geteuid() }
+}
+
+#[cfg(not(unix))]
+fn user_id() -> u32 {
+    0
+}
+
+fn service_command(vault: &Vault<'_>, args: &[String]) -> ExitCode {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+
+    if !matches!(
+        words.as_slice(),
+        ["install"] | ["install", "--now"] | ["uninstall"] | ["status"]
+    ) {
+        return usage();
+    }
+
+    let Some(manager) = Manager::current() else {
+        return failure("the service is not available on this system (it needs systemd on Linux or launchd on macOS). `neore-host run` works in a terminal.");
+    };
+    let Some(home) = sandbox::home() else {
+        return failure("your home folder is unknown, so there is no place for the service file");
+    };
+
+    // Under sudo it would be root's service, for a pairing that is not root's.
+    if std::env::var_os("SUDO_UID").is_some() {
+        return failure(
+            "run this as yourself, without sudo: the service is yours, not the system's",
+        );
+    }
+
+    let units = Units {
+        home: &home,
+        manager,
+        pairing: vault.dir(),
+        runner: &OsRunner,
+        uid: user_id(),
+    };
+    let outcome = match words.as_slice() {
+        ["status"] => service_status(vault, &units),
+        ["uninstall"] => units.uninstall().map(|removed| {
+            if removed {
+                "The service is stopped and removed. The pairing and the rules are still here (`neore-host unpair` forgets them)."
+                    .to_owned()
+            } else {
+                "The service is not installed. Nothing to remove.".to_owned()
+            }
+        }),
+        words => std::env::current_exe()
+            .map_err(|error| format!("this program's own path is unknown: {error}"))
+            .and_then(|binary| service::check_binary(&binary, &service::temporary_folders()))
+            .and_then(|binary| service_install(vault, &units, &binary, words.contains(&"--now"))),
+    };
+
+    match outcome {
+        Ok(text) => {
+            println!("{text}");
+
+            ExitCode::SUCCESS
+        }
+        Err(error) => failure(&error),
+    }
+}
+
+fn service_install(
+    vault: &Vault<'_>,
+    units: &Units<'_>,
+    binary: &Path,
+    now: bool,
+) -> Result<String, String> {
+    let record = vault.record()?.ok_or(NOT_PAIRED)?;
+
+    units.install(binary, now)?;
+
+    let mut text = if now {
+        format!(
+            "The service is installed ({}), enabled and started. `neore-host service status` shows its state.",
+            units.file().display()
+        )
+    } else {
+        format!(
+            "The service is installed ({}) but not enabled and not started. Run `neore-host service install --now` to do both.",
+            units.file().display()
+        )
+    };
+
+    match units.manager {
+        Manager::Systemd => {
+            text.push_str("\nIt runs while you are logged in. To have it run from boot and after you log out, run `loginctl enable-linger` once.\nIts log: journalctl --user -u neore-host");
+
+            if record.storage == Storage::Keychain {
+                text.push_str("\nThe device secret is in your keychain, which is only open after you log in: before that the service cannot start.");
+            }
+        }
+        Manager::Launchd => {
+            text.push_str(&format!(
+                "\nIt runs while you are logged in at this Mac.\nIts log: {}",
+                vault.dir().join(service::LOG_FILE).display()
+            ));
+        }
+    }
+
+    Ok(text)
+}
+
+fn service_status(vault: &Vault<'_>, units: &Units<'_>) -> Result<String, String> {
+    let binary = std::env::current_exe()
+        .and_then(std::fs::canonicalize)
+        .map_err(|error| format!("this program's own path is unknown: {error}"))?;
+    let pairing = match vault.record() {
+        Ok(Some(record)) => format!(
+            "\"{}\" (device {}) on {}",
+            record.name, record.device_id, record.backend
+        ),
+        Ok(None) => "none; run `neore-host pair`".to_owned(),
+        Err(error) => format!("unknown ({error})"),
+    };
+
+    Ok(units.status(&binary)?.describe(&pairing))
+}
+
+/// Whether the service is still installed, for a command that ends what it serves.
+fn service_is_installed() -> bool {
+    Manager::current()
+        .zip(sandbox::home())
+        .is_some_and(|(manager, home)| manager.file(&home).exists())
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -368,8 +624,8 @@ fn unpair_dry_run(vault: &Vault<'_>) -> ExitCode {
         }
         Ok(None) => {
             // The real unpair also removes what an interrupted pairing or clean-up left, so the preview names it.
-            let leftovers: Vec<String> = [vault.temporary_record(), vault.dir().join(NONCE_FILE)]
-                .into_iter()
+            let leftovers: Vec<String> = std::iter::once(vault.temporary_record())
+                .chain(belongings(vault.dir()))
                 .filter(|path| path.exists())
                 .map(|path| path.display().to_string())
                 .collect();
@@ -415,7 +671,7 @@ fn unpair(vault: &Vault<'_>, confirmed: bool) -> ExitCode {
     // earlier unpair whose clean-up failed left behind (a temporary record, the call history) is removed here.
     let asked_about = match vault.record() {
         Ok(None) => {
-            return match vault.forget().and_then(|()| forget_nonces(vault.dir())) {
+            return match vault.forget().and_then(|()| forget_belongings(vault.dir())) {
                 Ok(()) => {
                     println!("This machine holds no pairing. Nothing to remove.");
 
@@ -468,13 +724,19 @@ fn unpair(vault: &Vault<'_>, confirmed: bool) -> ExitCode {
         }
     }
 
-    let outcome = vault.forget().and_then(|()| forget_nonces(vault.dir()));
+    let outcome = vault.forget().and_then(|()| forget_belongings(vault.dir()));
 
     drop(lock);
 
     match outcome {
         Ok(()) => {
             println!("This machine no longer holds a pairing. Remove the device in the web app (Settings, Devices) to end it there.");
+
+            if service_is_installed() {
+                println!(
+                    "The service is still installed: `neore-host service uninstall` removes it."
+                );
+            }
 
             ExitCode::SUCCESS
         }
@@ -486,11 +748,18 @@ fn unpair(vault: &Vault<'_>, confirmed: bool) -> ExitCode {
     }
 }
 
-/// The used-nonce history belongs to the pairing it was kept for. After the pairing is gone it protects nothing (the
-/// old secret is erased), and a damaged one would stop the next pairing's `run` from starting.
-fn forget_nonces(dir: &Path) -> Result<(), String> {
-    let path = dir.join(NONCE_FILE);
+/// What is kept beside the pairing and belongs to it: the used-nonce history, the owner's rules and the service's starts.
+fn belongings(dir: &Path) -> Vec<std::path::PathBuf> {
+    [NONCE_FILE, RULES_FILE, service::STARTS_FILE]
+        .iter()
+        .map(|name| dir.join(name))
+        .flat_map(|file| [temporary_of(&file), file])
+        .collect()
+}
 
+/// After the pairing is gone its history protects nothing (the old secret is erased), a damaged one would stop the next
+/// pairing's `run` from starting, and what one account's owner allowed is not allowed for the next.
+fn forget_belongings(dir: &Path) -> Result<(), String> {
     // The record's removal goes to disk first: a power loss must not keep the old pairing while losing its history,
     // which would let a call it already accepted be accepted again.
     #[cfg(unix)]
@@ -503,14 +772,20 @@ fn forget_nonces(dir: &Path) -> Result<(), String> {
             )
         })?;
 
-    match std::fs::remove_file(&path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!(
-            "the pairing was removed, but its call history {} could not be: {error}. Remove it before pairing again.",
-            path.display()
-        )),
+    for path in belongings(dir) {
+        match std::fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(format!(
+                    "the pairing was removed, but {} could not be: {error}. Remove it before pairing again.",
+                    path.display()
+                ))
+            }
+        }
     }
+
+    Ok(())
 }
 
 fn confirmed_at_terminal(vault: &Vault<'_>) -> bool {
@@ -552,15 +827,56 @@ Example:
             .to_owned(),
         "run" => "neore-host run
 
-Reads one signed call per line on stdin and answers one JSON line each on stdout: {\"accepted\":true,\"callId\":...,\"tool\":...}
-or {\"accepted\":false,\"reason\":...}. Takes no arguments. Needs a pairing and holds it until it ends, so
-`unpair` is refused meanwhile.
-
-Only calls the backend signed for this device are accepted; a line written by hand is refused. Here
-calls.jsonl holds such lines.
+Goes online as the paired device, asks the backend every few seconds for calls signed for this machine, runs
+those the rules allow and sends back the signed results. Connects out only. Holds the pairing until it is
+stopped, so `unpair` is refused meanwhile. Nobody is asked: what `neore-host allow` did not allow is refused,
+and so is every call of a chat that has read content from outside. Its log on stderr names no path, input or
+output. SIGTERM or Ctrl-C lets a running call finish for ten seconds, then ends and reports it.
+Exit codes: 0 stopped; 2 bad command line; 3 not paired, or the backend no longer accepts this machine;
+1 any other failure. The service files pass --service, which makes 3 a success so nothing starts it again.
 
 Example:
-  neore-host run < calls.jsonl"
+  neore-host run"
+            .to_owned(),
+        "allow" => "neore-host allow [--folder <path>]... [--tool <name>]... [--network]
+
+Adds to what calls may do on this machine with nobody at it. Nothing is allowed at first, and unpairing
+forgets it all. A folder is shared with everything in it; your home folder itself, and a folder holding this
+program, its service or its pairing, is refused. Tools: fs_list, fs_read, fs_write, shell_run. Shell commands
+always run in the sandbox: they write only the shared folders and reach the network only with --network.
+A running service follows the new rules from the next call on.
+
+Example:
+  neore-host allow --folder ~/projects/site --tool fs_list --tool fs_read"
+            .to_owned(),
+        "disallow" => "neore-host disallow [--folder <path>]... [--tool <name>]... [--network]
+
+Takes back what `neore-host allow` allowed. A command that is already running goes on to its end.
+
+Example:
+  neore-host disallow --tool shell_run --network"
+            .to_owned(),
+        "rules" => "neore-host rules [--json]
+
+Shows the shared folders, the allowed tools and whether shell commands may use the network, and says when an
+allowed tool cannot run here. --json prints the stored rules as one JSON object.
+
+Example:
+  neore-host rules"
+            .to_owned(),
+        "service" => "neore-host service install [--now] | uninstall | status
+
+Keeps `neore-host run` going as a service of your own user: a systemd user unit on Linux
+(~/.config/systemd/user), a launchd agent on macOS (~/Library/LaunchAgents). Never system-wide, never with
+sudo. Not available on Windows.
+
+install writes the file for this program's own path and starts nothing; it needs a pairing and refuses a
+program in a temporary or world-writable folder. --now also enables it and starts it, or restarts it.
+After an update that moved the program, run it again. uninstall stops the service and removes its file.
+status says whether it is installed, enabled and running, and whether the machine is paired.
+
+Example:
+  neore-host service install --now"
             .to_owned(),
         _ => "neore-host unpair [--dry-run | --yes]
 
@@ -578,8 +894,7 @@ Example:
 fn asks_for_version(command: &str, args: &[String]) -> bool {
     let is_flag = |word: &str| matches!(word, "--version" | "-V");
 
-    is_flag(command)
-        || (matches!(command, "pair" | "run" | "unpair") && args.iter().any(|word| is_flag(word)))
+    is_flag(command) || (COMMANDS.contains(&command) && args.iter().any(|word| is_flag(word)))
 }
 
 /// `--help` or `-h` anywhere among a command's arguments. (`--name` values never start with `-`.)

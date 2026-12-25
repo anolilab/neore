@@ -127,6 +127,25 @@ describe("buildDeviceTools", () => {
         await expect(buildDeviceTools(ctx as never, { threadId: "t", userId: "u" })).resolves.toMatchObject({ tools: {} });
     });
 
+    it("tells the model whether somebody is asked, or the machine's own rules decide", async () => {
+        const [laptop] = context.devices;
+        const { ctx } = fakeCtx([], {
+            context: {
+                ...context,
+                devices: [
+                    { ...laptop, unattended: false },
+                    { ...laptop, deviceId: "dev000002", name: "build-box", unattended: true },
+                ],
+            },
+        });
+        const { tools } = await buildDeviceTools(ctx as never, { threadId: "t", userId: "u" });
+        const [asks, decides] = Object.values(tools).map((built) => (built as { description: string }).description);
+
+        expect(asks).toContain('own computer "Laptop" and asks them to approve it');
+        expect(decides).toContain('own machine "build-box" without asking anyone');
+        expect(decides).not.toContain("approve");
+    });
+
     it("carries the taint snapshotted when the context was built into every call", async () => {
         const { created, ctx } = fakeCtx([{ createdAt: 0, deadline: Number.MAX_SAFE_INTEGER, output: "body", status: "completed" }], {
             context: { ...context, taintedBy: ["mcp"] },

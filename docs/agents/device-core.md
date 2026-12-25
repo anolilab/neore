@@ -922,3 +922,56 @@ asks the person in the device window and runs `sudo` itself. The agent's command
 - **Tests.** `tests/sudo.rs` goes the whole way with the built host and a stand-in for `sudo`; CI also runs the installed one with a
   throwaway user (`.github/scripts/sudo-prompt-test.sh`). Never point a test at the `sudo` of the computer you work on: a wrong
   password there is logged and can alert its administrator.
+
+## The headless service
+
+`neore-host run` on a machine that paired itself by code (`src/headless/work.rs`, `client.rs`, `rules.rs`; backend:
+`devices/service-http.ts`, `devices/service.ts`; user docs: `docs/devices.mdx`).
+
+**Why it speaks for itself.** A desktop's calls are relayed by its page over the person's session. A headless machine has
+no session, only its device secret, so every request is signed with it under a domain of its own (`service`), which no
+other route takes and which verifies nothing else. The payload names the device, the operation, the time and a one-time
+nonce, and the signature of the document sent beside it (`inner`), so a captured request is worth nothing later, for
+another operation or with another document. The secret is never sent. The documents themselves (manifest, progress,
+result) are the ones a desktop's page relays and go through the same functions (`storeSignedManifest`,
+`recordSignedProgress`, `recordSignedResult`), so there is one set of rules for them. Only a `transport: "headless"`
+device is served: a desktop's secret must not open a second way to its calls that skips the page.
+
+**One mutation per request.** Signature, nonce, limit and work commit together on the owner's shard. A revoke that lands
+first refuses everything, a replay takes no call, and the nonce comes before the limit so that a replay spends nothing.
+The shard is crossed by the same runners as every other host route (`lib/http-shard.ts`), which is what the pairing uses,
+so pairing, serving and the chat meet the same row (see issue #1207 for machines paired while they did not).
+
+**Polling, not a held connection.** The machine asks every 2 s while a chat used it in the last two minutes, else every
+5 s; the backend says which, so it can be changed without a release. That is inside the 20 s a call waits to be claimed.
+`lastSeenAt` is written every 25 s only, because each write re-runs the owner's device list. Each poll writes one nonce row,
+kept 21 minutes.
+
+**At most once.** A call is claimed when it is handed over, and handed over again while the machine does not name it as
+running: the answer may have been lost. The nonce is on disk before the call runs, so the second copy is refused, and the
+machine gives it back saying that it may or may not have run. Without that the chat would wait for the deadline.
+
+**Rules instead of a prompt.** A desktop asks about `shell_run` and `fs_write` every time and never offers "Always allow".
+Here the owner's own `neore-host allow`, on the machine, is that answer, given beforehand. Two things stay as they are on a
+desktop: the sandbox is always required (there is no rule to go without), and taint lifts every allowance. A device
+result is itself outside content (`taintOfTool`), so a chat gets one step with the machine; the tool description tells the
+model to ask for everything at once. The rules are read for every call and never cached. A shared folder may not hold, or lie in, the
+pairing folder, the program or the service folder: a call that could write one of those could change its own rules. A shell command
+is also refused when the pairing folder is outside the home folder, because the sandbox hides only the home folder and a
+file pairing keeps the secret there.
+
+**Told apart: a wrong clock and a removed device.** Both are the same 401, which carries the server's time. More than nine
+minutes away it is the clock, and the machine keeps trying; otherwise four refusals in a row end it (exit 3).
+
+**The service files** (`service.rs`). A systemd user unit or a launchd agent of the user, for the absolute path of the program
+that installs it; refused in a temporary folder or below one that everybody can write. `NEORE_HOST_DIR` is written out,
+because a service manager has not the person's shell variables. An agent file in `~/Library/LaunchAgents` is loaded at the
+next login by itself, so it carries `Disabled`, which `launchctl enable` (`--now`) overrides, and an uninstall
+disables the label again because that override outlives the file. systemd limits restarts (5 in 10 minutes); launchd cannot, so
+`run --service` counts its own starts there (`starts.json`). `--service` also takes the login shell's `PATH`
+(`login_path.rs`) and makes endings that a restart cannot change a success. `KillMode=mixed`: systemd's SIGTERM must reach the program
+alone, or it would end the command the program is about to finish. `$` is not escaped in `ExecStart`'s program path:
+systemd puts no variable there.
+
+**What it logs**: fixed sentences, and for a call its id, tool and outcome. Never a path, an input, an output or an address of a
+call. An error before it starts may name the pairing folder.

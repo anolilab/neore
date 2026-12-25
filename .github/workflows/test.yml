@@ -822,11 +822,14 @@ jobs:
               run: "bash .github/scripts/sudo-prompt-test.sh"
 
             # The `headless` feature (a machine that pairs itself by code, `headless/`) is off by default, so the
-            # run above never compiles it. Its tests use an in-memory keychain, so they need no desktop keychain.
+            # run above never compiles it. Its tests use an in-memory keychain, so they need no desktop keychain, and
+            # `headless_service` runs the built program with a file pairing against a backend on the loopback (Unix only).
             - name: "Run the headless feature's tests"
               timeout-minutes: 20
               shell: "bash"
-              run: "cargo test --manifest-path packages/device-core/Cargo.toml --features headless --lib headless::"
+              env:
+                  NEORE_REQUIRE_SANDBOX: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --features headless --lib headless:: && cargo test --manifest-path packages/device-core/Cargo.toml --features headless --test headless_service"
 
             # The `mcp-bridge` feature (`neore-host mcp-bridge`, an MCP server over HTTP) is off by default too.
             - name: "Run the mcp-bridge feature's tests"

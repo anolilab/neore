@@ -127,6 +127,10 @@ export const toDeviceToolOutput = (state: CallState | null): DeviceToolOutput =>
     }
 };
 
+/** What the model is told of a machine nobody sits at: it is refused there after outside content, so it asks for everything it needs at once. */
+const unattendedNote = (name: string): string =>
+    `Runs on the user's own machine "${name}" without asking anyone, under rules its owner set there. It is refused once this chat has read outside content, the result of a device tool included, so ask for everything you need from the machine in one step.`;
+
 type DeviceCtx = Pick<ActionCtx, "runMutation" | "runQuery">;
 
 /**
@@ -192,7 +196,7 @@ export const buildDeviceTools = async (ctx: DeviceCtx, options: { threadId: stri
 
             descriptors.set(runtimeName, { deviceId: device.deviceId, deviceName: device.name, toolName: manifestTool.name });
             tools[runtimeName] = tool({
-                description: `Runs on the user's own computer "${device.name}" and asks them to approve it there first. ${manifestTool.description}`,
+                description: `${device.unattended ? unattendedNote(device.name) : `Runs on the user's own computer "${device.name}" and asks them to approve it there first.`} ${manifestTool.description}`,
                 execute: async (input: unknown, { abortSignal, messages, toolCallId }): Promise<DeviceToolOutput> => {
                     calls += 1;
 

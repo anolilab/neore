@@ -20,6 +20,12 @@
   that may be lost. Whether a code may still pair lives on the owner's shard
   (`devicePairingRevocations`, written by `revokeDevice`), never on the global
   `deviceCode` row: the two stores do not commit together.
+- **That machine speaks for itself** (`service-http.ts`, `service.ts`; `POST /hosts/service`, off unless `HEADLESS_HOST_SERVICE`):
+  signed under the `service` domain with a one-time nonce, ONE mutation per request (signature, nonce, limit, then the work), and only for
+  `transport: "headless"`. Every refusal is the same 401, which carries our time. What it hands over goes through the same functions as the page's relay
+  (`storeSignedManifest`, `recordSignedProgress`, `recordSignedResult`, `failRefusedCall`): change a rule there, not in one caller. A claimed
+  call it does not name as running is handed out again; its own nonce on disk keeps that at most once. Nobody is asked there: the tool
+  description says so (`unattended`). Reasoning: `docs/agents/device-core.md`, "The headless service".
 - **Confirmed = signed in** (the owner's pairing alert). A web-paired device is confirmed by its first signed request
   (`recordFirstSignedUse`, `lastSeenAt`), a heartbeat or a manifest. A machine paired by code is confirmed when its code is
   redeemed (`pairedByCode`). A revoke queues the alert of a confirmed, unannounced device; the sweep announces only signed-in

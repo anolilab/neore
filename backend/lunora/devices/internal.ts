@@ -76,7 +76,15 @@ export const getDeviceToolContext = internalQuery
         v.union(
             v.null(),
             v.object({
-                devices: v.array(v.object({ deviceId: v.string(), name: v.string(), tools: v.array(vDeviceManifestTool) })),
+                devices: v.array(
+                    v.object({
+                        deviceId: v.string(),
+                        name: v.string(),
+                        tools: v.array(vDeviceManifestTool),
+                        // A machine paired by code: nobody is asked there, its owner's local rules decide.
+                        unattended: v.boolean(),
+                    }),
+                ),
                 // What the thread's summaries and takeover already carried when the run's context was built.
                 taintedBy: v.array(vDeviceTaintSource),
             }),
@@ -103,7 +111,12 @@ export const getDeviceToolContext = internalQuery
                         isDeviceInScope(device, projectId),
                 )
                 .map((device) => {
-                    return { deviceId: device._id as string, name: device.name, tools: device.manifest ?? [] };
+                    return {
+                        deviceId: device._id as string,
+                        name: device.name,
+                        tools: device.manifest ?? [],
+                        unattended: device.transport === "headless",
+                    };
                 }),
             taintedBy: mergeTaint(await threadSummaryTaint(ctx, args.threadId), await threadHandoffTaint(ctx, args.threadId)),
         };

@@ -255,7 +255,7 @@ hashed one, and byte code written at a start would change the hashed folder (uv 
 agent starts itself does not see its packages. The Python binary is neither hashed nor pinned. The desktop finds a Python
 that is on the computer (`uv python find --no-python-downloads`) and never downloads one.
 
-## Headless host (`neore-host pair | run | unpair`, feature `headless`)
+## Headless host (`neore-host pair | run | allow | rules | service | unpair`, feature `headless`)
 
 A machine the owner pairs by code, as a device with its own secret (unlike an SSH server, whose secret stays on the
 desktop). The `headless` feature links the keyring and an HTTPS client; the build shipped to SSH servers stays
@@ -274,11 +274,22 @@ desktop). The `headless` feature links the keyring and an HTTPS client; the buil
   folder must be a real folder of the user that others cannot enter, the record a plain file of the user. The record
   is replaced through a temporary file. A group-readable secret file, or a keychain that lost its secret, is refused
   at load. The keychain account is `<length of backend>:<backend>|<device id>`.
-- **Commands.** `pair` opens no listener. `run` only decides which signed calls are for this device
-  (`envelope::verify_call`, nonces persisted, a damaged history refuses to start) over its own stdin. `pair`, `run`
-  and `unpair` take one lock on the folder; `unpair` asks first (`--yes`, `--dry-run`) without holding the lock,
-  then removes the keychain entry, the record and the used-nonce history, and is refused while `run` holds the
-  pairing.
+- **Rules** (`rules.rs`). `allow` and `disallow` write `rules.json` beside the pairing: shared folders, tools
+  (`fs_list`, `fs_read`, `fs_write`, `shell_run`) and the network switch of shell commands. Nothing is allowed at first;
+  the rules name the device they were made for and go with an `unpair`. A folder that holds the program, its service file
+  or the pairing is refused, when it is allowed and again for every call. A tainted call is always refused.
+- **Running** (`work.rs`, `client.rs`). `run` posts to `/hosts/service`, signed under the `service` domain, every few
+  seconds (the backend says how soon): it is online, hands over its signed tool list when that changed, and takes at most
+  three calls. Each is judged (`Service::judge`: signature, device, expiry, a nonce kept on disk; then the rules), run
+  through `host.rs`, and its signed result is sent until the backend answered. Failures back off with jitter.
+  SIGTERM or SIGINT gives a running call ten seconds, ends it and reports it; a second signal ends everything.
+- **Service** (`service.rs`). `service install` writes a systemd user unit or a launchd agent and starts nothing;
+  `--now` enables and starts it. `service uninstall | status`. Not on Windows.
+- **Lock.** `pair`, `run` and `unpair` take one lock on the folder; `unpair` asks first (`--yes`, `--dry-run`) without
+  holding the lock, then removes the keychain entry, the record, the used-nonce history and the rules, and is refused
+  while `run` holds the pairing. `allow` and `disallow` work beside a `run`.
+- **Exit codes of `run`.** 0 stopped, 1 a failure, 2 usage, 3 not paired or no longer accepted by the backend
+  (0 with `--service`, which the service files pass, so nothing starts it again).
 - **Exit codes of `pair`.** 0 paired, 2 usage, 3 denied, 4 expired, 5 code invalid or used, 6 refused, 7 backend
   unreachable (worth retrying), 8 possibly registered or not stored, 1 other (among them a machine
   with nowhere private to keep the secret, which asks for no code).

@@ -171,9 +171,26 @@ pub fn run_request(params: RunParams) -> Outcome {
     run_request_from(params, Instant::now())
 }
 
+/// [`run_request`] for a machine that runs its own calls (`headless/work.rs`): a command `owner` may end from outside.
+#[cfg(feature = "headless")]
+pub(crate) fn run_request_owned(params: RunParams, owner: crate::shell::Owner) -> Outcome {
+    run_request_as(
+        params,
+        Instant::now(),
+        actions::RunAs {
+            owner: Some(owner),
+            ..actions::RunAs::default()
+        },
+    )
+}
+
 /// [`run_request`] for a request that arrived at `received`: the time spent waiting for a worker counts
 /// against `remaining_ms`.
 fn run_request_from(params: RunParams, received: Instant) -> Outcome {
+    run_request_as(params, received, actions::RunAs::default())
+}
+
+fn run_request_as(params: RunParams, received: Instant, run_as: actions::RunAs) -> Outcome {
     let remaining = Duration::from_millis(params.remaining_ms).saturating_sub(received.elapsed());
 
     if remaining.is_zero() {
@@ -200,7 +217,7 @@ fn run_request_from(params: RunParams, received: Instant) -> Outcome {
             }
 
             let began = READS.begin();
-            let mut outcome = actions::run(action, &roots, remaining, None);
+            let mut outcome = actions::run_as(action, &roots, remaining, None, run_as);
 
             READS.note(chat, began, outcome.seen.take());
 
