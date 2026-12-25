@@ -2452,6 +2452,11 @@ msgstr "A coding-agent chat runs on your computer and cannot be shared."
 msgid "A collection holds at most 25 chats."
 msgstr "A collection holds at most 25 chats."
 
+#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A command on your computer needs you"
+msgstr "A command on your computer needs you"
+
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."
 msgstr "A commit has a message."
@@ -20588,6 +20593,10 @@ msgstr "Input Image"
 #: src/features/evals/components/case-fields.tsx
 msgid "Input is required"
 msgstr "Input is required"
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Input needed"
+msgstr "Input needed"
 
 #: src/features/workflow/types/index.ts
 msgid "Input or generate images"

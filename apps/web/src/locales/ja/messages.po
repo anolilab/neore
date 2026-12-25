@@ -2453,6 +2453,11 @@ msgstr "コーディングエージェントのチャットはお使いのコン
 msgid "A collection holds at most 25 chats."
 msgstr "コレクションに入れられるチャットは最大 25 件です。"
 
+#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A command on your computer needs you"
+msgstr "パソコンで実行中のコマンドがあなたの操作を待っています"
+
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."
 msgstr "コミットにはメッセージが必要です。"
@@ -20589,6 +20594,10 @@ msgstr "入力画像"
 #: src/features/evals/components/case-fields.tsx
 msgid "Input is required"
 msgstr "入力は必須です"
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Input needed"
+msgstr "操作が必要"
 
 #: src/features/workflow/types/index.ts
 msgid "Input or generate images"
