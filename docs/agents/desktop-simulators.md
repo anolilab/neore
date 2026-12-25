@@ -46,7 +46,8 @@ Code: `apps/desktop/src/simulator/`. The rules are in its `AGENTS.md`; this is t
   nothing the number does not hold. A simulator's id is its own for good, so there the plan alone holds the time of its start.
 - **The `adb` server.** Any use of `adb` starts a server on port 5037 of this computer that outlives it. Every program here can reach it, an agent's command with the network on too, and through
   it a phone that is plugged in and allowed debugging, past every question. A server of our own on a private socket was considered: two servers take phones from
-  each other. So where there is none, Neore starts it itself (`adb nodaemon server`) as its own child, and at quit ends that process and nothing else. `kill-server` is never sent: it
+  each other. So where there is none, Neore starts it itself (`adb nodaemon server`) as its own child, and at quit ends that process and nothing else. No
+  `adb` command runs before it answers, for up to 15 seconds: one that finds no server starts another, which nobody would end. If it never answers, the window and the agent are told so. `kill-server` is never sent: it
   reaches whichever server is there, and ours may have ended and another program's taken its place. If Neore crashes, the server stays, and the next run takes it for somebody else's.
 - **A phone that calls itself `emulator-5554`** has another kernel.
 - **A picture that claims to be 100,000 by 100,000** is judged by its header. The one decoder in the main process is Chromium's, for pictures for an agent; the
@@ -54,11 +55,18 @@ Code: `apps/desktop/src/simulator/`. The rules are in its `AGENTS.md`; this is t
 - **What is replaced.** A build replaces an installed app with the same id, with that app's data in reach. The question names the id and says so. The name is read from the
   listed files through their open handles, and once more from the copy that is installed: a folder swapped for the moment of the reading showed one app and installed another. A build of the wrong kind is refused before anybody is asked.
 - **Who reads the build before anybody agreed.** `aapt2` did, and `plutil` for iOS: native parsers, outside the agents' sandbox, on a file an agent wrote. The core's sandbox could run them
-  without network and writes, but it is made for the agents' commands, exists on two systems of three, and would need a call of its own through the addon. The one name takes 310 lines of
+  without network and writes, but it is made for the agents' commands, exists on two systems of three, and would need a call of its own through the addon. A strict reader for the one name takes some 400 lines of
   TypeScript (`app-id.ts`), with a bound on every read and no memory to corrupt; only the unpacking is native (Node's zlib, with a limit). The danger moves to a name
-  that this reader and the device read differently, so it takes the one form the build tools write and answers everything else with "cannot tell", which the question
-  then says: two entries of one name, bytes after the archive, a second `package`, a comment or an entity in a property list, a key for some devices only. Compared with Apple's own tool on
-  990 property lists of a Mac: 984 the same, 6 "cannot tell", none different; and right on two published `.apk` files. After the person agreed, `adb` and `simctl` parse the build, as they do for them.
+  that this reader and the device read differently, and a file can be made for that. So it takes the one form the build tools write, to the letter, and answers everything else with
+  "cannot tell", which the question then says. It never passes over what looks odd: a review built files with a tab in a tag, a `>` in a text, a second `Resources/Info.plist`, a name whose
+  length is written in the long form, one at an odd offset, and an archive comment that leads to a second list of files, and each had two names. All are cases in `app-id.test.ts`.
+- **The system has the last word.** After the person agreed and before the install, the system's own reader is asked about Neore's copy, and another id than the one in the question is refused:
+  `plutil` on a Mac, and `aapt2` where the SDK has its build tools. **Without the build tools nobody is asked for an `.apk`** (they come with Android Studio, and not with the bare command
+  line tools), and the strict reader stands alone. `plutil` reads the one `Info.plist` at the top and does not know that `NSBundle` prefers one in `Resources/`: only our reader refuses that. Where the question said
+  "cannot tell" there is nothing to compare.
+- **How the reader was compared** (macOS 27.3): on the property lists of 330 apps in three forms, 989 of 990 gave the id `plutil` gives, one "cannot tell", none another. On 4,500 lists broken at random and with the tricks above, whenever it named
+  an app, `plutil` and `NSBundle` named the same or could not read the file at all; the reader before it was fooled by five in 900. Two published `.apk` files were read right. The Android side was not compared with Android's own reader, which
+  this Mac does not have.
 - **Letters that look alike.** With the flags `i` and `u` together, `\w` and `[a-z]` take the Kelvin sign and the long s. Ids are matched without `i`.
 - **iOS apps run on the Mac.** The simulator shuts an app in no more than any program of the person's. An agent that may write a folder and install from it can
   run native code with the person's rights once they agree, so both questions say that in plain words.
