@@ -365,6 +365,28 @@ describe("chat end to end against a fake API", () => {
         expect(await run(["tasks", "ls", "--timezone", "follow"], context)).toBe(EXIT.usage);
     });
 
+    it("creates a task limited to the tools, files and skills it names, where an empty list allows none", async () => {
+        await writeConfig({ apiKey: "nk_1", apiUrl: "https://api.test" }, join(directory, "config.json"));
+
+        const bodies: { scope?: unknown }[] = [];
+        const context = contextWith((async (_url: string, init: RequestInit) => {
+            bodies.push(JSON.parse(String(init.body)) as { scope?: unknown });
+
+            return Response.json({ id: "t1" }, { status: 201 });
+        }) as unknown as typeof fetch);
+        const create = ["tasks", "create", "--title", "News", "--instructions", "Read it"];
+
+        expect(await run([...create, "--tools", "webSearch, connector=gmail:*", "--files", "f1", "--skills", ""], context)).toBe(EXIT.ok);
+        expect(await run([...create, "--rule-files", "tone,prices"], context)).toBe(EXIT.ok);
+        expect(await run(create, context)).toBe(EXIT.ok);
+        expect(bodies.map((body) => body.scope)).toEqual([
+            { files: { collectionIds: [], fileIds: ["f1"], ruleFileIds: [] }, skillIds: [], tools: ["webSearch", "connector=gmail:*"] },
+            { files: { collectionIds: [], fileIds: [], ruleFileIds: ["tone", "prices"] } },
+            undefined,
+        ]);
+        expect(await run(["tasks", "ls", "--rule-files", "tone"], context)).toBe(EXIT.usage);
+    });
+
     describe("thread start and send", () => {
         const completed = (status: string, text = "Hello"): Response => Response.json({ messageId: "m1", reasoning: "", status, text, threadId: "th1" });
 

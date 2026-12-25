@@ -20,6 +20,7 @@ import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { callOnShard } from "../lib/cross-shard";
 import { assertOk, fetchWithDeadline, HttpError } from "../lib/fetch-timeout";
 import { gatewayFetch, SERVICE_ORIGIN } from "../lib/services";
+import { taskIdOfChainSource } from "../sub-agents/logic";
 import { reciprocalRankFusion } from "./hybrid";
 import { MAX_LENGTH } from "../lib/validators";
 
@@ -347,6 +348,8 @@ export const searchKnowledgeBase = async (
     ctx: ActionCtx,
     args: {
         admittedRun?: boolean;
+        /** The chain the run belongs to: a task's limits narrow what is searched (`tasks/scope.ts`). */
+        chainSource?: string;
         fileIds?: string[];
         organizationId?: string;
         organizationUnknown?: boolean;
@@ -405,6 +408,22 @@ export const searchKnowledgeBase = async (
         scoped = false;
     }
 
+    const taskId = taskIdOfChainSource(args.chainSource);
+    // Applied last, so it narrows whatever the run would search: the files it named, its chat's and project's, or everything.
+    const limits = taskId === undefined ? null : await ctx.runQuery(internal.tasks.scope.getTaskKnowledgeLimits, { taskId, userId: args.userId });
+
+    if (limits) {
+        const allowed = new Set(limits.fileIds);
+
+        knowledgeFileIds = knowledgeFileIds.filter((id) => allowed.has(id));
+        foreign = foreign.flatMap(({ collectionIds, ownerId }) => {
+            const kept = collectionIds.filter((id) => limits.collectionIds.includes(id));
+
+            return kept.length > 0 ? [{ collectionIds: kept, ownerId }] : [];
+        });
+        scoped = true;
+    }
+
     if (knowledgeFileIds.length === 0 && foreign.length === 0) {
         return [];
     }
@@ -448,6 +467,7 @@ export const search = internalAction
     .input({
         /** Set only by a run already admitted under the thread's lock (`streamRunThread`). Internal callers only. */
         admittedRun: v.optional(v.boolean()),
+        chainSource: v.optional(v.string().max(200)),
         fileIds: v.optional(v.array(v.string())),
         /** The organization the run started in: the chat's own comes first (`policyOrganizationOf`). Its model list decides whether the query is embedded and the hits reranked. */
         organizationId: v.optional(v.string()),

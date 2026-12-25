@@ -5,6 +5,7 @@ import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
+import { findNextCronTime, isValidCronExpression } from "@neore/backend/triggers/cron";
 import type { WebhookSignatureScheme } from "@neore/backend/triggers/presets";
 import { MAX_PAYLOAD_LENGTH, MAX_RENDERED_PROMPT_LENGTH, MAX_RENDERED_VALUE_LENGTH } from "@neore/backend/triggers/webhook-template";
 import { Badge } from "@neore/ui/components/badge";
@@ -47,6 +48,10 @@ import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { useShownWebhookSecrets } from "@/features/settings/hooks/use-shown-webhook-secrets";
 import type { FilterOp } from "@/features/settings/lib/trigger-filters";
+import ScheduleZoneField from "@/features/time-zone/components/schedule-zone-field";
+import { usePersonZone } from "@/features/time-zone/hooks/use-person-zone";
+import type { TimeZoneMode } from "@/features/time-zone/lib/zones";
+import { browserTimeZone, isKnownTimeZone } from "@/features/time-zone/lib/zones";
 import env from "@/lib/env";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 
@@ -93,6 +98,7 @@ interface TriggerFormData {
     quietWhenEmpty: boolean;
     systemPrompt: string;
     timezone: string;
+    timezoneMode: TimeZoneMode;
     type: TriggerType;
     webhook: WebhookFormState;
 }
@@ -134,6 +140,7 @@ interface TriggerRow {
     sourceThreadId: string | null;
     systemPrompt: string | null;
     timezone: string | null;
+    timezoneMode: TimeZoneMode | null;
     triggerCount: number;
     type: string;
     updatedAt: number;
@@ -166,7 +173,8 @@ const EMPTY_FORM: TriggerFormData = {
     precheck: EMPTY_PRECHECK,
     quietWhenEmpty: false,
     systemPrompt: "",
-    timezone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timezone: browserTimeZone(),
+    timezoneMode: "fixed",
     type: "schedule",
     webhook: EMPTY_WEBHOOK,
 };
@@ -181,6 +189,20 @@ const precheckConflict = (form: TriggerFormData, botHasComputer: boolean): "comp
     }
 
     return form.quietWhenEmpty ? "quiet" : undefined;
+};
+
+type ZoneChoice = Pick<TriggerFormData, "timezone" | "timezoneMode">;
+
+/**
+ * The zone fields an edit sends: none while the person left them as they were (`start`), since a zone sent with a rename would move the
+ * run time.
+ */
+const zoneChange = (form: ZoneChoice, start: ZoneChoice): { timezone?: string; timezoneMode?: TimeZoneMode } => {
+    if (form.timezoneMode === "follow") {
+        return start.timezoneMode === "follow" ? {} : { timezoneMode: "follow" };
+    }
+
+    return start.timezoneMode === "fixed" && form.timezone.trim() === start.timezone ? {} : { timezone: form.timezone.trim() };
 };
 
 /**
@@ -232,6 +254,8 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
     const quietId = useId();
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
+    const { zone: personZone } = usePersonZone();
+    const [openedAt] = useState(() => Date.now());
     const { data: bots = [] } = useQuery(crpc.bots.functions.listBots.queryOptions({}));
     const bodyLimit = i18n.number(MAX_PAYLOAD_LENGTH);
     const fieldLimit = i18n.number(MAX_RENDERED_VALUE_LENGTH);
@@ -357,14 +381,17 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
                             ))}
                         </div>
                     </SettingsRow>
-                    <SettingsRow htmlFor="trigger-tz" title={t`Timezone`}>
-                        <Input
-                            id="trigger-tz"
-                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...formData, timezone: e.target.value })}
-                            placeholder="America/New_York"
-                            value={formData.timezone}
+                    <div className="border-border/50 py-3 not-first:border-t">
+                        <ScheduleZoneField
+                            mode={formData.timezoneMode}
+                            nextRunIn={(zone) =>
+                                isValidCronExpression(formData.cronExpression) ? (findNextCronTime(formData.cronExpression, openedAt, zone) ?? null) : undefined
+                            }
+                            onChange={({ mode, timezone }) => onChange({ ...formData, timezone, timezoneMode: mode })}
+                            personZone={personZone}
+                            timezone={formData.timezone}
                         />
-                    </SettingsRow>
+                    </div>
                     <PrecheckFields
                         conflict={precheckConflict(
                             formData,
@@ -534,7 +561,8 @@ const TriggerSettings: FC = () => {
     // Both ids are only ever set from `trigger._id` of the triggers list, so they carry the row brand.
     const [editingTriggerId, setEditingTriggerId] = useState<Id<"triggers"> | null>(null);
     const [editFormData, setEditFormData] = useState<TriggerFormData>(EMPTY_FORM);
-    const [editStartZone, setEditStartZone] = useState("");
+    const [editStart, setEditStart] = useState<ZoneChoice>({ timezone: "", timezoneMode: "fixed" });
+    const { ensureSaved } = usePersonZone();
     const [expandedTriggerId, setExpandedTriggerId] = useState<Id<"triggers"> | null>(null);
     // The plaintext webhook secret is returned only by `createTrigger`, so it is shown once, here.
     const { dismiss: dismissWebhookSecret, secrets: shownWebhookSecrets, show: showWebhookSecret } = useShownWebhookSecrets();
@@ -568,6 +596,28 @@ const TriggerSettings: FC = () => {
     const testRunAction = useAction(api.triggers.functions.testRunTrigger);
     const [testRunning, setTestRunning] = useState<null | string>(null);
 
+    /** Refuses a schedule in a zone that does not exist. One that follows the person's needs theirs saved before it is. */
+    const withZoneSaved = useCallback(
+        (form: TriggerFormData, send: () => void) => {
+            if (form.type === "schedule" && form.timezoneMode === "fixed" && !isKnownTimeZone(form.timezone.trim())) {
+                toast.error(t`Use a time zone name such as Europe/Berlin or UTC.`);
+
+                return;
+            }
+
+            if (form.type !== "schedule" || form.timezoneMode !== "follow") {
+                send();
+
+                return;
+            }
+
+            void ensureSaved()
+                .then(send)
+                .catch(() => toast.error(t`Your time zone could not be changed.`));
+        },
+        [ensureSaved, t],
+    );
+
     const handleCreate = useCallback(() => {
         if (!formData.name.trim()) {
             toast.error(t`Trigger name is required`);
@@ -575,37 +625,41 @@ const TriggerSettings: FC = () => {
             return;
         }
 
-        createTrigger(
-            {
-                botComputer: formData.botComputer || undefined,
-                botId: formData.botId || undefined,
-                cronExpression: formData.type === "schedule" ? formData.cronExpression : undefined,
-                description: formData.description || undefined,
-                eventSource: formData.type === "event" ? eventSourceFromForm(formData.event) : undefined,
-                inputTemplate: formData.inputTemplate || undefined,
-                model: formData.model || "anthropic/claude-sonnet-4-20250514",
-                name: formData.name,
-                precheck: formData.type === "schedule" ? precheckFromForm(formData.precheck) : undefined,
-                quietWhenEmpty: formData.quietWhenEmpty || undefined,
-                systemPrompt: formData.systemPrompt || undefined,
-                timezone: formData.type === "schedule" ? formData.timezone.trim() || undefined : undefined,
-                type: formData.type,
-                // A provider sends its event and the server compiles the filters and the scheme; a custom trigger sends its own.
-                ...webhookCreateArgs(formData.type, formData.webhook),
-            },
-            {
-                onError: () => toast.error(t`Failed to create trigger`),
-                onSuccess: (data) => {
-                    toast.success(t`Trigger created`);
-                    setShowCreateForm(false);
-                    setFormData(EMPTY_FORM);
-                    void refetch();
-
-                    if (data.webhookSecret) showWebhookSecret({ id: String(data.triggerId), name: formData.name, secret: data.webhookSecret });
+        const send = () =>
+            createTrigger(
+                {
+                    botComputer: formData.botComputer || undefined,
+                    botId: formData.botId || undefined,
+                    cronExpression: formData.type === "schedule" ? formData.cronExpression : undefined,
+                    description: formData.description || undefined,
+                    eventSource: formData.type === "event" ? eventSourceFromForm(formData.event) : undefined,
+                    inputTemplate: formData.inputTemplate || undefined,
+                    model: formData.model || "anthropic/claude-sonnet-4-20250514",
+                    name: formData.name,
+                    precheck: formData.type === "schedule" ? precheckFromForm(formData.precheck) : undefined,
+                    quietWhenEmpty: formData.quietWhenEmpty || undefined,
+                    systemPrompt: formData.systemPrompt || undefined,
+                    ...(formData.type === "schedule" &&
+                        (formData.timezoneMode === "follow" ? { timezoneMode: "follow" as const } : { timezone: formData.timezone.trim() })),
+                    type: formData.type,
+                    // A provider sends its event and the server compiles the filters and the scheme; a custom trigger sends its own.
+                    ...webhookCreateArgs(formData.type, formData.webhook),
                 },
-            },
-        );
-    }, [createTrigger, formData, refetch, showWebhookSecret, t]);
+                {
+                    onError: () => toast.error(t`Failed to create trigger`),
+                    onSuccess: (data) => {
+                        toast.success(t`Trigger created`);
+                        setShowCreateForm(false);
+                        setFormData(EMPTY_FORM);
+                        void refetch();
+
+                        if (data.webhookSecret) showWebhookSecret({ id: String(data.triggerId), name: formData.name, secret: data.webhookSecret });
+                    },
+                },
+            );
+
+        withZoneSaved(formData, send);
+    }, [createTrigger, formData, refetch, showWebhookSecret, t, withZoneSaved]);
 
     const handleUpdate = useCallback(() => {
         if (!editingTriggerId || !editFormData.name.trim()) return;
@@ -613,40 +667,41 @@ const TriggerSettings: FC = () => {
         // A stored row may carry a flag its type cannot have (the switches are hidden there): send it as off, which the backend accepts and clears.
         const { botComputer, quietWhenEmpty } = withBotOptions(editFormData);
 
-        updateTrigger(
-            {
-                // `null` clears the bot; the form always carries the row's current botId, so this is never "leave unchanged".
-                botComputer,
-                botId: editFormData.botId || null,
-                cronExpression: editFormData.type === "schedule" ? editFormData.cronExpression : undefined,
-                description: editFormData.description || undefined,
-                // The server compares it with the stored one: watching something else starts over with a new baseline.
-                eventSource: editFormData.type === "event" ? eventSourceFromForm(editFormData.event) : undefined,
-                // The whole set replaces the stored one; an empty set clears it.
-                filters: editFormData.type === "webhook" ? webhookUpdateFilters(editFormData.webhook) : undefined,
-                // The form always carries the stored template, so an empty one is a deliberate clear.
-                inputTemplate: editFormData.inputTemplate,
-                model: editFormData.model || undefined,
-                name: editFormData.name,
-                // `null` switches the check off and forgets where it last looked; the form always carries the stored option.
-                precheck: editFormData.type === "schedule" ? (precheckFromForm(editFormData.precheck) ?? null) : undefined,
-                quietWhenEmpty,
-                systemPrompt: editFormData.systemPrompt || undefined,
-                // Sent only when the user changed it: a zone sent with a rename would move a run time the row never had a zone for. Clearing it means UTC.
-                timezone:
-                    editFormData.type === "schedule" && editFormData.timezone.trim() !== editStartZone ? editFormData.timezone.trim() || "UTC" : undefined,
-                triggerId: editingTriggerId,
-            },
-            {
-                onError: () => toast.error(t`Failed to update trigger`),
-                onSuccess: () => {
-                    toast.success(t`Trigger updated`);
-                    setEditingTriggerId(null);
-                    void refetch();
+        const send = () =>
+            updateTrigger(
+                {
+                    // `null` clears the bot; the form always carries the row's current botId, so this is never "leave unchanged".
+                    botComputer,
+                    botId: editFormData.botId || null,
+                    cronExpression: editFormData.type === "schedule" ? editFormData.cronExpression : undefined,
+                    description: editFormData.description || undefined,
+                    // The server compares it with the stored one: watching something else starts over with a new baseline.
+                    eventSource: editFormData.type === "event" ? eventSourceFromForm(editFormData.event) : undefined,
+                    // The whole set replaces the stored one; an empty set clears it.
+                    filters: editFormData.type === "webhook" ? webhookUpdateFilters(editFormData.webhook) : undefined,
+                    // The form always carries the stored template, so an empty one is a deliberate clear.
+                    inputTemplate: editFormData.inputTemplate,
+                    model: editFormData.model || undefined,
+                    name: editFormData.name,
+                    // `null` switches the check off and forgets where it last looked; the form always carries the stored option.
+                    precheck: editFormData.type === "schedule" ? (precheckFromForm(editFormData.precheck) ?? null) : undefined,
+                    quietWhenEmpty,
+                    systemPrompt: editFormData.systemPrompt || undefined,
+                    ...(editFormData.type === "schedule" && zoneChange(editFormData, editStart)),
+                    triggerId: editingTriggerId,
                 },
-            },
-        );
-    }, [editingTriggerId, editFormData, editStartZone, updateTrigger, refetch, t]);
+                {
+                    onError: () => toast.error(t`Failed to update trigger`),
+                    onSuccess: () => {
+                        toast.success(t`Trigger updated`);
+                        setEditingTriggerId(null);
+                        void refetch();
+                    },
+                },
+            );
+
+        withZoneSaved(editFormData, send);
+    }, [editingTriggerId, editFormData, editStart, updateTrigger, refetch, t, withZoneSaved]);
 
     const handleToggleEnabled = useCallback(
         (triggerId: Id<"triggers">, enabled: boolean) => {
@@ -737,11 +792,11 @@ const TriggerSettings: FC = () => {
     );
 
     const startEditing = useCallback((trigger: TriggerRow) => {
-        // A schedule stored without a zone runs in UTC: the field stays empty, not the browser's zone.
-        const zone = trigger.timezone ?? "";
+        // A schedule stored without a zone runs in UTC, not in the browser's zone.
+        const zone = trigger.timezone ?? "UTC";
 
         setEditingTriggerId(trigger._id);
-        setEditStartZone(zone);
+        setEditStart({ timezone: zone, timezoneMode: trigger.timezoneMode ?? "fixed" });
         setEditFormData({
             botComputer: trigger.botComputer,
             botId: trigger.botId ?? "",
@@ -755,6 +810,7 @@ const TriggerSettings: FC = () => {
             quietWhenEmpty: trigger.quietWhenEmpty,
             systemPrompt: trigger.systemPrompt ?? "",
             timezone: zone,
+            timezoneMode: trigger.timezoneMode ?? "fixed",
             type: trigger.type as TriggerType,
             // A stored trigger keeps its own filters and scheme; the provider it came from is not stored.
             webhook: {
@@ -895,7 +951,8 @@ const TriggerSettings: FC = () => {
                                                     <span className="flex items-center gap-1">
                                                         <Clock aria-hidden="true" className="size-3" />
                                                         {trigger.cronExpression}
-                                                        {trigger.timezone && ` (${trigger.timezone})`}
+                                                        {` (${trigger.timezone ?? "UTC"})`}
+                                                        {trigger.timezoneMode === "follow" && ` · ${t`follows your time zone`}`}
                                                     </span>
                                                 )}
                                                 {trigger.eventSource && (

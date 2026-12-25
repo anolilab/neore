@@ -18,7 +18,7 @@ import {
 } from "@neore/ai/organization-policy";
 
 import type { Flags, ParsedCommand } from "./args";
-import { effortFlag, limitFlag, requireArgument, UsageError } from "./args";
+import { effortFlag, limitFlag, requireArgument, scopeFlags, UsageError } from "./args";
 import { ApiError, hintFor, NeoreClient, stripTrailingSlashes } from "./client";
 import type { CodeHost } from "./code/process";
 import { deleteConfig, insecurePermissions, readConfig, resolveCredentials, writeConfig } from "./config";
@@ -790,6 +790,7 @@ export const tasksCreate = async (context: Context, { args, flags }: ParsedComma
             cronExpression: flags.cron,
             instructions: instructions.trim(),
             model: flags.model,
+            scope: scopeFlags(flags),
             skillId: flags.skill,
             successCriteria: flags.criteria,
             ...(flags.timezone === "follow" ? { timezoneMode: "follow" } : { timezone: flags.timezone }),

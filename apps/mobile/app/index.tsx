@@ -54,6 +54,7 @@ import { combineFirstPage, listNotice, loadCachedCollections, loadCachedThreads,
 import type { CollectionRow, ShownStatus, ThreadRow } from "@/offline/types";
 import { useHostStatuses } from "@/offline/use-host-statuses";
 import { pullRequestText } from "@/pull-requests/text";
+import { TravelZoneBanner } from "@/time-zone/travel-zone-banner";
 
 /** How long an archive can be undone from the list. */
 const UNDO_MS = 10_000;
@@ -744,6 +745,7 @@ const ThreadList = () => {
             ListHeaderComponent={(
                 <>
                     <OfflineBanner syncedAt={syncedAt} />
+                    <TravelZoneBanner />
                     {notice
                         ? (
                         <Text accessibilityRole="alert" style={{ padding: 16 }}>

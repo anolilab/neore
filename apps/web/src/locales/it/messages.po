@@ -294,6 +294,16 @@ msgstr "(non disponibile)"
 msgid "(valid until {pairingValidUntil})"
 msgstr "(valido fino al {pairingValidUntil})"
 
+#. placeholder {0}: scope.skillIds.length
+#: src/features/tasks/components/task-scope-summary.tsx
+msgid "{0, plural, =0 {no skills for sub-agents} one {# skill for sub-agents} other {# skills for sub-agents}}"
+msgstr "{0, plural, =0 {nessuna skill per i sotto-agenti} one {# skill per i sotto-agenti} other {# skill per i sotto-agenti}}"
+
+#. placeholder {0}: scope.tools.length
+#: src/features/tasks/components/task-scope-summary.tsx
+msgid "{0, plural, =0 {no tools} one {# listed tool} other {# listed tools}}"
+msgstr "{0, plural, =0 {nessuno strumento} one {# strumento elencato} other {# strumenti elencati}}"
+
 #. placeholder {0}: model.activeDays
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "{0, plural, one {# active day} other {# active days}}"
@@ -432,6 +442,11 @@ msgstr "{0, plural, one {# controllo facoltativo non è riuscito.} other {# cont
 #: src/features/develop/components/files-tab.tsx
 msgid "{0, plural, one {# pending comment} other {# pending comments}}"
 msgstr "{0, plural, one {# commento in sospeso} other {# commenti in sospeso}}"
+
+#. placeholder {0}: gone.length
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "{0, plural, one {# picked entry is not available here: deleted, switched off, or from another project or organization. Runs get nothing from it.} other {# picked entries are not available here: deleted, switched off, or from another project or organization. Runs get nothing from them.}}"
+msgstr "{0, plural, one {# voce scelta non è disponibile qui: eliminata, disattivata o di un altro progetto o un'altra organizzazione. Le esecuzioni non ne ricevono nulla.} other {# voci scelte non sono disponibili qui: eliminate, disattivate o di un altro progetto o un'altra organizzazione. Le esecuzioni non ne ricevono nulla.}}"
 
 #. placeholder {0}: prompts.length
 #: src/features/chat/thread/composer-prompt-search.tsx
@@ -1339,6 +1354,10 @@ msgstr "{fileCount, plural, one {Modifiche (# file)} other {Modifiche (# file)}}
 msgid "{fileCount, plural, one {Failed to upload # file} other {Failed to upload # files}}"
 msgstr "{fileCount, plural, one {Impossibile caricare # file} other {Impossibile caricare # file}}"
 
+#: src/features/tasks/components/task-scope-summary.tsx
+msgid "{files, plural, =0 {no files} one {# file or collection} other {# files or collections}}"
+msgstr "{files, plural, =0 {nessun file} one {# file o raccolta} other {# file o raccolte}}"
+
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{firstLabel} ×{firstCount}"
 msgstr "{firstLabel} ×{firstCount}"
@@ -1636,8 +1655,8 @@ msgid "{left} more"
 msgstr "altre {left}"
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
-msgid "{local} your time today"
-msgstr "Oggi, {local} ora tua"
+#~ msgid "{local} your time today"
+#~ msgstr "Oggi, {local} ora tua"
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
@@ -2647,6 +2666,7 @@ msgid "A bot can list at most {MAX_ENABLED_SKILLS} skills here."
 msgstr "Un bot può elencare qui al massimo {MAX_ENABLED_SKILLS} skill."
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
+#: src/features/tasks/components/task-scope-fields.tsx
 msgid "A built-in tool by its name, a server's tool as server:tool, or a whole server as server:*."
 msgstr "Uno strumento integrato con il suo nome, lo strumento di un server come server:tool o un intero server come server:*."
 
@@ -2709,6 +2729,10 @@ msgstr "Un’alternativa a ChatGPT che conserva le tue chat"
 #: src/routes/(public)/chatgpt-alternative/index.tsx
 msgid "A ChatGPT alternative that takes your chats along: import your export, and go on with ChatGPT’s models, Claude, Gemini and more. Free to start."
 msgstr "Un’alternativa a ChatGPT che porta con sé le tue chat: importa la tua esportazione e continua con i modelli di ChatGPT, Claude, Gemini e altri. Inizi gratis."
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "A coding agent cannot be held to this task's limits on tools, files and skills. Saving removes them."
+msgstr "Un agente di programmazione non può essere vincolato ai limiti di questa attività su strumenti, file e skill. Salvando vengono rimossi."
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent needs a repository to work on"
@@ -2824,6 +2848,10 @@ msgstr "Un file che solo il proprietario può leggere (nessun portachiavi dispon
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A file read when needed needs a line saying when to read it."
 msgstr "Un file letto quando serve ha bisogno di una riga che dica quando leggerlo."
+
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "A fixed time zone"
+msgstr "Un fuso orario fisso"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "A follow-up is waiting for the chat owner to approve."
@@ -3936,6 +3964,10 @@ msgstr "Aggiungi testo"
 msgid "Add the search models"
 msgstr "Aggiungi i modelli di ricerca"
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Add the tool you typed, or clear the field, before saving."
+msgstr "Aggiungi lo strumento che hai digitato o svuota il campo prima di salvare."
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Add this as a webhook on the repository (content type JSON). Choose individual events and tick Pull requests and Pull request reviews: without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
 msgstr "Aggiungilo come webhook sul repository (tipo di contenuto JSON). Scegli i singoli eventi e seleziona Pull requests e Pull request reviews: senza di essi una nuova richiesta di revisione attende il prossimo polling, fino a 30 minuti. Il segreto viene mostrato una sola volta."
@@ -4882,6 +4914,7 @@ msgid "Allowed Regions"
 msgstr "Regioni consentite"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
+#: src/features/tasks/components/task-scope-fields.tsx
 msgid "Allowed tools"
 msgstr "Strumenti consentiti"
 
@@ -9345,6 +9378,7 @@ msgid "Collection deleted. Its chats stay."
 msgstr "Raccolta eliminata. Le sue chat restano."
 
 #: src/features/chat/header/kb-attachment-button.tsx
+#: src/features/tasks/components/task-scope-fields.tsx
 msgid "Collections"
 msgstr "Raccolte"
 
@@ -12270,13 +12304,17 @@ msgstr "Croato"
 msgid "Croatian (Croatia)"
 msgstr "Croato (Croazia)"
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Cron expression"
+msgstr "Espressione cron"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Cron Expression"
 msgstr "Espressione cron"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Cron expression (UTC)"
-msgstr "Espressione cron (UTC)"
+#~ msgid "Cron expression (UTC)"
+#~ msgstr "Espressione cron (UTC)"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Cron presets"
@@ -12631,12 +12669,20 @@ msgid "Day"
 msgstr "Giorno"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Day {monthDay} of every month at {time} UTC"
-msgstr "Il giorno {monthDay} di ogni mese alle {time} UTC"
+msgid "Day {monthDay} of every month at {time} ({zone})"
+msgstr "Il giorno {monthDay} di ogni mese alle {time} ({zone})"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Day {monthDay} of the months that have one, at {time} UTC"
-msgstr "Il giorno {monthDay} dei mesi che lo hanno, alle {time} UTC"
+#~ msgid "Day {monthDay} of every month at {time} UTC"
+#~ msgstr "Il giorno {monthDay} di ogni mese alle {time} UTC"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Day {monthDay} of the months that have one, at {time} ({zone})"
+msgstr "Il giorno {monthDay} dei mesi che lo hanno, alle {time} ({zone})"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+#~ msgid "Day {monthDay} of the months that have one, at {time} UTC"
+#~ msgstr "Il giorno {monthDay} dei mesi che lo hanno, alle {time} UTC"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 msgid "days"
@@ -13498,8 +13544,12 @@ msgid "Describe the scene or context..."
 msgstr "Descrivi la scena o il contesto..."
 
 #: src/features/marketing/use-cases/use-case-data.ts
-msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
-msgstr "Descrivi l’attività, il risultato atteso e quando si ripete: ogni giorno, ogni settimana, oppure un’espressione cron in UTC."
+#~ msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
+#~ msgstr "Descrivi l’attività, il risultato atteso e quando si ripete: ogni giorno, ogni settimana, oppure un’espressione cron in UTC."
+
+#: src/features/marketing/use-cases/use-case-data.ts
+msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression, in the time zone you pick."
+msgstr "Descrivi l'attività, il risultato che ti aspetti e quando si ripete: ogni giorno, ogni settimana o con un'espressione cron, nel fuso orario che scegli."
 
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "Describe the video to generate..."
@@ -15871,8 +15921,12 @@ msgid "Events to {0} will stop. Its subscriptions are deleted, and approving the
 msgstr "Gli eventi verso {0} si fermeranno. Le sue iscrizioni vengono eliminate e riapprovare l'host non le ripristina."
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Every {weekday} at {time} UTC"
-msgstr "Ogni {weekday} alle {time} UTC"
+msgid "Every {weekday} at {time} ({zone})"
+msgstr "Ogni {weekday} alle {time} ({zone})"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+#~ msgid "Every {weekday} at {time} UTC"
+#~ msgstr "Ogni {weekday} alle {time} UTC"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every 6 hours"
@@ -15891,14 +15945,25 @@ msgid "Every chat, unless its project sets the role."
 msgstr "Ogni chat, a meno che il suo progetto non imposti il ruolo."
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
+msgid "Every day at {local}, in your time zone"
+msgstr "Ogni giorno alle {local}, nel tuo fuso orario"
+
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Every day at {time} UTC"
-msgstr "Ogni giorno alle {time} UTC"
+msgid "Every day at {time} ({zone})"
+msgstr "Ogni giorno alle {time} ({zone})"
+
+#: src/features/marketing/landing-chat/schedule-answer.tsx
+#~ msgid "Every day at {time} UTC"
+#~ msgstr "Ogni giorno alle {time} UTC"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Every day at 09:00"
+msgstr "Ogni giorno alle 09:00"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Every day at 09:00 UTC"
-msgstr "Ogni giorno alle 09:00 UTC"
+#~ msgid "Every day at 09:00 UTC"
+#~ msgstr "Ogni giorno alle 09:00 UTC"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every day at 8 AM"
@@ -15972,6 +16037,10 @@ msgstr "Ogni provider. Un solo SDK."
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Every request must be signed. Send <0>X-Neore-Timestamp</0> (the current Unix time in seconds) and <1>X-Signature-256: sha256=<hex></1>, the HMAC-SHA256 of <2><timestamp>.<raw body></2> keyed with the secret. Requests more than 5 minutes old, unsigned, or replayed are rejected, as is <3>X-Hub-Signature-256</3>."
 msgstr "Ogni richiesta deve essere firmata. Invia <0>X-Neore-Timestamp</0> (l’ora Unix attuale in secondi) e <1>X-Signature-256: sha256=<hex></1>, l’HMAC-SHA256 di <2><timestamp>.<raw body></2> con il segreto come chiave. Le richieste più vecchie di 5 minuti, non firmate o ripetute vengono rifiutate, così come <3>X-Hub-Signature-256</3>."
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Every run, repair round and sub-agent of this task is held to these. They never give a run more than it would have."
+msgstr "Ogni esecuzione, ciclo di riparazione e sotto-agente di questa attività vi è tenuto. Non danno mai a un'esecuzione più di quanto avrebbe."
 
 #: src/features/projects/components/project-tools-option.tsx
 msgid "Every server and app, including ones I add later"
@@ -18160,8 +18229,8 @@ msgid "First of each month at 9 AM"
 msgstr "Il primo di ogni mese alle 9"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
-msgstr "Prima esecuzione: {nextRun}, ora tua. La pianificazione resta in UTC quando cambia l’ora."
+#~ msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
+#~ msgstr "Prima esecuzione: {nextRun}, ora tua. La pianificazione resta in UTC quando cambia l’ora."
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "First slide"
@@ -18338,6 +18407,12 @@ msgstr "Suggerimenti di follow-up disattivati"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Follow-up suggestions enabled"
 msgstr "Suggerimenti di follow-up attivati"
+
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/tasks/components/task-card.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "follows your time zone"
+msgstr "segue il tuo fuso orario"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/appearance/components/appearance-controls.tsx
@@ -22078,6 +22153,10 @@ msgstr "conservare"
 msgid "Keep"
 msgstr "Conserva"
 
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Keep {savedZone}"
+msgstr "Mantieni {savedZone}"
+
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Keep {title}"
 msgstr "Conserva {title}"
@@ -22262,6 +22341,10 @@ msgstr "Fonti della base di conoscenza"
 #: src/features/knowledge/components/project-knowledge-collections.tsx
 msgid "Knowledge collections"
 msgstr "Raccolte di conoscenza"
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Knowledge files"
+msgstr "File di conoscenza"
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "Knowledge files to search"
@@ -22980,9 +23063,25 @@ msgstr "Compiti di ragionamento leggeri con il modello piccolo di Alibaba e la c
 msgid "Like General, but also specifies output format, validation rules, and examples."
 msgstr "Come Generale, ma specifica anche formato di output, regole di validazione ed esempi."
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Limit files"
+msgstr "Limita i file"
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Limit height of long code blocks"
 msgstr "Limita l’altezza dei blocchi di codice lunghi"
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Limit skills"
+msgstr "Limita le skill"
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Limit tools"
+msgstr "Limita gli strumenti"
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Limits"
+msgstr "Limiti"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Line"
@@ -23709,6 +23808,7 @@ msgstr "Caricamento..."
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
+#: src/features/tasks/components/task-scope-fields.tsx
 #: src/routes/auth/extension.tsx
 msgid "Loading…"
 msgstr "Caricamento…"
@@ -25562,9 +25662,13 @@ msgid "Mon"
 msgstr "Lun"
 
 #: src/features/tasks/components/task-form-dialog.tsx
+msgid "Mondays at 09:00"
+msgstr "Il lunedì alle 09:00"
+
+#: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Mondays at 09:00 UTC"
-msgstr "Il lunedì alle 09:00 UTC"
+#~ msgid "Mondays at 09:00 UTC"
+#~ msgstr "Il lunedì alle 09:00 UTC"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Mongolia"
@@ -25988,6 +26092,10 @@ msgstr "Il mio server MCP"
 msgid "My skills"
 msgstr "Le mie skill"
 
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "My time zone, wherever I am ({personZone})"
+msgstr "Il mio fuso orario, ovunque io sia ({personZone})"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "My Windows PC"
 msgstr "Il mio PC Windows"
@@ -26076,6 +26184,10 @@ msgstr "Il nome deve avere al massimo 32 caratteri"
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Name of tag {0}"
 msgstr "Nome del tag {0}"
+
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Name of the time zone"
+msgstr "Nome del fuso orario"
 
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Name:"
@@ -26751,6 +26863,11 @@ msgstr "domanda successiva"
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Next run for you: {nextRunText}"
 msgstr ""
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Next run: {moment}"
+msgstr "Prossima esecuzione: {moment}"
 
 #: ../../packages/ui/src/components/carousel.tsx
 #: ../../packages/ui/src/components/file-renderers/pptx-preview.tsx
@@ -29020,6 +29137,10 @@ msgstr "Apri la home"
 #: src/features/chat/host/host-preview.tsx
 msgid "Open in a new tab"
 msgstr "Apri in una nuova scheda"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "Open in a window"
+msgstr "Apri in una finestra"
 
 #: src/features/slides/components/presentation-slide-card.tsx
 #: src/features/slides/components/presentation-viewer.tsx
@@ -31868,6 +31989,10 @@ msgstr "Proprietario del progetto"
 msgid "Project repository"
 msgstr "Repository del progetto"
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Project rule files"
+msgstr "File di regole del progetto"
+
 #. placeholder {0}: projectFilter.title
 #: src/components/command-palette.tsx
 msgid "Project: {0}"
@@ -33730,12 +33855,16 @@ msgstr "Ripeti"
 
 #. placeholder {0}: task.cronExpression
 #: src/features/tasks/components/task-card.tsx
-msgid "Repeats ({0} UTC)"
-msgstr "Si ripete ({0} UTC)"
+#~ msgid "Repeats ({0} UTC)"
+#~ msgstr "Si ripete ({0} UTC)"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Repeats ({cronExpression} UTC)"
-msgstr "Si ripete ({cronExpression} UTC)"
+#~ msgid "Repeats ({cronExpression} UTC)"
+#~ msgstr "Si ripete ({cronExpression} UTC)"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Repeats ({cronExpression}, {zone})"
+msgstr "Si ripete ({cronExpression}, {zone})"
 
 #: src/features/projects/components/project-team-notes.tsx
 #: src/features/settings/components/chat/api-keys-settings.tsx
@@ -34899,6 +35028,10 @@ msgstr "Viene eseguito dopo la risposta in corso."
 msgid "Runs for every message you send here, up to {maxRounds} review rounds each, until you clear it."
 msgstr "Viene eseguito per ogni messaggio che invii qui, con fino a {maxRounds} round di revisione ciascuno, finché non lo rimuovi."
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Runs get only the tools you list. With none listed, they get no tools."
+msgstr "Le esecuzioni ricevono solo gli strumenti che elenchi. Se non ne elenchi nessuno, non ne ricevono."
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). A private repository needs its host connected in Settings."
 msgstr "Viene eseguito in una sandbox cloud per un massimo di 20 minuti con la tua chiave API {keyProvider} (Impostazioni → Chiavi API). Per un repository privato, il suo host deve essere collegato nelle Impostazioni."
@@ -34906,6 +35039,10 @@ msgstr "Viene eseguito in una sandbox cloud per un massimo di 20 minuti con la t
 #: src/features/tasks/components/task-form-dialog.tsx
 #~ msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). Private GitHub repositories need the GitHub connector."
 #~ msgstr "Viene eseguito in una sandbox cloud per un massimo di 20 minuti con la tua chiave API {keyProvider} (Impostazioni → Chiavi API). I repository GitHub privati richiedono il connettore GitHub."
+
+#: src/features/tasks/components/task-scope-summary.tsx
+msgid "Runs may use only"
+msgstr "Le esecuzioni possono usare solo"
 
 #. placeholder {0}: dataset.name
 #: src/features/evals/components/dataset-panel.tsx
@@ -34934,6 +35071,10 @@ msgstr "Viene eseguito sul tuo computer"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Runs once, then switches itself off. For a repeating time, use a schedule."
 msgstr "Viene eseguito una volta, poi si disattiva da solo. Per un orario ripetuto, usa una pianificazione."
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Runs read only the knowledge and project files you pick, and no team notes. With none picked, they read none. A collection someone else shares is read only while the task's project has it attached."
+msgstr "Le esecuzioni leggono solo i file di conoscenza e di progetto che scegli, e nessuna nota di squadra. Se non ne scegli nessuno, non ne leggono. Una raccolta condivisa da qualcun altro viene letta solo finché è allegata al progetto dell'attività."
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Runs treat this organization as restricted until an organization owner replaces it."
@@ -35378,12 +35519,17 @@ msgstr "Descrizione della scena"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/trigger-type-picker.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Schedule"
 msgstr "Pianificazione"
 
 #: src/features/chat/thread/follow-up-details.tsx
-msgid "Schedule (UTC): {cron}"
-msgstr ""
+msgid "Schedule ({scheduleZone}): {cron}"
+msgstr "Pianificazione ({scheduleZone}): {cron}"
+
+#: src/features/chat/thread/follow-up-details.tsx
+#~ msgid "Schedule (UTC): {cron}"
+#~ msgstr ""
 
 #. placeholder {0}: trigger.schedule ?? ""
 #: src/features/skills/components/bundle-export-dialog.tsx
@@ -37603,6 +37749,7 @@ msgstr "competenze"
 #: src/features/sharing-history/components/history-filters.tsx
 #: src/features/skills/components/bundle-export-dialog.tsx
 #: src/features/skills/components/skill-header.tsx
+#: src/features/tasks/components/task-scope-fields.tsx
 msgid "Skills"
 msgstr "Skill"
 
@@ -39373,6 +39520,10 @@ msgstr "Il sub-agente non è stato approvato."
 msgid "Sub-agents"
 msgstr "Sub-agenti"
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Sub-agents of this task may run only as the skills you pick. The agent above is not affected."
+msgstr "I sotto-agenti di questa attività possono essere eseguiti solo con le skill che scegli. L'agente qui sopra non è interessato."
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Subheading"
 msgstr "Sottotitolo"
@@ -39743,6 +39894,10 @@ msgstr "Messa a fuoco sweet spot, sognante"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Swirly bokeh, vintage"
 msgstr "Bokeh a vortice, vintage"
+
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Switch"
+msgstr "Cambia"
 
 #: src/features/auth/components/settings/account/account-cell.tsx
 msgid "Switch Account"
@@ -42456,6 +42611,10 @@ msgstr "Lo stato salvato per questo turno è scaduto."
 msgid "The saved state for this turn is gone."
 msgstr "Lo stato salvato per questo turno non esiste più."
 
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "The schedule keeps its time of day when your time zone changes. A run whose time has already passed there happens once, right away."
+msgstr "La pianificazione mantiene il suo orario quando il tuo fuso orario cambia. Un'esecuzione il cui orario lì è già passato avviene una volta, subito."
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "The screenshot could not be saved."
 msgstr "Non è stato possibile salvare lo screenshot."
@@ -43504,6 +43663,10 @@ msgstr "Questa conversazione non è disponibile"
 msgid "This CSV file appears to be empty or invalid."
 msgstr "Questo file CSV sembra vuoto o non valido."
 
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "This device is in the time zone {deviceZone}."
+msgstr "Questo dispositivo è nel fuso orario {deviceZone}."
+
 #: src/features/develop/components/files-tab.tsx
 msgid "This diff is cut short."
 msgstr "Questo diff è troncato."
@@ -43786,6 +43949,10 @@ msgstr "Questo link è incompleto. Chiedi il link completo."
 msgid "This link is not taking messages right now. Try again later."
 msgstr "Questo link non accetta messaggi al momento. Riprova più tardi."
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "This list could not be loaded. What you picked before stays."
+msgstr "Non è stato possibile caricare questo elenco. Ciò che avevi scelto rimane."
+
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "This list is full: remove a tool before adding another."
 msgstr "Questo elenco è pieno: rimuovi uno strumento prima di aggiungerne un altro."
@@ -43968,6 +44135,10 @@ msgstr "Questo progetto appartiene a un’altra organizzazione: lo usano solo le
 msgid "This project has as many suggestions waiting as it can."
 msgstr "Questo progetto ha già il massimo di suggerimenti in attesa."
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "This project has no rule files."
+msgstr "Questo progetto non ha file di regole."
+
 #: src/features/projects/lib/team-note-messages.ts
 msgid "This project holds as many decisions as it can. Retire one first."
 msgstr "Questo progetto contiene il massimo di decisioni. Ritirane una prima."
@@ -44078,6 +44249,10 @@ msgstr "Questa revisione è troppo lunga per essere conservata: contiene al mass
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "This run is no longer available."
 msgstr "Questa esecuzione non è più disponibile."
+
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "This schedule never runs."
+msgstr "Questa pianificazione non viene mai eseguita."
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
@@ -44531,6 +44706,10 @@ msgstr "Tilt-Shift"
 msgid "time zone"
 msgstr "fuso orario"
 
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Time zone"
+msgstr "Fuso orario"
+
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "timed out"
 msgstr "scaduto"
@@ -44548,7 +44727,6 @@ msgid "Timestamps enabled"
 msgstr "Orari attivati"
 
 #: src/features/settings/components/account/account-settings.tsx
-#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Timezone"
 msgstr "Fuso orario"
@@ -45172,6 +45350,10 @@ msgstr "Pensiero trasparente per compiti legali, finanziari e tecnici"
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Trashed, temporary, being deleted or orphaned"
 msgstr "Nel cestino, temporanee, in eliminazione o orfane"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "travel"
+msgstr "viaggio"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Triangle"
@@ -46042,6 +46224,11 @@ msgstr "Aggiorna durata"
 msgid "Update failed"
 msgstr "Aggiornamento non riuscito"
 
+#: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Update my time zone automatically"
+msgstr "Aggiorna automaticamente il mio fuso orario"
+
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Update Project"
 msgstr "Aggiorna progetto"
@@ -46423,6 +46610,11 @@ msgstr "Usa {VARIABLE_PLACEHOLDER} per i valori forniti quando la skill viene es
 msgid "Use {VARIABLE_PLACEHOLDER} syntax to add dynamic content. Example: \"Hello {EXAMPLE_PLACEHOLDER}!\""
 msgstr "Usa la sintassi {VARIABLE_PLACEHOLDER} per aggiungere contenuti dinamici. Esempio: \"Ciao {EXAMPLE_PLACEHOLDER}!\""
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Use a time zone name such as Europe/Berlin or UTC."
+msgstr "Usa un nome di fuso orario come Europe/Berlin o UTC."
+
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 msgid "Use AI to optimize your prompt for better results. Optionally provide specific instructions for how you'd like it improved."
 msgstr "Usa l'IA per ottimizzare il tuo prompt e ottenere risultati migliori. Se vuoi, fornisci istruzioni specifiche su come migliorarlo."
@@ -46470,8 +46662,12 @@ msgid "Use Drawing"
 msgstr "Usa il disegno"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
-msgstr "Usa cinque campi cron, ad es. \"0 9 * * 1\" per il lunedì alle 09:00 UTC"
+msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00"
+msgstr "Usa cinque campi cron, ad es. \"0 9 * * 1\" per il lunedì alle 09:00"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+#~ msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
+#~ msgstr "Usa cinque campi cron, ad es. \"0 9 * * 1\" per il lunedì alle 09:00 UTC"
 
 #: src/features/local-models/components/local-server-finder.tsx
 msgid "Use for new chats"
@@ -46570,6 +46766,10 @@ msgstr "Usato {toolName}"
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode."
 msgstr "Usato per pulsanti, evidenziazioni e anelli di focus. Ogni opzione mantiene il testo leggibile in modalità chiara e scura."
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Used for the dates and times the assistant works with, and for schedules that follow your time zone."
+msgstr "Usato per le date e gli orari con cui lavora l'assistente e per le pianificazioni che seguono il tuo fuso orario."
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "Used in this chat"
@@ -47745,13 +47945,21 @@ msgid "Wed"
 msgstr "Mer"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Weekdays at {time} UTC"
-msgstr "Nei giorni feriali alle {time} UTC"
+msgid "Weekdays at {time} ({zone})"
+msgstr "Dal lunedì al venerdì alle {time} ({zone})"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+#~ msgid "Weekdays at {time} UTC"
+#~ msgstr "Nei giorni feriali alle {time} UTC"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Weekdays at 09:00"
+msgstr "Dal lunedì al venerdì alle 09:00"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Weekdays at 09:00 UTC"
-msgstr "Nei giorni feriali alle 09:00 UTC"
+#~ msgid "Weekdays at 09:00 UTC"
+#~ msgstr "Nei giorni feriali alle 09:00 UTC"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Weekdays at 8 AM"
@@ -48038,6 +48246,10 @@ msgstr "WhatsApp Verify Token"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "When"
 msgstr "Quando"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "When a device you use moves to another time zone, your account follows it and tells you. Off, you are asked first."
+msgstr "Quando un dispositivo che usi passa a un altro fuso orario, il tuo account lo segue e te lo comunica. Se disattivato, ti viene chiesto prima."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "When a new fact conflicts with an old one, the old memory is updated, superseded, or the new fact is ignored."
@@ -48987,6 +49199,10 @@ msgstr "Hai il controllo. Supera la verifica nella vista dal vivo, poi restituis
 msgid "You have left the team"
 msgstr "Hai lasciato il team"
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "You have no collections."
+msgstr "Non hai raccolte."
+
 #: src/features/evals/components/save-eval-case-action.tsx
 msgid "You have no eval datasets yet."
 msgstr "Non hai ancora dataset di valutazione."
@@ -48998,6 +49214,10 @@ msgstr "Non hai chat di gruppo."
 #: src/features/evals/components/run-dialog.tsx
 msgid "You have no indexed knowledge files yet."
 msgstr "Non hai ancora file di conoscenza indicizzati."
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "You have no knowledge files."
+msgstr "Non hai file di conoscenza."
 
 #: src/features/projects/components/project-tools-option.tsx
 msgid "You have no MCP servers or connected apps yet. Chats in this project use none."
@@ -49018,6 +49238,10 @@ msgstr "Non hai pianificazioni né webhook."
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "You have no skills of your own yet."
 msgstr "Non hai ancora skill tue."
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "You have no skills switched on."
+msgstr "Non hai skill attivate."
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "You have no skills yet."
@@ -49177,6 +49401,10 @@ msgstr "Il tuo account ha già il numero massimo di chiavi API, quindi la riga d
 #: src/features/auth/components/settings/account/delete-account-card.tsx
 msgid "Your account and all associated data are being deleted. This cannot be cancelled."
 msgstr "Il tuo account e tutti i dati associati sono in fase di eliminazione. L'operazione non può essere annullata."
+
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Your account uses {savedZone}. Schedules that follow your time zone move when you switch."
+msgstr "Il tuo account usa {savedZone}. Le pianificazioni che seguono il tuo fuso orario si spostano quando lo cambi."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your account on {host} cannot read this repository."
@@ -49770,17 +49998,34 @@ msgstr "La tua nota di squadra è ancora in salvataggio."
 msgid "Your Team plans will be cancelled"
 msgstr "I tuoi piani Team verranno annullati"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Your time zone could not be changed."
+msgstr "Non è stato possibile cambiare il tuo fuso orario."
+
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Your time zone is not known yet."
 msgstr ""
+
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Your time zone is now {deviceZone}."
+msgstr "Il tuo fuso orario è ora {deviceZone}."
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Your time zone no longer updates automatically"
+msgstr "Il tuo fuso orario non si aggiorna più automaticamente"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Your time zone now updates automatically"
+msgstr "Il tuo fuso orario ora si aggiorna automaticamente"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Your time zone: {timeZone}"
 msgstr ""
 
 #: src/features/settings/components/account/account-settings.tsx
-msgid "Your timezone (IANA timezone identifier)."
-msgstr "Il tuo fuso orario (identificatore IANA)."
+#~ msgid "Your timezone (IANA timezone identifier)."
+#~ msgstr "Il tuo fuso orario (identificatore IANA)."
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "Your turn"

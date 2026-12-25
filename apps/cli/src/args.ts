@@ -12,12 +12,14 @@ export const OPTIONS = {
     "api-key": { type: "string" },
     "api-url": { type: "string" },
     by: { type: "string" },
+    collections: { type: "string" },
     criteria: { type: "string" },
     cron: { type: "string" },
     cursor: { type: "string" },
     days: { type: "string" },
     device: { type: "boolean" },
     effort: { type: "string" },
+    files: { type: "string" },
     fresh: { type: "boolean" },
     help: { short: "h", type: "boolean" },
     input: { short: "i", type: "string" },
@@ -30,10 +32,13 @@ export const OPTIONS = {
     org: { type: "string" },
     plain: { type: "boolean" },
     reasoning: { type: "boolean" },
+    "rule-files": { type: "string" },
     skill: { type: "string" },
+    skills: { type: "string" },
     thread: { short: "t", type: "string" },
     timezone: { type: "string" },
     title: { type: "string" },
+    tools: { type: "string" },
     type: { type: "string" },
     version: { short: "v", type: "boolean" },
     wait: { type: "boolean" },
@@ -131,6 +136,47 @@ const refuseLoneTimezone = ({ command, flags }: ParsedCommand): void => {
     }
 };
 
+/** The limits of a new task. Any other command would drop them, and the person would think a run is held to them. */
+const SCOPE_FLAGS = ["collections", "files", "rule-files", "skills", "tools"] as const;
+
+const refuseScopeElsewhere = ({ command, flags }: ParsedCommand): void => {
+    const used = SCOPE_FLAGS.find((name) => flags[name] !== undefined);
+
+    if (command !== "tasks create" && used && !flags.help) {
+        throw new UsageError(`\`${command}\` has no --${used}. It is for \`tasks create\`.`);
+    }
+};
+
+const listFlag = (value: string): string[] =>
+    value
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter(Boolean);
+
+/**
+ * `--tools`, `--files`, `--collections`, `--rule-files` and `--skills` as the limits of a task; `undefined` without any. An empty list ("")
+ * allows none. The three file flags are one limit, so naming one leaves out what the others do not name.
+ */
+export const scopeFlags = (
+    flags: Flags,
+): { files?: { collectionIds: string[]; fileIds: string[]; ruleFileIds: string[] }; skillIds?: string[]; tools?: string[] } | undefined => {
+    if (SCOPE_FLAGS.every((name) => flags[name] === undefined)) {
+        return undefined;
+    }
+
+    return {
+        ...((flags.files !== undefined || flags.collections !== undefined || flags["rule-files"] !== undefined) && {
+            files: {
+                collectionIds: listFlag(flags.collections ?? ""),
+                fileIds: listFlag(flags.files ?? ""),
+                ruleFileIds: listFlag(flags["rule-files"] ?? ""),
+            },
+        }),
+        ...(flags.skills !== undefined && { skillIds: listFlag(flags.skills) }),
+        ...(flags.tools !== undefined && { tools: listFlag(flags.tools) }),
+    };
+};
+
 export const parseCommand = (argv: ReadonlyArray<string>): ParsedCommand => {
     const parsed = parseWords(argv);
 
@@ -141,6 +187,7 @@ export const parseCommand = (argv: ReadonlyArray<string>): ParsedCommand => {
     refuseFreshElsewhere(parsed);
     refusePlainElsewhere(parsed);
     refuseLoneTimezone(parsed);
+    refuseScopeElsewhere(parsed);
 
     if (parsed.flags.wait && !parsed.flags.help && !WAIT_COMMANDS.has(parsed.command)) {
         const instead = WAIT_INSTEAD[parsed.command];

@@ -75,6 +75,7 @@ neore threads rm <thread-id> --yes
 neore skills ls
 neore skills run summarize "https://example.com/post"
 neore tasks create --title "Weekly digest" --instructions "…" --cron "0 8 * * 1" --timezone Europe/Berlin   # UTC without --timezone; "follow" uses your own zone
+neore tasks create --title "News for me" --instructions "…" --cron "0 8 * * 1" --tools webSearch   # --tools, --files, --collections, --rule-files and --skills limit its runs
 neore tasks run <task-id> && neore tasks status <task-id>
 neore kb upload ./handbook.pdf
 neore kb search "vacation policy"
