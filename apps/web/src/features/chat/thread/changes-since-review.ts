@@ -1,0 +1,115 @@
+/**
+ * What the coding agent changed after a person sent it a review (`composeDiffComments`), read from the messages of the thread. Pure.
+ *
+ * It tells only what the replies recorded: the writes the agent's own tool calls named. So a file no reply lists has "no change
+ * recorded", and nothing here says whether a comment was dealt with.
+ */
+import { stripHiddenText } from "@neore/ai/utils";
+
+import { REVIEW_MESSAGE_START } from "@/features/chat/host/diff-comments";
+import type { SentComment } from "@/features/chat/host/parse-diff-comments";
+import { parseDiffComments } from "@/features/chat/host/parse-diff-comments";
+import type { UIMessage } from "@/lib/agent";
+
+import { classifyPatch } from "./host-changes-lines";
+
+type HostChangesData = NonNullable<UIMessage["hostChanges"]>;
+
+/**
+ * What the replies after a review say about a commented file. `gone`: the last of them that wrote it left no file there, by a deletion or
+ * a move (a move is recorded as one file gone and another made, with nothing that ties the two). `waiting`: a reply can still report it.
+ */
+export type FileSinceReview = "changed" | "gone" | "unrecorded" | "waiting";
+
+export interface TurnSinceReview {
+    /** The files the review commented on come first. */
+    files: (HostChangesData["files"][number] & { commented: boolean })[];
+    /** The reply whose patch it is: a comment on the patch belongs to it. */
+    messageId: string;
+    /** The reply's place among all replies after the review, from 1: a reply that recorded no change is counted, not listed. */
+    number: number;
+    /** Absent when the reply kept no diff. */
+    patch?: string;
+}
+
+export interface ChangesSinceReview {
+    comments: (SentComment & { since: FileSinceReview })[];
+    turns: TurnSinceReview[];
+}
+
+type ThreadMessage = Pick<UIMessage, "hostChanges" | "id" | "role" | "status" | "text">;
+
+const reviewOf = (message: ThreadMessage): ReturnType<typeof parseDiffComments> =>
+    message.role === "user" && message.text.startsWith(REVIEW_MESSAGE_START) ? parseDiffComments(message.text) : undefined;
+
+/** A message is stored without hidden characters, so a path that has some is compared without them. */
+const asSent = (path: string): string => stripHiddenText(path).text;
+
+/** Whether a patch deletes the file. The header is looked for only between hunks: a hunk can hold lines of the same text. */
+const deletes = (patch: HostChangesData["patch"], path: string): boolean => {
+    if (typeof patch !== "string" || !patch.includes(`--- a/${path}\n+++ /dev/null`)) {
+        return false;
+    }
+
+    const headers = classifyPatch(patch).filter((line) => line.kind === "header");
+
+    return headers.some((line, index) => line.text === `--- a/${path}` && headers[index + 1]?.text === "+++ /dev/null");
+};
+
+/**
+ * The comments of a review and the replies after it, up to the next review (whose own replies follow it) or the end of the thread.
+ * `undefined` when the message is not a review. `isRunning` says a turn is at work in the thread.
+ */
+export const changesSinceReview = (messages: ReadonlyArray<ThreadMessage>, reviewId: string, isRunning: boolean): ChangesSinceReview | undefined => {
+    const start = messages.findIndex((message) => message.id === reviewId);
+    const review = messages[start] && reviewOf(messages[start]);
+
+    if (review === undefined) {
+        return undefined;
+    }
+
+    const after = messages.slice(start + 1);
+    const next = after.findIndex((message) => reviewOf(message) !== undefined);
+    const range = next === -1 ? after : after.slice(0, next);
+    const replies = range.filter((message) => message.role === "assistant");
+    const commented = new Set(review.comments.map((comment) => comment.path));
+    const last = new Map<string, FileSinceReview>();
+
+    const turns = replies.flatMap(({ hostChanges, id }, index): TurnSinceReview[] => {
+        if (!hostChanges) {
+            return [];
+        }
+
+        const files = hostChanges.files.map((file) => {
+            return { ...file, commented: commented.has(asSent(file.path)) };
+        });
+
+        for (const file of files) {
+            if (file.commented) {
+                last.set(asSent(file.path), file.added === 0 && deletes(hostChanges.patch, file.path) ? "gone" : "changed");
+            }
+        }
+
+        return [
+            {
+                files: [...files.filter((file) => file.commented), ...files.filter((file) => !file.commented)],
+                messageId: id,
+                number: index + 1,
+                ...(typeof hostChanges.patch === "string" && { patch: hostChanges.patch }),
+            },
+        ];
+    });
+
+    // Once another review was sent, no reply can be added to this one. Until then, one that runs or has not begun (the last message is a
+    // prompt, or this review) may still report a file.
+    const latest = range.findLast((message) => message.role !== "system");
+    const hasEnded = latest?.role === "assistant" && (latest.status === "success" || latest.status === "failed");
+    const isOpen = next === -1 && (isRunning || !hasEnded);
+
+    return {
+        comments: review.comments.map((comment) => {
+            return { ...comment, since: last.get(comment.path) ?? (isOpen ? "waiting" : "unrecorded") };
+        }),
+        turns,
+    };
+};

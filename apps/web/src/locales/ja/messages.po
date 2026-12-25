@@ -464,6 +464,11 @@ msgstr "{0, plural, other {# 件のプロンプトを選択中}}"
 msgid "{0, plural, one {# record} other {# records}}"
 msgstr "{0, plural, other {# 件のレコード}}"
 
+#. placeholder {0}: turns.length
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "{0, plural, one {# reply after the review changed files. Its diff is shown as it was when the reply ended.} other {# replies after the review changed files. Each diff is shown as it was when that reply ended.}}"
+msgstr "{0, plural, other {レビュー後の # 件の返信がファイルを変更しました。各差分は、その返信が終わった時点のものです。}}"
+
 #. placeholder {0}: cell.replies
 #. placeholder {0}: model.totalReplies
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
@@ -8265,6 +8270,10 @@ msgstr "組織の一意の識別子を変更します"
 msgid "Changed"
 msgstr "変更あり"
 
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Changed after the review"
+msgstr "レビュー後に変更あり"
+
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "Changed by a git filter, such as encryption"
 msgstr "暗号化などの git フィルターで変換されるファイル"
@@ -8313,6 +8322,10 @@ msgstr "このターンでの変更"
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Changes requested by {reviewers}"
 msgstr "{reviewers} が変更をリクエスト"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Changes since this review"
+msgstr "このレビュー以降の変更"
 
 #. placeholder {0}: file.path
 #: src/features/chat/thread/host-diff-viewer.tsx
@@ -9889,6 +9902,10 @@ msgstr "{rangeLabel} 行にコメント"
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on the whole file {0}"
 msgstr "ファイル全体 {0} にコメント"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Commented in the review"
+msgstr "レビューでコメント済み"
 
 #: src/features/develop/components/issue-view.tsx
 #: src/features/pages/components/page-comments-panel.tsx
@@ -13771,6 +13788,10 @@ msgstr "削除されたチャット"
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "Deleted chats cannot be recovered. A notice comes first, and nothing is deleted until a week after it. Pinned chats, chats you keep and chats still in use are never deleted."
 msgstr "削除したチャットは元に戻せません。先に通知が届き、その 1 週間後までは何も削除されません。ピン留めしたチャット、残すと決めたチャット、使用中のチャットは削除されません。"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Deleted or moved after the review"
+msgstr "レビュー後に削除または移動"
 
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Deleted user"
@@ -27722,6 +27743,14 @@ msgstr "まだケースがありません。手動で追加するか、CSV ま�
 msgid "No ceiling"
 msgstr "上限なし"
 
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "No change recorded since"
+msgstr "以降の変更の記録なし"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "No change reported yet"
+msgstr "変更の報告はまだありません"
+
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "No chat has worked on this {requestNoun} yet."
 msgstr "この{requestNoun}に取り組んだチャットはまだありません。"
@@ -29909,6 +29938,10 @@ msgstr "有効な招待リンク"
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Open it again"
 msgstr "もう一度開く"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Open later changes"
+msgstr "以降の変更を開く"
 
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Open links"
@@ -34576,6 +34609,7 @@ msgstr "削除: {address}"
 
 #: src/features/chat/host/diff-comments-draft.tsx
 #: src/features/chat/thread/host-diff-viewer.tsx
+#: src/features/chat/thread/review-follow-up.tsx
 msgid "removed"
 msgstr "削除済み"
 
@@ -34767,6 +34801,10 @@ msgstr "選択した期間のスキルまたはエージェントごとの返信
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reply"
 msgstr "返信"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Reply {number} after the review"
+msgstr "レビュー後の返信 {number}"
 
 #: src/features/chat/thread/reply-complete-announcement.tsx
 msgid "Reply complete"
@@ -42782,6 +42820,10 @@ msgstr "ターン終了時点の差分です。これらのファイルへの後
 #: src/features/chat/thread/host-changes.tsx
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "差分が大きすぎて保持できません。ファイルとその行数を表示しています。"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "The diff of this reply is not available. Its files and their line counts are shown."
+msgstr "この返信の差分は利用できません。ファイルとその行数を表示しています。"
 
 #: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 msgid "The document is valid."

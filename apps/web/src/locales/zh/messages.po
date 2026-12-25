@@ -464,6 +464,11 @@ msgstr "{0, plural, other {已选择 # 个提示词}}"
 msgid "{0, plural, one {# record} other {# records}}"
 msgstr "{0, plural, other {# 条记录}}"
 
+#. placeholder {0}: turns.length
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "{0, plural, one {# reply after the review changed files. Its diff is shown as it was when the reply ended.} other {# replies after the review changed files. Each diff is shown as it was when that reply ended.}}"
+msgstr "{0, plural, other {审查后有 # 条回复更改了文件。每个差异均按该回复结束时的状态显示。}}"
+
 #. placeholder {0}: cell.replies
 #. placeholder {0}: model.totalReplies
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
@@ -8265,6 +8270,10 @@ msgstr "修改组织的唯一标识符"
 msgid "Changed"
 msgstr "已更改"
 
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Changed after the review"
+msgstr "审查后已更改"
+
 #: src/features/chat/handoff/handoff-copy.ts
 msgid "Changed by a git filter, such as encryption"
 msgstr "由 git 过滤器更改，例如加密"
@@ -8313,6 +8322,10 @@ msgstr "本轮的更改"
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Changes requested by {reviewers}"
 msgstr "{reviewers} 请求了更改"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Changes since this review"
+msgstr "此次审查后的更改"
 
 #. placeholder {0}: file.path
 #: src/features/chat/thread/host-diff-viewer.tsx
@@ -9889,6 +9902,10 @@ msgstr "评论第 {rangeLabel} 行"
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on the whole file {0}"
 msgstr "评论整个文件 {0}"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Commented in the review"
+msgstr "审查中已评论"
 
 #: src/features/develop/components/issue-view.tsx
 #: src/features/pages/components/page-comments-panel.tsx
@@ -13771,6 +13788,10 @@ msgstr "已删除的聊天"
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "Deleted chats cannot be recovered. A notice comes first, and nothing is deleted until a week after it. Pinned chats, chats you keep and chats still in use are never deleted."
 msgstr "删除的聊天无法恢复。会先发送通知，并且在通知后一周内不会删除任何内容。已置顶的聊天、你保留的聊天以及仍在使用的聊天绝不会被删除。"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Deleted or moved after the review"
+msgstr "审查后已删除或移动"
 
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Deleted user"
@@ -27722,6 +27743,14 @@ msgstr "还没有用例。手动添加一个、导入 CSV 或 JSONL 文件，或
 msgid "No ceiling"
 msgstr "无上限"
 
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "No change recorded since"
+msgstr "此后没有更改记录"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "No change reported yet"
+msgstr "尚未报告更改"
+
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "No chat has worked on this {requestNoun} yet."
 msgstr "还没有聊天处理过此{requestNoun}。"
@@ -29909,6 +29938,10 @@ msgstr "未使用的邀请链接"
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Open it again"
 msgstr "再次打开"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Open later changes"
+msgstr "打开后续更改"
 
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Open links"
@@ -34576,6 +34609,7 @@ msgstr "移除：{address}"
 
 #: src/features/chat/host/diff-comments-draft.tsx
 #: src/features/chat/thread/host-diff-viewer.tsx
+#: src/features/chat/thread/review-follow-up.tsx
 msgid "removed"
 msgstr "已移除"
 
@@ -34767,6 +34801,10 @@ msgstr "所选期间内每个技能或智能体的回复、token 和支出"
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reply"
 msgstr "回复"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "Reply {number} after the review"
+msgstr "审查后的第 {number} 条回复"
 
 #: src/features/chat/thread/reply-complete-announcement.tsx
 msgid "Reply complete"
@@ -42782,6 +42820,10 @@ msgstr "本轮结束时的差异。之后对这些文件的编辑不包含在内
 #: src/features/chat/thread/host-changes.tsx
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "差异过大，无法保留。这里显示文件及其行数。"
+
+#: src/features/chat/thread/review-follow-up.tsx
+msgid "The diff of this reply is not available. Its files and their line counts are shown."
+msgstr "此回复的差异不可用。这里显示其文件及行数。"
 
 #: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 msgid "The document is valid."

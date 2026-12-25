@@ -51,6 +51,7 @@ import { carriesFileQuote } from "@/features/chat/files/file-quote";
 import MessageSelectCheckbox from "@/features/chat/forward/message-select-checkbox";
 import SelectMessagesAction from "@/features/chat/forward/select-messages-action";
 import { MessageSpeakerLabel } from "@/features/chat/group/speaker-label";
+import { REVIEW_MESSAGE_START } from "@/features/chat/host/diff-comments";
 import MessageTranslation from "@/features/chat/translation/message-translation";
 import TranslateAction from "@/features/chat/translation/translate-action";
 import SaveEvalCaseAction from "@/features/evals/components/save-eval-case-action";
@@ -79,6 +80,7 @@ import MessageCostBadge from "./message-cost-badge";
 import MessageModelBadge from "./message-model-badge";
 import ReadAloudAction from "./read-aloud-action";
 import RestoreToInputAction from "./restore-to-input-action";
+import ReviewFollowUp from "./review-follow-up";
 import UsageLimitNote from "./usage-limit-note";
 import UsageLimitOffer from "./usage-limit-offer";
 
@@ -624,6 +626,8 @@ const MessageItem: FC<MessageItemProps> = memo(
                     <UserMessage actionBar={actionBar} isLast={isLast} isPending={message.status === "pending"} message={message}>
                         {content}
                     </UserMessage>
+                    {/* Only what looks like a review follows the message list; every other row is told apart by this one check. */}
+                    {message.text.startsWith(REVIEW_MESSAGE_START) && <ReviewFollowUp message={message} />}
                 </div>
             );
         }
