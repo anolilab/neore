@@ -69,3 +69,23 @@ describe("runEditMessage after a /clear", () => {
         expect(sendLocalTurn.mock.calls[0]?.[0].history.map((message: { id: string }) => message.id)).toStrictEqual(["after"]);
     });
 });
+
+describe("runEditMessage of a prompt with attachments", () => {
+    it("asks a local model with the document's text and shows what stays attached", async () => {
+        const sendLocalTurn = vi.fn();
+        const document = { text: "[Document: prices.pdf]\n\nRooms cost 90 euros", type: "text" };
+        const image = { mediaType: "image/png", type: "file", url: "https://files.test/room.png" };
+        const env = {
+            ...localEnv(sendLocalTurn),
+            messagesRef: { current: [{ id: "m1", parts: [document, { text: "edit me", type: "text" }, image], role: "user" }] },
+        } as unknown as EditMessageEnv;
+
+        await runEditMessage(env, "m1", "edited");
+
+        expect(sendLocalTurn.mock.calls[0]?.[0]).toMatchObject({ attachedText: document.text, prompt: "edited" });
+
+        const show = vi.mocked(env.setOptimisticMessages).mock.calls[0]?.[0] as (previous: never[]) => { parts: unknown[] }[];
+
+        expect(show([])[0]?.parts).toStrictEqual([document, image, { text: "edited", type: "text" }]);
+    });
+});

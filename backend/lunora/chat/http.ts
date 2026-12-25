@@ -53,6 +53,7 @@ import {
     withNotTypedMarks,
 } from "../lib/not-typed-text";
 import { isVoiceTranscriptPart } from "../lib/voice-transcript";
+import { splitAttachedParts } from "../lib/attached-parts";
 import { documentTextPart, guestNoteIdOfMessage, guestTextPart, outsideAgentTextPart } from "./lib/attached-text";
 import { unsendableGuestText } from "./lib/guest-link-store";
 import { formatPageContextPart, parsePageContext } from "./lib/page-context";
@@ -2200,6 +2201,7 @@ const editMessageAttached = async (
         content: ({ text: string; type: "text" } | { image: string; type: "image" } | { data: string; filename?: string; mimeType?: string; type: "file" })[];
         /** As `/chat/start`'s: the edit's text holds a draft the owner did not type. */
         draftFrom?: string;
+        /** The files the edited message is to have. Absent, it keeps everything that was attached to it: a client that edits the text names no files. */
         fileIds?: string[];
         messageId: string;
         unlockProof?: string;
@@ -2398,9 +2400,15 @@ const editMessageAttached = async (
             }
         }
 
-        // Convert content to message format
+        // Convert content to message format. What was attached stays as it was saved, not read again: it is in this chat already, and a file
+        // whose text could be read once is not lost for being gone or changed since. The transcript of a recording is added with it, below.
+        const kept =
+            fileIds === undefined ? splitAttachedParts<{ type: string }>(message.message?.content).attached.filter((part) => !isVoiceTranscriptPart(part)) : [];
         const messageContent: any[] = [];
-        let keepsRecording = false;
+        let keepsRecording = kept.some((part) => isRecording(part));
+        const savedFileIds = (fileIds ?? message.fileIds) as Id<"chatFiles">[] | undefined;
+
+        messageContent.push(...kept);
 
         // Add file parts if fileIds are provided
         if (fileIds && fileIds.length > 0) {
@@ -2525,6 +2533,13 @@ const editMessageAttached = async (
             return Response.json({ error: "Only user messages can be edited" }, { headers: { "Content-Type": "application/json" }, status: 400 });
         }
 
+        // A shared chat's rows are stored masked with the owner's terms, an edit as a send. Read before the charge: a list that cannot be read refuses the edit.
+        const shared = await sharedBatchMaskFor(context, threadId as Id<"threads">, userId);
+        // Kept parts of a masked row are masked already; a second pass would break their placeholders.
+        const editedRow =
+            shared && kept.length > 0 ? await context.runQuery(internal.agent.messages.typedPromptRow, { messageId: messageId as Id<"messages"> }) : null;
+        const isKeptMasked = editedRow?.masked === true;
+
         // An edit regenerates the reply, so it spends the same daily message quota
         // as `/chat/start` — it used to be an uncounted way to generate.
         // Charged after every refusal above (hidden-only text, a missing file, a non-prompt), so a refused edit costs nothing.
@@ -2551,8 +2566,14 @@ const editMessageAttached = async (
         holder.attach?.assertWindow();
 
         const editedMessageId = await context.runMutation(internal.agent.branches.saveEditedSibling, {
-            fileIds: fileIds as Id<"chatFiles">[] | undefined,
-            message: { content: messageContent, role: "user" },
+            fileIds: savedFileIds,
+            ...(shared && { maskOwner: shared.owner }),
+            message: {
+                content: shared
+                    ? [...(isKeptMasked ? kept : maskContentParts(shared.mask, kept)), ...maskContentParts(shared.mask, messageContent.slice(kept.length))]
+                    : messageContent,
+                role: "user",
+            },
             originalMessageId: messageId as Id<"messages">,
             userId,
         });
@@ -2576,7 +2597,7 @@ const editMessageAttached = async (
             {
                 customSystemPrompt: appThread?.customSystemPrompt,
                 enabledFeatures: appThread?.enabledFeatures,
-                ...(fileIds && fileIds.length > 0 && { fileIds: fileIds.slice(0, MAX_ATTACHED_FILES) as Id<"chatFiles">[] }),
+                ...(savedFileIds && savedFileIds.length > 0 && { fileIds: savedFileIds.slice(0, MAX_ATTACHED_FILES) }),
                 messageId: editedMessageId,
                 model: model as string,
                 parentId: editedMessageId, // Use the edited message as parent

@@ -26,6 +26,8 @@ import { syncActiveAgent } from "../agent/agent-switch";
 import { getThreadRow } from "../agent/branch-rows";
 import { saveEditedSiblingHandler } from "../agent/branches";
 import { addMessagesHandler } from "../agent/messages";
+import type { Message } from "../agent/validators";
+import { splitAttachedParts } from "../lib/attached-parts";
 import { maskRowsOnThisShard } from "./sensitive-terms-store";
 import { insertThread, patchThread, takeThreadRunSeq } from "../agent/table-writes";
 import { authMutation, rateLimit } from "../lib/crpc";
@@ -59,6 +61,9 @@ import {
     withNotTypedMarks,
 } from "../lib/not-typed-text";
 import { vDraftFrom } from "../lib/not-typed-text-validator";
+
+/** A part of a stored prompt that goes into its edit as it is. */
+type AttachedPart = Exclude<Extract<Message, { role: "user" }>["content"], string>[number];
 
 /** Regenerate the reply to `messageId` (a prompt), or save an edit of it. Requires `threadId`. */
 export interface LocalTurnBranch {
@@ -240,11 +245,19 @@ export const saveLocalTurnHandler = async (
                     ? { content: userTextContent(prompt, marks), role: "user" as const }
                     : { content: [withNotTypedMarks(guestTextPart(prompt, guestNoteId), marks)], role: "user" as const };
 
-            const maskedEdit = await maskTurn([{ message }]);
+            // What was attached stays with the edited prompt, as with `/chat/edit`. A masked row's parts are masked already, so they are not masked again.
+            const { attached } = splitAttachedParts<AttachedPart>((target?.message as { content?: unknown } | undefined)?.content);
+            const isMasked = target?.maskOwner !== undefined;
+            const typed = typeof message.content === "string" ? [{ text: message.content, type: "text" as const }] : message.content;
+            const maskedEdit = await maskTurn([
+                attached.length === 0 ? { message } : { message: { ...message, content: [...(isMasked ? [] : attached), ...typed] } },
+            ]);
+            const edited = maskedEdit.rows[0]!.message;
 
             promptId = await saveEditedSiblingHandler(ctx, {
+                ...(target?.fileIds && { fileIds: target.fileIds as Id<"chatFiles">[] }),
                 ...(maskedEdit.maskOwner !== undefined && { maskOwner: maskedEdit.maskOwner }),
-                message: maskedEdit.rows[0]!.message,
+                message: isMasked && Array.isArray(edited.content) ? { ...edited, content: [...attached, ...edited.content] } : edited,
                 originalMessageId: promptId,
                 userId,
             });

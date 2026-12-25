@@ -88,6 +88,51 @@ describe("saveLocalTurnHandler in a chat others can read", () => {
         expect(page.every((row) => row.maskOwner === OWNER)).toBe(true);
     });
 
+    it("masks a kept document once, whether or not the edited prompt was stored masked", async () => {
+        const threadId = await seed(true);
+        const { page } = await save(threadId);
+        const prompt = page.find((row) => row.message.role === "user")!;
+        const edit = async (document: string, maskOwner: string | null) => {
+            await harness.run((async (ctx: any) => {
+                await ctx.db.patch("messages", prompt._id, {
+                    maskOwner,
+                    message: {
+                        content: [
+                            { text: `[Document: a.pdf]\n\n${document}`, type: "text" },
+                            { text: "old", type: "text" },
+                        ],
+                        role: "user",
+                    },
+                });
+            }) as never);
+
+            const saved = (await harness.run(
+                (async (ctx: any) =>
+                    await saveLocalTurnHandler(ctx, OWNER, {
+                        branch: { kind: "edit", messageId: prompt._id },
+                        model: MODEL,
+                        outcome: "complete",
+                        prompt: "ask Anna Müller",
+                        reply: "ok",
+                        threadId,
+                    } as never)) as never,
+            )) as { userMessageId: string };
+
+            return (await harness.run((async (ctx: any) => await ctx.db.get("messages", saved.userMessageId)) as never)) as Record<string, any>;
+        };
+
+        const expected = {
+            content: [
+                { text: "[Document: a.pdf]\n\nfrom ⟦N0a1b2c3d⟧", type: "text" },
+                { text: "ask ⟦N0a1b2c3d⟧", type: "text" },
+            ],
+            role: "user",
+        };
+
+        expect(await edit("from ⟦N0a1b2c3d⟧", OWNER)).toMatchObject({ maskOwner: OWNER, message: expected });
+        expect(await edit("from Anna Müller", null)).toMatchObject({ maskOwner: OWNER, message: expected });
+    });
+
     it("keeps the text of a private chat", async () => {
         const { page } = await save(await seed(false));
 

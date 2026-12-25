@@ -31,6 +31,8 @@ export interface SaveLocalTurnInput {
 }
 
 export interface RunLocalTurnOptions {
+    /** Text attached to the prompt (a document's, a page's): the model reads it before the prompt, and it is not saved from here. */
+    attachedText?: string;
     baseUrl: string;
     /** The words saved as a failed reply's error when the server gave no detail, and for a reply guard stop. Defaults to the kind. */
     describeError?: (info: LocalErrorInfo) => string;
@@ -73,6 +75,7 @@ export const buildLocalHistory = (messages: ReadonlyArray<HistoryMessage>, syste
 
 export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLocalTurnResult> => {
     const {
+        attachedText = "",
         baseUrl,
         describeError = (info: LocalErrorInfo) => info.kind,
         diagnose = diagnoseLocalError,
@@ -121,7 +124,7 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
         await streamLocalChat({
             baseUrl,
             fetchImpl,
-            messages: [...buildLocalHistory(history, systemPrompt), { content: prompt, role: "user" }],
+            messages: [...buildLocalHistory(history, systemPrompt), { content: attachedText === "" ? prompt : `${attachedText}\n\n${prompt}`, role: "user" }],
             model: modelId,
             // The idle clock starts when the server answers: a request that is still being accepted is not a silent model.
             onDelta: (delta) => {

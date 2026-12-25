@@ -45030,6 +45030,10 @@ msgstr "Ce que j’ai appris ({0})"
 msgid "What is {0} best for?"
 msgstr "Pour quoi {0} est-il le plus adapté ?"
 
+#: src/features/chat/thread/edit-composer.tsx
+msgid "What is attached stays with this message."
+msgstr "Les pièces jointes restent avec ce message."
+
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "What is in the free plan?"
 msgstr "Que comprend l’offre gratuite ?"

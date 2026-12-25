@@ -31,6 +31,7 @@
         "./agent/ui-messages": "./lunora/agent/ui-messages.ts",
         "./agent/validators": "./lunora/agent/validators.ts",
         "./api": "./lunora/_generated/api.ts",
+        "./attached-parts": "./lunora/lib/attached-parts.ts",
         "./auth": "./lunora/auth.ts",
         "./auth/fields": "./lunora/auth/fields.ts",
         "./auth/mcp-import-address": "./lunora/auth/lib/mcp-import-address.ts",

@@ -1,4 +1,5 @@
 import { stripHiddenText } from "@neore/ai/utils";
+import { splitAttachedParts } from "@neore/backend/attached-parts";
 import { withUnlockProofBody } from "@neore/client-runtime";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 
@@ -313,13 +314,16 @@ export const runEditMessage = async (env: EditMessageEnv, messageId: string, raw
     // A local model answers the edit in the browser; prompt and reply are saved as a sibling branch.
     if (localTarget) {
         const optimisticId = `optimistic-edit-${Date.now()}`;
+        // What is attached stays with the prompt (the backend keeps it on the saved row): the reply is asked with its text.
+        const { attached } = splitAttachedParts<UIMessage["parts"][number]>(message.parts);
+        const attachedText = attached.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n\n");
 
         const optimisticEdit: UIMessage = {
             _creationTime: Date.now(),
             id: optimisticId,
             key: optimisticId,
             order: Number.MAX_SAFE_INTEGER,
-            parts: [{ text: newText, type: "text" }],
+            parts: [...attached, { text: newText, type: "text" }],
             role: "user",
             status: "pending",
             stepOrder: 0,
@@ -329,6 +333,7 @@ export const runEditMessage = async (env: EditMessageEnv, messageId: string, raw
         setOptimisticMessages((previous) => [...previous, optimisticEdit]);
 
         await sendLocalTurn({
+            attachedText,
             branch: { kind: "edit", messageId },
             history: afterLastContextReset(currentMessages.slice(0, messageIndex)),
             onNotSaved: (notSaved) => {

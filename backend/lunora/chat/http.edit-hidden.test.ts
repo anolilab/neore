@@ -7,16 +7,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => {
     return {
         charges: 0,
-        enqueued: [] as { notTyped?: unknown; prompt?: string }[],
+        enqueued: [] as { fileIds?: string[]; notTyped?: unknown; prompt?: string }[],
         /** The files the edited row has. */
         fileIds: undefined as string[] | undefined,
         /** The edited row is a guest's note the owner sent on. */
         guestRow: false,
+        /** The edited row is stored masked. */
+        masked: false,
         /** The thread's owner; anyone else editing in it is a stranger. */
         owner: "user-a",
         /** The edited row's own content, when a test sets it. */
         row: undefined as unknown,
-        saved: [] as { message: { content: { text?: string; type: string }[] } }[],
+        saved: [] as { fileIds?: string[]; maskOwner?: string; message: { content: { text?: string; type: string }[] } }[],
+        /** Others can read the chat, and its owner has a sensitive term, "Anna". */
+        shared: false,
         /** The sign-in is an admin acting as the owner (`impersonating`), or cannot be confirmed (`unconfirmed`). */
         signIn: "own" as "impersonating" | "own" | "unconfirmed",
         /** The thread keeps no memory (`statelessMode`): its reply saves the prompt again from plain text. */
@@ -110,6 +114,18 @@ const shardContext = () =>
                 ];
             }
 
+            if (name.includes("isThreadSharedWithOthers")) {
+                return state.shared;
+            }
+
+            if (name.includes("getSensitiveTermsQuery")) {
+                return [{ id: "0a1b2c3d", term: "Anna" }];
+            }
+
+            if (name.includes("typedPromptRow")) {
+                return { masked: state.masked };
+            }
+
             if (name.includes("wakeLeaseHeldFor")) {
                 return state.wakeHeld;
             }
@@ -147,6 +163,8 @@ beforeEach(() => {
     state.enqueued = [];
     state.saved = [];
     state.fileIds = undefined;
+    state.masked = false;
+    state.shared = false;
     state.guestRow = false;
     state.signIn = "own";
     state.row = undefined;
@@ -367,5 +385,81 @@ describe("/chat/edit of a message with a voice note", () => {
 
         expect(state.enqueued[0]?.prompt).toBe("[Document: prices.pdf]\n\nRooms cost 90 euros new question");
         expect(JSON.stringify(state.enqueued)).toContain('"voiceNoteText":"Book the room"');
+    });
+});
+
+describe("/chat/edit of a message with files, sent by a client that names none", () => {
+    const IMAGE = "m57a1b2c3d4e5f6g7h8i9j0k1l2m3n4o";
+    const page = {
+        providerOptions: { neore: { pageContext: { kind: "page", title: "Hotel", url: "https://hotel.test" } } },
+        text: "[Web page context] ...",
+        type: "text",
+    };
+    const document = { text: "[Document: prices.pdf]\n\nRooms cost 90 euros", type: "text" };
+    const image = { image: "storage:agent-files/room", mediaType: "image/png", type: "image" };
+    const recording = { data: "storage:agent-files/note", mediaType: "audio/wav", type: "file" };
+    const transcript = { providerOptions: { neore: { voiceTranscript: true } }, text: "Book the room", type: "text" };
+
+    beforeEach(() => {
+        state.fileIds = [IMAGE, DOCUMENT];
+        state.row = { content: [document, page, { text: "old question", type: "text" }, transcript, image, recording], role: "user" } as never;
+    });
+
+    it("saves everything that was attached with the new text, and hands the reply the files", async () => {
+        const response = await edit("new question");
+
+        expect(response.status).toBe(200);
+        expect(state.saved[0]).toMatchObject({
+            fileIds: [IMAGE, DOCUMENT],
+            message: { content: [document, page, image, recording, { text: "new question", type: "text" }, transcript] },
+        });
+        expect(state.enqueued[0]).toMatchObject({ fileIds: [IMAGE, DOCUMENT] });
+    });
+
+    it("keeps a typed text that opens like a document's label out of what is attached", async () => {
+        state.row = { content: [{ text: "[Document: prices.pdf]\nis what I typed", type: "text" }, image], role: "user" } as never;
+
+        await edit("new question");
+
+        expect(state.saved[0]?.message.content).toStrictEqual([image, { text: "new question", type: "text" }]);
+    });
+
+    it("drops them when the client says the message has no files", async () => {
+        await edit("new question", { fileIds: [] });
+
+        expect(state.saved[0]?.message.content).toStrictEqual([{ text: "new question", type: "text" }]);
+        expect(state.enqueued[0]).not.toHaveProperty("fileIds");
+    });
+
+    it("masks a shared chat's edit once: what a masked row kept is not masked again", async () => {
+        state.shared = true;
+        state.masked = true;
+        state.row = {
+            content: [
+                { text: "[Document: a.pdf]\n\nfrom ⟦N0a1b2c3d⟧", type: "text" },
+                { text: "old", type: "text" },
+            ],
+            role: "user",
+        } as never;
+
+        await edit("ask Anna");
+
+        const [first, second] = state.saved[0]?.message.content ?? [];
+
+        expect(state.saved[0]).toMatchObject({ maskOwner: "user-a" });
+        expect([first?.text, second?.text]).toStrictEqual(["[Document: a.pdf]\n\nfrom ⟦N0a1b2c3d⟧", "ask ⟦N0a1b2c3d⟧"]);
+
+        // Attached before the chat was shared, so stored as it was.
+        state.masked = false;
+        state.row = {
+            content: [
+                { text: "[Document: a.pdf]\n\nfrom Anna", type: "text" },
+                { text: "old", type: "text" },
+            ],
+            role: "user",
+        } as never;
+        await edit("ask Anna");
+
+        expect(state.saved[1]?.message.content[0]?.text).toBe("[Document: a.pdf]\n\nfrom ⟦N0a1b2c3d⟧");
     });
 });

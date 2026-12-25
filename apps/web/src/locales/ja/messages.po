@@ -45030,6 +45030,10 @@ msgstr "学んだこと（{0}）"
 msgid "What is {0} best for?"
 msgstr "{0} が最も得意なことは？"
 
+#: src/features/chat/thread/edit-composer.tsx
+msgid "What is attached stays with this message."
+msgstr "添付されているものは、このメッセージに残ります。"
+
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "What is in the free plan?"
 msgstr "無料プランには何が含まれますか？"

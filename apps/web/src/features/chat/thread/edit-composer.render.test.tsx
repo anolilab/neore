@@ -61,7 +61,7 @@ vi.mock("@/lib/toast", () => {
 });
 
 const long = "x".repeat(MAX_PROMPT_CHARS + 1);
-const messageOf = (role: "assistant" | "user") => ({ id: "m1", role, text: long }) as never;
+const messageOf = (role: "assistant" | "user") => ({ id: "m1", parts: [{ text: long, type: "text" }], role, text: long }) as never;
 
 describe("EditComposer length cap", () => {
     it("blocks saving a user message over the cap and links the notice to the field", () => {
@@ -90,5 +90,26 @@ describe("EditComposer length cap", () => {
 
         expect(screen.queryByRole("alert")).toBeNull();
         expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+});
+
+describe("EditComposer with attachments", () => {
+    it("opens with what was typed, not a document's text, and says that what is attached stays", () => {
+        const document = "[Document: prices.pdf]\n\nRooms cost 90 euros";
+        const message = {
+            id: "m2",
+            parts: [
+                { text: document, type: "text" },
+                { text: "which is cheapest?", type: "text" },
+                { mediaType: "image/png", type: "file", url: "https://files.test/room.png" },
+            ],
+            role: "user",
+            text: `${document} which is cheapest?`,
+        } as never;
+
+        render(<EditComposer message={message} />);
+
+        expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("which is cheapest?");
+        expect(screen.getByText("What is attached stays with this message.")).toBeTruthy();
     });
 });

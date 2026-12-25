@@ -10,6 +10,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
+import { editableTextOf, splitAttachedParts } from "@neore/backend/attached-parts";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Separator } from "@neore/ui/components/separator";
@@ -45,7 +46,8 @@ const EditComposer: FC<EditComposerProps> = ({ message }) => {
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
     // Local state for the text being edited (initialized from message)
-    const [editText, setEditText] = useState(message.text || "");
+    const [editText, setEditText] = useState(message.role === "user" ? editableTextOf(message) : message.text || "");
+    const hasAttachments = message.role === "user" && splitAttachedParts(message.parts).attached.length > 0;
 
     // The cap is for what a person sends; an assistant reply is stored text, so a long one stays editable.
     const isOverCap = message.role === "user" && editText.length > MAX_PROMPT_CHARS;
@@ -153,6 +155,8 @@ const EditComposer: FC<EditComposerProps> = ({ message }) => {
                     />
                 </div>
             </div>
+
+            {hasAttachments && <p className="text-muted-foreground px-3 pt-1.5 text-xs">{t`What is attached stays with this message.`}</p>}
 
             {message.role === "user" && <ComposerLengthNotice chars={editText.length} id={lengthNoticeId} />}
 

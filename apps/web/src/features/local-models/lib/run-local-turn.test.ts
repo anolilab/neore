@@ -88,6 +88,23 @@ describe(runLocalTurn, () => {
         expect(save).toHaveBeenCalledWith({ outcome: "complete", prompt: "hi", reasoning: "", reply: "Hello" });
     });
 
+    it("reads attached text to the model before the prompt, and saves the prompt alone", async () => {
+        const sent: { messages: unknown[] }[] = [];
+        const { options, save } = setup(
+            async (_url, init) => {
+                sent.push(JSON.parse(String(init?.body)) as { messages: unknown[] });
+
+                return sseResponse(["ok"]);
+            },
+            { attachedText: "[Document: a.pdf]\n\nprices" },
+        );
+
+        await runLocalTurn(options);
+
+        expect(sent[0]?.messages).toStrictEqual([{ content: "[Document: a.pdf]\n\nprices\n\nhi", role: "user" }]);
+        expect(save).toHaveBeenCalledWith(expect.objectContaining({ prompt: "hi" }));
+    });
+
     it("saves nothing when the server was never reached, so the prompt can go back to the composer", async () => {
         expect.assertions(2);
 

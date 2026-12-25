@@ -7,13 +7,11 @@
  * Recognised by the label each shape opens with (so history saved before this existed is covered) and, for a page,
  * by its structural marker. A person typing a label by hand is refused too, which only ever asks them.
  */
+import { ATTACHED_DOCUMENT_LABEL, DOCUMENT_LABEL_PREFIX, isDocumentLabelLine } from "../../lib/attached-parts";
 import { guestNoteIdOf, isGuestTextPart } from "../../lib/guest-text";
 import { hasNotTypedMarks, notTypedMarksOfMessage } from "../../lib/not-typed-text";
 import { PAGE_CONTEXT_LABEL } from "./page-context";
 import { isVoiceTranscriptPart } from "../../lib/voice-transcript";
-
-const ATTACHED_DOCUMENT_LABEL = "[Attached Document]";
-const DOCUMENT_LABEL_PREFIX = "[Document:";
 
 /** The text part that carries one attached document's extracted text into the user message. */
 export const documentTextPart = (filename: string | undefined, extractedText: string): { text: string; type: "text" } => {
@@ -33,16 +31,6 @@ export const isAttachedLine = (line: string): boolean => {
 
 /** A label at the start of any line: an attachment can follow typed text in the same string (messenger). */
 export const isAttachedContentText = (text: string): boolean => text.split("\n").some((line) => isAttachedLine(line));
-
-/** A document label as it is stored (`documentTextPart`, messenger's `[Document: name]`): the whole line, closed. */
-const isDocumentLabelLine = (line: string): boolean => {
-    const trimmed = line.trim();
-
-    return (
-        trimmed === ATTACHED_DOCUMENT_LABEL ||
-        (trimmed.startsWith(`${DOCUMENT_LABEL_PREFIX} `) && trimmed.endsWith("]") && trimmed.length > DOCUMENT_LABEL_PREFIX.length + 2)
-    );
-};
 
 /**
  * Whether a text holds an attachment's stored label, for a reader that REPLACES the text (a snapshot). Stricter than
