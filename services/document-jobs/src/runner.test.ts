@@ -645,6 +645,36 @@ describe("page outcomes", () => {
         expect(manifest.slices[0]).toStrictEqual({ chars: 12, from: 1, key: "extracted/file-1/job-1/slices/1-2.json", to: 2 });
     });
 
+    it("keeps the problem page of a three-frame image, whose one slice covers all its frames", async () => {
+        const harness = makeHarness({
+            script: container((_call, init) =>
+                ndjson(
+                    [
+                        { pages: 3, slices: 1, type: "meta" },
+                        slice(
+                            1,
+                            3,
+                            outcomes({ degraded: 2, succeeded: 1 }, [
+                                { outcome: "degraded", page: 2, reason: "mostly_doubtful" },
+                                { outcome: "degraded", page: 3, reason: "doubtful_words" },
+                            ]),
+                        ),
+                        { pages: 3, readPages: 3, type: "done" },
+                    ],
+                    "close",
+                    init?.signal,
+                ),
+            ),
+        });
+
+        await run(harness);
+
+        expect(manifestOf(harness).problemPages).toStrictEqual([
+            { outcome: "degraded", page: 2, reason: "mostly_doubtful" },
+            { outcome: "degraded", page: 3, reason: "doubtful_words" },
+        ]);
+    });
+
     it("leaves the fields out for a server that reports none, and ignores what it cannot read", async () => {
         const harness = makeHarness({
             script: container((_call, init) =>

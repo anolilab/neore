@@ -168,7 +168,9 @@ export const zTaskSchema = z.object({
         description: "still_running | awaiting_review | blocked | paused | nothing_new | nothing_to_do | check_failed | check_edited",
     }),
     model: z.string().nullable(),
-    nextRunAt: z.number().nullable(),
+    nextRunAt: z.number().nullable().meta({
+        description: "When a recurring task starts next. `null` while a run of a task with `waitAfterRunMinutes` is not over: its wait has not begun.",
+    }),
     precheck: zPrecheckSchema.nullable(),
     precheckLookedAt: z.number().nullable().meta({ description: "When the task last looked at the sources in `precheck`." }),
     resultSummary: z.string().nullable(),
@@ -180,6 +182,7 @@ export const zTaskSchema = z.object({
     timezoneMode: zTimeZoneModeSchema.nullable().meta({ description: "`follow` when the zone is the user's own and moves with it; `null` is `fixed`." }),
     title: z.string(),
     updatedAt: z.number(),
+    waitAfterRunMinutes: z.number().nullable().meta({ description: "Minutes a recurring task waits after each run ends before the next one starts." }),
 });
 
 export const zTaskRunSchema = z.object({
@@ -419,6 +422,10 @@ export const zTaskCreateRequestSchema = z.object({
     successCriteria: z.string().max(5000).optional(),
     ...zTimeZoneFields,
     title: z.string().min(1).max(200),
+    waitAfterRunMinutes: z.int().min(15).max(525_600).optional().meta({
+        description:
+            "Repeats this many minutes after each run ends, in place of `cronExpression`; send no `timezone` with it. The first run starts after one wait.",
+    }),
 });
 
 const zTriggerFields = {

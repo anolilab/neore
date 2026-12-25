@@ -40,7 +40,7 @@ const addFileFields = {
     userId: v.optional(v.string()),
 };
 
-/** Rows scanned for one hash when no filename narrows it (one per filename the bytes were stored under). */
+/** Rows read for one hash and name: the live row, and the rows a delete marked before a store wrote its own. */
 const HASH_ROWS_LIMIT = 50;
 
 /**
@@ -49,7 +49,11 @@ const HASH_ROWS_LIMIT = 50;
  * (`discardingAt`) is not handed out: it is going.
  */
 const findChatFile = async (context: Pick<MutationContext, "db">, hash: string, filename: string | undefined) => {
-    const { page } = await context.db.chatFiles.findMany({ limit: HASH_ROWS_LIMIT, where: filename ? { filename, hash } : { hash } });
+    // The name is part of the read: the rows of other names would fill the page and hide the one stored without a name.
+    const { page } = await context.db.chatFiles.findMany({
+        limit: HASH_ROWS_LIMIT,
+        where: filename ? { filename, hash } : { filename: { isNull: true }, hash },
+    });
 
     return page.find((row) => row.filename === filename && storedRow(row).discardingAt === undefined) ?? null;
 };

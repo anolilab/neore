@@ -18790,6 +18790,47 @@
       "relations": {},
       "shardMode": "global:d1"
     },
+    "organizationSecurity": {
+      "commitOrdered": false,
+      "fields": {
+        "organizationId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "revision": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "signInRule": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "\"strong\""
+        },
+        "updatedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "organizationId": {
+          "fields": [
+            "organizationId"
+          ],
+          "unique": true
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "global:d1"
+    },
     "outcomeEmails": {
       "commitOrdered": false,
       "fields": {
@@ -33949,6 +33990,12 @@
           "optional": true,
           "unique": false
         },
+        "authenticatedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "clientGrant": {
           "kind": "string",
           "nullable": false,
@@ -33974,6 +34021,24 @@
           "unique": false
         },
         "ipAddress": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "secondFactorAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "secondFactorKind": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "signInMethod": {
           "kind": "string",
           "nullable": false,
           "optional": true,
@@ -37879,6 +37944,12 @@
           "kind": "string",
           "nullable": false,
           "optional": false,
+          "unique": false
+        },
+        "waitAfterRunMinutes": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
           "unique": false
         }
       },

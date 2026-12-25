@@ -836,6 +836,12 @@ msgstr "{0} of {1} cases finished"
 msgid "{0} of {1} conversations imported"
 msgstr "{0} of {1} conversations imported"
 
+#. placeholder {0}: missing.length
+#. placeholder {1}: readiness?.total ?? 0
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "{0} of {1} members have no second factor. They are asked to set one up right away, and their API keys and paired computers stop until they do."
+msgstr "{0} of {1} members have no second factor. They are asked to set one up right away, and their API keys and paired computers stop until they do."
+
 #. placeholder {0}: progress.done
 #. placeholder {1}: progress.total
 #: src/features/tasks/components/goal-list.tsx
@@ -1027,6 +1033,10 @@ msgstr "{address}/group/name"
 msgid "{agent} has a question"
 msgstr "{agent} has a question"
 
+#: src/features/chat/thread/own-turn-divider.tsx
+msgid "{agentLabel} continued on its own"
+msgstr "{agentLabel} continued on its own"
+
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "{agentLabel} in {folderLabel} on {computer}"
@@ -1056,6 +1066,18 @@ msgstr "{agentName} reached its usage limit. You can continue with another agent
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again."
 msgstr "{agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again."
+
+#: src/features/tasks/hooks/use-wait-label.ts
+msgid "{amount, plural, one {# day after each run} other {# days after each run}}"
+msgstr "{amount, plural, one {# day after each run} other {# days after each run}}"
+
+#: src/features/tasks/hooks/use-wait-label.ts
+msgid "{amount, plural, one {# hour after each run} other {# hours after each run}}"
+msgstr "{amount, plural, one {# hour after each run} other {# hours after each run}}"
+
+#: src/features/tasks/hooks/use-wait-label.ts
+msgid "{amount, plural, one {# minute after each run} other {# minutes after each run}}"
+msgstr "{amount, plural, one {# minute after each run} other {# minutes after each run}}"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
@@ -1979,6 +2001,16 @@ msgstr "{open, plural, one {At least # unresolved thread.} other {At least # unr
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "{openCount} open comments"
 msgstr "{openCount} open comments"
+
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} requires two-factor sign-in of every member. Add an authenticator app to {0} to continue."
+msgstr "{organizationName} requires two-factor sign-in of every member. Add an authenticator app to {0} to continue."
+
+#. placeholder {0}: data.email
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "{organizationName} requires two-factor sign-in. Enter a code to continue as {0}."
+msgstr "{organizationName} requires two-factor sign-in. Enter a code to continue as {0}."
 
 #: src/features/workflow/components/collab/collaborator-facepile.tsx
 msgid "{overflowCount, plural, one {# more user} other {# more users}}"
@@ -3110,6 +3142,10 @@ msgstr "A login can name at most {MAX_TEAMMATES} bots."
 msgid "A maintainer hid this comment."
 msgstr "A maintainer hid this comment."
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "A member signs in with an authenticator app, a passkey that checks their face, finger or PIN, or single sign-on. Until they do, Neore asks them to set it up and shows nothing else."
+msgstr "A member signs in with an authenticator app, a passkey that checks their face, finger or PIN, or single sign-on. Until they do, Neore asks them to set it up and shows nothing else."
+
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "A menu or a list of choices is open"
 msgstr "A menu or a list of choices is open"
@@ -3352,6 +3388,10 @@ msgstr "A server found in a folder's file is added to your whole account, not on
 #: src/features/projects/components/project-tools-option.tsx
 msgid "A server or app you add later is left out until you tick it here."
 msgstr "A server or app you add later is left out until you tick it here."
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "A set time after the last run ends"
+msgstr "A set time after the last run ends"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "A shared or temporary chat cannot start a side chat."
@@ -3893,6 +3933,10 @@ msgstr "Add Alert"
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Add an alert above to be notified when your usage crosses a threshold."
 msgstr "Add an alert above to be notified when your usage crosses a threshold."
+
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
+msgid "Add an authenticator app to your account. You need to have signed in within the last 15 minutes."
+msgstr "Add an authenticator app to your account. You need to have signed in within the last 15 minutes."
 
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Add an extra layer of security to your account by enabling two-factor authentication."
@@ -5735,6 +5779,10 @@ msgstr "Applies to"
 msgid "Applies to chats that belong to this organization, never to a member's personal chats. A member who chose a shorter time keeps it. Each member gets a notice a week before a chat is deleted."
 msgstr "Applies to chats that belong to this organization, never to a member's personal chats. A member who chose a shorter time keeps it. Each member gets a notice a week before a chat is deleted."
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Applies to every member's whole account, on the web, in the apps and with API keys."
+msgstr "Applies to every member's whole account, on the web, in the apps and with API keys."
+
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Applies to push, phone and desktop alerts on every device of this account. The bell still lists everything."
 msgstr "Applies to push, phone and desktop alerts on every device of this account. The bell still lists everything."
@@ -6858,6 +6906,10 @@ msgstr "Background Removal"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "backup"
 msgstr "backup"
+
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Backup code"
+msgstr "Backup code"
 
 #: src/features/auth/components/auth/forms/recover-account-form.tsx
 msgid "Backup Code"
@@ -9584,6 +9636,11 @@ msgstr "Code execution and sandbox files"
 msgid "Code execution failed"
 msgstr "Code execution failed"
 
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Code from your authenticator app"
+msgstr "Code from your authenticator app"
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Code Highlighting Theme"
 msgstr "Code Highlighting Theme"
@@ -10449,6 +10506,15 @@ msgstr "Confirm before unpinning a chat"
 msgid "Confirm cleanup"
 msgstr "Confirm cleanup"
 
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Confirm code"
+msgstr "Confirm code"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+#: src/features/organization-security/components/confirm-second-factor-dialog.tsx
+msgid "Confirm it's you"
+msgstr "Confirm it's you"
+
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
 #: src/features/auth/components/settings/security/change-password-card.tsx
 msgid "Confirm new password"
@@ -10917,6 +10983,7 @@ msgstr "Context-aware edits that preserve the original"
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/message-item.tsx
 #: src/features/chat/thread/review-secrets-dialog.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "Continue"
 msgstr "Continue"
@@ -13132,6 +13199,7 @@ msgid "Day {monthDay} of the months that have one, at {time} ({zone})"
 msgstr "Day {monthDay} of the months that have one, at {time} ({zone})"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
+#: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "days"
 msgstr "days"
@@ -15896,6 +15964,14 @@ msgstr "enter"
 msgid "Enter {requestNouns} as owner/name#123, or paste their links."
 msgstr "Enter {requestNouns} as owner/name#123, or paste their links."
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Enter a code first, so this rule does not lock you out yourself."
+msgstr "Enter a code first, so this rule does not lock you out yourself."
+
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
+msgid "Enter a code from your authenticator app to disable two-factor authentication"
+msgstr "Enter a code from your authenticator app to disable two-factor authentication"
+
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a date and time."
 msgstr "Enter a date and time."
@@ -15951,6 +16027,10 @@ msgstr "Enter a valid AWS region, e.g. us-east-1"
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a web address, such as https://example.com."
 msgstr "Enter a web address, such as https://example.com."
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Enter a whole number, for a wait of {MIN_WAIT_MINUTES} minutes to 365 days"
+msgstr "Enter a whole number, for a wait of {MIN_WAIT_MINUTES} minutes to 365 days"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a whole number."
@@ -16451,6 +16531,14 @@ msgstr "Every member can change what this skill tells the assistant, without rev
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Every member can read this chat. They cannot change it."
 msgstr "Every member can read this chat. They cannot change it."
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Every member has a second factor."
+msgstr "Every member has a second factor."
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Every member now needs two-factor sign-in"
+msgstr "Every member now needs two-factor sign-in"
 
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Every member of an organization"
@@ -20926,6 +21014,7 @@ msgstr "Hour of the day"
 msgid "Hourly from 9 AM to 5 PM on weekdays"
 msgstr "Hourly from 9 AM to 5 PM on weekdays"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "hours"
 msgstr "hours"
@@ -23479,6 +23568,10 @@ msgctxt "step with a coding agent"
 msgid "Leave"
 msgstr "Leave"
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Leave {organizationName}?"
+msgstr "Leave {organizationName}?"
+
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/routes/(public)/guest.tsx
 msgid "Leave a message"
@@ -23511,6 +23604,10 @@ msgstr "Leave empty to keep the saved password"
 #: src/features/workflow/components/nodes/audio-node.tsx
 msgid "Leave empty to use input from connected node"
 msgstr "Leave empty to use input from connected node"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Leave organization"
+msgstr "Leave organization"
 
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-cell.tsx
@@ -25520,6 +25617,10 @@ msgstr "Members of the organization"
 msgid "Members of your active organization can use it."
 msgstr "Members of your active organization can use it."
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Members who are signed in without a second factor are asked for one right away."
+msgstr "Members who are signed in without a second factor are asked for one right away."
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "memories"
 msgstr "memories"
@@ -26027,6 +26128,7 @@ msgstr "MiniMax's most capable reasoning LLM"
 msgid "MiniMax's most refined production model"
 msgstr "MiniMax's most refined production model"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "minutes"
 msgstr "minutes"
@@ -27581,6 +27683,10 @@ msgstr "Next run for you: {nextRunText}"
 msgid "Next run: {moment}"
 msgstr "Next run: {moment}"
 
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "Next run: {next}"
+msgstr "Next run: {next}"
+
 #: ../../packages/ui/src/components/carousel.tsx
 #: ../../packages/ui/src/components/file-renderers/pptx-preview.tsx
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
@@ -28404,6 +28510,14 @@ msgstr "No runs yet. Start one to score every case."
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "No search"
 msgstr "No search"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "No second factor yet: {named}"
+msgstr "No second factor yet: {named}"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "No second factor yet: {named} and {more} more"
+msgstr "No second factor yet: {named} and {more} more"
 
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "No secret was sent."
@@ -29562,6 +29676,7 @@ msgid "One-time password is invalid"
 msgstr "One-time password is invalid"
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
+#: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
 msgid "One-time password is required"
 msgstr "One-time password is required"
 
@@ -30027,6 +30142,10 @@ msgstr "Open run chat"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Open search"
 msgstr "Open search"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Open security settings"
+msgstr "Open security settings"
 
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/features/home/components/daily-brief-offer.tsx
@@ -34928,6 +35047,18 @@ msgstr "Requests"
 msgid "Requests waiting for you"
 msgstr "Requests waiting for you"
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Require it"
+msgstr "Require it"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Require two-factor sign-in"
+msgstr "Require two-factor sign-in"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Require two-factor sign-in?"
+msgstr "Require two-factor sign-in?"
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "required"
 msgstr "required"
@@ -36245,6 +36376,10 @@ msgstr "Save skill"
 msgid "Save these backup codes in a safe place. You can use them to access your account if you lose your two-factor authentication device."
 msgstr "Save these backup codes in a safe place. You can use them to access your account if you lose your two-factor authentication device."
 
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Save these backup codes now: they are shown once, and each signs you in once if you lose your device."
+msgstr "Save these backup codes now: they are shown once, and each signs you in once if you lose your device."
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Save this policy anyway?"
 msgstr "Save this policy anyway?"
@@ -36421,6 +36556,10 @@ msgstr "Scale: {scaleLabel}x"
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "Scan not working? Copy this code key and enter it manually in your authentication app."
 msgstr "Scan not working? Copy this code key and enter it manually in your authentication app."
+
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Scan this code with your authenticator app, or enter the key by hand."
+msgstr "Scan this code with your authenticator app, or enter the key by hand."
 
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "scan this QR code. it will generate a 6 digit code for you to enter below."
@@ -37731,6 +37870,14 @@ msgstr "Set up this follow-up?"
 msgid "Set up triggers to automate tasks on a schedule, via webhooks, or in response to events."
 msgstr "Set up triggers to automate tasks on a schedule, via webhooks, or in response to events."
 
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Set up two-factor"
+msgstr "Set up two-factor"
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Set up two-factor sign-in"
+msgstr "Set up two-factor sign-in"
+
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx
 #: src/components/settings/settings-modal.tsx
 #: src/features/layout/components/mobile-section-nav.tsx
@@ -38469,6 +38616,7 @@ msgid "Sign in with password"
 msgstr "Sign in with password"
 
 #: src/features/devices/components/agent-sign-in.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
 msgid "Sign out"
 msgstr "Sign out"
 
@@ -38536,6 +38684,10 @@ msgstr "Sign-in progress checks: {count}"
 #: src/features/auth/components/device-code-parts.tsx
 msgid "Sign-in request"
 msgstr "Sign-in request"
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Sign-in security"
+msgstr "Sign-in security"
 
 #: src/features/layout/components/nav-user.tsx
 msgid "Sign-out failed. Please try again."
@@ -43531,6 +43683,10 @@ msgstr "The new policy sets no limits, so members will have no limits."
 msgid "The new query is indexed. No extra round trip."
 msgstr "The new query is indexed. No extra round trip."
 
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "The next run starts when the tasks it waits on are done."
+msgstr "The next run starts when the tasks it waits on are done."
+
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "The note you are writing is not saved. Closing drops it."
 msgstr "The note you are writing is not saved. Closing drops it."
@@ -44071,6 +44227,10 @@ msgstr "The text holds wording that is reserved for team notes. Reword it."
 msgid "The text is too long. The limit is {bodyLimit} bytes."
 msgstr "The text is too long. The limit is {bodyLimit} bytes."
 
+#: src/features/tasks/components/wait-after-run-field.tsx
+msgid "The time counts from the end of a run, also of one that failed. A result that needs your review counts from your decision. The first run starts after one wait, or when you press Run."
+msgstr "The time counts from the end of a run, also of one that failed. A result that needs your review counts from your decision. The first run starts after one wait, or when you press Run."
+
 #: src/features/chat/host/host-question-countdown.tsx
 msgid "The time to answer is up. You can still send, but the agent may have moved on."
 msgstr "The time to answer is up. You can still send, but the agent may have moved on."
@@ -44155,6 +44315,14 @@ msgstr "The voice note stays with this message."
 #: src/features/chat/thread/voice-note/use-voice-note-recording.ts
 msgid "The voice note was discarded because you left the chat."
 msgstr "The voice note was discarded because you left the chat."
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "The wait starts when this run ends."
+msgstr "The wait starts when this run ends."
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "The wait starts when you decide on the result."
+msgstr "The wait starts when you decide on the result."
 
 #: src/features/evals/components/case-fields.tsx
 msgid "The whole answer, exactly"
@@ -46800,6 +46968,7 @@ msgstr "Try adjusting your search terms."
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/home/components/home-page.tsx
+#: src/features/organization-security/components/access-refused-screen.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/projects/components/project-repositories.tsx
@@ -47018,6 +47187,10 @@ msgstr "Two-factor authentication is active. You'll need your authenticator app 
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Two-factor authentication is currently enabled for your account. This adds an extra layer of security."
 msgstr "Two-factor authentication is currently enabled for your account. This adds an extra layer of security."
+
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Two-factor sign-in is no longer required"
+msgstr "Two-factor sign-in is no longer required"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
@@ -47323,6 +47496,10 @@ msgstr "Unique approach to language modeling"
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "Unit"
 msgstr "Unit"
+
+#: src/features/tasks/components/wait-after-run-field.tsx
+msgid "Unit of the wait"
+msgstr "Unit of the wait"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "United States"
@@ -47979,6 +48156,10 @@ msgstr "Use {VARIABLE_PLACEHOLDER} for values supplied when the skill runs."
 msgid "Use {VARIABLE_PLACEHOLDER} syntax to add dynamic content. Example: \"Hello {EXAMPLE_PLACEHOLDER}!\""
 msgstr "Use {VARIABLE_PLACEHOLDER} syntax to add dynamic content. Example: \"Hello {EXAMPLE_PLACEHOLDER}!\""
 
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Use a backup code"
+msgstr "Use a backup code"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/time-zone/components/schedule-zone-field.tsx
 msgid "Use a time zone name such as Europe/Berlin or UTC."
@@ -48086,6 +48267,10 @@ msgstr "Use the agent's text"
 #: src/features/marketing/data/tutorials.ts
 msgid "Use the AI memory system to remember preferences, facts, and context across conversations."
 msgstr "Use the AI memory system to remember preferences, facts, and context across conversations."
+
+#: src/features/organization-security/components/second-factor-code-form.tsx
+msgid "Use the authenticator app"
+msgstr "Use the authenticator app"
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Use the latest text"
@@ -48991,6 +49176,10 @@ msgstr "Wait"
 msgid "Wait a moment, then try again."
 msgstr "Wait a moment, then try again."
 
+#: src/features/tasks/components/wait-after-run-field.tsx
+msgid "Wait after each run"
+msgstr "Wait after each run"
+
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Wait after it fires (minutes)"
 msgstr "Wait after it fires (minutes)"
@@ -49191,6 +49380,10 @@ msgstr "Watched repositories"
 #: src/features/auth/components/device-approval.tsx
 msgid "We could not check that you are signed in. Try again in a moment."
 msgstr "We could not check that you are signed in. Try again in a moment."
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "We could not check your sign-in"
+msgstr "We could not check your sign-in"
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab."
@@ -50579,6 +50772,10 @@ msgstr "You can comment on this page but not edit it."
 msgid "You can contact our Data Protection Officer for any questions regarding your personal data, GDPR rights, or privacy concerns."
 msgstr "You can contact our Data Protection Officer for any questions regarding your personal data, GDPR rights, or privacy concerns."
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You can continue"
+msgstr "You can continue"
+
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 msgid "You can edit the optimized prompt before applying it."
 msgstr "You can edit the optimized prompt before applying it."
@@ -50618,6 +50815,10 @@ msgstr "You chose these integrations in the agent builder. Each one opens for yo
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "You declined this check. The agent will not use this site again in this reply."
 msgstr "You declined this check. The agent will not use this site again in this reply."
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You do not want this? Leave {organizationName} and keep using Neore on your own."
+msgstr "You do not want this? Leave {organizationName} and keep using Neore on your own."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "You get a notification when a run finishes, needs your review or fails. A finished run links to its chat, and a run that needs review links to the tasks board."
@@ -50723,6 +50924,10 @@ msgstr "You have used today's messages. Try again later."
 #: src/features/chat/translation/message-translation.tsx
 msgid "You have used today's translations. Try again later."
 msgstr "You have used today's translations. Try again later."
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "You lose access to what {organizationName} shares with you. An owner has to invite you again to come back."
+msgstr "You lose access to what {organizationName} shares with you. An owner has to invite you again to come back."
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "You marked this check done. The agent looks at the page again before it goes on."
@@ -51255,6 +51460,10 @@ msgstr "Your notes could not be loaded. They are still there; try again in a mom
 msgid "Your old conversations open in Neore, and you go on with any model, not one maker’s."
 msgstr "Your old conversations open in Neore, and you go on with any model, not one maker’s."
 
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Your organization asks for more before you can continue, but we could not read what."
+msgstr "Your organization asks for more before you can continue, but we could not read what."
+
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
 msgstr "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
@@ -51293,6 +51502,10 @@ msgstr "Your overview could not be loaded."
 msgid "Your own"
 msgstr "Your own"
 
+#: src/features/organization-security/components/sign-in-rule-card.tsx
+msgid "Your own account has no second factor, so this would lock you out. Set it up first."
+msgstr "Your own account has no second factor, so this would lock you out. Set it up first."
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Your own Anthropic key. Required to delegate work to Claude Code."
 msgstr "Your own Anthropic key. Required to delegate work to Claude Code."
@@ -51320,6 +51533,10 @@ msgstr "Your own OpenAI key — used for OpenAI models and required to delegate 
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Your pages"
 msgstr "Your pages"
+
+#: src/features/organization-security/components/second-factor-setup.tsx
+msgid "Your password"
+msgstr "Your password"
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
 msgid "Your personalization"
@@ -51444,6 +51661,10 @@ msgstr "Your side question"
 #: src/features/develop/components/approve-action.tsx
 msgid "Your sign-in changed before the approval was sent. Nothing was posted."
 msgstr "Your sign-in changed before the approval was sent. Nothing was posted."
+
+#: src/features/organization-security/components/access-refused-screen.tsx
+msgid "Your sign-in is accepted."
+msgstr "Your sign-in is accepted."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your sign-in to {host} has expired. Connect it again in Settings."

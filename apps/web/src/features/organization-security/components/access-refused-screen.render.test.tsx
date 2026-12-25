@@ -1,0 +1,202 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import AccessRefusedScreen from "./access-refused-screen";
+
+const state = vi.hoisted(() => {
+    return {
+        enable: vi.fn(),
+        leave: vi.fn(),
+        navigate: vi.fn(),
+        standing: { current: undefined as unknown },
+        verifyBackupCode: vi.fn(),
+        verifyTotp: vi.fn(),
+    };
+});
+
+vi.mock("@lingui/react/macro", () => {
+    return {
+        Trans: ({ children }: { children: ReactNode }) => children,
+        useLingui: () => {
+            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+        },
+    };
+});
+vi.mock("@/components/plain-page", () => {
+    return {
+        PlainMessage: ({ action, children, title }: { action?: ReactNode; children: ReactNode; title: ReactNode }) => (
+            <div>
+                <h1>{title}</h1>
+                {children}
+                {action}
+            </div>
+        ),
+        PlainPage: ({ action, children }: { action?: ReactNode; children: ReactNode }) => (
+            <main>
+                {action}
+                {children}
+            </main>
+        ),
+    };
+});
+vi.mock("@/features/auth/lib/auth-ui-provider", () => {
+    return {
+        useAuth: () => {
+            return {
+                authClient: {
+                    organization: { leave: state.leave },
+                    twoFactor: { enable: state.enable, verifyBackupCode: state.verifyBackupCode, verifyTotp: state.verifyTotp },
+                },
+                basePath: "/auth",
+                navigate: state.navigate,
+                viewPaths: { SIGN_OUT: "sign-out" },
+            };
+        },
+    };
+});
+vi.mock("@/lib/lunora/crpc", () => {
+    return {
+        useCRPC: () => {
+            return {
+                organization_security: {
+                    functions: {
+                        getMySignInStanding: {
+                            queryOptions: () => {
+                                return {
+                                    queryFn: async () => {
+                                        if (state.standing.current instanceof Error) {
+                                            throw state.standing.current;
+                                        }
+
+                                        return state.standing.current;
+                                    },
+                                    queryKey: ["standing"],
+                                };
+                            },
+                        },
+                    },
+                },
+            };
+        },
+    };
+});
+
+const refused = (reason: string, fields: object = {}) => {
+    return {
+        email: "ada@example.com",
+        hasPassword: true,
+        refusals: [{ organizationId: "org-1", organizationName: "Acme", reason }],
+        twoFactorEnabled: reason === "two_factor",
+        ...fields,
+    };
+};
+
+const reload = vi.fn();
+
+const renderScreen = () =>
+    render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+            <AccessRefusedScreen />
+        </QueryClientProvider>,
+    );
+
+describe("the screen of a refused sign-in", () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+        // The code field asks where its slots are drawn, which jsdom cannot say.
+        document.elementFromPoint = () => null;
+        vi.stubGlobal("location", { ...globalThis.location, reload });
+    });
+
+    it("takes a code and starts the app again", async () => {
+        const user = userEvent.setup();
+
+        state.standing.current = refused("two_factor");
+        state.verifyTotp.mockResolvedValue({});
+        renderScreen();
+
+        await user.type(await screen.findByLabelText("Code from your authenticator app"), "123456");
+        await user.click(screen.getByRole("button", { name: "Confirm code" }));
+
+        await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+        expect(state.verifyTotp).toHaveBeenCalledWith({ code: "123456", fetchOptions: { throw: true } });
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Confirm it's you");
+    });
+
+    it("says why a code was refused, and takes a backup code instead", async () => {
+        const user = userEvent.setup();
+
+        state.standing.current = refused("two_factor");
+        state.verifyTotp.mockRejectedValue({ error: { code: "ACCOUNT_TEMPORARILY_LOCKED" } });
+        state.verifyBackupCode.mockResolvedValue({});
+        renderScreen();
+
+        await user.type(await screen.findByLabelText("Code from your authenticator app"), "000000");
+        await user.click(screen.getByRole("button", { name: "Confirm code" }));
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toBe("Too many wrong codes. Try again in 15 minutes.");
+        expect(reload).not.toHaveBeenCalled();
+
+        await user.click(screen.getByRole("button", { name: "Use a backup code" }));
+        await user.type(screen.getByLabelText("Backup code"), "abc-def");
+        await user.click(screen.getByRole("button", { name: "Confirm code" }));
+        await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    });
+
+    it("sets an authenticator app up, with the password only for an account that has one", async () => {
+        const user = userEvent.setup();
+
+        state.standing.current = refused("two_factor_setup", { hasPassword: false });
+        state.enable.mockResolvedValue({ backupCodes: ["aaaa-1111"], method: "totp", totpURI: "otpauth://totp/Neore:ada?secret=ABC234&issuer=Neore" });
+        state.verifyTotp.mockResolvedValue({});
+        renderScreen();
+
+        await user.click(await screen.findByRole("button", { name: "Set up two-factor" }));
+
+        expect(screen.queryByLabelText("Your password")).toBeNull();
+        expect(state.enable).toHaveBeenCalledWith({ fetchOptions: { throw: true }, password: undefined });
+        await screen.findByText("aaaa-1111");
+        expect(screen.getByText("ABC234")).toBeDefined();
+
+        await user.type(screen.getByLabelText("Code from your authenticator app"), "123456");
+        await user.click(screen.getByRole("button", { name: "Confirm code" }));
+        await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    });
+
+    it("lets the person leave the organization, after asking, or sign out", async () => {
+        const user = userEvent.setup();
+
+        state.standing.current = refused("two_factor_setup");
+        state.leave.mockResolvedValue({});
+        renderScreen();
+
+        await user.click(await screen.findByRole("button", { name: "Sign out" }));
+        expect(state.navigate).toHaveBeenCalledWith("/auth/sign-out");
+
+        await user.click(screen.getByRole("button", { name: "Leave organization" }));
+        expect(state.leave).not.toHaveBeenCalled();
+        const buttons = await screen.findAllByRole("button", { name: "Leave organization" });
+
+        // While the dialog is open its own button is the last one, or the only one, that can be reached.
+        await user.click(buttons.at(-1)!);
+
+        await waitFor(() => expect(state.leave).toHaveBeenCalledWith({ fetchOptions: { throw: true }, organizationId: "org-1" }));
+    });
+
+    it("lets a person whose sign-in was accepted meanwhile go on, and one it cannot check try again", async () => {
+        state.standing.current = refused("two_factor", { refusals: [] });
+
+        const { unmount } = renderScreen();
+
+        await screen.findByRole("button", { name: "Continue" });
+        unmount();
+
+        state.standing.current = new Error("503");
+        renderScreen();
+        expect(await screen.findByRole("button", { name: "Try again" })).toBeDefined();
+    });
+});

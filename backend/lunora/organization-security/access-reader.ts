@@ -1,0 +1,230 @@
+/**
+ * Whether a caller may use the account they signed in to, for the Worker: every RPC, HTTP route, live-query socket, ticket
+ * and API key asks here before anything runs (`src/server.ts`), and better-auth's own routes ask through
+ * `auth/organization-access-guard.ts`. Read raw from D1, because neither place has a `ctx.db`.
+ *
+ * It also ends what a bearer token used to outlive: a JWT is good for 15 minutes, but the session it names is read here, so
+ * a sign-out, a revoked session or a removed account stops it within {@link FACTS_TTL_MS}.
+ */
+import type { D1DatabaseLike } from "@lunora/d1";
+
+import type { AccessRefusal, OrganizationRules, SignIn } from "./rules";
+import { INSTALLATION_SSO_METHOD, judgeSignIn, SIGN_IN_RULES } from "./rules";
+
+type AccessDatabase = Pick<D1DatabaseLike, "prepare">;
+
+/** How long one isolate reuses what it read of a sign-in that passed. A refusal is always judged on a fresh read. */
+export const FACTS_TTL_MS = 10_000;
+
+const FACTS_MAX = 5000;
+
+/** The rows could not be read: a 503, never an answer about the caller. */
+export class AccessUnavailableError extends Error {
+    public readonly code = "SERVICE_UNAVAILABLE";
+
+    public readonly status = 503;
+
+    public constructor(cause: unknown) {
+        super("Try again shortly", { cause });
+        this.name = "AccessUnavailableError";
+    }
+}
+
+export type AccessVerdict =
+    | { reason?: string; status: "banned" }
+    | { refusals: AccessRefusal[]; status: "refused" }
+    /** The session the caller's token names no longer exists or has expired. */
+    | { status: "gone" }
+    | { status: "ok" };
+
+/** Who asks: a session (a web sign-in, or an app's grant) by its row id, or a credential of the account that has none. */
+export type AccessSubject =
+    | { kind: "credential"; userId: string }
+    /** `twoFactorEnabled: false` asks how the sign-in would stand once the person turned two-factor off. */
+    | { kind: "session"; sessionId: string; twoFactorEnabled?: false; userId: string };
+
+interface AccountRow {
+    banExpires: number | string | null;
+    banned: boolean | number | null;
+    banReason: string | null;
+    twoFactorEnabled: boolean | number | null;
+}
+
+interface SessionRow extends AccountRow {
+    expiresAt: number | string;
+    impersonatedBy: string | null;
+    secondFactorKind: string | null;
+    signInMethod: string | null;
+}
+
+interface CredentialRow extends AccountRow {
+    hasInstallationSso: number;
+    hasPasskey: number;
+}
+
+interface RulesRow {
+    organizationId: string;
+    organizationName: string;
+    signInRule: string | null;
+}
+
+export interface Facts {
+    account: { banExpires?: number; banned: boolean; banReason?: string; twoFactorEnabled: boolean };
+    /** Unset for a credential, whose own store checked its lifetime. */
+    expiresAt?: number;
+    rules: OrganizationRules[];
+    signIn: SignIn;
+}
+
+/** A stored time: epoch milliseconds, or the ISO text older rows still hold (`auth/lib/convert-auth-dates.ts`). */
+const timeOf = (value: number | string): number => (typeof value === "number" ? value : Date.parse(value));
+
+const ACCOUNT_COLUMNS = `u."banned", u."banExpires", u."banReason", u."twoFactorEnabled"`;
+
+const SESSION_SQL = `SELECT s."expiresAt", s."impersonatedBy", s."signInMethod", s."secondFactorKind", ${ACCOUNT_COLUMNS} FROM "session" s JOIN "user" u ON u."id" = s."userId" WHERE s."id" = ? AND s."userId" = ? LIMIT 1`;
+
+const CREDENTIAL_SQL = `SELECT ${ACCOUNT_COLUMNS}, EXISTS (SELECT 1 FROM "passkey" p WHERE p."userId" = u."id") AS "hasPasskey", EXISTS (SELECT 1 FROM "account" a WHERE a."userId" = u."id" AND a."providerId" = '${INSTALLATION_SSO_METHOD}') AS "hasInstallationSso" FROM "user" u WHERE u."id" = ? LIMIT 1`;
+
+const RULES_SQL = `SELECT r."organizationId", r."signInRule", o."name" AS "organizationName" FROM "member" m JOIN "organizationSecurity" r ON r."organizationId" = m."organizationId" JOIN "organization" o ON o."id" = m."organizationId" WHERE m."userId" = ?`;
+
+const accountOf = (row: AccountRow): Facts["account"] => {
+    return {
+        banned: Boolean(row.banned),
+        twoFactorEnabled: Boolean(row.twoFactorEnabled),
+        ...(row.banExpires !== null && { banExpires: timeOf(row.banExpires) }),
+        ...(row.banReason !== null && { banReason: row.banReason }),
+    };
+};
+
+export const ruleOf = (stored: string | null): OrganizationRules["signInRule"] => {
+    if (stored === null) {
+        return undefined;
+    }
+
+    // A value this build does not know (a newer one wrote it) asks for the most this one can check.
+    return SIGN_IN_RULES.find((rule) => rule === stored) ?? "strong";
+};
+
+const readFacts = async (database: AccessDatabase, subject: AccessSubject): Promise<Facts | null> => {
+    const rules = database.prepare(RULES_SQL).bind(subject.userId).all<RulesRow>();
+
+    if (subject.kind === "session") {
+        const [row, ruleRows] = await Promise.all([database.prepare(SESSION_SQL).bind(subject.sessionId, subject.userId).first<SessionRow>(), rules]);
+
+        return row === null
+            ? null
+            : {
+                  account: accountOf(row),
+                  expiresAt: timeOf(row.expiresAt),
+                  rules: ruleRows.results.map((ruleRow) => rulesOf(ruleRow)),
+                  signIn: {
+                      impersonated: Boolean(row.impersonatedBy),
+                      kind: "session",
+                      ...((row.secondFactorKind === "passkey" || row.secondFactorKind === "totp") && { secondFactorKind: row.secondFactorKind }),
+                      ...(row.signInMethod !== null && { signInMethod: row.signInMethod }),
+                  },
+              };
+    }
+
+    const [row, ruleRows] = await Promise.all([database.prepare(CREDENTIAL_SQL).bind(subject.userId).first<CredentialRow>(), rules]);
+
+    return row === null
+        ? null
+        : {
+              account: accountOf(row),
+              rules: ruleRows.results.map((ruleRow) => rulesOf(ruleRow)),
+              signIn: { hasInstallationSso: Boolean(row.hasInstallationSso), hasPasskey: Boolean(row.hasPasskey), kind: "credential" },
+          };
+};
+
+const rulesOf = (row: RulesRow): OrganizationRules => {
+    const signInRule = ruleOf(row.signInRule);
+
+    return { organizationId: row.organizationId, organizationName: row.organizationName, ...(signInRule !== undefined && { signInRule }) };
+};
+
+/** A credential has no end here. An end that could not be read is over. */
+const isLive = (expiresAt: number | undefined, now: number): boolean => expiresAt === undefined || expiresAt > now;
+
+/** A suspension without an end, or with one that cannot be read, holds. */
+const hasEnded = (end: number | undefined, now: number): boolean => end !== undefined && end < now;
+
+export const judgeFacts = (facts: Facts | null, now: number): AccessVerdict => {
+    if (facts === null || !isLive(facts.expiresAt, now)) {
+        return { status: "gone" };
+    }
+
+    const { account } = facts;
+
+    if (account.banned && !hasEnded(account.banExpires, now)) {
+        return { status: "banned", ...(account.banReason !== undefined && { reason: account.banReason }) };
+    }
+
+    const refusals = judgeSignIn(facts.rules, facts.signIn, account);
+
+    return refusals.length > 0 ? { refusals, status: "refused" } : { status: "ok" };
+};
+
+export type AccessReader = (subject: AccessSubject) => Promise<AccessVerdict>;
+
+/** The reader over one D1 binding, with its per-isolate memory. Throws {@link AccessUnavailableError} when D1 cannot answer. */
+export const createAccessReader = (database: AccessDatabase, now: () => number = Date.now): AccessReader => {
+    const cache = new Map<string, { facts: Facts; readAt: number }>();
+
+    return async (subject) => {
+        const key = subject.kind === "session" ? `s\n${subject.sessionId}\n${subject.userId}` : `c\n${subject.userId}`;
+        const supposed = subject.kind === "session" && subject.twoFactorEnabled === false;
+        const hit = supposed ? undefined : cache.get(key);
+
+        if (hit !== undefined && hit.readAt + FACTS_TTL_MS > now()) {
+            const verdict = judgeFacts(hit.facts, now());
+
+            if (verdict.status === "ok") {
+                return verdict;
+            }
+        }
+
+        let facts: Facts | null;
+
+        try {
+            facts = await readFacts(database, subject);
+        } catch (error) {
+            throw new AccessUnavailableError(error);
+        }
+
+        if (supposed) {
+            return judgeFacts(facts && { ...facts, account: { ...facts.account, twoFactorEnabled: false } }, now());
+        }
+
+        const verdict = judgeFacts(facts, now());
+
+        cache.delete(key);
+
+        if (facts !== null && verdict.status === "ok") {
+            if (cache.size >= FACTS_MAX) {
+                cache.clear();
+            }
+
+            cache.set(key, { facts, readAt: now() });
+        }
+
+        return verdict;
+    };
+};
+
+const readers = new WeakMap<object, AccessReader>();
+
+/** The one reader of a binding, so every caller in an isolate shares its memory. */
+export const accessReaderFor = (database: AccessDatabase): AccessReader => {
+    const known = readers.get(database);
+
+    if (known) {
+        return known;
+    }
+
+    const reader = createAccessReader(database);
+
+    readers.set(database, reader);
+
+    return reader;
+};

@@ -27,6 +27,12 @@ import { ensureAuthDatesConverted } from "../lunora/auth/lib/convert-auth-dates.
 import httpApp, { getAllowedOrigins } from "../lunora/http.js";
 import type { ApiKeyAuthApi } from "../lunora/public-api/identity.js";
 import { isPublicApiPath, resolveApiKeyIdentity } from "../lunora/public-api/identity.js";
+import { errorResponse as publicApiErrorResponse, PublicApiError } from "../lunora/public-api/errors.js";
+import type { AccessSubject } from "../lunora/organization-security/access-reader.js";
+import { accessReaderFor, AccessUnavailableError } from "../lunora/organization-security/access-reader.js";
+import type { CallerRefusal } from "../lunora/organization-security/refused-caller.js";
+import { mayRefusedCallerRun, refusalOf } from "../lunora/organization-security/refused-caller.js";
+import { LunoraError } from "lunorash/server";
 import { requestBearer } from "../lunora/lib/request-bearer.js";
 import {
     handleWsTicketRequest,
@@ -197,6 +203,51 @@ const grantLookupFor = (env: Env): ReturnType<typeof createGrantLookup> => {
 
 type CallerIdentity = null | { [claim: string]: unknown; userId: string };
 
+/** Who the caller is, and why their sign-in may not use the account, if an organization or a suspension says so. */
+interface Caller {
+    identity: CallerIdentity;
+    refusal: CallerRefusal | null;
+}
+
+const NOBODY: Caller = { identity: null, refusal: null };
+
+/**
+ * The access question for an identity: an API key by the account behind it, anything else by the exact session it names. An
+ * identity that names neither has no session to find, so it is nobody.
+ */
+const subjectOf = (identity: { [claim: string]: unknown; userId: string }): AccessSubject => {
+    if (identity.authMethod === "api_key") {
+        return { kind: "credential", userId: identity.userId };
+    }
+
+    const sessionId = identity.sessionId ?? identity.grantSessionId;
+
+    return { kind: "session", sessionId: typeof sessionId === "string" ? sessionId : "", userId: identity.userId };
+};
+
+/**
+ * `identity`, judged: suspended accounts, sessions that have ended since their token was signed, and the rules of the person's
+ * organizations (`lunora/organization-security/`). The ONE place every RPC, HTTP route, live-query socket, ticket and API key
+ * passes. A refused caller keeps its identity, with the refusals as a claim, for the procedures that explain them; everything
+ * else answers `refusal`. Throws `AccessUnavailableError` when the rows cannot be read.
+ */
+const judged = async (env: Env, identity: { [claim: string]: unknown; userId: string } | null): Promise<Caller> => {
+    if (identity === null) {
+        return NOBODY;
+    }
+
+    const verdict = await accessReaderFor(env.DB)(subjectOf(identity));
+
+    if (verdict.status === "gone") {
+        return NOBODY;
+    }
+
+    return {
+        identity: verdict.status === "refused" ? { ...identity, accessRefusals: verdict.refusals } : { ...identity },
+        refusal: refusalOf(verdict),
+    };
+};
+
 /**
  * Identities `fetch` resolved while routing a request to the caller's shard,
  * keyed by the request it handed the runtime, so `resolveIdentity` reuses them.
@@ -303,20 +354,23 @@ const resolveSessionIdentity = async (env: Env, request: Request): Promise<Beare
 
 /**
  * Who the caller is, for every RPC (see `resolveIdentity` below): an API key on
- * `/api/v1/*`, a live-query ticket, else the session (bearer, then cookie).
+ * `/api/v1/*`, a live-query ticket, else the session (bearer, then cookie), judged by the rules of their organizations.
  */
-const resolveCallerIdentity = async (env: Env, request: Request): Promise<CallerIdentity> => {
+const resolveCaller = async (env: Env, request: Request): Promise<Caller> => {
     // The public v1 API authenticates with API keys ONLY, and API keys
     // authenticate nothing else. Neither the bearer JWT nor the cookie
     // below is consulted on this path, and a key presented anywhere
     // else is ignored — so a key can never reach `/_lunora/rpc`,
     // where no scope check runs. See `public-api/identity.ts`.
     if (isPublicApiPath(new URL(request.url).pathname)) {
-        return await resolveApiKeyIdentity(request, async (key) => {
-            const auth = await authFor(env);
+        return await judged(
+            env,
+            await resolveApiKeyIdentity(request, async (key) => {
+                const auth = await authFor(env);
 
-            return await (auth.api as unknown as ApiKeyAuthApi).verifyApiKey({ body: { key } });
-        });
+                return await (auth.api as unknown as ApiKeyAuthApi).verifyApiKey({ body: { key } });
+            }),
+        );
     }
 
     // The live-query socket's upgrade (and its re-authentication) carries a
@@ -327,7 +381,7 @@ const resolveCallerIdentity = async (env: Env, request: Request): Promise<Caller
     // anonymous upgrade or a signed-out re-authentication.
     const identity = await resolveWsTicketIdentity(request, env.DB, async (sessionRequest) => await resolveSessionIdentity(env, sessionRequest));
 
-    return identity ? { ...identity } : null;
+    return await judged(env, identity ? { ...identity } : null);
 };
 
 // workerd (`lunora dev`) does not implement Durable Object jurisdictions, and the schema pins the
@@ -478,7 +532,13 @@ const app = defineApp<Env>()
                     return routed;
                 }
 
-                return await resolveCallerIdentity(env, request);
+                const caller = await resolveCaller(env, request);
+
+                if (caller.refusal) {
+                    throw new LunoraError(caller.refusal.code, caller.refusal.message, { status: 403 });
+                }
+
+                return caller.identity;
             },
         };
     })
@@ -601,6 +661,19 @@ export * from "../lunora/_generated/workflows.js";
  */
 export { SchedulerDO } from "@lunora/scheduler";
 
+/** Whether a refused caller's request is one of the few open to it: an RPC POST whose every call is on the list. */
+const isOpenToRefusedCaller = async (request: Request): Promise<boolean> => {
+    if (request.method !== "POST" || !isShardRoutedRequest(request)) {
+        return false;
+    }
+
+    try {
+        return mayRefusedCallerRun(JSON.parse(await request.clone().text()));
+    } catch {
+        return false;
+    }
+};
+
 /**
  * Send an RPC or live-query socket that names no shard to the caller's own
  * (`./shard-routing.ts`). The identity resolved for that is handed to
@@ -611,22 +684,38 @@ export { SchedulerDO } from "@lunora/scheduler";
  * request, and the client retries.
  */
 const routeToCallerShard = async (env: Env, request: Request): Promise<Request | Response> => {
-    if (!isShardRoutedRequest(request)) {
+    const isPublicApi = isPublicApiPath(new URL(request.url).pathname);
+
+    if (!isPublicApi && !isShardRoutedRequest(request)) {
         return request;
     }
 
-    let identity: CallerIdentity;
+    let caller: Caller;
 
     try {
-        identity = await resolveCallerIdentity(env, request);
+        caller = await resolveCaller(env, request);
     } catch (error) {
         // Outside `app.fetch`, so the runtime's error mapping never sees it: answered here. With a code the client's replay
         // retries (`SHARD_UNAVAILABLE`): `SERVICE_UNAVAILABLE` would settle a queued write as refused, a batch whole.
-        if (error instanceof WsTicketUnavailableError || error instanceof JwksUnavailableError) {
+        if (error instanceof WsTicketUnavailableError || error instanceof JwksUnavailableError || error instanceof AccessUnavailableError) {
             return callerUnavailableResponse();
         }
 
         throw error;
+    }
+
+    const { identity, refusal } = caller;
+
+    if (refusal && !(await isOpenToRefusedCaller(request))) {
+        return isPublicApi
+            ? publicApiErrorResponse(new PublicApiError("forbidden", refusal.message))
+            : Response.json({ error: refusal }, { headers: { "cache-control": "no-store" }, status: 403 });
+    }
+
+    if (isPublicApi) {
+        routedIdentities.set(request, identity);
+
+        return request;
     }
 
     const routed = await withCallerShard(request, identity?.userId);
@@ -768,14 +857,27 @@ export default {
         let ticketResponse: Response | undefined;
 
         try {
-            ticketResponse = await handleWsTicketRequest(request, env.DB, async (ticketRequest) => await resolveSessionIdentity(env, ticketRequest));
+            ticketResponse = await handleWsTicketRequest(request, env.DB, async (ticketRequest) => {
+                const { identity, refusal } = await judged(env, await resolveSessionIdentity(env, ticketRequest));
+
+                if (refusal) {
+                    throw new LunoraError(refusal.code, refusal.message, { status: 403 });
+                }
+
+                return identity as BearerIdentity | null;
+            });
         } catch (error) {
-            // A bearer whose keys could not be read: retry, not a 401 that opens the socket signed out.
-            if (!(error instanceof JwksUnavailableError)) {
+            if (error instanceof LunoraError) {
+                ticketResponse = Response.json(
+                    { error: { code: error.code, message: error.message } },
+                    { headers: { "cache-control": "no-store" }, status: error.status },
+                );
+            } else if (error instanceof JwksUnavailableError || error instanceof AccessUnavailableError) {
+                // A bearer whose keys could not be read: retry, not a 401 that opens the socket signed out.
+                ticketResponse = wsTicketUnavailableResponse();
+            } else {
                 throw error;
             }
-
-            ticketResponse = wsTicketUnavailableResponse();
         }
 
         if (ticketResponse) {

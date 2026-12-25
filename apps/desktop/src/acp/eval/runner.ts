@@ -284,6 +284,7 @@ interface TurnEnd {
 /** An observer that counts what the run needs and wakes the waiter when a turn (or the session) ends. */
 const recorder = () => {
     const tools = new Set<string>();
+    const ownTurns = new Set<string>();
     const state = { cache: { creation: 0, read: 0 } as CacheTokens, capped: false, cost: undefined as number | undefined, costApproximate: false, peak: 0, tokens: 0 };
     let waiter: ((end: TurnEnd) => void) | undefined;
     let spendWatcher: (() => void) | undefined;
@@ -294,6 +295,9 @@ const recorder = () => {
         current?.(end);
     };
     const observer: SessionObserver = {
+        ownTurnStarted: (_sessionId, turnId) => {
+            ownTurns.add(turnId);
+        },
         permissionRequested: () => {},
         permissionResolved: () => {},
         sessionEnded: () => {
@@ -320,8 +324,11 @@ const recorder = () => {
         tool: (_sessionId, turnId, tool) => {
             tools.add(`${turnId}:${tool.id}`);
         },
-        turnEnded: (_sessionId, _turnId, reason, error) => {
-            wake({ ...(error !== undefined && { error }), reason });
+        turnEnded: (_sessionId, turnId, reason, error) => {
+            // Only a prompt's end is waited for: a turn the agent began itself says nothing of the prompt that took it over.
+            if (!ownTurns.has(turnId)) {
+                wake({ ...(error !== undefined && { error }), reason });
+            }
         },
         turnStarted: () => {},
     };

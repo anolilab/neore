@@ -15,6 +15,7 @@ import {
     toTaskPayload,
     validateTaskForm,
 } from "./task-board";
+import { waitParts } from "./wait-after-run";
 
 const ZONE = "Europe/Berlin";
 
@@ -57,6 +58,7 @@ const task = (id: string, overrides: Partial<BoardTask> = {}): BoardTask => {
         timezoneMode: null,
         title: id,
         updatedAt: 1,
+        waitAfterRunMinutes: null,
         ...overrides,
     };
 };
@@ -129,7 +131,30 @@ describe("task form", () => {
             skillId: undefined,
             successCriteria: undefined,
             title: "T",
+            waitAfterRunMinutes: null,
         });
+    });
+
+    it("keeps a wait after each run through an edit, removes it with the repeat, and refuses one out of range", () => {
+        const values = getTaskFormDefaults(task("a", { precheck: { sources: [{ kind: "page", url: "https://a.test" }] }, waitAfterRunMinutes: 120 }), ZONE);
+
+        // No zone and no cron go with it, and it repeats, so it keeps its check.
+        expect(toTaskPayload(values)).toMatchObject({ cronExpression: undefined, precheck: { sources: [{ kind: "page" }] }, waitAfterRunMinutes: 120 });
+        expect(toTaskPayload(values)).not.toHaveProperty("timezone");
+        expect(toTaskPayload({ ...values, waitAfterRunMinutes: undefined })).toMatchObject({ precheck: null, waitAfterRunMinutes: null });
+        expect(validateTaskForm(values)).toStrictEqual({});
+
+        for (const waitAfterRunMinutes of [14, 15.5, NaN, 365 * 24 * 60 + 1]) {
+            expect(validateTaskForm({ ...values, waitAfterRunMinutes })).toStrictEqual({ waitAfterRunMinutes: "waitInvalid" });
+        }
+    });
+
+    it.each([
+        [90, { amount: 90, unit: "minutes" }],
+        [120, { amount: 2, unit: "hours" }],
+        [2880, { amount: 2, unit: "days" }],
+    ])("shows a wait of %i minutes in the largest unit that fits", (minutes, parts) => {
+        expect(waitParts(minutes)).toStrictEqual(parts);
     });
 
     it("keeps the zone a handed-over schedule was written in, not the person's own", () => {

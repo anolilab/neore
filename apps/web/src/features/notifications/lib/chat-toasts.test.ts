@@ -30,6 +30,13 @@ describe("replyAlertWanted", () => {
         expect(ownReplyOutcome([])).toBeUndefined();
     });
 
+    it("does not judge a turn a coding agent began itself by the reply before it", () => {
+        const divider = { parts: [{ data: { agentLabel: "Claude Code" }, type: "data-ownTurn" }], role: "system" };
+
+        expect(ownReplyOutcome([...finishedReply, divider])).toBeUndefined();
+        expect(ownReplyOutcome([...finishedReply, divider, { role: "assistant", status: "failed" }])).toBe("failed");
+    });
+
     it("reads the outcome of the newest turn's own reply", () => {
         expect(ownReplyOutcome([{ role: "user" }, { role: "assistant", status: "error" }, { role: "user" }, { role: "assistant", status: "success" }])).toBe(
             "finished",
