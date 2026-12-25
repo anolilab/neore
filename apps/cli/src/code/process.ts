@@ -26,6 +26,9 @@ export interface AgentProcess {
     write: (text: string) => void;
 }
 
+/** How long the output of an agent that has ended is still read. */
+const DRAIN_MS = 1000;
+
 export type StartAgent = (
     file: string,
     args: ReadonlyArray<string>,
@@ -161,6 +164,19 @@ export const startAgent: StartAgent = (file, args, { cwd, env }, output) => {
     });
     child.on("close", (code, signal) => {
         settle({ code, signal });
+    });
+    // `close` waits for the output to end, which a process the agent left behind can hold open for as long as it likes. What
+    // the agent itself wrote is read by then.
+    child.on("exit", (code, signal) => {
+        const drained = setTimeout(() => {
+            child.stdout.destroy();
+            child.stderr.destroy();
+            settle({ code, signal });
+        }, DRAIN_MS);
+
+        child.once("close", () => {
+            clearTimeout(drained);
+        });
     });
 
     return {

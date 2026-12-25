@@ -498,6 +498,27 @@ describe("neore code", () => {
     });
 });
 
+describe.skipIf(process.platform === "win32")("an agent that has ended", () => {
+    it("is not waited for because a process it left behind holds its output", async () => {
+        const seen: string[] = [];
+        const agent = startAgent(
+            "/bin/sh",
+            ["-c", "sleep 60 & echo $!; exit 3"],
+            { cwd: process.cwd(), env: { PATH: process.env["PATH"] } },
+            {
+                stderr: () => {},
+                stdout: (text) => {
+                    seen.push(text);
+                },
+            },
+        );
+
+        expect(await agent.closed).toEqual({ code: 3, signal: null });
+        // What it wrote is read, and the process it left is still there.
+        process.kill(Number(seen.join("")), "SIGKILL");
+    });
+});
+
 describe("neore code on each platform", () => {
     const exists = (found: string) => (path: string) => path === found;
 
