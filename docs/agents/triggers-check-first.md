@@ -3,6 +3,9 @@
 The reasoning behind the rules in `backend/lunora/triggers/AGENTS.md`. Code: `backend/lunora/triggers/precheck.ts`, the run in
 `execute.ts`, the option's writers in `functions.ts`.
 
+The looks, the model gate, the re-read of a chat and the pure state rules live in `backend/lunora/lib/check-first.ts`, shared with recurring
+tasks, which have their own flow: [tasks-check-first.md](tasks-check-first.md). A change there changes both.
+
 - **Check first** (`triggers/precheck.ts`, `triggers.precheck` / `precheckState`) lets a scheduled routine (any, bot or not;
   never a webhook, event, manual "Run now" or a task) look at up to 3 pages or threads before its agent runs. Order in
   `executeTrigger`: this, then the quiet window, admission and the thread (never together with quiet mode: see below). A skip is `filtered` with its reason: no

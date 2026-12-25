@@ -42,7 +42,7 @@ import { scanThreadRows } from "./event-sources/thread-scan";
 import type { ScanRow } from "./event-sources/thread-scan";
 import type { EventCheckContext, ThreadScan } from "./event-sources/types";
 import { MAX_ACTIVE_EVENT_WATCHERS, MINUTE_MS } from "./event-sources/types";
-import type { EventState } from "./validators";
+import type { EventState, PrecheckSource } from "./validators";
 import { vEventSource, vEventState } from "./validators";
 
 type PendingRun = NonNullable<EventState["pendingRun"]>;
@@ -164,6 +164,26 @@ export const assertThreadWatchable = async (ctx: Pick<MutationCtx, "db">, thread
     }
 
     throw new LunoraError("NOT_FOUND", "Thread not found");
+};
+
+/**
+ * Asks {@link assertThreadWatchable} for each thread `sources` adds to what is checked first already (`stored`). A known one is not asked
+ * again: a form sends the whole option back with every save, and a thread that was deleted or unshared since must not make an unrelated
+ * edit fail.
+ */
+export const assertNewThreadsWatchable = async (
+    ctx: Pick<MutationCtx, "db">,
+    sources: ReadonlyArray<PrecheckSource>,
+    stored: ReadonlyArray<PrecheckSource> | undefined,
+    userId: string,
+): Promise<void> => {
+    const known = new Set((stored ?? []).flatMap((source) => (source.kind === "thread" ? [source.threadId] : [])));
+
+    for (const source of sources) {
+        if (source.kind === "thread" && !known.has(source.threadId)) {
+            await assertThreadWatchable(ctx, source.threadId, userId);
+        }
+    }
 };
 
 /**
