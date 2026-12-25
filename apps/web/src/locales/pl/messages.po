@@ -388,6 +388,8 @@ msgid "{0, plural, one {# message} other {# messages}}"
 msgstr "{0, plural, one {# wiadomość} few {# wiadomości} many {# wiadomości} other {# wiadomości}}"
 
 #. placeholder {0}: provider.models.length
+#. placeholder {0}: server.models.length
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "{0, plural, one {# model} other {# models}}"
@@ -1751,6 +1753,14 @@ msgstr "{providerName} · twoje własne konto Bedrock ({region})"
 #: src/features/chat/thread/secret-destination.tsx
 msgid "{providerName} API key"
 msgstr "Klucz API {providerName}"
+
+#: src/features/local-models/components/local-model-gone-notice.tsx
+msgid "{providerName} no longer serves {modelId}, and lists no other chat model."
+msgstr "{providerName} nie udostępnia już {modelId} i nie ma na liście innego modelu czatu."
+
+#: src/features/local-models/components/local-model-gone-notice.tsx
+msgid "{providerName} no longer serves {modelId}. Pick a model it serves now:"
+msgstr "{providerName} nie udostępnia już {modelId}. Wybierz model dostępny teraz:"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{refusedCount, plural, one {# link could not be followed to a file the repository listed.} other {# links could not be followed to a file the repository listed.}} Not read: {refusedNames}."
@@ -3194,6 +3204,7 @@ msgid "Activity per month"
 msgstr "Aktywność w miesiącu"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/settings/components/chat/bot-tool-selection.tsx
@@ -3593,6 +3604,7 @@ msgid "added"
 msgstr "dodano"
 
 #: src/features/develop/components/files-tab.tsx
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 msgid "Added"
 msgstr "Dodano"
@@ -10328,6 +10340,7 @@ msgid "Could not change the bot's permission mode."
 msgstr "Nie udało się zmienić trybu uprawnień bota."
 
 #: src/features/chat/model-settings/use-model-combobox.ts
+#: src/features/local-models/components/local-model-gone-notice.tsx
 msgid "Could not change the model. Please try again."
 msgstr "Nie udało się zmienić modelu. Spróbuj ponownie."
 
@@ -16168,6 +16181,7 @@ msgstr "Nie udało się zaktualizować konfiguracji"
 msgid "Failed to update connection"
 msgstr "Nie udało się zaktualizować połączenia"
 
+#: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Failed to update default model"
 msgstr "Nie udało się zaktualizować domyślnego modelu"
@@ -17010,6 +17024,10 @@ msgstr "Znajdź w wątku"
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Find in Thread"
 msgstr "Znajdź w wątku"
+
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Find servers on this computer"
+msgstr "Znajdź serwery na tym komputerze"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Find the best restaurants near me for Italian cuisine"
@@ -24005,6 +24023,11 @@ msgstr "Filtr modeli"
 msgid "Model info"
 msgstr "Informacje o modelu"
 
+#. placeholder {0}: server.name
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Model on {0}"
+msgstr "Model na {0}"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Model per kind of work"
 msgstr "Model dla rodzaju pracy"
@@ -25012,6 +25035,10 @@ msgstr "Nowy czat: otwiera widok nowego czatu, a po wysłaniu czat staje się ka
 msgid "New chats are deleted automatically after the retention period above. You can make one permanent from its menu."
 msgstr "Nowe czaty są usuwane automatycznie po okresie przechowywania powyżej. Możesz uczynić jeden z nich trwałym w jego menu."
 
+#: src/features/settings/components/chat/custom-providers-settings.tsx
+msgid "New chats now start on {modelId}"
+msgstr "Nowe czaty zaczynają się teraz od {modelId}"
+
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
 msgid "New chats start in this permission mode. A chat that already exists keeps its own mode, and you can still change a chat's mode in its composer."
 msgstr "Nowe czaty zaczynają się w tym trybie uprawnień. Istniejący czat zachowuje swój tryb, a tryb czatu można nadal zmienić w jego kompozytorze."
@@ -25761,6 +25788,10 @@ msgstr "Brak mikrofonu"
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
 msgid "No microphone found."
 msgstr "Nie znaleziono mikrofonu."
+
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "No model server answered. Start Ollama, LM Studio or llama.cpp and search again, or add an endpoint with its address."
+msgstr "Żaden serwer modeli nie odpowiedział. Uruchom Ollama, LM Studio lub llama.cpp i wyszukaj ponownie albo dodaj punkt końcowy z jego adresem."
 
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "No models available"
@@ -26854,6 +26885,10 @@ msgstr "Na komputerze (macOS lub Linux) logujesz się bezpośrednio do agenta. N
 #: src/features/marketing/landing-chat/places-answer.tsx
 msgid "On your desktop"
 msgstr "Na komputerze"
+
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "On your network, through this app"
+msgstr "W Twojej sieci, przez tę aplikację"
 
 #: src/features/marketing/landing-chat/places-answer.tsx
 msgid "On your phone"
@@ -34524,6 +34559,10 @@ msgstr "serwery"
 msgid "Servers and apps for this project"
 msgstr "Serwery i aplikacje dla tego projektu"
 
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Servers found on this computer"
+msgstr "Serwery znalezione na tym komputerze"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Servers from this computer"
 msgstr "Serwery z tego komputera"
@@ -39594,6 +39633,10 @@ msgstr "Nie udało się otworzyć podglądu na żywo."
 msgid "The live view is not available right now."
 msgstr "Podgląd na żywo jest teraz niedostępny."
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local model ended without an answer. The chat may be longer than it can take: start a new chat, or try again."
+msgstr "Model lokalny zakończył bez odpowiedzi. Czat może być dla niego za długi: zacznij nowy albo spróbuj ponownie."
+
 #. placeholder {0}: info.detail
 #: src/features/local-models/lib/local-errors.ts
 msgid "The local model reported an error: {0}"
@@ -39615,6 +39658,10 @@ msgstr "Lokalny model się zatrzymał: przez {IDLE_SECONDS} sekund nic nie wysł
 msgid "The local model stopped: its reasoning ran too long. Continue to ask again."
 msgstr "Lokalny model się zatrzymał: jego rozumowanie trwało zbyt długo. Dalej, aby zapytać ponownie."
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local model tried to use a tool instead of answering. Local chats have no tools: rephrase the prompt, or pick another model."
+msgstr "Model lokalny próbował użyć narzędzia zamiast odpowiedzieć. Czaty lokalne nie mają narzędzi: przeformułuj polecenie albo wybierz inny model."
+
 #. placeholder {0}: info.status ?? 0
 #. placeholder {1}: info.detail
 #: src/features/local-models/lib/local-errors.ts
@@ -39627,12 +39674,20 @@ msgid "The local server answered HTTP {0}."
 msgstr "Serwer lokalny odpowiedział HTTP {0}."
 
 #: src/features/local-models/lib/local-errors.ts
+msgid "The local server asks for a key. Local chats send none: turn the key off for this computer in your server's settings."
+msgstr "Serwer lokalny wymaga klucza. Czaty lokalne go nie wysyłają: wyłącz klucz dla tego komputera w ustawieniach serwera."
+
+#: src/features/local-models/lib/local-errors.ts
 msgid "The local server did not answer in time. Is it still loading the model?"
 msgstr "Serwer lokalny nie odpowiedział na czas. Czy nadal wczytuje model?"
 
 #: src/features/local-models/lib/local-errors.ts
 msgid "The local server does not have this model. Pull it first (Ollama: ollama pull <model>) or pick another one."
 msgstr "Serwer lokalny nie ma tego modelu. Najpierw go pobierz (Ollama: ollama pull <model>) lub wybierz inny."
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local server refused part of the request. Update the server, then try again."
+msgstr "Serwer lokalny odrzucił część żądania. Zaktualizuj serwer i spróbuj ponownie."
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The machine below will become a device of {email}. Until you revoke it in Settings, the assistant can run tools on it in the chats of the projects you choose for it there, and you can start coding agents on it yourself. The assistant won't use it in any chat until you choose projects. Its device secret goes only to that machine, never to this page."
@@ -40093,6 +40148,7 @@ msgstr "Nie udało się zapisać sekretu. Wpisz go ponownie i spróbuj jeszcze r
 msgid "The server did not accept this policy"
 msgstr "Serwer nie przyjął tych zasad"
 
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "The server lists no models yet — pull or load one first"
 msgstr "Serwer nie ma jeszcze żadnych modeli — najpierw pobierz lub załaduj jeden"
@@ -40734,6 +40790,10 @@ msgstr "Ten czat jest zablokowany. Odblokuj go, aby wysłać."
 msgid "This chat is locked. Unlock it, then try again."
 msgstr "Ten czat jest zablokowany. Odblokuj go i spróbuj ponownie."
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "This chat is longer than the local model can take. Start a new chat, or give the model a larger context window in your server (Ollama: OLLAMA_CONTEXT_LENGTH, llama.cpp: --ctx-size)."
+msgstr "Ten czat jest dłuższy, niż może przyjąć model lokalny. Zacznij nowy czat albo ustaw na serwerze większe okno kontekstu modelu (Ollama: OLLAMA_CONTEXT_LENGTH, llama.cpp: --ctx-size)."
+
 #: src/features/chat/checkpoints/restore-copy.ts
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/fork/use-fork-chat.ts
@@ -41330,6 +41390,10 @@ msgstr "Ten model nie może działać dla ciebie, więc rola nie jest proponowan
 #: src/features/chat/thread/composer-effort-shortcuts.tsx
 msgid "This model has no reasoning effort"
 msgstr "Ten model nie ma wysiłku rozumowania"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "This model server is reached through the Neore app on your computer. Open the chat there, and check in its window that your servers are offered to your chats."
+msgstr "Z tym serwerem modeli łączysz się przez aplikację Neore na swoim komputerze. Otwórz tam czat i sprawdź w jej oknie, czy serwery są udostępnione Twoim czatom."
 
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "This needs memory, which is off."
@@ -43759,6 +43823,10 @@ msgstr "Użyj rysunku"
 msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
 msgstr "Użyj pięciu pól cron, np. „0 9 * * 1” dla poniedziałków o 09:00 UTC"
 
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Use for new chats"
+msgstr "Używaj w nowych czatach"
+
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Chat"
 msgstr "Użyj w czacie"
@@ -44680,6 +44748,11 @@ msgstr "Poczekaj, aż odpowiedź się zakończy, i spróbuj ponownie."
 msgid "Waiting"
 msgstr "Oczekuje"
 
+#. placeholder {0}: localWait.serverDown
+#: src/features/chat/thread/composer-status-line.tsx
+msgid "Waiting for {0} to come back"
+msgstr "Oczekiwanie na powrót {0}"
+
 #. placeholder {0}: rollup.waiting.join(", ")
 #: src/features/develop/components/checks-tab.tsx
 msgid "Waiting for {0}."
@@ -44783,6 +44856,11 @@ msgstr "Czeka na twoją odpowiedź w: {0}"
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Waiting for your approval"
 msgstr "Oczekuje na twoje zatwierdzenie"
+
+#. placeholder {0}: localWait.position
+#: src/features/chat/thread/composer-status-line.tsx
+msgid "Waiting for your model server, place {0} in line"
+msgstr "Oczekiwanie na serwer modeli, miejsce {0} w kolejce"
 
 #. placeholder {0}: dependencyTitles.join(", ")
 #: src/features/tasks/components/task-card.tsx
@@ -46524,6 +46602,14 @@ msgstr "Twoja wiadomość:"
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your messages"
 msgstr "Twoje wiadomości"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "Your model server cannot be reached. Check that it is on and on this network, or pick another model."
+msgstr "Nie można połączyć się z serwerem modeli. Sprawdź, czy jest włączony i w tej sieci, albo wybierz inny model."
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "Your model server had no free place in time. Try again, or let it take more requests at once in the Neore window of this computer."
+msgstr "Serwer modeli nie miał na czas wolnego miejsca. Spróbuj ponownie lub pozwól na więcej równoczesnych żądań w oknie Neore na tym komputerze."
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Your next chat is temporary. Turn this off in Settings to keep it."

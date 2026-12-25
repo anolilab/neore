@@ -13,8 +13,15 @@ export interface ChatCompletionDelta {
     finishReason?: string;
     /** Thinking text: Ollama sends `delta.reasoning`, LM Studio `delta.reasoning_content`. */
     reasoning: string;
+    /** The model asked for a tool. This path offers none, so nothing answers it. */
+    toolCall?: true;
     usage?: LocalTokenCounts;
+    /** The request has not reached the model yet, and why; `null` once it has. */
+    wait?: LocalWait | null;
 }
+
+/** What a request to a server on the network waits for: its place in the line, from 1, or a server that is down, by its name. */
+export type LocalWait = { position: number } | { serverDown: string };
 
 /** The token counts a server reported for one reply. Every count is optional: servers differ in what they send. */
 export interface LocalTokenCounts {
@@ -99,8 +106,12 @@ export const createSseParser = () => {
 
 /** An error object some servers send mid-stream instead of a chunk. */
 export class LocalStreamError extends Error {
-    public constructor(message: string) {
+    /** The cause as the Neore app on this computer names it, for a server on the network. */
+    public readonly refusal: string | undefined;
+
+    public constructor(message: string, cause?: string) {
         super(message);
+        this.refusal = cause;
         this.name = "LocalStreamError";
     }
 }
@@ -131,6 +142,18 @@ export const parseTokenCounts = (usage: unknown): LocalTokenCounts | undefined =
     return known.length > 0 ? (Object.fromEntries(known) as LocalTokenCounts) : undefined;
 };
 
+const readWait = ({ over, position, serverDown }: { over?: unknown; position?: unknown; serverDown?: unknown }): LocalWait | null | undefined => {
+    if (over === true) {
+        return null;
+    }
+
+    if (typeof serverDown === "string") {
+        return { serverDown };
+    }
+
+    return typeof position === "number" ? { position } : undefined;
+};
+
 /**
  * Read one `chat.completion.chunk`. Unknown shapes yield an empty delta
  * rather than throwing — a server adding fields must not break the stream —
@@ -152,13 +175,22 @@ export const parseChatCompletionChunk = (data: string): ChatCompletionDelta => {
     const record = json as {
         choices?: { delta?: Record<string, unknown>; finish_reason?: unknown }[];
         error?: unknown;
+        neoreWait?: { over?: unknown; position?: unknown; serverDown?: unknown };
         usage?: unknown;
     };
 
     if (record.error) {
-        const message = typeof record.error === "string" ? record.error : (record.error as { message?: unknown }).message;
+        const { cause, message } =
+            typeof record.error === "string" ? { cause: undefined, message: record.error } : (record.error as { cause?: unknown; message?: unknown });
 
-        throw new LocalStreamError(typeof message === "string" && message ? message : "The local model reported an error");
+        throw new LocalStreamError(
+            typeof message === "string" && message ? message : "The local model reported an error",
+            typeof cause === "string" ? cause : undefined,
+        );
+    }
+
+    if (record.neoreWait) {
+        return { content: "", reasoning: "", wait: readWait(record.neoreWait) };
     }
 
     const choice = record.choices?.[0];
@@ -171,6 +203,10 @@ export const parseChatCompletionChunk = (data: string): ChatCompletionDelta => {
 
     if (typeof choice?.finish_reason === "string") {
         result.finishReason = choice.finish_reason;
+    }
+
+    if (Array.isArray(delta.tool_calls) && delta.tool_calls.length > 0) {
+        result.toolCall = true;
     }
 
     const usage = parseTokenCounts(record.usage);

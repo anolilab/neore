@@ -9,12 +9,12 @@
  * which is a separate BrowserWindow with its own preload and a file: URL. The site cannot reach these,
  * and the device window cannot reach the relay (`isTrusted` rejects its frame).
  */
-import { arch, homedir, platform, release, userInfo } from "node:os";
+import { arch, homedir, networkInterfaces, platform, release, userInfo } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, WebContents } from "electron";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker, safeStorage, shell } from "electron";
 
 import type { CheckpointRoot } from "../acp/checkpoints";
 import { Checkpoints, CHECKPOINTS_NOT_DELETED, coreWriter, removeFolderStores, removeUnapprovedStores, runRestore } from "../acp/checkpoints";
@@ -55,8 +55,15 @@ import { WorktreeSweep } from "../acp/worktree-sweep";
 import type { Browser } from "../browser";
 import { HostFiles } from "../host-files";
 import { writeAuditLine } from "../host-files/audit";
+import { CHAT_SERVERS_CHANNEL, INFERENCE_CHANGED, INFERENCE_CHANNEL } from "../inference/channels";
+import { InferenceHost } from "../inference/host";
+import { readInferenceRequest, readServerId } from "../inference/input";
+import { RequestLog } from "../inference/log";
+import { InferenceServers } from "../inference/registry";
+import { handleInferenceRequest } from "../inference/requests";
+import { systemVault } from "../inference/vault";
 import type { LocalFolders } from "../open-folder";
-import { backendOrigin, gatewayOrigin } from "../site";
+import { backendOrigin, gatewayOrigin, siteOrigin } from "../site";
 import type { TerminalOpener } from "../terminal/index";
 import { loadSecretPath } from "./addon";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
@@ -247,6 +254,31 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /** Command servers in other tools' user-level files, added from this window only (`mcp-commands.ts`): no page channel leads here. */
     const mcpCommands = new McpCommands({ confirm: askNative, core: requireCore });
+
+    /** Model servers on the person's network, registered in this window only (`inference/registry.ts`). */
+    const inferenceParts: { host?: InferenceHost } = {};
+    const inference = new InferenceServers({
+        confirm: askNative,
+        file: path.join(app.getPath("userData"), "inference-servers.json"),
+        interfaces: networkInterfaces,
+        onChange: () => {
+            inferenceParts.host?.changed();
+            send(state.local?.webContents, INFERENCE_CHANGED);
+        },
+        vault: systemVault(safeStorage),
+    });
+    const inferenceLog = new RequestLog(path.join(app.getPath("userData"), "inference-requests.json"));
+    const inferenceHost = new InferenceHost({ log: inferenceLog, servers: inference, siteOrigin: siteOrigin().origin });
+
+    inferenceParts.host = inferenceHost;
+
+    // The door of the last run, for a chat that is sent before anything asks for the servers.
+    // eslint-disable-next-line unicorn/prefer-await -- the window does not wait for it
+    inferenceHost.sync().catch((error: unknown) => console.warn("[neore-desktop] the inference servers' chat address did not open:", error));
+    app.on("will-quit", () => {
+        inferenceHost.close();
+        inferenceLog.flush();
+    });
 
     const openLocalWindow = (): void => {
         const live = liveLocal();
@@ -1476,6 +1508,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     });
 
+    // Which model servers the person offers to their chats: names, models and a loopback address, only while both switches in the
+    // local window are on. The chats then go through that address (`inference/door.ts`), never through this channel.
+    relay(CHAT_SERVERS_CHANNEL, async () => await inferenceHost.chatServers());
+
     // The page's own question to this computer about the files of an open thread. `options.isTrusted` is the main window's top frame;
     // the core checks the ticket, the session and the folder's switch, and the person is asked once per folder per app run.
     relay(DEVICE_CHANNEL.hostFiles, async (_event, request) => await hostFiles.request(readHostFilesRequest(request)));
@@ -1530,6 +1566,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return mcpCommands.add(ticks.reviewId, ticks.ids);
     });
     local(LOCAL_CHANNEL.mcpCommandsCancel, (reviewId) => mcpCommands.cancel(readMcpImportReviewId(reviewId)));
+
+    local(INFERENCE_CHANNEL.view, () => inferenceHost.view());
+    local(INFERENCE_CHANNEL.request, async (message) => await handleInferenceRequest({ host: inferenceHost, log: inferenceLog, servers: inference }, readInferenceRequest(message)));
+    local(INFERENCE_CHANNEL.find, async (id) => await inference.find(id === undefined ? undefined : readServerId(id)));
 
     // ─── Local window (approvals, folders, MCP servers, audit) ─────────────
 

@@ -450,6 +450,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
         streamingMessage: localStreamingMessage,
         streamingThreadId: localStreamingThreadId,
         target: localTarget,
+        wait: localWait,
     } = useLocalModelTurn(model, savedMessageIds);
 
     // Optimistic messages - shown immediately before server confirms
@@ -1243,6 +1244,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
             gatewayUrl: gatewayInfo.gatewayUrl,
             isLocalModel: localTarget !== undefined,
             isLocalStreaming,
+            localWait: localStreamingThreadId === (threadId || undefined) ? localWait : undefined,
             isMediaRunStoppable,
             mediaRunModel,
             isStreaming,
@@ -1260,6 +1262,9 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
         isStreaming,
         isThreadStreaming,
         isLocalStreaming,
+        localStreamingThreadId,
+        localWait,
+        threadId,
         isMediaRunStoppable,
         mediaRunModel,
         localTarget,
