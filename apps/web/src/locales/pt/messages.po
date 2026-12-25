@@ -8431,7 +8431,6 @@ msgstr "Fechada como não planejada"
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "A aba “{title}” foi fechada para abrir espaço."
 
-#: src/features/chat/thread-list/runner-filter-items.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Cloud"
 msgstr "Nuvem"
@@ -14972,10 +14971,6 @@ msgstr "Tudo do Team"
 #: src/features/chat/thread/paused-banner.tsx
 msgid "Everything is paused. Nothing new starts until you resume."
 msgstr "Tudo está em pausa. Nada de novo começa até você retomar."
-
-#: src/features/chat/thread-list/runner-filter-items.tsx
-msgid "Everywhere"
-msgstr "Em qualquer lugar"
 
 #: src/features/evals/components/case-fields.tsx
 msgid "Exact match"
@@ -25410,10 +25405,6 @@ msgstr "Sem limite máximo"
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "Nenhum modelo de chat seria utilizável: nenhum ID das listas é um modelo de chat de um provedor permitido, então os membros não poderiam conversar."
 
-#: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "No chats run here"
-msgstr "Nenhum chat é executado aqui"
-
 #: src/features/home/components/home-page.tsx
 msgid "No chats yet. Start one above."
 msgstr "Nenhum chat ainda. Comece um acima."
@@ -25822,10 +25813,6 @@ msgstr "Nenhum computador pareado está online. Pareie um em Configurações, Di
 #: src/features/code/components/code-shell.tsx
 msgid "No paired computer yet."
 msgstr "Nenhum computador pareado ainda."
-
-#: src/features/chat/thread-list/runner-filter-items.tsx
-msgid "No paired computers"
-msgstr "Nenhum computador pareado"
 
 #: src/features/auth/components/organization/user-invitations-card.tsx
 msgid "No pending invitations"
@@ -26241,10 +26228,6 @@ msgstr "Nenhum ativo"
 #: src/features/chat/header/commit-reasons.ts
 msgid "None of this chat's files has a change to commit."
 msgstr "Nenhum arquivo deste chat tem alterações para commitar."
-
-#: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "None of your latest chats run here"
-msgstr "Nenhum dos seus chats mais recentes roda aqui"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Normal"
@@ -32974,10 +32957,6 @@ msgstr "Roda em um sandbox na nuvem por até 20 minutos usando sua própria chav
 msgid "Runs of {0}"
 msgstr "Execuções de {0}"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx
-msgid "Runs on"
-msgstr "Executa em"
-
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Runs on Cloudflare Workers — sub-50ms cold starts, 300+ edge locations worldwide."
 msgstr "Roda no Cloudflare Workers — inicialização a frio abaixo de 50ms, mais de 300 locais de borda no mundo todo."
@@ -34916,10 +34895,6 @@ msgstr "Mostrar todas as {changes}"
 #: ../../packages/ui/src/components/chat-markdown.tsx
 msgid "Show all {lines} lines"
 msgstr "Mostrar todas as {lines} linhas"
-
-#: src/features/chat/thread-list/hierarchical-thread-list.tsx
-msgid "Show all chats"
-msgstr "Mostrar todos os chats"
 
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Show all instructions for \"{title}\""
@@ -40951,10 +40926,6 @@ msgstr "Este computador precisa ser pareado primeiro."
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "this computer: {viaName}"
 msgstr "este computador: {viaName}"
-
-#: src/features/chat/thread-list/hooks/use-runner-filter.ts
-msgid "This computer's chats could not be loaded, so the filter was removed."
-msgstr "Não foi possível carregar os chats deste computador, então o filtro foi removido."
 
 #: src/features/devices/components/device-relay.tsx
 msgid "This computer's clock is about {minutes} minutes ahead of the server's, so its signed messages are refused. Set the date and time to update automatically, then try again."
