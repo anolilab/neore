@@ -421,6 +421,9 @@ export const setRunSessionOrganizationUnknown = (ctx: object, unknown: boolean |
     (ctx as { sessionOrganizationUnknown?: boolean }).sessionOrganizationUnknown = unknown === true;
 };
 
+/** Whether the run's session organization could not be confirmed (`setRunSessionOrganizationUnknown`): what a fact it learns must not be filed under. */
+const runSessionOrganizationUnknown = (ctx: object): boolean => (ctx as { sessionOrganizationUnknown?: boolean }).sessionOrganizationUnknown === true;
+
 /**
  * A reply ended for good — drop the ciphertext of that reply's saved secret references (`requestSecret`). Best
  * effort: it must never fail or delay the end of a run, and what it misses waits for the housekeeping sweep.
@@ -537,32 +540,48 @@ const retrieveMemories = async (
         // collaborator's turn on the owner's shard never gets here: memory is read
         // only in a chat that is the caller's alone (`memoryAllowedInChat`).
         //
+        // The run's own organization always goes to the search: its gate judges that space's policy (an organization that
+        // lists no embedding model reads by keyword) and the person's membership itself, on the primary, so a read that
+        // failed here must never make the search believe the run is personal.
+        //
         // The same question twice in a minute (a regenerate, a retry) is answered
         // from a 60 s cache. A memory deleted in that minute can still reach one
-        // reply, which is the cost of skipping the embedding call.
-        const memories = servesUser(userId)
-            ? await new ActionCache<
-                  { botId?: string; localDay?: string; organizationId?: string; searchText: string; timeZone: string | null; userId: string },
-                  RetrievedMemory[]
-              >(undefined, {
-                  action: internal.memory.retrieve.retrieveRelevantMemories,
-                  name: "memory/retrieve",
-                  ttl: retrievalCacheTtl(timeZone),
-              }).fetch(ctx, {
-                  botId,
-                  localDay: timeZone === undefined ? undefined : localDayOf(Date.now(), timeZone),
-                  // Part of the cache key: a space whose policy turns memory off must not be served what another space cached.
-                  ...(organizationId && { organizationId }),
-                  searchText: searchText.trim().toLowerCase(),
-                  // Read with the preferences: `null` is "none stored", so retrieval does not read it again.
-                  timeZone: timeZone ?? null,
-                  userId,
-              })
-            : await callOnShard(
-                  internal.memory.retrieve.retrieveRelevantMemories,
-                  { botId, ...(organizationId && { organizationId }), searchText, timeZone: timeZone ?? null, userId },
-                  { shardKey: userId },
-              );
+        // reply, which is the cost of skipping the embedding call. A run in an organization reads and writes that cache
+        // only once the person is confirmed a member NOW (`getMemoryOrganization`, failing closed): a member who was removed,
+        // or whose membership could not be read, is answered by the search itself and never from what an entry holds from
+        // when they belonged.
+        let memories: RetrievedMemory[];
+
+        if (servesUser(userId)) {
+            const member = organizationId
+                ? await ctx.runQuery(internal.memory.functions.getMemoryOrganization, { organizationId, userId }).catch(() => null)
+                : null;
+            const retrieval = {
+                botId,
+                localDay: timeZone === undefined ? undefined : localDayOf(Date.now(), timeZone),
+                // Part of the cache key: a space whose policy turns memory off must not be served what another space cached.
+                ...(organizationId && { organizationId }),
+                searchText: searchText.trim().toLowerCase(),
+                // Read with the preferences: `null` is "none stored", so retrieval does not read it again.
+                timeZone: timeZone ?? null,
+                userId,
+            };
+
+            memories =
+                organizationId && member === null
+                    ? await ctx.runAction(internal.memory.retrieve.retrieveRelevantMemories, retrieval)
+                    : await new ActionCache<typeof retrieval, RetrievedMemory[]>(undefined, {
+                          action: internal.memory.retrieve.retrieveRelevantMemories,
+                          name: "memory/retrieve",
+                          ttl: retrievalCacheTtl(timeZone),
+                      }).fetch(ctx, retrieval);
+        } else {
+            memories = await callOnShard(
+                internal.memory.retrieve.retrieveRelevantMemories,
+                { botId, ...(organizationId && { organizationId }), searchText, timeZone: timeZone ?? null, userId },
+                { shardKey: userId },
+            );
+        }
 
         return {
             memories,
@@ -1433,6 +1452,7 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
             messageAt: args.promptAt ?? args.timingStart ?? Date.now(),
             ...(args.organizationId && { organizationId: args.organizationId }),
             ...(args.policyUserId && { policyUserId: args.policyUserId }),
+            ...(runSessionOrganizationUnknown(ctx) && { sessionOrganizationUnknown: true }),
             ...(args.promptAt !== undefined && { promptAt: args.promptAt }),
             ...(args.promptMessageId && { promptMessageId: args.promptMessageId }),
             // Extraction reads only the start of the prompt, so a quote comes from there; the cap keeps a long prompt from doubling the job's payload.
@@ -2115,6 +2135,8 @@ export const resumeApprovedRun = async (
             ...(subAgentChild && config.chainSource !== undefined && { chainSource: config.chainSource }),
             // A person just answered in the chat; a sub-agent child is still rebuilt headless below.
             deviceThreadId: threadId,
+            // An admin's answer to the approval marks the continuation too (`tool-approval-claim.ts`).
+            impersonated: config.impersonated,
             ...(resumeInstructions && { instructions: resumeInstructions }),
             ...(resumeProcedures && { procedures: resumeProcedures }),
             ...(subAgentChild && {

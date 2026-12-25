@@ -33933,11 +33933,26 @@
           ]
         },
         "kind": {
-          "kind": "literal",
+          "kind": "union",
           "nullable": false,
           "optional": false,
           "unique": false,
-          "literal": "\"gitlab\""
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"azure\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"gitlab\""
+            }
+          ]
         },
         "login": {
           "kind": "string",
@@ -37406,6 +37421,13 @@
           "optional": false,
           "unique": false,
           "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"azure\""
+            },
             {
               "kind": "literal",
               "nullable": false,

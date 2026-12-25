@@ -78,7 +78,7 @@ export const getMergeStatus = authAction
         ),
     )
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
 
         // The panel is useful with either: a host may offer auto-merge alone.
         if (!isHostCapabilityAvailable(driver.view.capabilities, "merge.now")) {
@@ -99,7 +99,7 @@ export const rerunCheck = authAction
     .input({ ...vRef, checkId: v.string().max(MAX_LENGTH.id) })
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
 
         requireCapability(driver, "checks.rerun");
 
@@ -178,7 +178,7 @@ export const mergePullRequest = authAction
     .input({ ...vRef, expected: vExpected, headSha: v.string().max(MAX_LENGTH.short), method: vMergeMethod })
     .output(v.union(v.object({ sha: v.union(v.string(), v.null()), status: v.literal("ok") }), vWriteFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
 
         requireCapability(driver, "merge.now");
 
@@ -265,7 +265,7 @@ export const setAutoMerge = authAction
     .input({ ...vRef, enabled: v.boolean(), expected: v.optional(vExpected), headSha: v.string().max(MAX_LENGTH.short), method: vMergeMethod })
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
 
         requireCapability(driver, "merge.auto");
 

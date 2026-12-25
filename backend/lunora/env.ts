@@ -30,6 +30,12 @@ export const TEAMMATE_STEERING = read("TEAMMATE_STEERING") === "true" || read("T
  */
 export const AGENT_SENDS_SECRETS = read("AGENT_SENDS_SECRETS") === "true" || read("AGENT_SENDS_SECRETS") === "1";
 
+/**
+ * `"true"` or `"1"` serves the machines that paired themselves by code (`devices/service-http.ts`, `neore-host run`): they come
+ * online, take the calls signed for them and answer. Anything else, including unset, is off.
+ */
+export const HEADLESS_HOST_SERVICE = read("HEADLESS_HOST_SERVICE") === "true" || read("HEADLESS_HOST_SERVICE") === "1";
+
 export const SITE_URL = read("SITE_URL");
 
 /** Creem subscriptions (`billing/`). Checkout is off while the API key is unset. */

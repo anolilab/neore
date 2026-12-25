@@ -1,7 +1,7 @@
 //! Pure request/response shaping — everything here runs (and is tested) on the
 //! host with `cargo test`; nothing touches the Workers runtime.
 
-use encoding_rs::{Encoding, UTF_8, WINDOWS_1252};
+use encoding_rs::{CoderResult, Encoding, UTF_8, WINDOWS_1252};
 use serde::Serialize;
 
 /// The largest document the parser accepts, in bytes (25 MiB).
@@ -17,6 +17,10 @@ use serde::Serialize;
 /// (`backend/lunora/lib/document-limits.ts`) and the web upload UI enforce the byte
 /// number before a byte is sent; this is the backstop.
 pub const MAX_DOCUMENT_BYTES: usize = 25 * 1024 * 1024;
+
+/// The most text one document may come to, for xberg and for `decode_text`: Windows-1252
+/// grows up to three times as UTF-8, so the cap on the body alone does not bound it.
+pub const MAX_TEXT_BYTES: usize = 32 * 1024 * 1024;
 
 /// What `POST /extract` returns as `content`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,6 +139,19 @@ pub fn too_large(max: usize) -> ErrorBody {
     }
 }
 
+/// The 413 body of a text file that is within the size cap, but not once it is decoded.
+pub fn too_much_text(max: usize) -> ErrorBody {
+    let megabytes = max / (1024 * 1024);
+
+    ErrorBody {
+        details: Some(format!(
+            "The text of a document can be at most {megabytes} MB."
+        )),
+        ..too_large(max)
+    }
+    .with_reason("text_too_large")
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ErrorBody {
@@ -189,27 +206,41 @@ impl ErrorBody {
 /// A mostly-UTF-8 body with a stray byte is left to xberg's lossy decode, which keeps
 /// the good text and reports it.
 ///
+/// `None` when the decoded text would pass `max` bytes; it is never allocated past that.
+///
 /// Only for `text/plain` and the unsupported `text/*` types read as it. xberg's own
 /// readers for HTML, XML and CSV detect their charset from the document, so they get the raw bytes.
-pub fn decode_text(mut body: Vec<u8>) -> Vec<u8> {
+pub fn decode_text(mut body: Vec<u8>, max: usize) -> Option<Vec<u8>> {
     if let Some((encoding, bom_length)) = Encoding::for_bom(&body) {
         if encoding == UTF_8 {
             // In place: a 25 MB body is not copied.
             body.drain(..bom_length);
         } else {
-            let (text, _) = encoding.decode_without_bom_handling(&body[bom_length..]);
-
-            return text.into_owned().into_bytes();
+            return decode_capped(encoding, &body[bom_length..], max);
         }
     }
 
     if is_mostly_not_utf_8(&body) {
-        let (text, _) = WINDOWS_1252.decode_without_bom_handling(&body);
-
-        return text.into_owned().into_bytes();
+        return decode_capped(WINDOWS_1252, &body, max);
     }
 
-    body
+    Some(body)
+}
+
+fn decode_capped(encoding: &'static Encoding, bytes: &[u8], max: usize) -> Option<Vec<u8>> {
+    let mut decoder = encoding.new_decoder_without_bom_handling();
+    // The decoder stops while there is still room for a character of up to four bytes, so a
+    // text of exactly `max` bytes needs that much more.
+    let capacity = decoder
+        .max_utf8_buffer_length(bytes.len())?
+        .min(max.saturating_add(4));
+    let mut text = String::with_capacity(capacity);
+
+    // Fills the capacity and stops there; it never grows the string.
+    match decoder.decode_to_string(bytes, &mut text, true) {
+        (CoderResult::InputEmpty, ..) if text.len() <= max => Some(text.into_bytes()),
+        _ => None,
+    }
 }
 
 fn is_mostly_not_utf_8(body: &[u8]) -> bool {
@@ -225,7 +256,7 @@ fn is_mostly_not_utf_8(body: &[u8]) -> bool {
 }
 
 /// The fixed wording of a warning from xberg's stage `source`. xberg's own message can
-/// quote the document, so it stays in the log.
+/// quote the document, so it is neither returned nor logged.
 pub fn warning_message(source: &str) -> &'static str {
     match source {
         "parse-fallback" => {
@@ -246,9 +277,6 @@ pub struct ExtractWarning {
     pub source: String,
     /// Fixed wording per source (`warning_message`).
     pub message: String,
-    /// xberg's own wording: logged, never serialized.
-    #[serde(skip)]
-    pub detail: String,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -579,12 +607,53 @@ mod tests {
             .collect();
         let latin_1: Vec<u8> = text.chars().map(|c| c as u8).collect();
 
-        assert_eq!(decode_text(utf_8_bom), text.as_bytes());
-        assert!(decode_text(b"\xff".to_vec()) == "\u{ff}".as_bytes());
-        assert_eq!(decode_text(utf_16_le), text.as_bytes());
-        assert_eq!(decode_text(utf_16_be), text.as_bytes());
-        assert_eq!(decode_text(text.as_bytes().to_vec()), text.as_bytes());
-        assert_eq!(decode_text(latin_1), text.as_bytes());
+        for body in [
+            utf_8_bom,
+            utf_16_le,
+            utf_16_be,
+            text.as_bytes().to_vec(),
+            latin_1,
+        ] {
+            assert_eq!(decode_text(body, 1024).unwrap(), text.as_bytes());
+        }
+        assert_eq!(
+            decode_text(b"\xff".to_vec(), 1024).unwrap(),
+            "\u{ff}".as_bytes()
+        );
+    }
+
+    #[test]
+    fn refuses_text_that_decodes_past_the_cap() {
+        // One byte each in Windows-1252, three in UTF-8.
+        let euros = vec![0x80; 1000];
+        let decoded = decode_text(euros.clone(), 4000).unwrap();
+
+        assert_eq!(decoded, "€".repeat(1000).as_bytes());
+        assert!(decode_text(euros.clone(), 3000).is_some());
+        assert!(decode_text(euros, 2999).is_none());
+        assert_eq!(decode_text(vec![0xFC, b'a'], 3).unwrap(), "üa".as_bytes());
+        assert!(decode_text(vec![0xFC, b'a'], 2).is_none());
+
+        let utf_16: Vec<u8> = [0xFF, 0xFE]
+            .into_iter()
+            .chain("語".repeat(1000).encode_utf16().flat_map(u16::to_le_bytes))
+            .collect();
+
+        assert!(decode_text(utf_16.clone(), 3000).is_some());
+        assert!(decode_text(utf_16, 2999).is_none());
+    }
+
+    #[test]
+    fn decodes_a_latin_1_body_of_the_full_size() {
+        let mut body = vec![b'a'; MAX_DOCUMENT_BYTES];
+        body.iter_mut().step_by(10).for_each(|byte| *byte = 0xFC);
+
+        let decoded = decode_text(body, MAX_TEXT_BYTES).unwrap();
+
+        assert_eq!(
+            decoded.len(),
+            MAX_DOCUMENT_BYTES + MAX_DOCUMENT_BYTES.div_ceil(10)
+        );
     }
 
     #[test]

@@ -57,6 +57,18 @@ export const normalizeRepoUrl = (raw: string): string => {
     return url;
 };
 
+const DOT_GIT = ".git";
+
+/**
+ * Every form a project may list the repository of `cloneUrl` under. A host other than GitHub is stored as it was typed, and most take
+ * the address with and without its `.git`.
+ */
+export const listedUrlsOf = (cloneUrl: string): string[] => {
+    const url = normalizeRepoUrl(cloneUrl);
+
+    return [url, url.endsWith(DOT_GIT) ? url.slice(0, -DOT_GIT.length) : `${url}${DOT_GIT}`];
+};
+
 /** The branch to store, `undefined` for a blank one. */
 export const normalizeBranch = (raw: string | undefined): string | undefined => {
     const branch = raw?.trim();

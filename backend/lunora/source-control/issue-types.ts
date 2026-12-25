@@ -8,7 +8,7 @@ export const ISSUE_STATES = ["open", "closed", "all"] as const;
 
 export type IssueStateFilter = (typeof ISSUE_STATES)[number];
 
-/** The signed-in person, in a person filter. No host allows `@` in a login, so this never names an account. */
+/** The signed-in person, in a person filter. No host lets a login start with `@`, so this never names an account. */
 export const ISSUE_ME = "@me";
 /** Issues nobody is assigned to, in the assignee filter. */
 export const ISSUE_NOBODY = "@none";
@@ -21,9 +21,11 @@ export const ISSUE_LABEL_MAX_CHARS = 100;
 export const ISSUE_NUMBER_MAX = 2_147_483_647;
 
 const LOGIN = /^[A-Za-z0-9][\w.-]{0,99}(?:\[bot\])?$/u;
+/** The account name of a host that uses the email address for it. */
+const EMAIL = /^[\w.+-]{1,64}@[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/u;
 
 /** Whether `value` can be filtered on as a person: a login, or the signed-in person. */
-export const isIssuePerson = (value: string): boolean => value === ISSUE_ME || LOGIN.test(value);
+export const isIssuePerson = (value: string): boolean => value === ISSUE_ME || LOGIN.test(value) || EMAIL.test(value);
 
 export interface IssueFilter {
     /** A login, {@link ISSUE_ME} or {@link ISSUE_NOBODY}. */

@@ -337,6 +337,9 @@ export const RATE_LIMIT_CONFIGS = {
     "hosts/ingest:premium": Ratelimit.fixedWindow(3000, MINUTE),
     "hosts/send:free": Ratelimit.fixedWindow(30, MINUTE),
     "hosts/send:premium": Ratelimit.fixedWindow(30, MINUTE),
+    // What a machine paired by code sends (`devices/service-http.ts`), per verified device: a poll every two seconds while it is in use, and
+    // for each of its at most three open calls a progress report and a result. Provisional, not measured.
+    "hosts/service": Ratelimit.fixedWindow(180, MINUTE),
     "hosts/start:free": Ratelimit.fixedWindow(10, MINUTE),
     "hosts/start:premium": Ratelimit.fixedWindow(10, MINUTE),
     // A paired computer's uploads (`acp/upload-http.ts`), apart from the person's own, so an agent cannot spend their budget.

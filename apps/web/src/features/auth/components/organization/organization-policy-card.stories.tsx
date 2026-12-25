@@ -54,6 +54,7 @@ const loaded = async (canvasElement: HTMLElement) => {
 
 /** The toast is looked up on every poll: it can be drawn again while it fades in, which leaves the node found first detached. */
 const savedToastShown = async () => {
+    await lunoraAnswered(api.auth.organization_policy.setOrganizationPolicy);
     await waitFor(async () => await expect(screen.getByText("Organization policy saved")).toBeVisible(), WAIT);
 };
 
@@ -352,7 +353,7 @@ export const SavesAChange: Story = {
         await userEvent.click(await pressable(canvas, "Save policy"));
 
         await savedToastShown();
-        await waitFor(() => expect(canvas.getByRole("button", { name: "Save policy" })).toBeDisabled());
+        await waitFor(() => expect(canvas.getByRole("button", { name: "Save policy" })).toBeDisabled(), WAIT);
     },
 };
 

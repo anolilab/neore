@@ -13,6 +13,7 @@
 import type { Infer } from "lunorash/server";
 
 import { parseGoalReviewNote } from "../../chat/goals/shared";
+import { messagesCarryAttachedText } from "../../chat/lib/attached-text";
 import { readCompressedHistory } from "../../chat/lib/compressed-history";
 import { isGuestTextPart } from "../../lib/guest-text";
 import { isVoiceTranscriptPart } from "../../lib/voice-transcript";
@@ -202,4 +203,32 @@ export const computeTaint = (messages: ReadonlyArray<MessageLike> | undefined): 
     }
 
     return TAINT_ORDER.filter((source) => found.has(source));
+};
+
+const hasNeoreMark = (holder: { providerMetadata?: unknown; providerOptions?: unknown }): boolean =>
+    [holder.providerMetadata, holder.providerOptions].some((meta) => (meta as { neore?: unknown } | undefined)?.neore !== undefined);
+
+/**
+ * The taint of {@link computeTaint} for a machine nobody sits at (`transport: "headless"`), where a call runs without anyone seeing it:
+ * there, only what the owner typed in this chat is their asking. So a user row also taints when any of its text is marked (a draft from a link, a saved prompt, a
+ * suggestion or the browser extension, and an admin's writing: `lib/not-typed-text.ts`; an outside agent's, the app's own), when it was put
+ * in front of the model from elsewhere, when it carries a document's text, and when it stands in for folded history, whose marks are gone.
+ *
+ * Not for a desktop: its person is shown every call that writes or runs something, whatever the taint. There this would only
+ * make a chat that began with a suggestion ask again for each read the person chose to always allow, for as long as the chat lasts.
+ */
+export const computeUnattendedTaint = (messages: ReadonlyArray<MessageLike & { providerOptions?: unknown }> | undefined): DeviceTaintSource[] => {
+    const all = messages ?? [];
+    const rows = all.filter((message) => message.role === "user");
+    const notAsked =
+        // The mark on a message, whoever's: one fetched from another chat (`agent/client/search.ts`).
+        all.some((message) => hasNeoreMark({ providerOptions: message.providerOptions })) ||
+        messagesCarryAttachedText(rows) ||
+        rows.some(
+            (row) =>
+                readCompressedHistory(row) !== null ||
+                (Array.isArray(row.content) && (row.content as ReadonlyArray<Parameters<typeof hasNeoreMark>[0]>).some((part) => hasNeoreMark(part))),
+        );
+
+    return mergeTaint(computeTaint(messages), notAsked ? ["files"] : []);
 };

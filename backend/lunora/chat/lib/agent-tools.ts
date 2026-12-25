@@ -111,6 +111,8 @@ export interface BuildAgentToolsOptions {
     headlessCanAsk?: boolean;
     /** Headless only, with `headlessCanAsk`: also keep `askUser` (`ToolPermissionOptions.headlessMayQuestion`). */
     headlessMayQuestion?: boolean;
+    /** Whether an admin acting as the person, or their browser extension, started the run; absent, it is not known (`buildDeviceTools`). */
+    impersonated?: boolean;
     /**
      * The project's `auto` rule files the run lists: offers `instruction_read` over them as one more built-in candidate, so the
      * organization's cap, a skill's disabled tools, a bot's selection and the user's permissions remove it like any other.
@@ -372,6 +374,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         headlessApproved,
         headlessCanAsk,
         headlessMayQuestion,
+        impersonated,
         instructions,
         lean,
         mcpProgress,
@@ -620,7 +623,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         // Below `auto` every device tool is removed by the cap, so the device round-trip is skipped.
         deviceThreadId === undefined || headless || origin === "outside_agent" || permissionCap !== "auto" || !selectionMayKeepDevices(botToolSelection)
             ? noDevices
-            : buildDeviceTools(ctx, { threadId: deviceThreadId, userId }).catch((error: unknown) => {
+            : buildDeviceTools(ctx, { impersonated, threadId: deviceThreadId, userId }).catch((error: unknown) => {
                   toolsLogger.warn("[TOOLS] Device tools unavailable:", error);
 
                   return noDevices;
