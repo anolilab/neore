@@ -2,6 +2,7 @@
 
 /** The row's options menu offers "Open in split view" only while the split view preference hands it a handler. */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@lingui/react/macro", () => {
@@ -184,7 +185,7 @@ describe("ThreadOptionsMenu", () => {
 
         vi.stubGlobal("navigator", { clipboard: { writeText }, userAgent: "" });
         renderMenu(undefined, { isLocked: true });
-        fireEvent.click(screen.getByRole("menuitem", { name: "Copy chat link" }));
+        await userEvent.click(screen.getByRole("menuitem", { name: "Copy chat link" }));
 
         await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${globalThis.location.origin}/chat/t1`));
     });
