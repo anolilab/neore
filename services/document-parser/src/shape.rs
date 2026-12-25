@@ -344,7 +344,19 @@ pub fn decode_delimited(mut body: Vec<u8>, max: usize) -> Option<(Vec<u8>, Strin
             .map(|text| (text, encoding.name().to_ascii_lowercase()));
     }
 
-    if std::str::from_utf8(&body).is_ok() {
+    if !is_mostly_not_utf_8(&body) {
+        // UTF-8, or UTF-8 with a stray byte: kept, the stray byte replaced here (xberg would
+        // otherwise try other charsets on the whole file).
+        if std::str::from_utf8(&body).is_err() {
+            let text = String::from_utf8_lossy(&body);
+
+            if text.len() > max {
+                return None;
+            }
+
+            body = text.into_owned().into_bytes();
+        }
+
         return Some((body, UTF_8_NAME.to_owned()));
     }
 
@@ -405,7 +417,14 @@ fn guess_legacy_charset(sample: &[u8], whole: bool) -> Option<&'static Encoding>
         });
     }
 
-    if guess != WINDOWS_1252 && guess != encoding_rs::WINDOWS_1250 {
+    // Half-width katakana are bytes 0xA1 to 0xDF, which chardetng reads as Cyrillic capitals too.
+    if ![
+        WINDOWS_1252,
+        encoding_rs::WINDOWS_1250,
+        encoding_rs::WINDOWS_1251,
+    ]
+    .contains(&guess)
+    {
         return Some(guess);
     }
 
@@ -435,10 +454,10 @@ fn is_cjk(encoding: &'static Encoding) -> bool {
     .contains(&encoding)
 }
 
-/// Whether `sample` is CJK text in `encoding`: it decodes without a malformed sequence, to Han,
-/// kana or Hangul (at least two characters, and nine in ten of the non-ASCII ones) with no
-/// private-use or half-width katakana character (what a Latin letter in a lead byte position
-/// becomes), and it is not Western text: every accented letter between two ASCII letters.
+/// Whether `sample` is CJK text in `encoding`: it decodes without a malformed sequence, to CJK
+/// characters (Han, kana, Hangul, CJK and full-width punctuation, full-width forms, half-width
+/// katakana: at least two, and nine in ten of the non-ASCII ones) with no private-use character,
+/// and it is not Western text: every accented letter between two ASCII letters.
 fn reads_as_cjk(encoding: &'static Encoding, sample: &[u8]) -> bool {
     if western_shaped(sample) {
         return false;
@@ -459,12 +478,18 @@ fn reads_as_cjk(encoding: &'static Encoding, sample: &[u8]) -> bool {
 
     for character in text.chars().filter(|character| !character.is_ascii()) {
         match character {
-            '\u{E000}'..='\u{F8FF}' | '\u{FF61}'..='\u{FF9F}' | '\u{FFFD}' => return false,
-            '\u{3040}'..='\u{30FF}'
+            '\u{E000}'..='\u{F8FF}' | '\u{FFFD}' => return false,
+            // General punctuation GBK and Big5 use for dashes, quotes and the ellipsis.
+            '\u{2010}'..='\u{2027}'
+            // CJK symbols and punctuation, kana, Han, Hangul.
+            | '\u{3000}'..='\u{30FF}'
             | '\u{3400}'..='\u{4DBF}'
             | '\u{4E00}'..='\u{9FFF}'
+            | '\u{AC00}'..='\u{D7AF}'
             | '\u{F900}'..='\u{FAFF}'
-            | '\u{AC00}'..='\u{D7AF}' => cjk += 1,
+            // Full-width and half-width forms, half-width katakana among them.
+            | '\u{FF00}'..='\u{FF9F}'
+            | '\u{FFE0}'..='\u{FFEF}' => cjk += 1,
             _ => other += 1,
         }
     }
@@ -473,16 +498,23 @@ fn reads_as_cjk(encoding: &'static Encoding, sample: &[u8]) -> bool {
 }
 
 /// Whether `sample` has the byte makeup of Shift_JIS rather than of accented Western text, which
-/// pairs of 0xE0 to 0xEA plus a letter also decode as: a lead byte in 0x81 to 0x9F (no Western
-/// letter has one in Windows-1252) and at least twice as many high bytes as ASCII letters.
+/// pairs of 0xE0 to 0xEA plus a letter also decode as: at least twice as many high bytes as ASCII
+/// letters, and either a lead byte in 0x81 to 0x9F (no Western letter has one in Windows-1252) or
+/// nothing but half-width katakana (0xA1 to 0xDF), at least three of them.
 fn looks_like_shift_jis(sample: &[u8]) -> bool {
     let high = sample.iter().filter(|byte| **byte >= 0x80).count();
     let letters = sample
         .iter()
         .filter(|byte| byte.is_ascii_alphabetic())
         .count();
+    let lead = sample.iter().any(|byte| (0x81..=0x9F).contains(byte));
+    let katakana_only = high >= 3
+        && sample
+            .iter()
+            .filter(|byte| **byte >= 0x80)
+            .all(|byte| (0xA1..=0xDF).contains(byte));
 
-    sample.iter().any(|byte| (0x81..=0x9F).contains(byte)) && high >= letters * 2
+    (lead || katakana_only) && high >= letters * 2
 }
 
 /// Every byte over 0x7F has an ASCII letter on both sides: "Lübeck", "Königstraße". Japanese or
@@ -518,8 +550,9 @@ fn prefers_cp850(sample: &[u8]) -> bool {
             .enumerate()
             .filter(|(index, byte)| {
                 **byte >= 0x80
-                    // A curly apostrophe inside a word ("don’t") is ordinary Windows-1252.
-                    && !matches!(**byte, 0x91 | 0x92)
+                    // A curly apostrophe, an ellipsis or a dash inside a word ("don’t",
+                    // "Meier–Schulz") is ordinary Windows-1252.
+                    && !matches!(**byte, 0x85 | 0x91 | 0x92 | 0x96 | 0x97)
                     && !decode(**byte).is_alphabetic()
                     && index
                         .checked_sub(1)
@@ -544,19 +577,32 @@ fn cp850_char(byte: u8) -> char {
     CP850_HIGH[usize::from(byte - 0x80)]
 }
 
+/// `bytes` as code page 850, in a buffer of exactly the decoded size: counted first, and refused
+/// (before anything is allocated) when it passes `max`.
 fn decode_cp850(bytes: &[u8], max: usize) -> Option<Vec<u8>> {
-    let mut text = String::with_capacity(bytes.len().saturating_add(bytes.len() / 4).min(max));
+    let length: usize = bytes
+        .iter()
+        .map(|byte| {
+            if byte.is_ascii() {
+                1
+            } else {
+                cp850_char(*byte).len_utf8()
+            }
+        })
+        .sum();
+
+    if length > max {
+        return None;
+    }
+
+    let mut text = String::with_capacity(length);
 
     for byte in bytes {
-        if byte.is_ascii() {
-            text.push(char::from(*byte));
+        text.push(if byte.is_ascii() {
+            char::from(*byte)
         } else {
-            text.push(cp850_char(*byte));
-        }
-
-        if text.len() > max {
-            return None;
-        }
+            cp850_char(*byte)
+        });
     }
 
     Some(text.into_bytes())
@@ -570,6 +616,7 @@ pub fn warning_message(source: &str) -> &'static str {
             "The file could not be read as structured data; its text was read as plain text."
         }
         "text" => "Some bytes were not valid text and were replaced.",
+        "comments" => "The comments of this document were cut short.",
         "ocr" | "paddle-ocr" => "Text recognition did not fully succeed.",
         "chunking" | "embedding" | "language_detection" | "token_reduction" => {
             "An optional processing step was skipped."
@@ -976,6 +1023,84 @@ mod tests {
         assert!(plain.get("reason").is_none() && plain.get("scanned").is_none());
         assert_eq!(reasoned["reason"], "no_text");
         assert_eq!(reasoned["scanned"], true);
+    }
+
+    fn rows(label: &str, row: &str, count: usize) -> Vec<u8> {
+        let text = format!("{}\n", row).repeat(count);
+
+        encoding_rs::Encoding::for_label(label.as_bytes())
+            .unwrap()
+            .encode(&text)
+            .0
+            .into_owned()
+    }
+
+    #[test]
+    fn reads_cjk_punctuation_full_width_forms_and_half_width_katakana() {
+        for (label, row) in [
+            (
+                "shift_jis",
+                "（株）山田商事,〒100-0001 東京都千代田区１－１、ビル",
+            ),
+            ("shift_jis", "ﾔﾏﾀﾞ ﾀﾛｳ"),
+            ("gbk", "北京市（朝阳区），销售部：经理"),
+        ] {
+            for count in [1, 50] {
+                let (charset, text) = charset_of(rows(label, row, count));
+
+                assert_eq!(
+                    charset,
+                    encoding_rs::Encoding::for_label(label.as_bytes())
+                        .unwrap()
+                        .name()
+                        .to_ascii_lowercase(),
+                    "{row} x{count}"
+                );
+                assert!(text.starts_with(row), "{row} x{count}: {text}");
+            }
+        }
+    }
+
+    #[test]
+    fn keeps_utf_8_with_one_stray_byte_as_utf_8() {
+        let mut bytes = "Ort,Straße\nLübeck,Königstraße\n".repeat(10).into_bytes();
+
+        bytes.push(0xFF);
+
+        let (charset, text) = charset_of(bytes);
+
+        assert_eq!(charset, "utf-8");
+        assert!(
+            text.contains("Königstraße") && text.ends_with('\u{FFFD}'),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn reads_a_dash_or_an_ellipsis_between_letters_as_windows_1252() {
+        for text in [
+            "Name\nMeier\u{2013}Schulz\n",
+            "Note\nund so weiter\u{2026}ja\n",
+        ] {
+            let bytes = encoding_rs::WINDOWS_1252.encode(text).0.into_owned();
+
+            assert_eq!(
+                charset_of(bytes),
+                ("windows-1252".to_owned(), text.to_owned())
+            );
+        }
+    }
+
+    #[test]
+    fn decodes_code_page_850_into_a_buffer_of_exactly_its_size() {
+        // The peak is the input plus this buffer, which never grows: its capacity is its length.
+        let bytes = [b"Ort,Stra\xe1e\n".as_slice(), &[0xB0; 1000], b"\x81\n"].concat();
+        let decoded = decode_cp850(&bytes, 1 << 20).unwrap();
+
+        assert_eq!(decoded.capacity(), decoded.len());
+        assert_eq!(decoded.len(), bytes.len() + 2 * 1000 + 2);
+        assert!(decode_cp850(&bytes, decoded.len()).is_some());
+        assert!(decode_cp850(&bytes, decoded.len() - 1).is_none());
     }
 
     fn charset_of(bytes: Vec<u8>) -> (String, String) {

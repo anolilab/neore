@@ -149,19 +149,18 @@ fn config_with(
         ..ExtractionConfig::default()
     };
 
-    // What a reader of the printed document gets: the footnotes' text, not only their markers (a
-    // qualifier in a footnote can reverse the sentence it hangs on), and not the text Word hides,
-    // which no reader sees but a model would obey. Headers, footers and watermarks stay off. A
-    // DOCX's comments are read by `comments` and put under a marker; xberg would write them as
-    // unmarked paragraphs after the body. Other formats keep xberg's comment handling.
+    // What a reader of the printed document gets, for the formats where xberg applies it: a Word
+    // document (DOCX, and `.doc`) without the text Word hides, which no reader sees but a model
+    // would obey, and a PDF read as Markdown with the footnotes xberg finds in it. A DOCX's
+    // comments are read by `comments` and put under a marker; xberg would write them as unmarked
+    // paragraphs after the body. Headers, footers and watermarks stay off.
     //
-    // Not for a PDF read as plain text: any filter at all moves xberg's PDF reader onto its
-    // structured path (the one Markdown uses), which re-reads every page and joins the lines of
-    // a paragraph, so plain output would change shape and cost more on the Worker. That path is
-    // where xberg's PDF footnote handling lives, so a PDF's footnotes are kept in Markdown only
-    // (unmeasured: the fixtures have none). A PDF sent as `application/octet-stream` is not known
-    // to be one here, and gets the filter.
-    if format == ContentFormat::Markdown || mime_type != "application/pdf" {
+    // No filter for the rest: it has no effect there, and for a PDF read as plain text any filter
+    // at all moves xberg's PDF reader onto its structured path (the one Markdown uses), which
+    // re-reads every page, joins the lines of a paragraph and, on an OCR build, skips the checks
+    // of the flat path. A PDF sent as `application/octet-stream` is told by its first bytes
+    // (`sniff_pdf`). Any other octet-stream body gets the filter, since it may be a Word file.
+    if uses_content_filter(format, mime_type) {
         config.content_filter = Some(ContentFilterConfig {
             include_footnotes: true,
             include_hidden_text: false,
@@ -199,6 +198,24 @@ fn config_with(
     }
 
     config
+}
+
+/// Whether the content filter does anything for `mime_type` read as `format`.
+fn uses_content_filter(format: ContentFormat, mime_type: &str) -> bool {
+    match mime_type {
+        "application/pdf" => format == ContentFormat::Markdown,
+        "application/msword" | "application/octet-stream" => true,
+        _ => is_docx(mime_type),
+    }
+}
+
+/// `application/pdf` for an `application/octet-stream` body that starts like a PDF.
+fn sniff_pdf(body: &[u8], mime_type: String) -> String {
+    if mime_type == "application/octet-stream" && body.starts_with(b"%PDF-") {
+        "application/pdf".to_owned()
+    } else {
+        mime_type
+    }
 }
 
 /// Why an extraction produced no response body.
@@ -389,7 +406,8 @@ async fn run_xberg(
             .map_err(ExtractFailure::Xberg);
     }
 
-    if !retry_as_plain_text(&mime_type) {
+    // A CSV or TSV is read by xberg as it is: decoded already, and not worth a copy of the body.
+    if !retry_as_plain_text(&mime_type) || is_delimited(&mime_type) {
         return xberg::extract(ExtractInput::from_bytes(body, mime_type, None), &config)
             .await
             .map_err(ExtractFailure::Xberg);
@@ -535,6 +553,7 @@ pub async fn extract_document_with(
     options: &ExtractOptions,
 ) -> core::result::Result<ExtractResponse, ExtractFailure> {
     seed_name_interning();
+    let mime_type = sniff_pdf(&body, mime_type);
     // The XML parts of this one upload (a package has hundreds) share one namespace budget,
     // cleared when the request ends, on every path.
     let _budget = NamespaceBudget::share(XML_NAMESPACE_BUDGET);
@@ -549,7 +568,7 @@ pub async fn extract_document_with(
             comments::docx_comment_text(&body, max_files),
         )
     } else {
-        (None, None)
+        (None, comments::Comments::default())
     };
 
     if may_be_slides(&mime_type) {
@@ -619,7 +638,7 @@ pub async fn extract_document_with(
         append_diagram_text(&mut content, &diagrams);
     }
 
-    if let Some(comments) = comments {
+    if let Some(comments) = comments.text {
         debug_assert!(pages.is_none(), "comments belong after the last page");
         append_comments(&mut content, &comments);
     }
@@ -660,6 +679,10 @@ pub async fn extract_document_with(
                 message: warning_message(&warning.source).to_owned(),
                 source: warning.source.into_owned(),
             })
+            .chain(comments.cut.then(|| ExtractWarning {
+                source: "comments".to_owned(),
+                message: warning_message("comments").to_owned(),
+            }))
             .collect(),
     })
 }
@@ -1226,6 +1249,60 @@ mod tests {
         assert_eq!(
             response.content,
             "Neore document parser fixture\n\nThe capybara sits by the river."
+        );
+    }
+
+    #[test]
+    fn reads_an_octet_stream_pdf_as_it_read_before() {
+        let body = std::fs::read("test/fixtures/sample.pdf").unwrap();
+        let response = extract_bytes(body, "application/octet-stream", ContentFormat::Plain);
+
+        assert_eq!(
+            response.content,
+            "Neore document parser fixture\n\nThe capybara sits by the river."
+        );
+        assert_eq!(response.mime_type, "application/pdf");
+    }
+
+    #[test]
+    fn uses_the_content_filter_where_it_has_an_effect() {
+        for (format, mime, wanted) in [
+            (ContentFormat::Plain, DOCX, true),
+            (ContentFormat::Plain, "application/msword", true),
+            (ContentFormat::Markdown, "application/pdf", true),
+            (ContentFormat::Plain, "application/pdf", false),
+            (ContentFormat::Plain, "text/csv", false),
+            (ContentFormat::Plain, ODT, false),
+        ] {
+            assert_eq!(
+                config(format, mime).content_filter.is_some(),
+                wanted,
+                "{mime} {format:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn warns_when_the_comments_of_a_docx_pass_the_cap() {
+        let comments = format!(
+            r#"<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:comment w:id="0"><w:p><w:r><w:t>kept</w:t></w:r></w:p></w:comment>{}</w:comments>"#,
+            " ".repeat(3 * 1024 * 1024)
+        );
+        let body = test_fixtures::docx(&[("word/comments.xml", &comments)]);
+        let response = extract_bytes(body, DOCX, ContentFormat::Plain);
+
+        assert!(
+            response
+                .warnings
+                .iter()
+                .any(|warning| warning.source == "comments"),
+            "{:?}",
+            response.warnings
+        );
+        assert!(
+            response.content.ends_with("Comments:\nkept"),
+            "{}",
+            response.content
         );
     }
 

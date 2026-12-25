@@ -154,6 +154,12 @@ fn word_parts_with_a_wide_element() {
             "word/styles.xml",
             word_styles as fn(usize) -> String,
         ),
+        ("docx comments", "word/comments.xml", |n| {
+            format!(
+                r#"<w:comments xmlns:w="{OOXML_MAIN}"><w:comment w:id="0" w:author="A"{}><w:p><w:r><w:t>note</w:t></w:r></w:p></w:comment></w:comments>"#,
+                attributes(n)
+            )
+        }),
         ("docx core properties", "docProps/core.xml", |n| {
             props(
                 "cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\"",
