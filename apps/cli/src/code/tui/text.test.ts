@@ -47,6 +47,12 @@ describe("text for deciding", () => {
         expect(reveal(";\u{338}").text).toBe(";<U+0338>");
         expect(reveal("e\u{301} \u{4F60}\u{597D} \u{928}\u{92E}\u{938}\u{94D}\u{924}\u{947}").hidden).toBe(0);
         expect(reveal("rm \u{5D0}\u{5D1}").isRightToLeft).toBe(true);
+        // Thai with a vowel behind its letter, and Korean in its parts, as a file system may write it.
+        expect(reveal("\u{E17}\u{E33}\u{E01}\u{E49}\u{E33}").hidden).toBe(0);
+        expect(reveal("\u{1112}\u{1161}\u{11AB}\u{1100}\u{1173}\u{11AF}.txt").hidden).toBe(0);
+        // A part with no syllable around it may be drawn as nothing.
+        expect(reveal(";\u{1161}\u{11A8}").text).toBe(";<U+1161><U+11A8>");
+        expect(reveal(";\u{E33}").text).toBe(";<U+0E33>");
         // A letter that would join what the view itself writes behind it.
         expect(reveal("\u{D4E}\u{200B}").text).toBe("<U+0D4E><U+200B>");
         // Adlam, and blanks that are no spaces.

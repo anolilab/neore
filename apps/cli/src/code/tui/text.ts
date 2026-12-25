@@ -25,14 +25,20 @@ const INVISIBLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}\u{2028}\u
  * ordinary one, and what fonts draw as nothing (an empty braille cell, a note without a head, a missing object).
  */
 const HIDDEN = /[\p{C}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}\u{A0}\u{1680}\u{2000}-\u{200A}\u{202F}\u{205F}\u{2800}\u{3000}\u{FFFC}\u{1D159}]/u;
-/** One character alone, or letters with at most three marks each (which join in some scripts): anything else that is drawn as one is spelled out. */
-const PLAIN_CLUSTER = /^(?:\P{M}|(?:\p{L}\p{M}{1,3})+\p{L}?)$/u;
+
+/**
+ * One character alone, letters with at most three marks each (which join in some scripts), or a Thai or Lao letter and the
+ * vowel that is written behind it and belongs to it. Anything else that is drawn as one is spelled out.
+ */
+const PLAIN_CLUSTER = /^(?:\P{M}|(?:\p{L}\p{M}{1,3})+\p{L}?|\p{L}\p{M}{0,3}[\u{E33}\u{EB3}])$/u;
+/** A Korean syllable of today written in its parts, as some file systems do: every terminal draws it as one, or its parts beside each other. */
+const SYLLABLE = /^[\u{1100}-\u{1112}][\u{1161}-\u{1175}][\u{11A8}-\u{11C2}]?$/u;
 /** The blocks Unicode keeps for writing from right to left, those with no letters yet too. */
 const RIGHT_TO_LEFT = /[\u{590}-\u{8FF}\u{FB1D}-\u{FDFF}\u{FE70}-\u{FEFE}\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
 const MARK_FIRST = /^\p{M}/u;
 const ZERO_WIDTH = /^[\p{Mn}\p{Me}\p{Cf}\p{Default_Ignorable_Code_Point}]$/u;
 /** Korean vowels and finals: drawn inside the syllable they follow, and on their own when they follow none. */
-const JAMO_REST = /^[\u{1160}-\u{11FF}\u{D7B0}-\u{D7FF}]$/u;
+const JAMO_REST = /[\u{1160}-\u{11FF}\u{D7B0}-\u{D7FF}]/u;
 const SYLLABLE_START = /^[\u{1100}-\u{115F}\u{A960}-\u{A97F}\u{AC00}-\u{D7A3}]/u;
 const EMOJI = /\p{Emoji_Presentation}|\p{Extended_Pictographic}\u{FE0F}|\p{Emoji}\u{FE0F}\u{20E3}/u;
 const EMOJI_PART = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}]/u;
@@ -232,6 +238,11 @@ const isPlain = (cluster: string): boolean => {
         return true;
     }
 
+    // Outside a syllable some terminals draw a Korean vowel or final as nothing.
+    if (JAMO_REST.test(cluster)) {
+        return SYLLABLE.test(cluster);
+    }
+
     return PLAIN_CLUSTER.test(cluster) && !HIDDEN.test(cluster) && clusterWidth(cluster) > 0 && !isJoiner(cluster);
 };
 
@@ -264,8 +275,8 @@ export const reveal = (text: string): Revealed => {
     return { hidden, isRightToLeft: RIGHT_TO_LEFT.test(text), text: shown.join(`${spell("<")}U+`) };
 };
 
-/** A spelled character stays on one row, and marks stay on their letter. */
-const DECISION_CELLS = /<U\+[\dA-F]{4,6}>|\p{L}\p{M}{1,3}|[\s\S]/gu;
+/** A spelled character stays on one row, a Korean syllable in parts too, and marks stay on their letter. */
+const DECISION_CELLS = /<U\+[\dA-F]{4,6}>|[\u{1100}-\u{1112}][\u{1161}-\u{1175}][\u{11A8}-\u{11C2}]?|\p{L}\p{M}{0,3}[\u{E33}\u{EB3}]|\p{L}\p{M}{1,3}|[\s\S]/gu;
 
 /**
  * The cells of revealed text, with the most room any terminal gives each: ambiguous characters as wide, marks as if they stood
@@ -279,7 +290,8 @@ export const widestCells = (line: string): Cell[] =>
         }
 
         const width = [...text].reduce(
-            (sum, character) => sum + (EMOJI_PART.test(character) ? 2 : eastAsianWidth(character.codePointAt(0) ?? 0, { ambiguousAsWide: true })),
+            (sum, character) =>
+                sum + (EMOJI_PART.test(character) || JAMO_REST.test(character) ? 2 : eastAsianWidth(character.codePointAt(0) ?? 0, { ambiguousAsWide: true })),
             0,
         );
 
@@ -312,4 +324,26 @@ export const fit = (text: string, width: number): string => {
     }
 
     return kept + mark;
+};
+
+/** `text` cut to `width` cells at its beginning: the end of a path is what tells it from others. */
+export const fitEnd = (text: string, width: number): string => {
+    if (widthOf(text) <= width) {
+        return fit(text, width);
+    }
+
+    const mark = width >= 8 ? "..." : "";
+    let used = mark.length;
+    let kept = "";
+
+    for (const cell of cells(text).toReversed()) {
+        if (used + cell.width > width) {
+            break;
+        }
+
+        used += cell.width;
+        kept = cell.text + kept;
+    }
+
+    return mark + kept;
 };

@@ -18,7 +18,7 @@ import { MAX_SHOWN_CHARS, tooLong, verdictsOf, whyNotShown } from "../permission
 import type { Key } from "./keys";
 import type { Role, Span } from "./style";
 import { isDrawnWhole, span, wrap } from "./style";
-import { clean, fit, reveal, widestCells } from "./text";
+import { clean, fit, fitEnd, reveal, widestCells } from "./text";
 
 const KINDS = new Set(["delete", "edit", "execute", "fetch", "move", "other", "read", "search", "switch_mode", "think"]);
 /** A name that fits on one row at every width, after the word that says it is one: longer or odd ones are shown as data. */
@@ -337,7 +337,8 @@ export class PermissionView {
 
             this.size = { columns, rows };
             this.rows = layout(this.request.lines, columns);
-            this.isWhole = this.rows.every((row) => isDrawnWhole(row.spans, columns));
+            // A window too small to show anything says so, and the request waits for a larger one.
+            this.isWhole = !this.isReadable || this.rows.every((row) => isDrawnWhole(row.spans, columns));
             this.top = Math.min(
                 this.lastTop(),
                 Math.max(
@@ -359,7 +360,7 @@ export class PermissionView {
 
         return [
             [span("PERMISSION NEEDED", "warn"), span(columns < 50 ? "" : "  nothing runs until you answer")],
-            [span("Folder: ", "dim"), span(fit(reveal(this.folder).text.replaceAll("\n", "<U+000A>"), columns - 8))],
+            [span("Folder: ", "dim"), span(fitEnd(reveal(this.folder).text.replaceAll("\n", "<U+000A>"), columns - 8))],
             [span("-".repeat(columns), "dim")],
             ...window.map((row) => row.spans),
             ...Array.from({ length: this.height - window.length }, () => []),

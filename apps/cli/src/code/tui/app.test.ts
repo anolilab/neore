@@ -336,6 +336,9 @@ describe.skipIf(process.platform === "win32")("neore code on a terminal", () => 
             await run.sees("ls <U+202E>;fr- mr<U+200B><U+000D><U+001B>[2K");
             run.resize(40, 14);
             await run.until(() => run.rows.length === 14 && run.screen.includes("rows 1-7 of"));
+            // Too small for anything: it says so and waits, also with characters that would not fit on a row of it.
+            run.resize(12, 24);
+            await run.sees("too small");
             run.resize(80, 24);
             await run.sees("Ctrl-Y  allow this once");
             run.type(CTRL_N);

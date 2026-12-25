@@ -18,6 +18,7 @@ const call = (toolCall: Record<string, unknown>): Record<string, unknown> => {
 const SIZE = { columns: 60, rows: 20 };
 // eslint-disable-next-line no-control-regex, sonarjs/no-control-regex -- what must not be on the screen
 const UNSEEN = /[\u{1B}\u{202E}\u{200B}\r]/u;
+const HEADER = /^Folder: \.\.\..*this-one$/u;
 const READ_ON = /To allow, read on: Space \(\d+ left\)/u;
 const same = (text: string): string => text;
 const read = (toolCall: Record<string, unknown>, redact = same): ReadRequest => {
@@ -174,7 +175,9 @@ describe("nothing between what is asked and what is shown", () => {
         "\u{11A8}",
         "\u{AC00}",
         "\u{301}",
+        "\u{E17}",
         "\u{E33}",
+        "\u{1112}",
         "\u{915}",
         "\u{94D}",
         "\u{1F1E9}",
@@ -250,6 +253,55 @@ describe("nothing between what is asked and what is shown", () => {
             expect(theirs.join("")).toContain("; echo HIDDEN");
             expect(rows[3]).toContain("Careful:");
         }
+    });
+
+    it("refuses what is nested deep or longer once it is written out, before it works on it", () => {
+        const nested = (depth: number): unknown => {
+            let value: unknown = "x";
+
+            for (let level = 0; level < depth; level += 1) {
+                value = level % 2 === 0 ? [value] : { a: value };
+            }
+
+            return value;
+        };
+        let worked = 0;
+        const counting = (text: string): string => {
+            worked += text.length;
+
+            return text;
+        };
+
+        const numbers = Array.from({ length: 15_000 }, (_, index) => index % 10);
+        const branches = Array.from({ length: 900 }, () => nested(25));
+
+        for (const rawInput of [{ a: nested(5000) }, { a: nested(200_000) }, { a: numbers }, { a: nested(28), b: branches }]) {
+            worked = 0;
+
+            const answer = readRequest(call({ rawInput, title: "t" }), counting);
+
+            expect(answer).toHaveProperty("refusal");
+            expect(worked).toBeLessThan(MAX_SHOWN_CHARS * 4);
+        }
+
+        expect(read({ rawInput: { a: nested(20) } }).lines.length).toBeGreaterThan(20);
+    });
+
+    it("waits in a window too small to show anything, also with characters that fit on no row of it", () => {
+        const { draw, view } = onScreen({ rawInput: { command: "a\u{202E}b" }, title: "t" });
+
+        draw(12, 24);
+        expect(view.isWhole).toBe(true);
+        expect(draw().join("\n")).toContain("a<U+202E>b");
+        expect(view.isWhole).toBe(true);
+    });
+
+    it("cuts the folder at its beginning", () => {
+        const view = new PermissionView(read({ title: "t" }), `~/${"a-long-name/".repeat(9)}this-one`, new Quiet());
+        const header = (view.frame(40, 20, 0)[1] ?? []).map((part) => part.text).join("");
+
+        expect(header).toMatch(HEADER);
+        expect(widthOf(header)).toBeLessThanOrEqual(40);
     });
 
     it("keeps our margin at the narrowest width: no name of a field stands on a row of its own", () => {
