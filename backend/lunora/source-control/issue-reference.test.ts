@@ -134,6 +134,8 @@ describe("an issue search query", () => {
     it.each([
         ["12", { number: 12 }],
         [" #12 ", { number: 12 }],
+        ["Issue #12", { number: 12 }],
+        ["pr 12", null],
         ["Octo/Hello#12", { key: "octo/hello#12" }],
         ["group/sub/project#12", { key: "group/sub/project#12" }],
         ["GitLab.com/group/sub/project#12", { hostOrigin: "https://gitlab.com", key: "group/sub/project#12" }],

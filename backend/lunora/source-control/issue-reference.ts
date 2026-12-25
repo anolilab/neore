@@ -43,7 +43,7 @@ const JIRA_HOST = /^[a-z\d-]+\.atlassian\.net$/u;
 const JIRA_PATH = /^\/(?:browse|jira\/[a-z]{1,20}\/(?:c\/)?projects\/\w{1,20}\/issues)\/([a-z]\w{0,19}-\d{1,16})\/?$/iu;
 const JIRA_KEY = /^[a-z]\w{0,19}-\d{1,16}$/iu;
 
-const NUMBER_QUERY = /^#?(\d{1,16})$/u;
+const NUMBER_QUERY = /^(?:issue\s*)?#?(\d{1,16})$/iu;
 const PATH_NUMBER_QUERY = /^((?:[\w.-]+\/)+[\w.-]+)#(\d{1,16})$/u;
 
 const isIssueNumber = (number: number): boolean => Number.isSafeInteger(number) && number >= 1;

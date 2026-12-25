@@ -140,13 +140,13 @@ const MAX_ISSUE_LINKS_READ = 200;
 
 /**
  * The threads of `rows` that search may list, newest link first, each once. A thread search may not list (`isSearchEligible`:
- * deleted, temporary, locked) is left out, as is one in `seen`, which the reads add to.
+ * deleted, temporary, locked) or its caller may not (`mayList`) is left out, as is one in `seen`, which the reads add to.
  */
 const eligibleThreadsOfLinks = async <Row extends { createdAt: number; threadDeleted?: boolean; threadId: Id<"threads"> }>(
     ctx: QueryCtx,
     userId: string,
     rows: Row[],
-    organizationId: string | null | undefined,
+    mayList: (thread: Doc<"threads">) => boolean,
     seen: Set<string>,
 ): Promise<{ row: Row; thread: Doc<"threads"> }[]> => {
     const found: { row: Row; thread: Doc<"threads"> }[] = [];
@@ -168,7 +168,7 @@ const eligibleThreadsOfLinks = async <Row extends { createdAt: number; threadDel
 
         const thread = await ctx.db.get("threads", row.threadId);
 
-        if (thread?.userId === userId && isSearchEligible(thread) && isInOrganizationScope(thread, organizationId)) {
+        if (thread?.userId === userId && isSearchEligible(thread) && mayList(thread)) {
             found.push({ row, thread });
         }
     }
@@ -243,10 +243,13 @@ export const threadsLinkedToReference = async (
     query: string,
     /** As the thread list takes it: a workspace, `null` for the personal space, absent for all. */
     organizationId?: string | null,
+    /** The caller's own rule, asked before a thread takes one of the places. */
+    mayList: (thread: Doc<"threads">) => boolean = () => true,
 ): Promise<ReferencedThread[]> => {
     const seen = new Set<string>();
-    const pulls = await eligibleThreadsOfLinks(ctx, userId, await pullRequestRowsFor(ctx, userId, query), organizationId, seen);
-    const issues = await eligibleThreadsOfLinks(ctx, userId, await issueRowsFor(ctx, userId, query), organizationId, seen);
+    const listed = (thread: Doc<"threads">): boolean => isInOrganizationScope(thread, organizationId) && mayList(thread);
+    const pulls = await eligibleThreadsOfLinks(ctx, userId, await pullRequestRowsFor(ctx, userId, query), listed, seen);
+    const issues = await eligibleThreadsOfLinks(ctx, userId, await issueRowsFor(ctx, userId, query), listed, seen);
 
     return [
         ...pulls.map(({ row, thread }) => {
