@@ -6,89 +6,11 @@ import { SquareIcon, Volume2Icon } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
-import { stopReplySpeech } from "@/features/chat/voice-mode/speaker";
+import { isReadAloudSupported, isReadingHeldByChat, readAloud, readingMessageId, stopReadingAloud, subscribeToReadAloud } from "./read-aloud";
 
-import { splitForSpeech, toSpeakableText } from "./read-aloud-text";
-
-/**
- * Browser read-aloud via `speechSynthesis` — free, instant and never persisted.
- * Distinct from "Generate voice", which renders an audio file with a paid
- * registry TTS model. Only one message speaks at a time, so the id of the
- * speaking message lives in a module-level store every action bar subscribes to.
- */
-const speech: { speakingId: string | null } = { speakingId: null };
-const listeners = new Set<() => void>();
-
-const setSpeakingId = (id: string | null) => {
-    speech.speakingId = id;
-
-    for (const listener of listeners) {
-        listener();
-    }
-};
-
-const subscribe = (listener: () => void) => {
-    listeners.add(listener);
-
-    return () => {
-        listeners.delete(listener);
-    };
-};
-
-const getSnapshot = () => speech.speakingId;
 const getServerSnapshot = () => null;
 const noopSubscribe = () => () => {};
 const getServerSupport = () => false;
-
-const isSpeechSupported = (): boolean => globalThis.window !== undefined && "speechSynthesis" in globalThis && "SpeechSynthesisUtterance" in globalThis;
-
-const stopSpeaking = () => {
-    if (isSpeechSupported()) {
-        globalThis.speechSynthesis.cancel();
-    }
-
-    setSpeakingId(null);
-};
-
-const speak = (id: string, markdown: string, lang: string | undefined) => {
-    const chunks = splitForSpeech(toSpeakableText(markdown));
-
-    // A spoken reply (hands-free / auto-read, possibly TTS audio) stops too.
-    stopReplySpeech();
-    // `cancel()` fires `end`/`error` on the utterances it drops; the id guard below
-    // keeps those from clearing the NEW speaking state.
-    globalThis.speechSynthesis.cancel();
-
-    if (chunks.length === 0) {
-        setSpeakingId(null);
-
-        return;
-    }
-
-    setSpeakingId(id);
-
-    chunks.forEach((chunk, index) => {
-        const utterance = new SpeechSynthesisUtterance(chunk);
-
-        if (lang) {
-            utterance.lang = lang;
-        }
-
-        const finish = () => {
-            if (speech.speakingId === id) {
-                setSpeakingId(null);
-            }
-        };
-
-        utterance.addEventListener("error", finish);
-
-        if (index === chunks.length - 1) {
-            utterance.addEventListener("end", finish);
-        }
-
-        globalThis.speechSynthesis.speak(utterance);
-    });
-};
 
 interface ReadAloudActionProps {
     /** Language of the message, when known; the browser's voice default otherwise. */
@@ -99,17 +21,17 @@ interface ReadAloudActionProps {
 
 const ReadAloudAction: FC<ReadAloudActionProps> = ({ lang, messageId, text }) => {
     const { t } = useLingui();
-    const current = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+    const current = useSyncExternalStore(subscribeToReadAloud, readingMessageId, getServerSnapshot);
     // Server snapshot `false`, so hydration matches the SSR markup and the button
     // appears on the client's follow-up render.
-    const isSupported = useSyncExternalStore(noopSubscribe, isSpeechSupported, getServerSupport);
+    const isSupported = useSyncExternalStore(noopSubscribe, isReadAloudSupported, getServerSupport);
     const isSpeaking = current === messageId;
 
-    // Stop when the message that is speaking unmounts (thread switch, deletion).
+    // Stop when the message that is speaking unmounts (thread switch, deletion), unless the shortcut started it (`read-aloud-shortcut.tsx`).
     useEffect(
         () => () => {
-            if (speech.speakingId === messageId) {
-                stopSpeaking();
+            if (readingMessageId() === messageId && !isReadingHeldByChat()) {
+                stopReadingAloud();
             }
         },
         [messageId],
@@ -117,9 +39,9 @@ const ReadAloudAction: FC<ReadAloudActionProps> = ({ lang, messageId, text }) =>
 
     const handleClick = useCallback(() => {
         if (isSpeaking) {
-            stopSpeaking();
+            stopReadingAloud();
         } else {
-            speak(messageId, text, lang);
+            readAloud(messageId, text, { lang });
         }
     }, [isSpeaking, lang, messageId, text]);
 

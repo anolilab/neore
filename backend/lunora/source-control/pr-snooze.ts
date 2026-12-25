@@ -39,6 +39,40 @@ export const isOpenLink = (link: Pick<PullRequestLink, "mergedAt" | "state" | "t
 
 export const pullRequestKeyOf = (link: Pick<PullRequestLink, "number" | "repository">): string => `${link.repository}#${String(link.number)}`;
 
+/** Has the pull request read for the first time as soon as the shard gets to it. */
+const askForFirstLook = async (ctx: Pick<MutationCtx, "scheduler">, { number, repository, userId }: PullRequestKey): Promise<void> => {
+    await runAfterOnShard(ctx.scheduler, 0, internal.source_control.pr_snooze_poll.pollSnoozedPullRequest, { number, repository, userId }, userId);
+};
+
+/** From when on something counts as a change: the snooze, or the link when the pull request joined the chat after it. */
+export const countsFrom = ({ createdAt, snooze }: { createdAt: number; snooze: LinkSnooze }): number => Math.max(snooze.since, createdAt);
+
+/**
+ * A pull request was just linked to the chat. One that is snoozed until its pull requests change waits on this one too, from now on: "its pull
+ * requests" are those it has, not those it had. A link that is waited on through another row of the chat is not waited on twice.
+ */
+export const waitOnNewLink = async (ctx: Pick<MutationCtx, "db" | "now" | "scheduler">, linkId: Id<"pullRequestThreads">): Promise<void> => {
+    const link = await ctx.db.get("pullRequestThreads", linkId);
+    const thread = link === null ? null : await ctx.db.get("threads", link.threadId);
+    const since = thread?.snoozePullRequestSince;
+
+    if (link === null || since === undefined || (thread?.snoozedUntil ?? 0) <= ctx.now || !isOpenLink(link)) {
+        return;
+    }
+
+    const isWaitedOn = await someLinkOfThread(
+        ctx,
+        link.userId,
+        link.threadId,
+        (other) => other._id !== link._id && other.snooze?.since === since && pullRequestKeyOf(other) === pullRequestKeyOf(link),
+    );
+
+    if (!isWaitedOn) {
+        await ctx.db.patch("pullRequestThreads", link._id, { snooze: { nextReadAt: 0, since }, snoozeActive: true });
+        await askForFirstLook(ctx, link);
+    }
+};
+
 /** Lets a link go: its thread no longer waits on the pull request. */
 const releaseLink = async (ctx: Pick<MutationCtx, "db">, link: PullRequestLink, state?: "closed" | "merged"): Promise<void> => {
     await patchRow(ctx.db, "pullRequestThreads", link, { snooze: undefined, snoozeActive: false, ...(state !== undefined && { state }) });
@@ -99,13 +133,7 @@ export const snoozeUntilPullRequestChange = async (
 
     for (const link of open.values()) {
         await ctx.db.patch("pullRequestThreads", link._id, { snooze: { nextReadAt: 0, since }, snoozeActive: true });
-        await runAfterOnShard(
-            ctx.scheduler,
-            0,
-            internal.source_control.pr_snooze_poll.pollSnoozedPullRequest,
-            { number: link.number, repository: link.repository, userId },
-            userId,
-        );
+        await askForFirstLook(ctx, link);
     }
 
     return "applied";

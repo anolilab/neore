@@ -85,7 +85,7 @@
                 "expo-image-picker",
                 {
                     "cameraPermission": "Neore uses the camera when you take a photo for your message.",
-                    "microphonePermission": "Neore records your voice after you tap the microphone button, or while you hold it, to turn it into text for your message. Unless \"Transcribe on this device\" is on in Settings, the recording is sent to Neore and a speech-to-text provider, and is not stored.",
+                    "microphonePermission": "Neore records your voice after you tap the microphone button, or while you hold it, to turn it into text for your message. Unless \"Transcribe on this device\" is on in Settings, the recording is sent to Neore and a speech-to-text provider, and is not stored. A recording you started goes on when you leave the app, until you end it or it reaches its limit.",
                     "photosPermission": "Neore adds the photos you choose to your message."
                 }
             ],
@@ -94,13 +94,14 @@
                 "expo-audio",
                 {
                     "enableBackgroundPlayback": false,
-                    "microphonePermission": "Neore records your voice after you tap the microphone button, or while you hold it, to turn it into text for your message. Unless \"Transcribe on this device\" is on in Settings, the recording is sent to Neore and a speech-to-text provider, and is not stored."
+                    "enableBackgroundRecording": true,
+                    "microphonePermission": "Neore records your voice after you tap the microphone button, or while you hold it, to turn it into text for your message. Unless \"Transcribe on this device\" is on in Settings, the recording is sent to Neore and a speech-to-text provider, and is not stored. A recording you started goes on when you leave the app, until you end it or it reaches its limit."
                 }
             ],
             [
                 "expo-speech-recognition",
                 {
-                    "microphonePermission": "Neore records your voice after you tap the microphone button, or while you hold it, to turn it into text for your message. Unless \"Transcribe on this device\" is on in Settings, the recording is sent to Neore and a speech-to-text provider, and is not stored.",
+                    "microphonePermission": "Neore records your voice after you tap the microphone button, or while you hold it, to turn it into text for your message. Unless \"Transcribe on this device\" is on in Settings, the recording is sent to Neore and a speech-to-text provider, and is not stored. A recording you started goes on when you leave the app, until you end it or it reaches its limit.",
                     "speechRecognitionPermission": "With \"Transcribe on this device\" on in Settings, your phone's own speech recognizer turns your voice into text for your message, on the phone."
                 }
             ]

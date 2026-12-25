@@ -141,8 +141,16 @@ to `apps/mobile` unless they start with a top-level folder.
 - **A press** (`dictation.ts`) — held, it records until the release; released within `TAP_MS` of the recording's start, or before the microphone was ready
   (the permission prompt takes the finger off), it records on hands-free, and the next press or Done ends it. A hardware Enter ends it too and sends nothing.
 - **A cloud recording** (`use-voice-input.ts`) — up to 10 minutes. `getVoiceAllowance` is asked beside its start: a refusal stops it at once, and what is left of
-  the day becomes its limit. Its length is the recorder's own (`getStatus`, read every 250 ms), not a timer's: expo-audio pauses the recorder when the system takes the
-  microphone or the app goes to the background, and resumes it. The screen is kept on (`expo-keep-awake`), since a locked screen is the background.
+  the day becomes its limit. Its length is the recorder's own (`getStatus`, read every 250 ms), not a timer's.
+- **Leaving the app during one** — it goes on: `enableBackgroundRecording` in `app.json` (iOS `UIBackgroundModes: audio`, Android a microphone foreground service with a
+  notification) plus `RECORDS_ON` in EVERY `setAudioModeAsync` call, or the Android recorder never lets go of its service. Four things follow. Android runs no JavaScript timer in the
+  background, so the limit is the recorder's own (`record({ forDuration })`; a new one needs a pause first) and its end is heard by its event, not by the 250 ms watch. An ended recorder has no
+  length, so it is worked out from when it was last seen. Nothing is sent from the background (`untilInFront`), and a send that leaving cut off goes out once more. After a call iOS
+  resumes only when the system says so: `resume` does it on the return. With an app lock that asks every time, leaving ends the recording; the phone's own recognizer always ends (it hears only
+  for the app in front). A finished recording waits under `<cache>/kept-recordings`, named by chat and length (`kept-recordings.ts`), so a chat offers it again after the system ended the
+  app; one cut off mid-recording cannot be read (its index is written at the end) and is lost.
+  Needs a NEW NATIVE BUILD: the runtime version is the native fingerprint, so an update cannot bring it. Google Play asks for a declaration of the microphone foreground service,
+  and Apple's review for the reason of the audio background mode. The notification's words ("Recording audio", "Stop") are expo-audio's own, in English. None of this has run on a phone yet.
 - **Its way to the server** (`send-recording.ts`) — `POST /voice/transcribe` through the native uploader, straight from the file: an RPC body ends at 1 MiB, about three
   minutes. The answer is a 200 that begins with spaces (the uploader gives up after 60 silent seconds), so a failure can be in its body. The file is deleted when its
   text is in the draft, on Discard, when the chat is left, and, after a crash, at the next recording. The RPC `transcribeClip` stays on the server for older builds.

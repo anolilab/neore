@@ -16,8 +16,9 @@ import { formatMoment } from "@/features/chat/thread/follow-up-schedule";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { useScheduleLabel } from "../hooks/use-schedule-label";
+import { useWaitLabel } from "../hooks/use-wait-label";
 import type { BoardTask } from "../lib/task-board";
-import { limitsAnything, NOTE_MAX, reviewReason } from "../lib/task-board";
+import { isRepeating, limitsAnything, NOTE_MAX, reviewReason } from "../lib/task-board";
 import TaskCheckFirst from "./task-check-first";
 import TaskRunNotice from "./task-run-notice";
 import TaskScopeSummary from "./task-scope-summary";
@@ -205,6 +206,30 @@ const RunHistory = ({ task }: { task: BoardTask }) => {
     );
 };
 
+/** How long a task waits after each run, and when it starts next: known once its run is over, and nothing is left to decide. */
+const TaskWaitAfterRun = ({ minutes, task }: { minutes: number; task: BoardTask }) => {
+    const { i18n, t } = useLingui();
+    const waitLabel = useWaitLabel();
+    const next = task.nextRunAt === null ? undefined : i18n.date(new Date(task.nextRunAt), { dateStyle: "medium", timeStyle: "short" });
+    const pending: Partial<Record<BoardTask["status"], string>> = {
+        blocked: t`The next run starts when the tasks it waits on are done.`,
+        needs_review: t`The wait starts when you decide on the result.`,
+        queued: t`The wait starts when this run ends.`,
+        running: t`The wait starts when this run ends.`,
+    };
+    const status = next === undefined ? pending[task.status] : t`Next run: ${next}`;
+
+    return (
+        <div>
+            <dt className="text-xs font-medium">{t`Schedule`}</dt>
+            <dd className="text-muted-foreground">
+                {waitLabel(minutes)}
+                {status && <span className="block">{status}</span>}
+            </dd>
+        </div>
+    );
+};
+
 /** When a recurring task runs, in the zone its schedule is read in. */
 const TaskSchedule = ({ cronExpression, task }: { cronExpression: string; task: BoardTask }) => {
     const { i18n, t } = useLingui();
@@ -258,6 +283,7 @@ const TaskDetailDialog = ({ onClose, task }: TaskDetailDialogProps) => {
                                     <dd className="text-muted-foreground whitespace-pre-wrap">{task.instructions}</dd>
                                 </div>
                                 {task.cronExpression && <TaskSchedule cronExpression={task.cronExpression} task={task} />}
+                                {task.waitAfterRunMinutes ? <TaskWaitAfterRun minutes={task.waitAfterRunMinutes} task={task} /> : null}
                                 <TaskCheckFirst task={task} />
                                 {limitsAnything(task.scope) && <TaskScopeSummary scope={task.scope} />}
                                 {task.successCriteria && (
@@ -285,7 +311,7 @@ const TaskDetailDialog = ({ onClose, task }: TaskDetailDialogProps) => {
                                     </div>
                                 )}
                                 {task.lastRunNotice && <TaskRunNotice notice={task.lastRunNotice} />}
-                                {task.cronExpression && task.lastSkippedAt !== null && task.lastSkipReason && (
+                                {isRepeating(task) && task.lastSkippedAt !== null && task.lastSkipReason && (
                                     <TaskSkippedSlot at={task.lastSkippedAt} note={task.lastSkipNote} reason={task.lastSkipReason} />
                                 )}
                             </dl>

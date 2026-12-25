@@ -4,8 +4,10 @@ import { Platform } from "react-native";
 
 import { appLock, useAppLock } from "../app-lock/phone-lock";
 import { voicePlayer } from "../chat/files/phone-voice-player";
+import { subscribeToAppState } from "../chat/use-app-active";
 import { withFinally } from "../lib/guarded";
 import { settleQuietly } from "../offline/quietly";
+import { isInBackground } from "./app-front";
 import type { DictationPath } from "./dictation";
 import { createDictationRouter } from "./dictation";
 import { readOnDeviceDictation } from "./dictation-setting";
@@ -105,8 +107,8 @@ export type Dictation = ReturnType<typeof useDictation>;
  * Hold or tap to dictate into the draft, by the path "Transcribe on this device" names: the cloud by default, the phone's
  * own recognizer when it is on. A press on the on-device path that cannot be served shows why; it never goes to the cloud.
  */
-export const useDictation = ({ onText }: { onText: (text: string) => void }) => {
-    const cloud = useVoiceInput({ onText });
+export const useDictation = ({ chatKey, onText }: { chatKey?: string; onText: (text: string) => void }) => {
+    const cloud = useVoiceInput({ chatKey, onText });
     const onDevice = useOnDeviceVoiceInput({ onText });
     const engines = useRef({ cloud, "on-device": onDevice });
     // Names this message box to the player of voice notes, which it silences.
@@ -131,7 +133,11 @@ export const useDictation = ({ onText }: { onText: (text: string) => void }) => 
     );
     const active = engines.current[path];
     const { phase } = active;
-    const isLocked = useAppLock().status === "locked";
+    const { setting: lock, status: lockStatus } = useAppLock();
+    const isLocked = lockStatus === "locked";
+    // A cloud recording goes on behind other apps. The phone's recognizer listens for the app in front only, and a lock that asks every
+    // time ends any recording as the app leaves.
+    const willGoOnAway = path === "cloud" && !(lock?.isOn === true && lock.delay === 0);
 
     // The microphone does not run on behind the app's lock, where nobody sees it: what was said until then is kept.
     useEffect(() => {
@@ -139,6 +145,17 @@ export const useDictation = ({ onText }: { onText: (text: string) => void }) => 
             settleQuietly(router.finish());
         }
     }, [isLocked, router]);
+
+    // The phone's own recognizer hears nothing behind another app: what was said until then goes into the message.
+    useEffect(
+        () =>
+            subscribeToAppState(() => {
+                if (isInBackground() && engines.current["on-device"].isRecording()) {
+                    settleQuietly(engines.current["on-device"].finish());
+                }
+            }),
+        [],
+    );
 
     // Not at the release: a tap records on after it, and the phone's own recognizer listens on for a moment. A recording that waits to be
     // sent again is over.
@@ -172,5 +189,6 @@ export const useDictation = ({ onText }: { onText: (text: string) => void }) => 
         release: router.release,
         retry: active.retry,
         start,
+        willGoOnAway,
     };
 };

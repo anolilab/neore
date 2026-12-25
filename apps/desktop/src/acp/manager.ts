@@ -603,6 +603,7 @@ export class AcpManager {
                         folderIsRemote: this.options.folderIsRemote,
                         forkSourceBusy: (source) => this.sourceTakingTurn(agentKey, source),
                         gate: this.options.gate ?? declineGate,
+                        heldForMove: () => this.moving.has(created.id),
                         ...(this.options.questions !== undefined && { questions: this.options.questions }),
                         lifecycle: {
                             ended: () => {

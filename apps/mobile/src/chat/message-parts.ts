@@ -12,9 +12,20 @@ const partKind = (part: unknown): unknown => {
 /** Stands for an attachment that is not shown as a file: in a saved copy, or one with no address to get it from. */
 export const ATTACHMENT_LABEL = "[Attachment]";
 
-/** What one stored message part shows: its text, or a label for an attachment. */
+/** The line for a turn a coding agent began itself, between two messages (`data-ownTurn`, the backend's `own-turn-shape.ts`): nobody typed what follows. */
+const ownTurnText = (part: unknown): string => {
+    const label = (part as { data?: { agentLabel?: unknown } | null }).data?.agentLabel;
+
+    return `${typeof label === "string" && label !== "" ? label : "The agent"} continued on its own`;
+};
+
+/** What one stored message part shows: its text, a label for an attachment, or the line of a divider. */
 const partText = (part: unknown): string => {
     const kind = partKind(part);
+
+    if (kind === "data-ownTurn") {
+        return ownTurnText(part);
+    }
 
     if (kind === "text") {
         return String((part as { text?: unknown }).text ?? "");

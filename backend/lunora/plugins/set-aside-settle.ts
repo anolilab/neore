@@ -133,21 +133,41 @@ export const dropSetAsideSkill = async (
     return false;
 };
 
+/** Rows of set-aside skills read at a time, and how many reads one call makes at most (the statement budget of the call). */
+const SET_ASIDE_PAGE = 25;
+const SET_ASIDE_PAGES = 4;
+
 /**
  * Restores up to {@link SET_ASIDE_PER_CALL} of an install's set-aside skills (those whose entry key is in `keys`, or all of them).
- * `more` says the caller should call again.
+ * `more` says the caller should call again. The rows of other entries come first in a read, so it goes on to the next page until it
+ * has a batch, the rows are out, or {@link SET_ASIDE_PAGES} reads are spent.
  */
 export const restoreSetAsideBatch = async (ctx: MutationCtx, installId: string, keys?: ReadonlySet<string>): Promise<{ more: boolean }> => {
-    const { page } = await ctx.db.skills.findMany({
-        consistency: "primary",
-        limit: 25,
-        where: { pluginInstallId: installId, pluginSetAsideAt: { isNull: false } },
-    });
-    const mine = page.filter((skill) => {
-        const key = parseMarker(skill.pluginMarker ?? "")?.entryKey;
+    const mine: Doc<"skills">[] = [];
+    let cursor: string | undefined;
 
-        return key !== undefined && (keys === undefined || keys.has(key));
-    });
+    for (let pages = 0; pages < SET_ASIDE_PAGES && mine.length < SET_ASIDE_PER_CALL; pages += 1) {
+        const result = await ctx.db.skills.findMany({
+            consistency: "primary",
+            ...(cursor !== undefined && { cursor }),
+            limit: SET_ASIDE_PAGE,
+            where: { pluginInstallId: installId, pluginSetAsideAt: { isNull: false } },
+        });
+
+        mine.push(
+            ...result.page.filter((skill) => {
+                const key = parseMarker(skill.pluginMarker ?? "")?.entryKey;
+
+                return key !== undefined && (keys === undefined || keys.has(key));
+            }),
+        );
+
+        if (result.isDone || !result.continueCursor) {
+            break;
+        }
+
+        cursor = result.continueCursor;
+    }
 
     if (mine.length === 0) {
         return { more: false };

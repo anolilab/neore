@@ -142,11 +142,17 @@ export declare class DeviceCore {
   /** Answers one prompt: `deny`, `once` or `always`. */
   promptAnswer(id: number, answer: string): void
   /**
-   * Answers a passphrase or `sudo` prompt with what the user typed (`keep`: the chat may use a `sudo` password again).
-   * Not a plain answer: the text goes to ssh or sudo and nowhere
+   * Answers a passphrase or `sudo` prompt with what the user typed (`keep`: the chat may use a `sudo` password again;
+   * `save`: it is saved for Touch ID once `sudo` accepted it, where the prompt offered that).
+   * Not a plain answer: the text goes to ssh or sudo and, saved, encrypted into this Mac's keychain. It goes nowhere
    * else, and is never part of a prompt, an event or a log.
    */
-  promptSecret(id: number, secret: string, keep?: boolean | undefined | null): void
+  promptSecret(id: number, secret: string, keep?: boolean | undefined | null, save?: boolean | undefined | null): void
+  /**
+   * Asks for a finger for the `sudo` prompt on show, and answers it with the password saved for Touch ID. Resolves
+   * `{ again, answered, text }` (JSON), never the password; the prompt waits on when it was not answered.
+   */
+  promptTouchId(id: number, keep?: boolean | undefined | null): Promise<string>
   /**
    * The agent whose environment named this session (`NEORE_SUDO_SESSION`) is process `pid`: only what it starts may ask
    * for the `sudo` password.

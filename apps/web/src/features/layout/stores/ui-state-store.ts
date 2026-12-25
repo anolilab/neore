@@ -79,6 +79,8 @@ export type KeyboardShortcuts = {
     /** Scrolls the open chat to the previous prompt (`turn-navigation.ts`). Unbound until the person records a key. */
     previousTurn?: string;
     prevItem: string;
+    /** Reads the open chat's latest reply aloud, or stops the reading (`read-aloud-shortcut.tsx`). Unbound until the person records a key. */
+    readAloud?: string;
 
     /**
      * Sends the composer's message, then opens the next thread in the sidebar's order (`composer.sendAndNextThread`). Absent in

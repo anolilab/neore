@@ -526,17 +526,12 @@ export class HostPoster implements SessionObserver {
 
     /** The first call for a turn opens its channel with the user's prompt; a later one (the turn it was queued for now running) finds it open. */
     public turnStarted(sessionId: string, turnId: string, user: string, carriesHandoff?: boolean): void {
-        const link = this.sessions.get(sessionId);
+        this.openChannel(sessionId, turnId, { kind: "turn_start", text: capPrompt(user), ...(carriesHandoff === true && { carriesHandoff: true }) });
+    }
 
-        if (link === undefined || link.threadId === null || this.stopped || this.channels.has(turnId)) {
-            return;
-        }
-
-        const channel = new TurnChannel(this.channelHost, sessionId, turnId, link.threadId, false);
-
-        this.channels.set(turnId, channel);
-        channel.enqueue({ kind: "turn_start", text: capPrompt(user), ...(carriesHandoff === true && { carriesHandoff: true }) });
-        this.persist();
+    /** A turn the agent began itself: nobody typed anything, and the backend marks where it began. */
+    public ownTurnStarted(sessionId: string, turnId: string): void {
+        this.openChannel(sessionId, turnId, { kind: "turn_start", own: true, text: "" });
     }
 
     /** Resolves once the backend recorded this turn's start, or when it never will be (no channel: not posted, or the turn is over). */
@@ -770,6 +765,20 @@ export class HostPoster implements SessionObserver {
     }
 
     // ─── Posting ────────────────────────────────────────────────────────────
+
+    private openChannel(sessionId: string, turnId: string, start: HostEvent & { kind: "turn_start" }): void {
+        const link = this.sessions.get(sessionId);
+
+        if (link === undefined || link.threadId === null || this.stopped || this.channels.has(turnId)) {
+            return;
+        }
+
+        const channel = new TurnChannel(this.channelHost, sessionId, turnId, link.threadId, false);
+
+        this.channels.set(turnId, channel);
+        channel.enqueue(start);
+        this.persist();
+    }
 
     /**
      * Gives back the reservation a clear {@link forkHold} made, once the backend has recorded the prompt's turn start (`turnStartPosted`) or

@@ -168,9 +168,18 @@ export interface Prompt {
         | { fingerprint: string; host: string; identityFile: string | null; keyType: string; kind: "hostKey"; port: number }
         | { host: string; kind: "hostKeyChanged"; pinned: string[]; port: number; presented: string[] }
         | { host: string; kind: "passphrase"; prompt: string }
-        /** `command` is the whole line that will run; `edits`: it writes files through an editor of the agent's; `program` the file a bare name in it is; `refused`: `sudo` did not take the last password. */
-        | { agent: string; command: string; edits: boolean; folder: string; kind: "sudo"; program: string | null; refused: boolean }
+        /** `command` is the whole line that will run; `edits`: it writes files through an editor of the agent's; `program` the file a bare name in it is; `refused`: `sudo` did not take the last password; `touchId`: a finger can give the saved password, or the one typed now can be saved for that. */
         | {
+              agent: string;
+              command: string;
+              edits: boolean;
+              folder: string;
+              kind: "sudo";
+              program: string | null;
+              refused: boolean;
+              touchId: "release" | "save" | null;
+          }
+          | {
               allowAlways: boolean;
               detail: string;
               /** The server the call runs on; absent for this computer. */
@@ -246,8 +255,28 @@ export interface SettingsView {
     simulatorTools: boolean;
     /** Whether `sudo` in a coding agent's command asks for the person's password in this window. Off until the person turns it on here. */
     sudoPrompts: boolean;
+    /** That password saved on this Mac behind Touch ID; `null` on another kind of computer, and absent on Windows. */
+    sudoTouchId?: TouchIdView | null;
     /** Why it cannot on this computer; `null` when it can. */
     sudoUnavailable: string | null;
+}
+
+/** The `sudo` password saved for Touch ID, as the settings show it. */
+export interface TouchIdView {
+    /** The person's switch. */
+    allowed: boolean;
+    /** What happened to the saved password, where the person did not do it themselves. */
+    note: string | null;
+    saved: boolean;
+    /** Why a finger cannot be asked for now. */
+    unavailable: string | null;
+}
+
+/** What came of asking for a finger: `again`, whether it can be asked again for this prompt; `text`, what the person reads when it was not answered. */
+export interface TouchIdAnswer {
+    again: boolean;
+    answered: boolean;
+    text: string | null;
 }
 
 /** What the settings view says about one approved folder the sandbox cannot reach (`rootNotes`). */
@@ -412,7 +441,9 @@ export interface DeviceCore {
     panelAnswer: (id: number, answer: string) => void;
     promptAnswer: (id: number, answer: string) => void;
     promptCurrent: () => string | null;
-    promptSecret: (id: number, secret: string, keep?: boolean) => void;
+    promptSecret: (id: number, secret: string, keep?: boolean, save?: boolean) => void;
+    /** Resolves a `TouchIdAnswer` (JSON). */
+    promptTouchId: (id: number, keep?: boolean) => Promise<string>;
     reapIdleServers: () => Promise<boolean>;
     /** Shell commands left running in the background. */
     runningShellJobs: () => number;

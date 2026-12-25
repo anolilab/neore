@@ -98,7 +98,7 @@ describe("an agent linked to a model server", () => {
                 start: async () => {
                     return {
                         env: { API_KEY: "from-link", LINKED: "yes" },
-                        link: { close, failure: undefined, listen: () => {}, ready: async () => undefined },
+                        link: { close, failure: undefined, listen: () => {}, ownTurn: () => {}, ready: async () => undefined },
                     };
                 },
                 ...links,
@@ -510,15 +510,21 @@ describe("the end of a turn, with a real process", () => {
         expect(scratch.violations()).toEqual([]);
     });
 
-    it("keeps an idle session idle when updates trail the response", async () => {
+    it("shows what trails the response in a turn of the agent's own, and ends the call it reports in the turn that made it", async () => {
         const id = await start();
 
         manager.send(id, "late");
-        await idle(id);
-        await expect.poll(() => snapshot(id).turns[0].text, { timeout: 8000 }).toBe(" (late)");
+        await expect.poll(() => snapshot(id).turns[1]?.text, { timeout: 8000 }).toBe(" (late)");
 
-        expect(snapshot(id).status).toBe("idle");
+        expect(snapshot(id).status).toBe("busy");
+        expect(snapshot(id).turns[0]).toMatchObject({ stopReason: "end_turn", text: "" });
         expect(snapshot(id).turns[0].tools[0].status).toBe("completed");
+        expect(snapshot(id).turns[1]).toMatchObject({ own: true, tools: [], user: "" });
+
+        // Stopped like any other turn, and the session goes on.
+        manager.cancel(id);
+        await idle(id);
+        expect(snapshot(id).turns[1].stopReason).toBe("cancelled");
         expect(scratch.violations()).toEqual([]);
     });
 });

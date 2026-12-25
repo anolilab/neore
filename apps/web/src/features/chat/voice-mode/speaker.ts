@@ -272,6 +272,9 @@ const speakWithTts = (chunks: ReadonlyArray<string>, options: SpeakOptions & { t
 
 const current: { handle: SpeechHandle | null } = { handle: null };
 
+/** Whether a reply is being spoken by hands-free mode or auto-read. */
+export const isReplySpeaking = (): boolean => current.handle !== null;
+
 /** Cancels whatever reply is speaking. */
 export const stopReplySpeech = (): void => {
     current.handle?.cancel();

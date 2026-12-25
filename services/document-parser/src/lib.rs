@@ -833,7 +833,18 @@ pub async fn extract_document_with(
     // What became of each page of a PDF or an image's frames, before the pages are moved on.
     #[cfg(feature = "native")]
     let page_outcomes = (pdf || mime_type.starts_with("image/")).then(|| {
+        let none = all_pages.as_deref().is_none_or(<[_]>::is_empty)
+            && document
+                .ocr_page_failures
+                .as_deref()
+                .is_none_or(<[_]>::is_empty);
+
+        if none && !pdf {
+            return outcomes::PageOutcomes::textless_image(options.ocr);
+        }
+
         outcomes::classify(
+            options.ocr,
             document.counts.pages,
             all_pages.as_deref().unwrap_or_default(),
             document.ocr_page_failures.as_deref().unwrap_or_default(),
@@ -915,10 +926,10 @@ pub async fn extract_document_with(
 
     if let Some(slides) = odp_slides
         && pages.is_none()
-        && let Some(merged) = odp::merge(&content, &slides)
+        && let Some((merged, cut)) = odp::merge(&content, &slides, options.limits.max_content_size)
     {
         content = merged;
-        odp_cut = slides.cut;
+        odp_cut = slides.cut || cut;
     }
 
     let has_text = !content.trim().is_empty()
