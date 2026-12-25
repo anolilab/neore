@@ -6,6 +6,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 
+vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+
 const zips = vi.hoisted(() => {
     return { gates: new Map<number, { release: () => void; zip: Promise<unknown> }>() };
 });
@@ -49,7 +51,6 @@ const deck = (length: number, text: string) => {
 
 describe("PptxPreview", () => {
     it("keeps the new deck when the old one finishes reading later", async () => {
-        (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
         const { PptxPreview } = await import("./pptx-preview");
         const old = deck(1, "Old deck");
         const current = deck(2, "Current deck");
