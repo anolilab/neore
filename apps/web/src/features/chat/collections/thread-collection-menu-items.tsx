@@ -25,7 +25,7 @@ const ThreadCollectionMenuItems: FC<ThreadCollectionMenuItemsProps> = ({ collect
 
     const file = (target: string | null) => {
         actions.fileThreads([threadId], target).catch((error: unknown) => {
-            showError(error instanceof Error ? error : t`Failed to move thread`);
+            showError(error instanceof Error ? error : t`Failed to move chat`);
         });
     };
 

@@ -185,13 +185,13 @@ const ThreadVariablesConfig = ({ threadId }: ThreadVariablesConfigProps) => {
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                     <Braces className="text-foreground size-4" />
-                    <h3 className="text-foreground text-sm font-medium">{t`Thread Variables`}</h3>
+                    <h3 className="text-foreground text-sm font-medium">{t`Chat Variables`}</h3>
                     {localVariables.length > 0 && <Badge variant="secondary">{localVariables.length}</Badge>}
                 </div>
                 <Tooltip>
                     <TooltipTrigger render={<HelpCircle className="text-muted-foreground size-4" />} />
                     <TooltipContent className="max-w-xs">
-                        {t`Configure variable values for this thread. These values will replace ${VARIABLE_PLACEHOLDER} placeholders when you use prompts.`}
+                        {t`Configure variable values for this chat. These values will replace ${VARIABLE_PLACEHOLDER} placeholders when you use prompts.`}
                     </TooltipContent>
                 </Tooltip>
             </div>
@@ -273,7 +273,7 @@ const ThreadVariablesConfig = ({ threadId }: ThreadVariablesConfigProps) => {
                 </ScrollArea>
             ) : (
                 <div className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-sm">
-                    {t`No variables configured. Add variables to customize prompt content for this thread.`}
+                    {t`No variables configured. Add variables to customize prompt content for this chat.`}
                 </div>
             )}
 

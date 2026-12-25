@@ -432,7 +432,7 @@ export const FailedReply: Story = {
 };
 
 /**
- * A thread whose permission is read-only, shown on the chat route, which still renders its composer for it. The read-only
+ * A chat whose permission is read-only, shown on the chat route, which still renders its composer for it. The read-only
  * view a share link opens is the public page, asserted in `shared-thread.stories`.
  */
 export const ReadOnlyShare: Story = {
@@ -737,7 +737,7 @@ export const HostThreadWorktree: Story = {
     play: async ({ canvas }) => {
         const popup = await openWorktreePopup(canvas, /^Worktree: neore\/0a1b2c3d$/u);
 
-        await expect(within(popup).getByText("This thread works in its own worktree")).toBeVisible();
+        await expect(within(popup).getByText("This chat works in its own worktree")).toBeVisible();
         await expect(within(popup).getByText("neore/0a1b2c3d")).toBeVisible();
         await lunoraIdle();
     },
@@ -794,7 +794,7 @@ export const CommandPaletteOpen: Story = {
         useCommandDialogStore.getState().openCommandPalette();
 
         const dialog = within(document.body);
-        const input = await dialog.findByPlaceholderText("Search threads, navigate, or perform actions...", undefined, PAGE_WAIT);
+        const input = await dialog.findByPlaceholderText("Search chats, navigate, or perform actions...", undefined, PAGE_WAIT);
 
         await waitFor(() => expect(input).toBeVisible());
         // The footer legend: move, open, the `#` state filter and close.

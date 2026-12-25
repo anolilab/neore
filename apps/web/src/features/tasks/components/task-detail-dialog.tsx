@@ -173,7 +173,7 @@ const RunHistory = ({ task }: { task: BoardTask }) => {
                                             params={{ threadId: run.threadId }}
                                             to="/chat/$threadId"
                                         >
-                                            {t`Open run thread`}
+                                            {t`Open run chat`}
                                             <MessageSquare aria-hidden className="size-3" />
                                         </Link>
                                     )}

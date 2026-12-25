@@ -100,7 +100,7 @@ const TemporaryChatDropdown: FC<TemporaryChatDropdownProps> = ({ className, thre
                 if (result.updated) {
                     toast.success(t`Expiration updated to ${formatHours(result.retentionHours)}`);
                 } else {
-                    toast.success(t`Thread will auto-delete in ${formatHours(result.retentionHours)}`);
+                    toast.success(t`Chat will auto-delete in ${formatHours(result.retentionHours)}`);
                 }
             } else {
                 // Set pending settings for new thread
@@ -132,11 +132,11 @@ const TemporaryChatDropdown: FC<TemporaryChatDropdownProps> = ({ className, thre
 
         try {
             await convertToPermanent({ threadId: threadId as Id<"threads"> });
-            toast.success(t`Thread is now permanent`);
+            toast.success(t`Chat is now permanent`);
             setOpen(false);
         } catch (error) {
             console.error("Failed to remove temporary status:", error);
-            toast.error(t`Failed to make thread permanent`);
+            toast.error(t`Failed to make chat permanent`);
         } finally {
             setIsLoading(false);
         }
@@ -150,10 +150,10 @@ const TemporaryChatDropdown: FC<TemporaryChatDropdownProps> = ({ className, thre
                     // If already temporary, remove it
                     try {
                         await convertToPermanent({ threadId: threadId as Id<"threads"> });
-                        toast.success(t`Thread is now permanent`);
+                        toast.success(t`Chat is now permanent`);
                     } catch (error) {
                         console.error("Failed to remove temporary status:", error);
-                        toast.error(t`Failed to make thread permanent`);
+                        toast.error(t`Failed to make chat permanent`);
                     }
                 } else {
                     // Make temporary
@@ -163,7 +163,7 @@ const TemporaryChatDropdown: FC<TemporaryChatDropdownProps> = ({ className, thre
                             threadId: threadId as Id<"threads">,
                         });
 
-                        toast.success(t`Thread will auto-delete in ${formatHours(result.retentionHours)}`);
+                        toast.success(t`Chat will auto-delete in ${formatHours(result.retentionHours)}`);
                     } catch (error) {
                         console.error("Failed to enable temporary chat:", error);
                         toast.error(t`Failed to enable temporary mode`);

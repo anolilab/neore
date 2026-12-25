@@ -32,7 +32,7 @@ interface ReferencePickerDialogProps {
     onOpenChange: (open: boolean) => void;
     /** Whether the dialog is open. */
     open: boolean;
-    /** When provided, the "This thread" tab is the default; absent → only "All my images". */
+    /** When provided, the "This chat" tab is the default; absent → only "All my images". */
     threadId?: string;
 }
 
@@ -166,7 +166,7 @@ const ReferencePickerDialog: FC<ReferencePickerDialogProps> = ({ initialSelectio
                         description={
                             scopeForGrid === "thread"
                                 ? t`Upload an image or generate one in this conversation to use it as a reference.`
-                                : t`Upload an image to any thread or generate one with an image model.`
+                                : t`Upload an image to any chat or generate one with an image model.`
                         }
                         icon={<ImageIcon aria-hidden="true" className="text-muted-foreground mb-4 size-12" />}
                         title={t`No images yet`}
@@ -226,7 +226,7 @@ const ReferencePickerDialog: FC<ReferencePickerDialogProps> = ({ initialSelectio
                 >
                     {threadId && (
                         <TabsList>
-                            <TabsTrigger value="thread">{t`This thread`}</TabsTrigger>
+                            <TabsTrigger value="thread">{t`This chat`}</TabsTrigger>
                             <TabsTrigger value="all">{t`All my images`}</TabsTrigger>
                         </TabsList>
                     )}

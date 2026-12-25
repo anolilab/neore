@@ -36,8 +36,8 @@ export const HostWorktreeView: FC<{ ended?: boolean; worktree: HostWorktreeInfo 
     switch (state) {
         case "active": {
             label = branch ?? t`Worktree`;
-            title = t`This thread works in its own worktree`;
-            detail = t`It works in its own copy of the folder, so another thread in the same repository does not change its files. The branch is kept when the copy is removed.`;
+            title = t`This chat works in its own worktree`;
+            detail = t`It works in its own copy of the folder, so another chat in the same repository does not change its files. The branch is kept when the copy is removed.`;
             break;
         }
         case "failed": {
@@ -54,7 +54,7 @@ export const HostWorktreeView: FC<{ ended?: boolean; worktree: HostWorktreeInfo 
         }
         case "removed": {
             label = t`Worktree removed`;
-            title = t`This thread's worktree was removed`;
+            title = t`This chat's worktree was removed`;
             detail = t`Its branch is still there. The next message makes the folder again from that branch.`;
             break;
         }
@@ -68,8 +68,8 @@ export const HostWorktreeView: FC<{ ended?: boolean; worktree: HostWorktreeInfo 
             }
 
             label = t`Making a worktree…`;
-            title = t`Making this thread's worktree`;
-            detail = t`The computer is making a folder of its own for this thread. The agent starts when it is ready.`;
+            title = t`Making this chat's worktree`;
+            detail = t`The computer is making a folder of its own for this chat. The agent starts when it is ready.`;
         }
     }
 
@@ -106,7 +106,7 @@ export const HostWorktreeView: FC<{ ended?: boolean; worktree: HostWorktreeInfo 
                 {state === "failed" && reason === WORKTREES_OFF_REASON && (
                     <div className="flex flex-col items-start gap-2">
                         <p className="text-muted-foreground">
-                            {t`Turn on Worktrees for this folder under Folder features, in the Neore desktop app on that computer. Until then, new threads in a project that asks for worktrees cannot start there.`}
+                            {t`Turn on Worktrees for this folder under Folder features, in the Neore desktop app on that computer. Until then, new chats in a project that asks for worktrees cannot start there.`}
                         </p>
                         {canOpenWindow && (
                             <Button

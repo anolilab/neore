@@ -198,7 +198,7 @@ const ThreadFindBar: FC = () => {
 
     return (
         <form
-            aria-label={t`Find in thread`}
+            aria-label={t`Find in chat`}
             className="bg-popover text-popover-foreground surface-edge absolute top-2 right-6 z-20 flex max-w-[calc(100%-2rem)] items-center gap-1 rounded-xl p-1"
             noValidate
             onSubmit={handleSubmit}
@@ -206,13 +206,13 @@ const ThreadFindBar: FC = () => {
             role="search"
         >
             <Input
-                aria-label={t`Find in thread`}
+                aria-label={t`Find in chat`}
                 autoComplete="off"
                 className="w-44 sm:w-56"
                 maxLength={MAX_FIND_QUERY_LENGTH}
                 onChange={handleChange}
                 onKeyDown={handleInputKeyDown}
-                placeholder={t`Find in thread`}
+                placeholder={t`Find in chat`}
                 ref={inputRef}
                 size="sm"
                 spellCheck={false}

@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ProjectWorktreeOption from "./project-worktree-option";
 
-const DESCRIPTION = /Each new coding-agent thread in this project works in its own copy of the folder/u;
+const DESCRIPTION = /Each new coding-agent chat in this project works in its own copy of the folder/u;
 
 const harness = vi.hoisted(() => {
     return {
@@ -113,7 +113,7 @@ describe("the project's worktree switch", () => {
         harness.stored = true;
         mount();
 
-        const toggle = await screen.findByRole("switch", { name: "A worktree for each thread" });
+        const toggle = await screen.findByRole("switch", { name: "A worktree for each chat" });
 
         await vi.waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
         expect(screen.getByText(DESCRIPTION)).toBeTruthy();
@@ -124,7 +124,7 @@ describe("the project's worktree switch", () => {
         harness.flag = true;
         mount();
 
-        const toggle = await screen.findByRole("switch", { name: "A worktree for each thread" });
+        const toggle = await screen.findByRole("switch", { name: "A worktree for each chat" });
 
         await vi.waitFor(() => expect(Object.hasOwn(toggle.dataset, "disabled")).toBe(false));
         await userEvent.setup().click(toggle);
@@ -137,7 +137,7 @@ describe("the project's worktree switch", () => {
         harness.flag = true;
         mount();
 
-        const toggle = await screen.findByRole("switch", { name: "A worktree for each thread" });
+        const toggle = await screen.findByRole("switch", { name: "A worktree for each chat" });
 
         await vi.waitFor(() => expect(Object.hasOwn(toggle.dataset, "disabled")).toBe(false));
         harness.saveError = Object.assign(new Error("x"), { data: { code: "WORKTREE_OPTION_FULL" } });

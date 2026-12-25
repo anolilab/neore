@@ -95,7 +95,7 @@ const SourceRow: FC<SourceRowProps> = ({ index, onChange, onRemove, source }) =>
     const ids = { kind: useId(), selector: useId(), selectorHint: useId(), thread: useId(), url: useId() };
     const kindItems = [
         { label: t`A page`, value: "page" },
-        { label: t`A thread`, value: "thread" },
+        { label: t`A chat`, value: "thread" },
     ];
 
     return (
@@ -160,7 +160,7 @@ const SourceRow: FC<SourceRowProps> = ({ index, onChange, onRemove, source }) =>
 
             {source.kind === "thread" && (
                 <div className="space-y-1.5">
-                    <Label htmlFor={ids.thread}>{t`Thread`}</Label>
+                    <Label htmlFor={ids.thread}>{t`Chat`}</Label>
                     <ThreadSelect id={ids.thread} onChange={(threadId) => onChange({ ...source, threadId })} value={source.threadId} />
                 </div>
             )}
@@ -184,7 +184,7 @@ const PrecheckFields: FC<PrecheckFieldsProps> = ({ conflict, onChange, precheck 
     let description = t`Looks at the sources below before each scheduled run and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the routine runs.`;
 
     if (blocked && conflict === "computer") {
-        description = t`Turn off the bot's computer to check first: text from a page or a shared thread must never drive a shell.`;
+        description = t`Turn off the bot's computer to check first: text from a page or a shared chat must never drive a shell.`;
     } else if (blocked) {
         description = t`Turn off "Only post when there is something to report" to check first: the sources already decide when the routine runs.`;
     }
@@ -209,7 +209,7 @@ const PrecheckFields: FC<PrecheckFieldsProps> = ({ conflict, onChange, precheck 
             />
             {precheck.enabled && (
                 <div className="border-border/50 space-y-3 py-3 not-first:border-t">
-                    <p className="text-muted-foreground text-xs">{t`What changed is given to the run as data, ahead of its input. To be woken the moment a single page or thread changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work.`}</p>
+                    <p className="text-muted-foreground text-xs">{t`What changed is given to the run as data, ahead of its input. To be woken the moment a single page or chat changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work.`}</p>
                     {precheck.sources.map((source, index) => (
                         <SourceRow
                             index={index}
@@ -237,7 +237,7 @@ const PrecheckFields: FC<PrecheckFieldsProps> = ({ conflict, onChange, precheck 
                     )}
                     <SettingsRow
                         control={<Switch checked={precheck.model} id={modelId} onCheckedChange={(model: boolean) => onChange({ ...precheck, model })} />}
-                        description={t`When a page changed, one short call to a background model can find that there is nothing for this routine to do. It only judges a page it can be shown in full; a long page or a thread always runs the routine. It is free and counted in a daily limit; past it, the routine simply runs. Your model filter rules apply.`}
+                        description={t`When a page changed, one short call to a background model can find that there is nothing for this routine to do. It only judges a page it can be shown in full; a long page or a chat always runs the routine. It is free and counted in a daily limit; past it, the routine simply runs. Your model filter rules apply.`}
                         htmlFor={modelId}
                         title={t`Let a model decide too`}
                     />

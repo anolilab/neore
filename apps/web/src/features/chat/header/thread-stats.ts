@@ -1,5 +1,5 @@
 /**
- * Thread-level totals for "Thread statistics", summed over the assistant
+ * Thread-level totals for "Chat statistics", summed over the assistant
  * messages of one thread. `toUIMessages` has already summed each turn's steps'
  * tokens and cost, so this only adds turns together.
  *

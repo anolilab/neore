@@ -15,7 +15,7 @@ const useShortcutWhen = (): Record<string, string> => {
     const ownChat = t`Your own chat is open, not typing in a field`;
     const splitView = t`Split view is on, not typing in a field`;
     const inComposer = t`Typing in the message box`;
-    const threadList = t`The thread list is on the page, not typing in a field`;
+    const threadList = t`The chat list is on the page, not typing in a field`;
     const effort = t`The message box is on the page and the model has reasoning effort`;
     const send: Record<ComposerSendRowId, string> = { composerNewline: inComposer, sendAnywhere: inComposer, sendMessage: inComposer };
 
@@ -30,7 +30,7 @@ const useShortcutWhen = (): Record<string, string> => {
         decreaseEffort: effort,
         deleteThread: ownChat,
         escape: notTyping,
-        findInThread: t`A chat, a side question or the thread list is on the page`,
+        findInThread: t`A chat, a side question or the chat list is on the page`,
         firstItem: notTyping,
         focusSearch: threadList,
         goToTab: splitView,
@@ -39,10 +39,10 @@ const useShortcutWhen = (): Record<string, string> => {
         increaseEffort: effort,
         jumpToLastMessage: textChat,
         lastItem: notTyping,
-        listCancel: t`Selecting or moving through the thread list`,
+        listCancel: t`Selecting or moving through the chat list`,
         listNavigate: threadList,
-        listOpen: t`After moving through the thread list with the arrow keys`,
-        listSelectAll: t`The thread list is in selection mode, not typing in a field`,
+        listOpen: t`After moving through the chat list with the arrow keys`,
+        listSelectAll: t`The chat list is in selection mode, not typing in a field`,
         newChat: notTyping,
         newTemporaryChat: notTyping,
         nextItem: notTyping,

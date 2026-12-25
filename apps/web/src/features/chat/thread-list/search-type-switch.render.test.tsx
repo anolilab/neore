@@ -47,7 +47,7 @@ describe("SearchTypeSwitch", () => {
         expect(useThreadListUIStore.getState().searchType).toBe("messages");
         expect(screen.getByRole("button", { name: "Messages" }).getAttribute("aria-pressed")).toBe("true");
 
-        fireEvent.click(screen.getByRole("button", { name: "Threads" }));
+        fireEvent.click(screen.getByRole("button", { name: "Chats" }));
 
         expect(useThreadListUIStore.getState().searchType).toBe("threads");
     });
@@ -57,7 +57,7 @@ describe("SearchTypeSwitch", () => {
         useThreadListUIStore.setState({ searchType: "messages" });
         render(<SearchTypeSwitch />);
 
-        expect(screen.getByRole("button", { name: "Threads" }).getAttribute("aria-pressed")).toBe("true");
+        expect(screen.getByRole("button", { name: "Chats" }).getAttribute("aria-pressed")).toBe("true");
         expect(screen.getByRole("button", { name: "Messages" }).hasAttribute("disabled")).toBe(true);
     });
 
@@ -66,7 +66,7 @@ describe("SearchTypeSwitch", () => {
         useThreadListUIStore.setState({ searchType: "messages" });
         render(<SearchTypeSwitch />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Threads" }));
+        fireEvent.click(screen.getByRole("button", { name: "Chats" }));
 
         expect(useThreadListUIStore.getState().searchType).toBe("messages");
     });
@@ -74,7 +74,7 @@ describe("SearchTypeSwitch", () => {
     it("keeps a 44px minimum on a touch screen and the compact height for a mouse", () => {
         render(<SearchTypeSwitch />);
 
-        const { className } = screen.getByRole("button", { name: "Threads" });
+        const { className } = screen.getByRole("button", { name: "Chats" });
 
         expect(className).toContain("h-7");
         expect(className).toContain("any-pointer-coarse:min-h-11");

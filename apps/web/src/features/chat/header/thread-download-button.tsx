@@ -128,7 +128,7 @@ const ThreadDownloadButton: FC<Props> = ({ label, threadId }) => {
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => setIsStatsOpen(true)}>
                         <GaugeIcon className="size-4" />
-                        {t`Thread statistics`}
+                        {t`Chat statistics`}
                     </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>

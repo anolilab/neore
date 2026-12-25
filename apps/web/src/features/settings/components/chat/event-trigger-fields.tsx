@@ -68,7 +68,7 @@ export const EMPTY_EVENT: EventFormState = {
 const EVENT_KIND_LABELS: Record<EventSourceKind, MessageDescriptor> = {
     connector: msg`New mail arrives`,
     page: msg`A page changes`,
-    thread: msg`A thread gets a reply`,
+    thread: msg`A chat gets a reply`,
     time: msg`A moment arrives`,
 };
 
@@ -212,7 +212,7 @@ export const useDescribeEventSource = (): ((source: EventSource) => string) => {
         }
 
         if (source.kind === "thread") {
-            return t`Replies in a thread`;
+            return t`Replies in a chat`;
         }
 
         if (source.kind === "connector") {
@@ -360,7 +360,7 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
 
             {event.kind === "thread" && (
                 <div className="space-y-1.5">
-                    <Label htmlFor={ids.thread}>{t`Thread`}</Label>
+                    <Label htmlFor={ids.thread}>{t`Chat`}</Label>
                     <ThreadSelect id={ids.thread} onChange={(threadId) => set({ threadId })} value={event.threadId} />
                     <p className="text-muted-foreground text-xs">{t`Fires when a message lands in it from a sub-agent, a model or another person. Your own messages do not count.`}</p>
                 </div>
@@ -443,7 +443,7 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
                         <p className="text-muted-foreground col-span-2 text-xs">{t`For mail, both are at most ${EVENT_MAX_CONNECTOR_PERIOD_MINUTES} minutes, so no message ages out of the two days that are searched before it is seen.`}</p>
                     )}
                     {event.kind === "thread" && (
-                        <p className="text-muted-foreground col-span-2 text-xs">{t`A model's answer to your own message counts as a reply. In a thread you are chatting in, the wait after it fires is what keeps this to one run per wait.`}</p>
+                        <p className="text-muted-foreground col-span-2 text-xs">{t`A model's answer to your own message counts as a reply. In a chat you are taking part in, the wait after it fires is what keeps this to one run per wait.`}</p>
                     )}
                 </div>
             )}

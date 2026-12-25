@@ -138,7 +138,7 @@ export const SETTINGS_KEYWORDS: Record<SettingsTab, ReadonlyArray<SettingsKeywor
             label: msg`How would you like the AI to respond?`,
             section: msg`Custom Instructions`,
         },
-        { keywords: [msg`thread titles`, msg`naming`, msg`chat titles`], label: msg`How should titles be written?`, section: msg`Thread Titles` },
+        { keywords: [msg`thread titles`, msg`naming`, msg`chat titles`], label: msg`How should titles be written?`, section: msg`Chat Titles` },
         { keywords: [msg`remember`, msg`memories`, msg`forget`], label: msg`Memory` },
         { keywords: [msg`procedures`, msg`steps`, msg`skills`, msg`learned`], label: msg`Learned procedures` },
         { keywords: [msg`welcome tour`, msg`tutorial`, msg`intro`], label: msg`Onboarding` },

@@ -303,6 +303,6 @@ describe("hierarchicalThreadList drag end", () => {
 
         expect(duringSave).toBe("reordering");
         expect(screen.getByTestId("reordering").textContent).toBe("idle");
-        expect(harness.showError).toHaveBeenCalledExactlyOnceWith("Failed to move thread");
+        expect(harness.showError).toHaveBeenCalledExactlyOnceWith("Failed to move chat");
     });
 });

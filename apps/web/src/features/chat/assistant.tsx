@@ -98,7 +98,7 @@ const AssistantContent: FC<{
                 </ResizablePanelGroup>
             </SidebarInset>
             <div
-                aria-label={t`Thread details`}
+                aria-label={t`Chat details`}
                 data-sidebar-right-wrapper=""
                 role="complementary"
                 style={{ "--sidebar-width": `${rightSidebarWidth}px` } as CSSProperties}
@@ -168,7 +168,7 @@ const SplitAssistantContent: FC<{
                 {keepAlive}
             </SidebarInset>
             <div
-                aria-label={t`Thread details`}
+                aria-label={t`Chat details`}
                 data-sidebar-right-wrapper=""
                 ref={setSidebarSlot}
                 role="complementary"

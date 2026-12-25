@@ -183,14 +183,14 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
         codex: t`OpenAI Codex (coding agent)`,
     };
     const destinationLabels: Record<TaskRunDestination, string> = {
-        continue_thread: t`Continue the same thread`,
-        fresh_context: t`Same thread, fresh context each run`,
-        new_thread: t`A new thread each run`,
+        continue_thread: t`Continue the same chat`,
+        fresh_context: t`Same chat, fresh context each run`,
+        new_thread: t`A new chat each run`,
     };
     const destinationHints: Record<TaskRunDestination, string> = {
-        continue_thread: t`Each run is added to the last run's thread, and the agent sees the earlier runs.`,
-        fresh_context: t`Each run is added to the last run's thread after a divider. The history stays, but the agent is not sent earlier runs.`,
-        new_thread: t`Each run starts its own thread.`,
+        continue_thread: t`Each run is added to the last run's chat, and the agent sees the earlier runs.`,
+        fresh_context: t`Each run is added to the last run's chat after a divider. The history stays, but the agent is not sent earlier runs.`,
+        new_thread: t`Each run starts its own chat.`,
     };
     const isCodingAgent = values.assignee !== "chat";
     const keyProvider = values.assignee === "codex" ? "OpenAI" : "Anthropic";
@@ -551,7 +551,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                 </Button>
                             )}
                             <p className="text-muted-foreground text-xs" id={ids.projectHint}>
-                                {t`A run's thread is filed in this project. Moving the task to another project starts a new thread.`}
+                                {t`A run's chat is filed in this project. Moving the task to another project starts a new chat.`}
                             </p>
                         </div>
 

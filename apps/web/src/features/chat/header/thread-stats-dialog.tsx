@@ -57,8 +57,8 @@ const ThreadStatsDialog: FC<ThreadStatsDialogProps> = ({ onOpenChange, open, ret
         <Dialog onOpenChange={onOpenChange} open={open}>
             <DialogContent className="max-w-lg" finalFocus={returnFocus ? () => returnFocus() ?? true : undefined}>
                 <DialogHeader>
-                    <DialogTitle>{t`Thread statistics`}</DialogTitle>
-                    <DialogDescription>{t`Totals across every reply in this thread, including regenerated alternatives.`}</DialogDescription>
+                    <DialogTitle>{t`Chat statistics`}</DialogTitle>
+                    <DialogDescription>{t`Totals across every reply in this chat, including regenerated alternatives.`}</DialogDescription>
                 </DialogHeader>
                 {isPending && !isError && (
                     <p aria-live="polite" className="text-muted-foreground text-sm" role="status">
@@ -67,7 +67,7 @@ const ThreadStatsDialog: FC<ThreadStatsDialogProps> = ({ onOpenChange, open, ret
                 )}
                 {isError && (
                     <p className="text-destructive text-sm" role="alert">
-                        {t`Could not load statistics for this thread.`}
+                        {t`Could not load statistics for this chat.`}
                     </p>
                 )}
                 {stats && (

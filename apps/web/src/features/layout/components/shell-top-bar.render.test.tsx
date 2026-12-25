@@ -200,7 +200,7 @@ describe("ShellTopBar", () => {
         expect(useThreadListUIStore.getState().searchType).toBe("messages");
         expect(screen.getByRole("combobox", { name: "Search message content" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Messages" }).getAttribute("aria-pressed")).toBe("true");
-        expect(screen.getByRole("button", { name: "Threads" }).getAttribute("aria-pressed")).toBe("false");
+        expect(screen.getByRole("button", { name: "Chats" }).getAttribute("aria-pressed")).toBe("false");
     });
 
     it("opens a folded thread list as the person types, where the results show, and not before", () => {
@@ -227,7 +227,7 @@ describe("ShellTopBar", () => {
         const messages = screen.getByRole("button", { name: "Messages" });
 
         expect((messages as HTMLButtonElement).disabled).toBe(true);
-        expect(screen.getByRole("button", { name: "Threads" }).getAttribute("aria-pressed")).toBe("true");
+        expect(screen.getByRole("button", { name: "Chats" }).getAttribute("aria-pressed")).toBe("true");
         expect(screen.getByRole("combobox", { name: "Search shared chats by title or owner" })).toBeTruthy();
         // Mine's choice is kept for when the person comes back.
         expect(useThreadListUIStore.getState().searchType).toBe("messages");

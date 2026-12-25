@@ -264,14 +264,14 @@ vi.mock("@/features/layout/hooks/use-ui-state", () => {
 });
 
 const RESULT_TEXT = /alpha rollout date/;
-const LOADED_ONLY = /threads loaded here are filtered;/;
+const LOADED_ONLY = /chats loaded here are filtered;/;
 const BETA_TEXT = /beta cohort starts/;
 const FIRST_PROJECTS_ONLY = /Only the first 1 projects are listed here/;
 const LOCKED_MAY_BE_MISSING = /Locked chats do not reveal their project/;
 const MEANING_FAILED = /Search by meaning failed/;
 const MEANING_REFUSED = /isn't available under your account's model rules/;
 const PROJECTS_FAILED = /projects could not be loaded/;
-const ARCHIVED_MEANING_NOTE = /closest matches across all your threads/;
+const ARCHIVED_MEANING_NOTE = /closest matches across all your chats/;
 
 /** True when `later` comes after `earlier` in document order. */
 const isBefore = (earlier: Node, later: Node): boolean => earlier.compareDocumentPosition(later) === Node.DOCUMENT_POSITION_FOLLOWING;
@@ -485,11 +485,11 @@ describe("command palette thread delete confirmation", () => {
         renderPalette();
         await openPalette();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Delete thread" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Delete chat" }));
 
         expect(harness.deleteBranch).not.toHaveBeenCalled();
         // The same destructive dialog the sidebar row opens; nothing deletes until its delete button is pressed.
-        expect(await screen.findByText("Delete thread?")).toBeTruthy();
+        expect(await screen.findByText("Delete chat?")).toBeTruthy();
 
         fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
@@ -501,7 +501,7 @@ describe("command palette thread delete confirmation", () => {
         renderPalette();
         await openPalette();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Delete thread" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Delete chat" }));
 
         expect(harness.deleteBranch).toHaveBeenCalledWith("thread-1");
     });
@@ -511,10 +511,10 @@ describe("command palette thread delete confirmation", () => {
         renderPalette();
         await openPalette();
 
-        fireEvent.click(await screen.findByRole("option", { name: "Delete thread" }));
+        fireEvent.click(await screen.findByRole("option", { name: "Delete chat" }));
 
         expect(harness.deleteBranch).not.toHaveBeenCalled();
-        expect(await screen.findByText("Delete thread?")).toBeTruthy();
+        expect(await screen.findByText("Delete chat?")).toBeTruthy();
 
         fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
@@ -527,7 +527,7 @@ describe("command palette thread delete confirmation", () => {
         renderPalette();
         await openPalette();
 
-        fireEvent.click(await screen.findByRole("option", { name: "Delete thread" }));
+        fireEvent.click(await screen.findByRole("option", { name: "Delete chat" }));
 
         expect(harness.deleteBranch).toHaveBeenCalledWith("thread-1");
     });
@@ -553,8 +553,8 @@ describe("command palette thread delete confirmation", () => {
         renderPalette();
         await openPalette();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Delete thread" }));
-        expect(await screen.findByText("Delete thread?")).toBeTruthy();
+        fireEvent.click(await screen.findByRole("button", { name: "Delete chat" }));
+        expect(await screen.findByText("Delete chat?")).toBeTruthy();
 
         fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
@@ -567,15 +567,15 @@ describe("command palette thread delete confirmation", () => {
         renderPalette();
         await openPalette();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Delete thread" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Delete chat" }));
         fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
 
         await waitFor(() => expect(harness.deleteBranch).toHaveBeenCalledTimes(1));
         expect(useCommandDialogStore.getState().isOpen).toBe(false);
 
         await openPalette();
-        fireEvent.click(await screen.findByRole("button", { name: "Delete thread" }));
-        expect(await screen.findByText("Delete thread?")).toBeTruthy();
+        fireEvent.click(await screen.findByRole("button", { name: "Delete chat" }));
+        expect(await screen.findByText("Delete chat?")).toBeTruthy();
 
         fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
@@ -587,7 +587,7 @@ describe("command palette thread delete confirmation", () => {
         renderPalette();
         await openPalette();
 
-        fireEvent.click(await screen.findByRole("button", { name: "Archive thread" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Archive chat" }));
 
         expect(harness.updateThread.mock.calls[0]?.[0]).toBe("thread-1");
         expect(useCommandDialogStore.getState().isOpen).toBe(false);
@@ -607,7 +607,7 @@ describe("command palette thread delete confirmation", () => {
         const input = await openPalette();
 
         fireEvent.change(input, { target: { value: "alpha" } });
-        fireEvent.click(await screen.findByRole("button", { name: "Archive thread" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Archive chat" }));
 
         expect(useCommandDialogStore.getState().isOpen).toBe(false);
 
@@ -627,13 +627,13 @@ describe("command palette thread delete confirmation", () => {
 
         await openPalette();
 
-        fireEvent.click(await screen.findByRole("option", { name: "Delete thread" }));
-        expect(await screen.findByText("Delete thread?")).toBeTruthy();
+        fireEvent.click(await screen.findByRole("option", { name: "Delete chat" }));
+        expect(await screen.findByText("Delete chat?")).toBeTruthy();
 
         harness.currentThreadId = "thread-2";
         view.rerenderPalette();
 
-        await waitFor(() => expect(screen.queryByText("Delete thread?")).toBeNull());
+        await waitFor(() => expect(screen.queryByText("Delete chat?")).toBeNull());
         expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
         expect(harness.deleteBranch).not.toHaveBeenCalled();
     });
@@ -738,7 +738,7 @@ describe("command palette filters and meaning search", () => {
         renderPalette();
         const input = await openPalette();
 
-        fireEvent.click(screen.getByRole("button", { name: "Threads" }));
+        fireEvent.click(screen.getByRole("button", { name: "Chats" }));
         fireEvent.change(input, { target: { value: "alpha" } });
         await waitPastDebounce();
 
@@ -820,7 +820,7 @@ describe("command palette filters and meaning search", () => {
         fireEvent.change(input, { target: { value: "the invoice bug" } });
 
         expect(await screen.findByText("PDF totals off by one", undefined, { timeout: 3000 })).toBeTruthy();
-        expect(screen.getByText("Related threads")).toBeTruthy();
+        expect(screen.getByText("Related chats")).toBeTruthy();
         expect(harness.meaningArgs).toContainEqual({ archivedOnly: false, query: "the invoice bug" });
     });
 

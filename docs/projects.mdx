@@ -7,19 +7,19 @@ description: Group related chats under shared context, a default model, and defa
 
 A project groups related chats and gives them a shared starting point: background
 context the AI always sees, a default model, and a default set of enabled tools.
-Instead of re-explaining your situation at the top of every thread, you say it
+Instead of re-explaining your situation at the top of every chat, you say it
 once in the project.
 
 ## Quick Start
 
-1. In the thread sidebar, create a project
+1. In the chat sidebar, create a project
 2. Give it a title and, optionally, a description, colour and icon
 3. Write the **Context / Instructions** the AI should always have
 4. Create chats inside the project, or move existing ones in
 
 ## Creating a project
 
-Projects are created from the thread list sidebar.
+Projects are created from the chat list sidebar.
 
 | Field | What it does |
 |---|---|
@@ -68,7 +68,7 @@ them within an individual chat without affecting the project.
 
 ## Organising chats
 
-**Move an existing chat in:** open a thread's menu and choose **Move to
+**Move an existing chat in:** open a chat's menu and choose **Move to
 Project**. The same dialog removes a chat from its project.
 
 **Pin a project:** pinned projects stay at the top of the sidebar.
@@ -90,7 +90,7 @@ context field.
 
 **A long-running piece of work**
 A project for a migration or a launch, with the architecture and decisions so far
-as context, and every related thread grouped inside it.
+as context, and every related chat grouped inside it.
 
 **A persona**
 A project whose context defines a role — "you are a meticulous copy editor" — and
@@ -100,10 +100,10 @@ whose default model is the one that does that job best.
 
 | Feature | Use it for |
 |---|---|
-| **Projects** | Shared context and defaults across many threads |
-| [Tags](/docs/chat#thread-organization) | Cross-cutting labels; a thread can have many |
-| Pinning | Quick access to a handful of threads |
-| Thread hierarchy | Branches of one conversation |
+| **Projects** | Shared context and defaults across many chats |
+| [Tags](/docs/chat#chat-organization) | Cross-cutting labels; a chat can have many |
+| Pinning | Quick access to a handful of chats |
+| Chat hierarchy | Branches of one conversation |
 
 ## Troubleshooting
 
@@ -112,14 +112,14 @@ whose default model is the one that does that job best.
 
 **Issue:** The project context doesn't seem to reach the AI
 - **Solution:** Confirm the chat is actually in the project — check the sidebar grouping
-- **Solution:** Stateless threads ignore history but still receive the system prompt; a per-thread custom system prompt sits alongside project context rather than replacing it
+- **Solution:** Stateless chats ignore history but still receive the system prompt; a per-chat custom system prompt sits alongside project context rather than replacing it
 
 **Issue:** I can't find "Move to Project"
 - **Solution:** Create a project first — the dialog has nothing to offer otherwise
 
 ## Related Features
 
-- [Chat](/docs/chat) — thread organization and thread types
+- [Chat](/docs/chat) — chat organization and chat types
 - [Workflows](/docs/workflows) — visual pipelines, stored alongside projects
 - [Knowledge Base](/docs/knowledge-base) — for context too long to sit in every prompt
-- [Prompts](/docs/prompts#system-prompt-presets) — reusable system prompts for individual threads
+- [Prompts](/docs/prompts#system-prompt-presets) — reusable system prompts for individual chats

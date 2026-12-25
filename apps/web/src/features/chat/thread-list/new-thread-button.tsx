@@ -31,7 +31,7 @@ const NewThreadButton: FC<NewThreadButtonProperties> = ({ className, labelled = 
                 render={
                     <Button
                         {...{ [NEW_THREAD_ATTRIBUTE]: "" }}
-                        aria-label={labelled ? undefined : t`New Thread`}
+                        aria-label={labelled ? undefined : t`New chat`}
                         className={cn(
                             "text-foreground",
                             labelled ? "h-[34px] flex-1 justify-start gap-2 px-2.5 text-[13.5px] font-medium" : "size-10 p-0 any-pointer-coarse:size-11",
@@ -44,12 +44,12 @@ const NewThreadButton: FC<NewThreadButtonProperties> = ({ className, labelled = 
                         variant="ghost"
                     >
                         <SquarePen aria-hidden="true" className={labelled ? "size-4" : "size-5"} strokeWidth={labelled ? undefined : 1.5} />
-                        {labelled && t`New Thread`}
+                        {labelled && t`New chat`}
                     </Button>
                 }
             />
             <TooltipContent className="flex items-center gap-2" side={tooltipSide}>
-                {t`New Thread`}
+                {t`New chat`}
                 {shortcut && <Kbd>{shortcut}</Kbd>}
             </TooltipContent>
         </Tooltip>

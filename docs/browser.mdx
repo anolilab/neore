@@ -46,11 +46,11 @@ into a page.
 
 ### Session Persistence
 
-Browser sessions are linked to your chat thread. This means:
+Browser sessions are linked to your chat. This means:
 
 - The AI can navigate to a page, then perform follow-up actions without re-navigating
 - Cookies and login state are maintained within a session
-- Each thread gets its own isolated browser session
+- Each chat gets its own isolated browser session
 - The remote browser is kept alive between actions and reaped automatically after roughly a minute of inactivity; if a session has expired, the next action transparently starts a fresh one
 
 ### Session States
@@ -183,7 +183,7 @@ session credentials into the chat.
 - **Solution:** Some pages require JavaScript to render. The cloud browser supports JavaScript, but heavily dynamic pages may need a short wait. Ask the AI to wait and retry
 
 **Issue:** The browser seems to have forgotten where it was
-- **Solution:** Sessions are reaped after about a minute of inactivity. If you come back to a thread later, ask the AI to navigate again — it will start a fresh session automatically
+- **Solution:** Sessions are reaped after about a minute of inactivity. If you come back to a chat later, ask the AI to navigate again — it will start a fresh session automatically
 
 **Issue:** A URL is refused
 - **Solution:** Internal and private-network addresses are blocked by design. Public URLs only

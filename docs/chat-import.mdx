@@ -77,14 +77,14 @@ The import tool handles the entire process:
 **Accepted files:**
 - The exported `.json` file from Neore (the file with an `exportVersion` field)
 
-**How it works:** The export lists each conversation with its thread and messages. The importer keeps the text, order and timestamps of each message. Files, memories, usage history, settings and other data are not part of a chat import; they stay in the export.
+**How it works:** The export lists each conversation with its messages. The importer keeps the text, order and timestamps of each message. Files, memories, usage history, settings and other data are not part of a chat import; they stay in the export.
 
 **Limits:**
 - An export made now imports the branch you were looking at: the replies you regenerated or edited and did not keep are left out. An export made before Neore recorded which branch you were on still contains every alternative, and the import combines them into one message. Request a new export to avoid that.
 - Exports made before Neore recorded each message's role do not say who wrote it. Replies that did not follow one of your prompts are then imported as your messages: results of sub-agent and coding-agent runs, the text after a tool approval or an answered question, and the replies of later speakers in a group chat. Request a new export to avoid this.
 - A failed or interrupted reply keeps the text it had.
 - A message keeps the time it was imported with (its original time when it came from another platform), and the time Neore created it otherwise. A conversation's time is the creation time Neore recorded.
-- Importing the same export twice creates the conversations twice. Delete the duplicates from the thread list if you import it again.
+- Importing the same export twice creates the conversations twice. Delete the duplicates from the chat list if you import it again.
 - The export is capped at 32 MB. An import whose conversations come to more than 25 MB is refused with a "too large" message; nothing is cut short.
 
 ## Import Process
@@ -109,7 +109,7 @@ If the wrong provider is detected or no conversations are found, double-check th
 Click **Import All** to start. The import happens in three phases:
 
 1. **Upload** — The normalized conversation data is uploaded to secure temporary storage
-2. **Processing** — The server processes conversations in batches, creating threads and messages
+2. **Processing** — The server processes conversations in batches, creating chats and messages
 3. **Cleanup** — Temporary files are automatically removed
 
 ### Step 4: Track Progress
@@ -125,17 +125,17 @@ The import runs entirely on the server. You can safely navigate away or close th
 
 ### Step 5: Done
 
-When the import completes, you'll see a summary of imported and failed conversations. Your imported conversations appear in the main chat thread list.
+When the import completes, you'll see a summary of imported and failed conversations. Your imported conversations appear in the main chat list.
 
 ## What Gets Imported
 
 For each conversation, the following is preserved:
 
-- **Thread title** — The original conversation title
+- **Chat title** — The original conversation title
 - **Messages** — All user and assistant messages in order
 - **Message content** — Full text content of each message
 - **Timestamps** — Original creation times (when available)
-- **Provider tag** — Each thread is tagged with its source (e.g., `import:chatgpt`)
+- **Provider tag** — Each chat is tagged with its source (e.g., `import:chatgpt`)
 
 **What is not imported:**
 - File attachments or images from the original conversation
@@ -191,4 +191,4 @@ Import your history first, then use Neore Chat's [data export](/docs/privacy#dat
 
 - [Privacy & GDPR](/docs/privacy) — Data export, account deletion, and privacy rights
 - [Settings](/docs/settings) — Account and app configuration
-- [Chat](/docs/chat) — Chat features and thread management
+- [Chat](/docs/chat) — Chat features and chat management

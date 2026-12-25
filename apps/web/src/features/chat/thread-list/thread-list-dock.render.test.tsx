@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-/** The dock: "New Thread", the filter menu and "Add project" keep the names the old header buttons had; the search field is not here. */
+/** The dock: "New chat", the filter menu and "Add project" keep the names the old header buttons had; the search field is not here. */
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -62,7 +62,7 @@ vi.mock("./runner-filter-items", () => {
     };
 });
 
-const SECTIONS_GROUP = /^Thread sections/u;
+const SECTIONS_GROUP = /^Chat sections/u;
 const SEARCH_BUTTON = /^Search (threads|messages|shared chats)/u;
 const KEYBOARD_SHORTCUTS_NAME = /Keyboard shortcuts/u;
 
@@ -75,7 +75,7 @@ describe("ThreadListDock", () => {
         viewport.isMobile = false;
         localStorage.clear();
         useThreadListUIStore.getState().reset();
-        // The dock leaves "New Thread" to the sheet's header on a phone: it reads the viewport.
+        // The dock leaves "New chat" to the sheet's header on a phone: it reads the viewport.
         vi.stubGlobal("matchMedia", (query: string) => {
             return {
                 addEventListener: vi.fn(),
@@ -106,7 +106,7 @@ describe("ThreadListDock", () => {
         vi.restoreAllMocks();
     });
 
-    it.each(["Search filters", "Add project", "New Thread"])("names the %s button", (name) => {
+    it.each(["Search filters", "Add project", "New chat"])("names the %s button", (name) => {
         render(<ThreadListDock />);
 
         expect(screen.getByRole("button", { name })).toBeTruthy();
@@ -119,22 +119,22 @@ describe("ThreadListDock", () => {
         expect(screen.queryByRole("button", { name: SEARCH_BUTTON })).toBeNull();
     });
 
-    it("labels New Thread with its name, so it is no icon to guess at, and marks it for the focus handoff", () => {
+    it("labels New chat with its name, so it is no icon to guess at, and marks it for the focus handoff", () => {
         render(<ThreadListDock />);
 
-        const button = screen.getByRole("button", { name: "New Thread" });
+        const button = screen.getByRole("button", { name: "New chat" });
 
-        expect(button.textContent).toBe("New Thread");
+        expect(button.textContent).toBe("New chat");
         expect(Object.hasOwn(button.dataset, "newThread")).toBe(true);
     });
 
-    it("holds the section bar alone on a phone: New Thread, the filter menu and Add project are the sheet's header's", () => {
+    it("holds the section bar alone on a phone: New chat, the filter menu and Add project are the sheet's header's", () => {
         viewport.isMobile = true;
         render(<ThreadListDock />);
 
         expect(screen.getByRole("group", { name: SECTIONS_GROUP })).toBeTruthy();
 
-        for (const name of ["New Thread", "Search filters", "Add project"]) {
+        for (const name of ["New chat", "Search filters", "Add project"]) {
             expect(screen.queryByRole("button", { name })).toBeNull();
         }
     });
@@ -142,13 +142,13 @@ describe("ThreadListDock", () => {
     it("hides the section bar while a query is typed in the top bar, as a search looks through every thread", () => {
         render(<ThreadListDock />);
 
-        expect(screen.getByRole("group", { name: "Thread sections (shift-click to show several)" })).toBeTruthy();
+        expect(screen.getByRole("group", { name: "Chat sections (shift-click to show several)" })).toBeTruthy();
 
         act(() => {
             useThreadListUIStore.getState().setSearchQuery("budget");
         });
 
-        expect(screen.queryByRole("group", { name: "Thread sections (shift-click to show several)" })).toBeNull();
+        expect(screen.queryByRole("group", { name: "Chat sections (shift-click to show several)" })).toBeNull();
     });
 
     it("opens the add project dialog and goes to a new thread", () => {
@@ -158,7 +158,7 @@ describe("ThreadListDock", () => {
 
         expect(useThreadListUIStore.getState().showProjectFormDialog).toBe(true);
 
-        fireEvent.click(screen.getByRole("button", { name: "New Thread" }));
+        fireEvent.click(screen.getByRole("button", { name: "New chat" }));
 
         expect(navigate).toHaveBeenCalledWith({ search: {}, to: "/chat" });
     });
@@ -189,10 +189,10 @@ describe("ThreadListDock", () => {
         it("holds the filters and the list-wide actions, and no search type: that switch is in the top bar", async () => {
             await openMenu();
 
-            expect(screen.queryByRole("menuitemradio", { name: "Threads" })).toBeNull();
+            expect(screen.queryByRole("menuitemradio", { name: "Chats" })).toBeNull();
             expect(screen.queryByRole("menuitemradio", { name: "Messages" })).toBeNull();
 
-            for (const name of ["Category", "Runs on", "Tags", "New group chat", "Select multiple threads", "Keyboard shortcuts"]) {
+            for (const name of ["Category", "Runs on", "Tags", "New group chat", "Select multiple chats", "Keyboard shortcuts"]) {
                 expect(screen.getByRole("menuitem", { name: new RegExp(name, "u") })).toBeTruthy();
             }
         });
@@ -201,7 +201,7 @@ describe("ThreadListDock", () => {
             sharedView.isShared = true;
             await openMenu();
 
-            expect(screen.queryByRole("menuitem", { name: "Select multiple threads" })).toBeNull();
+            expect(screen.queryByRole("menuitem", { name: "Select multiple chats" })).toBeNull();
             expect(screen.getByRole("menuitem", { name: "New group chat" }).textContent).toBe("New group chat");
         });
 
@@ -244,7 +244,7 @@ describe("ThreadListDock", () => {
         it("enters selection mode, shows the shortcuts and opens the group chat dialog outside the menu", async () => {
             const user = await openMenu();
 
-            await user.click(screen.getByRole("menuitem", { name: "Select multiple threads" }));
+            await user.click(screen.getByRole("menuitem", { name: "Select multiple chats" }));
 
             expect(useThreadListUIStore.getState().isSelectionMode).toBe(true);
 

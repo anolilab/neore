@@ -88,7 +88,7 @@ interface AsideItemProps {
 const AsideItem: FC<AsideItemProps> = ({ entry, isRunning, onAdd, onDismiss }) => {
     const { t } = useLingui();
     const errors = {
-        added: t`This is already in the thread.`,
+        added: t`This is already in the chat.`,
         busy: t`The reply is still running. Try again when it finishes.`,
         credits: t`There are no credits left to answer this. Add credits and try again.`,
         forbidden: t`You cannot ask a side question in this chat.`,
@@ -99,12 +99,12 @@ const AsideItem: FC<AsideItemProps> = ({ entry, isRunning, onAdd, onDismiss }) =
         unavailable: t`Side questions are not available for this chat, or the question is too long.`,
     };
     const addErrors = {
-        added: t`This is already in the thread.`,
+        added: t`This is already in the chat.`,
         busy: t`The reply is still running. Add it when the reply finishes.`,
         credits: t`This cannot be added to this chat.`,
         forbidden: t`Only the owner of a chat can add to it from here.`,
-        locked: t`Unlock this chat to add this to the thread.`,
-        other: t`Could not add this to the thread. Try again.`,
+        locked: t`Unlock this chat to add this to it.`,
+        other: t`Could not add this to the chat. Try again.`,
         quota: t`You have used today's messages. Try again later.`,
         slow: t`Too many requests right now. Try again in a moment.`,
         unavailable: t`This cannot be added to this chat.`,
@@ -155,7 +155,7 @@ const AsideItem: FC<AsideItemProps> = ({ entry, isRunning, onAdd, onDismiss }) =
                     {entry.status === "added" ? (
                         <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
                             <CheckIcon aria-hidden="true" className="size-3.5" />
-                            {t`Added to the thread`}
+                            {t`Added to the chat`}
                         </p>
                     ) : (
                         <div className="flex items-center gap-2">
@@ -168,7 +168,7 @@ const AsideItem: FC<AsideItemProps> = ({ entry, isRunning, onAdd, onDismiss }) =
                                 variant="outline"
                             >
                                 <MessageSquarePlusIcon aria-hidden="true" className="size-3.5" />
-                                {entry.adding === true ? t`Adding…` : t`Add to thread`}
+                                {entry.adding === true ? t`Adding…` : t`Add to chat`}
                             </Button>
                             {isRunning && <span className="text-muted-foreground text-xs">{t`Available when the reply finishes`}</span>}
                         </div>
@@ -186,7 +186,7 @@ const AsideItem: FC<AsideItemProps> = ({ entry, isRunning, onAdd, onDismiss }) =
 
 /**
  * The side-question panel (right sidebar). The question and the answer live in
- * `useAsideStore` for the session; "Add to thread" is the only thing that
+ * `useAsideStore` for the session; "Add to chat" is the only thing that
  * writes to the chat, and only once no reply is running.
  */
 const AsidePanel: FC<{ threadId?: string }> = ({ threadId }) => {
@@ -275,7 +275,7 @@ const AsidePanel: FC<{ threadId?: string }> = ({ threadId }) => {
         })
             .then(() => {
                 update(threadId, entry.id, { addErrorCode: undefined, adding: false, status: "added" });
-                setAnnouncement(t`Added to the thread`);
+                setAnnouncement(t`Added to the chat`);
 
                 return undefined;
             })
@@ -296,7 +296,7 @@ const AsidePanel: FC<{ threadId?: string }> = ({ threadId }) => {
         <section aria-labelledby={headingId} className="space-y-3 py-4 pr-2 pl-1" data-aside-find-host="" tabIndex={-1}>
             <h2 className="text-foreground text-base font-semibold" id={headingId}>{t`Side question`}</h2>
             <AsideFindBar key={threadId} />
-            <p className="text-muted-foreground text-xs">{t`Ask something without interrupting the reply. The question and the answer stay here unless you add them to the thread.`}</p>
+            <p className="text-muted-foreground text-xs">{t`Ask something without interrupting the reply. The question and the answer stay here unless you add them to the chat.`}</p>
             <form className="space-y-2" onSubmit={handleSubmit}>
                 <label className="sr-only" htmlFor={ASIDE_INPUT_ID}>{t`Your side question`}</label>
                 <Textarea

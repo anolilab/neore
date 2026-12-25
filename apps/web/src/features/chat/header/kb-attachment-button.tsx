@@ -275,7 +275,7 @@ const KBAttachmentButton: FC<KBAttachmentButtonProps> = ({ label, threadId }) =>
 
                     {attachedCount > 0 && (
                         <div className="border-t px-3 py-2">
-                            <p className="text-muted-foreground text-xs">{t`${attachedCount} source(s) attached to this thread`}</p>
+                            <p className="text-muted-foreground text-xs">{t`${attachedCount} source(s) attached to this chat`}</p>
                         </div>
                     )}
                 </PopoverContent>

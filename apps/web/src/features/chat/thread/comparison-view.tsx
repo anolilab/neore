@@ -5,7 +5,7 @@
  *
  * Layout mirrors the design from the reference screenshots:
  * - Flat split-pane: columns separated by vertical border lines, no card chrome
- * - Per-column sticky header: model icon + name + "open thread" button
+ * - Per-column sticky header: model icon + name + "open chat" button
  * - User prompts shown as floating centered cards at the top of each round
  * - Assistant responses in full markdown below
  * - Each column scrolls independently
@@ -157,7 +157,7 @@ const ModelColumn: FC<{
                     className="text-muted-foreground hover:text-foreground ml-auto size-7 shrink-0"
                     onClick={() => onOpenThread(branch.threadId)}
                     size="icon"
-                    title={t`Open ${modelName} in full thread`}
+                    title={t`Open ${modelName} in full chat`}
                     variant="ghost"
                 >
                     <ArrowUpRight className="size-3.5" />

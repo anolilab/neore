@@ -56,7 +56,7 @@ test.describe("Public share (mock model)", () => {
         await expectAssistantReply(page, "Mock reply: Share this thread");
         await page.waitForURL(THREAD_URL_RE);
 
-        await page.getByRole("button", { name: "Share Thread" }).click();
+        await page.getByRole("button", { name: "Share Chat" }).click();
         await page.getByRole("tab", { name: "Public" }).click();
         await page.getByRole("switch", { name: "Public Access" }).click();
 

@@ -6,7 +6,7 @@ import { NEW_THREAD_ATTRIBUTE } from "@/features/chat/shared/focus-handoff";
  * phone with the sheet shut) there is nothing to focus and the shortcut must leave the keystroke to the browser's find.
  */
 export const SEARCH_INPUT_SELECTOR = "[data-search-input]";
-/** The "New Thread" buttons (`NEW_THREAD_ATTRIBUTE`): the place focus lands when the thread row that had it goes. */
+/** The "New chat" buttons (`NEW_THREAD_ATTRIBUTE`): the place focus lands when the thread row that had it goes. */
 export const THREAD_LIST_ENTRY_SELECTOR = `[${NEW_THREAD_ATTRIBUTE}]`;
 
 // A collapsed sidebar stays mounted and slides off-canvas, which `checkVisibility` still calls visible.
@@ -52,7 +52,7 @@ export const focusThreadSearch = (): boolean => {
 };
 
 /**
- * Moves focus to a "New Thread" button, a control that stays on the page while the thread list is there, so it is a place for
+ * Moves focus to a "New chat" button, a control that stays on the page while the thread list is there, so it is a place for
  * focus to land when the row that had it goes. A button, not the search field: a key typed after a delete must not land in a
  * text field. False when there is none on the page (a phone with the sheet shut).
  */

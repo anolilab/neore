@@ -254,7 +254,7 @@ const ClusterDivider: FC = () => (
 
 interface SidebarShortcutProps {
     /**
-     * The chat shell's top cluster (the sidebar toggle and New Thread), which sits under the window's top bar. Given, the rail starts
+     * The chat shell's top cluster (the sidebar toggle and New chat), which sits under the window's top bar. Given, the rail starts
      * under that bar, has no logo of its own (the bar carries it) and fills the height left. Absent, the rail is the full-height
      * launcher of the pages that have no bar, with the logo first. The slot is passed in, not built here: the rail also mounts on
      * pages with no sidebar provider.

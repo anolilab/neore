@@ -183,17 +183,17 @@ const ChatPage = () => {
 
         switch (redirectReason) {
             case "invalid-thread-id": {
-                toast.error(t`Invalid thread ID`);
+                toast.error(t`Invalid chat ID`);
 
                 break;
             }
             case "thread-deleted": {
-                toast.error(t`This thread has been deleted`);
+                toast.error(t`This chat has been deleted`);
 
                 break;
             }
             case "thread-not-found": {
-                toast.error(t`Thread not found or you don't have access to it`);
+                toast.error(t`Chat not found or you don't have access to it`);
 
                 break;
             }

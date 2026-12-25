@@ -65,14 +65,14 @@ const sidebar = async (canvasElement: HTMLElement) => {
 /** The section bar and its buttons, once the list has published its counts. */
 const sectionButton = async (canvasElement: HTMLElement, name: RegExp) => {
     const root = await sidebar(canvasElement);
-    const bar = await root.findByRole("group", { name: "Thread sections (shift-click to show several)" }, PAGE_WAIT);
+    const bar = await root.findByRole("group", { name: "Chat sections (shift-click to show several)" }, PAGE_WAIT);
 
     return within(bar).findByRole("button", { name }, PAGE_WAIT);
 };
 
 /**
  * The left sidebar of the chat: two-line thread cards grouped by pin, project and date, the section bar that filters them,
- * and the dock with New Thread, the filter menu and Add project. The search field is in the window's top bar.
+ * and the dock with New chat, the filter menu and Add project. The search field is in the window's top bar.
  */
 const meta = {
     args: {
@@ -221,7 +221,7 @@ export const FilterMenu: Story = {
 
         await expect(await menu.findByRole("menuitem", { name: /Category/ }, PAGE_WAIT)).toBeInTheDocument();
         await expect(menu.getByRole("menuitem", { name: /New group chat/ })).toBeInTheDocument();
-        await expect(menu.getByRole("menuitem", { name: /Select multiple threads/ })).toBeInTheDocument();
+        await expect(menu.getByRole("menuitem", { name: /Select multiple chats/ })).toBeInTheDocument();
         await expect(menu.getByRole("menuitem", { name: /Keyboard shortcuts/ })).toBeInTheDocument();
     },
 };
@@ -243,14 +243,14 @@ export const Search: Story = {
     play: async ({ canvasElement }) => {
         const root = await sidebar(canvasElement);
 
-        const field = await root.findByRole("combobox", { name: "Search thread titles and summaries" }, PAGE_WAIT);
+        const field = await root.findByRole("combobox", { name: "Search chat titles and summaries" }, PAGE_WAIT);
 
         await userEvent.type(field, "launch");
         await expect(field).toHaveValue("launch");
         await expect(await root.findByRole("link", { name: "Plan the Q1 product launch" }, PAGE_WAIT)).toBeInTheDocument();
         await waitFor(() => expect(root.queryByRole("link", { name: "Pricing page copy" })).not.toBeInTheDocument(), PAGE_WAIT);
         // The section bar steps aside while a search runs: it looks through every thread.
-        await waitFor(() => expect(root.queryByRole("group", { name: "Thread sections (shift-click to show several)" })).not.toBeInTheDocument());
+        await waitFor(() => expect(root.queryByRole("group", { name: "Chat sections (shift-click to show several)" })).not.toBeInTheDocument());
     },
 };
 
@@ -283,7 +283,7 @@ export const RecentSearches: Story = {
             await userEvent.click(toggles[0] as HTMLElement);
         }
 
-        const field = await root.findByRole("combobox", { name: "Search thread titles and summaries" }, PAGE_WAIT);
+        const field = await root.findByRole("combobox", { name: "Search chat titles and summaries" }, PAGE_WAIT);
 
         await userEvent.click(field);
 
@@ -302,10 +302,10 @@ export const RowActions: Story = {
         const link = await root.findByRole("link", { name: "Pricing page copy" }, PAGE_WAIT);
 
         await userEvent.hover(link);
-        await expect(await root.findByRole("button", { name: "Pin thread: Pricing page copy" }, PAGE_WAIT)).toBeInTheDocument();
-        await expect(root.getByRole("button", { name: "Snooze thread: Pricing page copy" })).toBeInTheDocument();
-        await expect(root.getByRole("button", { name: "Archive thread: Pricing page copy" })).toBeInTheDocument();
-        await expect(root.getByRole("button", { name: "Thread options: Pricing page copy" })).toBeInTheDocument();
+        await expect(await root.findByRole("button", { name: "Pin chat: Pricing page copy" }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(root.getByRole("button", { name: "Snooze chat: Pricing page copy" })).toBeInTheDocument();
+        await expect(root.getByRole("button", { name: "Archive chat: Pricing page copy" })).toBeInTheDocument();
+        await expect(root.getByRole("button", { name: "Chat options: Pricing page copy" })).toBeInTheDocument();
     },
 };
 
@@ -350,7 +350,7 @@ export const SnoozeMenu: Story = {
         const root = await sidebar(canvasElement);
 
         // By keyboard: the row's buttons take a pointer only under a real hover, which a synthetic one is not.
-        const trigger = await root.findByRole("button", { name: "Snooze thread: Pricing page copy" }, PAGE_WAIT);
+        const trigger = await root.findByRole("button", { name: "Snooze chat: Pricing page copy" }, PAGE_WAIT);
 
         trigger.focus();
         await userEvent.keyboard("{Enter}");
@@ -785,7 +785,7 @@ export const LongListByDate: Story = {
     },
 };
 
-/** Selection mode (from the filter menu's Select multiple threads, covered by the dock's tests): every card gets a checkbox. */
+/** Selection mode (from the filter menu's Select multiple chats, covered by the dock's tests): every card gets a checkbox. */
 export const SelectionMode: Story = {
     beforeEach: () => {
         useThreadListUIStore.setState({ isSelectionMode: true });
@@ -807,7 +807,7 @@ export const DockZeroCounts: Story = {
     },
     play: async ({ canvasElement }) => {
         const root = await sidebar(canvasElement);
-        const bar = await root.findByRole("group", { name: "Thread sections (shift-click to show several)" }, PAGE_WAIT);
+        const bar = await root.findByRole("group", { name: "Chat sections (shift-click to show several)" }, PAGE_WAIT);
 
         await expect(await within(bar).findByRole("button", { name: /^Archived, 0$/ }, PAGE_WAIT)).not.toHaveTextContent("0");
     },
@@ -826,11 +826,11 @@ export const EmptySection: Story = {
         msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures()) } },
     },
     play: async ({ canvasElement }) => {
-        const bar = await within(canvasElement).findByRole("group", { name: "Thread sections (shift-click to show several)" }, PAGE_WAIT);
+        const bar = await within(canvasElement).findByRole("group", { name: "Chat sections (shift-click to show several)" }, PAGE_WAIT);
 
         await userEvent.click(await within(bar).findByRole("button", { name: /^Archived, 0$/ }, PAGE_WAIT));
 
-        await expect(await within(canvasElement).findByText("No threads in this section", undefined, PAGE_WAIT)).toBeInTheDocument();
+        await expect(await within(canvasElement).findByText("No chats in this section", undefined, PAGE_WAIT)).toBeInTheDocument();
     },
 };
 
@@ -841,8 +841,8 @@ export const DetailsPanel: Story = {
         const toggles = await root.findAllByRole("button", { name: "Toggle Sidebar" }, PAGE_WAIT);
 
         await userEvent.click(toggles.at(-1) as HTMLElement);
-        await expect(await root.findByRole("tab", { name: "Thread" }, PAGE_WAIT)).toHaveAttribute("aria-selected", "true");
-        await expect(root.getByText("Thread summary")).toBeVisible();
+        await expect(await root.findByRole("tab", { name: "Chat" }, PAGE_WAIT)).toHaveAttribute("aria-selected", "true");
+        await expect(root.getByText("Chat summary")).toBeVisible();
     },
 };
 
@@ -967,11 +967,11 @@ export const ContextBox: Story = {
         // Nothing to read yet: the summary is one row with its action, and the settings follow under their own heading.
         await expect(root.queryByText('No summary available. Click "Generate" to create one.')).toBeNull();
         await expect(root.getByRole("button", { name: "Generate" })).toBeVisible();
-        await expect(root.getByRole("heading", { name: "Thread settings" })).toBeVisible();
+        await expect(root.getByRole("heading", { name: "Chat settings" })).toBeVisible();
     },
 };
 
-/** A thread with a summary: the full block, with its action to write it again, above the settings. */
+/** A chat with a summary: the full block, with its action to write it again, above the settings. */
 export const ContextBoxWithSummary: Story = {
     parameters: {
         msw: {
@@ -989,8 +989,8 @@ export const ContextBoxWithSummary: Story = {
 
         await openContext(canvasElement);
         await expect(await root.findByText(/A six-week launch plan/u, undefined, PAGE_WAIT)).toBeVisible();
-        await expect(root.getByRole("heading", { name: "Thread summary" })).toBeVisible();
-        await expect(root.getByRole("heading", { name: "Thread settings" })).toBeVisible();
+        await expect(root.getByRole("heading", { name: "Chat summary" })).toBeVisible();
+        await expect(root.getByRole("heading", { name: "Chat settings" })).toBeVisible();
     },
 };
 
@@ -1017,7 +1017,7 @@ export const PullRequestsInHeaderWhilePanelClosed: Story = {
     },
 };
 
-/** A thread that runs on a paired computer: the computer, its folder and the coding agent, which is working. */
+/** A chat that runs on a paired computer: the computer, its folder and the coding agent, which is working. */
 export const ContextBoxOnComputer: Story = {
     parameters: {
         // Axe checks the box. The computer thread's composer gives its textarea role="combobox", which axe rejects; that is the

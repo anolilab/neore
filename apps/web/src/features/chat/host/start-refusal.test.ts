@@ -26,7 +26,7 @@ describe(startRefusalText, () => {
         });
 
         expect(startRefusalText(error, i18n)).toBe(
-            "translated: That computer cannot run this thread in its own worktree. Update the Neore app on it, or start the thread from a computer that can.",
+            "translated: That computer cannot run this chat in its own worktree. Update the Neore app on it, or start the chat from a computer that can.",
         );
     });
 

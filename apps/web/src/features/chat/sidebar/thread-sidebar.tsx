@@ -156,7 +156,7 @@ const ThreadSummary: FC<{ threadId?: string }> = ({ threadId }) => {
             {thread?.summary && isTextModel ? (
                 <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                        <h2 className="text-foreground text-[15px] font-semibold">{t`Thread summary`}</h2>
+                        <h2 className="text-foreground text-[15px] font-semibold">{t`Chat summary`}</h2>
                         {generateButton}
                     </div>
                     <div className="text-muted-foreground surface-well rounded-[10px] px-3 py-2.5 text-[12.5px] leading-relaxed">
@@ -166,7 +166,7 @@ const ThreadSummary: FC<{ threadId?: string }> = ({ threadId }) => {
             ) : (
                 // Nothing to read yet: one row with its action, not a box of instructions.
                 <div className="surface-flat flex min-h-9 flex-wrap items-center justify-between gap-x-2 rounded-xl py-1 pr-1.5 pl-3">
-                    <h2 className="text-foreground text-sm font-medium">{t`Thread summary`}</h2>
+                    <h2 className="text-foreground text-sm font-medium">{t`Chat summary`}</h2>
                     {isTextModel ? (
                         generateButton
                     ) : (
@@ -177,7 +177,7 @@ const ThreadSummary: FC<{ threadId?: string }> = ({ threadId }) => {
 
             <section aria-labelledby="thread-settings-heading" className="space-y-3">
                 <h2 className="text-foreground text-[15px] font-semibold" id="thread-settings-heading">
-                    {t`Thread settings`}
+                    {t`Chat settings`}
                 </h2>
                 <div className="divide-border/50 border-border/50 divide-y rounded-xl border *:p-3">
                     <div className="flex items-center justify-between gap-3">
@@ -237,7 +237,7 @@ const ThreadSummary: FC<{ threadId?: string }> = ({ threadId }) => {
                 onOpenChange={setIsOptimizerOpen}
                 open={isOptimizerOpen}
                 threadId={threadId}
-                title={t`Optimize thread system prompt`}
+                title={t`Optimize chat system prompt`}
             />
         </div>
     );
@@ -359,7 +359,7 @@ const ThreadSidebar: FC<ThreadSidebarProps> = ({ threadId }) => {
                         <TabsList className="w-full" variant="default">
                             <TabsTrigger value="summary">
                                 <MessageSquare aria-hidden="true" className="size-3.5 @min-[22rem]:mr-1.5" />
-                                <span className="@max-[22rem]:sr-only">{t`Thread`}</span>
+                                <span className="@max-[22rem]:sr-only">{t`Chat`}</span>
                             </TabsTrigger>
                             <TabsTrigger value="prompts">
                                 <FileText aria-hidden="true" className="size-3.5 @min-[22rem]:mr-1.5" />

@@ -142,7 +142,7 @@ const RenameThreadDialog = ({ onOpenChange, open, restoreFocus, storedTitle, thr
         <Dialog onOpenChange={onOpenChange} open={open}>
             <DialogContent className="sm:max-w-sm" finalFocus={returnFocusTo} initialFocus={titleInput}>
                 <DialogHeader>
-                    <DialogTitle>{t`Rename thread`}</DialogTitle>
+                    <DialogTitle>{t`Rename chat`}</DialogTitle>
                 </DialogHeader>
                 <form className="flex flex-col gap-3" onSubmit={onSubmit}>
                     <div className="flex flex-col gap-1.5">

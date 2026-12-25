@@ -318,35 +318,35 @@ describe("ThreadOptionsMenu", () => {
             follow.state = "off";
             renderMenu();
 
-            expect(screen.getByRole("menuitem", { name: "Follow thread" })).toBeTruthy();
-            expect(screen.getByRole("menuitem", { name: "Mute thread" })).toBeTruthy();
-            expect(screen.queryByRole("menuitem", { name: "Unfollow thread" })).toBeNull();
+            expect(screen.getByRole("menuitem", { name: "Follow chat" })).toBeTruthy();
+            expect(screen.getByRole("menuitem", { name: "Mute chat" })).toBeTruthy();
+            expect(screen.queryByRole("menuitem", { name: "Unfollow chat" })).toBeNull();
         });
 
         it("offers Unfollow and Mute while the thread is followed", () => {
             follow.state = "on";
             renderMenu();
 
-            expect(screen.getByRole("menuitem", { name: "Unfollow thread" })).toBeTruthy();
-            expect(screen.getByRole("menuitem", { name: "Mute thread" })).toBeTruthy();
-            expect(screen.queryByRole("menuitem", { name: "Follow thread" })).toBeNull();
+            expect(screen.getByRole("menuitem", { name: "Unfollow chat" })).toBeTruthy();
+            expect(screen.getByRole("menuitem", { name: "Mute chat" })).toBeTruthy();
+            expect(screen.queryByRole("menuitem", { name: "Follow chat" })).toBeNull();
         });
 
         it("offers Follow and Unfollow while the thread is muted", () => {
             follow.state = "muted";
             renderMenu();
 
-            expect(screen.getByRole("menuitem", { name: "Follow thread" })).toBeTruthy();
-            expect(screen.getByRole("menuitem", { name: "Unfollow thread" })).toBeTruthy();
-            expect(screen.queryByRole("menuitem", { name: "Mute thread" })).toBeNull();
+            expect(screen.getByRole("menuitem", { name: "Follow chat" })).toBeTruthy();
+            expect(screen.getByRole("menuitem", { name: "Unfollow chat" })).toBeTruthy();
+            expect(screen.queryByRole("menuitem", { name: "Mute chat" })).toBeNull();
         });
 
         it("shows no follow item until the state has loaded", () => {
             follow.state = undefined;
             renderMenu();
 
-            expect(screen.queryByRole("menuitem", { name: "Follow thread" })).toBeNull();
-            expect(screen.queryByRole("menuitem", { name: "Mute thread" })).toBeNull();
+            expect(screen.queryByRole("menuitem", { name: "Follow chat" })).toBeNull();
+            expect(screen.queryByRole("menuitem", { name: "Mute chat" })).toBeNull();
         });
 
         it("says the follow state could not be loaded, instead of hiding the items", () => {
@@ -355,7 +355,7 @@ describe("ThreadOptionsMenu", () => {
             renderMenu();
 
             expect(screen.getByRole("menuitem", { name: "Couldn't load follow state" }).getAttribute("aria-disabled")).toBe("true");
-            expect(screen.queryByRole("menuitem", { name: "Follow thread" })).toBeNull();
+            expect(screen.queryByRole("menuitem", { name: "Follow chat" })).toBeNull();
         });
 
         it("offers no follow choice from a cached state while the refetch fails", () => {
@@ -364,8 +364,8 @@ describe("ThreadOptionsMenu", () => {
             renderMenu();
 
             expect(screen.getByRole("menuitem", { name: "Couldn't load follow state" })).toBeTruthy();
-            expect(screen.queryByRole("menuitem", { name: "Follow thread" })).toBeNull();
-            expect(screen.queryByRole("menuitem", { name: "Mute thread" })).toBeNull();
+            expect(screen.queryByRole("menuitem", { name: "Follow chat" })).toBeNull();
+            expect(screen.queryByRole("menuitem", { name: "Mute chat" })).toBeNull();
         });
 
         it("disables the follow items while a change is in flight", () => {
@@ -373,14 +373,14 @@ describe("ThreadOptionsMenu", () => {
             follow.isPending = true;
             renderMenu();
 
-            expect(screen.getByRole("menuitem", { name: "Follow thread" }).getAttribute("aria-disabled")).toBe("true");
-            expect(screen.getByRole("menuitem", { name: "Mute thread" }).getAttribute("aria-disabled")).toBe("true");
+            expect(screen.getByRole("menuitem", { name: "Follow chat" }).getAttribute("aria-disabled")).toBe("true");
+            expect(screen.getByRole("menuitem", { name: "Mute chat" }).getAttribute("aria-disabled")).toBe("true");
         });
 
         it("sets the chosen state when an item is clicked", () => {
             follow.state = "off";
             renderMenu();
-            fireEvent.click(screen.getByRole("menuitem", { name: "Mute thread" }));
+            fireEvent.click(screen.getByRole("menuitem", { name: "Mute chat" }));
 
             expect(follow.setState).toHaveBeenCalledWith("muted");
         });

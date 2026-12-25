@@ -82,7 +82,7 @@ const SnoozeTimeDialog = ({ description, onChoose, onOpenChange, open, restoreFo
                 <DialogHeader>
                     <DialogTitle>{t`Snooze until`}</DialogTitle>
                     <DialogDescription>
-                        {description ?? t`The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner.`}
+                        {description ?? t`The chat leaves your active list until then. An approval, a question or a failed run brings it back sooner.`}
                     </DialogDescription>
                 </DialogHeader>
                 <form className="flex flex-col gap-3" noValidate onSubmit={onSubmit}>

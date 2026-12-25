@@ -67,7 +67,7 @@ describe("SearchBar", () => {
     it("labels the input and the clear button", () => {
         render(<SearchBar {...baseProps} />);
 
-        expect(screen.getByRole("combobox", { name: "Search thread titles and summaries" })).toBeTruthy();
+        expect(screen.getByRole("combobox", { name: "Search chat titles and summaries" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Clear search" })).toBeTruthy();
     });
 

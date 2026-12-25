@@ -27,7 +27,7 @@ const PromptEmptyState = ({ isLoggedIn, onCreatePrompt, promptCount }: PromptEmp
             <div className="space-y-2">
                 <h2 className="text-[15px] font-semibold">{t`No prompts yet`}</h2>
                 <p className="text-muted-foreground max-w-sm text-sm">
-                    {t`Create your first prompt to use as a system prompt for your threads. You can also use them via slash commands.`}
+                    {t`Create your first prompt to use as a system prompt for your chats. You can also use them via slash commands.`}
                 </p>
             </div>
             {!isLoggedIn && (

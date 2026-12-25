@@ -218,7 +218,7 @@ const SystemPromptOptimizerDialogBody: FC<SystemPromptOptimizerDialogBodyProps> 
                 {seedState === "stale-edits" && (
                     <div className="surface-well flex items-center gap-2 rounded-lg px-3 py-2 text-sm" role="status">
                         <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
-                        <span className="flex-1">{t`This thread's system prompt changed while you were editing.`}</span>
+                        <span className="flex-1">{t`This chat's system prompt changed while you were editing.`}</span>
                         <Button disabled={isOptimizing} onClick={loadNewPrompt} size="sm" type="button" variant="outline">
                             {t`Load new prompt`}
                         </Button>
