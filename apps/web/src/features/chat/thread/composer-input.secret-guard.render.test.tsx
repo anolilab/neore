@@ -739,6 +739,13 @@ describe("ComposerInput with the attach flag on", () => {
         expect(useChatUIStore.getState().composerText).toMatch(ONE_SAVED_ONE_HELD);
 
         harness.fail = null;
+        // The first one is saved as the OpenAI key by now: the one that is left must not replace it.
+        chooseIn(await rowAt(0), "openai");
+
+        expect(screen.getByRole("alert").textContent).toBe("Another secret here already goes to that place.");
+        expect(screen.getByRole("button", { name: "Continue and send" }).hasAttribute("disabled")).toBe(true);
+
+        chooseIn(await rowAt(0), "groq");
         fireEvent.click(screen.getByRole("button", { name: "Continue and send" }));
 
         await waitFor(() => expect(harness.sendMessage).toHaveBeenCalledTimes(1), { timeout: SLOW });
