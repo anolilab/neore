@@ -172,6 +172,14 @@ describe("a form as fields", () => {
         expect(mapForm({ ...form({}), message: "ask\u{0} HUNTER2-VALUE\u{1B}[31m" }, SCRUB)).toMatchObject({ message: "ask ***[31m" });
     });
 
+    it("masks a value an invisible character splits, once the character is taken out", () => {
+        const split = "HUNTER2-\u{200B}VALUE";
+        const mapped = ready({ ...form({ a: { description: `see ${split}`, title: `${split} is`, type: "string" } }), message: `ask ${split}` });
+
+        expect(mapped.message).toBe("ask ***");
+        expect(mapped.fields[0]).toMatchObject({ description: "see ***", label: "*** is" });
+    });
+
     it("cuts a label at 200 UTF-16 units, a description at 500 and the message at 2000, with an ellipsis, as the backend counts", () => {
         const long = "ä".repeat(600);
         const mapped = ready({ ...form({ a: { description: long, title: long, type: "string" } }), message: "m".repeat(2500) });
@@ -502,6 +510,15 @@ describe("which fields can carry a secret", () => {
         ["a text asking where the token should be stored", { where: { description: "Where should the token be stored?", title: "Location", type: "string" } }],
     ])("lets through %s", (_name, properties) => {
         expect(refusedBy(properties)).toBe(false);
+    });
+
+    it("does not let a where or how question skip the check when it holds a value that is a secret itself", () => {
+        const key = ["sk", "ant", "api03", "abcdefghijklmnopqrstuvwx1234"].join("-");
+
+        expect(refusedBy({ where: { description: `Where is the token ${key} kept?`, title: "Location", type: "string" } })).toBe(true);
+        expect(refusedBy({ how: { description: `How was the token ${key.replaceAll("-", "-\u{200B}")} made?`, title: "Method", type: "string" } })).toBe(true);
+        // The same question without the value stays through, as above.
+        expect(refusedBy({ where: { description: "Where is the token kept?", title: "Location", type: "string" } })).toBe(false);
     });
 
     it.each([

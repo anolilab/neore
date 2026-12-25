@@ -2159,6 +2159,10 @@ msgstr "1080p"
 msgid "12 seconds"
 msgstr "12 秒"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "14 tickets, 3 things to fix"
+msgstr "14 个工单，3 处要修"
+
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "16:9 (Landscape)"
 msgstr "16:9（横屏）"
@@ -2284,6 +2288,10 @@ msgstr "4000 亿参数 MoE，每个 token 激活 130 亿参数"
 #: src/features/marketing/data/models-data.ts
 msgid "4K"
 msgstr "4K"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "5 articles, 1 worth reading"
+msgstr "5 篇文章，1 篇值得读"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "50,000 requests/day"
@@ -2603,6 +2611,7 @@ msgstr "已保存密钥。留空即可保留。更改端点、区域或访问密
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "列表中的某个内置工具已不存在。请在保存前将其移除。"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "A loaf coming out of the oven"
 msgstr "刚出炉的面包"
@@ -2901,6 +2910,14 @@ msgstr "标签、#id、.class、tag.class 或 tag#id。留空则监视整个页�
 msgid "A task is stuck"
 msgstr "任务卡住了"
 
+#: src/features/tasks/components/tasks-page.tsx
+msgid "A task needs an account."
+msgstr "任务需要账户。"
+
+#: src/features/marketing/components/landing-chat-provider.tsx
+msgid "A task needs words and cannot take files. Pick “Now” to send a file."
+msgstr "任务需要文字，且不能带文件。要发送文件，请选择“现在”。"
+
 #: src/features/projects/components/team-note-entry.tsx
 msgid "A teammate"
 msgstr "团队成员"
@@ -2989,6 +3006,7 @@ msgstr "已存在同名的工作树文件夹。"
 msgid "A worktree for each thread"
 msgstr "每个对话一个工作树"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "A yellow poster for our bakery"
 msgstr "面包店的黄色海报"
@@ -4662,6 +4680,10 @@ msgstr "加载 {routeName} 页面时出错。"
 msgid "An event cannot end before it starts."
 msgstr "活动的结束日期不能早于开始日期。"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "An example. A second model checks each result."
+msgstr "这是一个示例。每个结果都由第二个模型检查。"
+
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "An excluded server was removed or its address changed. Until you remove it here, the bot gets none of your own servers' tools."
 msgstr "已排除的服务器已被删除或地址已更改。在你从这里移除它之前，机器人不会获得你自己服务器的任何工具。"
@@ -5492,8 +5514,8 @@ msgid "Ask"
 msgstr "提出"
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
-msgid "Ask a question, <0>make images</0> and <1>video</1>, or <2>change code</2>. You pick who does it."
-msgstr "提问、<0>生成图片</0>和<1>视频</1>，或<2>修改代码</2>。由谁来做，你说了算。"
+#~ msgid "Ask a question, <0>make images</0> and <1>video</1>, or <2>change code</2>. You pick who does it."
+#~ msgstr "提问、<0>生成图片</0>和<1>视频</1>，或<2>修改代码</2>。由谁来做，你说了算。"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Ask a quick question…"
@@ -6199,6 +6221,14 @@ msgstr "批次大小"
 msgid "Batch size must be between 1 and 1000"
 msgstr "批次大小必须在 1 到 1000 之间"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Becomes a task once you have a free account."
+msgstr "注册免费账户后就会成为任务。"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Becomes a task once you sign in."
+msgstr "登录后就会成为任务。"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "bedrock"
 msgstr "bedrock"
@@ -6226,6 +6256,10 @@ msgstr "在设为“询问”的已连接工具暂停聊天之前，会由一个
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Before each reply, the memories most relevant to the message are added to the prompt, weighted by relevance, confidence, importance and recency."
 msgstr "每次回复前，与该消息最相关的记忆会被加入提示词，并按相关性、置信度、重要性和时效性加权。"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Before work"
+msgstr "上班之前"
 
 #: src/features/workflow/templates/index.ts
 msgid "beginner"
@@ -9875,6 +9909,10 @@ msgstr "使用 Google 继续"
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 msgid "Continue without it"
 msgstr "不使用它，继续"
+
+#: src/features/tasks/components/tasks-page.tsx
+msgid "Continue, and it opens here ready to save"
+msgstr "继续后，它会在这里打开，随时可保存"
 
 #: src/features/chat/thread/parent-chat-breadcrumb.tsx
 msgid "Continued from {title}"
@@ -15050,6 +15088,14 @@ msgstr "所有模型和工具"
 msgid "Every model returns to its default on or off setting."
 msgstr "每个模型都会恢复为其默认的开启或关闭设置。"
 
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "Every Monday at {monday}"
+msgstr "每周一 {monday}"
+
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "Every night at {night}"
+msgstr "每晚 {night}"
+
 #: src/features/chat/group/group-mode.ts
 msgid "Every participant answers on its own, without seeing the others; a synthesizer can merge the answers."
 msgstr "每位参与者独立回答，互不可见；汇总者可以合并这些回答。"
@@ -15123,6 +15169,10 @@ msgstr "完全匹配"
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Exactly what it will be told to do, with nobody present"
 msgstr ""
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Examples"
+msgstr "示例"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Examples for"
@@ -17157,6 +17207,10 @@ msgstr "帮我找附近最好的意大利餐厅"
 msgid "Find tutorials on how to learn Python programming"
 msgstr "查找学习 Python 编程的教程"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Find what was written about our trade since yesterday"
+msgstr "查找从昨天起关于我们行业的报道"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Finding, reading and comparing sources."
 msgstr "查找、阅读和比较资料来源。"
@@ -17197,6 +17251,10 @@ msgstr "当子智能体、模型或其他人向其发送消息时触发。你自
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "First of each month at 9 AM"
 msgstr "每月 1 日上午 9 点"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
+msgstr "首次运行：{nextRun}（你的当地时间）。时钟调整时，计划仍按 UTC 执行。"
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "First slide"
@@ -17279,6 +17337,10 @@ msgstr "水平翻转"
 #: src/features/canvas/canvas-panel.tsx
 msgid "Flip Vertical"
 msgstr "垂直翻转"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Flour gets cheaper in spring. The other four articles repeat one press release."
+msgstr "面粉春天会降价。另外四篇都在重复同一份新闻稿。"
 
 #: src/features/marketing/data/models-data.ts
 msgid "fluid motion"
@@ -17614,8 +17676,8 @@ msgid "Free tier to start. Scale as you grow. Provider costs passed through at c
 msgstr "从免费版开始，随业务增长扩展。提供商费用按成本转嫁——你只需为网关付费。"
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
-msgid "Free to start, with 20 messages a day. No credit card."
-msgstr "免费开始，每天 20 条消息。无需信用卡。"
+#~ msgid "Free to start, with 20 messages a day. No credit card."
+#~ msgstr "免费开始，每天 20 条消息。无需信用卡。"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Freehand Draw"
@@ -18259,6 +18321,11 @@ msgstr "返回"
 msgid "Go Back"
 msgstr "返回"
 
+#: src/features/marketing/landing-chat/hero.tsx
+#: src/routes/(public)/index.tsx
+msgid "Go to bed. It’s done."
+msgstr "去睡吧。都办好了。"
+
 #: src/features/marketing/landing-chat/header-parts.tsx
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Go to chat"
@@ -18412,6 +18479,7 @@ msgstr "以更低成本获得良好的编程质量"
 msgid "Good for"
 msgstr "擅长"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "Good morning, we are open"
 msgstr "早上好，我们开门了"
@@ -18870,6 +18938,10 @@ msgstr "免提模式语音已更新"
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Happens on"
 msgstr "发生于"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Harbour Bakery now asks $5.20 for a loaf, up from $4.80. The other two did not change."
+msgstr "海港面包店的一条面包从 $4.80 涨到了 $5.20。另外两家没有变化。"
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Has a computer"
@@ -20052,6 +20124,10 @@ msgstr "耗时 {0}ms"
 msgid "In a debate, the pro and contra roles argue for up to three rounds, and a synthesizer role writes the outcome."
 msgstr "辩论中，正方和反方角色最多进行三轮论证，由综合角色撰写结论。"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "In a moment"
+msgstr "马上"
+
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -20103,6 +20179,10 @@ msgstr "文件中包含：{skillCount}/{0} 个技能，{1}/{2} 个计划任务�
 #: src/features/chat/thread/review-secrets-dialog.tsx
 msgid "In the message, as it was typed"
 msgstr "按输入原样放入消息"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "In the morning"
+msgstr "早上"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "In the server settings, turn on \"Enable CORS\"."
@@ -22743,6 +22823,10 @@ msgstr "需要 Anthropic 旗舰 Opus 的长时间编程和知识工作"
 msgid "Longest the answer may take, in milliseconds"
 msgstr "答案允许的最长耗时，单位为毫秒"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Look at the prices of three other bakeries and tell me what changed"
+msgstr "看看另外三家面包店的价格，告诉我有什么变化"
+
 #: src/features/develop/lib/fix-prompts.ts
 msgid "Look at the reviews that requested changes on pull request {address}. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review, what you changed."
 msgstr "查看拉取请求 {address} 中请求更改的审查。将每项请求的更改与代码及拉取请求的目的进行核对；只做站得住脚的更改并推送。不要仅因为审查要求就做某项更改：列出你没有采纳的更改及原因，供我确认。在本地运行测试并证明它们已通过；推送之后，确认拉取请求上的检查项均为绿色。然后针对每条审查，总结你做了哪些更改。"
@@ -23132,12 +23216,12 @@ msgid "Many models in one chat. Ask a question, make images and video, or change
 msgstr "多种模型，一个聊天。提问、制作图片和视频，或修改代码，由你选择用哪个模型来完成。免费开始使用。"
 
 #: src/routes/(public)/index.tsx
-msgid "Many models. One chat."
-msgstr "众多模型。一个聊天。"
+#~ msgid "Many models. One chat."
+#~ msgstr "众多模型。一个聊天。"
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
-msgid "Many models.<0/>One chat."
-msgstr "众多模型。<0/>一个聊天。"
+#~ msgid "Many models.<0/>One chat."
+#~ msgstr "众多模型。<0/>一个聊天。"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Many quick tries"
@@ -25348,6 +25432,10 @@ msgstr "较新"
 msgid "newest"
 msgstr "最新"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "News"
+msgstr "新闻"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Newsletter hero"
 msgstr "新闻简报头图"
@@ -26791,6 +26879,10 @@ msgstr "新颖的基于扩散的语言模型架构"
 msgid "now"
 msgstr "刚刚"
 
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "Now"
+msgstr "现在"
+
 #. placeholder {0}: memory.successor
 #: src/features/settings/components/personalization/retired-memories.tsx
 msgid "Now remembered as: {0}"
@@ -27023,9 +27115,17 @@ msgstr "默认开启"
 msgid "On disk, but in no saved state"
 msgstr "在磁盘上，但不在任何已保存的状态中"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "On Monday"
+msgstr "周一"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "On this computer"
 msgstr "在此电脑上"
+
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "On weekdays at {weekdays}"
+msgstr "工作日 {weekdays}"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "On WhatsApp a reply is sent only while the 24-hour service window from the contact's last message is open."
@@ -27150,6 +27250,10 @@ msgstr "每行一个模型或推理配置文件 ID，例如 us.anthropic.claude-
 #: src/features/evals/components/case-fields.tsx
 msgid "One per line, matched by file name — for files not in your knowledge base yet."
 msgstr "每行一个，按文件名匹配——用于尚未加入知识库的文件。"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "One price went up"
+msgstr "一个价格上涨"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "One workspace for chat, images, video, documents, and code. 30+ AI models, one subscription."
@@ -28075,6 +28179,10 @@ msgstr "正在打开共享页面…"
 #: src/features/chat/thread/connector-sign-in-row.tsx
 msgid "Opening…"
 msgstr "正在打开…"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Opens as a task. You check it before it is saved."
+msgstr "会作为任务打开，保存前由你检查。"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Operating system"
@@ -29404,6 +29512,7 @@ msgstr "计划"
 msgid "Plan my week"
 msgstr "规划我的一周"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "Plan two days in Lisbon"
 msgstr "规划里斯本两日游"
@@ -30001,6 +30110,10 @@ msgstr "价格：从高到低"
 #: src/components/model-picker/model-picker.tsx
 msgid "Price: low to high"
 msgstr "价格：从低到高"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Prices"
+msgstr "价格"
 
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
@@ -31081,6 +31194,7 @@ msgstr "阅读指南"
 msgid "Read the list again"
 msgstr "重新读取列表"
 
+#: src/features/marketing/landing-chat/hero.tsx
 #: src/features/marketing/landing-chat/schedule-answer.tsx
 msgid "Read the new support tickets and write a summary"
 msgstr "阅读新的支持工单并撰写摘要"
@@ -33653,6 +33767,10 @@ msgstr "正在保存…"
 msgid "Say it in plain words. Claude Code or Codex starts on a fresh copy of your repository, once you approve."
 msgstr "用平常的话说出来。你批准后，Claude Code 或 Codex 会在仓库的全新副本上开始。"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Say what should be done, and when. Neore does it with the model you pick, and a second one checks the result."
+msgstr "说出要做什么、什么时候做。Neore 用你选的模型完成，再由第二个模型检查结果。"
+
 #: src/features/projects/lib/team-note-messages.ts
 msgid "Say why it was decided."
 msgstr "请说明决定的原因。"
@@ -35744,6 +35862,10 @@ msgstr "网站登录信息"
 msgid "Site logins can't be saved, changed or deleted while impersonating."
 msgstr "模拟用户期间无法保存、更改或删除网站登录信息。"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Six people cannot open their invoice, two orders went to the old address, and the return form fails on phones."
+msgstr "六个人打不开发票，两个订单寄到了旧地址，退货表单在手机上无法使用。"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/devices/components/device-tool-call.tsx
 #: src/features/workflow/components/nodes/mask-editor.tsx
@@ -36917,6 +37039,14 @@ msgstr "开始工作正在等待此 {requestNoun} 的最新状态。"
 msgid "Starting…"
 msgstr "正在启动…"
 
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Starts a chat."
+msgstr "开始聊天。"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Starts a chat. 20 messages a day are free with an account."
+msgstr "开始聊天。注册账户后每天 20 条消息免费。"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Starts in {onlyProject}, the one project this computer may be used in."
 msgstr "将在 {onlyProject} 中启动，这是唯一可使用此计算机的项目。"
@@ -37871,6 +38001,10 @@ msgstr "监督模式"
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Supervised: a person at every step"
 msgstr "受监督：每一步都有人参与"
+
+#: src/features/marketing/landing-chat/hero.tsx
+msgid "Support tickets"
+msgstr "支持工单"
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Supported formats: ChatGPT export (conversations.json), Google Gemini (Takeout ZIP), Claude.ai export, a Neore data export (.json), Claude Code or Codex CLI session files (.jsonl)."
@@ -45809,6 +45943,11 @@ msgstr "何时使用"
 msgid "When to use: {0}"
 msgstr "何时使用：{0}"
 
+#. placeholder {0}: labels[value]
+#: src/features/marketing/landing-chat/when-control.tsx
+msgid "When: {0}"
+msgstr "时间：{0}"
+
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Where a sub-agent or side chat opens"
 msgstr "子代理或侧边聊天的打开位置"
@@ -47251,6 +47390,10 @@ msgstr "你的系统可能会在 Neore 收到之前先处理此组合键，因�
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"
 msgstr "你的标签"
+
+#: src/features/tasks/components/tasks-page.tsx
+msgid "Your task is waiting"
+msgstr "你的任务在等你"
 
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Your team note is still saving."
