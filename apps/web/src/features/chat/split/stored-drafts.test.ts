@@ -299,6 +299,31 @@ describe("restoring", () => {
         expect(composerAttachments).toMatchObject([{ fileId: "file-1", name: "a.png", restoredSize: 3, status: "complete" }]);
     });
 
+    it("brings a voice note back with its words, and leaves out one whose words are not text", () => {
+        const store = useChatUIStore.getState();
+
+        bindStoredDrafts("thread-a", "user-1", false);
+
+        const id = store.addAttachment(new File(["sound"], "voice-note.wav", { type: "audio/wav" }));
+
+        store.updateAttachment(id, { fileId: "file-note", status: "complete", voiceNote: { isCut: true, transcript: "Move the review" } });
+        vi.advanceTimersByTime(DRAFT_WRITE_DELAY_MS);
+
+        const key = draftKey("user-1", "thread-a");
+        const saved = localStorage.getItem(key) ?? "";
+
+        const reopen = (stored: string) => {
+            localStorage.setItem(draftKey("user-1", "thread-b"), stored);
+            useChatUIStore.getState().clearComposer();
+            bindStoredDrafts("thread-b", "user-1", false);
+
+            return useChatUIStore.getState().composerAttachments;
+        };
+
+        expect(reopen(saved)).toMatchObject([{ fileId: "file-note", voiceNote: { isCut: true, transcript: "Move the review" } }]);
+        expect(reopen(saved.replace('"Move the review"', "7"))).toStrictEqual([]);
+    });
+
     it("never replaces text being typed", () => {
         put("thread-a", "old draft");
         type("typing");

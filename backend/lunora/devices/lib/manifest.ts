@@ -23,7 +23,7 @@ export type AcpOffer = Infer<typeof vAcpOffer>;
 /** Tool names the device may advertise: `fs_read`, `shell_run`, `mcp__<server>__<tool>`. */
 export const DEVICE_TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/u;
 
-const KINDS: ReadonlySet<string> = new Set(["fs", "mcp", "shell"]);
+const KINDS: ReadonlySet<string> = new Set(["browser", "fs", "mcp", "shell"]);
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 

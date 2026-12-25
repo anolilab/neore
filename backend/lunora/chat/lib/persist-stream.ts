@@ -23,6 +23,8 @@
  * {@link StreamFailedError} is thrown so the caller's catch writes the error
  * chunk and marks the thread failed.
  *
+ * A tool call shows while the model writes its arguments and while it runs (`live-tool-calls.ts`), until its step is saved.
+ *
  * A sidebar stop ends the stream row, which a run notices on its next chunk write. A
  * long tool step writes none, so the pipe also looks at the row: while no part has
  * arrived for {@link STOP_POLL_MS}. A stop found that way
@@ -34,6 +36,7 @@ import type { Id } from "../../_generated/dataModel";
 import { stepCountIs } from "ai";
 import type { ActionCtx } from "../../_generated/server";
 import { createToolProgressWriter, ProgressStreamClosedError } from "./mcp-progress";
+import type { LiveToolCalls } from "./live-tool-calls";
 import { isRunReplaced } from "./run-epoch";
 import type { ToolProgressSink } from "./mcp-progress";
 
@@ -244,12 +247,23 @@ async function* untilStopped<T>(
     }
 }
 
-export const pipeToPersistentChunks = async (
-    // Without `runQuery` the pipe only learns of a stop from a refused write.
-    ctx: Partial<Pick<ActionCtx, "runQuery">> & Pick<ActionCtx, "runMutation">,
+interface PipeOptions {
+    /** Shows the tool calls the model writes and runs (`live-tool-calls.ts`); without it none is shown before its step is saved. */
+    liveCalls?: LiveToolCalls;
+    runEpoch?: number;
+    steeredBefore?: () => boolean;
+    stopPollMs?: number;
+}
+
+/** What a run writes with: without `runQuery` the pipe only learns of a stop from a refused write. */
+type PipeCtx = Partial<Pick<ActionCtx, "runQuery">> & Pick<ActionCtx, "runMutation">;
+type FullStream = AsyncIterable<{ error?: unknown; text?: string; type: string }>;
+
+const pipeParts = async (
+    ctx: PipeCtx,
     streamId: string,
-    fullStream: AsyncIterable<{ error?: unknown; text?: string; type: string }>,
-    { runEpoch, steeredBefore, stopPollMs = STOP_POLL_MS }: { runEpoch?: number; steeredBefore?: () => boolean; stopPollMs?: number } = {},
+    fullStream: FullStream,
+    { liveCalls, runEpoch, steeredBefore, stopPollMs = STOP_POLL_MS }: PipeOptions,
 ): Promise<PipedStream> => {
     let pending: StreamText = { reasoning: "", text: "" };
     let unsaved: StreamText = { reasoning: "", text: "" };
@@ -337,6 +351,13 @@ export const pipeToPersistentChunks = async (
                     await flush();
                 }
 
+                // The same for the text before a tool call: it would wait for as long as the model writes the arguments.
+                if (part.type === "tool-input-start" && (pending.text || pending.reasoning)) {
+                    await flush();
+                }
+
+                liveCalls?.onPart(part);
+
                 // A finished step is saved as its own message by the agent, so from here on its text is not the reply's to keep.
                 if (part.type === "finish-step") {
                     if (pending.text || pending.reasoning) {
@@ -349,6 +370,7 @@ export const pipeToPersistentChunks = async (
                     }
 
                     unsaved = { reasoning: "", text: "" };
+                    await liveCalls?.close();
                 }
 
                 // A step starts after its `prepareStep`, where a steer is delivered,
@@ -389,4 +411,13 @@ export const pipeToPersistentChunks = async (
     }
 
     return { firstTokenTime, pending, unsaved };
+};
+
+export const pipeToPersistentChunks = async (ctx: PipeCtx, streamId: string, fullStream: FullStream, options: PipeOptions = {}): Promise<PipedStream> => {
+    try {
+        return await pipeParts(ctx, streamId, fullStream, options);
+    } finally {
+        // However it ended, nothing may keep saying that a call is being written.
+        await options.liveCalls?.close();
+    }
 };

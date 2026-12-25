@@ -70,8 +70,9 @@ mac:
     entitlements: build/entitlements.mac.plist
     entitlementsInherit: build/entitlements.mac.plist
     extendInfo:
-        # The web app's voice input asks for the microphone; without this key macOS denies it silently.
-        NSMicrophoneUsageDescription: Neore uses the microphone for voice input when you start dictation.
+        # The web app's voice input and sites in the browser panel ask for these; without its key macOS ends the app that asks.
+        NSCameraUsageDescription: Neore uses the camera only for a site in its browser panel that you allow to use it.
+        NSMicrophoneUsageDescription: Neore uses the microphone for voice input when you start dictation, and for a site in its browser panel that you allow to use it.
 # Windows code signing is Authenticode (decided), not Azure Trusted Signing. electron-builder
 # reads WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD from the environment; unset, the installer is unsigned.
 win:

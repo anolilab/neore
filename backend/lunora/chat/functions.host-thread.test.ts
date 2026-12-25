@@ -78,6 +78,7 @@ let threadId: string;
 beforeAll(async () => {
     registerModule(registry, "chat_functions", await import("./functions"));
     registerModule(registry, "agent_threads", await import("../agent/threads"));
+    registerModule(registry, "auth_functions", await import("../auth/functions"));
     registerModule(registry, "lib_claim_once", await import("../lib/claim-once"));
     registerModule(registry, "agent_branches", await import("../agent/branches"));
     registerModule(registry, "agent_messages", await import("../agent/messages"));
@@ -547,6 +548,17 @@ describe("regenerating the title of a cloud thread", () => {
             await context.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, permission, threadId: grantedThreadId, userId: GRANTEE });
         });
     };
+
+    it("refuses an owner whose local model writes titles: the app asks that model itself", async () => {
+        const cloud = await cloudThread();
+
+        await harness.run(async (ctx: any) => await ctx.db.insert("userSettings", { backgroundModel: "custom:ollama/llama3.2:3b", userId: OWNER }));
+
+        await expect(harness.withIdentity({ userId: OWNER }).action(regenerateThreadTitle as never, { threadId: cloud } as never)).rejects.toMatchObject({
+            code: "CONFLICT",
+            message: expect.stringContaining("local model"),
+        });
+    });
 
     it("accepts the owner's request", async () => {
         const cloud = await cloudThread();

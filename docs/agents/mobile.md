@@ -30,3 +30,95 @@ to `apps/mobile` unless they start with a top-level folder.
   submit alone (composed text confirmed) sends nothing; a newline alone (Shift+Enter) is text. The dependency is patched
   (`patches/react-native-external-keyboard@2.0.2.patch`: no submit from an Android soft keyboard's key event or from iOS marked text). It
   needs a native build (runtime version policy `fingerprint`: no OTA); `supportsTablet` is off, so no iPad focus effects.
+
+## OFFLINE CACHE
+
+- **Mobile offline cache** (`apps/mobile/src/offline/`, mobile-acp-and-remote-control.md §3.5) — read-only
+  `expo-sqlite` copy of the thread list, the last 50 messages of the 20 newest threads, and host/worker status. Every
+  row has `syncedAt`; every upsert is guarded in SQL (`updated_at`, then `synced_at`) and `mergeRows` keeps the newer
+  copy and drops nothing, because a row absent from either side proves no deletion (eviction by the caps is not a
+  delete either). There is deliberately no outbox table: offline, `write-gate.ts` disables the composer, send,
+  approve, cancel and start controls, and `reconnect.ts` only re-runs reads. Any Lunora `.mutation(` call in the app
+  must pass `onlineOnly: true` (actions are never queued and take no such option), or the client queues it and replays it on reconnect (`reconnect.test.ts`
+  scans for it). The cache is bound to one account (`bindOwner`; a different id empties it) and `clear()` runs on
+  sign-out; a save from a screen of a signed-out account is refused. Sign-out empties the cache BEFORE it asks the
+  server (`auth/sign-out.ts`), so a failing or hanging request leaves nothing behind. Locked threads are never cached,
+  and a chat the server refuses (`FORBIDDEN`/`NOT_FOUND`/`THREAD_LOCKED`, not a lapsed sign-in) is forgotten with its
+  statuses and cleared from the screen (`message-read.ts`). Every start signs the stored user in before the first
+  token mint answers (`session-state.ts`, `isConfirming`: not offline yet, but every write control waits for the token like a
+  connection being checked; the splash holds until the chat list has read its saved rows, at most 2 s,
+  `splash-gate.ts`). A mint still out when a sign-in or sign-out starts applies nothing (`createAuthEpoch`); a sign-out closes the epoch until the next sign-in, so a mint begun during its teardown applies nothing either. A mint with no answer keeps them signed in without a JWT, which counts as offline; an answered "no session"
+  signs out and empties the cache. Live queries wait for a JWT. A 401/403 mint clears the stored
+  grant only while it still holds the grant that mint sent (a new sign-in's grant survives an old mint's refusal); every
+  grant read, write and clear goes through one queue (`serializeGrantStore`), so that check-and-clear is atomic.
+  **Stamps and races:** a read stamps its rows with the moment it STARTED (`syncedAt`), and only the newest read of a
+  screen may paint or save (`createMessageReadGate`), because messages carry no server version. A thread missing from
+  a COMPLETE first-page list read is pruned (`pruneThreads`, rows synced by a later read stay); a partial page never
+  prunes. **Writes:** `canWrite` stays false after the network reports back until a request has answered, so the
+  controls are off during the transition. Reachability is `isConnected` only (Android's `isInternetReachable` reads
+  false until its probe ends) and a successful request overrides a no-network hint. Only fetch's own errors and the
+  client's transport errors/timeouts are network failures (`isNetworkFailure`); other `TypeError`s are bugs. **The file
+  lives in the cache directory** (`database-path.ts`), not expo-sqlite's default folder, which iOS backs up to iCloud;
+  Android Auto Backup never copies the cache directory, so no backup rule is needed (the secure-store plugin owns the
+  app's backup rules). `PRAGMA user_version` (`SCHEMA_VERSION` in `cache.ts`) drops and recreates the tables on a
+  mismatch: bump it with any `SCHEMA` change. The screens are keyed by the signed-in account.
+
+## COLLECTIONS
+
+- **Collections** (`src/chat/collections/`) — a person's own chats filed under a name, from `getThreadListData`'s `threadCollections`
+  and `collectedThreads` (a member can sit past the page). The saved copy holds each chat's `collectionId`, `awaitingInput`,
+  `lastReplyAt`, `lastViewedAt`, `snoozedUntil` and the collection list (`cached_collections`, replaced whole by each live answer,
+  an older read refused by its stamp); schema 3 adds the columns to a saved file and keeps its chats. A chat renders once, inside
+  its section; one whose collection is unknown renders plain. The header's state (`collectionStatusOf` from client-runtime over
+  `memberStateOf`) is shown only after a live read, never from the saved copy, and reads each root alone (no descendants are
+  loaded). Every collection write is one `onlineOnly: true` call (charged once), offered only while `canWrite`; "Archive all"
+  always asks first and changes nothing before the answer, "Restore all" is offered for 10 s and only when it archived a chat.
+  The collection's members ride the FIRST read of the list only (a later page that carried them would end the read-through of
+  archived pages early), and that read clears `collection_id` of every saved chat it does not list (`unfileThreads`): taking a chat
+  out moves no stamp, so a plain save could not. Only the chats on screen can be picked (a folded collection's are not).
+  The words are per-language tables (`text.ts`, `pickByLocale`); a count follows a colon, never a plural phrase.
+
+## FORM QUESTIONS
+
+- **A coding agent's form questions** (`src/chat/host-questions/`) — while the chat's reply is a computer's turn (`useStopReply().isHost`), `getHostQuestions` is followed and each waiting question is a card above the message box. Drafts, errors and send marks live in `useHostQuestions` at the screen, keyed by request id (never in a card), so they outlive the live query and the app going to the background; a card's state goes when its question leaves the list. The rules are the backend's (`@neore/backend/acp/question-draft` over `question-answers`, shared with the web card). The one call is `answerHostQuestion` with `onlineOnly: true`, behind the `approve` write control; a refusal (`secret`, `too_long`, `not_waiting`, `offline`, `outdated`, `busy`) or a thrown error is words under the form and keeps what was typed; a taken answer whose question still waits after 75 s opens again. Each card counts down to the question's end on the phone's clock (`expiresAt` less the skew of the read's `now`), warns from five minutes on and announces a step, never a second; at zero it still sends, since only the computer ends a question. A first read that fails says so with "Try again". The phone passes no unlock proof (it has no unlock flow), so a locked chat shows none, and a refusal of the chat clears the cards. The alert for a question is an `ask_user` push: it opens the chat and has no Approve or Deny (it carries no approval or host request id). The saved reply's `hostQuestions` ride on the screen's rows (`toRow`) and are shown read-only; the offline copy does not hold them. No date picker is installed, so a date or date and time is a typed field that says its form (`YYYY-MM-DD`, `YYYY-MM-DD HH:mm`). Words: `host-questions/text.ts`.
+
+## RECEIVING A SHARE
+
+- **Receiving a share** (`src/share-in/`, `app/+native-intent.ts`) — expo-sharing's config plugin adds the iOS share extension and the
+  Android intent filters; a share opens a NEW chat with its text and files at the message box, never an existing chat's, and nothing is sent.
+  `useShareIn` reads the native payload and clears it at once, so it is taken once (iOS keeps it across launches until cleared). It waits in
+  memory (`incoming-shares.ts`) for the account that was signed in, or for the next one to sign in if nobody was; a sign-out drops what an
+  account took, and a share is left with the system while the session is still `loading`. The route names the share by id (`/chat/new?share=`), never by content. The draft carries `draftFrom: "shellLink"`
+  (`draft-store.ts`) until it is sent or emptied, and a returned prompt keeps it: the server binds the `clientMessageId` to it.
+  expo-sharing is patched on Android (`patches/expo-sharing@58.0.25.patch`: the text beside several files, an address that cannot be read),
+  so `package.json` has Android build it from source: without that the patch does nothing.
+  `plugins/with-share-in.ts` names the extension after the app and stops Android from handing a taken share over again (a restored
+  activity, Recents). Changes here need a native build; check them with `expo prebuild --no-install` in a copy outside the repo.
+
+## FILES OF A MESSAGE
+
+- **Files of a message** (`src/chat/attachments/`) — they stay on the phone until Send, which uploads them one at a time through the backend's
+  upload route with the phone's own bearer (`upload-file.ts`; the bytes go from disk through the native uploader) and then starts the chat
+  with their `fileIds`. What goes out is the text as it stood at the press; words dictated meanwhile stay in the box. Cancel, and taking a
+  file out, stop the upload at once and send nothing. One that fails sends nothing and stays to try again; a returned prompt keeps its `files`, and its resend names the
+  same ones. The type rule is the web's (`attachmentContentType` in client-runtime). Types, sizes and the count come from `@neore/backend/upload-file-types` and `document-limits` (`file-rules.ts`), and the share
+  settings in `app.json` are tested against them. A shared file is moved to the app's cache (`share-in/kept-files.ts`) and deleted once it
+  uploaded, was removed, its chat was left or its account signed out; a launch deletes what an earlier run left. A shared photo is made
+  ready first (`photo-plan.ts`, `prepare-photo.ts`): the server takes no HEIC, so one becomes a JPEG, and a heavy JPEG or PNG is made smaller.
+
+## VOICE INPUT
+
+- **Voice input paths** (`src/voice/`) — the cloud by default; "Transcribe on this device" (secure store, read on every
+  press by `createDictationRouter`) switches to the phone's recognizer. There is NO fallback between them: an on-device
+  press that cannot be served shows a message and records nothing, and a setting that cannot be read records nothing.
+  On-device means `requiresOnDeviceRecognition: true`, Android 13+ only (older Android merely prefers offline), and the
+  module's own iOS check (58.2.0 and later set `requiresOnDeviceRecognition` unconditionally and fail up front when the
+  recognizer cannot run on the device), which replaced our pnpm patch. Re-check this on every upgrade of the module. The recognizer is one per app (`createRecognizerLock`): an aborted
+  recognition holds it ("draining") until its `end`, heard by an app-wide listener, so a late end never closes a newer press.
+
+## PULL REQUESTS
+
+- **Pull requests** (`src/pull-requests/`, `app/pull-requests/`) — read from the Git host through the server's actions, on opening, on Refresh and on a reconnect; never polled, never saved to the device. Every read goes through `useHostRead`/`useHostPages`: only the newest read of the account on screen paints, a refusal for access clears what was shown, any other failure keeps it with its age. A pull request and its checks are ONE read (`readSnapshot`), so the checks are those of the commit on screen; a page read at another comparison is refused (`changed`). The host's name (`{host}` in `text.ts`) and what it can do come from the server's capability report; its text is shown as plain text.
+  **Merge** (`merge-rules.ts`, `merge-panel.tsx`, `use-merge.ts`): two presses, the second in a confirmation that names the title and the target branch, is bound to the snapshot it was opened over (a newer read closes it) and takes a press only `CONFIRM_AFTER_MS` after it is shown (Android reports it shown before its fade ends). One call with that snapshot's comparison, never repeated; no answer is `unconfirmed`. `mergeBlock` has no override, and a pull request in a stack is merged on the web only, one whose stack cannot be read only on the host.
+  **Files** (`files.tsx`, `review-rules.ts`): a diff is shown only at the comparison on screen; a conversation on no line of it (outdated, cut off) is listed apart, never dropped. Patches and placing come from `@neore/client-runtime`, as on the web.
+  **Review** (`use-review.ts`, `review-api.ts`): the draft is the server's row the web edits too, followed live; writes run one at a time, a failed one keeps the typed text, one with no answer is `unconfirmed` and looks in the draft before it adds a comment again, and so does leaving the screen (`unsaved-text.ts`, by account, emptied on sign-out; a summary is also saved on the way out). A comment is written on the commit on screen; a draft comment goes under a line only on that commit's new side, any other is listed apart. Submit stores the typed summary first and posts what is stored, once. A reply, resolving and a viewed mark (`use-host-writes.ts`) are written on the host at once, one call per press; the screen shows them over its last read instead of reading the list again.

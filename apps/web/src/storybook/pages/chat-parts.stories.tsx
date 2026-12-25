@@ -1,5 +1,6 @@
 import type { ReturnOf } from "@lunora/react";
 import { api } from "@neore/backend/api";
+import { VOICE_NOTE_SAMPLE_RATE, voiceNoteWav } from "@neore/client-runtime";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor } from "storybook/test";
 
@@ -414,6 +415,38 @@ export const NotificationsOpen: Story = {
     play: async ({ canvas }) => {
         await userEvent.click(await canvas.findByRole("button", { name: /Notifications, 2 unread/ }, PAGE_WAIT));
         await expect(await screen.findByText("Mark all read", undefined, PAGE_WAIT)).toBeInTheDocument();
+    },
+};
+
+/** Two quiet seconds in the format a voice note is recorded in. */
+const recordingUrl = (): string => {
+    const wav = voiceNoteWav([new Uint8Array(2 * 2 * VOICE_NOTE_SAMPLE_RATE)]);
+
+    return URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
+};
+
+/** A sent voice note: the recording to play, and under it what was said. */
+export const VoiceNote: Story = {
+    parameters: withMessages([
+        {
+            ...userMessage("", 0),
+            parts: [
+                {
+                    providerMetadata: { neore: { voiceTranscript: true } },
+                    text: "Can you move the launch review to Thursday and ask Grace whether the docs are ready?",
+                    type: "text",
+                },
+                { filename: "voice-note.wav", mediaType: "audio/wav", type: "file", url: recordingUrl() },
+            ],
+        } as ChatMessage,
+        assistantMessage("Done. The review is on Thursday, and I asked Grace about the docs.", 0),
+    ]),
+    play: async ({ canvas }) => {
+        const transcript = await canvas.findByText(/move the launch review to Thursday/, undefined, PAGE_WAIT);
+
+        // The page fades in.
+        await waitFor(() => expect(transcript).toBeVisible(), PAGE_WAIT);
+        await expect(await canvas.findByRole("button", { name: "Play" }, PAGE_WAIT)).toBeInTheDocument();
     },
 };
 

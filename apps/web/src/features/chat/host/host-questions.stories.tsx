@@ -7,6 +7,8 @@ import { lunora, lunoraHandlers } from "@/storybook/lunora";
 
 import HostQuestions from "./host-questions";
 
+const now = Date.now();
+const WAIT = { expiresAt: now + 28 * 60_000, now };
 const FIELDS = [{ id: "f0", kind: "text", label: "Branch name", required: true }];
 const SECOND = [
     { choices: ["Postgres", "SQLite"], id: "f0", kind: "choice", label: "Database", required: true },
@@ -30,8 +32,8 @@ const meta = {
                 lunora: lunoraHandlers(
                     ...userFixtures(),
                     lunora(api.acp.questions.getHostQuestions, [
-                        { fields: FIELDS, message: "Which branch should I use?", requestId: "q1" },
-                        { fields: SECOND, message: "Which database, and how many retries?", requestId: "q2" },
+                        { ...WAIT, fields: FIELDS, message: "Which branch should I use?", requestId: "q1" },
+                        { ...WAIT, fields: SECOND, message: "Which database, and how many retries?", requestId: "q2" },
                     ] as never),
                 ),
             },
