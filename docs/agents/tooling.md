@@ -76,7 +76,7 @@ then on oxlint needs built packages and the backend codegen first, like `lint:ty
 
 `pnpm lint:repo-rules` (`scripts/repo-rules/`) checks what ESLint cannot see: rules across files, workflows, docs and Rust, and
 mistakes that came back in reviews. `baseline.json` holds how many findings each file had when a rule was added; a file may not
-go above its number. After a cleanup or a moved file, run `node scripts/repo-rules/check.mjs --update` and check that the numbers
+go above its number, or in CI above what it has on the target branch. After a cleanup or a moved file, run `node scripts/repo-rules/check.mjs --update` and check that the numbers
 only went down. For one line where a rule is wrong: `// repo-rule-disable-next-line <rule> -- <reason>` above it. A new rule goes
 into `rules.mjs` with examples in `rules.test.mjs`.
 

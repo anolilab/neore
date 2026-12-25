@@ -2,9 +2,12 @@ import type { SavedHostQuestion } from "@neore/backend/agent/ui-messages";
 
 import type { MessageRow } from "../offline/types";
 
-/** A row on the chat screen; `finished` marks a local row whose send completed, which no server read has confirmed yet. */
-/** `hostQuestions` is what a coding agent asked during that reply: shown read-only, never saved to the offline copy. */
-/** `isClear` marks a `/clear` divider: what was said before it is no longer in the chat's context. Never saved either. */
+/**
+ * A row on the chat screen.
+ * - `finished` marks a local row whose send completed, which no server read has confirmed yet.
+ * - `hostQuestions` is what a coding agent asked during that reply: shown read-only, never saved to the offline copy.
+ * - `isClear` marks a `/clear` divider: what was said before it is no longer in the chat's context. Never saved either.
+ */
 export type ShownRow = MessageRow & { finished?: boolean; hostQuestions?: SavedHostQuestion[]; isClear?: true };
 
 /**
