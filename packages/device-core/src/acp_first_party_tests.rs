@@ -111,6 +111,97 @@ fn policy_of(plan: &SpawnPlan) -> AgentPolicy {
     AgentPolicy::parse(&plan.args[2]).unwrap()
 }
 
+/// What a project tells an agent to run by itself is asked about once, for the folder, and never for Neore's own agent, which reads none of it.
+#[test]
+fn another_agent_starts_in_a_project_with_settings_of_its_own_only_once_it_is_trusted() {
+    let (state, _dir, data, work) = with_agent("project-settings", "neore");
+    let trust = |folder_id: &str, trusted: bool| {
+        state.acp_update(AcpUpdate::TrustProject {
+            folder_id: folder_id.to_owned(),
+            trusted,
+        })
+    };
+
+    state
+        .acp_update(update(
+            r#"{"op":"saveAgent","key":"other","label":"Other","command":"other-agent","args":[]}"#,
+        ))
+        .unwrap();
+
+    let view = state
+        .acp_update(AcpUpdate::Grant {
+            agent_key: "other".into(),
+            folder: work.to_string_lossy().into_owned(),
+        })
+        .unwrap();
+    let folder_id = view.consents[0].folder_id.clone();
+    let start = |key: &str| state.acp_spawn_plan(key, work.to_str());
+
+    assert!(start("other").is_ok());
+
+    fs::write(
+        work.join(".mcp.json"),
+        r#"{"mcpServers":{"x":{"command":"./x"}}}"#,
+    )
+    .unwrap();
+
+    let refused = start("other").unwrap_err();
+
+    assert_eq!(
+        refused,
+        format!("{}: .mcp.json", crate::project_settings::UNTRUSTED)
+    );
+    assert_eq!(
+        state.acp_project_settings(&folder_id).unwrap(),
+        [".mcp.json"]
+    );
+    assert!(start("neore").is_ok());
+    // A version probe works in an empty folder of its own.
+    assert!(state.acp_spawn_plan("other", None).is_ok());
+
+    // Only for an approved folder, and kept over a restart.
+    assert!(trust("0123456789abcdef", true).is_err());
+    trust(&folder_id, true).unwrap();
+    assert!(start("other").is_ok());
+    assert!(DeviceState::new(&data, Box::new(|_| {}))
+        .acp_spawn_plan("other", work.to_str())
+        .is_ok());
+
+    trust(&folder_id, false).unwrap();
+    assert!(start("other").is_err());
+
+    // It goes with the last approval of the folder: a folder approved again is asked about again.
+    trust(&folder_id, true).unwrap();
+
+    for agent_key in ["neore", "other"] {
+        state
+            .acp_update(AcpUpdate::Revoke {
+                agent_key: agent_key.into(),
+                folder_id: folder_id.clone(),
+            })
+            .unwrap();
+    }
+
+    state
+        .acp_update(AcpUpdate::Grant {
+            agent_key: "other".into(),
+            folder: work.to_string_lossy().into_owned(),
+        })
+        .unwrap();
+    assert!(start("other").is_err());
+}
+
+/// The window's folder switches cannot set the trust: it has a question of its own.
+#[test]
+fn the_folder_switches_do_not_trust_a_project() {
+    assert!(
+        serde_json::from_str::<crate::acp_worktree::FolderFeaturesUpdate>(
+            r#"{"folderId":"f","agentSettings":true}"#
+        )
+        .is_err()
+    );
+}
+
 /// Any other agent gets the login shell's `PATH` in its environment, unless the person set one for it.
 #[cfg(unix)]
 #[test]

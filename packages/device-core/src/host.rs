@@ -57,6 +57,9 @@ pub enum Outgoing {
         /// Whether this host runs coding agents (the `agent` request).
         agents: bool,
         platform: &'static str,
+        /// This host refuses an agent in a project whose own agent settings the person has not trusted.
+        #[serde(rename = "projectSettings")]
+        project_settings: bool,
         protocol: u32,
         sandbox: SandboxReport,
         version: &'static str,
@@ -380,6 +383,28 @@ fn serve_browse(params: Value, id: u64) -> Outgoing {
     )
 }
 
+/// Parameters of `project_settings`: an approved folder, and the shared folders it must be in.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProjectSettingsParams {
+    path: String,
+    roots: Vec<String>,
+}
+
+/// Names the files of a project that tell coding agents to run something by themselves, for the question whether the person trusts it.
+fn serve_project_settings(params: Value, id: u64) -> Outgoing {
+    let Ok(params) = serde_json::from_value::<ProjectSettingsParams>(params) else {
+        return refuse(id, "invalid project_settings params");
+    };
+
+    answered(
+        id,
+        request_roots(&params.roots)
+            .and_then(|roots| fs::resolve_existing(&params.path, &roots))
+            .map(|folder| serde_json::json!(crate::project_settings::found(&folder))),
+    )
+}
+
 /// Creates an absolute folder, and its missing parents. See `fs::make_dir`.
 fn serve_mkdir(params: Value, id: u64) -> Outgoing {
     let Ok(params) = serde_json::from_value::<MakeDirParams>(params) else {
@@ -530,6 +555,7 @@ fn serve_request(
         "list" => return serve_list(params, id),
         "browse" => return serve_browse(params, id),
         "mkdir" => return serve_mkdir(params, id),
+        "project_settings" => return serve_project_settings(params, id),
         "forget_sessions" => return serve_forget_sessions(params, id),
         "tar" => {
             return match catch_unwind(AssertUnwindSafe(|| {
@@ -781,6 +807,7 @@ where
         &Outgoing::Hello {
             agents: agent_host::SUPPORTED,
             platform: actions::platform(),
+            project_settings: true,
             protocol: PROTOCOL_VERSION,
             sandbox: SandboxReport::probe(),
             version: env!("CARGO_PKG_VERSION"),

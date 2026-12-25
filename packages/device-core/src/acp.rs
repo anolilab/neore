@@ -26,7 +26,9 @@ use crate::acp_question::{
     Answer as QuestionAnswer, Answered as QuestionAnswered, Outcome as QuestionOutcome,
     PendingView as QuestionView, QuestionRequest, Waiting as QuestionWaiting,
 };
-use crate::acp_worktree::{consent_for, prune, AcpWorktree, FolderFeatures};
+use crate::acp_worktree::{
+    consent_for, consent_for_id, project_trusted, prune, trust_project, AcpWorktree, FolderFeatures,
+};
 pub use crate::agent_env::validate_env_var;
 #[cfg(test)]
 use crate::agent_env::MAX_ENV_VALUE_BYTES;
@@ -274,6 +276,12 @@ pub enum AcpUpdate {
     RemoveEnv {
         agent_key: Option<String>,
         name: String,
+    },
+    /// Trusts what a project tells coding agents to run by itself (`project_settings.rs`), or takes that back. The main process asks the person
+    /// in a dialog of its own words first.
+    TrustProject {
+        folder_id: String,
+        trusted: bool,
     },
 }
 
@@ -528,6 +536,7 @@ fn drop_path_consents(settings: &mut crate::store::Settings, agent_key: Option<&
     if agent_key.is_none() {
         for host in &mut settings.hosts {
             host.acp_consents.clear();
+            host.acp_trusted_projects.clear();
         }
     }
 }
@@ -723,6 +732,9 @@ impl DeviceState {
                         drop_tree_pins(settings, agent_key.as_deref());
                     }
                 }
+                AcpUpdate::TrustProject { folder_id, trusted } => {
+                    trust_project(settings, &folder_id, trusted)?;
+                }
             }
 
             // Every way an approval goes through this update (revoked, its agent removed or re-pointed, a variable that moves
@@ -817,7 +829,17 @@ impl DeviceState {
                 // Checked before anything starts: a valid request for a pair the user did not approve is refused. The
                 // folder is an approved one, or a registered worktree of one whose switch is on.
                 match consent_for(&settings, agent_key, &canonical) {
-                    Some(root) => PathBuf::from(root.path()),
+                    Some(root) => {
+                        // The approval is for the agent. What the project tells it to run is somebody else's, and is asked about apart.
+                        if !own {
+                            crate::project_settings::check(
+                                Path::new(root.path()),
+                                project_trusted(&settings, &root.consent.folder_id),
+                            )?;
+                        }
+
+                        PathBuf::from(root.path())
+                    }
                     None => {
                         return Err(if consent_for(&before, agent_key, &canonical).is_some() {
                             changed().into()
@@ -981,6 +1003,15 @@ impl DeviceState {
         }
 
         confined_fs::read_media(&roots, reference)
+    }
+
+    /// The files of an approved folder that tell coding agents to run something by themselves (`project_settings.rs`), for the question whether
+    /// the person trusts the project.
+    pub fn acp_project_settings(&self, folder_id: &str) -> Result<Vec<String>, String> {
+        let root = consent_for_id(&self.settings(), None, folder_id, None)
+            .ok_or("that folder is not approved for any agent")?;
+
+        Ok(crate::project_settings::found(Path::new(root.path())))
     }
 
     /// Registers a request from a coding agent and blocks until it is answered, cancelled or times out.

@@ -55,7 +55,8 @@ import { AgentSignIn } from "../acp/sign-in";
 import { postSigned } from "../acp/signed-post";
 import { withSudoSession } from "../acp/sudo-session";
 import { coreTerminals } from "../acp/terminals";
-import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, QuestionView, SpawnPlan } from "../acp/types";
+import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, QuestionView, SpawnPlan, TrustProjectUpdate } from "../acp/types";
+import { isRefusedHere, refusedFiles, trustQuestion } from "../acp/untrusted-project";
 import { findUv } from "../acp/uv-tools";
 import { WorktreeKeeps } from "../acp/worktree-keeps";
 import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
@@ -430,6 +431,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         if (Notification.isSupported()) {
             new Notification({ body: agent, title: "A coding agent has a question for you" }).show();
+        }
+    };
+
+    // A start asked for from elsewhere was refused: only somebody at this computer can trust the project, in the window's list of folders.
+    const announceUntrustedProject = (agent: string, folder: string): void => {
+        openLocalWindow();
+        send(state.local?.webContents, LOCAL_EVENT.acp);
+
+        if (Notification.isSupported()) {
+            new Notification({ body: `${agent} was not started in ${folder}: the project's own agent settings are not trusted yet.`, title: "Do you trust this project?" }).show();
         }
     };
 
@@ -909,6 +920,15 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             guidanceMayBeHeld: contextAllowed(call.deviceId),
             log: (message, error) => console.error(message, (error as Error).message),
             manager: () => server?.acp ?? requireAcp(),
+            projectUntrusted: ({ agentLabel, folderLabel, sessionId }) => {
+                announceUntrustedProject(agentLabel, folderLabel);
+
+                // As for a signed-out agent: a server's chat keeps the words its held messages fail with.
+                if (server === undefined) {
+                    // Never throws, and nothing waits for it.
+                    requireHost(requireCore()).projectUntrusted(sessionId);
+                }
+            },
             worktreeFailed: (sessionId, phrase) => {
                 if (server === undefined) {
                     // Never throws, and nothing waits for it: the held messages fail now, and the backend ends the start by itself without the phrase.
@@ -2178,6 +2198,91 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     local(LOCAL_CHANNEL.acpView, () => JSON.parse(requireCore().acpView()) as AcpView);
 
+    /** The person's word on a project, or `false` when they declined. `files` is what the core found; "" where only a server could know. */
+    const askToTrust = async (folder: string, files: string, server?: string): Promise<boolean> => {
+        const question = trustQuestion(folder, files, server);
+        const parent = liveLocal();
+        const { response } = parent === undefined ? await dialog.showMessageBox(question) : await dialog.showMessageBox(parent, question);
+
+        return response === 1;
+    };
+
+    const trustProject = (folderId: string, trusted: boolean): AcpView => {
+        const update: TrustProjectUpdate = { folderId, op: "trustProject", trusted };
+
+        return JSON.parse(requireCore().acpUpdate(JSON.stringify(update))) as AcpView;
+    };
+
+    /** The files the core finds in an approved folder now, for the question; "" when there are none. */
+    const projectFiles = async (folderId: string): Promise<string> => (JSON.parse(await requireCore().acpProjectSettingsAsync(folderId)) as string[]).join(", ");
+
+    /** The same for a server; "" as well when it is not connected or is too old to say, and the question is then worded without them. */
+    const serverFiles = async (deviceId: string, folderId: string): Promise<string> => {
+        try {
+            return (JSON.parse(await requireCore().hostProjectSettings(deviceId, folderId)) as string[]).join(", ");
+        } catch {
+            return "";
+        }
+    };
+
+    /**
+     * Runs `start` in an approved folder; when the core refuses it because the project is not trusted, asks once and starts again. Without the
+     * person's yes the refusal stands.
+     */
+    const withTrust = async <Result>(folder: string, start: () => Promise<Result>): Promise<Result> => {
+        try {
+            return await start();
+        } catch (error) {
+            const consent = isRefusedHere(error) ? (JSON.parse(requireCore().acpView()) as AcpView).consents.find((candidate) => candidate.folderPath === folder) : undefined;
+
+            if (consent === undefined || !(await askToTrust(consent.folderPath, refusedFiles(error)))) {
+                throw error;
+            }
+
+            trustProject(consent.folderId, true);
+
+            return await start();
+        }
+    };
+
+    local(LOCAL_CHANNEL.acpTrustProject, async (folderId, trusted, deviceId) => {
+        if (typeof trusted !== "boolean") {
+            throw new TypeError("device: trust is invalid");
+        }
+
+        const id = readFolderId(folderId);
+
+        if (deviceId === undefined) {
+            const consent = (JSON.parse(requireCore().acpView()) as AcpView).consents.find((candidate) => candidate.folderId === id);
+
+            if (consent === undefined) {
+                throw new Error("that folder is not approved for any agent");
+            }
+
+            const isTrusted = trusted && (await askToTrust(consent.folderPath, await projectFiles(id)));
+
+            // Declining leaves it as it was: untrusted, since the window offers to trust only then.
+            trustProject(id, isTrusted);
+
+            return isTrusted;
+        }
+
+        const server = readDeviceId(deviceId);
+        const host = requireTransport().settingsGet().hosts.find((candidate) => candidate.deviceId === server);
+        const consent = host?.acpConsents.find((candidate) => candidate.folderId === id);
+
+        if (host === undefined || consent === undefined) {
+            throw new Error("that folder is not approved for any agent on this server");
+        }
+
+        const isTrusted = trusted && (await askToTrust(consent.folderPath, await serverFiles(server, id), host.name));
+        const update: TrustProjectUpdate = { folderId: id, op: "trustProject", trusted: isTrusted };
+
+        requireCore().hostAcpUpdate(server, JSON.stringify(update));
+
+        return isTrusted;
+    });
+
     const updateAcp = async (update: string): Promise<AcpView> => {
         const parsed = JSON.parse(update) as AcpUpdate;
         const { agentKey, key, op } = parsed as { agentKey?: string; key?: string; op?: string };
@@ -2210,7 +2315,30 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return view;
     };
 
-    local(LOCAL_CHANNEL.acpUpdate, (update) => updateAcp(readAcpUpdate(update)));
+    /** An update from the window, and the question about the project's own agent settings that follows a folder's first approval. */
+    const updateAndAsk = async (update: string): Promise<AcpView> => {
+        const known = new Set((JSON.parse(requireCore().acpView()) as AcpView).consents.map((consent) => consent.folderId));
+        const view = await updateAcp(update);
+        // Asked right after a folder's first approval, while the person has it in mind, and not first when a start from elsewhere is refused.
+        const added = view.consents.find((consent) => !known.has(consent.folderId));
+
+        if (added === undefined) {
+            return view;
+        }
+
+        try {
+            const files = await projectFiles(added.folderId);
+
+            return files !== "" && (await askToTrust(added.folderPath, files)) ? trustProject(added.folderId, true) : view;
+        } catch (error) {
+            // The approval is saved whatever became of the question, which a start asks again.
+            console.error("[neore-desktop] a project's agent settings could not be asked about:", (error as Error).message);
+
+            return view;
+        }
+    };
+
+    local(LOCAL_CHANNEL.acpUpdate, (update) => updateAndAsk(readAcpUpdate(update)));
 
     // A registered worktree, by the folder's id and its own: the path, the repository and the container are the core's, never the window's.
     local(LOCAL_CHANNEL.acpWorktreeOpen, (folderId, id) => {
@@ -2374,11 +2502,17 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     local(LOCAL_CHANNEL.acpReports, () => requireAcp().allReports());
 
-    local(LOCAL_CHANNEL.acpImportList, (agentKey, folder) => requireImporter().list(readAgentKey(agentKey), readFolder(folder)));
+    local(LOCAL_CHANNEL.acpImportList, (agentKey, folder) => {
+        const [key, cwd] = [readAgentKey(agentKey), readFolder(folder)];
 
-    local(LOCAL_CHANNEL.acpImport, (agentKey, folder, nativeSessionId, title) =>
-        requireImporter().import(readAgentKey(agentKey), readFolder(folder), readNativeSessionId(nativeSessionId), readSessionTitle(title)),
-    );
+        return withTrust(cwd, async () => await requireImporter().list(key, cwd));
+    });
+
+    local(LOCAL_CHANNEL.acpImport, (agentKey, folder, nativeSessionId, title) => {
+        const [key, cwd, saved, named] = [readAgentKey(agentKey), readFolder(folder), readNativeSessionId(nativeSessionId), readSessionTitle(title)];
+
+        return withTrust(cwd, async () => await requireImporter().import(key, cwd, saved, named));
+    });
 
     local(LOCAL_CHANNEL.acpStart, async (agentKey, folder) => {
         const key = readAgentKey(agentKey);
@@ -2388,7 +2522,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             throw new Error("that agent is not registered");
         }
 
-        return requireAcp().startSession(key, agent.label, readFolder(folder));
+        const cwd = readFolder(folder);
+
+        return await withTrust(cwd, async () => await requireAcp().startSession(key, agent.label, cwd));
     });
 
     local(LOCAL_CHANNEL.acpPermissions, () => JSON.parse(requireCore().acpPermissions()) as PermissionView[]);

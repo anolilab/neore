@@ -135,12 +135,12 @@ afterEach(() => {
     harness.close();
 });
 
-const failure = async (device: Device, hostSessionId: string, extra: Row = {}) =>
+const failure = async (device: Device, hostSessionId: string, extra: Row = {}, code = "agent_signed_out") =>
     await run(
         async (ctx) =>
             await ctx.runMutation(applyHostEvents, {
                 deviceId: device.deviceId,
-                events: [{ code: "agent_signed_out", kind: "start_failed" }],
+                events: [{ code, kind: "start_failed" }],
                 sessionId: hostSessionId,
                 ...extra,
             }),
@@ -169,6 +169,20 @@ describe("an agent that is signed out on the computer", () => {
 
         expect(row).toMatchObject({ startFailure: "agent_signed_out", status: "ended" });
         expect(await readSession(ownerId, threadId)).toMatchObject({ signedOut: "sign_in", status: "ended" });
+    });
+
+    it("keeps apart a project whose own agent settings nobody trusts on that computer: the owner reads that, and no hint to sign in", async () => {
+        const device = await pairedDevice();
+        const { hostSessionId, threadId } = await startedSession(device);
+
+        expect(await failure(device, hostSessionId, {}, "project_untrusted")).toMatchObject({ ended: true, outcome: "applied" });
+
+        const session = await readSession(ownerId, threadId);
+
+        expect(session).toMatchObject({ projectUntrusted: true, status: "ended" });
+        expect(session?.signedOut).toBeUndefined();
+        // Another account reads nothing of it.
+        expect(await readSession(await insertUser(), threadId)).toBeNull();
     });
 
     it("tells a locked chat's owner nothing more than that it is locked", async () => {

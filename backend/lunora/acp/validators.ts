@@ -159,8 +159,11 @@ export const vAcpWorkCheckpoint = v.object({
     summaryEpoch: v.number(),
 });
 
-/** Why a session never opened, when the computer says so with a code instead of words: the agent is not signed in on that computer. */
-export const vStartFailure = v.literal("agent_signed_out");
+/**
+ * Why a session never opened, when the computer says so with a code instead of words: the agent is not signed in on that computer, or the project
+ * brings agent settings that run programs and nobody has trusted it there.
+ */
+export const vStartFailure = v.union(v.literal("agent_signed_out"), v.literal("project_untrusted"));
 
 /** Where a session's worktree stands. Unset on a session that never asked for one, and until the computer reports. */
 export const vWorktreeState = v.union(v.literal("active"), v.literal("removed"), v.literal("kept"), v.literal("failed"));

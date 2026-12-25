@@ -1054,6 +1054,10 @@ msgstr "{agentName} は {computerName} でサインアウトしています。�
 msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
 msgstr "{agentName} は使用量の上限に達しました。別のエージェントまたはクラウドモデルで続行できます。料金はそのアカウントに請求されます。"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again."
+msgstr "{agentName} は起動されませんでした。このプロジェクトにはプログラムを実行できるエージェント設定（フック、MCP サーバー、プラグイン）があり、まだ信頼されていません。実行先のコンピューターで Neore を開き、「Coding agents」でプロジェクトを信頼してから、もう一度メッセージを送信してください。"
+
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
 msgstr "{applied} 件を追加、{refused} 件は追加できませんでした: {reason}"

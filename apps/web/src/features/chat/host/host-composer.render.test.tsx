@@ -1442,6 +1442,15 @@ describe("the coding-agent composer", () => {
         expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(false);
     });
 
+    it("says that the project is not trusted on that computer and where to trust it, and keeps the box open for the next message", async () => {
+        mount(session({ agentLabel: "Claude Code", canReopen: true, projectUntrusted: true, status: "ended" }));
+
+        const text = await screen.findByText("Claude Code was not started: this project has agent settings that can run programs", { exact: false });
+
+        expect(text.textContent).toContain("trust the project under Coding agents");
+        expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(false);
+    });
+
     it("keeps an ended session that cannot be reopened shut, whatever the old field says", async () => {
         mount(session({ canReopen: false, canResumeFork: true, status: "ended" }));
 

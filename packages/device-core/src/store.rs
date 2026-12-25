@@ -9,7 +9,7 @@
 //! Only Rust writes it, and only on the local window's commands or a confirmed
 //! pairing — the remote page has no command that changes it.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -49,6 +49,10 @@ pub struct Host {
     /// switched on in the local window.
     #[serde(default)]
     pub acp_context: bool,
+    /// The approved folders of this server, by id, whose project the person trusts to tell coding agents what to run by itself
+    /// (`project_settings.rs`). The server looks for such settings; the answer is kept here.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub acp_trusted_projects: BTreeSet<String>,
     pub address: String,
     /// The server's other addresses, tried before `address` (`ssh_route.rs`). Set only in the local window.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -614,6 +618,7 @@ mod tests {
             acp_agents: Vec::new(),
             acp_consents: Vec::new(),
             acp_context: false,
+            acp_trusted_projects: Default::default(),
             address: "build.example.com".into(),
             alternates: Vec::new(),
             allow_shell_network: false,

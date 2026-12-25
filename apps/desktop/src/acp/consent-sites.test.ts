@@ -48,6 +48,8 @@ describe("every place that turns a session's folder into an approval", () => {
             ["acp/worktree-start.ts", 1],
             // A restore the app stopped in is found by the ids the window sent, in the core's own list of folders and their worktrees: no approval is judged here, and the engine's switch and folder lock judge the rest.
             ["device/checkpoint-resume.ts", 2],
+            // The question whether a project is trusted is about an approved folder itself, never a worktree: it is found in the core's own list by the id the window sent, or by the approved path a start here was refused for.
+            ["device/index.ts", 3],
             // The window groups the registered worktrees under their folder.
             ["device/window/acp-page.ts", 1],
             // The folder button looks the approval up by the id the page names (a worktree session carries its approved folder's id, so it opens that folder, not the worktree), and re-checks the path on disk.

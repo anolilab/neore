@@ -183,6 +183,24 @@ run `codex login` in a terminal.
 Once the agent is signed in, click **Approve a folder…** and then
 **Start**.
 
+### Trust a project's agent settings
+
+A project can tell coding agents to run programs by themselves: hooks, MCP servers,
+helper commands and plugins, in files such as `.claude/settings.json`, `.mcp.json`
+or `.codex/config.toml`. They run with your rights and without asking you. So when a
+project has any, Neore asks **Trust the agent settings?** once, names the files, and
+starts Claude, Codex and the other agents there only after you say yes.
+
+- Trust a project only if you trust everyone who can change it. You are asked once:
+  later changes to these files are trusted too.
+- The answer is for the approved folder and its worktrees. Change it at any time with
+  **Trust its agent settings** beside the folder, under **Coding agents** in the
+  desktop app. For a server, the button is beside the folder in the server's section.
+- A project that only sets a model or forbids commands is not asked about, and
+  neither is Neore's own agent, which reads none of these files.
+- Start a chat from your phone or the web, and the question waits on the computer:
+  the chat says so, and your next message starts the agent once you have answered.
+
 **What it costs**
 
 - Work on your computer counts toward the limits of your Claude or
@@ -599,6 +617,12 @@ or write something in the home folder
 - **Solution:** Sign in again on that computer, as described in
   [Sign in with your Claude or ChatGPT plan](#sign-in-with-your-claude-or-chatgpt-plan),
   then start a new session.
+
+**Issue:** The chat says the project is not trusted yet
+- **Solution:** On the computer the agent runs on, open Neore's settings
+  window, go to **Coding agents** and tick **Trust its agent settings**
+  beside the folder. Then send your message again. See
+  [Trust a project's agent settings](#trust-a-projects-agent-settings).
 
 **Issue:** The assistant says the device is busy
 - **Solution:** Answer or deny the requests waiting in the approval
