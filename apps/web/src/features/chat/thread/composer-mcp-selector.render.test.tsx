@@ -25,7 +25,7 @@ const harness = vi.hoisted(() => {
         names: [] as string[],
         off: [] as string[],
         selected: [] as string[][],
-        turned: [] as { off: boolean; slug: string }[],
+        turned: [] as { kind?: string; off: boolean; slug: string }[],
     };
 });
 
@@ -36,10 +36,10 @@ vi.mock("./use-thread-connector-off", () => {
             return {
                 available: harness.available,
                 connectors: harness.connectors,
-                isOff: (slug: string) => harness.off.includes(slug),
+                isOff: (slug: string, kind = "connector") => harness.off.includes(kind === "connector" ? slug : `${kind}:${slug}`),
                 pending: false,
-                setOff: (slug: string, off: boolean) => {
-                    harness.turned.push({ off, slug });
+                setOff: (slug: string, off: boolean, kind?: string) => {
+                    harness.turned.push({ ...(kind && { kind }), off, slug });
                 },
             };
         },
@@ -232,6 +232,18 @@ describe("the composer's list of connected apps for this chat", () => {
             { off: true, slug: "notion" },
             { off: false, slug: "linear" },
         ]);
+    });
+
+    it("shows a server the owner turned off for the chat as left out, and turns it back on with a click", async () => {
+        harness.available = true;
+        harness.off = ["server:Alpha"];
+        mount();
+
+        expect(await screen.findByText("Turned off for this chat")).toBeTruthy();
+        await userEvent.click(screen.getByText("Alpha"));
+        expect(harness.turned).toStrictEqual([{ kind: "server", off: false, slug: "Alpha" }]);
+        // The pick itself is untouched: the server was in it all along.
+        expect(harness.selected).toStrictEqual([]);
     });
 
     it("shows the apps alone when the person saved no MCP server, without the servers' own section", async () => {

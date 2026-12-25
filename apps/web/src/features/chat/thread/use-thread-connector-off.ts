@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { CONNECTOR_SIGN_IN_FLAG } from "@neore/backend/agent/connector-state-shape";
+import type { ThreadOffKind } from "@neore/backend/chat/thread-server-off";
 import { threadOffEntry } from "@neore/backend/chat/thread-server-off";
 import type { Id } from "@neore/backend/dataModel";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,17 +19,18 @@ export interface ThreadConnector {
 }
 
 export interface ThreadConnectorOff {
-    /** Whether this person owns the open chat and the rollout flag is on: only then can a connected app be turned off for it. */
+    /** Whether this person owns the open chat and the rollout flag is on: only then can one be turned off for it. */
     available: boolean;
     /** The person's connected apps, read after first paint, only while `available` and only when asked for (`withCatalog`). */
     connectors: ThreadConnector[];
-    isOff: (slug: string) => boolean;
+    /** With `"server"`, one of the person's own servers, by the name it is saved under. */
+    isOff: (slug: string, kind?: ThreadOffKind) => boolean;
     pending: boolean;
-    setOff: (slug: string, off: boolean) => void;
+    setOff: (slug: string, off: boolean, kind?: ThreadOffKind) => void;
 }
 
 /**
- * The connected apps the owner turned off for the open chat (`threads.disabledConnectors`), and the way to change that. The list
+ * The connected apps and own servers the owner turned off for the open chat (`threads.disabledConnectors`), and the way to change that. The list
  * is the chat's, kept on the server and applied to every later run from every client; the owner alone changes it, so a chat that
  * is someone else's, or does not exist yet, offers nothing.
  */
@@ -65,15 +67,15 @@ const useThreadConnectorOff = ({ withCatalog = false }: { withCatalog?: boolean 
                 ? [{ ...(entry.icon && { icon: entry.icon }), name: entry.name, slug: entry.slug }]
                 : [],
         ),
-        isOff: (slug) => {
-            const entry = threadOffEntry("connector", slug);
+        isOff: (slug, kind = "connector") => {
+            const entry = threadOffEntry(kind, slug);
 
             return entry !== null && off.has(entry);
         },
         pending: isPending,
-        setOff: (slug, value) => {
+        setOff: (slug, value, kind = "connector") => {
             if (threadId !== undefined) {
-                mutate({ kind: "connector", name: slug, off: value, threadId: threadId as Id<"threads"> });
+                mutate({ kind, name: slug, off: value, threadId: threadId as Id<"threads"> });
             }
         },
     };

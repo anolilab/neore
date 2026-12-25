@@ -6,20 +6,14 @@
  * The link and the agent's words come from the live `agentSignIns` row through `getAgentAuth` and live in component state (the query cache) only,
  * dropped with the attempt: nothing here writes them to a message, a draft, a title, a notification or storage.
  */
-import { isDeviceOnline } from "@neore/client-runtime";
+import type { SignInUnavailableReason } from "@neore/client-runtime";
+import { isDeviceOnline, signInAvailability } from "@neore/client-runtime";
 import { skipToken } from "@tanstack/react-query";
 import type { FC } from "react";
 
 import useMinuteClock from "@/features/chat/thread-list/hooks/use-minute-clock";
-import type { AgentView, Attempt, SignInUnavailableReason } from "@/features/devices/components/agent-sign-in";
-import {
-    AGENT_SIGN_IN_FLAG,
-    AgentSignInAgent,
-    signInAvailability,
-    SignInUnavailableNote,
-    useAgentAuth,
-    useAgentSignInActions,
-} from "@/features/devices/components/agent-sign-in";
+import type { AgentView, Attempt } from "@/features/devices/components/agent-sign-in";
+import { AGENT_SIGN_IN_FLAG, AgentSignInAgent, SignInUnavailableNote, useAgentAuth, useAgentSignInActions } from "@/features/devices/components/agent-sign-in";
 import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 
 export interface HostSignInTarget {

@@ -44,6 +44,7 @@ export default defineConfig({
                     "embeddings",
                     "llm-gateway",
                     "nsfw-checker",
+                    "preview-relay",
                 ],
                 syncGitTag: true,
                 tagPattern: "v{version}",

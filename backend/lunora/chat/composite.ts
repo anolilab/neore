@@ -396,12 +396,14 @@ export const getThreadListData = liteAuthQuery
  * (`by_userId_status_createdAt`), at most `WAITING_DETAILS_READ_LIMIT` rows: past it `complete` is false, the counts are lower bounds
  * and no preview is given. A locked chat gets `since` and `count` only, decided from the chat row now, since a lock can arrive after
  * the request; a missing, deleted or being-deleted chat is left out. A tool approval is never described beyond its count.
+ * `commandWaits` counts the chats that wait only for a background command on the caller's computer.
  */
 export const getWaitingDetails = liteAuthQuery
     .input({})
     .output(
         v.object({
             chats: v.array(v.object({ count: v.number(), preview: v.optional(v.string()), since: v.number(), threadId: v.string() })),
+            commandWaits: v.number(),
             complete: v.boolean(),
         }),
     )
