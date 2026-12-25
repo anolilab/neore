@@ -288,7 +288,6 @@ const runOnce = (binary, idleMs, wantRss) =>
                 }
 
                 child.removeAllListeners("exit");
-                child.on("exit", () => {});
 
                 if (!wantRss) {
                     finish(undefined, { elapsedMs });
