@@ -6,29 +6,34 @@ export const MAX_PHOTO_BYTES = Math.floor(3.4 * 1024 * 1024);
 /** The longest side of a photo that is saved again. */
 export const MAX_PHOTO_EDGE = 2048;
 
+/** A picture with a side past this is made smaller whatever it weighs: a screenshot of a long page is light, and a model refuses one over 8000 px. */
+export const MAX_KEPT_EDGE = 4096;
+
 const HEIC_TYPES: ReadonlySet<string> = new Set(["image/heic", "image/heif"]);
 const JPEG_TYPES: ReadonlySet<string> = new Set(["image/jpeg", "image/jpg"]);
 const HEIC_NAME = /\.hei[cf]$/iu;
 
-/** What a photo is saved again as, or `undefined` for a file that is sent as it is. A PNG stays one, for its transparency. */
-export const photoFormatOf = ({ name, size, type }: Pick<LocalFile, "name" | "size" | "type">): "jpeg" | "png" | undefined => {
+/** The iPhone's own format, which the server does not take whatever its size. */
+const isHeic = ({ name, type }: Pick<LocalFile, "name" | "type">): boolean => {
     const lowered = type.toLowerCase();
 
-    // The iPhone's own format, which the server does not take whatever its size.
-    if (HEIC_TYPES.has(lowered) || (HEIC_NAME.test(name) && !JPEG_TYPES.has(lowered))) {
-        return "jpeg";
-    }
+    return HEIC_TYPES.has(lowered) || (HEIC_NAME.test(name) && !JPEG_TYPES.has(lowered));
+};
 
-    if (size <= MAX_PHOTO_BYTES) {
-        return undefined;
-    }
+/** What a photo would be saved again as, or `undefined` for a file that is never opened. A PNG stays one, for its transparency. */
+export const photoFormatOf = (file: Pick<LocalFile, "name" | "type">): "jpeg" | "png" | undefined => {
+    const lowered = file.type.toLowerCase();
 
-    if (JPEG_TYPES.has(lowered)) {
+    if (isHeic(file) || JPEG_TYPES.has(lowered)) {
         return "jpeg";
     }
 
     return lowered === "image/png" ? "png" : undefined;
 };
+
+/** Whether an opened photo is saved again: one the server does not take, one too heavy, or one with a side too long. */
+export const isSavedAgain = (file: Pick<LocalFile, "name" | "size" | "type">, { height, width }: { height: number; width: number }): boolean =>
+    isHeic(file) || file.size > MAX_PHOTO_BYTES || Math.max(height, width) > MAX_KEPT_EDGE;
 
 /** The size a photo is saved at: its own, or with its longest side at the limit. One side is given; the other follows. */
 export const photoSizeOf = ({ height, width }: { height: number; width: number }): { height: number } | { width: number } | undefined => {

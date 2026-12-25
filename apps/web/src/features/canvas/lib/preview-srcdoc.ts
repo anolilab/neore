@@ -25,6 +25,8 @@
  * why `https://esm.sh` is a script source: it serves the preview's React.
  */
 
+import ownValue from "@/lib/own-value";
+
 import { buildReactPreviewDocument } from "./preview-react";
 
 /** Marker on every bridge message so the parent can ignore unrelated posts. */
@@ -57,7 +59,7 @@ export const getPreviewLanguage = (language: string | null | undefined): Preview
         return undefined;
     }
 
-    return PREVIEW_LANGUAGES[language.toLowerCase()];
+    return ownValue(PREVIEW_LANGUAGES, language.toLowerCase());
 };
 
 const CDN_HOSTS = ["https://cdn.jsdelivr.net", "https://unpkg.com", "https://cdnjs.cloudflare.com", "https://cdn.tailwindcss.com"];

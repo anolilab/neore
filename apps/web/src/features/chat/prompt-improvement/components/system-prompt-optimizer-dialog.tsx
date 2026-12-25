@@ -20,6 +20,7 @@ import { iteratePromptRequest, optimizeSystemPromptRequest } from "@/features/ch
 import { resolvePromptSeed } from "@/features/chat/prompt-improvement/lib/prompt-seed";
 import getSessionToken from "@/lib/auth/server-functions";
 import { ErrorUtilities } from "@/lib/errors";
+import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 interface SystemPromptOptimizerDialogProps {
@@ -381,7 +382,7 @@ const SystemPromptOptimizerDialogBody: FC<SystemPromptOptimizerDialogBodyProps> 
                                 onChange={(e) => setPresetName(e.target.value)}
                                 onKeyDown={(e) => {
                                     // Enter also confirms an IME candidate; ignore it mid-composition.
-                                    if (e.nativeEvent.isComposing) {
+                                    if (isImeKey(e.nativeEvent)) {
                                         return;
                                     }
 

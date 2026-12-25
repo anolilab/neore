@@ -10,6 +10,7 @@ import type { FC, FormEvent } from "react";
 import { useId, useState } from "react";
 
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
+import isImeKey from "@/lib/is-ime-key";
 import { showError } from "@/lib/toast";
 
 import ThreadTagColorPicker from "./thread-tag-color-picker";
@@ -86,6 +87,11 @@ const TagRow: FC<TagRowProperties> = ({ index, mutations, onRequestDelete, tag, 
                         setDraftName(e.target.value);
                     }}
                     onKeyDown={(e) => {
+                        // While an input method composes, Enter picks a word and Escape drops it: neither saves nor reverts the name.
+                        if (isImeKey(e.nativeEvent)) {
+                            return;
+                        }
+
                         if (e.key === "Enter") {
                             e.preventDefault();
                             commitName();
@@ -212,6 +218,12 @@ const ManageThreadTagsDialog: FC<ManageThreadTagsDialogProperties> = ({ onOpenCh
                                     maxLength={THREAD_TAG_NAME_MAX_LENGTH}
                                     onChange={(e) => {
                                         setNewName(e.target.value);
+                                    }}
+                                    onKeyDown={(e) => {
+                                        // Safari sends the Enter that ends a composition as a key of its own, which would submit the form.
+                                        if (e.key === "Enter" && isImeKey(e.nativeEvent)) {
+                                            e.preventDefault();
+                                        }
                                     }}
                                     placeholder={t`e.g. Work`}
                                     value={newName}

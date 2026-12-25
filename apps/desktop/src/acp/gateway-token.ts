@@ -13,9 +13,10 @@
  * The token is returned to the caller once. It is never stored, logged, shown or put in an environment here: the only text logged is a fixed reason word.
  */
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { writeFileAtomic } from "../atomic-file";
 import type { SignedPostOptions } from "./signed-post";
 import { isRecord, postSigned } from "./signed-post";
 import type { SpawnPlan } from "./types";
@@ -513,8 +514,7 @@ export class GatewayTokens {
         const write = async (): Promise<void> => {
             try {
                 await mkdir(path.dirname(stateFile), { recursive: true });
-                await writeFile(`${stateFile}.tmp`, JSON.stringify({ sessions: Object.fromEntries(this.owed) }), { mode: 0o600 });
-                await rename(`${stateFile}.tmp`, stateFile);
+                await writeFileAtomic(stateFile, JSON.stringify({ sessions: Object.fromEntries(this.owed) }), { mode: 0o600 });
             } catch {
                 this.options.log?.("[neore-desktop] the revokes owed for gateway tokens could not be written");
             }

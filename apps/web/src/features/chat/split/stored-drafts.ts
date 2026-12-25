@@ -1,3 +1,4 @@
+import { secretSpans } from "@neore/ai/utils";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { parseNotTypedDraft } from "@neore/backend/not-typed-text";
 
@@ -751,6 +752,90 @@ export const releaseStoredDrafts = (owner: string): void => {
     state.isReleased = true;
 };
 
+/**
+ * A message box that holds its own text (the coding agent's) keeps it here, as the plain text it would send, under the same key,
+ * entry and account as a chat's draft: the clears, the lock, the expiry and the cap are the same. It never keeps a text the secret
+ * detector flags, since that box has no chip for a held secret.
+ */
+export interface BoxDraftBinding {
+    generation: number;
+    marks: string[];
+    userId: string;
+}
+
+/** What this page wrote or read of each box draft, by key: an entry another tab wrote since is not this page's to remove. */
+const boxMine = new Map<string, { content: string; w: string }>();
+
+export const bindBoxDrafts = (userId: string): BoxDraftBinding => {
+    start();
+
+    return { generation: draftGeneration(userId), marks: draftClearMarks(userId), userId };
+};
+
+/** False once the account's drafts were cleared (here or in another tab) after the binding was made. */
+const isBoxBindingLive = ({ generation, marks, userId }: BoxDraftBinding): boolean =>
+    draftGeneration(userId) === generation && draftClearMarks(userId).every((mark, index) => mark === "" || mark === marks[index]);
+
+/** The text stored for `owner`, if the binding is live and the chat is not locked. */
+export const readBoxDraft = (binding: BoxDraftBinding, owner: string): string | undefined => {
+    if (!isBoxBindingLive(binding) || state.locked.has(owner)) {
+        return undefined;
+    }
+
+    const key = draftKey(binding.userId, owner);
+    const entry = readEntry(key);
+
+    if (!entry || entry.v.t.trim() === "") {
+        return undefined;
+    }
+
+    boxMine.set(key, { content: entry.v.t, w: entry.w });
+
+    return entry.v.t;
+};
+
+/** Stores `text` as `owner`'s draft, or removes this page's entry when there is nothing to keep (sent, emptied, too long, a secret). */
+export const writeBoxDraft = (binding: BoxDraftBinding, owner: string, text: string): void => {
+    if (!isBoxBindingLive(binding)) {
+        return;
+    }
+
+    const key = draftKey(binding.userId, owner);
+    const mine = boxMine.get(key);
+    const keeps = text.trim() !== "" && text.length <= MAX_STORED_DRAFT_CHARS && !state.locked.has(owner) && secretSpans(text).length === 0;
+
+    if (!keeps) {
+        if (mine && readEntry(key)?.w === mine.w) {
+            remove(key);
+        }
+
+        boxMine.delete(key);
+
+        return;
+    }
+
+    const store = storage();
+
+    // Unchanged and still there: a clear since (sign-out) took the entry, so the same text is written again.
+    if (store === undefined || (mine?.content === text && readEntry(key)?.w === mine.w)) {
+        return;
+    }
+
+    const w = newWriteId();
+
+    try {
+        store.setItem(key, JSON.stringify({ t: Date.now(), v: { a: [], r: [], t: text }, w }));
+        boxMine.set(key, { content: text, w });
+
+        if (mine === undefined) {
+            prune(draftKeyPrefix(binding.userId));
+        }
+    } catch {
+        // Full: the copy in memory stays.
+        boxMine.delete(key);
+    }
+};
+
 /** For tests: forgets this page's state and stops listening. */
 export const resetStoredDraftsForTests = (): void => {
     clearTimeout(state.timer);
@@ -761,6 +846,7 @@ export const resetStoredDraftsForTests = (): void => {
     state.edited.clear();
     state.locked.clear();
     state.mine.clear();
+    boxMine.clear();
     state.prefill = false;
     state.prefillSending = false;
     setRestoreAfterSend(undefined);

@@ -693,6 +693,8 @@ export const vPendingPermission = v.object({
     options: v.array(v.object({ kind: v.string().max(64), name: v.string().max(200), optionId: v.string().max(128) })),
     /** The plan the agent proposes, as Markdown, for a request to leave its plan mode. */
     plan: v.optional(v.string().max(40_000)),
+    /** True when the request asks to leave the agent's plan mode and no plan came with it: no "allow" is offered for a plan nobody can read here. */
+    planMissing: v.optional(v.boolean()),
     requestId: v.string().max(128),
     /** True when the session was restored or forked from an agent session the computer knows nothing about: no "allow" is offered here, the computer allows it in its own window. */
     restored: v.optional(v.boolean()),

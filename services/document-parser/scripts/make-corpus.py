@@ -162,6 +162,49 @@ def running_headers():
     return pdf(pages)
 
 
+def alternating_headers():
+    pages = []
+    sentences = [
+        "The estuary floods twice a day.",
+        "Reed beds shelter the young eels.",
+        "Anglers learn the tide by heart.",
+        "The old ferry crossed at dusk.",
+        "Salt marsh grass binds the mud.",
+        "Herons fish along the channel.",
+    ]
+
+    for number, sentence in enumerate(sentences, start=1):
+        header = f"Page {number} | The Long River" if number % 2 == 0 else f"The Long River | Page {number}"
+        pages.append(
+            [
+                ("F1", 9, 72, 760, header),
+                ("F2", 16, 72, 700, f"Section {number}"),
+                ("F1", 11, 72, 660, sentence),
+            ]
+        )
+
+    return pdf(pages)
+
+
+def cover_pages():
+    pages = [
+        [("F2", 24, 72, 700, "Harbour Report"), ("F1", 12, 72, 660, "Annual edition")],
+        [("F2", 18, 72, 700, "Prepared for the council"), ("F1", 12, 72, 660, "Internal copy")],
+    ]
+    sentences = [
+        "The north quay was repaved in spring.",
+        "Two new berths opened for the ferries.",
+        "Dredging cleared the approach channel.",
+        "The lighthouse lamp was replaced.",
+        "Visitor numbers rose by a tenth.",
+    ]
+
+    for number, sentence in enumerate(sentences, start=1):
+        pages.append([("F2", 16, 72, 700, f"Part {number}"), ("F1", 11, 72, 660, sentence), ("F1", 9, 300, 40, str(number))])
+
+    return pdf(pages)
+
+
 def table_across_pages():
     rows = [("Item", "Qty", "Price")] + [(f"Widget {chr(65 + i)}", str(10 + i * 5), f"{2 + i}.50") for i in range(16)]
     pages = []
@@ -458,6 +501,8 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     write("pdf-two-columns.pdf", two_columns())
     write("pdf-running-headers.pdf", running_headers())
+    write("pdf-alternating-headers.pdf", alternating_headers())
+    write("pdf-cover-pages.pdf", cover_pages())
     write("pdf-table-across-pages.pdf", table_across_pages())
     write("pdf-scanned.pdf", scanned())
     docx()

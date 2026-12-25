@@ -39,9 +39,26 @@ const fake = vi.hoisted(() => {
         notifications: [] as { body?: string; title: string }[],
         /** `app.isPackaged`: a development build can move the worktree cleanup's clock, a packaged one cannot. */
         packaged: false,
+        /** Makes the command log's next temporary file refuse to open, so its write fails. */
+        refuseReceiptWrites: false,
         /** `app.getPath("userData")`: a real folder, since coding-agent commands write their receipts there. */
         userData: "",
         windows: [] as { close: () => void; webContents: WebContents }[],
+    };
+});
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+    const original = await importOriginal<typeof import("node:fs/promises")>();
+
+    return {
+        ...original,
+        open: (async (...arguments_: Parameters<typeof original.open>) => {
+            if (fake.refuseReceiptWrites && String(arguments_[0]).includes("acp-host-receipts.json") && String(arguments_[0]).endsWith(".tmp")) {
+                throw new Error("ENOSPC");
+            }
+
+            return await original.open(...arguments_);
+        }) as typeof original.open,
     };
 });
 
@@ -417,7 +434,8 @@ afterEach(() => {
     // Quit every module instance the test registered, so a host it left posting or writing cannot reach into the next test.
     emitApp("will-quit");
     vi.unstubAllGlobals();
-    rmSync(fake.userData, { force: true, recursive: true });
+    // A state file still being replaced (written, synced, renamed) can put its temporary file back into the folder being removed.
+    rmSync(fake.userData, { force: true, maxRetries: 5, recursive: true, retryDelay: 20 });
 });
 
 const OLDER_HOST = /build-box.*older than this app/su;
@@ -1521,16 +1539,15 @@ describe("coding agents on a server", () => {
             core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
 
-            const receipts = path.join(fake.userData, "acp-host-receipts.json");
             const review = vi.spyOn(ServerAgents.prototype, "reviewApprovals");
 
             try {
-                mkdirSync(`${receipts}.tmp`);
+                fake.refuseReceiptWrites = true;
                 core.settingsUpdate.mockReturnValue(switches(false, true));
                 await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false }) as Promise<unknown>).rejects.toThrow();
                 expect(review).toHaveBeenCalledTimes(1);
             } finally {
-                rmSync(`${receipts}.tmp`, { force: true, recursive: true });
+                fake.refuseReceiptWrites = false;
                 review.mockRestore();
             }
         });
@@ -1542,7 +1559,7 @@ describe("coding agents on a server", () => {
 
             const receipts = path.join(fake.userData, "acp-host-receipts.json");
 
-            mkdirSync(`${receipts}.tmp`);
+            fake.refuseReceiptWrites = true;
             core.settingsUpdate.mockReturnValue(switches(false, false));
             await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false }) as Promise<unknown>).rejects.toThrow();
 
@@ -1552,7 +1569,7 @@ describe("coding agents on a server", () => {
             await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true }) as Promise<unknown>).rejects.toThrow();
             expect(core.settingsUpdate.mock.calls).toHaveLength(asked);
 
-            rmSync(`${receipts}.tmp`, { recursive: true });
+            fake.refuseReceiptWrites = false;
             await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
             expect(core.settingsUpdate.mock.calls).toHaveLength(asked + 1);
             expect(readFileSync(receipts, "utf8")).not.toContain("acp_send");
@@ -1797,8 +1814,8 @@ describe("coding agents on a server", () => {
 
             expect(readFileSync(receipts, "utf8")).toContain("acp_send");
 
-            // The log cannot be written: the temporary file's place is taken by a folder.
-            mkdirSync(`${receipts}.tmp`);
+            // The log cannot be written: its temporary file is refused.
+            fake.refuseReceiptWrites = true;
             core.settingsUpdate.mockReturnValue(switches(false, false));
             await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false }) as Promise<unknown>).rejects.toThrow();
             await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
@@ -1810,7 +1827,7 @@ describe("coding agents on a server", () => {
             expect(core.settingsUpdate.mock.calls).toHaveLength(asked);
 
             // The next update writes it, and only then does the switch go on. The turn is not failed a second time.
-            rmSync(`${receipts}.tmp`, { recursive: true });
+            fake.refuseReceiptWrites = false;
             core.settingsUpdate.mockReturnValue(switches(true, false));
             await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: true });
             expect(readFileSync(receipts, "utf8")).not.toContain("acp_send");

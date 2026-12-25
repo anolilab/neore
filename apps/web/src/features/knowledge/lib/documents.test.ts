@@ -95,6 +95,8 @@ describe(toBatches, () => {
 describe(documentMimeType, () => {
     it("trusts the extension over the browser's type", () => {
         expect(documentMimeType("notes.MD", "")).toBe("text/markdown");
+        // An extension is the file's, never a property of `Object`.
+        expect(documentMimeType("notes.constructor", "")).toBeUndefined();
         expect(documentMimeType("data.bin", "text/plain")).toBe("text/plain");
         expect(documentMimeType("image.png", "image/png")).toBeUndefined();
     });

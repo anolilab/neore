@@ -1,3 +1,5 @@
+import ownValue from "@/lib/own-value";
+
 /**
  * What the Files tab and its viewer know about a coding thread's folder, as plain values: the states it can be in, and closed readers for
  * the answers of the computer (`device-core/src/folder_view.rs`). Nothing here touches a store, a URL or storage; a name, a path or a byte
@@ -216,5 +218,5 @@ export const languageOf = (rel: string): string => {
     const name = baseName(rel);
     const dot = name.lastIndexOf(".");
 
-    return dot <= 0 ? "text" : (LANGUAGE_BY_EXTENSION[name.slice(dot + 1).toLowerCase()] ?? "text");
+    return dot <= 0 ? "text" : (ownValue(LANGUAGE_BY_EXTENSION, name.slice(dot + 1).toLowerCase()) ?? "text");
 };
